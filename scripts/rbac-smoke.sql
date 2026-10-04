@@ -882,6 +882,16 @@ begin
       -- de requisitos y el trigger, todos SECURITY DEFINER.
       ('_china_unit_state_requirement_fields', 'catalogo de campos del flujo China; sólo lo llaman el trigger de forma y las RPC'),
       ('enforce_china_unit_state_requirement_shape', 'trigger de forma de china_unit_state_requirements; no es una RPC'),
+      -- C2 (docs/flujos-por-origen.md §2.2, §2.3, §3.4): el evaluador de los datos unit.*, la cuenta de
+      -- una espera a los repuestos de una unidad, la condición de «venta China final» y los tres
+      -- triggers de las unidades (la cota, su piso y el lead visible). Sólo los llaman las RPC y los
+      -- triggers; sin EXECUTE para authenticated ninguno es un oráculo de unidades ajenas.
+      ('_china_unit_field_is_set', 'evaluador de datos de unidades China; sólo lo llaman las RPC de cambio de fase'),
+      ('_china_unit_parts_wait_facts', 'cuenta de una espera de una unidad a sus repuestos; sin gate, sólo la llaman funciones DEFINER'),
+      ('_china_quote_units_blocker', 'condición de «venta China final» de set_china_quote_units y create_china_units_from_quote; pura'),
+      ('enforce_china_unit_quote_cap', 'trigger de china_units (una venta no tiene más unidades que las que cubre); no es una RPC'),
+      ('enforce_quote_units_floor', 'trigger de china_quote_units (N no baja de las unidades creadas); no es una RPC'),
+      ('enforce_china_unit_lead_visible', 'trigger de china_units (el lead vinculado tiene que ser visible para quien escribe); no es una RPC'),
       -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
       -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.
       ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC'),

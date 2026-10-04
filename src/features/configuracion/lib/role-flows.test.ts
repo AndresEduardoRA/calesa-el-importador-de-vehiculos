@@ -11,6 +11,9 @@ const NAMES = {
   'logistics.read.all': 'Ver la logística de todos los vehículos',
   'logistics.state_config.write': 'Configurar el flujo de vehículos',
   'logistics.state.transition.any': 'Mover vehículos USA en cualquier fase',
+  'china.unit.read': 'Ver unidades China',
+  'flows.china.write': 'Configurar el flujo China',
+  'china.unit.advance': 'Mover unidades China de fase',
   'parts.project.read': 'Ver repuestos',
   'flows.parts.write': 'Configurar el flujo de repuestos',
   'parts.item.advance': 'Mover repuestos de fase',
@@ -53,6 +56,15 @@ const DATA: RoleFlowsData = {
     stateGrants: {},
     transitionGrants: {},
   },
+  china: {
+    phases: [
+      { id: 'c1', name: 'En fábrica', isActive: true, sortOrder: 1 },
+      { id: 'c2', name: 'En puerto China', isActive: true, sortOrder: 2 },
+      { id: 'c3', name: 'Entregada', isActive: true, sortOrder: 3 },
+      { id: 'c4', name: 'Vieja', isActive: false, sortOrder: 4 },
+    ],
+    stateGrants: {},
+  },
   parts: {
     phases: [
       { id: 'p1', name: 'Pedido', isActive: true, sortOrder: 1 },
@@ -80,6 +92,7 @@ function describe_(role: RoleFlowsRole, data: RoleFlowsData = DATA) {
     roleNames: {
       'r-extra': 'Encargado de logística',
       'r-rep': 'Encargado de repuestos',
+      'r-china': 'Encargado de China',
     },
     permissionNames: NAMES,
   })
@@ -87,14 +100,22 @@ function describe_(role: RoleFlowsRole, data: RoleFlowsData = DATA) {
 
 const usa = (d: ReturnType<typeof describe_>) =>
   d.rows.find((r) => r.flow === 'usa')!
+const china = (d: ReturnType<typeof describe_>) =>
+  d.rows.find((r) => r.flow === 'china')!
 const parts = (d: ReturnType<typeof describe_>) =>
   d.rows.find((r) => r.flow === 'parts')!
 
 describe('describeRoleInFlows · USA', () => {
-  it('sólo dos flujos: China llega con C1', () => {
+  it('los tres flujos, en el orden de las pestañas: USA · China · Repuestos', () => {
     expect(describe_(additive()).rows.map((r) => r.flow)).toEqual([
       'usa',
+      'china',
       'parts',
+    ])
+    expect(describe_(additive()).rows.map((r) => r.label)).toEqual([
+      'USA',
+      'China',
+      'Repuestos',
     ])
   })
 
@@ -330,6 +351,263 @@ describe('describeRoleInFlows · Repuestos', () => {
     expect(row.view.granted).toBe(true)
     expect(row.configure.granted).toBe(true)
     expect(parts(describe_(additive())).view.granted).toBe(false)
+  })
+})
+
+describe('describeRoleInFlows · China', () => {
+  const owner = (permissionKeys: string[]): RoleFlowsRole => ({
+    id: 'owner',
+    key: 'owner',
+    name: 'Dueño',
+    isSystem: true,
+    permissionKeys,
+  })
+  const advisor = (permissionKeys: string[] = []): RoleFlowsRole => ({
+    id: 'advisor',
+    key: 'advisor',
+    name: 'Asesor',
+    isSystem: true,
+    permissionKeys,
+  })
+  /** El dueño tras C2: la migración le siembra las claves de China. */
+  const OWNER_KEYS = [
+    'china.unit.read',
+    'flows.china.write',
+    'china.unit.advance',
+  ]
+
+  it('el dueño y el admin de sistema, con las claves sembradas, ven, configuran y mueven todas las fases', () => {
+    for (const key of ['owner', 'admin']) {
+      const row = china(
+        describe_({
+          id: key,
+          key,
+          name: key,
+          isSystem: true,
+          permissionKeys: OWNER_KEYS,
+        }),
+      )
+      expect(row.label).toBe('China')
+      expect(row.view).toMatchObject({ granted: true, label: 'Sí' })
+      expect(row.configure).toMatchObject({ granted: true, label: 'Sí' })
+      expect(row.move).toMatchObject({
+        granted: true,
+        label: 'Todas las fases',
+        reached: 3,
+        total: 3,
+      })
+    }
+  })
+
+  it('el asesor, sin concesiones, no ve ni configura ni mueve: «Falta la clave», sin detalle fase por fase', () => {
+    const row = china(describe_(advisor()))
+    expect(row.view).toMatchObject({ granted: false, label: 'No' })
+    expect(row.configure).toMatchObject({ granted: false, label: 'No' })
+    expect(row.move.label).toBe('Falta la clave')
+    expect(row.move.granted).toBe(false)
+    expect(row.move.phases).toEqual([])
+    expect(row.move.source).toEqual({
+      kind: 'key',
+      key: 'china.unit.advance',
+      name: NAMES['china.unit.advance'],
+    })
+  })
+
+  it('un rol aditivo con sólo china.unit.advance mueve, pero no ve ni configura', () => {
+    const row = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] })),
+    )
+    expect(row.view.granted).toBe(false)
+    expect(row.configure.granted).toBe(false)
+    expect(row.move).toMatchObject({
+      granted: true,
+      label: 'Todas las fases',
+      reached: 3,
+      total: 3,
+    })
+    // Y las fases jubiladas no cuentan ni se listan.
+    expect(row.move.phases.map((p) => p.id)).toEqual(['c1', 'c2', 'c3'])
+  })
+
+  it('Ver y Configurar salen de china.unit.read y flows.china.write, con su nombre', () => {
+    const row = china(
+      describe_(
+        additive({ permissionKeys: ['china.unit.read', 'flows.china.write'] }),
+      ),
+    )
+    expect(row.view.granted).toBe(true)
+    expect(row.view.source).toEqual({
+      kind: 'key',
+      key: 'china.unit.read',
+      name: NAMES['china.unit.read'],
+    })
+    expect(row.configure.granted).toBe(true)
+    expect(row.configure.source).toEqual({
+      kind: 'key',
+      key: 'flows.china.write',
+      name: NAMES['flows.china.write'],
+    })
+    expect(china(describe_(additive())).view.granted).toBe(false)
+    expect(china(describe_(additive())).configure.granted).toBe(false)
+  })
+
+  it('una fase restringida a otro rol cuenta como «restringida a otros roles» y nombra al rol', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: { ...DATA.china, stateGrants: { c3: ['r-china'] } },
+    }
+    const move = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] }), data),
+    ).move
+    expect(move.label).toBe('2 de 3 (1 restringida a otros roles)')
+    expect(move.granted).toBe(true)
+    expect(move.reached).toBe(2)
+    expect(move.total).toBe(3)
+    expect(move.phases.find((p) => p.id === 'c3')).toMatchObject({
+      reachable: false,
+      reason: 'Restringida a Encargado de China',
+    })
+    expect(move.phases.find((p) => p.id === 'c1')).toMatchObject({
+      reachable: true,
+      reason: 'Sin lista: la mueve cualquiera que tenga la clave',
+    })
+  })
+
+  it('con varias restringidas, el rótulo va en plural y la lista nombra a todos los roles, en orden', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: {
+        ...DATA.china,
+        stateGrants: { c2: ['r-rep', 'r-china'], c3: ['r-china'] },
+      },
+    }
+    const move = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] }), data),
+    ).move
+    expect(move.label).toBe('1 de 3 (2 restringidas a otros roles)')
+    expect(move.phases.find((p) => p.id === 'c2')?.reason).toMatch(
+      /^Restringida a .*Encargado de China.*Encargado de repuestos/,
+    )
+  })
+
+  it('si el rol está en la lista de la fase, llega, y la otra fase restringida no', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: {
+        ...DATA.china,
+        stateGrants: { c3: ['r-extra'], c2: ['r-china'] },
+      },
+    }
+    const move = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] }), data),
+    ).move
+    expect(move.phases.find((p) => p.id === 'c3')).toMatchObject({
+      reachable: true,
+      reason: '«Encargado de logística» está en la lista de la fase',
+    })
+    expect(move.phases.find((p) => p.id === 'c2')?.reachable).toBe(false)
+    expect(move.label).toBe('2 de 3 (1 restringida a otros roles)')
+  })
+
+  it('una fase restringida jubilada no cuenta: ni en el total ni como restricción', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: { ...DATA.china, stateGrants: { c4: ['r-china'] } },
+    }
+    const move = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] }), data),
+    ).move
+    expect(move.label).toBe('Todas las fases')
+    expect(move.total).toBe(3)
+    expect(move.phases.some((p) => p.id === 'c4')).toBe(false)
+  })
+
+  it('con la clave pero ninguna fase alcanzable: «Ninguna»', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: {
+        ...DATA.china,
+        stateGrants: { c1: ['r-china'], c2: ['r-china'], c3: ['r-china'] },
+      },
+    }
+    const move = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] }), data),
+    ).move
+    expect(move.label).toBe('Ninguna')
+    expect(move.granted).toBe(false)
+    expect(move.reached).toBe(0)
+    expect(move.total).toBe(3)
+  })
+
+  it('sin fases activas, con la clave: «Ninguna» y nada que detallar', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: { phases: [], stateGrants: {} },
+    }
+    const move = china(
+      describe_(additive({ permissionKeys: ['china.unit.advance'] }), data),
+    ).move
+    expect(move.label).toBe('Ninguna')
+    expect(move.granted).toBe(false)
+    expect(move.phases).toEqual([])
+  })
+
+  it('dueño y admin NO están exentos de la lista de una fase restringida (a diferencia de USA)', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: { ...DATA.china, stateGrants: { c3: ['r-china'] } },
+    }
+    for (const key of ['owner', 'admin']) {
+      const move = china(
+        describe_(
+          {
+            id: key,
+            key,
+            name: key,
+            isSystem: true,
+            permissionKeys: OWNER_KEYS,
+          },
+          data,
+        ),
+      ).move
+      expect(move.label).toBe('2 de 3 (1 restringida a otros roles)')
+      expect(move.phases.find((p) => p.id === 'c3')).toMatchObject({
+        reachable: false,
+        reason: 'Restringida a Encargado de China',
+      })
+    }
+  })
+
+  it('el dueño sin la clave tampoco mueve unidades China: no hay exención por rol', () => {
+    const row = china(describe_(owner([])))
+    expect(row.move.label).toBe('Falta la clave')
+    expect(row.move.granted).toBe(false)
+  })
+
+  it('las listas de China no tocan a Repuestos: el mismo rol, con las dos claves, ve lo suyo en cada flujo', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      china: { ...DATA.china, stateGrants: { c3: ['r-china'] } },
+      parts: { ...DATA.parts, stateGrants: { p2: ['r-rep'], p3: ['r-rep'] } },
+    }
+    const d = describe_(
+      additive({
+        permissionKeys: ['china.unit.advance', 'parts.item.advance'],
+      }),
+      data,
+    )
+    expect(china(d).move.label).toBe('2 de 3 (1 restringida a otros roles)')
+    expect(parts(d).move.label).toBe('1 de 3 (2 restringidas a otros roles)')
+  })
+
+  it('no cambia lo que dicen USA ni Repuestos para el mismo rol', () => {
+    const role = additive({
+      permissionKeys: ['china.unit.advance', 'flows.china.write'],
+    })
+    const d = describe_(role)
+    expect(usa(d).move.label).toBe('Ninguna')
+    expect(parts(d).move.label).toBe('Falta la clave')
+    expect(parts(d).configure.granted).toBe(false)
   })
 })
 

@@ -322,6 +322,24 @@ export const MANIFEST_FUNCTIONS = [
   // fija sus cuerpos línea por línea.
   '_china_unit_state_requirement_fields',
   'enforce_china_unit_state_requirement_shape',
+  // china/lib/china-units.sql-parity.test.ts: C2 de docs/flujos-por-origen.md (§2.1–§2.5,
+  // §3.4, §6.3) — las unidades China. La cota con sus dos triggers (§2.2), el trigger del lead,
+  // la condición compartida de «una venta China final», las cinco RPC (cantidad de la venta,
+  // alta, baja y cambio de fase solo y por lote), el evaluador de `unit.*`, la cuenta de una
+  // espera a los repuestos de la unidad (hoy «no aplica»: C6 trae el vínculo) y su lector.
+  // delete_china_unit_state ya estaba arriba: C2 le suma unidades en la fase e historial.
+  '_china_quote_units_blocker',
+  'enforce_china_unit_quote_cap',
+  'enforce_quote_units_floor',
+  'enforce_china_unit_lead_visible',
+  '_china_unit_field_is_set',
+  '_china_unit_parts_wait_facts',
+  'china_unit_waits',
+  'set_china_quote_units',
+  'create_china_units_from_quote',
+  'delete_china_unit',
+  'change_china_unit_state',
+  'change_china_units_state',
   'create_china_unit_state',
   'update_china_unit_state',
   'reorder_china_unit_states',
@@ -470,6 +488,18 @@ export const MANIFEST_POLICIES = [
   'china_unit_state_requirements: eliminar',
   'china_unit_state_allowed_roles: leer',
 
+  // china/lib/china-units.sql-parity.test.ts (C2): las unidades se leen con china.unit.read
+  // y se editan con china.unit.write, sin política de INSERT ni de DELETE (alta y baja sólo
+  // por RPC); el transporte se escribe con china.unit.write; el historial y la cantidad de
+  // una venta no se escriben por ninguna política.
+  'china_quote_units: leer',
+  'china_units: leer',
+  'china_units: editar',
+  'china_unit_transport: leer',
+  'china_unit_transport: insertar',
+  'china_unit_transport: editar',
+  'china_unit_state_history: leer',
+
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): leer con
   // parts.project.read, escribir con parts.project.write (§6.7). Sin ninguna
   // política de DELETE ni de escritura del historial: lo fijan las políticas
@@ -576,6 +606,13 @@ export const MANIFEST_TABLE_POLICIES = [
   // C1 (configuracion/lib/china-flow-config.sql-parity.test.ts): ídem para China.
   'china_unit_state_allowed_roles',
   'china_unit_state_transitions',
+  // C2 (china/lib/china-units.sql-parity.test.ts): las unidades no tienen política de INSERT
+  // ni de DELETE, el transporte no tiene de DELETE, y ni el historial ni la cantidad de una
+  // venta tienen NINGUNA de escritura. Una `FOR ALL` nueva con otro nombre las saltearía.
+  'china_units',
+  'china_unit_transport',
+  'china_unit_state_history',
+  'china_quote_units',
   // B3a (repuestos/lib/part-projects.sql-parity.test.ts): ninguna de las cuatro
   // tiene política de DELETE, y el historial no tiene NINGUNA de escritura —
   // sólo lo escribirá la RPC de cambio de fase (B3b). Una `FOR ALL` nueva con
@@ -815,6 +852,20 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     why: 'Ídem chat_messages.vehicle_id.',
   },
 
+  // ── Las unidades China (C2): no son de la papelera, quedan (§2.5) ─────────
+  'china_units.quote_id': {
+    kind: 'queda',
+    why: 'Una unidad tiene plata pagada y un auto en tránsito: no se esconde con su cotización (docs/flujos-por-origen.md §2.5). Ninguna política suya mira a quotes, así que sigue visible con su foto (model_label, client_name); SET NULL en la purga. Medido por comportamiento en china-units-probe.',
+  },
+  'china_units.catalog_vehicle_id': {
+    kind: 'queda',
+    why: 'Ídem china_units.quote_id, para el modelo del catálogo China: la unidad sigue con su foto (model_label). SET NULL en la purga.',
+  },
+  'china_quote_units.quote_id': {
+    kind: 'queda',
+    why: 'La fila no muestra nada por sí sola (un número sin su cotización) y la purga de la cotización la borra por CASCADE (enforce_quote_units_floor deja pasar ese borrado: la cotización ya no existe). Medido por comportamiento en china-units-probe.',
+  },
+
   // ── La cotización: raíz propia, anclada a un vehículo (§2.1) ──────────────
   'quotes.vehicle_id': {
     kind: 'raiz',
@@ -879,6 +930,11 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // project_id NO están en la lista — mover de fase es sólo de la RPC de B3b,
   // que es lo que hace que parts.item.advance gobierne algo.
   'part_items',
+  // C2: current_state_id, quote_id, catalog_vehicle_id y model_label NO están en la lista de
+  // china_units (mover de fase es sólo de la RPC; la venta y el modelo no se reasignan), y del
+  // transporte no se escribe la PK ni las marcas de tiempo.
+  'china_units',
+  'china_unit_transport',
   // B6: el cliente no escribe uploaded_by, reviewed_*, deleted_* ni el id; sólo
   // estado y notas (más el alta de los campos del archivo).
   'part_item_documents',
@@ -930,6 +986,11 @@ export const MANIFEST_TRIGGERS = [
   'trg_part_state_requirements_shape_guard',
   // configuracion/lib/china-flow-config.sql-parity.test.ts (C1): el gemelo para China.
   'trg_china_unit_state_requirements_shape_guard',
+  // china/lib/china-units.sql-parity.test.ts (C2): la cota de unidades por venta, su piso
+  // y el lead que quien escribe tiene que ver.
+  'trg_china_units_quote_cap',
+  'trg_china_quote_units_floor',
+  'trg_china_units_lead_visible',
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): el mensaje legible
   // del segundo proyecto de un vehículo.
   'trg_part_projects_vehicle_unique',
@@ -1035,6 +1096,8 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'china_unit_state_requirements_field_key_check',
   'china_unit_state_requirements_wait_check',
   'china_unit_state_transitions_no_self_loop',
+  // china/lib/china-units.sql-parity.test.ts (C2): una venta cubre al menos una unidad.
+  'china_quote_units_units_count_check',
   // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): la ruta de un
   // documento está bajo parts/ y en la carpeta de su propio ítem; un archivo
   // aprobado/subido tiene archivo; los estados son los de vehicle_documents.

@@ -3843,3 +3843,190 @@ export function insertPantallaWait(
 export function retirePartState(stateId: string): void {
   psql(`update part_states set is_active = false where id = '${stateId}'`)
 }
+
+// ── C2: las unidades China ───────────────────────────────────────────────────
+
+const C2_PREFIX = 'E2E C2'
+
+export interface ChinaUnitsFixture {
+  ownerId: string
+  adminId: string
+  /** Tres fases propias: la inicial, un destino y otro. */
+  states: { init: string; dest: string; other: string }
+  names: { init: string; dest: string; other: string }
+  /** El cliente de todas las ventas de la fixture. */
+  leadId: string
+  /** Una cotización China final por escenario. */
+  quotes: {
+    /** N = 1 (sin fila en `china_quote_units`). */
+    one: string
+    /** N = 3, sin unidades: dos sesiones piden dos cada una. */
+    twoAndTwo: string
+    /** N = 3 con dos unidades ya creadas: dos sesiones piden la última. */
+    lastOne: string
+    /** N = 1: dos INSERT directos, sin pasar por la RPC. */
+    trigger: string
+    /** Para las unidades que se mueven. */
+    move: string
+  }
+}
+
+/**
+ * Todo lo que un spec de C2 crea, por el prefijo `E2E C2`: las unidades (su historial y su
+ * transporte cascadean), las fases, las cotizaciones (la fila de `china_quote_units` cascadea), el
+ * lead, el modelo y su categoría, y las filas de auditoría que las RPC dejaron.
+ */
+export function cleanupChinaUnitsByPrefix(): void {
+  psql(`
+    delete from audit_logs
+     where action::text in ('china_unit_created', 'china_unit_deleted', 'china_quote_units_set', 'china_unit_state_changed')
+       and (new_data ->> 'name' like '${C2_PREFIX}%'
+            or old_data ->> 'name' like '${C2_PREFIX}%'
+            or new_data ->> 'state_name' like '${C2_PREFIX}%'
+            or target_id in (select id from quotes where title like '${C2_PREFIX}%')
+            or target_id in (select id from china_units where model_label like '${C2_PREFIX}%'));
+    delete from china_units where model_label like '${C2_PREFIX}%';
+    delete from china_unit_states where name like '${C2_PREFIX}%';
+    delete from quotes where title like '${C2_PREFIX}%';
+  `)
+  deleteLeadsByPrefix(C2_PREFIX)
+  psql(`
+    delete from catalog_vehicles where description like '${C2_PREFIX}%';
+    delete from catalog_categories where name like '${C2_PREFIX}%';
+  `)
+}
+
+export function createChinaUnitsFixture(): ChinaUnitsFixture {
+  cleanupChinaUnitsByPrefix()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const adminId = adminUserId()
+  const names = {
+    init: `${C2_PREFIX} inicial ${ts}`,
+    dest: `${C2_PREFIX} destino ${ts}`,
+    other: `${C2_PREFIX} otro ${ts}`,
+  }
+  const init = psql(`
+    insert into china_unit_states (name, sort_order, is_initial, created_by)
+    values ('${names.init}', 9970, true, '${ownerId}') returning id`)
+  const dest = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${names.dest}', 9971, '${ownerId}') returning id`)
+  const other = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${names.other}', 9972, '${ownerId}') returning id`)
+  psql(`
+    insert into china_unit_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${init}', '${dest}', '${ownerId}'), ('${init}', '${other}', '${ownerId}')`)
+
+  const leadId = createLeadFor(
+    ownerId,
+    `${C2_PREFIX} cliente ${ts}`,
+    `+5917${String(ts).slice(-7)}`,
+  )
+  const categoryId = psql(`
+    insert into catalog_categories (name, created_by, is_active)
+    values ('${C2_PREFIX} categoría ${ts}', '${ownerId}', true) returning id`)
+  const catalogId = psql(`
+    insert into catalog_vehicles (category_id, description, brand, model, year, created_by)
+    values ('${categoryId}', '${C2_PREFIX} descripción ${ts}', 'E2E', 'C2 Modelo', 2031, '${ownerId}')
+    returning id`)
+
+  const quote = (tag: string) =>
+    psql(`
+      insert into quotes (created_by, import_source, kind, status, catalog_vehicle_id, lead_id, title)
+      values ('${ownerId}', 'china', 'final', 'active', '${catalogId}', '${leadId}', '${C2_PREFIX} ${tag} ${ts}')
+      returning id`)
+  const quotes = {
+    one: quote('N1'),
+    twoAndTwo: quote('dos y dos'),
+    lastOne: quote('la última'),
+    trigger: quote('trigger'),
+    move: quote('mover'),
+  }
+  setChinaQuoteN(quotes.twoAndTwo, 3)
+  setChinaQuoteN(quotes.lastOne, 3)
+  return {
+    ownerId,
+    adminId,
+    states: { init, dest, other },
+    names,
+    leadId,
+    quotes,
+  }
+}
+
+/** Escribe la cantidad de una venta por debajo de la RPC (lo que haría un `psql`). */
+export function setChinaQuoteN(quoteId: string, n: number): void {
+  psql(`
+    insert into china_quote_units (quote_id, units_count) values ('${quoteId}', ${n})
+    on conflict (quote_id) do update set units_count = excluded.units_count`)
+}
+
+/** Una unidad de esa venta, insertada directo (la cota del INSERT corre igual). */
+export function seedChinaUnit(
+  fx: ChinaUnitsFixture,
+  quoteId: string,
+  label: string,
+): string {
+  return psql(`
+    insert into china_units (quote_id, model_label, client_name, current_state_id, created_by)
+    values ('${quoteId}', '${C2_PREFIX} ${label}', '${C2_PREFIX} cliente', '${fx.states.init}', '${fx.ownerId}')
+    returning id`)
+}
+
+export function chinaUnitCount(quoteId: string): number {
+  return Number(
+    psql(`select count(*) from china_units where quote_id = '${quoteId}'`),
+  )
+}
+
+export interface ChinaUnitFacts {
+  stateName: string
+  /** `[from, to, note]` en orden. */
+  history: [string, string, string][]
+  auditRows: number
+}
+
+/** Lo que una unidad tiene ahora: su fase, su historial y cuántas auditorías de movimiento dejó. */
+export function chinaUnitFacts(unitId: string): ChinaUnitFacts {
+  const stateName = psql(
+    `select s.name from china_units u join china_unit_states s on s.id = u.current_state_id where u.id = '${unitId}'`,
+  )
+  const rows = psql(`
+    select coalesce(f.name, '') || '|' || t.name || '|' || coalesce(h.note, '')
+      from china_unit_state_history h
+      left join china_unit_states f on f.id = h.from_state_id
+      join china_unit_states t on t.id = h.to_state_id
+     where h.unit_id = '${unitId}' order by h.ctid`)
+  const auditRows = Number(
+    psql(
+      `select count(*) from audit_logs where target_id = '${unitId}' and action::text = 'china_unit_state_changed'`,
+    ),
+  )
+  return {
+    stateName,
+    history: rows
+      ? rows.split('\n').map((r) => r.split('|') as [string, string, string])
+      : [],
+    auditRows,
+  }
+}
+
+/** Una unidad creada por la RPC, como el dueño (con su entrada del historial). */
+export function createChinaUnitViaRpc(
+  fx: ChinaUnitsFixture,
+  quoteId: string,
+): string {
+  return psql(`
+    begin;
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${fx.ownerId}', 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select (public.create_china_units_from_quote('${quoteId}'::uuid, 1, '${fx.states.init}'::uuid))[1];
+    commit;`)
+    .split('\n')
+    .at(-1) as string
+}

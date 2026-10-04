@@ -10,6 +10,7 @@ const MODULE_LABEL: Record<string, string> = {
   rbac: 'Roles y permisos',
   flows: 'Flujos',
   parts: 'Repuestos',
+  china: 'China',
   vehicles: 'Vehículos',
 }
 

@@ -75,6 +75,9 @@ export type PermissionKey =
   | 'parts.catalog.write'
   | 'flows.parts.write'
   | 'flows.china.write'
+  | 'china.unit.read'
+  | 'china.unit.write'
+  | 'china.unit.advance'
   | 'vehicles.showcase.write'
 
 // ── Tablas ────────────────────────────────────────────────────────────────────
@@ -206,14 +209,20 @@ export type PartStateRequirement = Tables<'part_state_requirements'>
 export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
 export type PartDocumentType = Tables<'part_document_types'>
 
-// ── China: el flujo (C1 de docs/flujos-por-origen.md) ────────────────────────
-// Cuatro tablas propias, gemelas de las de Repuestos. Sin unidades todavía
-// (`china_units` llega en C2). `kind` es `text` + CHECK (`field | wait`; el
-// documento llega con C5).
+// ── China: el flujo (C1) y sus unidades (C2) de docs/flujos-por-origen.md ────
+// Cuatro tablas propias del flujo, gemelas de las de Repuestos. `kind` es `text` +
+// CHECK (`field | wait`; el documento llega con C5).
 export type ChinaUnitState = Tables<'china_unit_states'>
 export type ChinaUnitStateTransition = Tables<'china_unit_state_transitions'>
 export type ChinaUnitStateRequirement = Tables<'china_unit_state_requirements'>
 export type ChinaUnitStateAllowedRole = Tables<'china_unit_state_allowed_roles'>
+// Lo que recorre el flujo: la unidad (un vehículo físico vendido en una cotización China
+// final), su transporte 1:1, su historial de fases y cuántas unidades cubre una venta
+// (`china_quote_units`; sin fila vale 1).
+export type ChinaUnit = Tables<'china_units'>
+export type ChinaUnitTransport = Tables<'china_unit_transport'>
+export type ChinaUnitStateHistory = Tables<'china_unit_state_history'>
+export type ChinaQuoteUnits = Tables<'china_quote_units'>
 export type PartProject = Tables<'part_projects'>
 export type PartItem = Tables<'part_items'>
 export type PartItemDocument = Tables<'part_item_documents'>

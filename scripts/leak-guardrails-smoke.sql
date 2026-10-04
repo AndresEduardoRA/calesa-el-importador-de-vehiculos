@@ -5440,3 +5440,412 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F28 · C2: sin china.unit.read no se lee ninguna fila de una unidad; crear, fijar N y mover tienen cada uno su clave ═══
+-- 20261003230000 (docs/flujos-por-origen.md §2, §6.3, §10.5): cuatro tablas, seis RPC y seis helpers/triggers
+-- para las unidades China, más `china.unit.read`, `china.unit.write` y `china.unit.advance` (sembradas sólo en
+-- dueño y admin: decisión #5, §14). Una unidad lleva el NOMBRE y el CELULAR de un cliente, así que el riesgo
+-- es de lectura (una política que la dejara abierta, o una clave de escribir o de mover que además leyera) y de
+-- escalada (una clave que abriera la puerta de otra). Ocho cosas:
+--   1. anon no tiene NINGÚN privilegio sobre las cuatro tablas, ni EXECUTE sobre las seis RPC ni los seis
+--      helpers; authenticated no lo tiene sobre los helpers; un SELECT real como anon falla con 42501;
+--   2. authenticated no inserta ni borra unidades, no escribe el historial ni la cantidad de una venta, y no
+--      tiene UPDATE sobre la fase, la venta, el modelo ni su foto (grants por columna);
+--   3. SIN china.unit.read no se lee ninguna fila de china_units, china_unit_transport ni
+--      china_unit_state_history: quien sólo escribe (aunque acabe de crear la unidad), quien sólo mueve y quien
+--      tiene las claves de los otros dos flujos y la de configurar China ven 0 filas;
+--   4. sólo china.unit.advance mueve (42501 para quien lee, escribe o tiene las otras), y la fase no se escribe
+--      directo ni con la clave de escribir;
+--   5. sólo china.unit.write crea unidades, anota N, borra y lee las opciones de transporte de China; quien sólo
+--      lee o sólo mueve recibe 42501, y quien sólo lee no edita ninguna fila ni inserta transporte;
+--   6. la cantidad de una venta no se escribe directo (sin GRANT) y la lee quien lee la cotización;
+--   7. el celular de un lead que quien crea la unidad no puede ver NO viaja a la unidad;
+--   8. control positivo: el dueño crea, lee y mueve; y las tres claves nacieron en dueño y admin y en ningún otro
+--      rol del seed.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_tables  constant text[] := array[
+    'china_units', 'china_unit_transport', 'china_unit_state_history', 'china_quote_units'];
+  v_rpcs    constant text[] := array[
+    'set_china_quote_units', 'create_china_units_from_quote', 'delete_china_unit',
+    'change_china_unit_state', 'change_china_units_state', 'china_unit_waits'];
+  v_helpers constant text[] := array[
+    '_china_quote_units_blocker', '_china_unit_field_is_set', '_china_unit_parts_wait_facts',
+    'enforce_china_unit_quote_cap', 'enforce_quote_units_floor', 'enforce_china_unit_lead_visible'];
+  v_bad     text;
+  v_t       text;
+  v_ok      boolean;
+  v_n       integer;
+  v_cat     uuid;
+  v_cv      uuid;
+  v_lead    uuid;
+  v_quote   uuid;
+  v_quote2  uuid;
+  v_s1      uuid;
+  v_s2      uuid;
+  v_ids     uuid[];
+  v_role    uuid;
+  v_r_read  uuid;
+  v_r_write uuid;
+  v_r_adv   uuid;
+  v_r_other uuid;
+  v_res     jsonb := '{}'::jsonb;
+  v_one     jsonb;
+  v_state   text;
+  v_phone   text;
+begin
+  reset role;
+
+  -- 1a. Ningún privilegio de tabla para anon.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(v_tables) as t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p
+   where has_table_privilege('anon', 'public.' || t, p);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|anon no tiene ningún privilegio sobre las cuatro tablas de las unidades China';
+  else
+    raise notice 'LEAK|FAIL|F28|anon tiene privilegios sobre las unidades China: %', v_bad;
+  end if;
+
+  -- 1b. Y una lectura real como anon falla por permisos en cada una.
+  v_bad := null;
+  foreach v_t in array v_tables loop
+    begin
+      execute 'set local role anon';
+      execute format('select count(*) from public.%I', v_t) into v_n;
+      v_ok := false;
+    exception when insufficient_privilege then
+      v_ok := true;
+    end;
+    reset role;
+    if not v_ok then
+      v_bad := concat_ws(', ', v_bad, v_t);
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|un SELECT como anon sobre cada tabla de las unidades China falla con 42501';
+  else
+    raise notice 'LEAK|FAIL|F28|anon pudo leer: %', v_bad;
+  end if;
+
+  -- 1c. EXECUTE de las funciones.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_rpcs || v_helpers)
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|anon no tiene EXECUTE sobre las seis RPC de las unidades China ni sobre sus seis helpers';
+  else
+    raise notice 'LEAK|FAIL|F28|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_helpers)
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|authenticated no puede ejecutar los helpers ni los triggers internos de las unidades China';
+  else
+    raise notice 'LEAK|FAIL|F28|authenticated tiene EXECUTE sobre helpers internos: %', v_bad;
+  end if;
+
+  select string_agg(v, ', ' order by v) into v_bad
+    from unnest(v_rpcs) as v
+   where not exists (
+     select 1 from pg_proc p
+      where p.pronamespace = 'public'::regnamespace and p.proname = v
+        and has_function_privilege('authenticated', p.oid, 'EXECUTE'));
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|authenticated ejecuta las seis RPC (su clave se mide adentro)';
+  else
+    raise notice 'LEAK|FAIL|F28|authenticated no puede ejecutar: %', v_bad;
+  end if;
+
+  -- 2. Lo que authenticated NO escribe, por privilegio de tabla y de columna.
+  select string_agg(x.tbl || ':' || x.priv, ', ' order by x.tbl, x.priv) into v_bad
+    from (values
+      ('public.china_units', 'INSERT'),
+      ('public.china_units', 'DELETE'),
+      ('public.china_units', 'TRUNCATE'),
+      ('public.china_unit_state_history', 'INSERT'),
+      ('public.china_unit_state_history', 'UPDATE'),
+      ('public.china_unit_state_history', 'DELETE'),
+      ('public.china_quote_units', 'INSERT'),
+      ('public.china_quote_units', 'UPDATE'),
+      ('public.china_quote_units', 'DELETE'),
+      ('public.china_unit_transport', 'DELETE')
+    ) as x(tbl, priv)
+   where has_table_privilege('authenticated', x.tbl, x.priv);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|authenticated no inserta ni borra unidades, no escribe el historial ni la cantidad de una venta y no borra transporte (sin GRANT)';
+  else
+    raise notice 'LEAK|FAIL|F28|authenticated puede escribir directo: %', v_bad;
+  end if;
+
+  select string_agg(c, ', ' order by c) into v_bad
+    from unnest(array['current_state_id', 'quote_id', 'catalog_vehicle_id', 'model_label', 'id', 'created_by', 'created_at']) as c
+   where has_column_privilege('authenticated', 'public.china_units', c, 'UPDATE');
+  if v_bad is null
+     and has_column_privilege('authenticated', 'public.china_units', 'vin', 'UPDATE')
+     and has_column_privilege('authenticated', 'public.china_units', 'notes', 'UPDATE') then
+    raise notice 'LEAK|PASS|F28|authenticated no tiene UPDATE sobre la fase, la venta, el modelo ni su foto, y sí sobre los datos propios (vin, cliente, notas)';
+  else
+    raise notice 'LEAK|FAIL|F28|UPDATE por columna sobre china_units: %', coalesce(v_bad, 'faltan los datos propios');
+  end if;
+
+  -- Fixture como postgres: un cliente que NO es del dueño (lo creó Diego, que es su único asesor), dos
+  -- cotizaciones China finales de Diego, dos fases, y cuatro roles aditivos con exactamente las claves del caso.
+  insert into public.catalog_categories (name, created_by, is_active)
+  values ('LEAK-PROBE F28 categoría', v_owner, true) returning id into v_cat;
+  insert into public.catalog_vehicles (category_id, description, brand, model, year, created_by)
+  values (v_cat, 'LEAK-PROBE F28 modelo', 'Leak', 'F28', 2025, v_owner) returning id into v_cv;
+  insert into public.leads (full_name, primary_phone, created_by)
+  values ('LEAK-PROBE F28 cliente', '+59170009999', v_diego) returning id into v_lead;
+  insert into public.quotes (created_by, import_source, kind, status, catalog_vehicle_id, lead_id, title)
+  values (v_diego, 'china', 'final', 'active', v_cv, v_lead, 'LEAK-PROBE F28 cotización') returning id into v_quote;
+  insert into public.quotes (created_by, import_source, kind, status, catalog_vehicle_id, lead_id, title)
+  values (v_diego, 'china', 'final', 'active', v_cv, v_lead, 'LEAK-PROBE F28 cotización 2') returning id into v_quote2;
+  insert into public.china_unit_states (name, sort_order, is_initial) values ('LEAK-PROBE F28 inicial', 9990, true) returning id into v_s1;
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F28 destino', 9991) returning id into v_s2;
+  insert into public.china_unit_state_transitions (from_state_id, to_state_id) values (v_s1, v_s2);
+
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f28_read', 'LEAK-PROBE F28 sólo leer', false, 997) returning id into v_r_read;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_read, 'china.unit.read');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f28_write', 'LEAK-PROBE F28 sólo escribir', false, 998) returning id into v_r_write;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_write, 'china.unit.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f28_adv', 'LEAK-PROBE F28 sólo mover', false, 999) returning id into v_r_adv;
+  insert into public.role_permissions (role_id, permission_key) values (v_r_adv, 'china.unit.advance');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f28_other', 'LEAK-PROBE F28 las otras claves', false, 1000) returning id into v_r_other;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_r_other, 'flows.china.write'), (v_r_other, 'logistics.state_config.write'),
+         (v_r_other, 'flows.parts.write'), (v_r_other, 'parts.project.read'),
+         (v_r_other, 'parts.item.advance'), (v_r_other, 'logistics.state.transition.any');
+
+  -- El dueño crea dos unidades de la cotización 1 (N = 2) por las RPC y se les carga transporte: es lo que
+  -- los demás NO tienen que poder leer.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_china_quote_units(v_quote, 2);
+  v_ids := public.create_china_units_from_quote(v_quote, 2, v_s1);
+  select count(*) into v_n from public.china_units where id = any(v_ids);
+  reset role;
+  insert into public.china_unit_transport (unit_id, container_number) values (v_ids[1], 'LEAK-F28-CONT');
+
+  -- 7. El celular del lead de Diego no viaja a una unidad que creó el dueño (que no tiene acceso a ese lead).
+  select client_phone into v_phone from public.china_units where id = v_ids[1];
+  if v_n = 2 and v_phone is null then
+    raise notice 'LEAK|PASS|F28|el dueño crea dos unidades por la RPC, las lee, y el celular de un lead que no ve NO se copia a la unidad';
+  else
+    raise notice 'LEAK|FAIL|F28|control positivo: dueño vio % de 2 unidades; celular copiado=«%»', v_n, v_phone;
+  end if;
+
+  -- 3, 4, 5, 6. Un rol aditivo a la vez sobre Diego, con las pruebas que cada uno tiene que pasar.
+  -- Orden: leer, mover, las otras claves y, al final, escribir (crear y borrar cambian lo que los demás ven).
+  foreach v_t in array array['read', 'advance', 'other', 'write'] loop
+    v_role := case v_t when 'read' then v_r_read when 'advance' then v_r_adv
+                       when 'other' then v_r_other else v_r_write end;
+    insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role, false);
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+    execute 'set local role authenticated';
+    v_one := '{}'::jsonb;
+
+    select count(*) into v_n from public.china_units where model_label = 'Leak F28 2025';
+    v_one := v_one || jsonb_build_object('units', v_n);
+    select count(*) into v_n from public.china_unit_transport where container_number = 'LEAK-F28-CONT';
+    v_one := v_one || jsonb_build_object('transport', v_n);
+    select count(*) into v_n from public.china_unit_state_history where unit_id = any(v_ids);
+    v_one := v_one || jsonb_build_object('history', v_n);
+    -- La cantidad de una venta la lee quien lee la cotización (Diego la hizo): una cantidad, no una unidad.
+    select count(*) into v_n from public.china_quote_units where quote_id = v_quote;
+    v_one := v_one || jsonb_build_object('quoteUnits', v_n);
+
+    v_state := 'ok';
+    begin
+      perform public.create_china_units_from_quote(v_quote2, 1, v_s1);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('create', v_state);
+
+    v_state := 'ok';
+    begin
+      perform public.set_china_quote_units(v_quote2, 2);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('setN', v_state);
+
+    v_state := 'ok';
+    begin
+      perform public.change_china_unit_state(case v_t when 'advance' then v_ids[1] else v_ids[2] end, v_s2);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('move', v_state);
+
+    v_state := 'ok';
+    begin
+      perform public.flow_transport_options('china');
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('options', v_state);
+
+    v_state := 'ok';
+    begin
+      update public.china_units set current_state_id = v_s1 where id = v_ids[2];
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('directState', v_state);
+
+    update public.china_units set notes = 'LEAK-PROBE F28 no debería' where id = v_ids[2];
+    get diagnostics v_n = row_count;
+    v_one := v_one || jsonb_build_object('updatedRows', v_n);
+
+    v_state := 'ok';
+    begin
+      insert into public.china_unit_transport (unit_id, eta) values (v_ids[2], current_date);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('transportInsert', v_state);
+
+    v_state := 'ok';
+    begin
+      insert into public.china_quote_units (quote_id, units_count) values (v_quote2, 5);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('quoteUnitsInsert', v_state);
+
+    -- delete va al final de lo que se mide: sólo quien escribe borra (la unidad 2 no se movió).
+    v_state := 'ok';
+    begin
+      perform public.delete_china_unit(v_ids[2]);
+    exception when others then v_state := sqlstate;
+    end;
+    v_one := v_one || jsonb_build_object('delete', v_state);
+
+    reset role;
+    delete from public.user_roles where user_id = v_diego and role_id = v_role;
+    v_res := v_res || jsonb_build_object(v_t, v_one);
+  end loop;
+
+  -- 3. SIN china.unit.read no se lee ninguna fila: quien sólo escribe (aunque la RPC acaba de crear la unidad),
+  -- quien sólo mueve y quien tiene las otras claves ven 0; quien sólo lee ve las dos.
+  v_bad := null;
+  foreach v_t in array array['advance', 'other', 'write'] loop
+    if (v_res -> v_t ->> 'units')::int <> 0 or (v_res -> v_t ->> 'transport')::int <> 0
+       or (v_res -> v_t ->> 'history')::int <> 0 then
+      v_bad := concat_ws(', ', v_bad, v_t || '=' || (v_res -> v_t)::text);
+    end if;
+  end loop;
+  if v_bad is null and (v_res -> 'read' ->> 'units')::int = 2 and (v_res -> 'read' ->> 'transport')::int = 1
+     and (v_res -> 'read' ->> 'history')::int >= 2 then
+    raise notice 'LEAK|PASS|F28|sin china.unit.read no se lee ninguna fila de china_units, china_unit_transport ni china_unit_state_history (sólo escribir, sólo mover y las claves de los otros flujos: 0 filas); sólo leer, sí';
+  else
+    raise notice 'LEAK|FAIL|F28|lectura por rol: % / sólo leer: %', v_bad, v_res -> 'read';
+  end if;
+
+  -- 4. Sólo china.unit.advance mueve; la fase no se escribe directo con ninguna.
+  v_bad := null;
+  foreach v_t in array array['read', 'other', 'write'] loop
+    if (v_res -> v_t ->> 'move') <> '42501' then
+      v_bad := concat_ws(', ', v_bad, v_t || '=' || (v_res -> v_t ->> 'move'));
+    end if;
+  end loop;
+  if v_bad is null and (v_res -> 'advance' ->> 'move') = 'ok'
+     and not exists (select 1 from public.china_units where id = v_ids[2] and current_state_id <> v_s1) then
+    raise notice 'LEAK|PASS|F28|sólo china.unit.advance mueve una unidad: quien lee, escribe o tiene las otras claves recibe 42501';
+  else
+    raise notice 'LEAK|FAIL|F28|mover por rol: % / sólo mover: %', v_bad, v_res -> 'advance' ->> 'move';
+  end if;
+  v_bad := null;
+  foreach v_t in array array['read', 'advance', 'other', 'write'] loop
+    if (v_res -> v_t ->> 'directState') <> '42501' then
+      v_bad := concat_ws(', ', v_bad, v_t || '=' || (v_res -> v_t ->> 'directState'));
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|ningún rol escribe current_state_id directo, tampoco con china.unit.write (42501)';
+  else
+    raise notice 'LEAK|FAIL|F28|escritura directa de la fase: %', v_bad;
+  end if;
+
+  -- 5. Sólo china.unit.write crea, anota N, borra y abre las opciones de transporte.
+  v_bad := null;
+  foreach v_t in array array['read', 'advance', 'other'] loop
+    if (v_res -> v_t ->> 'create') <> '42501' or (v_res -> v_t ->> 'setN') <> '42501'
+       or (v_res -> v_t ->> 'delete') <> '42501' or (v_res -> v_t ->> 'options') <> '42501' then
+      v_bad := concat_ws(', ', v_bad, v_t || '=' || (v_res -> v_t)::text);
+    end if;
+  end loop;
+  if v_bad is null and (v_res -> 'write' ->> 'create') = 'ok' and (v_res -> 'write' ->> 'setN') = 'ok'
+     and (v_res -> 'write' ->> 'delete') = 'ok' and (v_res -> 'write' ->> 'options') = 'ok' then
+    raise notice 'LEAK|PASS|F28|sólo china.unit.write crea unidades, anota N, borra y lee las opciones de transporte de China: quien lee, mueve o tiene las otras claves recibe 42501';
+  else
+    raise notice 'LEAK|FAIL|F28|escribir por rol: % / sólo escribir: %', v_bad, v_res -> 'write';
+  end if;
+
+  -- 5b. Quien sólo lee no edita ninguna fila ni inserta transporte; quien sólo escribe no ve la unidad que
+  -- edita (la RLS le pide verla), así que tampoco la toca.
+  if (v_res -> 'read' ->> 'updatedRows')::int = 0 and (v_res -> 'read' ->> 'transportInsert') = '42501'
+     and (v_res -> 'advance' ->> 'updatedRows')::int = 0 and (v_res -> 'other' ->> 'updatedRows')::int = 0
+     and (v_res -> 'write' ->> 'updatedRows')::int = 0 then
+    raise notice 'LEAK|PASS|F28|quien sólo lee, sólo mueve, sólo escribe o tiene las otras claves no edita ninguna fila de china_units, y quien sólo lee no inserta transporte (42501)';
+  else
+    raise notice 'LEAK|FAIL|F28|edición por rol: %', v_res;
+  end if;
+
+  -- 6. La cantidad de una venta no se escribe directo, con ninguna clave; la leen todos los que leen la cotización.
+  v_bad := null;
+  foreach v_t in array array['read', 'advance', 'other', 'write'] loop
+    if (v_res -> v_t ->> 'quoteUnitsInsert') <> '42501' then
+      v_bad := concat_ws(', ', v_bad, v_t || '=' || (v_res -> v_t ->> 'quoteUnitsInsert'));
+    end if;
+    if (v_res -> v_t ->> 'quoteUnits')::int <> 1 then
+      v_bad := concat_ws(', ', v_bad, v_t || ' no leyó la cantidad de su cotización');
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F28|china_quote_units no se escribe directo con ninguna clave (42501) y quien lee la cotización lee su cantidad';
+  else
+    raise notice 'LEAK|FAIL|F28|china_quote_units: %', v_bad;
+  end if;
+
+  -- 8. Control positivo: el dueño mueve; y las tres claves nacieron en dueño y admin.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_state := 'ok';
+  begin
+    perform public.change_china_unit_state(v_ids[1], v_s1);
+  exception when others then v_state := sqlstate;
+  end;
+  reset role;
+  -- La unidad 1 la movió «sólo mover» a v_s2; v_s2 → v_s1 no tiene transición: lo que importa es que el
+  -- dueño cruzó la puerta de la clave (P0001 de la secuencia, no 42501).
+  if v_state = 'P0001' then
+    raise notice 'LEAK|PASS|F28|control positivo: el dueño cruza la puerta de china.unit.advance (el rechazo es el de la secuencia, P0001, no el de la clave)';
+  else
+    raise notice 'LEAK|FAIL|F28|control positivo roto: el dueño recibió % al mover', v_state;
+  end if;
+
+  select string_agg(k.permission_key || '=' || k.holders, '; ' order by k.permission_key) into v_bad
+    from (
+      select rp.permission_key,
+             string_agg(r.key, ',' order by r.key) as holders
+        from public.role_permissions rp join public.roles r on r.id = rp.role_id
+       where rp.permission_key in ('china.unit.read', 'china.unit.write', 'china.unit.advance')
+         and r.key not like 'leak\_probe\_%'
+       group by rp.permission_key) k;
+  if v_bad = 'china.unit.advance=admin,owner; china.unit.read=admin,owner; china.unit.write=admin,owner' then
+    raise notice 'LEAK|PASS|F28|las tres claves de las unidades China están en dueño y admin y en ningún otro rol del seed (el asesor, ninguna)';
+  else
+    raise notice 'LEAK|FAIL|F28|quién tiene las claves de las unidades China: %', v_bad;
+  end if;
+end;
+$$;
+
+reset role;

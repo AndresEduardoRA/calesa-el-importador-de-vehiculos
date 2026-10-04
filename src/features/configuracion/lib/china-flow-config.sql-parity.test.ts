@@ -10,13 +10,18 @@ import {
   tablePolicies,
   trashReaders,
 } from '../../../../test/sql-parity/catalog'
-import { CHINA_FLOW_FIELDS } from './flow-fields'
+import {
+  CHINA_FLOW_FIELDS,
+  FLOW_FIELDS,
+  PART_FLOW_FIELDS,
+  flowFieldLabel,
+} from './flow-fields'
 import { PROTECTED_PERMISSION_KEYS } from './role-guards'
 
 /**
  * C1 de `docs/flujos-por-origen.md` (§1.1, §3.2, §6.3, §6.6, §10.5): la base del flujo
  * China — cuatro tablas, once RPC de configuración gemelas de las de Repuestos y de USA, la
- * espera, el catálogo de campos (nace vacío) y la clave `flows.china.write`. **Es la mitad
+ * espera, el catálogo de campos (nació vacío; C2 lo llenó con las claves `unit.*`) y la clave `flows.china.write`. **Es la mitad
  * china de `flow-config-twins.sql-parity.test.ts`**: ese archivo cierra el par USA ↔ Repuestos
  * y éste lo extiende a **tríos** (§10.5) sin tocarlo: cada RPC de China tiene la misma firma
  * que sus dos gemelas, y el mismo SQLSTATE que la de Repuestos (que a su vez es el de USA).
@@ -205,7 +210,7 @@ describe('mismos códigos para los mismos casos (por comportamiento, con las RPC
   })
 })
 
-describe('las divergencias deliberadas: China no tiene documentos ni datos todavía', () => {
+describe('las divergencias deliberadas: China no tiene documentos todavía y sus datos son los suyos (unit.*)', () => {
   const { divergences } = chinaFlowConfigProbe()
 
   it('un requisito de DOCUMENTO se rechaza diciendo por qué y qué se puede pedir (22023); repuestos lo acepta', () => {
@@ -233,7 +238,7 @@ describe('las divergencias deliberadas: China no tiene documentos ni datos todav
     expect(divergences.shapeOk?.parts.sqlstate).toBeNull()
   })
 
-  it('el catálogo de datos nace vacío: hasta una clave de repuestos válida (item.supplier) se rechaza con 23514', () => {
+  it('el catálogo de datos es el suyo (unit.*): una clave de repuestos válida (item.supplier) se rechaza con 23514', () => {
     expect(divergences.fieldRequirement?.parts.sqlstate).toBeNull()
     expect(divergences.fieldRequirement?.china).toEqual({
       sqlstate: '23514',
@@ -253,11 +258,14 @@ describe('las divergencias deliberadas: China no tiene documentos ni datos todav
   })
 })
 
-describe('el catálogo de campos nace vacío (C2 lo llena)', () => {
-  it('_china_unit_state_requirement_fields() y CHINA_FLOW_FIELDS son la misma lista: ninguna clave', () => {
+describe('el catálogo de campos del flujo China (las claves unit.*, que C2 llenó)', () => {
+  it('_china_unit_state_requirement_fields() y CHINA_FLOW_FIELDS son la MISMA lista, par por par y en el mismo orden', () => {
     const { src } = sqlFunction('_china_unit_state_requirement_fields')
-    expect(src).toMatch(/WHERE false/i)
-    expect(CHINA_FLOW_FIELDS).toHaveLength(0)
+    const pairs = [...src.matchAll(/'([a-z_.]+)'\s*,\s*'([^']*)'/g)].map(
+      (m) => [m[1], m[2]],
+    )
+    expect(pairs).toEqual(CHINA_FLOW_FIELDS.map((f) => [f.fieldKey, f.label]))
+    expect(CHINA_FLOW_FIELDS).toHaveLength(8)
     // …y por comportamiento: la función devuelve esas filas.
     expect(chinaFlowConfigProbe().chinaOnly.catalogRows).toBe(
       CHINA_FLOW_FIELDS.length,
@@ -274,6 +282,23 @@ describe('el catálogo de campos nace vacío (C2 lo llena)', () => {
     expect(sqlFunction('add_china_unit_state_requirement').src).toMatch(
       /_china_unit_state_requirement_fields/,
     )
+  })
+
+  it('los tres vocabularios no se pisan: `unit.*` es sólo de China y flowFieldLabel sirve a los tres flujos con un solo lookup', () => {
+    for (const f of CHINA_FLOW_FIELDS) {
+      expect(f.fieldKey.startsWith('unit.')).toBe(true)
+    }
+    const others = new Set(
+      [...FLOW_FIELDS, ...PART_FLOW_FIELDS].map((f) => f.fieldKey),
+    )
+    for (const f of CHINA_FLOW_FIELDS) {
+      expect(others.has(f.fieldKey)).toBe(false)
+    }
+    for (const f of [...FLOW_FIELDS, ...PART_FLOW_FIELDS]) {
+      expect(f.fieldKey.startsWith('unit.')).toBe(false)
+    }
+    expect(flowFieldLabel('unit.carrier')).toBe('Naviera')
+    expect(flowFieldLabel('unit.unknown')).toBe('unit.unknown')
   })
 })
 

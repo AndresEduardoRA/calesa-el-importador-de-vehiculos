@@ -13,10 +13,14 @@ ALTER TABLE public.chat_conversation_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_commission_rates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_quote_units ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_state_allowed_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_state_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_state_requirements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_state_transitions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_unit_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_transport ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_units ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_companies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_company_categories ENABLE ROW LEVEL SECURITY;
@@ -362,12 +366,28 @@ CREATE POLICY "china_commission_rates: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "china_quote_units: leer"
+  ON public.china_quote_units
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('china.unit.read'::text) AS has_permission) OR (EXISTS ( SELECT 1
+   FROM quotes q
+  WHERE (q.id = china_quote_units.quote_id)))));
+
 CREATE POLICY "china_unit_state_allowed_roles: leer"
   ON public.china_unit_state_allowed_roles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "china_unit_state_history: leer"
+  ON public.china_unit_state_history
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
 
 CREATE POLICY "china_unit_state_requirements: editar"
   ON public.china_unit_state_requirements
@@ -447,6 +467,43 @@ CREATE POLICY "china_unit_states: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "china_unit_transport: editar"
+  ON public.china_unit_transport
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('china.unit.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('china.unit.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_transport: insertar"
+  ON public.china_unit_transport
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('china.unit.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_transport: leer"
+  ON public.china_unit_transport
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
+
+CREATE POLICY "china_units: editar"
+  ON public.china_units
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('china.unit.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('china.unit.write'::text) AS has_permission));
+
+CREATE POLICY "china_units: leer"
+  ON public.china_units
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
 
 CREATE POLICY "contact_categories: admin/owner"
   ON public.contact_categories

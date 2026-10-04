@@ -294,7 +294,16 @@ describe('la puerta', () => {
       sqlstate: '42501',
       message: 'No tenés permiso para editar el transporte del flujo de USA.',
     })
-    expect(call('optionsChinaOwner').sqlstate).toBe('42501')
+    expect(call('optionsChinaAdvisor')).toMatchObject({
+      sqlstate: '42501',
+      message: 'No tenés permiso para editar el transporte del flujo de China.',
+    })
+  })
+
+  it('desde C2 el dueño y el admin cruzan la puerta de las opciones de China: china.unit.write nace en los dos', () => {
+    for (const who of ['optionsChinaOwner', 'optionsChinaAdmin']) {
+      expect(call(who), who).toMatchObject({ sqlstate: null, message: null })
+    }
   })
 
   it('entre quiénes se elige: dueño y admin o quien configura el flujo; un asesor no', () => {

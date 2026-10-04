@@ -26,8 +26,18 @@ test('el bloque «Flujos» describe a dueño y asesor, y la matriz filtra y cuen
   ).toBeVisible()
   await expect(page.getByText('Este rol entra')).toBeVisible()
   await expect(page.locator('[data-flow="parts"]')).toBeVisible()
-  // China todavía no existe: no se muestra ni se simula.
-  await expect(page.locator('[data-flow="china"]')).toHaveCount(0)
+  // Las tres filas, en el orden de las pestañas de /configuracion/flujos.
+  await expect(page.locator('[data-flow]')).toHaveCount(3)
+  expect(
+    await page
+      .locator('[data-flow]')
+      .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-flow'))),
+  ).toEqual(['usa', 'china', 'parts'])
+  // China (C2 le siembra las tres claves al dueño): ve y configura. «Mover» depende
+  // de las fases que haya cargadas, así que no se afirma el rótulo.
+  await expect(
+    page.locator('[data-flow="china"]').getByText('Sí', { exact: true }),
+  ).toHaveCount(2)
 
   // Asesor: por conteo de fases, no «Siempre».
   await page
@@ -41,6 +51,10 @@ test('el bloque «Flujos» describe a dueño y asesor, y la matriz filtra y cuen
     usaRow(page).getByText(/Hasta \d+ de \d+ fases|^Ninguna$/),
   ).toBeVisible()
   await expect(page.getByText('Este rol no entra')).toBeVisible()
+  // China: al asesor C2 no le siembra ninguna clave, y sin la de mover no hay detalle.
+  const china = page.locator('[data-flow="china"]')
+  await expect(china.getByText('No', { exact: true })).toHaveCount(2)
+  await expect(china.getByText('Falta la clave', { exact: true })).toBeVisible()
 
   // Matriz: conteo y filtro coherentes.
   const header = await page.getByText(/^\d+ de \d+ permisos$/).textContent()

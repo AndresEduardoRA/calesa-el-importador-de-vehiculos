@@ -62,13 +62,25 @@ export const PART_FLOW_FIELDS: FlowField[] = [
 ]
 
 /**
- * Datos evaluables del flujo China: las claves `unit.*` (§2.3). **Nace vacío**, a
- * propósito, como `PART_FLOW_FIELDS` en B2a (docs/DECISIONES.md, C1): cada clave necesita su
- * evaluador y éste necesita `china_units`, que nace en C2. Con el catálogo de la base vacío
- * (`_china_unit_state_requirement_fields()`) el trigger rechaza todo requisito de dato, así
- * que la pantalla no ofrece ninguno. C2 las llena en la misma migración que el evaluador.
+ * Datos evaluables del flujo China: las ocho claves `unit.*` —el VIN y las siete columnas de
+ * `china_unit_transport`, con las mismas etiquetas que `transport.*` de USA—, cada una con su
+ * rama en `_china_unit_field_is_set()`. Nació vacío en C1, a propósito (docs/DECISIONES.md,
+ * C1: con el catálogo de la base vacío el trigger rechaza todo requisito de dato, así que
+ * nadie podía cargar uno que nada evaluara) y se llenó en C2, en la misma migración que el
+ * evaluador y que `china_units`. No hay `unit.client_*`: el cliente es obligatorio desde el
+ * alta y su celular es sensible. `china-flow-config.sql-parity.test.ts` fija que la lista
+ * coincida exactamente con `_china_unit_state_requirement_fields()`.
  */
-export const CHINA_FLOW_FIELDS: FlowField[] = []
+export const CHINA_FLOW_FIELDS: FlowField[] = [
+  { fieldKey: 'unit.vin', label: 'VIN' },
+  { fieldKey: 'unit.carrier', label: 'Naviera' },
+  { fieldKey: 'unit.origin_port', label: 'Puerto de origen' },
+  { fieldKey: 'unit.destination_port', label: 'Puerto de destino' },
+  { fieldKey: 'unit.container_number', label: 'Contenedor' },
+  { fieldKey: 'unit.booking_reference', label: 'Booking / BL' },
+  { fieldKey: 'unit.departed_at', label: 'Fecha de salida' },
+  { fieldKey: 'unit.eta', label: 'Llegada estimada' },
+]
 
 const LABEL_BY_FIELD_KEY = new Map(
   [...FLOW_FIELDS, ...PART_FLOW_FIELDS, ...CHINA_FLOW_FIELDS].map((f) => [

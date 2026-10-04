@@ -411,6 +411,31 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Trigger BEFORE INSERT/UPDATE de quotes (§11 etapa 5): rechaza anclar una cotización nueva a un vehículo/modelo/unidad con deleted_at IS NOT NULL — el lado de los escritores del hallazgo de la 3a (un link viejo ?catalog_vehicle_id= todavía podía crear una cotización).',
   },
 
+  // ── Unidades China (C2 de docs/flujos-por-origen.md §2.2, §2.5) ──────────
+  // Las cuatro leen `quotes` siendo DEFINER (create_china_units_from_quote, además,
+  // `catalog_vehicles`): la RLS de la papelera no las toca, así que cada una decide qué hacer con
+  // una fila en la papelera. Las unidades mismas no son raíz ni hija de la papelera (§2.5).
+  'public.set_china_quote_units': {
+    kind: 'filtra',
+    tables: ['quotes'],
+    why: 'Rechaza anotar la cantidad de una cotización en la papelera (23514): una venta escondida no se toca. Toma la cotización con FOR UPDATE, el mismo candado que la cota de las altas.',
+  },
+  'public.create_china_units_from_quote': {
+    kind: 'filtra',
+    tables: ['catalog_vehicles', 'quotes'],
+    why: 'Rechaza crear unidades de una cotización en la papelera y de un modelo del catálogo en la papelera (23514): las unidades de una venta escondida no nacen.',
+  },
+  'public.enforce_china_unit_quote_cap': {
+    kind: 'filtra',
+    tables: ['quotes'],
+    why: 'BEFORE INSERT de china_units: toma la cotización con FOR UPDATE para serializar las altas y rechaza el alta sobre una cotización en la papelera, también para quien escribe la tabla directo (service_role).',
+  },
+  'public.enforce_quote_units_floor': {
+    kind: 've-la-papelera',
+    tables: ['quotes'],
+    why: 'Tiene que ver la cotización AUNQUE esté en la papelera: el piso protege las unidades creadas de una cotización viva o escondida, y sólo se aparta cuando la cotización ya no existe —la purga se lleva la fila por CASCADE—. Filtrar deleted_at dejaría bajar N en una cotización de la papelera. §2.2 las ponía a las cuatro en `filtra`; ésta no puede.',
+  },
+
   // ── Papelera, etapa 8: candidatos de borrado por lotes ────────────────────
   'public.trash_bulk_candidates': {
     kind: 've-la-papelera',

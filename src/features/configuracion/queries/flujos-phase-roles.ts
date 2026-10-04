@@ -8,13 +8,13 @@ import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rule
 export type PhaseGrantSource = 'parts' | 'china'
 
 /** La clave que da derecho a mover una entidad de fase en cada flujo. */
-const ADVANCE_KEY: Record<PhaseGrantSource, string | null> = {
+const ADVANCE_KEY: Record<PhaseGrantSource, string> = {
   parts: 'parts.item.advance',
-  // `china.unit.advance` la crea C2. Hasta entonces la clave no existe, nadie la tiene, y
-  // avisar «nadie puede mover hasta acá» en cada fase restringida sería decir algo que no
-  // es una decisión de quien configura: sin `advanceHolders` el aviso no se inventa
-  // (`nobodyCanMoveTo`).
-  china: null,
+  // La crea C2 (20261003230000). En C1 la clave no existía y avisar «nadie puede mover hasta
+  // acá» en cada fase restringida habría sido decir algo que no decidió quien configura: sin
+  // `advanceHolders` el aviso no se inventa (`nobodyCanMoveTo`). Desde C2 dueño y admin la
+  // tienen y quien la quite o la reparta decide a quién avisarle.
+  china: 'china.unit.advance',
 }
 
 /**
@@ -27,8 +27,7 @@ const ADVANCE_KEY: Record<PhaseGrantSource, string | null> = {
  *  · Hay una sola tabla por flujo (`part_state_allowed_roles`,
  *    `china_unit_state_allowed_roles`), sin concesiones por transición.
  *  · Trae `advanceHolders`: por cada persona activa que tiene la clave de mover
- *    del flujo (`parts.item.advance`; `china.unit.advance`, que nace en C2 y hasta entonces
- *    nadie tiene), los ids de todos sus roles — para avisar «nadie
+ *    del flujo (`parts.item.advance`, `china.unit.advance`), los ids de todos sus roles — para avisar «nadie
  *    puede mover hasta acá» cuando una fase queda restringida a roles que
  *    ninguna de ellas tiene. Sale de las mismas tablas que `my_permissions()`
  *    (`user_roles ⋈ role_permissions`), todas de lectura abierta a
@@ -134,7 +133,6 @@ export async function getPhaseFlowRoleGrants(
     roles: options,
     byState,
     byTransition: {},
-    // Sin clave de mover todavía (China hasta C2) no se puede afirmar quién no puede mover.
-    ...(advanceKey != null ? { advanceHolders } : {}),
+    advanceHolders,
   }
 }

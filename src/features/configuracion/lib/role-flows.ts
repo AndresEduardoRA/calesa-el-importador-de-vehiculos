@@ -19,9 +19,10 @@ import type { FlowKind } from './flow-model'
  * (`passesRoleGate` para USA) y está testeada contra la matriz de
  * `state_transition` de la baseline (`role-flows.baseline.test.ts`).
  *
- * Sólo describe lo que existe: China llega con C1 (hoy no hay claves de China).
  * «Siempre» en USA sale de ser dueño o admin (por rol) o de tener la clave
- * `logistics.state.transition.any` (R2, §6.2): «Siempre (por la clave)».
+ * `logistics.state.transition.any` (R2, §6.2): «Siempre (por la clave)». China y
+ * Repuestos no tienen esa exención: mover pide la clave de avanzar y, si la fase
+ * tiene lista de roles, además estar en ella (también dueño y admin).
  *
  * Una función pura, sin I/O ni React: la usa un componente de cliente.
  */
@@ -29,6 +30,7 @@ import type { FlowKind } from './flow-model'
 /** Los flujos que el bloque describe, en el orden en que se ofrecen (§1.3). */
 export const ROLE_FLOWS = [
   'usa',
+  'china',
   'parts',
 ] as const satisfies readonly FlowKind[]
 
@@ -36,6 +38,7 @@ export type RoleFlowKind = (typeof ROLE_FLOWS)[number]
 
 const FLOW_LABEL: Record<RoleFlowKind, string> = {
   usa: 'USA',
+  china: 'China',
   parts: 'Repuestos',
 }
 
@@ -45,6 +48,11 @@ export const FLOW_KEYS = {
     readAll: 'logistics.read.all',
     configure: 'logistics.state_config.write',
     moveAny: 'logistics.state.transition.any',
+  },
+  china: {
+    read: 'china.unit.read',
+    configure: 'flows.china.write',
+    advance: 'china.unit.advance',
   },
   parts: {
     read: 'parts.project.read',
@@ -66,15 +74,19 @@ export type RoleFlowsUsaTransition = Pick<
   'id' | 'from_state_id' | 'to_state_id' | 'allowed_roles'
 >
 
-export interface RoleFlowsPartPhase {
+/** Una fase de un flujo con lista de roles por fase (Repuestos y China). */
+export interface RoleFlowsListPhase {
   id: string
   name: string
   isActive: boolean
   sortOrder: number
 }
 
+export type RoleFlowsPartPhase = RoleFlowsListPhase
+export type RoleFlowsChinaPhase = RoleFlowsListPhase
+
 /**
- * Lo que se lee de la base para describir los roles de los dos flujos. Las
+ * Lo que se lee de la base para describir los roles de los tres flujos. Las
  * concesiones de las tablas puente van **por id de rol** (`roles.id`), tal como
  * salen de la tabla: `passesRoleGate` sólo compara cadenas.
  */
@@ -86,6 +98,11 @@ export interface RoleFlowsData {
     stateGrants: Readonly<Record<string, readonly string[]>>
     /** `transition_id` → ids de rol concedidos en la transición. */
     transitionGrants: Readonly<Record<string, readonly string[]>>
+  }
+  china: {
+    phases: RoleFlowsChinaPhase[]
+    /** `state_id` → ids de rol concedidos en la fase (`china_unit_state_allowed_roles`). */
+    stateGrants: Readonly<Record<string, readonly string[]>>
   }
   parts: {
     phases: RoleFlowsPartPhase[]
@@ -405,12 +422,24 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-function describePartsMove(
+/**
+ * «Mover» en un flujo con lista de roles por fase, sin exención por rol:
+ * Repuestos (`part_state_allowed_roles`, `change_part_item_state()`) y China
+ * (`china_unit_state_allowed_roles`, gemela suya). Sin la clave de avanzar no
+ * hay nada que detallar; con ella, una fase sin lista la mueve cualquiera y una
+ * con lista pide además estar en ella —dueño y admin incluidos—.
+ */
+function describeListedMove(
   input: DescribeRoleInFlowsInput,
   has: ReadonlySet<string>,
+  flow: {
+    key: PermissionKey
+    phases: RoleFlowsListPhase[]
+    grants: Readonly<Record<string, readonly string[]>>
+  },
 ): MoveCell {
-  const { role, data, roleNames, permissionNames } = input
-  const key = FLOW_KEYS.parts.advance
+  const { role, roleNames, permissionNames } = input
+  const { key } = flow
   const source: FlowSource = {
     kind: 'key',
     key,
@@ -428,12 +457,12 @@ function describePartsMove(
     }
   }
 
-  const active = data.parts.phases
+  const active = flow.phases
     .filter((p) => p.isActive)
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
 
   const phases: PhaseVerdict[] = active.map((p) => {
-    const list = data.parts.stateGrants[p.id] ?? []
+    const list = flow.grants[p.id] ?? []
     if (list.length === 0) {
       return {
         id: p.id,
@@ -474,6 +503,31 @@ function describePartsMove(
   return { granted: reached > 0, label, source, reached, total, phases }
 }
 
+function describePartsMove(
+  input: DescribeRoleInFlowsInput,
+  has: ReadonlySet<string>,
+): MoveCell {
+  const { parts } = input.data
+  return describeListedMove(input, has, {
+    key: FLOW_KEYS.parts.advance,
+    phases: parts.phases,
+    grants: parts.stateGrants,
+  })
+}
+
+/** Gemela de `describePartsMove`: `china.unit.advance` y `china_unit_state_allowed_roles`. */
+function describeChinaMove(
+  input: DescribeRoleInFlowsInput,
+  has: ReadonlySet<string>,
+): MoveCell {
+  const { china } = input.data
+  return describeListedMove(input, has, {
+    key: FLOW_KEYS.china.advance,
+    phases: china.phases,
+    grants: china.stateGrants,
+  })
+}
+
 export function describeRoleInFlows(
   input: DescribeRoleInFlowsInput,
 ): RoleFlowsDescription {
@@ -499,6 +553,19 @@ export function describeRoleInFlows(
         off: 'No',
       }),
       move: usaMove,
+    },
+    {
+      flow: 'china',
+      label: FLOW_LABEL.china,
+      view: keyCell(FLOW_KEYS.china.read, permissionNames, has, {
+        on: 'Sí',
+        off: 'No',
+      }),
+      configure: keyCell(FLOW_KEYS.china.configure, permissionNames, has, {
+        on: 'Sí',
+        off: 'No',
+      }),
+      move: describeChinaMove(input, has),
     },
     {
       flow: 'parts',

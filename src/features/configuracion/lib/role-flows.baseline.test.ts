@@ -43,6 +43,7 @@ const data: RoleFlowsData = {
     stateGrants: Object.fromEntries(baseline.grants.byState),
     transitionGrants: Object.fromEntries(baseline.grants.byTransition),
   },
+  china: { phases: [], stateGrants: {} },
   parts: { phases: [], stateGrants: {} },
 }
 

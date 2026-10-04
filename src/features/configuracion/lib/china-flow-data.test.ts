@@ -15,6 +15,7 @@ import {
   FLOW_STRUCTURE,
   stateDeletionBlockers,
 } from './flow-model'
+import { CHINA_FLOW_FIELDS } from './flow-fields'
 import { FLOW_SUPPORT, resolveFlowRules } from './flow-rules'
 import { FLOW_TABS, FLOW_WRITE_KEY } from './flow-access'
 import { FLUJOS_AUDIT_TABLES } from '../queries/flujos-audit'
@@ -204,14 +205,24 @@ describe('el modelo de la pantalla con fases de China', () => {
 })
 
 describe('lo que el código sabe hacer en China (FLOW_STRUCTURE, FLOW_SUPPORT, pestañas y auditoría)', () => {
-  it('se arma como Repuestos —regla de roles por fase, sin enum—, sin datos (C2), sin documentos (C5) y sin fase de llegada (C6)', () => {
+  it('se arma como Repuestos —regla de roles por fase, sin enum—, con sus datos unit.* (C2), sin documentos (C5) y sin fase de llegada (C6)', () => {
     expect(FLOW_STRUCTURE.china).toMatchObject({
       roleRule: 'phase',
       arrivalMarker: false,
       documentCatalog: 'none',
-      requirementFields: [],
       noun: { one: 'unidad', many: 'unidades' },
     })
+    expect(FLOW_STRUCTURE.china.requirementFields).toBe(CHINA_FLOW_FIELDS)
+    expect(CHINA_FLOW_FIELDS.map((f) => f.fieldKey)).toEqual([
+      'unit.vin',
+      'unit.carrier',
+      'unit.origin_port',
+      'unit.destination_port',
+      'unit.container_number',
+      'unit.booking_reference',
+      'unit.departed_at',
+      'unit.eta',
+    ])
   })
 
   it('no soporta ninguna de las cuatro reglas todavía (la demora es D1) y vale lo de hoy', () => {
@@ -289,7 +300,7 @@ describe('la regla de roles por fase, dicha para China', () => {
     )
   })
 
-  it('sin `advanceHolders` (China no tiene clave de mover hasta C2) no se inventa el aviso «nadie puede mover»', () => {
+  it('sin `advanceHolders` (no se sabe quién tiene la clave de mover) no se inventa el aviso «nadie puede mover»', () => {
     const { advanceHolders: _unused, ...withoutHolders } = grants
     void _unused
     expect(nobodyCanMoveTo(['r1'], {})).toBe(false)

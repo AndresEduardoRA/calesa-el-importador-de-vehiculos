@@ -10052,3 +10052,124 @@ de `flow-transport.sql-parity.test.ts`.
 
 C2 y todo lo que sigue: ninguna unidad, ningún transporte, ninguna clave `china.unit.*`, ni la fila China del bloque de roles. La pestaña no
 ofrece esperas, datos ni documentos todavía. La demora de China (D1) y la fase de llegada (C6) tampoco.
+
+## 2026-10-04 — C2 de flujos-por-origen: las unidades China (datos)
+
+`docs/flujos-por-origen.md` §2.1–§2.5, §3.4, §6.3, §6.6, §10, §12 (C2). C1 dejó el flujo China armado y nadie lo recorría; C2 crea **lo que lo recorre**: la unidad,
+un vehículo físico vendido en una cotización China final, con su transporte, su historial y la cantidad de unidades que cubre cada venta. **Sin pantallas**: llegan con
+C3. **No toca `quotes`, ni el wizard, ni `saveChinaQuote`, ni `enforce_final_quote_edit`.** Dos migraciones: `20261003220000_china_units_log_actions.sql` (los cuatro valores
+de `log_action`, solos por el `55P04`: `china_unit_created`, `china_unit_deleted`, `china_quote_units_set`, `china_unit_state_changed`) y `20261003230000_china_units.sql`:
+cuatro tablas sin ninguna fila (`china_quote_units`, `china_units`, `china_unit_transport`, `china_unit_state_history`), las tres claves `china.unit.read/write/advance`
+(sólo en dueño y admin: decisión #5), la cota con sus dos triggers, cinco RPC (`set_china_quote_units`, `create_china_units_from_quote`, `delete_china_unit`,
+`change_china_unit_state` y su lote), el catálogo `unit.*` con su evaluador, `china_unit_waits`, y `delete_china_unit_state` con «unidades en la fase» e historial.
+
+### Lo que decide este paso
+
+- **Una espera a los repuestos de una unidad no puede aplicar todavía, y el camino entero está construido igual.** El plan de C2 pide que `change_china_unit_state(s)`
+  evalúe esperas y que `china_unit_waits` las lea; lo que las hace aplicar —el vínculo `part_projects.china_unit_id`— es de C6 (§3.1, §7.2). Sin él ninguna unidad tiene
+  proyecto, y §3.3 dice que una unidad sin proyecto no espera. **No se adelantó nada de C6**: la rama de espera, el texto del motivo (`_parts_wait_label`, el de E2, con sus
+  números) y el lector con su gate están completos sobre **una sola función**, `_china_unit_parts_wait_facts`, que hoy responde «no aplica» y que C6 reemplaza por la
+  cuenta real (`CREATE OR REPLACE`, misma firma y columnas). **La sonda la reemplaza dentro de su transacción** (se deshace con el `ROLLBACK`) para ejercitar la rama con
+  números: una pendiente frena con «Repuestos en «X» (llegaron 1 de 3; 1 terminó sin llegar)», ninguna pendiente o «no aplica» deja pasar, una espera que sólo avisa no
+  frena, y junto a un dato el mensaje es el de E2 (datos, después esperas). Lo mide `china-units.sql-parity.test.ts`; la parte «hoy no aplica ninguna» también.
+- **La cantidad de una venta, sin tocar `quotes`** (decisión #9). `china_quote_units(quote_id, units_count)` con **sin fila vale 1**; `set_china_quote_units` es la única vía
+  de escritura (`china.unit.write`: lo anota quien crea las unidades, sin ser admin ni dueño). **Escribir 1 siempre se puede** (sin fila ya vale 1, y es cómo se deja inerte una
+  fila cuya cotización dejó de cumplir); **más de 1 exige la condición de §2.2** (China, `final`, `status = 'active'`, sin `office_vehicle_id`, fuera de la papelera), con la
+  misma función pura (`_china_quote_units_blocker`) que usa la RPC de alta, así que las dos no pueden divergir. Un valor igual al vigente no escribe ni audita; cada cambio
+  deja `china_quote_units_set` con el valor anterior y el nuevo.
+- **La cota vive en el INSERT, no sólo en la RPC.** `enforce_china_unit_quote_cap` (BEFORE INSERT de `china_units`) toma la cotización con `FOR UPDATE`, cuenta y rechaza con
+  `23514`; `enforce_quote_units_floor` (BEFORE UPDATE OF `units_count` / DELETE) impide bajar N, o borrar la fila, por debajo de las unidades creadas. **Los tres candados son
+  el mismo** —`set_china_quote_units`, `create_china_units_from_quote` y la cota toman `quotes … FOR UPDATE`—, así que dos altas simultáneas se serializan: gana una y la otra recibe
+  un rechazo de la regla (`23514`), no un reintento de PostgREST. Se midió con **dos sesiones reales** (`e2e/china-unidades.spec.ts`): N = 1 con dos que piden una, N = 3 con
+  dos que piden dos, N = 3 con dos creadas y dos que piden la última (quedan exactamente 3), y **dos INSERT directos sin la RPC** (queda una). **Mutación**: sin el `FOR UPDATE`
+  del trigger, el segundo INSERT ya no espera y el test se pone rojo.
+- **`enforce_quote_units_floor` mira la cotización misma** (`select … from quotes … for update`; si no la encuentra, deja pasar). Es lo que separa «alguien baja N» de «la purga de la
+  cotización se está llevando la fila por CASCADE», que tiene que poder: una cotización con 3 unidades se purga. **No se apoya en el orden en que Postgres dispara los dos
+  disparadores de la FK** (el `SET NULL` de las unidades y el `CASCADE` de la cantidad), que depende de nombres generados con OID. Por eso se clasifica `ve-la-papelera` en
+  `trash-readers.ts` y no `filtra` como decía §2.2: filtrar `deleted_at` dejaría bajar N en una cotización de la papelera. Las otras tres —`set_china_quote_units`,
+  `create_china_units_from_quote` y la cota— sí filtran.
+- **Los roles de la fase, sin exención** (`42501`), y **`PT409`** en la fase esperada vieja, como `change_part_item_state`. `authenticated` no tiene `UPDATE` sobre `current_state_id`
+  ni `INSERT`/`DELETE` sobre las unidades: alta y baja sólo por RPC, y los datos propios (VIN, cliente, notas) por columna. **La clave de escribir sin la de leer no edita**: la RLS
+  del `UPDATE` pide además ver la fila, igual que en Repuestos (con sólo `china.unit.write` se crea y se anota N, porque las RPC son `DEFINER`, y no se edita nada).
+- **El catálogo `unit.*`: ocho claves** (§2.3 y §9 lo nombran sin enumerarlo): `unit.vin` y las siete columnas de `china_unit_transport`, con las etiquetas de `transport.*` de USA. No hay
+  `unit.client_*` (el cliente es obligatorio desde el alta y su celular es sensible). Espejo en `CHINA_FLOW_FIELDS`; la pestaña China empieza a ofrecer «Dato» en «Qué pide para
+  entrar». `flow_transport_options('china')` ya existía desde T1 y pedía `china.unit.write`; con la clave sembrada se abre para quien la tiene (la sonda lo mide con tres actores).
+- **Una venta sin lead no crea unidades.** `client_name` es `NOT NULL` y §2.4 lo saca del lead de la cotización; `quotes.lead_id` es opcional y el documento no dice qué pasa
+  sin él. La RPC rechaza con un mensaje que lo dice (`23514`) en vez de inventar un nombre. **C3 tiene que ofrecer vincular un lead.**
+- **El celular viaja sólo si quien crea puede verlo**: se pide a `get_lead_phone` (acceso activo en `lead_advisors`, que devuelve el número entero sólo a ese asesor y enmascarado a
+  los demás, también dueño y admin) y se descarta si no es el número real. Medido: el dueño crea una unidad de un lead ajeno (sin celular); el autor del lead crea otra
+  (con celular). `verify:leaks` F28 lo repite como un guardarraíl.
+- **La papelera no esconde las unidades** (§2.5): sus FK a `quotes` y a `catalog_vehicles` son `ON DELETE SET NULL` y las tres FK nuevas hacia una raíz se clasifican `queda`.
+  Medido con las RPC reales: mandar el modelo (con su cotización) a la papelera deja las unidades y su cantidad a la vista; purgar la cotización borra su fila de
+  `china_quote_units` y deja las unidades con su foto y su cliente. (`trash_vehicles` sólo acepta raíces de vehículo —`usa`, `china`, `oficina`—: una cotización entra a la papelera
+  con su modelo, no sola.) La RPC de alta rechaza una cotización o un modelo que estén en la papelera.
+- **`delete_china_unit` sólo mira el historial hoy** (una unidad que no se movió, con una sola entrada): «sin documentos ni proyecto» (§2.5) se suman con C5 y C6, que crean esas
+  tablas; mientras tanto sus FK `RESTRICT` son la red y la RPC atrapa el `23503`. Borrar devuelve su lugar a la venta.
+- **`delete_china_unit_state` suma las dos cuentas que C1 dejó prometidas** (unidades en la fase y unidades con la fase en su historial, antes de la regla de la inicial). No está en
+  producción (C1 tampoco), pero se fijó igual: `china-units-bodies.test.ts` comprueba que cada **línea de código** vigente sobrevive entera y en orden y que las únicas agregadas son esas
+  quince; los comentarios sí cambian (el de C1 anunciaba lo que este paso hace).
+- **`getPhaseFlowRoleGrants('china')` pasa a traer `advanceHolders`**: C1 lo había apagado porque la clave no existía. Una línea (`ADVANCE_KEY.china = 'china.unit.advance'`) y la pestaña China
+  avisa «nadie puede mover hasta acá» como la de Repuestos.
+- **La fila China del bloque de roles** (R1 la dejó fuera): `describeRoleInFlows` suma el flujo con `china.unit.read` / `flows.china.write` / `china.unit.advance` y la lista de roles por fase,
+  sin exención por dueño ni admin. Para no copiar 70 líneas, `describePartsMove` y `describeChinaMove` son dos llamadas a una función compartida (`describeListedMove`); los tests de
+  Repuestos de R1 siguen idénticos.
+
+### Lo que el documento dice distinto del código (se resolvió y quedó escrito en `flujos-por-origen.md`)
+
+(1) El plan pide esperas evaluadas y su vínculo es de C6 (arriba). (2) §2.2 clasifica cuatro funciones `filtra`; son tres y una `ve-la-papelera`. (3) El catálogo `unit.*` no está enumerado.
+(4) §2.4 no cubre una venta sin lead. (5) La condición de §2.2 no nombra `status` para `set_china_quote_units` y la lista de «terminado» pide rechazar una invalidada: las dos RPC comparten
+la función y una «reportada» tampoco cubre más de una. Ninguna cambió una decisión del dueño.
+
+### Los tests que C2 vuelve falsos (cambiaron)
+
+El encargo era que las pestañas USA y Repuestos y sus tests no cambiaran. **No cambió ninguno de esos.** Seis tests existentes afirmaban «China no tiene datos / clave / fila»:
+
+- **Con aprobación explícita** (es el único compartido con USA y Repuestos): `flow-transport.sql-parity.test.ts`, «leer lo que ofrece un flujo pide la clave de editar su transporte, también
+  China», afirmaba que el **dueño** recibe `42501` en `flow_transport_options('china')`. Ahora la sonda corre ese caso como **un asesor sin clave** (`42501`, igual que C1 hizo con
+  `set_flow_transport_offer`) y se suma la aserción positiva de que dueño y admin cruzan la puerta. Las aserciones de USA y Repuestos no se tocaron.
+- **Propios de China, que decían «C2 lo llena»**: `china-flow-config.sql-parity.test.ts` («el catálogo de campos nace vacío» pasa a «las claves `unit.*`»: la misma lista, par por par, el
+  evaluador con su rama por clave y los tres vocabularios sin pisarse); `china-flow-data.test.ts` (`requirementFields` ya no es `[]`); `e2e/flujos-china.spec.ts` («nada que pedir»
+  pasa a «Agregar está»).
+- **Del bloque de roles de R1**: `role-flows.test.ts` («sólo dos flujos: China llega con C1» pasa a «los tres, USA · China · Repuestos») y `e2e/roles-flujos-bloque.spec.ts` («China todavía no
+  existe» pasa a las tres filas, con lo que ve el dueño y lo que ve el asesor).
+
+### La red
+
+- **La sonda `china-units-probe.ts`** (con las RPC reales y los actores reales —dueño, admin y cuatro asesores con un rol aditivo de una sola clave—, dentro de un `BEGIN … ROLLBACK`, sin
+  uuids ni marcas de tiempo): lectura y escritura por rol, cada cotización que no crea unidades, N = 1 / 3 / dos y dos, `service_role` sobre la cota, el piso, la condición, la auditoría, la fila
+  inerte, borrar, cada paso de la secuencia de mover, `PT409`, los datos, el lote, las esperas con números, el catálogo y su evaluador, el celular, la papelera y la purga.
+- **`features/china/lib/china-units.sql-parity.test.ts`** (105 tests: cada punto de «terminado» de C2 contra la sonda y el catálogo) y **`china-units-bodies.test.ts`** (8: **`quotes` no se toca**,
+  sobre el texto de las migraciones de C2 en adelante —ni `ALTER TABLE`, ni trigger, ni escritura, ni redefinir `enforce_final_quote_edit`— y sobre el catálogo —el cuerpo de la función por su sha256 y
+  los tres triggers de `quotes`—; y `delete_china_unit_state`, sólo inserciones).
+- **`verify:leaks` F28** (16 chequeos, **290 OK · 0 FAIL** en total): `anon` sin nada; **sin `china.unit.read` no se lee ninguna fila de una unidad, ni de su transporte ni de su historial** —aunque se
+  tenga la clave de escribir y se acabe de crear la unidad, la de mover o las de los otros flujos—; sólo mueve `china.unit.advance`; sólo crea, anota N, borra y abre las opciones de transporte
+  `china.unit.write`; la fase no se escribe directo; la cantidad de una venta no se escribe directo; el celular de un lead que quien crea no ve no viaja. **Mutación**: abrir `china_units: leer`
+  a `USING (true)` da 2 FAIL (lectura y edición por rol); restaurada, 0.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de la suite e2e: **`state_transition` y `state_catalog` idénticas**, ninguna línea de `quotes` cambió; 94 líneas nuevas y 46 modificadas
+  (las cuatro tablas, las tres claves, los seis auxiliares), todas explicadas en `docs/rbac/README.md`. Baseline regenerada.
+- **`e2e/china-unidades.spec.ts`** (8 tests, dos sesiones y la API REST de verdad; ver arriba).
+
+### Verificación
+
+- `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check .` limpio. `pnpm test`: **4382 tests** (283 archivos). `pnpm gen:types` y `pnpm gen:sql-snapshot`
+  regenerados sobre `db reset` limpio (CLI instalada 2.109.1, árbol principal).
+- `pnpm verify:leaks`: **290 OK · 0 FAIL**. `rbac-smoke --check`: idéntico tras regenerar.
+- **e2e: la suite completa, una vez: 176 de 176** (16,3 min: los 168 de antes más los 8 de `china-unidades.spec.ts`; `flujos-china` y `roles-flujos-bloque` cambiaron como se dijo arriba).
+
+### Lo que se vio y no se tocó
+
+- **La pestaña China no cuenta unidades por fase.** Borrar una fase con unidades (o que alguna tuvo en su historial) la rechaza la base con un mensaje legible, pero el diálogo no lo anticipa como en
+  Repuestos (`part_flow_counts`). Se pide con C3 junto con el bloque «Transporte» de la pestaña.
+- **`state-requirements-section.tsx` dice «Todavía no hay nada que pedir… los datos se agregan más adelante»** en el caso, ya raro, de una fase de China que pidió los ocho datos; la frase es de C1.
+- **`getChinaFlowData` (`queries/flujos-china.ts`) lee con `?? []`**, la deuda 3c que el bloque de roles evita con `readWithRetry`. Es de C1; no se tocó.
+- **La cantidad de una venta la lee cualquiera que lea la cotización, y en el seed cualquier asesor lee las cotizaciones aunque no las haya creado** (la sonda: `advanceOnly` y `writeOnly` leen las tres
+  filas). Es lo que dice §2.2 («quien lee la cotización»); es una cantidad, no un precio.
+- **`trg_quotes_enforce_final` frena la edición de una cotización final también a `postgres`** (sin `auth.uid()` no es admin): la sonda invalida la cotización «inerte» como admin, que es además la
+  premisa del caso (§2.2: quien puede editar una final es admin o dueño).
+- **Un `INSERT` en `china_unit_transport` de una unidad que quien escribe no lee pasa** (la FK no mira la RLS): no filtra nada —no hay `RETURNING`— y es el mismo comportamiento de `vehicle_transport`.
+
+### Lo que no se hizo (a propósito)
+
+C3 y todo lo que sigue: ninguna pantalla, ninguna ruta `(china)`, ni el ítem de nav, ni `actions/` o `queries/` de la feature (nada los llamaría), ni el rótulo «Unidad 2 de 3», ni el panel
+«Esta venta cubre [N] unidades» (hasta C3 la cantidad se anota con la RPC a mano). Tampoco `_china_unit_reached_state` (la regla de «llegó» de §3.3 la consume C6), `china_container_groups` (C4), los
+documentos (C5), el vínculo con los proyectos de repuestos ni la fase de llegada (C6), la demora (D1) ni el aviso de las unidades en `_trash_preview` (§13).

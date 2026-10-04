@@ -82,7 +82,7 @@ configuracion/
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
 │   ├── china-flow-data.ts          # C1: las filas de China con la forma de las de vehículos (chinaStateAsFlowState, …) — puro, con test; como part-flow-data.ts
-│   ├── role-flows.ts               # R1: describeRoleInFlows — qué puede un rol en USA y Repuestos (ver, configurar, mover fase por fase y por qué) — puro; test contra la baseline de state_transition
+│   ├── role-flows.ts               # R1: describeRoleInFlows — qué puede un rol en USA, China y Repuestos (ver, configurar, mover fase por fase y por qué) — puro; test contra la baseline de state_transition
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
 │   ├── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
@@ -111,8 +111,8 @@ configuracion/
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
 │   ├── flujos-conexiones.ts        # E3: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA mira Repuestos y al revés)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
-│   ├── flujos-china.ts             # getChinaFlowData (C1): lo mismo para China, con la forma de FlujosData; sin conteos (no hay unidades hasta C2) ni documentos (C5)
-│   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (sin clave, sin `advanceHolders`)
+│   ├── flujos-china.ts             # getChinaFlowData (C1): lo mismo para China, con la forma de FlujosData; sin conteos de unidades por fase (se piden con C3) ni documentos (C5)
+│   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (`parts.item.advance`, `china.unit.advance`: de ahí sale `advanceHolders`)
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
 │   ├── flow-transport.ts           # T1: getFlowTransportOptions(flujo) (lo que ofrecen HOY los selectores, la RPC; la usan la tarjeta «Transporte» de USA y el drawer del repuesto) y getFlowTransportData (la oferta de cada flujo + entre qué se elige, para el bloque «Transporte»)
@@ -124,7 +124,7 @@ configuracion/
 │   ├── exchange-rates.ts           # getExchangeRates (cache): el tipo de cambio para el topbar
 │   ├── web-showcase.ts             # getWebShowcaseSwitches: show_usa/show_china/show_office — los leen /vehiculos y las 3 fichas
 │   ├── roles.ts                    # getRolesAdminData: roles + catálogo de permisos + dominancia + flows (todo con readWithRetry)
-│   ├── role-flows.ts               # getRoleFlowsData (R1): fases, transiciones y las tres tablas puente de concesiones, con readWithRetry
+│   ├── role-flows.ts               # getRoleFlowsData (R1): fases de los tres flujos, transiciones de USA y las cuatro tablas puente de concesiones (USA ×2, China, Repuestos), con readWithRetry
 │   ├── equipo.ts                   # getEquipoData: profiles + roles/asignaciones + importer + cartera de leads por persona
 │   ├── ports.ts                    # getPortsData: todos los puertos, ordenados por nombre; getPortsDefaultCountry: la capa global del predeterminado
 │   ├── web-articles.ts             # getWebArticlesData (listado + opciones), getWebArticleById, getWebArticleFormOptions (autor stale incluido)
@@ -135,7 +135,7 @@ configuracion/
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
 │   ├── flow-transport-actions.ts   # T1: setFlowTransportOffer → set_flow_transport_offer (reemplaza la oferta ENTERA; gate: la clave de configurar el flujo; PT409)
-│   ├── china-unit-state-actions.ts  # C1: la gemela de part-state-actions para China (once RPC *_china_unit_state*), gate flows.china.write — sin esperas (la pantalla no las ofrece hasta C2/C6)
+│   ├── china-unit-state-actions.ts  # C1: la gemela de part-state-actions para China (once RPC *_china_unit_state*), gate flows.china.write — sin esperas (la pantalla no las ofrece hasta C6)
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
@@ -560,18 +560,26 @@ en vez de esconder:
 - **Documentos** (llegan con C5): `FLOW_STRUCTURE.china.documentCatalog = 'none'`. «Qué pide para
   entrar» no ofrece «Documento» y explica por qué; si alguien lo pide por la API,
   `add_china_unit_state_requirement` lo rechaza con 22023 y un mensaje que dice qué se puede pedir.
-- **Datos** (llegan con C2, junto con su evaluador): `CHINA_FLOW_FIELDS` nace vacío, espejo del
-  catálogo vacío de la base (`_china_unit_state_requirement_fields`). Fijado por
-  `china-flow-config.sql-parity.test.ts`.
+- **Datos** (C2, junto con su evaluador y con `china_units`): `CHINA_FLOW_FIELDS` son las ocho claves
+  `unit.*` —el VIN y las siete columnas del transporte de la unidad—, espejo exacto del catálogo de la
+  base (`_china_unit_state_requirement_fields`), y «Qué pide para entrar» las ofrece como «Dato». Nació
+  vacío en C1 a propósito (con el catálogo vacío el trigger de forma rechazaba todo requisito de dato).
+  Fijado por `china-flow-config.sql-parity.test.ts`; el evaluador y lo que hace
+  `change_china_unit_state` con ellos, por `features/china`.
 - **Esperas** (`add_china_unit_state_wait`, a una fase de Repuestos): la RPC existe y se prueba, pero
-  **la pantalla no las ofrece todavía**: nadie las evalúa hasta C2 y la pestaña Repuestos no ve las
-  de China hasta C6 (E1 antes de E3, mismo criterio). Borrar una fase de Repuestos que una de China
-  espera da un mensaje legible (`delete_part_state` la cuenta).
-- **Clave de mover** (`china.unit.advance`, C2): la regla de roles por fase se edita, pero sin
-  `advanceHolders` el aviso «nadie puede mover hasta acá» no se inventa
-  (`queries/flujos-phase-roles.ts`, compartido con Repuestos).
-- **Transporte** (bloque «Transporte» de la pestaña, C3), **la fila China del bloque de roles** (C2),
-  **demora** (D1) y **fase de llegada** (C6): ninguno de los tres aparece.
+  **la pantalla no las ofrece todavía**: `change_china_unit_state` las evalúa desde C2, pero **ninguna
+  aplica hasta C6** (una unidad no puede tener proyecto de repuestos sin `part_projects.china_unit_id`) y
+  la pestaña Repuestos no ve las de China hasta entonces (E1 antes de E3, mismo criterio). Borrar una fase
+  de Repuestos que una de China espera da un mensaje legible (`delete_part_state` la cuenta).
+- **Clave de mover** (`china.unit.advance`, desde C2): `queries/flujos-phase-roles.ts` ya trae
+  `advanceHolders` también para China (antes la clave no existía y el aviso «nadie puede mover hasta
+  acá» no se inventaba), así que restringir una fase a un rol que ninguna persona con la clave tiene
+  avisa igual que en Repuestos.
+- **Unidades en la fase**: la pestaña no cuenta unidades por fase (se pide con C3). Borrar una fase con
+  unidades, o que alguna tuvo en su historial, la rechaza la base con un mensaje legible
+  (`delete_china_unit_state`, C2); el diálogo todavía no lo anticipa como lo hace en Repuestos.
+- **Transporte** (bloque «Transporte» de la pestaña, C3), **demora** (D1) y **fase de llegada** (C6): ninguno
+  de los tres aparece.
 
 El género importa: lo que recorre China es **una unidad** (femenino) y los textos genéricos de la pantalla
 ya decían «un/el/ningún {sustantivo}». `nounForms(kind)` (`lib/flow-model.ts`) da los determinantes y
@@ -928,13 +936,14 @@ visible (patrón `disabledReason` de `XCell`).
 
 ### El bloque «Flujos» (R1)
 
-Arriba de la matriz, en el detalle de cada rol: por flujo (USA, Repuestos; la fila China
-llega con C2, cuando existen `china.unit.*`), **Ver · Configurar · Mover** y de dónde sale cada respuesta (la
+Arriba de la matriz, en el detalle de cada rol: por flujo (USA, China, Repuestos; la fila China
+llegó con C2, cuando existen `china.unit.*`), **Ver · Configurar · Mover** y de dónde sale cada respuesta (la
 clave, con salto a su fila; el rol de sistema; las concesiones de la fase).
 `describeRoleInFlows` (`lib/role-flows.ts`) calcula **sin I/O** lo que ya espejan
 `passesRoleGate` (USA, entrada por entrada: la transición con lista propia o la
-fase, más las concesiones) y la regla de repuestos (clave + lista de la fase,
-sin exención). Describe lo guardado, no los interruptores sin guardar.
+fase, más las concesiones) y la regla de repuestos y de China (clave de avanzar + lista
+de la fase, sin exención: `china.unit.advance` con `china_unit_state_allowed_roles`, una
+sola función compartida, `describeListedMove`). Describe lo guardado, no los interruptores sin guardar.
 
 - **«Siempre» (USA) sale de ser dueño o admin (por rol) o, desde R2, de tener
   `logistics.state.transition.any`: «Siempre (por la clave)»**, con el motivo
@@ -949,7 +958,7 @@ sin exención). Describe lo guardado, no los interruptores sin guardar.
   de USA, entrada por entrada, con la matriz de `state_transition` de
   `docs/rbac/baseline.csv` para los tres roles de sistema (comparte el lector
   `test/rbac-baseline.ts` con `state-targets.baseline.test.ts`).
-- **Lecturas**: roles, permisos, `role_permissions`, las tres tablas puente, las
+- **Lecturas**: roles, permisos, `role_permissions`, las cuatro tablas puente, las
   fases y `rbac_permission_admin_count` van por `readWithRetry`: un error es un
   error, no «sin roles» ni «este rol no puede nada» (deuda 3c).
 

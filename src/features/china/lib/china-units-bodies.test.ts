@@ -1,0 +1,207 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import {
+  MIGRATIONS_DIR,
+  migrationFiles,
+  sqlFunction,
+  sqlTrigger,
+} from '../../../../test/sql-parity/catalog'
+
+/**
+ * C2 (docs/flujos-por-origen.md §2.2, §9, §10.3): lo que C2 NO cambia de lo que ya existe.
+ *
+ *  1. **`quotes` no se toca.** Ni columna, ni `CHECK`, ni trigger sobre `quotes`, y
+ *     `enforce_final_quote_edit` no se redefine (decisión #9: la cantidad de una venta vive en
+ *     `china_quote_units`, una tabla nueva y vacía). `quotes` está en producción con su RLS y sus
+ *     triggers; el wizard y `saveChinaQuote` no cambian. Se fija sobre el TEXTO de las migraciones
+ *     de C2 en adelante (el plan entero respeta lo mismo: §10.3) y sobre el catálogo (el cuerpo de
+ *     `enforce_final_quote_edit` y los triggers de `quotes` son los de antes de C2).
+ *  2. **`delete_china_unit_state`**, la única función de C1 que C2 redefine, conserva cada línea
+ *     de código de su cuerpo vigente (20261003210000), entera y en orden, y las únicas líneas de
+ *     código agregadas son las dos cuentas que C1 dejó prometidas. Los comentarios sí cambian: el
+ *     de C1 anunciaba lo que este paso hace. No está en producción (C1 tampoco), pero la forma de
+ *     garantizar que su comportamiento previo no cambió es la misma que en C1.
+ *
+ * Lo que las inserciones HACEN lo mide la sonda de `china-units.sql-parity.test.ts`.
+ */
+
+const FIRST_C2_MIGRATION = '20261003220000'
+
+function read(file: string): string {
+  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+}
+
+/** El texto de una migración sin sus comentarios de línea (`-- …`): lo que se ejecuta. */
+function code(file: string): string {
+  return read(file)
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('--'))
+    .join('\n')
+}
+
+describe('`quotes` no se toca', () => {
+  const files = migrationFiles().filter((f) => f >= FIRST_C2_MIGRATION)
+
+  it('hay migraciones de C2 que mirar', () => {
+    expect(files.length).toBeGreaterThanOrEqual(2)
+    expect(files).toContain('20261003230000_china_units.sql')
+  })
+
+  it.each(files)(
+    '%s: ni ALTER TABLE, ni trigger, ni escritura sobre quotes, y no redefine enforce_final_quote_edit',
+    (file) => {
+      const sql = code(file)
+      expect(sql).not.toMatch(
+        /alter\s+table\s+(if\s+exists\s+)?(only\s+)?"?public"?\."?quotes"?(\s|;)/i,
+      )
+      expect(sql).not.toMatch(
+        /create\s+(or\s+replace\s+)?(constraint\s+)?trigger[^;]*\bon\s+"?public"?\."?quotes"?\b/i,
+      )
+      expect(sql).not.toMatch(
+        /create\s+(or\s+replace\s+)?function\s+"?public"?\."?enforce_final_quote_edit"?/i,
+      )
+      expect(sql).not.toMatch(/insert\s+into\s+"?public"?\."?quotes"?\b/i)
+      expect(sql).not.toMatch(/update\s+"?public"?\."?quotes"?\b/i)
+      expect(sql).not.toMatch(/delete\s+from\s+"?public"?\."?quotes"?\b/i)
+    },
+  )
+
+  it('el cuerpo de enforce_final_quote_edit es el de antes de C2 (sha256 del catálogo)', () => {
+    const digest = crypto
+      .createHash('sha256')
+      .update(sqlFunction('enforce_final_quote_edit').src)
+      .digest('hex')
+    expect(digest).toBe(
+      '65c0f60327d2c31a6eaea3a864210bfeeed24a065f99e5be6ed31c3e705c9f7f',
+    )
+  })
+
+  it('los triggers de quotes siguen apuntando a las mismas tres funciones', () => {
+    expect(sqlTrigger('trg_quotes_enforce_final')).toMatchObject({
+      table: 'quotes',
+      timing: 'BEFORE',
+      events: ['UPDATE'],
+      execFunction: 'enforce_final_quote_edit',
+    })
+    expect(sqlTrigger('trg_quotes_upd').execFunction).toBe(
+      'quotes_set_updated_at',
+    )
+    expect(sqlTrigger('trg_quote_revisions').execFunction).toBe(
+      'log_quote_revision',
+    )
+  })
+
+  it('lo único que C2 hace con una cotización es una FK desde sus tablas y un FOR UPDATE: ninguna columna de china_units guarda un precio', () => {
+    const sql = read('20261003230000_china_units.sql')
+    expect(sql).toMatch(
+      /REFERENCES "public"\."quotes"\("id"\) ON DELETE CASCADE/,
+    )
+    expect(sql).toMatch(
+      /REFERENCES "public"\."quotes"\("id"\) ON DELETE SET NULL/,
+    )
+    const table = sql.slice(
+      sql.indexOf('CREATE TABLE "public"."china_units"'),
+      sql.indexOf('ALTER TABLE "public"."china_units" OWNER'),
+    )
+    expect(table).not.toMatch(/price|cost|amount|total|usd|bob/i)
+  })
+})
+
+// ── delete_china_unit_state ──────────────────────────────────────────────────
+
+const PREVIOUS = '20261003210000_china_flow_config.sql'
+const CURRENT = '20261003230000_china_units.sql'
+const HEAD = 'CREATE OR REPLACE FUNCTION "public"."delete_china_unit_state"('
+
+function bodyOf(file: string): string {
+  const sql = read(file)
+  const start = sql.indexOf(HEAD)
+  expect(
+    start,
+    `${file} no define delete_china_unit_state`,
+  ).toBeGreaterThanOrEqual(0)
+  const open = sql.indexOf('AS $$', start)
+  const end = sql.indexOf('\n$$;', open)
+  return sql.slice(open + 'AS $$'.length, end)
+}
+
+const codeLines = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('--'))
+
+function insertions(before: string[], after: string[]) {
+  const n = before.length
+  const m = after.length
+  const lcs: number[][] = Array.from({ length: n + 1 }, () =>
+    new Array<number>(m + 1).fill(0),
+  )
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i]![j] =
+        before[i] === after[j]
+          ? lcs[i + 1]![j + 1]! + 1
+          : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!)
+    }
+  }
+  const added: string[] = []
+  let i = 0
+  let j = 0
+  while (j < m) {
+    if (i < n && before[i] === after[j]) {
+      i++
+      j++
+    } else if (i < n && lcs[i + 1]![j]! >= lcs[i]![j + 1]!) {
+      i++
+    } else {
+      added.push(after[j]!)
+      j++
+    }
+  }
+  return { added, survives: lcs[0]![0] === n }
+}
+
+/** Lo que agrega C2 a `delete_china_unit_state`: unidades en la fase y unidades con la fase en su historial. */
+const ADDED: string[] = [
+  'v_unit_count         integer;',
+  'v_history_count      integer;',
+  'select count(*) into v_unit_count',
+  'from public.china_units where current_state_id = p_id;',
+  'if v_unit_count > 0 then',
+  "raise exception 'No se puede borrar «%»: % unidad(es) están en esta fase ahora mismo.',",
+  "v_old.name, v_unit_count using errcode = '23514';",
+  'end if;',
+  'select count(distinct unit_id) into v_history_count',
+  'from public.china_unit_state_history',
+  'where from_state_id = p_id or to_state_id = p_id;',
+  'if v_history_count > 0 then',
+  "raise exception 'No se puede borrar «%»: % unidad(es) la tienen en su historial.',",
+  "v_old.name, v_history_count using errcode = '23514';",
+  'end if;',
+]
+
+describe('delete_china_unit_state: sólo inserciones sobre el cuerpo de C1', () => {
+  it('nada entre C1 y C2 la vuelve a definir, y C2 es la última definición', () => {
+    const files = migrationFiles()
+    const definers = files.filter(
+      (f) =>
+        read(f).includes(HEAD) ||
+        read(f).includes('public.delete_china_unit_state('),
+    )
+    expect(definers.at(-1)).toBe(CURRENT)
+    expect(definers).toEqual([PREVIOUS, CURRENT])
+  })
+
+  it('cada línea de código vigente sobrevive entera y en orden, y las agregadas son exactamente éstas', () => {
+    const { added, survives } = insertions(
+      codeLines(bodyOf(PREVIOUS)),
+      codeLines(bodyOf(CURRENT)),
+    )
+    expect(survives).toBe(true)
+    expect(added).toEqual(ADDED)
+  })
+})

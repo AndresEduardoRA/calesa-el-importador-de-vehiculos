@@ -7,8 +7,9 @@ import { groupIds } from './flujos-roles'
 /**
  * Lo que hace falta para decir qué puede un rol en cada flujo (el bloque
  * «Flujos» de `/configuracion/roles`, docs/flujos-por-origen.md §6.4): las fases
- * y transiciones de USA, las fases de Repuestos y las concesiones de sus tablas
- * puente (`vehicle_state_allowed_roles`, `vehicle_state_transition_allowed_roles`,
+ * y transiciones de USA, las fases de China y de Repuestos y las concesiones de
+ * sus tablas puente (`vehicle_state_allowed_roles`,
+ * `vehicle_state_transition_allowed_roles`, `china_unit_state_allowed_roles`,
  * `part_state_allowed_roles`).
  *
  * Son catálogos de cardinalidad fija —una decena de fases y sus transiciones—,
@@ -25,6 +26,8 @@ export async function getRoleFlowsData(): Promise<RoleFlowsData> {
     usaTransitions,
     usaStateGrants,
     usaTransitionGrants,
+    chinaPhases,
+    chinaStateGrants,
     partPhases,
     partStateGrants,
   ] = await Promise.all([
@@ -46,6 +49,16 @@ export async function getRoleFlowsData(): Promise<RoleFlowsData> {
         .from('vehicle_state_transition_allowed_roles')
         .select('transition_id, role_id'),
     ),
+    readWithRetry('china_unit_states', () =>
+      supabase
+        .from('china_unit_states')
+        .select('id, name, is_active, sort_order'),
+    ),
+    readWithRetry('china_unit_state_allowed_roles', () =>
+      supabase
+        .from('china_unit_state_allowed_roles')
+        .select('state_id, role_id'),
+    ),
     readWithRetry('part_states', () =>
       supabase.from('part_states').select('id, name, is_active, sort_order'),
     ),
@@ -62,6 +75,15 @@ export async function getRoleFlowsData(): Promise<RoleFlowsData> {
       transitions: usaTransitions ?? [],
       stateGrants: groupIds(usaStateGrants ?? [], 'state_id'),
       transitionGrants: groupIds(usaTransitionGrants ?? [], 'transition_id'),
+    },
+    china: {
+      phases: (chinaPhases ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        isActive: p.is_active,
+        sortOrder: p.sort_order,
+      })),
+      stateGrants: groupIds(chinaStateGrants ?? [], 'state_id'),
     },
     parts: {
       phases: (partPhases ?? []).map((p) => ({

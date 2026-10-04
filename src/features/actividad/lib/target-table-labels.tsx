@@ -32,6 +32,8 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   china_unit_states: 'Fase de China',
   china_unit_state_transitions: 'Transición de fase de China',
   china_unit_state_requirements: 'Requisito de fase de China',
+  china_units: 'Unidad China',
+  china_quote_units: 'Unidades de una venta China',
   document_types: 'Tipo de documento',
   part_conditions: 'Condición de repuesto',
   part_transport_modes: 'Vía de transporte de repuestos',
@@ -91,6 +93,8 @@ export function TargetTableIcon({
     case 'china_unit_state_transitions':
     case 'part_projects':
     case 'part_items':
+    case 'china_units':
+    case 'china_quote_units':
       return <Car size={size} className={className} />
     case 'vehicle_state_requirements':
     case 'part_state_requirements':

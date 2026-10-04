@@ -227,7 +227,12 @@ begin
   -- ── 2. La puerta: quién puede leer y quién escribir ─────────────────────────
   v_out := v_out || jsonb_build_object(
     'optionsAdvisor', pg_temp.run_as(v_adv, $q$select public.flow_transport_options('usa')$q$),
+    -- C2 (#5 de §14): china.unit.write —la clave que abre las opciones de transporte de China— nace en
+    -- dueño y admin, así que la puerta se mide con un asesor sin clave (42501) y los dos que la tienen
+    -- la cruzan. Hasta C1 nadie tenía la clave y el caso corría como dueño.
+    'optionsChinaAdvisor', pg_temp.run_as(v_adv, $q$select public.flow_transport_options('china')$q$),
     'optionsChinaOwner', pg_temp.run_as(v_owner, $q$select public.flow_transport_options('china')$q$),
+    'optionsChinaAdmin', pg_temp.run_as(v_admin, $q$select public.flow_transport_options('china')$q$),
     'optionsUnknownFlow', pg_temp.run_as(v_owner, $q$select public.flow_transport_options('motos')$q$),
     'optionsNullFlow', pg_temp.run_as(v_owner, $q$select public.flow_transport_options(null)$q$),
     'setAdvisor', pg_temp.run_as(v_adv, $q$select public.set_flow_transport_offer('usa', '{}', '{}', '{}')$q$,

@@ -459,6 +459,7 @@ componentes principales, dependencias y puntos de extensión.
 | [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos                                                                |
 | [`catalogo`](src/features/catalogo/README.md)             | Orígenes china/oficina de `/vehiculos`: catálogo Oficina (venta en plaza) + tab China                                |
 | [`logistica`](src/features/logistica/README.md)           | La cadena (vehículos agrupados por fase) + gestión de embarques y declaraciones aduaneras                            |
+| [`china`](src/features/china/README.md)                   | El tercer flujo: unidades China de una venta final, su transporte y su fase (hoy sólo la base, C2)                   |
 | [`repuestos`](src/features/repuestos/README.md)           | Sección Repuestos, por clave `parts.project.read`: catálogos, flujo, pedidos, documentos, compras, stock y cotizador |
 | [`oportunidades`](src/features/oportunidades/README.md)   | Embudo kanban de oportunidades                                                                                       |
 | [`share`](src/features/share/README.md)                   | Compartir cotización/vehículo (texto IA, imagen, editor Konva)                                                       |

@@ -66,6 +66,7 @@ import {
   chinaFlowConfigProbeSql,
   parseChinaFlowConfigProbe,
 } from './china-flow-config-probe'
+import { chinaUnitsProbeSql, parseChinaUnitsProbe } from './china-units-probe'
 import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
@@ -600,6 +601,8 @@ export function buildSnapshot(): SchemaSnapshot {
     chinaFlowConfigProbe: parseChinaFlowConfigProbe(
       psql(chinaFlowConfigProbeSql()),
     ),
+    // C2 (docs/flujos-por-origen.md §2, §3.4, §6.3): las unidades China, por comportamiento.
+    chinaUnitsProbe: parseChinaUnitsProbe(psql(chinaUnitsProbeSql())),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
     // vehículo en la papelera.

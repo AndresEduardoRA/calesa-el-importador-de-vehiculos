@@ -11,6 +11,7 @@ import type { StateTransitionMatrixProbeSnapshot } from './state-transition-matr
 import type { VehicleTransitionRolesProbeSnapshot } from './vehicle-transition-roles-probe'
 import type { PartFlowConfigProbeSnapshot } from './part-flow-config-probe'
 import type { ChinaFlowConfigProbeSnapshot } from './china-flow-config-probe'
+import type { ChinaUnitsProbeSnapshot } from './china-units-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
@@ -233,6 +234,8 @@ export interface SchemaSnapshot {
   /** B2a: cada RPC de configuración de repuestos contra su gemela de vehículos. */
   partFlowConfigProbe: PartFlowConfigProbeSnapshot
   chinaFlowConfigProbe: ChinaFlowConfigProbeSnapshot
+  /** C2: las unidades China (cota, alta, baja, cambio de fase, esperas, papelera), por comportamiento. */
+  chinaUnitsProbe: ChinaUnitsProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
@@ -486,6 +489,11 @@ export function partFlowConfigProbe(): PartFlowConfigProbeSnapshot {
 /** La sonda del flujo China (C1): los pares {repuestos, China} de cada RPC de configuración. */
 export function chinaFlowConfigProbe(): ChinaFlowConfigProbeSnapshot {
   return loadSnapshot().chinaFlowConfigProbe
+}
+
+/** La sonda de las unidades China (C2). */
+export function chinaUnitsProbe(): ChinaUnitsProbeSnapshot {
+  return loadSnapshot().chinaUnitsProbe
 }
 
 /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */

@@ -1743,6 +1743,36 @@ cambian** (test sobre el catálogo y `rbac-smoke` idéntico); el celular no se c
 si quien crea no lo puede ver; mandar el modelo o la cotización a la papelera no
 esconde las unidades, y purgar la cotización borra su fila de `china_quote_units`.
 
+**Precisiones que C2 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **El plan pide que `change_china_unit_state(s)` evalúe esperas y `china_unit_waits` las lea, y el vínculo que las hace
+  aplicar es de C6.** Una espera de una unidad a sus repuestos necesita `part_projects.china_unit_id` (§3.1, §7.2: C6); sin él ninguna
+  unidad tiene proyecto, y §3.3 dice que una unidad sin proyecto no espera. Se construyó **todo el camino** —la rama de espera, el
+  motivo con sus números, el lector con su gate— sobre **una sola función**, `_china_unit_parts_wait_facts`, que hoy responde «no aplica»
+  y que C6 reemplaza por la cuenta real sin tocar nada más. La sonda la reemplaza dentro de su transacción para ejercitar la rama.
+- **§2.2 clasifica las cuatro funciones que leen `quotes` como `filtra`; son tres.** `enforce_quote_units_floor` tiene que ver la
+  cotización aunque esté en la papelera (el piso protege las unidades creadas de una cotización viva o escondida) y se aparta sólo cuando
+  la cotización ya no existe —la purga se lleva su fila por CASCADE—: `ve-la-papelera`. No se apoya en el orden en que Postgres dispara
+  los dos disparadores de la FK (depende de nombres generados con OID).
+- **§2.3 y §9 nombran el catálogo `unit.*` sin enumerarlo.** Son ocho claves: `unit.vin` y las siete columnas de `china_unit_transport`,
+  con las etiquetas de `transport.*` de USA. No hay `unit.client_*` (el cliente es obligatorio desde el alta y su celular es sensible).
+- **§2.4 saca `client_name` del lead y no dice qué pasa si la cotización no tiene lead** (`quotes.lead_id` es opcional). La RPC rechaza
+  con un mensaje que lo dice, en vez de inventar un nombre. C3 tiene que ofrecer vincular uno.
+- **La condición de §2.2 no nombra el estado de la cotización en `set_china_quote_units`, pero la lista de «terminado» pide rechazar
+  una invalidada.** Las dos RPC usan la misma función (`_china_quote_units_blocker`: China, `final`, `status = 'active'`, sin
+  `office_vehicle_id`); una cotización «reportada» tampoco crea ni cubre más de una unidad. Escribir 1 siempre se puede.
+- **Quien escribe unidades sin poder leerlas no las edita.** La política de `UPDATE` pide `china.unit.write`, pero la RLS le pide además
+  ver la fila: con sólo esa clave se crea y se anota N (las RPC son `DEFINER`) y no se edita nada. Es lo mismo que en Repuestos.
+- **`delete_china_unit` sólo mira el historial.** «Sin documentos ni proyecto» (§2.5) se suman con C5 y C6, que crean esas tablas; sus
+  FK `RESTRICT` son la red mientras tanto y la RPC atrapa el `23503`.
+- **`china.unit.advance` ya existe, así que `getPhaseFlowRoleGrants('china')` pasa a traer `advanceHolders`** (C1 lo había dejado
+  apagado por eso) y la pestaña China avisa «nadie puede mover hasta acá» como la de Repuestos.
+- **Seis tests existentes cambian porque afirmaban que China no tenía datos, clave o fila**: tres propios de China que anunciaban
+  «C2 lo llena» (el catálogo vacío en `china-flow-config.sql-parity` y en `china-flow-data`, y «nada que pedir» en
+  `e2e/flujos-china`), dos del bloque de roles de R1 (`role-flows.test.ts` y `e2e/roles-flujos-bloque`: «sólo dos flujos» y «China
+  todavía no existe») y el de `flow-transport.sql-parity`, el único compartido con USA y Repuestos, que se cambió con aprobación
+  explícita (sólo su línea de China). Están listados en la entrada de `docs/DECISIONES.md`.
+
 **C3 · Las pantallas.** La sección `(china)`, `/china` (la hoja, los filtros en la
 URL, mover por lote), `/china/unidades/[id]` (la ficha con el transporte desplegado
 y el historial), «Crear unidades China» y «2 de 3» con sus enlaces en la cotización,

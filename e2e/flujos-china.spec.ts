@@ -132,11 +132,12 @@ test.describe('owner', () => {
     await expect(
       page.getByText('Quién puede mover una unidad hasta acá'),
     ).toBeVisible()
-    // Nada para pedir todavía (documentos y datos llegan más adelante): lo dice.
+    // Desde C2 hay datos para pedir (las ocho claves unit.*): ya no dice «nada que pedir» y
+    // «Agregar» está. El documento llega con C5 y la espera, con C6.
     await expect(
       page.getByText(/Todavía no hay nada que pedir en una fase de este flujo/),
-    ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Agregar' })).toHaveCount(0)
+    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Agregar' })).toBeVisible()
     for (const absent of [
       'Participación en logística',
       'Alerta por demora',
@@ -273,7 +274,8 @@ test.describe('un rol aditivo con sólo flows.china.write', () => {
       .first()
       .click()
     await expect(page.getByText('Roles que pueden mover')).toBeVisible()
-    // Aún no hay clave de mover (llega con C2): no se inventa el aviso «nadie puede mover».
+    // La clave de mover existe desde C2, pero con el editor recién abierto no hay ningún rol
+    // elegido: no hay nada que avisar.
     await expect(page.getByText(/Nadie puede mover/)).toHaveCount(0)
     const overflow = await page.evaluate(
       () =>

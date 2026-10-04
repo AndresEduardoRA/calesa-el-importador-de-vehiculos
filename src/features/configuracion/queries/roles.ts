@@ -70,7 +70,7 @@ export interface RolesAdminData {
    */
   permissionAdminCount: number
   /**
-   * Las fases y concesiones de USA y Repuestos, para el bloque «Flujos»
+   * Las fases y concesiones de USA, China y Repuestos, para el bloque «Flujos»
    * (`describeRoleInFlows`, docs/flujos-por-origen.md §6.4).
    */
   flows: RoleFlowsData

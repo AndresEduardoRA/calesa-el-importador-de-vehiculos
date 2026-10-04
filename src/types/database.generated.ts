@@ -889,6 +889,42 @@ export type Database = {
           },
         ]
       }
+      china_quote_units: {
+        Row: {
+          quote_id: string
+          units_count: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          quote_id: string
+          units_count: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          quote_id?: string
+          units_count?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_quote_units_quote_id_fkey'
+            columns: ['quote_id']
+            isOneToOne: true
+            referencedRelation: 'quotes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_quote_units_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       china_unit_state_allowed_roles: {
         Row: {
           created_at: string
@@ -928,6 +964,65 @@ export type Database = {
             columns: ['state_id']
             isOneToOne: false
             referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_unit_state_history: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          from_state_id: string | null
+          id: string
+          note: string | null
+          to_state_id: string
+          unit_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          from_state_id?: string | null
+          id?: string
+          note?: string | null
+          to_state_id: string
+          unit_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          from_state_id?: string | null
+          id?: string
+          note?: string | null
+          to_state_id?: string
+          unit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_state_history_changed_by_fkey'
+            columns: ['changed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_history_from_state_id_fkey'
+            columns: ['from_state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_history_to_state_id_fkey'
+            columns: ['to_state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_history_unit_id_fkey'
+            columns: ['unit_id']
+            isOneToOne: false
+            referencedRelation: 'china_units'
             referencedColumns: ['id']
           },
         ]
@@ -1092,6 +1187,188 @@ export type Database = {
           },
           {
             foreignKeyName: 'china_unit_states_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_unit_transport: {
+        Row: {
+          booking_reference: string | null
+          carrier_company_id: string | null
+          container_number: string | null
+          created_at: string
+          departed_at: string | null
+          destination_port_id: string | null
+          eta: string | null
+          notes: string | null
+          origin_port_id: string | null
+          unit_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          booking_reference?: string | null
+          carrier_company_id?: string | null
+          container_number?: string | null
+          created_at?: string
+          departed_at?: string | null
+          destination_port_id?: string | null
+          eta?: string | null
+          notes?: string | null
+          origin_port_id?: string | null
+          unit_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          booking_reference?: string | null
+          carrier_company_id?: string | null
+          container_number?: string | null
+          created_at?: string
+          departed_at?: string | null
+          destination_port_id?: string | null
+          eta?: string | null
+          notes?: string | null
+          origin_port_id?: string | null
+          unit_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_transport_carrier_company_id_fkey'
+            columns: ['carrier_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_transport_destination_port_id_fkey'
+            columns: ['destination_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_transport_origin_port_id_fkey'
+            columns: ['origin_port_id']
+            isOneToOne: false
+            referencedRelation: 'ports'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_transport_unit_id_fkey'
+            columns: ['unit_id']
+            isOneToOne: true
+            referencedRelation: 'china_units'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_transport_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_units: {
+        Row: {
+          catalog_vehicle_id: string | null
+          client_name: string
+          client_phone: string | null
+          created_at: string
+          created_by: string | null
+          current_state_id: string
+          id: string
+          lead_id: string | null
+          model_label: string
+          notes: string | null
+          quote_id: string | null
+          updated_at: string
+          updated_by: string | null
+          vin: string | null
+        }
+        Insert: {
+          catalog_vehicle_id?: string | null
+          client_name: string
+          client_phone?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_state_id: string
+          id?: string
+          lead_id?: string | null
+          model_label: string
+          notes?: string | null
+          quote_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vin?: string | null
+        }
+        Update: {
+          catalog_vehicle_id?: string | null
+          client_name?: string
+          client_phone?: string | null
+          created_at?: string
+          created_by?: string | null
+          current_state_id?: string
+          id?: string
+          lead_id?: string | null
+          model_label?: string
+          notes?: string | null
+          quote_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vin?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_units_catalog_vehicle_id_fkey'
+            columns: ['catalog_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'catalog_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_units_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_units_current_state_id_fkey'
+            columns: ['current_state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_units_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_units_lead_id_fkey'
+            columns: ['lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads_safe'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_units_quote_id_fkey'
+            columns: ['quote_id']
+            isOneToOne: false
+            referencedRelation: 'quotes'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_units_updated_by_fkey'
             columns: ['updated_by']
             isOneToOne: false
             referencedRelation: 'profiles'
@@ -9287,6 +9564,29 @@ export type Database = {
       }
     }
     Functions: {
+      _china_quote_units_blocker: {
+        Args: {
+          p_import_source: string
+          p_kind: string
+          p_office_vehicle_id: string
+          p_status: string
+        }
+        Returns: string
+      }
+      _china_unit_field_is_set: {
+        Args: { p_field_key: string; p_unit_id: string }
+        Returns: boolean
+      }
+      _china_unit_parts_wait_facts: {
+        Args: { p_part_state_id: string; p_unit_id: string }
+        Returns: {
+          applies: boolean
+          arrived: number
+          ended: number
+          pending: number
+          total: number
+        }[]
+      }
       _china_unit_state_requirement_fields: {
         Args: never
         Returns: {
@@ -9528,6 +9828,29 @@ export type Database = {
         Args: { p_value: Database['public']['Enums']['catalog_drivetrain'] }
         Returns: string
       }
+      change_china_unit_state: {
+        Args: {
+          p_expected_state_id?: string
+          p_note?: string
+          p_to_state_id: string
+          p_unit_id: string
+        }
+        Returns: undefined
+      }
+      change_china_units_state: {
+        Args: {
+          p_expected_state_ids?: string[]
+          p_note?: string
+          p_to_state_id: string
+          p_unit_ids: string[]
+        }
+        Returns: {
+          error_code: string
+          ok: boolean
+          reason: string
+          unit_id: string
+        }[]
+      }
       change_opportunity_stage: {
         Args: {
           p_note?: string
@@ -9565,6 +9888,22 @@ export type Database = {
       }
       chat_unread_total: { Args: never; Returns: number }
       check_lead_phone: { Args: { p_phone: string }; Returns: Json }
+      china_unit_waits: {
+        Args: { p_unit_ids: string[] }
+        Returns: {
+          arrived: number
+          ended: number
+          is_blocking: boolean
+          label: string
+          pending: number
+          requirement_id: string
+          state_id: string
+          total: number
+          unit_id: string
+          wait_state_id: string
+          wait_state_name: string
+        }[]
+      }
       claim_lead_by_phone: { Args: { p_phone: string }; Returns: undefined }
       confirm_reservation: {
         Args: { p_create_payment?: boolean; p_reservation_id: string }
@@ -9616,6 +9955,10 @@ export type Database = {
           p_sort_order?: number
         }
         Returns: string
+      }
+      create_china_units_from_quote: {
+        Args: { p_count: number; p_quote_id: string; p_state_id?: string }
+        Returns: string[]
       }
       create_document_type: {
         Args: { p_description?: string; p_name: string }
@@ -9692,6 +10035,7 @@ export type Database = {
         Args: { p_message_id: string }
         Returns: undefined
       }
+      delete_china_unit: { Args: { p_id: string }; Returns: undefined }
       delete_china_unit_state: { Args: { p_id: string }; Returns: undefined }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
@@ -10477,6 +10821,10 @@ export type Database = {
         }[]
       }
       seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }
+      set_china_quote_units: {
+        Args: { p_quote_id: string; p_units_count: number }
+        Returns: undefined
+      }
       set_china_unit_state_allowed_roles: {
         Args: { p_role_ids: string[]; p_state_id: string }
         Returns: undefined
@@ -10846,6 +11194,10 @@ export type Database = {
         | 'part_quote_accepted'
         | 'flow_settings_updated'
         | 'flow_transport_offer_updated'
+        | 'china_unit_created'
+        | 'china_unit_deleted'
+        | 'china_quote_units_set'
+        | 'china_unit_state_changed'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -11119,6 +11471,10 @@ export const Constants = {
         'part_quote_accepted',
         'flow_settings_updated',
         'flow_transport_offer_updated',
+        'china_unit_created',
+        'china_unit_deleted',
+        'china_quote_units_set',
+        'china_unit_state_changed',
       ],
       notification_type: [
         'auction_ended',

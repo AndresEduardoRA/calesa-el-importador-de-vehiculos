@@ -61,6 +61,10 @@ const ROWS: Rows = {
   vehicle_state_transitions: [],
   vehicle_state_allowed_roles: [{ state_id: 's1', role_id: 'r-extra' }],
   vehicle_state_transition_allowed_roles: [],
+  china_unit_states: [
+    { id: 'c1', name: 'En fábrica', is_active: true, sort_order: 1 },
+  ],
+  china_unit_state_allowed_roles: [{ state_id: 'c1', role_id: 'r-china' }],
   part_states: [{ id: 'p1', name: 'Pedido', is_active: true, sort_order: 1 }],
   part_state_allowed_roles: [{ state_id: 'p1', role_id: 'r-extra' }],
 }
@@ -109,6 +113,7 @@ describe('getRolesAdminData', () => {
     expect(data.roles.map((r) => r.key)).toEqual(['owner'])
     expect(data.permissionAdminCount).toBe(2)
     expect(data.flows.usa.stateGrants).toEqual({ s1: ['r-extra'] })
+    expect(data.flows.china.stateGrants).toEqual({ c1: ['r-china'] })
     expect(data.flows.parts.stateGrants).toEqual({ p1: ['r-extra'] })
   })
 
@@ -121,8 +126,10 @@ describe('getRolesAdminData', () => {
     'vehicle_state_allowed_roles',
     'vehicle_state_transition_allowed_roles',
     'part_state_allowed_roles',
+    'china_unit_state_allowed_roles',
     'vehicle_states',
     'part_states',
+    'china_unit_states',
   ])(
     'si falla la lectura de %s, lanza en vez de mostrar «vacío»',
     async (table) => {
@@ -140,6 +147,9 @@ describe('getRoleFlowsData', () => {
     const flows = await getRoleFlowsData()
     expect(flows.parts.phases).toEqual([
       { id: 'p1', name: 'Pedido', isActive: true, sortOrder: 1 },
+    ])
+    expect(flows.china.phases).toEqual([
+      { id: 'c1', name: 'En fábrica', isActive: true, sortOrder: 1 },
     ])
   })
 
@@ -165,6 +175,31 @@ describe('getRoleFlowsData', () => {
     vi.mocked(createClient).mockResolvedValue(client as never)
     const flows = await getRoleFlowsData()
     expect(flows.parts.stateGrants).toEqual({ p1: ['r-extra'] })
+    expect(calls).toBe(2)
+  })
+
+  it('un 502 en las concesiones de China también se reintenta una vez', async () => {
+    let calls = 0
+    const client = fakeSupabase()
+    const from = client.from
+    client.from = vi.fn((table: string) => {
+      if (table === 'china_unit_state_allowed_roles' && calls++ === 0) {
+        return {
+          select: () => ({
+            then: (resolve: (v: unknown) => unknown) =>
+              resolve({
+                data: null,
+                error: { message: '<html>', code: '' },
+                status: 502,
+              }),
+          }),
+        }
+      }
+      return from(table)
+    })
+    vi.mocked(createClient).mockResolvedValue(client as never)
+    const flows = await getRoleFlowsData()
+    expect(flows.china.stateGrants).toEqual({ c1: ['r-china'] })
     expect(calls).toBe(2)
   })
 })
