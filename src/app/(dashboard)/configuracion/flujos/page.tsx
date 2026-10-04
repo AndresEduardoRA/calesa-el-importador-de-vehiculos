@@ -42,27 +42,30 @@ import {
 } from '@/features/configuracion/actions/state-requirement-actions'
 import {
   flowFromQuery,
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   type FlowKind,
 } from '@/features/configuracion/lib/flow-model'
 import {
   flowTabAccess,
   resolveFlowTab,
 } from '@/features/configuracion/lib/flow-access'
+import { setFlowRule } from '@/features/configuracion/actions/flow-settings-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
 import { getPartFlowData } from '@/features/configuracion/queries/flujos-repuestos'
+import { getFlowSettings } from '@/features/configuracion/queries/flow-settings'
 import { getStateConfigPermissions } from '@/features/configuracion/queries/state-config-permissions'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Dos flujos, una pantalla (docs/repuestos-y-flujos.md §1.1): `?flujo=vehiculos`
- * (el de siempre) o `?flujo=repuestos` (B2b).
+ * Un motor, una pantalla, un flujo por pestaña (docs/flujos-por-origen.md §1.3):
+ * `?flujo=usa` (el de siempre; `?flujo=vehiculos` sigue funcionando como alias) o
+ * `?flujo=repuestos`. `?flujo=china` espera a C1: hoy no tiene pestaña.
  *
  * **El gate es por clave** (§5.3), no sólo por rol: `flowTabAccess` decide quién
- * ve y quién edita cada pestaña —`logistics.state_config.write` la de vehículos,
+ * ve y quién edita cada pestaña —`logistics.state_config.write` la de USA,
  * `flows.parts.write` la de repuestos; dueño y admin ven las dos aunque no
  * escriban—. Sin eso, un rol aditivo sobre asesor que sólo tiene
  * `flows.parts.write` nunca llegaría a su pantalla.
@@ -104,27 +107,33 @@ export default async function FlujosPage({
       {kind === 'parts' ? (
         <PartsFlow tabs={tabs} canWrite={canWrite} />
       ) : (
-        <VehiclesFlow tabs={tabs} />
+        <UsaFlow tabs={tabs} />
       )}
     </div>
   )
 }
 
-async function VehiclesFlow({ tabs }: { tabs: FlowKind[] }) {
-  const [data, audit, { canConfigStates, canWriteCatalog }, showcase] =
-    await Promise.all([
-      getFlujosData(),
-      getFlujosAudit('vehicles'),
-      getStateConfigPermissions(),
-      getWebShowcaseSwitches(),
-    ])
+async function UsaFlow({ tabs }: { tabs: FlowKind[] }) {
+  const [
+    data,
+    audit,
+    { canConfigStates, canWriteCatalog },
+    showcase,
+    settings,
+  ] = await Promise.all([
+    getFlujosData(),
+    getFlujosAudit('usa'),
+    getStateConfigPermissions(),
+    getWebShowcaseSwitches(),
+    getFlowSettings('usa'),
+  ])
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
 
   return (
     <>
       <PageHeader
-        title="El camino del vehículo"
+        title="El camino del vehículo USA"
         subtitle={`De la subasta al patio, en ${inChain} fases. Cada cambio de acá afecta a los ${data.states.reduce(
           (acc, s) =>
             s.is_active && !s.is_final
@@ -134,11 +143,12 @@ async function VehiclesFlow({ tabs }: { tabs: FlowKind[] }) {
         )} vehículos que están en la cadena ahora mismo.`}
       />
 
-      <FlowTabs tabs={tabs} active="vehicles" />
+      <FlowTabs tabs={tabs} active="usa" />
 
       <FlujosScreen
-        key="vehicles"
-        kind="vehicles"
+        key="usa"
+        kind="usa"
+        settings={settings}
         data={data}
         audit={audit}
         canWrite={canConfigStates}
@@ -162,6 +172,9 @@ async function VehiclesFlow({ tabs }: { tabs: FlowKind[] }) {
           onSetDocumentTypeActive: setDocumentTypeActive,
           onSwapDocumentTypeOrder: swapDocumentTypeOrder,
           onDeleteDocumentType: deleteDocumentType,
+          // `bind` y no una flecha: a un Client Component sólo cruza la referencia
+          // de la server action (con el flujo ya aplicado), nunca una closure.
+          onSetFlowRule: setFlowRule.bind(null, 'usa'),
         }}
       />
     </>
@@ -175,14 +188,15 @@ async function PartsFlow({
   tabs: FlowKind[]
   canWrite: boolean
 }) {
-  const [data, audit, can] = await Promise.all([
+  const [data, audit, can, settings] = await Promise.all([
     getPartFlowData(),
     getFlujosAudit('parts'),
     getEffectivePermissions(),
+    getFlowSettings('parts'),
   ])
 
   const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
-  const { noun } = FLOW_CAPABILITIES.parts
+  const { noun } = FLOW_STRUCTURE.parts
 
   return (
     <>
@@ -196,6 +210,7 @@ async function PartsFlow({
       <FlujosScreen
         key="parts"
         kind="parts"
+        settings={settings}
         data={data}
         audit={audit}
         canWrite={canWrite}
@@ -218,6 +233,7 @@ async function PartsFlow({
           onSetRequirementBlocking: setPartRequirementBlocking,
           onSetRequirementShape: setPartRequirementShape,
           onRemoveRequirement: removePartRequirement,
+          onSetFlowRule: setFlowRule.bind(null, 'parts'),
         }}
       />
     </>

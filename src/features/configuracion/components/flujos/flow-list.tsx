@@ -3,12 +3,16 @@
 import { GripVertical, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   formatRequirements,
   type FlowGroup,
   type FlowKind,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  resolveFlowRules,
+  type FlowRules,
+} from '@/features/configuracion/lib/flow-rules'
 import {
   useFlowDragGroup,
   type FlowDragHandleProps,
@@ -29,7 +33,8 @@ const COLS_NO_THRESHOLD =
  * salidas y jubilados.
  */
 export function FlowList({
-  kind = 'vehicles',
+  kind = 'usa',
+  rules = resolveFlowRules(kind),
   chain,
   exits,
   retired,
@@ -41,6 +46,7 @@ export function FlowList({
   onReorderCommit,
 }: {
   kind?: FlowKind
+  rules?: FlowRules
   chain: FlowStateVM[]
   exits: FlowStateVM[]
   retired: FlowStateVM[]
@@ -53,12 +59,13 @@ export function FlowList({
   onReorderCommit: (group: FlowGroup, ids: string[]) => void
 }) {
   const sinSalida = chain.filter((v) => v.outgoing.length === 0).length
-  const caps = FLOW_CAPABILITIES[kind]
+  const caps = FLOW_STRUCTURE[kind]
 
   return (
     <div className="space-y-5">
       <FlowListGroup
         kind={kind}
+        rules={rules}
         group="chain"
         title="En la cadena"
         description={`El orden en que un ${caps.noun.one} pasa de una fase a la siguiente.`}
@@ -74,6 +81,7 @@ export function FlowList({
       {exits.length > 0 && (
         <FlowListGroup
           kind={kind}
+          rules={rules}
           group="exits"
           title="Salidas del camino"
           description={`Estados finales: el ${caps.noun.one} se va de la cadena y no vuelve.`}
@@ -90,6 +98,7 @@ export function FlowList({
       {retired.length > 0 && (
         <FlowListGroup
           kind={kind}
+          rules={rules}
           group="retired"
           title="Jubiladas"
           description={`Fuera de las opciones futuras, pero siguen siendo el estado actual de ${caps.noun.many} viejos.`}
@@ -119,6 +128,7 @@ export function FlowList({
 
 function FlowListGroup({
   kind,
+  rules,
   group,
   title,
   description,
@@ -131,6 +141,7 @@ function FlowListGroup({
   onReorderCommit,
 }: {
   kind: FlowKind
+  rules: FlowRules
   group: FlowGroup
   title: string
   description: string
@@ -149,8 +160,8 @@ function FlowListGroup({
     onCommit: (ids) => onReorderCommit(group, ids),
   })
   const instructionsId = `flow-reorder-instructions-${group}`
-  const caps = FLOW_CAPABILITIES[kind]
-  const cols = caps.staleAlert ? COLS : COLS_NO_THRESHOLD
+  const caps = FLOW_STRUCTURE[kind]
+  const cols = rules.stale_alert ? COLS : COLS_NO_THRESHOLD
 
   return (
     <section className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
@@ -197,7 +208,7 @@ function FlowListGroup({
               <div>Qué pide para entrar</div>
               <div>Llega desde</div>
               <div>Va hacia</div>
-              {caps.staleAlert && <div className="text-right">Umbral</div>}
+              {rules.stale_alert && <div className="text-right">Umbral</div>}
             </div>
           </div>
 
@@ -205,7 +216,7 @@ function FlowListGroup({
             <FlowListRow
               key={vm.state.id}
               cols={cols}
-              showThreshold={caps.staleAlert}
+              showThreshold={rules.stale_alert}
               vm={vm}
               selected={vm.state.id === selectedId}
               canWrite={canWrite}

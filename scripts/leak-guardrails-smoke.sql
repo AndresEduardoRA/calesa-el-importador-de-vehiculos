@@ -3967,4 +3967,150 @@ begin
 end;
 $$;
 
+-- ═══ F21 · Las reglas de un flujo: nadie las escribe sin la clave, y apagar una calla a quien lee el umbral ═══
+-- 20261003140000: flow_settings (sin política de escritura), set_flow_rule (la única puerta, gate por la clave del
+-- flujo), un trigger que impide marcar una fase con la regla apagada y flow_stale_threshold (el umbral de demora
+-- efectivo, 0 con la regla apagada). Seis cosas:
+--   1. anon no ejecuta ninguna función nueva ni el cron, y no lee flow_settings;
+--   2. authenticated no ejecuta las internas (flow_rule_enabled, flow_stale_threshold, _flow_supports,
+--      _flow_rule_default, el trigger, el cron): sólo set_flow_rule;
+--   3. nadie —ni el dueño— escribe flow_settings directo (42501), y la lectura es abierta;
+--   4. sin la clave (asesor) set_flow_rule da 42501 y no escribe fila;
+--   5. control positivo: el dueño apaga la demora, se escribe la fila y el umbral efectivo pasa a 0 para TODA fase
+--      (sin esto 3 y 4 pasarían con la RPC rota);
+--   6. con la vitrina apagada, marcar una fase por la API directa da 23514, y un asesor (sin la clave de configurar
+--      el flujo) no marca nada.
+do $$
+declare
+  v_adv      constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner    constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_bad      text;
+  v_state    text;
+  v_n        integer;
+  v_stmt     text;
+  v_state_id uuid;
+begin
+  reset role;
+  delete from public.flow_settings;
+
+  -- 1. anon.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public._flow_supports(text, text)',
+      'public._flow_rule_default(text, text)',
+      'public.flow_rule_enabled(text, text)',
+      'public.flow_stale_threshold(text, integer)',
+      'public.set_flow_rule(text, text, boolean, timestamp with time zone)',
+      'public.enforce_vehicle_state_rule_marks()',
+      'public.notify_stalled_logistics_vehicles()']) f
+   where has_function_privilege('anon', f, 'execute') or has_function_privilege('public', f, 'execute');
+  if v_bad is null and not has_table_privilege('anon', 'public.flow_settings', 'select') then
+    raise notice 'LEAK|PASS|F21|anon no ejecuta ninguna función de las reglas de flujo ni el cron, y no lee flow_settings';
+  else
+    raise notice 'LEAK|FAIL|F21|anon: funciones=% lee=%', v_bad, has_table_privilege('anon', 'public.flow_settings', 'select');
+  end if;
+
+  -- 2. authenticated sólo ejecuta set_flow_rule.
+  select string_agg(f, ', ') into v_bad
+    from unnest(array[
+      'public._flow_supports(text, text)',
+      'public._flow_rule_default(text, text)',
+      'public.flow_rule_enabled(text, text)',
+      'public.flow_stale_threshold(text, integer)',
+      'public.enforce_vehicle_state_rule_marks()',
+      'public.notify_stalled_logistics_vehicles()']) f
+   where has_function_privilege('authenticated', f, 'execute');
+  if v_bad is null and has_function_privilege('authenticated', 'public.set_flow_rule(text, text, boolean, timestamp with time zone)', 'execute') then
+    raise notice 'LEAK|PASS|F21|authenticated sólo ejecuta set_flow_rule: las internas y el cron no se llaman desde la API';
+  else
+    raise notice 'LEAK|FAIL|F21|authenticated ejecuta: %', v_bad;
+  end if;
+
+  -- 3. Nadie escribe flow_settings directo; todos leen.
+  v_bad := '';
+  foreach v_stmt in array array[
+    $q$insert into public.flow_settings (flow_key, logistics, stale_alert, public_showcase, client_portal) values ('usa', true, true, true, true)$q$,
+    $q$update public.flow_settings set stale_alert = false$q$,
+    $q$delete from public.flow_settings$q$]
+  loop
+    foreach v_state in array array['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005']
+    loop
+      begin
+        perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_state), true);
+        execute 'set local role authenticated';
+        execute v_stmt;
+        v_bad := v_bad || ' ' || left(v_stmt, 24) || '(' || right(v_state, 1) || ')';
+      exception when insufficient_privilege then null;
+      end;
+      reset role;
+    end loop;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F21|ni el dueño ni un asesor escriben flow_settings directo: INSERT, UPDATE y DELETE dan 42501';
+  else
+    raise notice 'LEAK|FAIL|F21|se pudo escribir directo:%', v_bad;
+  end if;
+
+  -- 4. Sin la clave, 42501 y sin fila.
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.set_flow_rule('usa', 'stale_alert', false);
+    v_state := 'sin error';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_n from public.flow_settings;
+  if v_state = '42501' and v_n = 0 then
+    raise notice 'LEAK|PASS|F21|un asesor (sin la clave de configurar el flujo) recibe 42501 y no se escribe ninguna fila';
+  else
+    raise notice 'LEAK|FAIL|F21|asesor: sqlstate=% filas=%', v_state, v_n;
+  end if;
+
+  -- 5. Control positivo: el dueño apaga la demora.
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+    execute 'set local role authenticated';
+    perform public.set_flow_rule('usa', 'stale_alert', false);
+    v_state := 'ok';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select count(*) into v_n from public.flow_settings where flow_key = 'usa' and not stale_alert;
+  if v_state = 'ok' and v_n = 1
+     and public.flow_stale_threshold('usa', null) = 0 and public.flow_stale_threshold('usa', 7) = 0 then
+    raise notice 'LEAK|PASS|F21|control positivo: el dueño apaga la demora, se escribe la fila y el umbral efectivo de TODA fase pasa a 0';
+  else
+    raise notice 'LEAK|FAIL|F21|control positivo roto: estado=% filas=% umbral=%', v_state, v_n, public.flow_stale_threshold('usa', 7);
+  end if;
+
+  -- 6. Con la vitrina apagada no se marca una fase; un asesor no marca nada.
+  update public.vehicle_states set is_public_listing = false where is_public_listing;
+  select id into v_state_id from public.vehicle_states where name = 'En patio';
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_flow_rule('usa', 'public_showcase', false);
+  begin
+    update public.vehicle_states set is_public_listing = true where id = v_state_id;
+    v_state := 'sin error';
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  update public.vehicle_states set is_public_listing = true where id = v_state_id;
+  get diagnostics v_n = row_count;
+  reset role;
+  if v_state = '23514' and v_n = 0
+     and not (select is_public_listing from public.vehicle_states where id = v_state_id) then
+    raise notice 'LEAK|PASS|F21|con la vitrina apagada marcar una fase por la API directa da 23514, y un asesor no marca nada (0 filas)';
+  else
+    raise notice 'LEAK|FAIL|F21|trigger: dueño=% asesor filas=%', v_state, v_n;
+  end if;
+end;
+$$;
+
 reset role;

@@ -140,9 +140,18 @@ Las preguntas que este diseño tenía que contestar:
   `public.vehicles` (`20260912190000:33-41`) y se muestra desde otro repositorio
   (`elimportador-web`, `src/app/mi-vehiculo/`). Logística: la sección
   `(logistica)` vía `isBoardPhaseState` (`logistica/lib/board-phases.ts:28-32`).
-  Demora: `notify_stalled_logistics_vehicles()`
+  Demora: **seis lectores del umbral, no uno** (inventario del 2026-10-03,
+  corregido en F1). En SQL, el cron `notify_stalled_logistics_vehicles()`
   (`remote_schema.sql:3968-4037`), que además sólo mira fases de logística
-  (`:3996`).
+  (`:3996`). En TypeScript, el KPI «Trabados» del dashboard del admin
+  (`dashboard/queries/admin-operations.ts`), la cifra «Vehículos trabados» y el
+  umbral de Medición (`logistica/queries/logistics-metrics.ts`), el cuello de
+  botella de La cadena y de Medición (`logistica/lib/phase-bottleneck.ts`, con
+  `chain-page.ts` y `medicion/page.tsx` de llamadores) y el explicador de flujo
+  (`logistica/queries/flow-explainer.client.ts`). Todos calculaban el umbral con su
+  propia copia de `stale_after_days ?? valor por defecto ?? 15`; ninguno vive en una
+  vista de `web` ni en el portal. La pantalla de configuración sólo muestra el
+  umbral configurado.
 - **B5 es la única conexión entre flujos**, y va en un sentido y a una fase: una
   marca del lado del vehículo (`vehicle_states.counts_as_parts_arrival`, con un
   índice único parcial **global**, `20261002270000:86-90`), una clave de dato del
@@ -690,12 +699,12 @@ datos (hoy sólo claves de permiso) para algo que el valor por defecto resuelve.
 
 ### 4.2 La matriz
 
-| Regla                      | Columnas por fase                                         | Lector                                     | USA                                                            | China                                                                                                         | Repuestos                             |
-| -------------------------- | --------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Participación en logística | `is_logistics_phase`                                      | `(logistica)`: cadena, bandeja, medición   | soportada · encendida                                          | **no soportada**: `/logistica` lee `vehicles`; China tiene su hoja (§2.7)                                     | no soportada                          |
-| Alerta por demora          | `stale_after_days`                                        | `notify_stalled_*` (cron diario)           | soportada · encendida (sólo mira fases de logística, como hoy) | soportada desde **D1** · nace apagada                                                                         | soportada desde **D2** · nace apagada |
-| Vitrina del sitio          | `is_public_listing`                                       | `web.vehiculos_usa`                        | soportada · encendida                                          | **no soportada**: la unidad ya está vendida; la vitrina de China es el catálogo de modelos, que no mira fases | no soportada                          |
-| Portal del cliente         | `is_client_visible`, `client_label`, `client_description` | `web.portal_snapshot` + `elimportador-web` | soportada · encendida                                          | **no soportada**: el portal lee sólo `vehicles` y vive en otro repositorio                                    | no soportada                          |
+| Regla                      | Columnas por fase                                         | Lector                                                                                          | USA                                                            | China                                                                                                         | Repuestos                             |
+| -------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Participación en logística | `is_logistics_phase`                                      | `(logistica)`: cadena, bandeja, medición                                                        | soportada · encendida                                          | **no soportada**: `/logistica` lee `vehicles`; China tiene su hoja (§2.7)                                     | no soportada                          |
+| Alerta por demora          | `stale_after_days`                                        | el cron `notify_stalled_*`, el dashboard, Medición, el cuello de botella y el explicador (§4.3) | soportada · encendida (sólo mira fases de logística, como hoy) | soportada desde **D1** · nace apagada                                                                         | soportada desde **D2** · nace apagada |
+| Vitrina del sitio          | `is_public_listing`                                       | `web.vehiculos_usa`                                                                             | soportada · encendida                                          | **no soportada**: la unidad ya está vendida; la vitrina de China es el catálogo de modelos, que no mira fases | no soportada                          |
+| Portal del cliente         | `is_client_visible`, `client_label`, `client_description` | `web.portal_snapshot` + `elimportador-web`                                                      | soportada · encendida                                          | **no soportada**: el portal lee sólo `vehicles` y vive en otro repositorio                                    | no soportada                          |
 
 Al final del plan, entonces, el dueño puede **encender** la demora en China y en
 Repuestos y **apagar** cualquiera de las cuatro de USA. Las demás combinaciones se
@@ -721,10 +730,21 @@ código, y cada una es su propia decisión (§13).
   de formatos de A5b, para no depender de que quien escribe pueda ejecutar las
   funciones internas.
 - **Apagar la demora** no tiene marca que mirar (`stale_after_days` nulo hereda el
-  umbral por defecto: «encendida» es lo normal). Apagada, el cron salta el flujo:
-  `notify_stalled_logistics_vehicles` gana una condición sobre `flow_settings` (una
-  inserción; es el único lector de reglas que cambia), y los de China y Repuestos
-  nacen mirándola.
+  umbral por defecto: «encendida» es lo normal). Y **no es sólo el cron el que la
+  lee** (§0.1): el dashboard y el panel de logística muestran «trabados» con el mismo
+  umbral, y un cron callado al lado de un dashboard que sigue marcando es la
+  contradicción que el propio código prohíbe (`admin-operations.ts`: «los dos tienen
+  que dar el mismo número o el dashboard contradice a las notificaciones»). Por eso
+  el umbral efectivo se decide **en un solo lugar**: `flow_stale_threshold(flow,
+own)` en SQL y su espejo `effectiveStaleThreshold` en TypeScript, que devuelven 0
+  —«sin alerta», lo que `stale_after_days = 0` ya significaba en todos los lectores—
+  cuando la regla del flujo está apagada. Ningún lector necesita una rama propia: el
+  cron, el dashboard, el panel, el cuello de botella (que sin umbral cae a la
+  magnitud) y el explicador cambian el `?? por defecto` por la función, y los de
+  China y Repuestos (D1, D2) nacen usándola. Un test de `sql-parity` fija que SQL y
+  TypeScript dan lo mismo sobre la misma tabla de casos y que ningún archivo vuelve
+  a calcular el umbral por su cuenta, y un e2e mide que el cron, el dashboard y el
+  panel dan el mismo número con la regla encendida y apagada.
 - La RPC: `set_flow_rule(p_flow, p_rule, p_enabled, p_expected_updated_at)`, con
   la clave de **configurar** ese flujo (`42501`), regla no soportada (`22023`),
   marcas presentes (`23514`), `PT409` sobre `flow_settings.updated_at`, y
@@ -1069,20 +1089,20 @@ resto del repo.
 
 ## 8. Quién lo hace cumplir
 
-| Regla                                                | En la base (lo que no se puede saltear)                                                       | Espejo en TS (sólo UX)                 |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Una regla apagada no se marca en ninguna fase        | trigger en la tabla de fases; `set_flow_rule` rechaza apagar con marcas (`23514`)             | bloque «Reglas»                        |
-| Una regla no soportada no se enciende                | `set_flow_rule` (`22023`) con `_flow_supports`                                                | `FLOW_SUPPORT` (paridad)               |
-| La demora apagada no avisa                           | el cron (`notify_stalled_*`)                                                                  | —                                      |
-| Cada flujo ofrece su oferta                          | `flow_transport_options` (`DEFINER`, con la clave de editar transporte del flujo)             | los selectores                         |
-| Una espera bloquea al entrar                         | `change_vehicle_state`, `change_china_unit_state(s)`, `change_part_item_state(s)`             | `computeTransitionBlock` y sus gemelos |
-| Una fase que otro flujo espera no se borra           | FK `RESTRICT` y el conteo de `delete_*_state`                                                 | el inspector («la esperan 2 fases»)    |
-| El estado de una espera no deja ver repuestos ajenos | `vehicle_waits` y `china_unit_waits`: sólo números, con el gate de quien mira                 | —                                      |
-| Un repuesto sólo viaja con un vehículo que existe    | trigger en `part_items` y `CHECK` de las seis columnas                                        | el interruptor del drawer              |
-| Una unidad nace de una venta China                   | `create_china_unit_from_quote`; sin `GRANT INSERT` para `authenticated`                       | el botón de la cotización              |
-| Mover una unidad                                     | `china.unit.advance` y los roles de la fase, en la RPC; sin `UPDATE` sobre `current_state_id` | el botón «Avanzar»                     |
-| Mover un vehículo USA con la clave nueva             | la rama de `change_vehicle_state`                                                             | `passesRoleGate`                       |
-| Nadie se queda sin `flows.china.write`               | el guardián, en sus dos lugares                                                               | el interruptor deshabilitado (R1)      |
+| Regla                                                | En la base (lo que no se puede saltear)                                                                                                             | Espejo en TS (sólo UX)                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Una regla apagada no se marca en ninguna fase        | trigger en la tabla de fases; `set_flow_rule` rechaza apagar con marcas (`23514`)                                                                   | bloque «Reglas»                        |
+| Una regla no soportada no se enciende                | `set_flow_rule` (`22023`) con `_flow_supports`                                                                                                      | `FLOW_SUPPORT` (paridad)               |
+| La demora apagada no avisa ni cuenta «trabados»      | `flow_stale_threshold` = 0: el cron lo llama; el dashboard, Medición, el cuello de botella y el explicador lo espejan con `effectiveStaleThreshold` | —                                      |
+| Cada flujo ofrece su oferta                          | `flow_transport_options` (`DEFINER`, con la clave de editar transporte del flujo)                                                                   | los selectores                         |
+| Una espera bloquea al entrar                         | `change_vehicle_state`, `change_china_unit_state(s)`, `change_part_item_state(s)`                                                                   | `computeTransitionBlock` y sus gemelos |
+| Una fase que otro flujo espera no se borra           | FK `RESTRICT` y el conteo de `delete_*_state`                                                                                                       | el inspector («la esperan 2 fases»)    |
+| El estado de una espera no deja ver repuestos ajenos | `vehicle_waits` y `china_unit_waits`: sólo números, con el gate de quien mira                                                                       | —                                      |
+| Un repuesto sólo viaja con un vehículo que existe    | trigger en `part_items` y `CHECK` de las seis columnas                                                                                              | el interruptor del drawer              |
+| Una unidad nace de una venta China                   | `create_china_unit_from_quote`; sin `GRANT INSERT` para `authenticated`                                                                             | el botón de la cotización              |
+| Mover una unidad                                     | `china.unit.advance` y los roles de la fase, en la RPC; sin `UPDATE` sobre `current_state_id`                                                       | el botón «Avanzar»                     |
+| Mover un vehículo USA con la clave nueva             | la rama de `change_vehicle_state`                                                                                                                   | `passesRoleGate`                       |
+| Nadie se queda sin `flows.china.write`               | el guardián, en sus dos lugares                                                                                                                     | el interruptor deshabilitado (R1)      |
 
 ---
 
@@ -1098,7 +1118,7 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------ | --------------------- | ------------- |
 | `change_vehicle_state`                                                      | rama de espera; exención por `logistics.state.transition.any`     | E2, R2 | A7 (`20261002110000`) | sí            |
 | `delete_vehicle_state`                                                      | cuenta las esperas que nombran la fase                            | E1     | `20260917100000`      | sí            |
-| `notify_stalled_logistics_vehicles`                                         | salta USA si la demora está apagada                               | F1     | `remote_schema`       | sí            |
+| `notify_stalled_logistics_vehicles`                                         | toma el umbral de `flow_stale_threshold` (0 = demora apagada)     | F1     | `remote_schema`       | sí            |
 | trigger nuevo en `vehicle_states`                                           | rechaza marcar una regla apagada                                  | F1     | —                     | la tabla, sí  |
 | `logistics_chain_summary`, `logistics_inbox_facts`                          | la espera cuenta como bloqueo                                     | E2     | A5b                   | sí            |
 | `set_state_requirement_blocking`, `remove_state_requirement`                | nombran una espera en la auditoría                                | E1     | A5a                   | sí            |
@@ -1124,7 +1144,10 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
   (tablas de China), la página `flujos/page.tsx`; y en roles, `lib/roles-ui.ts`,
   `components/roles/permission-matrix.tsx`, `roles-admin.tsx` y
   `queries/roles.ts`.
-- `logistica`: `lib/state-transition.ts` (`computeTransitionBlock` con esperas),
+- `logistica` (el umbral de demora, F1): `queries/logistics-metrics.ts`,
+  `lib/phase-bottleneck.ts`, `queries/chain-page.ts`, `app/(logistica)/logistica/medicion/page.tsx`
+  y `queries/flow-explainer.client.ts`.
+- `logistica` (las esperas, E2): `lib/state-transition.ts` (`computeTransitionBlock` con esperas),
   `queries/transition-context.ts`, `bulk-transition.ts`,
   `logistics-vehicles-list.ts`, `entity-vehicle-readiness.ts`,
   `vehicle-field-facts.ts` (los hechos de espera), `flow-explainer.client.ts` y
@@ -1134,8 +1157,8 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
   `queries/vehicle-logistics.ts`, `vehicle-logistics-reference.ts`,
   `components/vehicle-detail/document-history-panel.tsx`, y
   `app/(dashboard)/vehiculos/usa/[id]/page.tsx` (la tarjeta desplegada).
-- `dashboard`: `queries/admin-operations.ts`, `lib/admin-work-queue.ts` (la
-  espera como bloqueo).
+- `dashboard`: `queries/admin-operations.ts` (el umbral, F1; y la espera como
+  bloqueo, E2), `lib/admin-work-queue.ts` (la espera como bloqueo).
 - `repuestos`: `lib/item-fields.ts` (grupo «Transporte» con «Viaja con el
   vehículo»), `queries/project-detail.ts` (oferta y transporte efectivo),
   `containers.ts`, `pedidos.ts` y `lib/pedidos-filters.ts` (contenedor efectivo),
@@ -1192,9 +1215,13 @@ Fuera de esta lista, ninguno de los 42 archivos ni de los 44 objetos SQL que lee
 Todo objeto que ya existe en la base desplegada (la última columna de §9) se toca
 **sólo con inserciones** sobre su cuerpo vigente en `main` —la exención nueva de
 `change_vehicle_state`, por ejemplo, es un `if` anidado y no una línea
-reescrita—, con su test línea por línea y su `REVOKE` estático repetido. Los más
-delicados son `change_vehicle_state`, `delete_vehicle_state` y
-`notify_stalled_logistics_vehicles`, más el trigger nuevo sobre `vehicle_states`.
+reescrita—, con su test línea por línea y su `REVOKE` estático repetido. **Única
+excepción (F1): el cron de demora** cambia las dos líneas que calculaban el umbral
+—y pierde las que sólo existían para alimentarlas— para que el umbral salga de un
+solo lugar (§4.3); su test lista exactamente qué se quita y qué se agrega, y la
+sonda compara los vehículos que toma contra el cálculo viejo. Los más delicados son
+`change_vehicle_state`, `delete_vehicle_state` y `notify_stalled_logistics_vehicles`,
+más el trigger nuevo sobre `vehicle_states`.
 Con las tablas nuevas vacías —sin esperas, sin filas en `flow_settings`, sin la
 clave fuera de dueño y admin— su conducta es idéntica: **la sección
 `state_transition` de `rbac-smoke` queda igual en todos los pasos**, y es la
@@ -1282,8 +1309,9 @@ D1 → D2**. R1 y R2 no dependen de nada; C6 necesita T2 y E2; D1 necesita C2.
 ### F — Los flujos como dato
 
 **F1 · Las reglas del flujo.** `flow_settings` (sin filas), `_flow_supports` y los
-valores por defecto, `set_flow_rule`, el trigger de `vehicle_states`, la condición
-del cron de demora y el `log_action` `flow_settings_updated`; en TS,
+valores por defecto, `set_flow_rule`, el trigger de `vehicle_states`,
+`flow_stale_threshold` (el umbral de demora, con su espejo de TypeScript, del que
+leen el cron y los cinco lectores de §0.1) y el `log_action` `flow_settings_updated`; en TS,
 `FlowKind = 'usa' | 'china' | 'parts'` con `?flujo=vehiculos` como alias,
 `FLOW_STRUCTURE` y las reglas desde datos, y el panel «Ajustes del flujo» con el
 bloque «Reglas» (USA y Repuestos).
@@ -1291,8 +1319,9 @@ _Terminado_: con `flow_settings` vacía la pantalla se ve igual que hoy (los tes
 de pantalla no cambian salvo el renombre); apagar la vitrina de USA con fases
 marcadas se rechaza nombrándolas, y sin marcas se apaga, se audita y su sección
 desaparece del inspector; marcar `is_public_listing` por la API con la regla
-apagada da `23514`; con la demora apagada el cron no notifica (sonda); una regla
-no soportada se ve «no disponible» con su motivo.
+apagada da `23514`; con la demora apagada el cron no notifica (sonda) y el
+dashboard y Medición dan el mismo número que el cron, encendida y apagada (e2e);
+una regla no soportada se ve «no disponible» con su motivo.
 
 ### R — Roles
 

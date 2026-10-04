@@ -5,17 +5,19 @@ import {
   buildFlowChecks,
   buildFlowModel,
   countNoun,
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   flowFromQuery,
   stateCascade,
   stateDeletionBlockers,
   type FlowKind,
 } from './flow-model'
+import { FLOW_SUPPORT, resolveFlowRules } from './flow-rules'
 
 /**
- * La tabla de capacidades por flujo (§1.3 de docs/repuestos-y-flujos.md): qué
- * secciones del inspector y qué chequeos aplican a vehículos y a repuestos.
- * Los tests de `flow-model.test.ts` no cambian: sin `kind` todo es vehículos.
+ * El cableado de cada flujo (`FLOW_STRUCTURE`, §4.4 de docs/flujos-por-origen.md)
+ * y las reglas que decide qué secciones del inspector y qué chequeos aplican a
+ * USA y a repuestos. Los tests de `flow-model.test.ts` no cambian: sin `kind`
+ * todo es USA, y sin `rules` valen las de hoy.
  */
 
 function state(id: string, over: Partial<VehicleState> = {}): VehicleState {
@@ -79,34 +81,34 @@ function model(kind?: FlowKind) {
   })
 }
 
-describe('FLOW_CAPABILITIES', () => {
-  it('vehículos tiene todas las secciones y la regla de roles del enum', () => {
-    expect(FLOW_CAPABILITIES.vehicles).toMatchObject({
-      logisticsPhase: true,
-      staleAlert: true,
-      publicShowcase: true,
-      clientPortal: true,
+describe('FLOW_STRUCTURE y las reglas por defecto', () => {
+  it('USA tiene la regla de roles del enum, su catálogo de documentos acá mismo y las cuatro reglas encendidas', () => {
+    expect(FLOW_STRUCTURE.usa).toMatchObject({
       arrivalMarker: true,
       roleRule: 'vehicle',
       documentCatalog: 'modal',
     })
-    expect(FLOW_CAPABILITIES.vehicles.requirementFields).toBe(FLOW_FIELDS)
+    expect(FLOW_STRUCTURE.usa.requirementFields).toBe(FLOW_FIELDS)
+    expect(resolveFlowRules('usa')).toEqual({
+      logistics: true,
+      stale_alert: true,
+      public_showcase: true,
+      client_portal: true,
+    })
   })
 
-  it('repuestos no tiene logística, demora, vitrina, portal ni «cuenta como llegada»; sus roles son sólo por fase', () => {
-    expect(FLOW_CAPABILITIES.parts).toMatchObject({
-      logisticsPhase: false,
-      staleAlert: false,
-      publicShowcase: false,
-      clientPortal: false,
+  it('repuestos no tiene «cuenta como llegada»; sus roles son sólo por fase y no soporta ninguna regla todavía', () => {
+    expect(FLOW_STRUCTURE.parts).toMatchObject({
       arrivalMarker: false,
       roleRule: 'phase',
       documentCatalog: 'page',
     })
+    expect(Object.values(FLOW_SUPPORT.parts).some(Boolean)).toBe(false)
+    expect(Object.values(resolveFlowRules('parts')).some(Boolean)).toBe(false)
   })
 
   it('el catálogo de datos de repuestos es el suyo (item.* y project.*), no el de vehículos', () => {
-    expect(FLOW_CAPABILITIES.parts.requirementFields).toBe(PART_FLOW_FIELDS)
+    expect(FLOW_STRUCTURE.parts.requirementFields).toBe(PART_FLOW_FIELDS)
     expect(PART_FLOW_FIELDS).toHaveLength(16)
     expect(
       PART_FLOW_FIELDS.every(
@@ -119,18 +121,26 @@ describe('FLOW_CAPABILITIES', () => {
   })
 
   it('cada flujo se nombra en femenino-masculino correcto: un vehículo, un repuesto', () => {
-    expect(countNoun('vehicles', 1)).toBe('1 vehículo')
-    expect(countNoun('vehicles', 3)).toBe('3 vehículos')
+    expect(countNoun('usa', 1)).toBe('1 vehículo')
+    expect(countNoun('usa', 3)).toBe('3 vehículos')
     expect(countNoun('parts', 1)).toBe('1 repuesto')
     expect(countNoun('parts', 0)).toBe('0 repuestos')
   })
 })
 
 describe('el chequeo «umbral» de «Revisar»', () => {
-  it('corre en vehículos (por defecto y explícito) y dice cuántas fases usan el umbral por defecto', () => {
-    for (const m of [model(), model('vehicles')]) {
+  it('corre en USA (por defecto y explícito) y dice cuántas fases usan el umbral por defecto', () => {
+    for (const m of [model(), model('usa')]) {
       expect(m.checks.map((c) => c.key)).toContain('umbral')
     }
+  })
+
+  it('no corre con la alerta por demora apagada, aunque el flujo la soporte', () => {
+    const apagada = resolveFlowRules('usa', { stale_alert: false })
+    const chain = model('usa').chain
+    expect(
+      buildFlowChecks(chain, 'usa', apagada).map((c) => c.key),
+    ).not.toContain('umbral')
   })
 
   it('no corre en repuestos: no tienen stale_after_days', () => {
@@ -146,7 +156,7 @@ describe('el chequeo «umbral» de «Revisar»', () => {
       model(kind)
         .checks.map((c) => c.key)
         .filter((k) => k !== 'umbral')
-    expect(keys('parts')).toEqual(keys('vehicles'))
+    expect(keys('parts')).toEqual(keys('usa'))
     // C no tiene salida: el chequeo de «sin salida» aplica a los dos.
     expect(keys('parts')).toContain('sin-salida')
   })
@@ -239,7 +249,9 @@ describe('stateDeletionBlockers según el flujo', () => {
 describe('flowFromQuery', () => {
   it('traduce ?flujo= y trata cualquier otra cosa como «ninguno», nunca como un error', () => {
     expect(flowFromQuery('repuestos')).toBe('parts')
-    expect(flowFromQuery('vehiculos')).toBe('vehicles')
+    expect(flowFromQuery('vehiculos')).toBe('usa')
+    expect(flowFromQuery('usa')).toBe('usa')
+    expect(flowFromQuery('china')).toBe('china')
     expect(flowFromQuery(['repuestos', 'vehiculos'])).toBe('parts')
     expect(flowFromQuery('motos')).toBeNull()
     expect(flowFromQuery('')).toBeNull()

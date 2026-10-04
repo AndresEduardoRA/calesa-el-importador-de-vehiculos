@@ -1,9 +1,15 @@
+import {
+  effectiveStaleThreshold,
+  type StalePolicy,
+} from '@/features/configuracion/lib/stale-policy'
+
 /**
  * Cuál de las fases es el cuello de botella, y con qué criterio.
  *
  * **Δ contra el umbral, no magnitud pura**: una etapa que dura 40 días con un
  * umbral de 60 está mejor que una de 20 con umbral de 10. Sin umbral útil
- * (`0` es el opt-out explícito de `stale_after_days`) se cae a la magnitud.
+ * (0: el opt-out explícito de `stale_after_days`, o la alerta por demora del
+ * flujo apagada) se cae a la magnitud.
  *
  * Vivía inline en `panel/phase-duration-card.tsx` y subió acá cuando La cadena
  * pasó a necesitar la misma respuesta: con dos copias, La cadena y Medición
@@ -15,7 +21,7 @@ export interface BottleneckCandidate {
   stateId: string
   /** Promedio de estadías CERRADAS. `null` = sin datos suficientes: no compite. */
   avgDays: number | null
-  /** Umbral propio de la fase. `null` = usar el default de configuración. */
+  /** Umbral propio de la fase. `null` = usar el default de la política. */
   staleAfterDays: number | null
 }
 
@@ -26,12 +32,12 @@ export interface BottleneckCandidate {
  */
 export function bottleneckScore(
   row: BottleneckCandidate,
-  defaultThresholdDays: number,
+  policy: StalePolicy,
 ): number | null {
   if (row.avgDays == null) {
     return null
   }
-  const threshold = row.staleAfterDays ?? defaultThresholdDays
+  const threshold = effectiveStaleThreshold(policy, row.staleAfterDays)
   return threshold > 0 ? row.avgDays / threshold : row.avgDays
 }
 
@@ -43,12 +49,12 @@ export function bottleneckScore(
  */
 export function bottleneckStateId(
   rows: BottleneckCandidate[],
-  defaultThresholdDays: number,
+  policy: StalePolicy,
 ): string | null {
   let worst: BottleneckCandidate | null = null
   let worstScore = -Infinity
   for (const row of rows) {
-    const score = bottleneckScore(row, defaultThresholdDays)
+    const score = bottleneckScore(row, policy)
     if (score == null) {
       continue
     }

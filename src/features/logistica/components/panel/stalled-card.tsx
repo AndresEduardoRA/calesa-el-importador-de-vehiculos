@@ -17,11 +17,13 @@ export function StalledCard({ data }: { data: StalledData }) {
     .sort((a, b) => b.count - a.count)
 
   const thresholds = [...new Set(data.byPhase.map((p) => p.thresholdDays))]
-  const umbralTexto = data.allUseDefault
-    ? `Sin permanencia mayor a ${data.defaultThresholdDays} días — el valor por defecto de configuración, no un umbral propio de cada fase.`
-    : thresholds.length === 1
-      ? `Sin permanencia mayor a ${thresholds[0]} días.`
-      : 'Cada fase con su propio umbral; las que no lo definen usan el valor por defecto.'
+  const umbralTexto = !data.policy.enabled
+    ? 'La alerta por demora está apagada en el flujo de USA: ningún vehículo cuenta como trabado.'
+    : data.allUseDefault
+      ? `Sin permanencia mayor a ${data.policy.defaultDays} días — el valor por defecto de configuración, no un umbral propio de cada fase.`
+      : thresholds.length === 1
+        ? `Sin permanencia mayor a ${thresholds[0]} días.`
+        : 'Cada fase con su propio umbral; las que no lo definen usan el valor por defecto.'
 
   return (
     <StatTile

@@ -40,12 +40,14 @@ export const FLUJOS_ACTIONS = [
  * está en `FLUJOS_ACTIONS`.
  */
 export const FLUJOS_AUDIT_TABLES = {
-  vehicles: [
+  usa: [
     'vehicle_states',
     'vehicle_state_transitions',
     'vehicle_state_requirements',
     'document_types',
   ],
+  // China no tiene fases hasta C1.
+  china: [],
   parts: ['part_states', 'part_state_transitions', 'part_state_requirements'],
 } as const satisfies Record<FlowKind, readonly string[]>
 
@@ -69,7 +71,7 @@ export type FlujosAuditRow = AuditLog & {
  * un admin ve el historial que le corresponde y nada más.
  */
 export async function getFlujosAudit(
-  flow: FlowKind = 'vehicles',
+  flow: FlowKind = 'usa',
   limit = 40,
 ): Promise<FlujosAuditRow[]> {
   const supabase = await createClient()

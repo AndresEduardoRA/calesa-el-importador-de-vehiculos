@@ -24,7 +24,7 @@ import {
   PHASE_PRESET_COLORS,
 } from '@/features/configuracion/lib/flow-color'
 import {
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   flowDisplayOrder,
   stateCascade,
   stateDeletionBlockers,
@@ -33,6 +33,10 @@ import {
   type FlowStateVM,
   type FlowRequirement,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  resolveFlowRules,
+  type FlowRules,
+} from '@/features/configuracion/lib/flow-rules'
 import type {
   AddRequirementInput,
   RequirementShapeInput,
@@ -48,7 +52,8 @@ import { StateRequirementsSection } from './state-requirements-section'
 import type { DocumentType } from '@/types/database'
 
 export function FlowInspector({
-  kind = 'vehicles',
+  kind = 'usa',
+  rules = resolveFlowRules(kind),
   vm,
   model,
   documentTypes,
@@ -75,11 +80,16 @@ export function FlowInspector({
   onRevertTransitionRule,
 }: {
   /**
-   * El flujo (§1.3): decide qué secciones existen. En repuestos no hay
-   * participación en logística, alerta por demora, vitrina ni portal, y los
-   * roles son sólo por fase.
+   * El flujo (§1.3): decide el cableado (cómo se mueve, qué datos evalúa, dónde
+   * vive su catálogo de documentos). Los roles de repuestos son sólo por fase.
    */
   kind?: FlowKind
+  /**
+   * Las reglas VIGENTES del flujo (§4): decide qué secciones existen —
+   * participación en logística, alerta por demora, vitrina y portal—. Salen de
+   * `flow_settings`; sin fila, las de hoy.
+   */
+  rules?: FlowRules
   vm: FlowStateVM | null
   model: FlowModel
   documentTypes: DocumentType[]
@@ -147,7 +157,7 @@ export function FlowInspector({
   }
 
   const { state } = vm
-  const caps = FLOW_CAPABILITIES[kind]
+  const caps = FLOW_STRUCTURE[kind]
   const CountIcon = kind === 'parts' ? Package : Car
   const deleteBlockers = stateDeletionBlockers(vm, kind)
   const cascade = stateCascade(vm)
@@ -548,8 +558,8 @@ export function FlowInspector({
         {vm.outgoing.length === 0 && !state.is_final && (
           <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
             Sin salida: un {caps.noun.one} que entre acá no puede seguir
-            avanzando{kind === 'vehicles' ? ', ni con permiso de dueño' : ''} —
-            el grafo no ofrece a dónde ir.
+            avanzando{kind === 'usa' ? ', ni con permiso de dueño' : ''} — el
+            grafo no ofrece a dónde ir.
             {vm.vehicles > 0 && (
               <>
                 {' '}
@@ -560,7 +570,7 @@ export function FlowInspector({
         )}
       </section>
 
-      {caps.logisticsPhase && (
+      {rules.logistics && (
         <section className="border-t border-(--color-line) px-4 py-3.5">
           <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
             <GitBranch size={11} /> Participación en logística
@@ -602,7 +612,7 @@ export function FlowInspector({
         </section>
       )}
 
-      {caps.staleAlert && (
+      {rules.stale_alert && (
         <section className="border-t border-(--color-line) px-4 py-3.5">
           <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
             <BellRing size={11} /> Alerta por demora
@@ -686,7 +696,7 @@ export function FlowInspector({
         />
       )}
 
-      {caps.publicShowcase && (
+      {rules.public_showcase && (
         <section className="border-t border-(--color-line) px-4 py-3.5">
           <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
             <Globe size={11} /> Vitrina del sitio público
@@ -796,7 +806,7 @@ export function FlowInspector({
         </section>
       )}
 
-      {caps.clientPortal && (
+      {rules.client_portal && (
         <section className="border-t border-(--color-line) px-4 py-3.5">
           <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
             Portal del cliente
@@ -885,7 +895,7 @@ export function FlowInspector({
             </>
           ) : (
             <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-              {kind === 'vehicles'
+              {kind === 'usa'
                 ? 'No tiene vehículos, historial ni autoclasificación de subasta asociados: se puede borrar de verdad.'
                 : `No tiene ${caps.noun.many} ni historial asociados: se puede borrar de verdad.`}
               {kind === 'parts' && cascade.label != null && (

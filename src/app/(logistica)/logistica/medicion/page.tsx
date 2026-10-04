@@ -13,6 +13,7 @@ import {
   buildLogisticsFilterGroups,
   parseLogisticsFilters,
 } from '@/features/logistica/lib/logistics-filters'
+import { effectiveStaleThreshold } from '@/features/configuracion/lib/stale-policy'
 import { bottleneckStateId } from '@/features/logistica/lib/phase-bottleneck'
 import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
 import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
@@ -116,20 +117,20 @@ export default async function MedicionPage({
   // Cuello de botella: mismo criterio y mismos datos que resalta
   // `PhaseDurationCard` de abajo, para que el KPI nombre la barra que el
   // chart ya destaca.
-  const bottleneckId = bottleneckStateId(
-    visibleDurations,
-    stalled.defaultThresholdDays,
-  )
+  const bottleneckId = bottleneckStateId(visibleDurations, stalled.policy)
   const bottleneck =
     bottleneckId != null
       ? (visibleDurations.find((d) => d.stateId === bottleneckId) ?? null)
       : null
   const bottleneckThreshold =
     bottleneck != null
-      ? (bottleneck.staleAfterDays ?? stalled.defaultThresholdDays)
+      ? effectiveStaleThreshold(stalled.policy, bottleneck.staleAfterDays)
       : null
+  // Umbral 0 = sin alerta: no hay contra qué medir un Δ.
   const bottleneckDelta =
-    bottleneck?.avgDays != null && bottleneckThreshold != null
+    bottleneck?.avgDays != null &&
+    bottleneckThreshold != null &&
+    bottleneckThreshold > 0
       ? bottleneck.avgDays - bottleneckThreshold
       : null
   const bottleneckWeak = bottleneck != null && bottleneck.closedSpans <= 2
@@ -140,14 +141,20 @@ export default async function MedicionPage({
       : `${bottleneck.stateName}: ${
           bottleneckDelta != null && bottleneckDelta > 0
             ? `${days.format(bottleneckDelta)} d sobre el umbral de ${bottleneckThreshold} d.`
-            : `la más lenta hoy, a ${days.format(bottleneck.avgDays)} d (umbral ${bottleneckThreshold} d).`
+            : `la más lenta hoy, a ${days.format(bottleneck.avgDays)} d${
+                bottleneckThreshold > 0
+                  ? ` (umbral ${bottleneckThreshold} d)`
+                  : ' (sin umbral)'
+              }.`
         }${bottleneckWeak ? ` Dato débil: solo ${bottleneck.closedSpans} estadía${bottleneck.closedSpans === 1 ? '' : 's'} cerrada${bottleneck.closedSpans === 1 ? '' : 's'}.` : ''}`
 
   const blockedHint = `No pueden avanzar sin un documento aprobado.${hasAnyFilter ? ' No se recorta por los filtros de esta pantalla.' : ''}`
 
-  const stalledHint = stalled.allUseDefault
-    ? `Sin permanencia mayor a ${stalled.defaultThresholdDays} días (valor por defecto de configuración).`
-    : 'Cada fase con su propio umbral; las que no lo definen usan el valor por defecto.'
+  const stalledHint = !stalled.policy.enabled
+    ? 'La alerta por demora está apagada en el flujo de USA: ningún vehículo cuenta como trabado.'
+    : stalled.allUseDefault
+      ? `Sin permanencia mayor a ${stalled.policy.defaultDays} días (valor por defecto de configuración).`
+      : 'Cada fase con su propio umbral; las que no lo definen usan el valor por defecto.'
 
   return (
     <section className="section space-y-6">
@@ -223,7 +230,7 @@ export default async function MedicionPage({
           <div className="grid gap-4 lg:grid-cols-2">
             <PhaseDurationCard
               rows={visibleDurations}
-              defaultThresholdDays={stalled.defaultThresholdDays}
+              stalePolicy={stalled.policy}
               chainAverageDays={chainAverageDays}
               {...(hasVehicleScopedFilter
                 ? { filterNote: VEHICLE_SCOPED_NOTE }

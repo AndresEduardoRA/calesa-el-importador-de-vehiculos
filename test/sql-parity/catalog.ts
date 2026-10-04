@@ -16,6 +16,7 @@ import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-pro
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
 import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
+import type { FlowRulesProbeSnapshot } from './flow-rules-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -248,6 +249,8 @@ export interface SchemaSnapshot {
   /** La vitrina de un vehículo: quién publica, qué columnas, papelera, bloqueo y precio derivado. */
   vehicleShowcaseProbe: VehicleShowcaseProbeSnapshot
   partQuotesProbe: PartQuotesProbeSnapshot
+  /** F1: las reglas de un flujo — soporte, valores por defecto, umbral de demora, cron, set_flow_rule y el trigger. */
+  flowRulesProbe: FlowRulesProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -501,6 +504,11 @@ export function partStockProbe(): PartStockProbeSnapshot {
 /** B6: las políticas de storage del bucket vehicle-files por prefijo, por comportamiento. */
 export function partQuoteConfigProbe(): PartQuoteConfigProbeSnapshot {
   return loadSnapshot().partQuoteConfigProbe
+}
+
+/** F1: las reglas de un flujo, por comportamiento. */
+export function flowRulesProbe(): FlowRulesProbeSnapshot {
+  return loadSnapshot().flowRulesProbe
 }
 
 export function vehicleShowcaseProbe(): VehicleShowcaseProbeSnapshot {

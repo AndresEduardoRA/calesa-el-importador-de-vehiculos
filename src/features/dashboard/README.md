@@ -144,10 +144,10 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
 
   El dashboard solo proyecta señales a nivel de vehículo:
 
-  | Señal     | Regla                                                                                                              | Espejo de                             |
-  | --------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-  | `blocked` | `blockedReasons` no vacío                                                                                          | `computeTransitionBlock()`            |
-  | `stale`   | `daysInState > coalesce(stale_after_days, logistics_stale_days_default ?? 15)`, y ese umbral `> 0` (`0` = opt-out) | `notify_stalled_logistics_vehicles()` |
+  | Señal     | Regla                                                                                                                                                                                                                           | Espejo de                             |
+  | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+  | `blocked` | `blockedReasons` no vacío                                                                                                                                                                                                       | `computeTransitionBlock()`            |
+  | `stale`   | `daysInState > effectiveStaleThreshold(…)` y ese umbral `> 0` (`0` = sin alerta: `stale_after_days = 0` o la regla «alerta por demora» de USA apagada; `configuracion/lib/stale-policy.ts`, espejo de `flow_stale_threshold()`) | `notify_stalled_logistics_vehicles()` |
 
   Límites y ventanas: `VEHICLE_SCAN_LIMIT = 200` (universo escaneado, orden
   `updated_at DESC`; si se excede, `scanTruncated` y la UI remite a
@@ -307,6 +307,11 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
 
 ## Dependencias
 
+- **`configuracion`** (solo lectura, F1): `getAdminOperations` toma el umbral de
+  demora de `configuracion/lib/stale-policy.ts` (`effectiveStaleThreshold`) y
+  `configuracion/queries/stale-policy.ts` (`getStalePolicy`): la regla «alerta por
+  demora» de USA se enciende y apaga en `/configuracion/flujos`, y con ella apagada el
+  umbral es 0 («sin alerta») para toda fase.
 - **`vehiculos`** (solo lectura): `getOwnerMargins` reutiliza
   `getVehicleMargin()` (`queries/vehicle-margin.ts`) tal cual, y es hoy su
   **único llamador vivo**: la tab "Logística" que lo consumía está comentada

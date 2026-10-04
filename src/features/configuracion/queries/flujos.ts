@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
+import { STALE_DAYS_FALLBACK } from '@/features/configuracion/lib/stale-policy'
 import { getFlowRoleGrants } from './flujos-roles'
 import type {
   DocumentType,
@@ -161,7 +162,8 @@ export async function getFlujosData(): Promise<FlujosData> {
       avgDays: d.avg_days as number | null,
       closedSpans: Number(d.closed_spans ?? 0),
     })),
-    staleDefaultDays: settings?.logistics_stale_days_default ?? 15,
+    staleDefaultDays:
+      settings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK,
   }
 }
 

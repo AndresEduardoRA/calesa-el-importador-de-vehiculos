@@ -6,7 +6,8 @@ import {
 } from '@/features/configuracion/lib/flow-model'
 
 const LABEL: Record<FlowKind, string> = {
-  vehicles: 'Vehículos',
+  usa: 'USA',
+  china: 'China',
   parts: 'Repuestos',
 }
 

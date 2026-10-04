@@ -41,6 +41,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   quote_formula_versions: 'Fórmula de cotización',
   quote_card_template_versions: 'Plantilla de la tarjeta de cotización',
   app_settings: 'Configuración',
+  flow_settings: 'Reglas del flujo',
   roles: 'Rol',
   lead_tags: 'Etiqueta',
   profiles: 'Persona',
@@ -97,6 +98,7 @@ export function TargetTableIcon({
     case 'quote_card_template_versions':
       return <Palette size={size} className={className} />
     case 'app_settings':
+    case 'flow_settings':
       return <Settings size={size} className={className} />
     case 'roles':
     case 'lead_portal_access':

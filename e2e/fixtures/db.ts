@@ -2900,3 +2900,85 @@ export function trashShowcaseVehicle(table: ShowcaseTable, id: string): void {
      where id = '${id}'
   `)
 }
+
+// ── F1: las reglas de un flujo y el umbral de demora ─────────────────────────
+
+export interface DemoraFixture {
+  /** Cuántos vehículos quedan trabados con el umbral por defecto de la semilla. */
+  stalled: number
+  /** `[vehicle_state_history.id, changed_at]` originales, para devolverlos. */
+  originals: [string, string][]
+}
+
+/**
+ * Envejece N vehículos que están en fase de logística, entre 20 y 20+N-1 días en su
+ * fase actual: con el valor por defecto de la semilla (15 días) quedan los N
+ * trabados, y el resto de la cadena —que la semilla carga en una sola pasada, con 0
+ * días— no. Así el número que deben dar el cron, el dashboard y el panel de
+ * Medición es exactamente N, sin depender de cómo se sembró la base.
+ */
+export function createDemoraFixture(n = 6): DemoraFixture {
+  psql(`delete from notifications where type = 'vehicle_stalled'`)
+  psql(`delete from flow_settings where flow_key = 'usa'`)
+  const raw = psql(`
+    with picked as (
+      select v.id as vehicle_id, v.current_state_id,
+             row_number() over (order by v.lot) as n
+        from vehicles v
+        join vehicle_states s on s.id = v.current_state_id
+       where v.deleted_at is null and s.is_logistics_phase and s.is_active and not s.is_final
+       order by v.lot
+       limit ${n}
+    ),
+    rows as (
+      select h.id, h.changed_at, p.n
+        from picked p
+        join vehicle_state_history h
+          on h.vehicle_id = p.vehicle_id and h.to_state_id = p.current_state_id
+    ),
+    saved as (
+      select coalesce(json_agg(json_build_array(r.id, r.changed_at)), '[]'::json) as j from rows r
+    ),
+    aged as (
+      update vehicle_state_history h
+         set changed_at = now() - (19 + r.n) * interval '1 day'
+        from rows r
+       where h.id = r.id
+       returning h.id
+    )
+    select (select j from saved)::text
+  `)
+  const originals = JSON.parse(raw) as [string, string][]
+  return { stalled: n, originals }
+}
+
+export function cleanupDemoraFixture(fixture: DemoraFixture): void {
+  psql(`delete from flow_settings where flow_key = 'usa'`)
+  psql(`delete from notifications where type = 'vehicle_stalled'`)
+  const json = JSON.stringify(
+    fixture.originals.map(([id, changedAt]) => ({ id, changed_at: changedAt })),
+  ).replaceAll("'", "''")
+  psql(`
+    update vehicle_state_history h
+       set changed_at = x.changed_at
+      from json_to_recordset('${json}'::json) as x(id text, changed_at timestamptz)
+     where h.id::text = x.id
+  `)
+}
+
+/** Corre el cron de demora y devuelve a cuántos vehículos distintos avisó. */
+export function runStalledCron(): number {
+  psql(`delete from notifications where type = 'vehicle_stalled'`)
+  psql(`select notify_stalled_logistics_vehicles()`)
+  return Number(
+    psql(
+      `select count(distinct ref_id) from notifications where type = 'vehicle_stalled'`,
+    ),
+  )
+}
+
+/** `flow_settings.stale_alert` de USA; `null` = el flujo todavía no tiene fila. */
+export function usaStaleAlertInDb(): boolean | null {
+  const v = psql(`select stale_alert from flow_settings where flow_key = 'usa'`)
+  return v === '' ? null : v === 't'
+}

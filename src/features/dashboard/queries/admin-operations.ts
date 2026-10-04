@@ -11,6 +11,8 @@ import {
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
 import { getVehicleFieldFacts } from '@/features/logistica/queries/vehicle-field-facts'
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import { effectiveStaleThreshold } from '@/features/configuracion/lib/stale-policy'
+import { getStalePolicy } from '@/features/configuracion/queries/stale-policy'
 
 /** Qué le pasa a un vehículo. Una fila puede tener varias señales a la vez. */
 export type AdminAlertSignal =
@@ -64,9 +66,6 @@ const VEHICLE_SCAN_LIMIT = 200
 // Filas devueltas tras derivar las señales y ordenar por severidad en memoria.
 // Los vehículos sin ninguna señal se descartan: acá solo entra lo que pasa algo.
 const ALERT_LIMIT = 40
-// Fallback de notify_stalled_logistics_vehicles() cuando app_settings no tiene
-// valor. Mismo número que el SQL.
-const STALE_DAYS_FALLBACK = 15
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
 
@@ -78,10 +77,9 @@ const SEVERITY_WEIGHT: Record<AdminAlertSignal['kind'], number> = {
 }
 
 /**
- * Días desde `iso`. Espejo de `daysSince` en
- * `logistica/queries/operations-board.ts` y del `extract(day from now() - …)`
- * de `notify_stalled_logistics_vehicles()`: los tres tienen que dar el mismo
- * número o el dashboard contradice a las notificaciones.
+ * Días desde `iso`. Espejo del `extract(day from now() - …)` de
+ * `notify_stalled_logistics_vehicles()`: los dos tienen que dar el mismo número
+ * o el dashboard contradice a las notificaciones.
  */
 function daysSince(iso: string): number {
   return Math.floor((Date.now() - new Date(iso).getTime()) / MS_PER_DAY)
@@ -132,16 +130,12 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
   const stateById = new Map(states.map((s) => [s.id, s]))
 
   const [
-    { data: settings },
+    stalePolicy,
     { data: transitionsRaw },
     { data: requirements },
     { data: fieldRequirements },
   ] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select('logistics_stale_days_default')
-      .eq('id', 1)
-      .maybeSingle(),
+    getStalePolicy(),
     // Acotado a las 12 fases de tablero (~12 uuids): no es el `.in()` que
     // reventaba §E.5, ese era el de 200 ids de vehículo que absorbió el RPC.
     supabase
@@ -164,9 +158,6 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
       .eq('is_blocking', true)
       .eq('kind', 'field'),
   ])
-
-  const staleDefault =
-    settings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK
 
   // El universo (hasta VEHICLE_SCAN_LIMIT vehículos en fase de tablero, los
   // más recientemente actualizados primero) y sus hechos ya unidos —estado,
@@ -280,9 +271,14 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
       signals.push({ kind: 'blocked', reasons })
     }
 
-    // `stale_after_days = 0` es opt-out explícito del estado (ver COMMENT de la
-    // columna), no "avisar siempre".
-    const staleThreshold = state.stale_after_days ?? staleDefault
+    // Cero es «sin alerta»: `stale_after_days = 0` (opt-out explícito del estado,
+    // ver COMMENT de la columna, no "avisar siempre") o la alerta por demora del
+    // flujo apagada. Lo decide `effectiveStaleThreshold`, el espejo de
+    // `flow_stale_threshold()` que usa el cron.
+    const staleThreshold = effectiveStaleThreshold(
+      stalePolicy,
+      state.stale_after_days,
+    )
     if (staleThreshold > 0 && daysInState > staleThreshold) {
       signals.push({
         kind: 'stale',

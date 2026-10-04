@@ -24,6 +24,7 @@ ALTER TABLE public.document_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.event_recipients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.expense_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.flow_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.follow_ups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.help_link_hidden ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.help_links ENABLE ROW LEVEL SECURITY;
@@ -563,6 +564,13 @@ CREATE POLICY "expense_categories: gestionar"
 
 CREATE POLICY "expense_categories: leer"
   ON public.expense_categories
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "flow_settings: leer"
+  ON public.flow_settings
   AS PERMISSIVE
   FOR SELECT
   TO authenticated

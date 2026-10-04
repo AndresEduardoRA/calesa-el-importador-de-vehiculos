@@ -6,6 +6,12 @@ import { getPerspective } from '@/lib/layout/perspective'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import { AFORO_NONE, type LogisticsFilters } from '../lib/logistics-filters'
+import {
+  effectiveStaleThreshold,
+  STALE_DAYS_FALLBACK,
+  type StalePolicy,
+} from '@/features/configuracion/lib/stale-policy'
+import { getStalePolicy } from '@/features/configuracion/queries/stale-policy'
 import { getBoardPhaseStates } from './board-states'
 import type { VehicleState } from '@/types/database'
 
@@ -109,14 +115,6 @@ export async function getAvgDaysByPhase(): Promise<PhaseDurationRow[]> {
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
 
-/**
- * Fallback de `notify_stalled_logistics_vehicles()` cuando `app_settings` no
- * tiene valor. Mismo número que el SQL y que `STALE_DAYS_FALLBACK` de
- * `dashboard/queries/admin-operations.ts`: los tres tienen que coincidir o el
- * panel termina contradiciendo a la campanita.
- */
-const STALE_DAYS_FALLBACK = 15
-
 /** Meses que grafica `getThroughputByMonth`. */
 const THROUGHPUT_MONTHS = 12
 
@@ -149,32 +147,6 @@ async function resolvePanelStates(filters: LogisticsFilters): Promise<{
       ? all.filter((s) => filters.fases.includes(s.id))
       : all
   return { all, visible }
-}
-
-/** El umbral de antigüedad de `app_settings`, ya con su fallback. */
-async function getPanelThresholds(supabase: SupabaseServerClient): Promise<{
-  staleDefault: number
-}> {
-  const { data } = await supabase
-    .from('app_settings')
-    .select('logistics_stale_days_default')
-    .eq('id', 1)
-    .maybeSingle()
-  return {
-    staleDefault: data?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK,
-  }
-}
-
-/**
- * `app_settings.logistics_stale_days_default`, solo. Lo necesita cualquier
- * pantalla que compare un promedio contra su umbral sin querer pagar las 12
- * cuentas por fase de `getStalledCount` — La cadena, para elegir el cuello de
- * botella con el mismo criterio que Medición.
- */
-export async function getStaleDaysDefault(): Promise<number> {
-  const supabase = await createClient()
-  const { staleDefault } = await getPanelThresholds(supabase)
-  return staleDefault
 }
 
 /**
@@ -265,7 +237,11 @@ export interface StalledPhaseRow {
   stateName: string
   color: string
   count: number
-  /** Días a partir de los cuales esta fase se considera trabada. */
+  /**
+   * Días a partir de los cuales esta fase se considera trabada, ya resuelto por
+   * `effectiveStaleThreshold`: 0 = sin alerta (la fase se excluyó a propósito, o
+   * la alerta por demora del flujo está apagada).
+   */
   thresholdDays: number
   /** `true` = el umbral NO es propio de la fase, viene del valor por defecto. */
   usesDefaultThreshold: boolean
@@ -276,8 +252,12 @@ export interface StalledPhaseRow {
 export interface StalledData {
   total: number
   byPhase: StalledPhaseRow[]
-  /** `app_settings.logistics_stale_days_default`. */
-  defaultThresholdDays: number
+  /**
+   * La política de demora vigente: si la alerta del flujo está encendida y el
+   * valor por defecto de `app_settings`. Quien muestra o compara un umbral usa
+   * `effectiveStaleThreshold(policy, …)`, no `?? defaultDays`.
+   */
+  policy: StalePolicy
   /** `true` = NINGUNA fase define umbral propio. Hoy es el caso: las 12 lo
    *  tienen en NULL, así que la UI tiene que decir "valor por defecto" y no
    *  "umbral de la fase". */
@@ -289,11 +269,13 @@ export interface StalledData {
  * estado (métrica #1). Es *el* número del módulo: un gráfico lo
  * diluiría, así que va como cifra hero.
  *
- * El umbral es `vehicle_states.stale_after_days`, y cuando es NULL cae a
- * `app_settings.logistics_stale_days_default` — que hoy es el caso de las 12
+ * El umbral sale de `effectiveStaleThreshold` (`configuracion/lib/stale-policy`,
+ * espejo de `flow_stale_threshold()`): `vehicle_states.stale_after_days`, y cuando
+ * es NULL el valor por defecto de `app_settings` — que hoy es el caso de las 12
  * fases. Por eso cada fila dice si su umbral es propio o heredado: la UI no
- * puede presentar un default como si fuera una decisión por fase.
- * `stale_after_days = 0` es opt-out explícito, igual que en `admin-operations.ts`.
+ * puede presentar un default como si fuera una decisión por fase. 0 es «sin
+ * alerta»: `stale_after_days = 0` (opt-out explícito, igual que en
+ * `admin-operations.ts`) o la alerta por demora del flujo apagada.
  *
  * Un `count` exacto por fase, sin traer ninguna fila. **No se deriva de un
  * escaneo acotado a propósito**: es la cifra que encabeza el panel y tiene que
@@ -306,7 +288,7 @@ export async function getStalledCount(
   const empty: StalledData = {
     total: 0,
     byPhase: [],
-    defaultThresholdDays: STALE_DAYS_FALLBACK,
+    policy: { enabled: true, defaultDays: STALE_DAYS_FALLBACK },
     allUseDefault: true,
   }
   if (!(await canReadPanel())) {
@@ -314,17 +296,17 @@ export async function getStalledCount(
   }
 
   const supabase = await createClient()
-  const [{ visible }, thresholds] = await Promise.all([
+  const [{ visible }, policy] = await Promise.all([
     resolvePanelStates(filters),
-    getPanelThresholds(supabase),
+    getStalePolicy(),
   ])
   if (visible.length === 0) {
-    return { ...empty, defaultThresholdDays: thresholds.staleDefault }
+    return { ...empty, policy }
   }
 
   const counts = await Promise.all(
     visible.map((state) => {
-      const threshold = state.stale_after_days ?? thresholds.staleDefault
+      const threshold = effectiveStaleThreshold(policy, state.stale_after_days)
       if (threshold <= 0) {
         return Promise.resolve(0)
       }
@@ -341,7 +323,7 @@ export async function getStalledCount(
 
   const byPhase: StalledPhaseRow[] = visible.map((state, i) => {
     const own = state.stale_after_days
-    const threshold = own ?? thresholds.staleDefault
+    const threshold = effectiveStaleThreshold(policy, own)
     return {
       stateId: state.id,
       stateName: state.name,
@@ -356,7 +338,7 @@ export async function getStalledCount(
   return {
     total: byPhase.reduce((acc, r) => acc + r.count, 0),
     byPhase,
-    defaultThresholdDays: thresholds.staleDefault,
+    policy,
     allUseDefault: byPhase.every((r) => r.usesDefaultThreshold),
   }
 }

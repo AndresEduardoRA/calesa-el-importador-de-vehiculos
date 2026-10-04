@@ -1,6 +1,7 @@
 import { PanelCard } from './panel-card'
 import { BarChart, type BarChartRow } from './bar-chart'
 import type { PhaseDurationRow } from '../../queries/logistics-metrics'
+import type { StalePolicy } from '@/features/configuracion/lib/stale-policy'
 import { bottleneckStateId } from '../../lib/phase-bottleneck'
 
 const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
@@ -36,13 +37,13 @@ const days = new Intl.NumberFormat('es-BO', { maximumFractionDigits: 1 })
  */
 export function PhaseDurationCard({
   rows,
-  defaultThresholdDays,
+  stalePolicy,
   chainAverageDays,
   filterNote,
 }: {
   rows: PhaseDurationRow[]
-  /** `app_settings.logistics_stale_days_default`, para el cuello de botella. */
-  defaultThresholdDays: number
+  /** La política de demora vigente, para el cuello de botella. */
+  stalePolicy: StalePolicy
   /**
    * Promedio ponderado de TODA la cadena (12 fases, sin recortar por el
    * filtro activo). `null` si ninguna fase tiene todavía una estadía
@@ -55,7 +56,7 @@ export function PhaseDurationCard({
   // El Δ contra el umbral vive en `lib/phase-bottleneck.ts` desde G4: La cadena
   // marca el mismo cuello de botella y con dos copias podían señalar fases
   // distintas sobre los mismos datos.
-  const bottleneckId = bottleneckStateId(rows, defaultThresholdDays)
+  const bottleneckId = bottleneckStateId(rows, stalePolicy)
 
   const chartRows: BarChartRow[] = rows.map((r) => {
     const isBottleneck = bottleneckId != null && r.stateId === bottleneckId
@@ -109,7 +110,9 @@ export function PhaseDurationCard({
         <>
           {chainAverageDays == null
             ? 'Todavía no hay ninguna estadía cerrada en la cadena: sin dato, no se dibuja marca.'
-            : `El cuello de botella (resaltado) se elige por cuánto se pasa cada fase de su propio umbral de configuración (${defaultThresholdDays} días por defecto), no por la marca de arriba.`}
+            : stalePolicy.enabled
+              ? `El cuello de botella (resaltado) se elige por cuánto se pasa cada fase de su propio umbral de configuración (${stalePolicy.defaultDays} días por defecto), no por la marca de arriba.`
+              : 'El cuello de botella (resaltado) es la fase más lenta: la alerta por demora está apagada, así que no hay umbral contra el cual medir.'}
           {filterNote ? ` ${filterNote}` : ''}
         </>
       }

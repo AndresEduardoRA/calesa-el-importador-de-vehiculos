@@ -1,4 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
+import { effectiveStaleThreshold } from '@/features/configuracion/lib/stale-policy'
+import { fetchStalePolicy } from '@/features/configuracion/queries/stale-policy.client'
 import type {
   DocumentType,
   VehicleState,
@@ -13,7 +15,11 @@ export interface FlowExplainerData {
   documentTypes: DocumentType[]
   /** Vehículos vivos por fase, hoy. `null` si el agregado falló. */
   vehicleCounts: Record<string, number> | null
-  /** `app_settings.logistics_stale_days_default`. `null` si no se pudo leer. */
+  /**
+   * El umbral de una fase sin umbral propio (`effectiveStaleThreshold`): el valor
+   * por defecto de configuración, o 0 si la alerta por demora está apagada.
+   * `null` si no se pudo leer.
+   */
   staleDaysDefault: number | null
 }
 
@@ -32,7 +38,7 @@ export const EMPTY_FLOW_EXPLAINER_DATA: FlowExplainerData = {
  * `FlowExplainerButton`).
  *
  * Lee cuatro catálogos de cardinalidad fija (24 estados, ~46 transiciones,
- * ~15 requisitos, ~15 tipos de documento) más un ajuste global:
+ * ~15 requisitos, ~15 tipos de documento) más la política de demora (`flow_settings` y `app_settings`):
  * `vehicle_states`, `vehicle_state_transitions`, `vehicle_state_requirements`
  * y `document_types` tienen policies "leer todos"/"leer" (`USING (true)`)
  * para cualquier autenticado, así que se leen enteras y sin acotar, igual
@@ -57,7 +63,7 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
     requirementsRes,
     documentTypesRes,
     summaryRes,
-    settingsRes,
+    stalePolicy,
   ] = await Promise.all([
     supabase
       .from('vehicle_states')
@@ -75,11 +81,7 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
       .returns<VehicleStateRequirement[]>(),
     supabase.from('document_types').select('*').returns<DocumentType[]>(),
     supabase.rpc('logistics_chain_summary', { p_scoped: false }),
-    supabase
-      .from('app_settings')
-      .select('logistics_stale_days_default')
-      .eq('id', 1)
-      .maybeSingle(),
+    fetchStalePolicy(),
   ])
 
   if (statesRes.error) {
@@ -103,6 +105,7 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
     requirements: requirementsRes.data ?? [],
     documentTypes: documentTypesRes.data ?? [],
     vehicleCounts,
-    staleDaysDefault: settingsRes.data?.logistics_stale_days_default ?? null,
+    staleDaysDefault:
+      stalePolicy != null ? effectiveStaleThreshold(stalePolicy, null) : null,
   }
 }

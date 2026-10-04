@@ -3,10 +3,14 @@
 import { Archive, LogOut } from 'lucide-react'
 import {
   countNoun,
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   type FlowKind,
   type FlowModel,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  resolveFlowRules,
+  type FlowRules,
+} from '@/features/configuracion/lib/flow-rules'
 import { FlowNode } from './flow-node'
 
 /**
@@ -20,19 +24,21 @@ import { FlowNode } from './flow-node'
  * el inspector, que sí es fiel al grafo.
  */
 export function FlowChain({
-  kind = 'vehicles',
+  kind = 'usa',
+  rules = resolveFlowRules(kind),
   model,
   selectedId,
   showRequirements,
   onSelect,
 }: {
   kind?: FlowKind
+  rules?: FlowRules
   model: FlowModel
   selectedId: string | null
   showRequirements: boolean
   onSelect: (id: string) => void
 }) {
-  const { noun } = FLOW_CAPABILITIES[kind]
+  const { noun } = FLOW_STRUCTURE[kind]
 
   return (
     <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
@@ -57,6 +63,7 @@ export function FlowChain({
               {row.map((vm, i) => (
                 <FlowNode
                   key={vm.state.id}
+                  rules={rules}
                   vm={vm}
                   selected={vm.state.id === selectedId}
                   kind={kind}

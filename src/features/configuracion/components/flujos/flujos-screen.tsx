@@ -12,7 +12,7 @@ import {
   buildFlowModel,
   canDeleteDocumentType,
   countNoun,
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   requirementName,
   stateCascade,
   stateDeletionBlockers,
@@ -22,6 +22,12 @@ import {
   type FlowRequirement,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  FLOW_RULE_META,
+  resolveFlowRules,
+  type FlowRule,
+  type FlowRules,
+} from '@/features/configuracion/lib/flow-rules'
 import type {
   AddRequirementInput,
   RequirementShapeInput,
@@ -49,6 +55,7 @@ import { FlowChecks } from './flow-checks'
 import { FlowHistory } from './flow-history'
 import { FlowInspector } from './flow-inspector'
 import { FlowList } from './flow-list'
+import { FlowSettingsPanel } from './flow-settings-panel'
 import { NewStateForm } from './new-state-form'
 
 type ActionResult = { ok?: boolean; error?: string; conflict?: boolean }
@@ -148,6 +155,16 @@ export interface FlujosActions {
   ) => Promise<ActionResult>
   onSwapDocumentTypeOrder?: (idA: string, idB: string) => Promise<ActionResult>
   onDeleteDocumentType?: (id: string) => Promise<ActionResult>
+  /**
+   * Encender o apagar una regla del flujo (`set_flow_rule`, §4.3). El tercer
+   * argumento es el `updated_at` de `flow_settings` que la pantalla leyó (`null`
+   * = el flujo todavía no tiene fila), para el conflicto de edición concurrente.
+   */
+  onSetFlowRule?: (
+    rule: FlowRule,
+    enabled: boolean,
+    expectedUpdatedAt: string | null,
+  ) => Promise<ActionResult>
 }
 
 /**
@@ -160,7 +177,8 @@ function missingAction(): Promise<ActionResult> {
 }
 
 export function FlujosScreen({
-  kind = 'vehicles',
+  kind = 'usa',
+  settings,
   data,
   audit,
   canWrite,
@@ -170,12 +188,19 @@ export function FlujosScreen({
   actions,
 }: {
   /**
-   * El flujo que muestra (`?flujo=`, §1.1). Decide qué secciones del inspector
-   * existen (`FLOW_CAPABILITIES`) y cómo se llama lo que recorre el flujo. La
+   * El flujo que muestra (`?flujo=`, §1.1). Decide el cableado
+   * (`FLOW_STRUCTURE`) y cómo se llama lo que recorre el flujo; qué secciones del
+   * inspector existen lo deciden las reglas (`settings`). La
    * página lo monta con `key={kind}`: cambiar de pestaña no arrastra la
    * selección ni los diálogos abiertos.
    */
   kind?: FlowKind
+  /**
+   * Las reglas del flujo, de `flow_settings` (§4): vigentes —soportadas y
+   * encendidas— y el `updated_at` para el bloqueo optimista. Sin esto la pantalla
+   * usa las de hoy (`resolveFlowRules`) y no muestra el panel «Ajustes del flujo».
+   */
+  settings?: { rules: FlowRules; updatedAt: string | null }
   data: FlujosData
   audit: FlujosAuditRow[]
   canWrite: boolean
@@ -200,7 +225,8 @@ export function FlujosScreen({
   documentCatalogHref?: string | null
   actions: FlujosActions
 }) {
-  const caps = FLOW_CAPABILITIES[kind]
+  const caps = FLOW_STRUCTURE[kind]
+  const rules = settings?.rules ?? resolveFlowRules(kind)
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [pending, startTransition] = useTransition()
@@ -244,6 +270,7 @@ export function FlujosScreen({
     () =>
       buildFlowModel({
         kind,
+        rules,
         states: deletingId
           ? data.states.filter((s) => s.id !== deletingId)
           : data.states,
@@ -256,7 +283,7 @@ export function FlujosScreen({
         durations: data.durations,
         staleDefaultDays: data.staleDefaultDays,
       }),
-    [kind, data, deletingId],
+    [kind, rules, data, deletingId],
   )
 
   const documentCatalog = useMemo(
@@ -684,6 +711,37 @@ export function FlujosScreen({
     )
   }
 
+  /**
+   * Encender o apagar una regla. La demora es la única que cambia lo que pasa
+   * mañana sin tocar ninguna fase —empieza o deja de avisar, y de contar
+   * «trabados» en el dashboard y en Medición—, así que se dice antes de
+   * confirmar. Las otras tres muestran u ocultan una sección del inspector y se
+   * aplican directo (apagarlas con fases marcadas lo rechaza la base).
+   */
+  async function handleToggleRule(rule: FlowRule, enabled: boolean) {
+    if (rule === 'stale_alert') {
+      const ok = await confirm(
+        enabled
+          ? 'Desde mañana el sistema avisa a dueño y admin de los vehículos que pasen más días de los esperados en una fase de logística —el umbral de cada fase o, si no tiene, el de configuración— y vuelven las cifras de «trabados» al dashboard y a Medición.'
+          : 'El sistema deja de avisar cuando un vehículo se atrasa, y desaparecen las cifras de «trabados» del dashboard y de Medición. No se pierde nada: los umbrales de cada fase quedan guardados.',
+        {
+          title: `${enabled ? 'Encender' : 'Apagar'} ${FLOW_RULE_META[rule].noun}`,
+          confirmLabel: enabled ? 'Encender' : 'Apagar',
+        },
+      )
+      if (!ok) {
+        return
+      }
+    }
+    runMutation(() =>
+      (actions.onSetFlowRule ?? missingAction)(
+        rule,
+        enabled,
+        settings?.updatedAt ?? null,
+      ),
+    )
+  }
+
   function handleCreate(fd: FormData) {
     setError(null)
     startTransition(async () => {
@@ -743,7 +801,7 @@ export function FlujosScreen({
         <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-faint)">
           Podés ver cómo está armado el flujo —es lo que explica por qué un{' '}
           {caps.noun.one} está trabado— pero configurarlo pide el permiso de
-          configurar el flujo de {kind === 'parts' ? 'repuestos' : 'vehículos'}.
+          configurar el flujo de {kind === 'parts' ? 'repuestos' : 'USA'}.
         </p>
       )}
 
@@ -775,6 +833,19 @@ export function FlujosScreen({
         </div>
       )}
 
+      {settings && (
+        <FlowSettingsPanel
+          kind={kind}
+          rules={rules}
+          states={data.states}
+          canWrite={canWrite && actions.onSetFlowRule != null}
+          busy={pending}
+          onToggle={(rule, enabled) => {
+            void handleToggleRule(rule, enabled)
+          }}
+        />
+      )}
+
       <FlowChecks checks={model.checks} />
 
       {view === 'historial' ? (
@@ -785,6 +856,7 @@ export function FlujosScreen({
             {view === 'camino' ? (
               <FlowChain
                 kind={kind}
+                rules={rules}
                 model={model}
                 selectedId={selectedId}
                 showRequirements
@@ -793,6 +865,7 @@ export function FlujosScreen({
             ) : (
               <FlowList
                 kind={kind}
+                rules={rules}
                 chain={chainOrdered}
                 exits={exitsOrdered}
                 retired={retiredOrdered}
@@ -809,6 +882,7 @@ export function FlujosScreen({
           <div className="mt-3 lg:absolute lg:top-0 lg:right-0 lg:mt-0 lg:w-[344px]">
             <FlowInspector
               kind={kind}
+              rules={rules}
               vm={selected}
               model={model}
               documentTypes={data.documentTypes}

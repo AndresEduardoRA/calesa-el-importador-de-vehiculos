@@ -1,9 +1,9 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,330,-,-,-
+meta,-,policies_public,count,ok,331,-,-,-
 meta,-,policies_storage,count,ok,45,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
-meta,-,rls_tables_public,count,ok,116,-,-,-
-meta,-,rls_tables_swept,count,ok,118,-,-,-
+meta,-,rls_tables_public,count,ok,117,-,-,-
+meta,-,rls_tables_swept,count,ok,119,-,-,-
 actors,owner,00000000-0000-0000-0000-000000000001,resolve,ok,00000000-0000-0000-0000-000000000001,-,-,authenticated
 actors,admin,00000000-0000-0000-0000-000000000002,resolve,ok,00000000-0000-0000-0000-000000000002,-,-,authenticated
 actors,advisor,00000000-0000-0000-0000-000000000003,resolve,ok,00000000-0000-0000-0000-000000000003,-,-,authenticated
@@ -429,6 +429,26 @@ rls_sweep,anon,public.expense_categories,select,no_grant,-,14,42501,rls=not_reac
 rls_sweep,anon,public.expense_categories,insert,no_grant,-,14,42501,rls=not_reached
 rls_sweep,anon,public.expense_categories,update,no_grant,-,14,42501,rls=not_reached
 rls_sweep,anon,public.expense_categories,delete,no_grant,-,14,42501,rls=not_reached
+rls_sweep,owner,public.flow_settings,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.flow_settings,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_settings,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.flow_settings,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_settings,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.flow_settings,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_settings,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.flow_settings,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_settings,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.flow_settings,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_settings,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.flow_settings,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_settings,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.flow_settings,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_settings,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.flow_settings,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_settings,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_settings,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_settings,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.flow_settings,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.follow_ups,select,ok,120,120,-,rls=allow
 rls_sweep,owner,public.follow_ups,insert,rls_deny,-,120,42501,rls=deny
 rls_sweep,owner,public.follow_ups,update,ok,20,120,-,rls=allow
@@ -3504,6 +3524,7 @@ coverage,-,storage.objects,partial,delete_via_trigger,-,-,-,el DELETE directo lo
 coverage,-,storage.buckets,partial,delete_via_trigger,-,-,-,idem storage.objects; no hay seccion dedicada porque ninguna politica de buckets depende del rol de la app
 coverage,-,public.catalog_vehicle_files,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.china_commission_rates,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.flow_settings,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.lead_strikethroughs,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_box_sizes,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.part_conditions,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -3558,6 +3579,7 @@ residue,-,public.document_types,rowcount_after_probes,ok,15,-,-,-
 residue,-,public.event_recipients,rowcount_after_probes,ok,34,-,-,-
 residue,-,public.events,rowcount_after_probes,ok,42,-,-,-
 residue,-,public.expense_categories,rowcount_after_probes,ok,14,-,-,-
+residue,-,public.flow_settings,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.follow_ups,rowcount_after_probes,ok,120,-,-,-
 residue,-,public.help_link_hidden,rowcount_after_probes,ok,2,-,-,-
 residue,-,public.help_links,rowcount_after_probes,ok,7,-,-,-

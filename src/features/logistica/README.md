@@ -270,7 +270,8 @@ catálogo ya cargado sobrevive a cerrar y reabrir sin un segundo viaje. Lee
 `document_types` enteros —las cuatro con policies "leer todos"/"leer" para
 cualquier autenticado— más `logistics_chain_summary()` (con `p_scoped: false`
 a propósito: este botón solo vive dentro de `(logistica)`, que ya exige
-admin/owner) y `app_settings.logistics_stale_days_default`. Los cuatro
+admin/owner) y la política de demora (`fetchStalePolicy()`: `flow_settings` y
+`app_settings.logistics_stale_days_default`). Los cuatro
 `StatTile` de arriba (Bandeja/cadena) no cuestan nada aparte: son `badges`,
 que el layout ya pide en cada página para la sidebar.
 
@@ -1655,6 +1656,19 @@ cae en `app_settings.logistics_stale_days_default`. La UI lo dice con esas
 palabras —"el valor por defecto de configuración, no un umbral propio de cada
 fase"— y el texto cambia solo el día que alguna fase defina el suyo.
 
+**El umbral efectivo sale de un solo lugar (F1, docs/DECISIONES.md 2026-10-03).**
+Medición («Vehículos trabados», el umbral del cuello de botella), La cadena (el
+cuello de botella), el explicador de flujo y el dashboard del admin ya no hacen
+`stale_after_days ?? valor por defecto`: llaman a `effectiveStaleThreshold(policy,
+propio)` (`configuracion/lib/stale-policy.ts`, espejo de `flow_stale_threshold()`, la
+función que usa el cron) con la política de `getStalePolicy()`. **0 es «sin alerta»**
+—el opt-out de una fase o la regla «alerta por demora» de USA apagada en
+`/configuracion/flujos`—: «Vehículos trabados» pasa a decir que la alerta está apagada,
+el cuello de botella cae a la magnitud (como ya hacía con un umbral 0) y el explicador
+lo cuenta. Un test de `sql-parity` fija que ningún archivo calcula el umbral por su
+cuenta, y `e2e/demora-lectores.spec.ts` que el cron, el dashboard y Medición dan el
+mismo número encendida y apagada.
+
 ## Alertas
 
 **Viven enteramente en SQL** (`20260802130000`–`20260802130003`): no hay
@@ -1663,12 +1677,12 @@ queries, actions ni componentes de esta feature involucrados. Escriben en
 de push. Lo único que toca el front es `notificationTypeLabel`
 (`src/lib/utils.ts`), que es exhaustivo sobre el enum.
 
-| Alerta                | Disparador                            | Destinatario | Ventana anti-spam | Umbral                                                                         |
-| --------------------- | ------------------------------------- | ------------ | ----------------- | ------------------------------------------------------------------------------ |
-| `expense_over_budget` | trigger en `vehicle_expenses` (I/U)   | admin, owner | 24 h              | —(compara contra venta o cotización)                                           |
-| `customs_tax_due`     | cron diario 08:00 Bolivia (12:00 UTC) | admin, owner | 24 h              | `app_settings.logistics_tax_due_warn_days` (2)                                 |
-| `shipment_eta_due`    | cron diario 08:10 Bolivia             | admin, owner | 24 h              | `app_settings.logistics_eta_warn_days` (3)                                     |
-| `vehicle_stalled`     | cron diario 08:20 Bolivia             | admin, owner | 72 h              | `vehicle_states.stale_after_days`, si NULL `logistics_stale_days_default` (15) |
+| Alerta                | Disparador                            | Destinatario | Ventana anti-spam | Umbral                                                                                                                                         |
+| --------------------- | ------------------------------------- | ------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expense_over_budget` | trigger en `vehicle_expenses` (I/U)   | admin, owner | 24 h              | —(compara contra venta o cotización)                                                                                                           |
+| `customs_tax_due`     | cron diario 08:00 Bolivia (12:00 UTC) | admin, owner | 24 h              | `app_settings.logistics_tax_due_warn_days` (2)                                                                                                 |
+| `shipment_eta_due`    | cron diario 08:10 Bolivia             | admin, owner | 24 h              | `app_settings.logistics_eta_warn_days` (3)                                                                                                     |
+| `vehicle_stalled`     | cron diario 08:20 Bolivia             | admin, owner | 72 h              | `flow_stale_threshold('usa', stale_after_days)`: el propio, si NULL `logistics_stale_days_default` (15), y 0 —sin alerta— con la regla apagada |
 
 ### Por qué estas cuatro y no más
 
@@ -1901,6 +1915,11 @@ requisito, pero no hay nada que abrir.
 
 ## Dependencias
 
+- **`@/features/configuracion`** (solo lectura, F1): el umbral de demora —`lib/stale-policy.ts`
+  (`effectiveStaleThreshold`, `STALE_DAYS_FALLBACK`) y `queries/stale-policy.ts`
+  (`getStalePolicy`; `stale-policy.client.ts` en el navegador)—. La regla «alerta por
+  demora» es de `/configuracion/flujos` y el umbral se decide allí, en un solo lugar;
+  logística lo lee. Submódulos concretos, nunca el barrel.
 - **`@/features/vehiculos`**: `changeVehicleStatePhase` llama al mismo RPC
   `change_vehicle_state` que `vehiculos/actions/actions.ts`
   (`changeVehicleState`) — duplicado deliberadamente, no importado, porque

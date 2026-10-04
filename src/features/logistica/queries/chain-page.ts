@@ -3,7 +3,8 @@ import 'server-only'
 import { getLogisticsVehiclesList } from './logistics-vehicles-list'
 import { getChainSummary } from './chain-summary'
 import { getChainStates } from './board-states'
-import { getAvgDaysByPhase, getStaleDaysDefault } from './logistics-metrics'
+import { getStalePolicy } from '@/features/configuracion/queries/stale-policy'
+import { getAvgDaysByPhase } from './logistics-metrics'
 import { bottleneckStateId } from '../lib/phase-bottleneck'
 import { isBoardPhaseState } from '../lib/board-phases'
 import {
@@ -47,12 +48,12 @@ export async function getChainScreenData(
   const filters = parseLogisticsFilters(searchParams)
   const q = searchParams.q
 
-  const [list, summary, states, durations, staleDefault] = await Promise.all([
+  const [list, summary, states, durations, stalePolicy] = await Promise.all([
     getLogisticsVehiclesList(searchParams, page, { mode: 'chain' }),
     getChainSummary(filters, q),
     getChainStates(),
     getAvgDaysByPhase(),
-    getStaleDaysDefault(),
+    getStalePolicy(),
   ])
 
   const boardStates = states.filter(isBoardPhaseState)
@@ -70,7 +71,7 @@ export async function getChainScreenData(
       // Mismo Δ contra el umbral que marca `PhaseDurationCard` en Medición, y
       // por eso sale de `lib/phase-bottleneck.ts` y no de un cálculo propio:
       // con dos copias las dos pantallas podían señalar fases distintas.
-      bottleneckStateId: bottleneckStateId(durations, staleDefault),
+      bottleneckStateId: bottleneckStateId(durations, stalePolicy),
     }),
     ribbon: buildChainRibbon(boardStates, summary),
     total: list.total,

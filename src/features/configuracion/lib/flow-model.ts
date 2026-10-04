@@ -12,49 +12,59 @@ import {
   flowFieldLabel,
   type FlowField,
 } from './flow-fields'
+import { resolveFlowRules, type FlowRules } from './flow-rules'
 
 /**
- * Los dos flujos que gobierna `/configuracion/flujos` (docs/repuestos-y-flujos.md
- * §1): el de **vehículos** (el de siempre) y el de **repuestos** (B2). Un motor,
- * una pantalla, dos catálogos de fases.
+ * Los tres flujos que gobierna `/configuracion/flujos` (docs/flujos-por-origen.md
+ * §1.3): **USA** (el de vehículos de siempre), **China** (sus fases llegan en C1;
+ * hasta entonces no tiene pestaña) y **Repuestos** (B2). Un motor, una pantalla,
+ * un catálogo de fases por flujo. Se llamaba `'vehicles'` y no decía cuál de los
+ * dos flujos de vehículos era: es el argumento de RyF §1.2 contra un nombre que
+ * mentiría para siempre. Son también las claves de `flow_settings.flow_key`.
  */
-export type FlowKind = 'vehicles' | 'parts'
+export type FlowKind = 'usa' | 'china' | 'parts'
 
 /** El valor de `?flujo=` para cada flujo. */
 export const FLOW_QUERY_VALUE: Record<FlowKind, string> = {
-  vehicles: 'vehiculos',
+  usa: 'usa',
+  china: 'china',
   parts: 'repuestos',
 }
 
-/** `?flujo=` → flujo; cualquier otra cosa (o nada) es `null`, nunca un error. */
+/**
+ * `?flujo=` → flujo; cualquier otra cosa (o nada) es `null`, nunca un error.
+ * **`vehiculos` sigue funcionando** como `usa`: enlaces y marcadores viejos.
+ */
 export function flowFromQuery(
   raw: string | string[] | undefined,
 ): FlowKind | null {
   const value = Array.isArray(raw) ? raw[0] : raw
-  return value === 'repuestos'
-    ? 'parts'
-    : value === 'vehiculos'
-      ? 'vehicles'
-      : null
+  switch (value) {
+    case 'usa':
+    case 'vehiculos':
+      return 'usa'
+    case 'china':
+      return 'china'
+    case 'repuestos':
+      return 'parts'
+    default:
+      return null
+  }
 }
 
 /**
- * Qué secciones del inspector y qué reglas aplican a cada flujo (§1.3).
- * **Es la única fuente**: ni el inspector ni la pantalla comparan `kind ===
- * 'parts'` para decidir si muestran algo; preguntan acá. Así una capacidad nueva
- * es una fila, y agregar un tercer flujo no obliga a buscar comparaciones
- * sueltas.
+ * El **cableado** de cada flujo (§4.4): lo que el código sabe hacer y no cambia
+ * desde la pantalla. **Es la única fuente**: ni el inspector ni la pantalla
+ * comparan `kind === 'parts'` para decidir si muestran algo; preguntan acá. Lo
+ * que el dueño enciende y apaga —las cuatro reglas— es dato (`flow_settings`) y
+ * viaja aparte, en `FlowRules` (`lib/flow-rules.ts`).
  */
-export interface FlowCapabilities {
-  /** «Participación en logística» (`is_logistics_phase`). */
-  logisticsPhase: boolean
-  /** «Alerta por demora» (`stale_after_days`) y el chequeo «umbral» de «Revisar». */
-  staleAlert: boolean
-  /** «Vitrina del sitio público» (`is_public_listing`). */
-  publicShowcase: boolean
-  /** «Portal del cliente» (`is_client_visible`, `client_label`, …). */
-  clientPortal: boolean
-  /** «Cuenta como llegada para repuestos» (§8, B5): sólo existe en vehículos. */
+export interface FlowStructure {
+  /**
+   * «Cuenta como llegada para repuestos» (§8, B5): sólo existe en el flujo de
+   * vehículos de USA. Deja de ser una capacidad cuando llegue el bloque
+   * «Conexiones» (E).
+   */
   arrivalMarker: boolean
   /**
    * Quién puede mover hasta una fase. `'vehicle'`: el enum con su exención de
@@ -66,7 +76,7 @@ export interface FlowCapabilities {
   requirementFields: readonly FlowField[]
   /**
    * Dónde se administra el catálogo de tipos de documento. `'modal'`: el de
-   * vehículos, acá mismo. `'page'`: el de repuestos vive en `/repuestos/catalogos`
+   * USA, acá mismo. `'page'`: el de repuestos vive en `/repuestos/catalogos`
    * (otra clave, `parts.catalog.write`), y renombrar un tipo desde un requisito
    * no se ofrece.
    */
@@ -74,23 +84,23 @@ export interface FlowCapabilities {
   noun: { one: string; many: string }
 }
 
-export const FLOW_CAPABILITIES: Record<FlowKind, FlowCapabilities> = {
-  vehicles: {
-    logisticsPhase: true,
-    staleAlert: true,
-    publicShowcase: true,
-    clientPortal: true,
+export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
+  usa: {
     arrivalMarker: true,
     roleRule: 'vehicle',
     requirementFields: FLOW_FIELDS,
     documentCatalog: 'modal',
     noun: { one: 'vehículo', many: 'vehículos' },
   },
+  // China no tiene fases hasta C1: esto es sólo para que el tipo sea total.
+  china: {
+    arrivalMarker: false,
+    roleRule: 'phase',
+    requirementFields: [],
+    documentCatalog: 'page',
+    noun: { one: 'unidad', many: 'unidades' },
+  },
   parts: {
-    logisticsPhase: false,
-    staleAlert: false,
-    publicShowcase: false,
-    clientPortal: false,
     arrivalMarker: false,
     roleRule: 'phase',
     requirementFields: PART_FLOW_FIELDS,
@@ -101,7 +111,7 @@ export const FLOW_CAPABILITIES: Record<FlowKind, FlowCapabilities> = {
 
 /** «1 vehículo» / «3 repuestos». */
 export function countNoun(kind: FlowKind, n: number): string {
-  const { one, many } = FLOW_CAPABILITIES[kind].noun
+  const { one, many } = FLOW_STRUCTURE[kind].noun
   return `${n} ${n === 1 ? one : many}`
 }
 
@@ -193,13 +203,19 @@ export interface FlowModel {
 }
 
 export interface BuildFlowModelInput {
-  /** Por defecto, vehículos: es lo que los tests y la pestaña de siempre usan. */
+  /** Por defecto, USA: es lo que los tests y la pestaña de siempre usan. */
   kind?: FlowKind
+  /**
+   * Las reglas vigentes del flujo (`flow_settings`, ya resueltas). Por defecto,
+   * las de hoy (`resolveFlowRules(kind)`): sin fila en `flow_settings` la pantalla
+   * es la de siempre.
+   */
+  rules?: FlowRules
   /**
    * Las fases del flujo, con la forma de `vehicle_states`. Las de repuestos
    * llegan adaptadas (`lib/part-flow-data.ts`): las columnas que sólo tienen
    * sentido para vehículos van con su valor neutro y ninguna sección que las
-   * use se muestra (`FLOW_CAPABILITIES`).
+   * use se muestra (`FLOW_SUPPORT`).
    */
   states: VehicleState[]
   transitions: VehicleStateTransition[]
@@ -225,7 +241,8 @@ export interface BuildFlowModelInput {
  */
 export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
   const {
-    kind = 'vehicles',
+    kind = 'usa',
+    rules = resolveFlowRules(kind),
     states,
     transitions,
     requirements,
@@ -327,7 +344,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     exits,
     retired,
     byId: new Map(vms.map((v) => [v.state.id, v])),
-    checks: buildFlowChecks(chain, kind),
+    checks: buildFlowChecks(chain, kind, rules),
     chainRows,
     totalVehiclesInChain: chain.reduce((acc, v) => acc + v.vehicles, 0),
   }
@@ -346,7 +363,8 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
  */
 export function buildFlowChecks(
   chain: FlowStateVM[],
-  kind: FlowKind = 'vehicles',
+  kind: FlowKind = 'usa',
+  rules: FlowRules = resolveFlowRules(kind),
 ): FlowCheck[] {
   const checks: FlowCheck[] = []
 
@@ -400,8 +418,8 @@ export function buildFlowChecks(
     })
   }
 
-  // El umbral de demora es de vehículos: repuestos no tiene `stale_after_days`.
-  const heredan = FLOW_CAPABILITIES[kind].staleAlert
+  // El umbral de demora sólo existe con la alerta encendida (y soportada).
+  const heredan = rules.stale_alert
     ? chain.filter((v) => v.staleInherited).length
     : 0
   if (heredan > 0) {
@@ -492,10 +510,10 @@ export interface StateDeletionBlocker {
  */
 export function stateDeletionBlockers(
   vm: FlowStateVM,
-  kind: FlowKind = 'vehicles',
+  kind: FlowKind = 'usa',
 ): StateDeletionBlocker[] {
   const blockers: StateDeletionBlocker[] = []
-  const { one, many } = FLOW_CAPABILITIES[kind].noun
+  const { one, many } = FLOW_STRUCTURE[kind].noun
   const plural = (n: number) => (n === 1 ? one : many)
 
   if (vm.state.is_initial) {

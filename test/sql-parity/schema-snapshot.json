@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:856be087229ca0db23691b404f1740039ae03f43cc08211b34b9c30a8e35195a",
+  "migrationsDigest": "sha256:986a4d5a34816220a7015dfd24859e15ddc9ba3d53e9b20898dd905d4d4eddac",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -112,9 +112,23 @@
     "20261002380000_papelera_repuestos_en_curso.sql",
     "20261003100000_part_quote_warehouse.sql",
     "20261003110000_trash_preview_advisor_blockers.sql",
-    "20261003120000_vehicle_showcase_permission.sql"
+    "20261003120000_vehicle_showcase_permission.sql",
+    "20261003130000_flow_settings_log_action.sql",
+    "20261003140000_flow_rules.sql"
   ],
   "functions": {
+    "_flow_rule_default": {
+      "src": "\n  -- El valor de HOY: USA con las cuatro encendidas; los otros flujos, apagadas.\n  select p_flow = 'usa'\n     and p_rule in ('logistics', 'stale_alert', 'public_showcase', 'client_portal');\n",
+      "args": "p_flow text, p_rule text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_flow_supports": {
+      "src": "\n  -- Sólo USA tiene las cuatro columnas por fase y un lector de cada una. China\n  -- (la demora, desde D1) y Repuestos (la demora, desde D2) suman su fila con su\n  -- lector; una regla que nadie lee no se puede encender.\n  select p_flow = 'usa'\n     and p_rule in ('logistics', 'stale_alert', 'public_showcase', 'client_portal');\n",
+      "args": "p_flow text, p_rule text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_part_item_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN i.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(i.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN i.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN i.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN i.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN i.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects pr\n         WHERE pr.id = i.project_id AND pr.kind = 'loose_sale')\n        OR EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
@@ -415,6 +429,24 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "enforce_vehicle_state_rule_marks": {
+      "src": "\nbegin\n  -- Sólo cuando se MARCA (insert con la marca, o falso → verdadero): una edición\n  -- cualquiera de una fase que ya la tenía no se frena por esto.\n  if new.is_logistics_phase\n     and (tg_op = 'INSERT' or not old.is_logistics_phase)\n     and not public.flow_rule_enabled('usa', 'logistics') then\n    raise exception 'No se puede marcar «%» como fase de logística: la participación en logística está apagada en el flujo de USA.', new.name\n      using errcode = '23514',\n            hint = 'Encendé la regla en Configuración → Flujos → USA → Ajustes del flujo.';\n  end if;\n  if new.is_public_listing\n     and (tg_op = 'INSERT' or not old.is_public_listing)\n     and not public.flow_rule_enabled('usa', 'public_showcase') then\n    raise exception 'No se puede marcar «%» como vitrina del sitio: la vitrina está apagada en el flujo de USA.', new.name\n      using errcode = '23514',\n            hint = 'Encendé la regla en Configuración → Flujos → USA → Ajustes del flujo.';\n  end if;\n  if new.is_client_visible\n     and (tg_op = 'INSERT' or not old.is_client_visible)\n     and not public.flow_rule_enabled('usa', 'client_portal') then\n    raise exception 'No se puede marcar «%» como visible para el cliente: el portal del cliente está apagado en el flujo de USA.', new.name\n      using errcode = '23514',\n            hint = 'Encendé la regla en Configuración → Flujos → USA → Ajustes del flujo.';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "flow_rule_enabled": {
+      "src": "\n  select public._flow_supports(p_flow, p_rule)\n     and coalesce(\n           (select (to_jsonb(s) ->> p_rule)::boolean\n              from public.flow_settings s\n             where s.flow_key = p_flow),\n           public._flow_rule_default(p_flow, p_rule));\n",
+      "args": "p_flow text, p_rule text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "flow_stale_threshold": {
+      "src": "\n  -- 0 = sin alerta: la regla del flujo apagada, o el opt-out explícito de la fase\n  -- (stale_after_days = 0). Si no, el umbral propio; NULL hereda el valor por\n  -- defecto de configuración, y sin configuración, 15.\n  select case\n           when not public.flow_rule_enabled(p_flow, 'stale_alert') then 0\n           else coalesce(\n                  p_own,\n                  (select a.logistics_stale_days_default\n                     from public.app_settings a where a.id = 1),\n                  15)\n         end;\n",
+      "args": "p_flow text, p_own integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "get_document_type_reference_counts": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.catalog.write') then\n    raise exception 'No tenés permiso para editar el catálogo de documentos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select vd.document_type_id, count(*)::bigint\n      from public.vehicle_documents vd\n     group by vd.document_type_id;\nend;\n",
       "args": "",
@@ -490,6 +522,12 @@
     "move_part_item_to_project": {
       "src": "\ndeclare\n  v_item      public.part_items;\n  v_target    public.part_projects;\n  v_note      text := nullif(btrim(coalesce(p_note, '')), '');\n  v_cname     text := nullif(btrim(coalesce(p_new_client_name, '')), '');\n  v_cphone    text := nullif(btrim(coalesce(p_new_client_phone, '')), '');\n  v_created   boolean := false;\n  v_is_sale   boolean;\n  v_moved     integer := 0;\n  v_dest_text text;\n  v_trace     text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if (p_target_project_id is null) = (v_cname is null) then\n    raise exception 'Elegí un proyecto existente o escribí el cliente de una venta suelta nueva (uno solo de los dos).'\n      using errcode = '22023';\n  end if;\n  if p_price is not null and p_price < 0 then\n    raise exception 'El precio no puede ser negativo.'\n      using errcode = '22023';\n  end if;\n  if p_price is null and p_price_currency is not null then\n    raise exception 'La moneda va con el precio: escribí el precio o dejá la moneda vacía.'\n      using errcode = '22023';\n  end if;\n  if p_price_currency is not null and p_price_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if v_note is not null and char_length(v_note) > 1000 then\n    raise exception 'La nota es demasiado larga (máximo 1000 caracteres).'\n      using errcode = '22023';\n  end if;\n\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_item_id\n      using errcode = '23503';\n  end if;\n\n  -- PT409 (no 40001): un valor esperado viejo no se resuelve reintentando.\n  if p_expected_project_id is distinct from v_item.project_id then\n    raise exception\n      'El repuesto cambió de proyecto mientras lo movías: ya no está donde lo veías. Recargá para ver dónde está ahora.'\n      using errcode = 'PT409';\n  end if;\n\n  if v_item.surplus_at is null then\n    raise exception 'Sólo se mueve un repuesto que está en stock. Pasalo a stock primero.'\n      using errcode = '23514';\n  end if;\n\n  v_is_sale := true;\n  if p_target_project_id is not null then\n    select * into v_target from public.part_projects where id = p_target_project_id for update;\n    if not found then\n      raise exception 'El proyecto elegido no existe: puede que ya lo hayan borrado.'\n        using errcode = '23503';\n    end if;\n    if v_target.closed_at is not null and v_target.id <> v_item.project_id then\n      raise exception 'El proyecto «%» está cerrado: reabrilo antes de mover un repuesto ahí.', v_target.vehicle_label\n        using errcode = '23514';\n    end if;\n    v_is_sale := v_target.kind = 'loose_sale' and v_target.id <> v_item.project_id;\n  end if;\n\n  -- Una venta suelta (existente o nueva) es una venta: sin precio no hay venta.\n  if v_is_sale and p_price is null then\n    raise exception 'Una venta suelta necesita el precio de la venta.'\n      using errcode = '22023';\n  end if;\n\n  if p_target_project_id is null then\n    insert into public.part_projects\n      (kind, vehicle_label, client_name, client_phone, created_by, updated_by)\n    values\n      ('loose_sale', 'Venta suelta', v_cname, v_cphone, auth.uid(), auth.uid())\n    returning * into v_target;\n    v_created := true;\n  end if;\n\n  -- El ítem primero, sus compras después (ver el encabezado).\n  update public.part_items\n     set project_id     = v_target.id,\n         surplus_at     = null,\n         surplus_note   = null,\n         price          = case when p_price is not null then p_price else price end,\n         price_currency = case when p_price is not null then coalesce(p_price_currency, price_currency) else price_currency end,\n         updated_by     = auth.uid()\n   where id = p_item_id;\n\n  if v_target.id <> v_item.project_id then\n    update public.part_purchases set project_id = v_target.id where item_id = p_item_id;\n    get diagnostics v_moved = row_count;\n  end if;\n\n  v_dest_text := case\n    when v_target.id = v_item.project_id then 'volvió a su proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n    when v_target.kind = 'loose_sale' then 'vendido suelto a ' || v_target.client_name\n    else 'reasignado al proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n  end;\n  v_trace := 'Salió del stock: ' || v_dest_text || coalesce('. ' || v_note, '');\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, v_item.current_state_id, auth.uid(), v_trace);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_project_moved', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('project_id', v_item.project_id,\n                       'surplus_note', v_item.surplus_note),\n    jsonb_build_object('project_id', v_target.id,\n                       'project_kind', v_target.kind,\n                       'created_project', v_created,\n                       'description', v_item.description,\n                       'note', v_note,\n                       'purchases_moved', v_moved)\n  );\n\n  -- Sólo con parts.cost.read se cuenta cuántas compras se movieron: la respuesta\n  -- de la RPC no devuelve nada de costos a quien no puede verlos.\n  return jsonb_build_object(\n    'project_id', v_target.id,\n    'created_project', v_created,\n    'purchases_moved', case when public.has_permission('parts.cost.read') then v_moved else null end\n  );\nend;\n",
       "args": "p_item_id uuid, p_expected_project_id uuid, p_target_project_id uuid, p_new_client_name text, p_new_client_phone text, p_note text, p_price numeric, p_price_currency text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "notify_stalled_logistics_vehicles": {
+      "src": "\ndeclare\n  v_row          record;\n  v_profile      record;\nbegin\n  for v_row in\n    select v.id,\n           v.name,\n           vs.name as state_name,\n           public.flow_stale_threshold('usa', vs.stale_after_days) as threshold,\n           extract(day from now() - coalesce(\n             (select max(h.changed_at)\n                from public.vehicle_state_history h\n               where h.vehicle_id = v.id\n                 and h.to_state_id = v.current_state_id),\n             v.created_at\n           ))::int as days_in_state\n      from public.vehicles v\n      join public.vehicle_states vs on vs.id = v.current_state_id\n     where v.deleted_at is null\n       and vs.is_logistics_phase\n       and vs.is_active\n       and not vs.is_final\n       -- 0 = opt-out explícito de este estado (ver COMMENT de la columna) o la\n       -- alerta por demora apagada en el flujo USA (flow_stale_threshold).\n       and public.flow_stale_threshold('usa', vs.stale_after_days) > 0\n  loop\n    continue when v_row.days_in_state <= v_row.threshold;\n\n    -- Ventana de 72 h, la más larga de las cuatro y a propósito: un vehículo\n    -- trabado está, por definición, sin cambios. Recordarlo todos los días es\n    -- el caso de manual de la alerta que la gente aprende a ignorar — y de\n    -- paso enterraría a las otras tres. Cada 3 días sigue siendo visible sin\n    -- volverse ruido.\n    for v_profile in\n      select id from public.profiles\n      where role in ('admin','owner') and is_active and not is_blocked\n    loop\n      if not exists (\n        select 1 from public.notifications\n        where recipient_id = v_profile.id\n          and type         = 'vehicle_stalled'\n          and ref_id       = v_row.id\n          and created_at   > now() - interval '72 hours'\n      ) then\n        insert into public.notifications\n          (recipient_id, type, title, body, ref_table, ref_id)\n        values (\n          v_profile.id,\n          'vehicle_stalled',\n          'Vehículo trabado',\n          'El vehículo \"' || v_row.name || '\" lleva ' || v_row.days_in_state ||\n            ' días en \"' || v_row.state_name || '\" (límite: ' ||\n            v_row.threshold || ').',\n          'vehicles',\n          v_row.id\n        );\n      end if;\n    end loop;\n  end loop;\nend;\n",
+      "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -616,6 +654,12 @@
     "reorder_vehicle_states": {
       "src": "\ndeclare\n  v_count     integer;\n  v_found     integer;\n  v_missing   uuid;\n  v_max_upd   timestamptz;\n  v_old_order text;\n  v_new_order text;\n  v_changed   integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  v_count := coalesce(array_length(p_ids, 1), 0);\n\n  -- Menos de dos fases no es un reordenamiento: no hay nada que permutar.\n  if v_count < 2 then\n    return;\n  end if;\n\n  if (select count(distinct x) from unnest(p_ids) as x) <> v_count then\n    raise exception 'La lista de fases a reordenar tiene ids repetidos.'\n      using errcode = '23514';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: ver CONCURRENCIA en la cabecera.\n  perform 1\n     from public.vehicle_states\n    where id = any(p_ids)\n    order by id\n      for update;\n\n  select count(*), max(updated_at)\n    into v_found, v_max_upd\n    from public.vehicle_states\n   where id = any(p_ids);\n\n  if v_found <> v_count then\n    select x into v_missing\n      from unnest(p_ids) as x\n     where not exists (\n       select 1 from public.vehicle_states vs where vs.id = x\n     )\n     limit 1;\n    raise exception 'La fase % no existe.', v_missing using errcode = '23503';\n  end if;\n\n  if p_expected_updated_at is not null\n     and v_max_upd is distinct from p_expected_updated_at then\n    raise exception\n      'El orden de las fases cambió en otra pestaña o por otra persona mientras lo reordenabas. Recargá para ver el orden actual.'\n      using errcode = 'PT409';\n  end if;\n\n  -- El orden de ANTES, por nombre: la fila de auditoría se tiene que poder leer\n  -- sin ningún join y sin que un renombre posterior la cambie (misma disciplina\n  -- que el resto de las RPC de esta pantalla, ver `flujos-audit.ts`).\n  select string_agg(name, ' · ' order by sort_order, id)\n    into v_old_order\n    from public.vehicle_states\n   where id = any(p_ids);\n\n  -- La permutación. `huecos` lee el estado previo al UPDATE (misma sentencia,\n  -- mismo snapshot), así que reparte los sort_order que el conjunto ya ocupaba.\n  with destino as (\n    select t.id, t.ord\n      from unnest(p_ids) with ordinality as t(id, ord)\n  ),\n  huecos as (\n    select sort_order,\n           row_number() over (order by sort_order, id) as ord\n      from public.vehicle_states\n     where id = any(p_ids)\n  )\n  update public.vehicle_states vs\n     set sort_order = huecos.sort_order,\n         updated_by = auth.uid()\n    from destino\n    join huecos on huecos.ord = destino.ord\n   where vs.id = destino.id\n     and vs.sort_order is distinct from huecos.sort_order;\n\n  get diagnostics v_changed = row_count;\n\n  -- Sin cambio real ⇒ sin fila de auditoría (misma regla que\n  -- `update_vehicle_state`). Arrastrar y soltar en el mismo lugar no es un\n  -- evento.\n  if v_changed = 0 then\n    return;\n  end if;\n\n  -- El orden de DESPUÉS se arma desde `p_ids`, que es el orden que se pidió, y\n  -- no releyendo por `sort_order`: con un empate preexistente entre dos fases\n  -- arrastradas, releer devolvería el desempate por id y no lo que el usuario\n  -- pidió.\n  select string_agg(vs.name, ' · ' order by t.ord)\n    into v_new_order\n    from unnest(p_ids) with ordinality as t(id, ord)\n    join public.vehicle_states vs on vs.id = t.id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, old_data, new_data)\n  values\n    ('state_order_updated', auth.uid(), 'vehicle_states',\n     jsonb_build_object('order', v_old_order),\n     jsonb_build_object('order', v_new_order));\nend;\n",
       "args": "p_ids uuid[], p_expected_updated_at timestamp with time zone",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_flow_rule": {
+      "src": "\ndeclare\n  v_key        text;\n  v_flow_label text;\n  v_rule_label text;\n  v_row        public.flow_settings;\n  v_found      boolean;\n  v_old        jsonb;\n  v_new        jsonb;\n  v_names      text[];\n  v_list       text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_flow is null or p_flow not in ('usa', 'china', 'parts') then\n    raise exception 'El flujo «%» no existe.', coalesce(p_flow, 'null')\n      using errcode = '22023';\n  end if;\n  if p_rule is null\n     or p_rule not in ('logistics', 'stale_alert', 'public_showcase', 'client_portal') then\n    raise exception 'La regla «%» no existe.', coalesce(p_rule, 'null')\n      using errcode = '22023';\n  end if;\n  if p_enabled is null then\n    raise exception 'Falta indicar si la regla se enciende o se apaga.'\n      using errcode = '22023';\n  end if;\n\n  v_key := case p_flow\n             when 'usa'   then 'logistics.state_config.write'\n             when 'parts' then 'flows.parts.write'\n             else 'flows.china.write'\n           end;\n  v_flow_label := case p_flow when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n  v_rule_label := case p_rule\n                    when 'logistics'       then 'la participación en logística'\n                    when 'stale_alert'     then 'la alerta por demora'\n                    when 'public_showcase' then 'la vitrina del sitio'\n                    else 'el portal del cliente'\n                  end;\n\n  if not public.has_permission(v_key) then\n    raise exception 'No tenés permiso para configurar el flujo de %.', v_flow_label\n      using errcode = '42501';\n  end if;\n\n  if not public._flow_supports(p_flow, p_rule) then\n    raise exception 'Todavía no se puede configurar % en el flujo de %: ese flujo no tiene dónde leerla.',\n      v_rule_label, v_flow_label\n      using errcode = '22023';\n  end if;\n\n  -- Serializa contra quien marca fases: el trigger de vehicle_states lee la regla\n  -- con un writer ya dentro de la tabla, así que o su escritura termina antes de\n  -- contar las marcas de abajo, o espera a que esta transacción cierre y ve la\n  -- regla ya apagada. La tabla es de ~25 filas y esto es raro.\n  lock table public.vehicle_states in share row exclusive mode;\n\n  select * into v_row from public.flow_settings where flow_key = p_flow for update;\n  v_found := found;\n\n  if p_expected_updated_at is not null\n     and (not v_found or v_row.updated_at is distinct from p_expected_updated_at) then\n    raise exception 'Las reglas del flujo de % cambiaron en otra pestaña o por otra persona mientras las mirabas. Recargá la pantalla para ver cómo quedaron.', v_flow_label\n      using errcode = 'PT409';\n  end if;\n\n  v_old := jsonb_build_object(\n    'logistics',       case when v_found then v_row.logistics       else public._flow_rule_default(p_flow, 'logistics') end,\n    'stale_alert',     case when v_found then v_row.stale_alert     else public._flow_rule_default(p_flow, 'stale_alert') end,\n    'public_showcase', case when v_found then v_row.public_showcase else public._flow_rule_default(p_flow, 'public_showcase') end,\n    'client_portal',   case when v_found then v_row.client_portal   else public._flow_rule_default(p_flow, 'client_portal') end);\n\n  if (v_old ->> p_rule)::boolean = p_enabled then\n    return;  -- idempotente: nada cambia, nada se escribe ni se audita\n  end if;\n\n  -- Apagar una regla de marca exige que ninguna fase la tenga marcada: así\n  -- ningún lector (vitrina, portal, cadena) cambia — el lector de hoy ya da\n  -- «nada» cuando no hay marcas.\n  if not p_enabled and p_rule in ('logistics', 'public_showcase', 'client_portal') then\n    select array_agg('«' || s.name || '»' order by s.sort_order, s.name)\n      into v_names\n      from public.vehicle_states s\n     where case p_rule\n             when 'logistics'       then s.is_logistics_phase\n             when 'public_showcase' then s.is_public_listing\n             else s.is_client_visible\n           end;\n    if v_names is not null then\n      v_list := case\n                  when cardinality(v_names) = 1 then v_names[1]\n                  else array_to_string(v_names[1:cardinality(v_names) - 1], ', ')\n                       || ' y ' || v_names[cardinality(v_names)]\n                end;\n      raise exception 'Desmarcá % antes de apagar % de %.', v_list, v_rule_label, v_flow_label\n        using errcode = '23514',\n              hint = 'Apagar una regla no toca las fases que ya la tienen marcada: hay que desmarcarlas primero.';\n    end if;\n  end if;\n\n  v_new := v_old || jsonb_build_object(p_rule, p_enabled);\n\n  insert into public.flow_settings\n    (flow_key, logistics, stale_alert, public_showcase, client_portal, updated_by, updated_at)\n  values\n    (p_flow,\n     (v_new ->> 'logistics')::boolean,\n     (v_new ->> 'stale_alert')::boolean,\n     (v_new ->> 'public_showcase')::boolean,\n     (v_new ->> 'client_portal')::boolean,\n     auth.uid(), now())\n  on conflict (flow_key) do update\n     set logistics       = excluded.logistics,\n         stale_alert     = excluded.stale_alert,\n         public_showcase = excluded.public_showcase,\n         client_portal   = excluded.client_portal,\n         updated_by      = excluded.updated_by,\n         updated_at      = now();\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('flow_settings_updated', auth.uid(), 'flow_settings', null,\n          jsonb_build_object('flow', p_flow) || v_old,\n          jsonb_build_object('flow', p_flow) || v_new);\nend;\n",
+      "args": "p_flow text, p_rule text, p_enabled boolean, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -818,6 +862,14 @@
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
+    },
+    "flow_settings: leer": {
+      "roles": ["authenticated"],
+      "table": "flow_settings",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
     },
     "follow_ups: editar": {
       "roles": ["authenticated"],
@@ -1957,6 +2009,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_vehicle_state_role_grant_not_system"
+    },
+    "trg_vehicle_states_rule_marks": {
+      "table": "vehicle_states",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_state_rule_marks"
     },
     "trg_vehicles_revalidate": {
       "table": "vehicles",
@@ -3310,6 +3369,13 @@
       },
       {
         "name": "catalog_vehicle_images: leer autenticado",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "flow_settings": [
+      {
+        "name": "flow_settings: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -9468,31 +9534,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 134,
+        "checked": 135,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 134,
+        "checked": 135,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 134,
+        "checked": 135,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 134,
+        "checked": 135,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 134,
+        "checked": 135,
         "skipped": 1
       }
     },
@@ -12213,6 +12279,360 @@
           "sqlstate": null,
           "hasExcludedKey": true
         }
+      }
+    }
+  },
+  "flowRulesProbe": {
+    "acl": {
+      "anonExecute": [],
+      "authenticatedExecute": [
+        "public.set_flow_rule(text, text, boolean, timestamp with time zone)"
+      ]
+    },
+    "cron": {
+      "alertOff": {
+        "notified": 0,
+        "newStalled": 0,
+        "oldStalled": 48,
+        "candidatesMatch": false,
+        "notifiedMatchesOld": false
+      },
+      "defaultOne": {
+        "notified": 52,
+        "newStalled": 52,
+        "oldStalled": 52,
+        "candidatesMatch": true,
+        "notifiedMatchesOld": true
+      },
+      "seedDefault": {
+        "notified": 30,
+        "newStalled": 30,
+        "oldStalled": 30,
+        "candidatesMatch": true,
+        "notifiedMatchesOld": true
+      },
+      "ownThresholds": {
+        "notified": 48,
+        "newStalled": 48,
+        "oldStalled": 48,
+        "candidatesMatch": true,
+        "notifiedMatchesOld": true
+      }
+    },
+    "setRule": {
+      "blocked": {
+        "hint": "",
+        "read": null,
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "conflict": {
+        "hint": "",
+        "read": null,
+        "message": "Las reglas del flujo de USA cambiaron en otra pestaña o por otra persona mientras las mirabas. Recargá la pantalla para ver cómo quedaron.",
+        "sqlstate": "PT409"
+      },
+      "nullFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «null» no existe.",
+        "sqlstate": "22023"
+      },
+      "staleOff": {
+        "hint": null,
+        "read": {
+          "row": {
+            "flow_key": "usa",
+            "logistics": true,
+            "stale_alert": false,
+            "client_portal": true,
+            "public_showcase": true,
+            "transport_offer_from": null
+          },
+          "audit": {
+            "new": {
+              "flow": "usa",
+              "logistics": true,
+              "stale_alert": false,
+              "client_portal": true,
+              "public_showcase": true
+            },
+            "old": {
+              "flow": "usa",
+              "logistics": true,
+              "stale_alert": true,
+              "client_portal": true,
+              "public_showcase": true
+            },
+            "action": "flow_settings_updated",
+            "targetTable": "flow_settings"
+          },
+          "enabled": false,
+          "threshold": 0,
+          "thresholdOwn": 0,
+          "updatedByIsActor": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "chinaNoKey": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo de China.",
+        "sqlstate": "42501"
+      },
+      "idempotent": {
+        "hint": null,
+        "read": {
+          "rows": 0,
+          "audits": 0
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "noConflict": {
+        "hint": null,
+        "read": {
+          "enabled": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "markWhileOn": {
+        "hint": null,
+        "read": {
+          "marked": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "nullEnabled": {
+        "hint": "",
+        "read": null,
+        "message": "Falta indicar si la regla se enciende o se apaga.",
+        "sqlstate": "22023"
+      },
+      "showcaseOff": {
+        "hint": null,
+        "read": {
+          "enabled": false
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "unknownFlow": {
+        "hint": "",
+        "read": null,
+        "message": "El flujo «motos» no existe.",
+        "sqlstate": "22023"
+      },
+      "unknownRule": {
+        "hint": "",
+        "read": null,
+        "message": "La regla «vuelo» no existe.",
+        "sqlstate": "22023"
+      },
+      "advisorNoKey": {
+        "hint": "",
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo de USA.",
+        "sqlstate": "42501"
+      },
+      "directDelete": {
+        "hint": "Grant the required privileges to the current role with: GRANT DELETE ON public.flow_settings TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_settings",
+        "sqlstate": "42501"
+      },
+      "directInsert": {
+        "hint": "Grant the required privileges to the current role with: GRANT INSERT ON public.flow_settings TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_settings",
+        "sqlstate": "42501"
+      },
+      "directUpdate": {
+        "hint": "Grant the required privileges to the current role with: GRANT UPDATE ON public.flow_settings TO authenticated;",
+        "read": null,
+        "message": "permission denied for table flow_settings",
+        "sqlstate": "42501"
+      },
+      "editWhileOff": {
+        "hint": null,
+        "read": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "markWhileOff": {
+        "hint": "Encendé la regla en Configuración → Flujos → USA → Ajustes del flujo.",
+        "read": null,
+        "message": "No se puede marcar «En patio» como vitrina del sitio: la vitrina está apagada en el flujo de USA.",
+        "sqlstate": "23514"
+      },
+      "marksRejected": {
+        "hint": "Apagar una regla no toca las fases que ya la tienen marcada: hay que desmarcarlas primero.",
+        "read": null,
+        "message": "Desmarcá «En subasta» y «En patio» antes de apagar la vitrina del sitio de USA.",
+        "sqlstate": "23514"
+      },
+      "partsUnsupported": {
+        "hint": "",
+        "read": null,
+        "message": "Todavía no se puede configurar la participación en logística en el flujo de Repuestos: ese flujo no tiene dónde leerla.",
+        "sqlstate": "22023"
+      },
+      "insertMarkedWhileOff": {
+        "hint": "Encendé la regla en Configuración → Flujos → USA → Ajustes del flujo.",
+        "read": null,
+        "message": "No se puede marcar «Fase de prueba» como vitrina del sitio: la vitrina está apagada en el flujo de USA.",
+        "sqlstate": "23514"
+      },
+      "markLogisticsWhileOn": {
+        "hint": null,
+        "read": {
+          "marked": true
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "partsStaleUnsupported": {
+        "hint": "",
+        "read": null,
+        "message": "Todavía no se puede configurar la alerta por demora en el flujo de Repuestos: ese flujo no tiene dónde leerla.",
+        "sqlstate": "22023"
+      }
+    },
+    "support": {
+      "usa": {
+        "logistics": true,
+        "stale_alert": true,
+        "client_portal": true,
+        "public_showcase": true
+      },
+      "china": {
+        "logistics": false,
+        "stale_alert": false,
+        "client_portal": false,
+        "public_showcase": false
+      },
+      "parts": {
+        "logistics": false,
+        "stale_alert": false,
+        "client_portal": false,
+        "public_showcase": false
+      }
+    },
+    "defaults": {
+      "usa": {
+        "logistics": true,
+        "stale_alert": true,
+        "client_portal": true,
+        "public_showcase": true
+      },
+      "china": {
+        "logistics": false,
+        "stale_alert": false,
+        "client_portal": false,
+        "public_showcase": false
+      },
+      "parts": {
+        "logistics": false,
+        "stale_alert": false,
+        "client_portal": false,
+        "public_showcase": false
+      }
+    },
+    "thresholds": [
+      {
+        "own": null,
+        "enabled": true,
+        "threshold": 15,
+        "appDefault": 15
+      },
+      {
+        "own": 0,
+        "enabled": true,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": 7,
+        "enabled": true,
+        "threshold": 7,
+        "appDefault": 15
+      },
+      {
+        "own": null,
+        "enabled": true,
+        "threshold": 30,
+        "appDefault": 30
+      },
+      {
+        "own": 0,
+        "enabled": true,
+        "threshold": 0,
+        "appDefault": 30
+      },
+      {
+        "own": 7,
+        "enabled": true,
+        "threshold": 7,
+        "appDefault": 30
+      },
+      {
+        "own": null,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": 0,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": 7,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 15
+      },
+      {
+        "own": null,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 30
+      },
+      {
+        "own": 0,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 30
+      },
+      {
+        "own": 7,
+        "enabled": false,
+        "threshold": 0,
+        "appDefault": 30
+      }
+    ],
+    "enabledNoRow": {
+      "usa": {
+        "logistics": true,
+        "stale_alert": true,
+        "client_portal": true,
+        "public_showcase": true
+      },
+      "china": {
+        "logistics": false,
+        "stale_alert": false,
+        "client_portal": false,
+        "public_showcase": false
+      },
+      "parts": {
+        "logistics": false,
+        "stale_alert": false,
+        "client_portal": false,
+        "public_showcase": false
       }
     }
   },

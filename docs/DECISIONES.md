@@ -9227,3 +9227,90 @@ panel de publicación (lo monta también el cotizador); los `PublishedBadge` de 
   se rechaza con el mensaje claro y no se escribe.
 - `pnpm test` (3435 tests), `typecheck`, `lint` y `build` en 0 errores y 0 warnings. **La suite e2e completa, una vez: 131 de 131** (11,7 min,
   con los 9 tests nuevos); no se repitió una segunda vez seguida.
+
+## 2026-10-03 — F1 de flujos-por-origen: las reglas de un flujo como dato, y el umbral de demora decidido en un solo lugar
+
+Primer paso de `docs/flujos-por-origen.md` (§4, §12). Migraciones `20261003130000` (el valor de `log_action`) y `20261003140000`.
+Las cuatro reglas de un flujo —participación en logística, alerta por demora, vitrina del sitio y portal del cliente— dejan de estar fijas en
+`FLOW_CAPABILITIES` y se encienden y apagan desde `/configuracion/flujos` → «Ajustes del flujo» → Reglas. Con `flow_settings` vacía todo es lo
+de hoy.
+
+### Lo que el documento decía y el código no: la demora tiene seis lectores, no uno
+
+§0.1, §4.2, §8 y §9 decían que la alerta por demora tenía **un** lector, el cron `notify_stalled_logistics_vehicles`, y que apagarla sólo
+cambiaba al cron. Contado el 2026-10-03 son seis puntos que calculaban el umbral, cada uno con su copia de `stale_after_days ?? valor por
+defecto ?? 15`: el cron; el KPI «Trabados» del dashboard (`dashboard/queries/admin-operations.ts`); «Vehículos trabados» y el umbral de Medición
+(`logistica/queries/logistics-metrics.ts`); el cuello de botella de La cadena y de Medición (`logistica/lib/phase-bottleneck.ts`, con
+`chain-page.ts` y `medicion/page.tsx`); el explicador de flujo (`flow-explainer.client.ts`); y la pantalla de configuración, que sólo muestra el
+umbral configurado. Ninguno vive en una vista de `web` ni en el portal (`portal_snapshot` no mira la demora), así que nada de lo consumido por
+`elimportador-web` cambia. No son lectores: `vehiculo/[id]/page.tsx`, `chain-groups.ts` y `phase-duration-card.tsx` (sólo lo reciben o lo
+mencionan en un comentario). El tablero `operations-board.ts` que `admin-operations.ts` nombraba como espejo ya no existe.
+
+Con sólo el cron modificado, apagar la demora dejaba al dashboard y a Medición marcando «trabados» mientras la campanita callaba: exactamente la
+contradicción que el código prohíbe en su propio comentario («los tres tienen que dar el mismo número o el dashboard contradice a las
+notificaciones»). Se pidió elegir antes de escribir; la decisión del dueño fue la opción B.
+
+### Decisión
+
+- **Un solo lugar**: `flow_stale_threshold(flow, own)` en SQL y su espejo `effectiveStaleThreshold(policy, own)` en
+  `configuracion/lib/stale-policy.ts` devuelven **0 —«sin alerta»— si la regla del flujo está apagada**, y si no el umbral propio, o el de
+  `app_settings`, o 15. Cero ya significaba «sin alerta» en todos los lectores (opt-out de `stale_after_days = 0`), así que **ningún lector
+  necesita una rama propia**: cambian el `?? valor por defecto` por la función. El cuello de botella, sin umbral, cae a la magnitud (como ya hacía
+  con un umbral 0); las tarjetas de Medición y el explicador dicen que la alerta está apagada en vez de «0 días».
+- La política (`{ enabled, defaultDays }`) la lee `getStalePolicy()` (servidor) o `fetchStalePolicy()` (navegador). El fallback de 15 días vivía
+  en dos constantes y un literal; ahora es `STALE_DAYS_FALLBACK`.
+- `set_flow_rule(flow, rule, enabled, expected_updated_at)`: la única puerta de escritura; gate por la clave de **configurar ese flujo**
+  (`logistics.state_config.write` / `flows.parts.write` / `flows.china.write`, que todavía no existe: sin ella nadie pasa); regla no soportada
+  `22023`; **apagar una regla de marca con fases marcadas `23514` nombrándolas** (por eso la vitrina, el portal y la cadena no cambian: un
+  flujo con la regla apagada no tiene fases marcadas); `PT409` con un `updated_at` viejo; idempotente; audita `flow_settings_updated` con las cuatro
+  reglas planas antes y después (el diff de `/actividad` nombra la que cambió). Serializa contra quien marca fases con un
+  `LOCK TABLE vehicle_states IN SHARE ROW EXCLUSIVE MODE` (la tabla tiene ~25 filas; el trigger lee la regla con el escritor ya adentro).
+- Un trigger `BEFORE INSERT OR UPDATE` en `vehicle_states` rechaza **marcar** (falso → verdadero) una fase con la regla apagada, porque la política
+  de la tabla es `FOR ALL` por clave y deja escribir directo por la API. No frena una edición cualquiera de una fase ya marcada.
+- `_flow_supports` y `_flow_rule_default` (IMMUTABLE) y sus espejos `FLOW_SUPPORT` / `FLOW_RULE_DEFAULTS`: hoy sólo USA soporta las cuatro; la
+  demora de China (D1) y de Repuestos (D2) suman su fila con su lector. Una regla que nadie lee no se puede encender, y el panel la muestra apagada,
+  sin interruptor y con su motivo.
+- **El cron cambia líneas** y no sólo gana inserciones (§10.3 pedía inserciones): sus dos `coalesce(vs.stale_after_days, v_default_days)` pasan a
+  `flow_stale_threshold` y desaparecen las líneas que sólo los alimentaban. Es la única forma de que el umbral salga de un solo lugar. Lo
+  compensan `stale-threshold.sql-parity.test.ts` (lista exactamente qué líneas se quitan y cuáles se agregan, y que el filtro, la ventana de 72 h,
+  los destinatarios y el texto siguen idénticos) y la sonda, que corre el cron contra el cálculo viejo —reescrito— sobre la semilla envejecida y
+  exige los mismos vehículos con tres configuraciones (valor por defecto de la semilla, uno de 1 día, y umbrales propios de 0 y 1000).
+- **Descartado: sólo el cron (opción A)** — deja la contradicción de arriba. **Descartado: sacar `stale_alert` de USA en F1 (opción C)** — el
+  criterio de terminado exige poder apagarla.
+
+### TypeScript
+
+- `FlowKind = 'usa' | 'china' | 'parts'` (era `'vehicles' | 'parts'`); `?flujo=usa|china|repuestos` y **`?flujo=vehiculos` sigue funcionando como
+  `usa`**. Las pestañas dicen **USA · Repuestos** (el rótulo era «Vehículos»); **China no tiene pestaña todavía** (`FLOW_TABS`; no tiene fases hasta
+  C1) y `FLOW_WRITE_KEY` es parcial hasta que exista `flows.china.write`. Encabezado: «El camino del vehículo USA».
+- `FLOW_CAPABILITIES` se parte en `FLOW_STRUCTURE` (el cableado: cómo se mueve, qué datos evalúa, dónde vive el catálogo de documentos, el
+  sustantivo) y las reglas (`lib/flow-rules.ts`, desde `flow_settings`). `arrivalMarker` se queda en `FLOW_STRUCTURE` hasta que llegue el bloque
+  «Conexiones» (E): el inspector todavía lo usa.
+- `FlujosScreen` recibe `settings` (las reglas vigentes y el `updated_at`) y `actions.onSetFlowRule`; **sin `settings` no hay panel** y la pantalla
+  es la de siempre (los tests de pantalla existentes no cambiaron salvo el renombre). Las acciones de la página usan `setFlowRule.bind(null, flujo)`:
+  una flecha no cruza a un Client Component (lo cazó el e2e).
+- `FlowSettingsPanel` es presentacional: una regla de marca **encendida con fases marcadas** no se apaga desde acá —dice cuáles desmarcar— (la base
+  lo rechaza igual); la demora pide confirmar y cuenta qué cambia mañana, encendida o apagada. La vitrina de USA sigue avisando si
+  `web_settings.show_usa` está apagado (el aviso del inspector no cambió).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), `pnpm gen:types`, `pnpm gen:sql-snapshot` (sonda nueva
+  `flowRulesProbe`; regenerarlo sobre una base con residuo de e2e da el mismo archivo), `typecheck`, `lint` y `build` en 0 errores y 0 warnings.
+- `pnpm test`: 3523 tests (nuevos: `flow-rules.sql-parity`, `stale-threshold.sql-parity` —la tabla de casos SQL↔TypeScript, el cron contra el
+  cálculo viejo, el diff línea por línea y la lista cerrada de quién puede calcular el umbral—, `flow-rules`, `stale-policy`, `flow-settings-actions`,
+  `flujos-screen-reglas`).
+- `pnpm verify:leaks`: **220 OK · 0 FAIL** (F21 nueva, 6 chequeos; **probada contra una mutación**: un `GRANT UPDATE` sobre `flow_settings` a
+  `authenticated` da FAIL; revertida, 0). `rbac-smoke` sobre `db reset` limpio: `FAIL=0 · ROLE_GATE MISMATCH=0`, **`state_transition` y
+  `state_catalog` idénticas** (0 líneas movidas), baseline regenerada (22 líneas nuevas —el barrido de `flow_settings`—, 3 contadores) y fila en
+  el historial de `docs/rbac/README.md`.
+- e2e: `e2e/demora-lectores.spec.ts` (4 tests) —**el cron, el dashboard y Medición dan el mismo número, 6 y 6 y 6, con la alerta encendida, 0 y 0 y 0
+  apagada desde la pantalla y 6 de nuevo al encenderla**; con `flow_settings` vacía la pantalla es la de siempre y `?flujo=vehiculos` anda como
+  `usa`; la vitrina con fases marcadas no se ofrece—. `repuestos-flujo.spec.ts` cambió dos cosas por F1: el rótulo de la pestaña (USA) y que los
+  encabezados del inspector —no el texto— no nombran las cuatro reglas (el panel sí, como «no disponible»). Corridos también
+  `flujos-requisitos`, `flujos-roles-ui`, `roles-adicionales` y `repuestos-llegada`: verdes. La suite completa no se corrió.
+
+### Lo que no se hizo (a propósito)
+
+La pestaña China, las claves por flujo (R), el transporte por flujo (T), las esperas (E) y el bloque «Conexiones» son de pasos posteriores. No se
+tocó ninguna de las 41 migraciones de la tanda de repuestos sin desplegar: todo va en migraciones nuevas.

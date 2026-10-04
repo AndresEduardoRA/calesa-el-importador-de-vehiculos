@@ -268,6 +268,22 @@ export const MANIFEST_FUNCTIONS = [
   // de vitrina y el precio público derivado, sin abrir UPDATE sobre la fila entera.
   'set_vehicle_showcase',
   'apply_vehicle_public_price',
+
+  // configuracion/lib/flow-rules.sql-parity.test.ts y stale-threshold.sql-parity.test.ts:
+  // F1 de docs/flujos-por-origen.md (§4). Las reglas de un flujo —qué soporta el
+  // código (`_flow_supports`), con qué valor nacen (`_flow_rule_default`), cuáles
+  // valen (`flow_rule_enabled`)— y el umbral de demora efectivo
+  // (`flow_stale_threshold`), que es EL único lugar donde se decide y que el cron
+  // y los lectores de TypeScript comparten. `set_flow_rule` es la única puerta de
+  // escritura; el trigger hace cumplir «no se marca una fase con la regla apagada»;
+  // el cron toma su umbral de la función.
+  '_flow_supports',
+  '_flow_rule_default',
+  'flow_rule_enabled',
+  'flow_stale_threshold',
+  'set_flow_rule',
+  'enforce_vehicle_state_rule_marks',
+  'notify_stalled_logistics_vehicles',
 ] as const
 
 /**
@@ -438,6 +454,10 @@ export const MANIFEST_POLICIES = [
   'part_quote_lines: insertar',
   'part_quote_lines: editar',
   'part_quote_lines: borrar',
+
+  // configuracion/lib/flow-rules.sql-parity.test.ts: lectura abierta a
+  // authenticated y NINGUNA política de escritura — sólo se escribe por set_flow_rule.
+  'flow_settings: leer',
 ] as const
 
 /**
@@ -447,6 +467,7 @@ export const MANIFEST_POLICIES = [
  * una RESTRICTIVE nueva con otro nombre pasaría por al lado.
  */
 export const MANIFEST_TABLE_POLICIES = [
+  'flow_settings',
   'catalog_vehicle_images',
   'office_vehicle_images',
   // A7 (vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts): las dos
@@ -845,6 +866,9 @@ export const MANIFEST_TRIGGERS = [
   'trg_part_quotes_stamp',
   'trg_part_quote_lines_stamp',
   'trg_part_quotes_warehouse',
+  // configuracion/lib/flow-rules.sql-parity.test.ts (F1): no se marca una fase
+  // con la regla apagada.
+  'trg_vehicle_states_rule_marks',
 ] as const
 
 /**

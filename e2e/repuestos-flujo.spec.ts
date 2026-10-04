@@ -113,10 +113,9 @@ test.describe('owner', () => {
     await expect(
       page.getByRole('heading', { name: 'El camino del vehículo' }),
     ).toBeVisible()
-    await expect(tabs.getByRole('link', { name: 'Vehículos' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    await expect(
+      tabs.getByRole('link', { name: 'USA', exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
     await tabs.getByRole('link', { name: 'Repuestos' }).click()
     await page.waitForURL('**/configuracion/flujos?flujo=repuestos')
     await expect(
@@ -160,8 +159,12 @@ test.describe('owner', () => {
       'Vitrina del sitio público',
       'Portal del cliente',
     ]) {
-      await expect(page.getByText(absent)).toHaveCount(0)
+      // Encabezados: el inspector titula sus secciones con un `h3`. El panel
+      // «Ajustes del flujo» (F1) sí nombra las cuatro reglas, apagadas y como
+      // «no disponible en este flujo», pero en un párrafo, no en una sección.
+      await expect(page.getByRole('heading', { name: absent })).toHaveCount(0)
     }
+    await expect(page.getByText('No disponible en este flujo')).toHaveCount(4)
 
     // ── Borrar una fase: cuenta lo que se va ANTES de confirmar ────────────
     // PUERTO ARICA llega desde RUTA AEREA (PERDIDO no entra a ella) y sale a
@@ -225,7 +228,9 @@ test.describe('un rol aditivo con sólo flows.parts.write', () => {
     expect(res?.status()).toBe(200)
     const tabs = page.getByRole('navigation', { name: 'Flujo' })
     await expect(tabs.getByRole('link', { name: 'Repuestos' })).toBeVisible()
-    await expect(tabs.getByRole('link', { name: 'Vehículos' })).toHaveCount(0)
+    await expect(
+      tabs.getByRole('link', { name: 'USA', exact: true }),
+    ).toHaveCount(0)
     await expect(
       page.getByRole('heading', { name: 'El camino del repuesto' }),
     ).toBeVisible()

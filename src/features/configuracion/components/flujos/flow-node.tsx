@@ -3,10 +3,14 @@
 import { Car, CircleAlert, Lock, Minus, Package } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   type FlowKind,
   type FlowStateVM,
 } from '@/features/configuracion/lib/flow-model'
+import {
+  resolveFlowRules,
+  type FlowRules,
+} from '@/features/configuracion/lib/flow-rules'
 
 /**
  * Un nodo de «El camino». Muestra orden, nombre, cuántos ítems están
@@ -17,7 +21,8 @@ import {
  * único indicador, siempre va con el nombre al lado.
  */
 export function FlowNode({
-  kind = 'vehicles',
+  kind = 'usa',
+  rules = resolveFlowRules(kind),
   vm,
   selected,
   showRequirements,
@@ -26,6 +31,7 @@ export function FlowNode({
   onSelect,
 }: {
   kind?: FlowKind
+  rules?: FlowRules
   vm: FlowStateVM
   selected: boolean
   showRequirements: boolean
@@ -34,7 +40,7 @@ export function FlowNode({
   onSelect: () => void
 }) {
   const { state, vehicles, requirements, blockingCount } = vm
-  const caps = FLOW_CAPABILITIES[kind]
+  const caps = FLOW_STRUCTURE[kind]
   const CountIcon = kind === 'parts' ? Package : Car
 
   return (
@@ -86,7 +92,7 @@ export function FlowNode({
               inicio
             </span>
           )}
-          {caps.logisticsPhase && !state.is_logistics_phase && (
+          {rules.logistics && !state.is_logistics_phase && (
             <span
               className="flex-none rounded-lg bg-(--color-surface-3) px-1.5 py-px text-[9.5px] font-semibold text-(--color-ink-soft)"
               title="No es fase de logística: no aparece en el tablero ni en Medición"

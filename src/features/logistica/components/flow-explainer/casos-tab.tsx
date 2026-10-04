@@ -44,12 +44,13 @@ export function CasosTab({
 
         <AccordionSection title="Un vehículo se atrasa">
           <p className="text-sm text-(--color-ink-soft)">
-            Si un vehículo lleva muchos días sin cambiar de fase
-            {staleDaysDefault != null
-              ? ` —hoy, más de ${staleDaysDefault} días, salvo que la fase tenga su propio umbral—`
-              : ''}
-            , el sistema lo marca como trabado y avisa a dueño y admin al día
-            siguiente.
+            {staleDaysDefault === 0
+              ? 'La alerta por demora está apagada: ningún vehículo se marca como trabado ni avisa a dueño y admin.'
+              : `Si un vehículo lleva muchos días sin cambiar de fase${
+                  staleDaysDefault != null
+                    ? ` —hoy, más de ${staleDaysDefault} días, salvo que la fase tenga su propio umbral—`
+                    : ''
+                }, el sistema lo marca como trabado y avisa a dueño y admin al día siguiente.`}
           </p>
         </AccordionSection>
       </div>

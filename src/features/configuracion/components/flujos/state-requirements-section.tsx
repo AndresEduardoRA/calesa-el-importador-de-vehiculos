@@ -11,7 +11,7 @@ import {
   MIME_GROUPS,
 } from '@/features/configuracion/lib/document-mime-groups'
 import {
-  FLOW_CAPABILITIES,
+  FLOW_STRUCTURE,
   requirementName,
   type FlowKind,
   type FlowRequirement,
@@ -178,7 +178,7 @@ function ShapeFields({
  * y vive en la ficha del vehículo. Conviven a propósito.
  */
 export function StateRequirementsSection({
-  kind: flowKind = 'vehicles',
+  kind: flowKind = 'usa',
   catalogHref = null,
   vm,
   documentTypes,
@@ -208,7 +208,7 @@ export function StateRequirementsSection({
   onRemove: (requirement: FlowRequirement) => void
   onRenameDocumentType: (documentTypeId: string, name: string) => void
 }) {
-  const caps = FLOW_CAPABILITIES[flowKind]
+  const caps = FLOW_STRUCTURE[flowKind]
   const fields = caps.requirementFields
   const [adding, setAdding] = useState(false)
   const [kind, setKind] = useState<'document' | 'field'>('document')
@@ -413,7 +413,7 @@ export function StateRequirementsSection({
 
       {vm.requirements.length === 0 && !adding && (
         <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
-          {flowKind === 'vehicles'
+          {flowKind === 'usa'
             ? 'Esta fase no pide ningún documento ni dato. El medidor de un vehículo acá muestra «—», que significa «nadie definió qué se espera», no «está al día».'
             : 'Esta fase no pide ningún documento ni dato: cualquier repuesto puede entrar a ella sin cargar nada.'}
         </p>
@@ -463,7 +463,7 @@ function RequirementCard({
   onRemove: (r: FlowRequirement) => void
   onRename: (documentTypeId: string, name: string) => void
 }) {
-  const caps = FLOW_CAPABILITIES[flowKind]
+  const caps = FLOW_STRUCTURE[flowKind]
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState(r.documentTypeName ?? '')
   const [editingShape, setEditingShape] = useState(false)
@@ -575,7 +575,7 @@ function RequirementCard({
                 : 'este dato cargado'
             }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
           : r.kind === 'document'
-            ? flowKind === 'vehicles'
+            ? flowKind === 'usa'
               ? 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
               : 'Aparece como documento esperado del repuesto, pero no frena la fase.'
             : 'Aparece como dato esperado, pero no frena la fase.'}

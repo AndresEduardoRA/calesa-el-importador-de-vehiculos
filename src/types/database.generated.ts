@@ -1479,6 +1479,47 @@ export type Database = {
           },
         ]
       }
+      flow_settings: {
+        Row: {
+          client_portal: boolean
+          flow_key: string
+          logistics: boolean
+          public_showcase: boolean
+          stale_alert: boolean
+          transport_offer_from: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          client_portal: boolean
+          flow_key: string
+          logistics: boolean
+          public_showcase: boolean
+          stale_alert: boolean
+          transport_offer_from?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          client_portal?: boolean
+          flow_key?: string
+          logistics?: boolean
+          public_showcase?: boolean
+          stale_alert?: boolean
+          transport_offer_from?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'flow_settings_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       follow_ups: {
         Row: {
           advisor_id: string
@@ -8880,6 +8921,14 @@ export type Database = {
       }
     }
     Functions: {
+      _flow_rule_default: {
+        Args: { p_flow: string; p_rule: string }
+        Returns: boolean
+      }
+      _flow_supports: {
+        Args: { p_flow: string; p_rule: string }
+        Returns: boolean
+      }
       _part_item_field_is_set: {
         Args: { p_field_key: string; p_item_id: string }
         Returns: boolean
@@ -9188,6 +9237,14 @@ export type Database = {
       }
       delete_vehicle_state: { Args: { p_id: string }; Returns: undefined }
       f_unaccent: { Args: { '': string }; Returns: string }
+      flow_rule_enabled: {
+        Args: { p_flow: string; p_rule: string }
+        Returns: boolean
+      }
+      flow_stale_threshold: {
+        Args: { p_flow: string; p_own: number }
+        Returns: number
+      }
       get_analytics: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       get_document_type_reference_counts: {
         Args: never
@@ -9879,6 +9936,15 @@ export type Database = {
         Args: { p_id: string; p_is_active: boolean }
         Returns: undefined
       }
+      set_flow_rule: {
+        Args: {
+          p_enabled: boolean
+          p_expected_updated_at?: string
+          p_flow: string
+          p_rule: string
+        }
+        Returns: undefined
+      }
       set_part_state_allowed_roles: {
         Args: { p_role_ids: string[]; p_state_id: string }
         Returns: undefined
@@ -10185,6 +10251,7 @@ export type Database = {
         | 'part_item_surplus_marked'
         | 'part_item_project_moved'
         | 'part_quote_accepted'
+        | 'flow_settings_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -10456,6 +10523,7 @@ export const Constants = {
         'part_item_surplus_marked',
         'part_item_project_moved',
         'part_quote_accepted',
+        'flow_settings_updated',
       ],
       notification_type: [
         'auction_ended',

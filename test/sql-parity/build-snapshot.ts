@@ -74,6 +74,7 @@ import {
   parseVehicleShowcaseProbe,
   vehicleShowcaseProbeSql,
 } from './vehicle-showcase-probe'
+import { flowRulesProbeSql, parseFlowRulesProbe } from './flow-rules-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -630,6 +631,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // «repuestos en curso» — cuándo hay, qué nombra, a quién bloquea, qué dice el lote
     // — y todo lo que _trash_preview y trash_vehicles hacían antes y no tiene que cambiar.
     trashPartsProbe: parseTrashPartsProbe(psql(trashPartsProbeSql())),
+    // F1 (docs/flujos-por-origen.md §4): las reglas de un flujo — qué soporta
+    // cada uno, el umbral de demora efectivo, que el cron no cambió de conducta y
+    // calla con la demora apagada, set_flow_rule y el trigger de vehicle_states.
+    flowRulesProbe: parseFlowRulesProbe(psql(flowRulesProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }
