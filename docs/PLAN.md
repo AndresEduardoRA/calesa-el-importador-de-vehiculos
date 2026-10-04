@@ -12,8 +12,11 @@ fases de flujos vinculados que generalizan B5, reglas del flujo (vitrina, portal
 pantalla, oferta de puertos y navieras por flujo con repuestos que viajan con su vehículo, y claves por flujo con un bloque
 «Flujos» en `/configuracion/roles`. Es diseño: ningún paso empezado. Va **encima de la tanda de repuestos, que todavía no está
 desplegada** ([despliegue-repuestos.md](despliegue-repuestos.md)), sin reescribir sus migraciones, y se despliega después. Plan en
-su §12 (F1 → R1–R2 → T1–T2 → E1–E3 → C1–C6 → D1–D2); ocho decisiones abiertas del dueño en su §14 —la primera, confirmar los
-supuestos del inicio—, que bloquean E1, E2, C1, C2, C5, R2 y el bloque D.
+su §12 (F1 → R1–R2 → T1–T2 → E1–E3 → C1–C6 → D1); las ocho decisiones del dueño de su §14 están respondidas y queda **una
+abierta, la #9** (cómo se anota y qué significa la cantidad de una venta China de varias unidades), que bloquea C3, no C2.
+Dos respuestas cambiaron el plan: la demora se construye **sólo en China (D1)** —la de Repuestos (D2) salió del plan y está
+en su §13 con su costo— y **una cotización China crea N unidades** (C2 rediseñado: `quotes.units_count` y una cota con
+triggers).
 
 ## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **terminado (2026-10-03)**
 
