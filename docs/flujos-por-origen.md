@@ -80,8 +80,8 @@ unidad la crea una persona desde la cotización**, no la conversión a venta, qu
 por decisión no toca logística (`docs/DECISIONES.md`, 2026-08-29). Su otro
 supuesto, «una cotización China = una unidad», **el dueño lo desmintió**: hay
 ventas de varias unidades con una sola cotización. Una cotización **cubre N
-unidades** y N vive en `quotes.units_count` (§2.2); quién lo anota y si el monto es
-por unidad es la decisión abierta #9.
+unidades** y N vive en una tabla propia, `china_quote_units` (§2.2), que anota
+quien crea las unidades; el monto es **por unidad** (decisión #9, §14).
 
 ---
 
@@ -309,7 +309,7 @@ y `usa` (base).
 
 | Columna                                  | Regla                                                                                                                                                                                          |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quote_id`                               | FK → `quotes` `ON DELETE SET NULL`, con índice **no único**: una cotización tiene hasta `quotes.units_count` unidades (§2.2). La cota la hace cumplir un trigger, no una `UNIQUE`.             |
+| `quote_id`                               | FK → `quotes` `ON DELETE SET NULL`, con índice **no único**: una cotización tiene hasta `china_quote_units.units_count` unidades (§2.2). La cota la hace cumplir un trigger, no una `UNIQUE`.  |
 | `catalog_vehicle_id`                     | FK → `catalog_vehicles` `ON DELETE SET NULL` (el modelo).                                                                                                                                      |
 | `model_label`                            | `NOT NULL`: la foto del modelo al crear (marca, modelo, año). Se muestra cuando el modelo ya no se puede leer.                                                                                 |
 | `vin`                                    | Se carga cuando se conoce; si no es nulo, no está en blanco.                                                                                                                                   |
@@ -336,40 +336,70 @@ su propia RLS; la RLS no puede esconder una columna (la fuga F6 de
 ### 2.2 Cómo nacen
 
 Desde la cotización, **de a una o de a varias**. Una cotización China puede vender
-más de una unidad y `quotes` no tiene cantidad, así que antes de crear nada la
-venta tiene que decir cuántas cubre.
+más de una unidad y `quotes` no tiene cantidad, así que antes de crear nada alguien
+tiene que decir cuántas cubre la venta.
 
-**De dónde sale N: `quotes.units_count`.**
+**De dónde sale N: `china_quote_units(quote_id, units_count)`** (decisión #9, opción A).
 
-- `integer NOT NULL DEFAULT 1`, con `CHECK (units_count >= 1)` y
-  `CHECK (units_count = 1 OR (import_source = 'china' AND kind = 'final' AND
-office_vehicle_id IS NULL))`: sólo una venta China final, sin unidad física de
-  Oficina, puede cubrir más de una. Todas las filas de hoy valen 1 por el
-  `DEFAULT`: **no hay backfill** y nada de lo que lee `quotes` cambia (§10.3).
-- **Lo anota quien cierra la venta**: el asesor, al guardar la cotización final
-  (campo «Unidades» del wizard China, C3). **Corregirlo después es de admin y dueño**
-  sin agregar nada: `enforce_final_quote_edit` ya limita la edición de una
-  cotización `final` a ellos, y el cambio de `units_count` entra en su diferencia
-  como cualquier otra columna. Quien crea las unidades (`china.unit.write`) **no
-  decide cuántas son**: las consume. Esa separación es lo que hace que la cota
-  signifique «vendidas» y no «las que a alguien se le ocurrió».
-- **No multiplica ni divide ningún monto**: es una cantidad. Si el monto de la
-  cotización es por unidad o del total es la decisión abierta #9.
+- Tabla propia, 1:1 con la cotización: `quote_id` PK, FK → `quotes` `ON DELETE
+CASCADE`, `units_count integer NOT NULL CHECK (units_count >= 1)`, y la auditoría
+  (`updated_by`, `updated_at`). **Sin fila vale 1**: todas las cotizaciones de hoy
+  quedan como están, no hay backfill y **`quotes` no recibe columna, `CHECK` ni
+  trigger**. `enforce_final_quote_edit` no se toca: ni lo ve, porque la cantidad no
+  es un dato de la cotización.
+- **Lo anota quien crea las unidades** (`china.unit.write`), con
+  `set_china_quote_units(p_quote_id, p_units_count)` (`SECURITY DEFINER`), que es
+  la **única** vía de escritura (`authenticated` sin `INSERT`/`UPDATE`/`DELETE`). La
+  pantalla la ofrece en el mismo panel que «Crear unidades» (§2.7): «Esta venta
+  cubre [3] unidades». Corregirla es la misma RPC, con la misma clave: no hace falta
+  ser admin ni dueño. Cada cambio se audita (`china_quote_units_set`, con el valor
+  anterior y el nuevo).
+- **La condición «más de 1 sólo en una venta China final sin unidad de Oficina»**
+  (`import_source = 'china'`, `kind = 'final'`, `office_vehicle_id IS NULL`, fuera de
+  la papelera) **la exige la RPC** al escribir, y la vuelve a exigir
+  `create_china_units_from_quote` cada vez que crea. Una `CHECK` ya no puede (la
+  tabla no ve las columnas de `quotes`), y no se agrega un trigger sobre `quotes`
+  para vigilarla. Consecuencia, dicha: si después alguien cambia esa cotización
+  (admin o dueño, que son quienes pueden editar una final) a algo que ya no cumple,
+  la fila queda **inerte**: la RPC de creación la rechaza (paso 2 de abajo) y no
+  nace ninguna unidad. Un `service_role` o un `psql` que escriba la tabla directo
+  puede saltarse la condición, pero no la cota de abajo.
+- **No multiplica ni divide ningún monto**: es una cantidad. **El monto de la
+  cotización es por unidad** (decisión #9): la cotización y la ficha dicen «× 3
+  unidades» y no muestran un total que nadie calculó. Las unidades no tienen precio
+  (§2.1), así que no hay nada que repartir.
+- **Qué significa N, dicho sin adornos**: es lo que declaró quien crea las unidades,
+  no un dato que cierra el asesor. La cota (más abajo) impide crear **más** de lo
+  declarado y bajar lo declarado por debajo de lo creado, pero no impide declarar
+  «5» para una venta de 3. Es el precio de la opción A; se acepta porque quien tiene
+  `china.unit.write` es de confianza (dueño y admin, §14 #5) y porque el dueño prefirió no tocar
+  `quotes`. Lo que sí queda es la huella: cada `set_china_quote_units` está en la
+  bitácora.
+- **Lectura**: `SELECT` para quien tiene `china.unit.read` y para quien lee la
+  cotización (la política es un `EXISTS` sobre `quotes`, con la RLS de quien llama),
+  así la cotización puede decir «× 3 unidades» a su asesor. Es una cantidad, no un
+  precio.
+- **FK hacia una raíz de la papelera** (`quotes`): `china_quote_units.quote_id` se
+  clasifica en `TRASH_FOREIGN_KEYS` como **`queda`**: la fila no muestra nada por sí
+  sola (un número sin su cotización) y la purga de la cotización la borra por
+  `CASCADE`.
 
 **Qué impide crear más unidades de las vendidas.** Dos triggers, porque son dos
-formas de pasarse:
+formas de pasarse; los dos **leen `china_quote_units`** (sin fila, N = 1):
 
 1. `BEFORE INSERT` en `china_units` (`enforce_china_unit_quote_cap`,
    `SECURITY DEFINER`): toma la cotización con `FOR UPDATE`, cuenta las unidades
-   que ya tiene y rechaza (`23514`) si con la nueva superaría `units_count` («Esta
-   venta cubre 3 unidades y ya tiene 3»). El candado serializa a dos que crean a
-   la vez: gana uno, y el otro recibe el rechazo (`23514`), no un reintento de PostgREST. Está en el
+   que ya tiene y rechaza (`23514`) si con la nueva superaría N («Esta venta cubre 3
+   unidades y ya tiene 3»). El candado serializa a dos que crean a la vez: gana uno,
+   y el otro recibe el rechazo (`23514`), no un reintento de PostgREST. Está en el
    `INSERT` y no sólo en la RPC para que ninguna otra vía de escritura —`service_role`,
-   una RPC futura, un `psql`— la saltee.
-2. `BEFORE UPDATE OF units_count` en `quotes` (`enforce_quote_units_floor`,
-   `SECURITY DEFINER`: quien baja la cantidad puede no leer unidades): no deja
-   bajar `units_count` por debajo de las unidades ya creadas (`23514`: «Ya hay 3
-   unidades de esta venta; borrá las que sobren antes de bajar la cantidad»).
+   una RPC futura, un `psql`— la saltee. **El mismo `FOR UPDATE` sobre `quotes` lo
+   toma `set_china_quote_units`**, para que bajar N y crear no se crucen.
+2. `BEFORE UPDATE OF units_count OR DELETE` en `china_quote_units`
+   (`enforce_quote_units_floor`, `SECURITY DEFINER`: quien baja la cantidad puede no
+   leer unidades): no deja bajar N —ni borrar la fila, que es bajarlo a 1— por
+   debajo de las unidades ya creadas (`23514`: «Ya hay 3 unidades de esta venta;
+   borrá las que sobren antes de bajar la cantidad»).
 
 **La RPC** es `create_china_units_from_quote(p_quote_id, p_count, p_state_id)`
 (`SECURITY DEFINER`), que devuelve los ids creados:
@@ -379,10 +409,10 @@ formas de pasarse:
    `import_source = 'china'`, `kind = 'final'`, `status = 'active'`, tiene
    `catalog_vehicle_id` y **no** tiene `office_vehicle_id` (una «China con unidad
    física» ya es una unidad de Oficina y no viaja; `docs/DECISIONES.md:241`);
-3. `p_count` entre 1 y lo que falta (`units_count` menos las que ya tiene); si no,
-   `23514` con los tres números: «Esta venta cubre 3 unidades y ya tiene 2: se puede
-   crear 1 más». Una venta completa responde «Esta venta ya tiene sus 3 unidades»;
-   así un doble clic no duplica nada y no hace falta un `PT409`;
+3. `p_count` entre 1 y lo que falta (N menos las que ya tiene); si no, `23514` con
+   los tres números: «Esta venta cubre 3 unidades y ya tiene 2: se puede crear 1
+   más». Una venta completa responde «Esta venta ya tiene sus 3 unidades»; así un
+   doble clic no duplica nada y no hace falta un `PT409`;
 4. la fase es inicial y activa; si hay más de una inicial, `p_state_id` es
    obligatorio, como el alta de un repuesto (RyF §6.8);
 5. en **una sola transacción**, para cada una de las `p_count` unidades: copia la
@@ -395,21 +425,39 @@ pantalla las rotula «Unidad 2 de 3» por orden de alta (`created_at`, `id`), un
 cálculo y no una columna: el rótulo sólo existe para que el selector de un proyecto
 de repuestos (§3.1) y la hoja no muestren dos filas idénticas.
 
-Lee `quotes` y `catalog_vehicles` siendo `DEFINER`, así que la RPC y el trigger de
-`china_units` se clasifican en `trash-readers.ts` como `filtra`: filtran
-`deleted_at` en el cuerpo.
+Lee `quotes` y `catalog_vehicles` siendo `DEFINER`, así que `set_china_quote_units`,
+`create_china_units_from_quote` y los dos triggers se clasifican en
+`trash-readers.ts` como `filtra`: filtran `deleted_at` en el cuerpo.
 
 **Alternativa descartada: que `p_count` sea sólo un argumento, sin guardar N.**
 No toca `quotes` —que está en producción—, pero tampoco hay nada contra lo cual
 comparar: quien crea escribe «5» para una venta de 3 y la base lo acepta; la
 segunda llamada vuelve a poder crear otras 5. La cota tiene que salir de un dato
-de la venta, escrito por quien la hizo.
+guardado de la venta.
 
-**Alternativa descartada: una tabla aparte `china_quote_quantities(quote_id,
-quantity)`.** Dejaría `quotes` intacta, pero duplicaría la política de «quién edita
-una cotización» y, sobre todo, se saltaría `enforce_final_quote_edit`: la cantidad
-quedaría en manos de quien crea unidades en vez de las de quien cerró la venta. La
-columna hereda sin escribir nada la RLS y el candado de la cotización final.
+**Alternativa que se descartó primero y ahora se adopta: la tabla aparte.** La
+primera versión de este diseño la rechazó (`china_quote_quantities`) por dos
+razones, y el dueño las pesó distinto en la #9:
+
+- _«Se saltaría `enforce_final_quote_edit`: la cantidad quedaría en manos de quien
+  crea unidades en vez de las de quien cerró la venta»._ Es cierto, y es lo que el
+  dueño decidió: **N lo anota quien crea las unidades**. Que la cantidad signifique
+  «declarada al crear» y no «cerrada por el asesor» es el costo (arriba, «Qué
+  significa N»); lo que gana es no tocar `quotes` (que está en producción, con su
+  RLS y sus triggers), no tocar el wizard ni `saveChinaQuote`, y que ningún rol
+  que no sea admin necesite una RPC especial para un cambio que la cotización final
+  le prohíbe: la opción que el diseño recomendaba exigía `set_china_quote_units`
+  igual, sólo para saltear a `enforce_final_quote_edit`.
+- _«Duplicaría la política de quién edita una cotización»._ Ya no: la tabla no
+  copia esa política, tiene la suya a propósito (`china.unit.write`), porque
+  decidir cuántas unidades se crean es del flujo China y no de la edición de la
+  cotización.
+
+**Alternativa descartada: la columna `quotes.units_count`** (la que este diseño
+traía antes de la #9). Dejaba N en manos de quien cierra la venta y heredaba
+gratis la RLS y el candado de la cotización final, pero exigía tocar `quotes` en
+producción (columna, dos `CHECK`, un trigger) y el wizard, y su condición «sólo
+China final sin Oficina» vivía como `CHECK`, que es lo que la tabla propia pierde (arriba).
 
 **Alternativa descartada: no devolver el lugar de una unidad borrada** (un contador
 `units_created` que sólo sube). Impediría rehacer una unidad creada por error, y
@@ -514,10 +562,12 @@ La sección `(china)`, con la forma de `(repuestos)`: layout con
 | `/china/contenedores`       | Las unidades agrupadas por contenedor; editar el transporte del contenedor; «Marcar llegó».                                                                                                                         | `china.unit.read` (+ `write`, `advance`) |
 | `/china/tipos-de-documento` | El catálogo `china_document_types`.                                                                                                                                                                                 | `china.catalog.write`                    |
 
-En la cotización China final aparece «Unidades China: 2 de 3» con sus enlaces y,
-si faltan, «Crear unidades» (con `china.unit.write`), con la cantidad ya
-preseleccionada en lo que falta y editable hacia abajo: se pueden crear 2 hoy y 1
-cuando llegue el otro embarque. La ficha de cada unidad dice «Unidad 2 de 3» de su
+En la cotización China final aparece «Unidades China: 2 de 3» con sus enlaces, el
+monto rotulado «por unidad × 3» y, con `china.unit.write`, un panel: «Esta venta
+cubre [3] unidades» (`set_china_quote_units`, §2.2) y, si faltan, «Crear unidades»,
+con la cantidad ya preseleccionada en lo que falta y editable hacia abajo: se pueden
+crear 2 hoy y 1 cuando llegue el otro embarque. Quien no tiene la clave ve el «2 de
+3» y el «× 3», sin panel. La ficha de cada unidad dice «Unidad 2 de 3» de su
 venta. Nada de esto toca
 `/vehiculos?origen=china`, que sigue siendo el catálogo de modelos.
 
@@ -1169,6 +1219,7 @@ Lee las tablas puente con `readWithRetry`: leerlas con `?? []` es la deuda 3c de
 | `flow_transport_ports`, `flow_transport_carriers`                                                                      | Oferta de transporte por flujo                                              | T1     |
 | `china_unit_states`, `china_unit_state_transitions`, `china_unit_state_requirements`, `china_unit_state_allowed_roles` | El flujo China (gemelas de las de Repuestos; requisitos con los tres tipos) | C1     |
 | `china_units`, `china_unit_transport`, `china_unit_state_history`                                                      | La unidad, su transporte y su historial                                     | C2     |
+| `china_quote_units`                                                                                                    | Cuántas unidades cubre una venta China (sin fila, 1); la escribe una RPC    | C2     |
 | `china_document_types`, `china_unit_documents`                                                                         | Documentos de la unidad                                                     | C5     |
 
 Y una vista: `part_item_transport` (T2).
@@ -1182,23 +1233,22 @@ Y una vista: `part_item_transport` (T2).
 | `part_projects`              | `china_unit_id`                                          | FK `RESTRICT`, única no nula, dos `CHECK` nuevos | C6     |
 | `part_items`                 | `transport_follows`                                      | `NOT NULL DEFAULT 'own'`, `CHECK` y trigger      | T2     |
 | `china_unit_states`          | `counts_as_parts_arrival` (C6), `stale_after_days` (D1)  | como en `vehicle_states`                         | C6, D1 |
-| `quotes`                     | `units_count`                                            | `NOT NULL DEFAULT 1`, dos `CHECK` y un trigger   | C2     |
 
 Todas nacen nulas o con `DEFAULT` constante: no reescriben la tabla ni piden
-`UPDATE`.
+`UPDATE`. **`quotes` no recibe nada** (§2.2).
 
 ### 7.3 Resumen de RLS
 
-| Tabla                               | Leer                                                                                | Escribir                                                                                    |
-| ----------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `flow_settings`, `flow_transport_*` | `authenticated`                                                                     | nadie directo; sólo sus RPC                                                                 |
-| `china_unit_states` y compañía      | `authenticated`                                                                     | `flows.china.write`; las concesiones, sólo por su RPC                                       |
-| `china_units`                       | `china.unit.read`, o `parts.project.read` con un proyecto que la vincule (desde C6) | `china.unit.write`, sin `current_state_id` ni `quote_id`; alta y baja sólo por RPC          |
-| `quotes` (`units_count`)            | sin cambios                                                                         | sin cambios: la RLS de hoy y `enforce_final_quote_edit`; los triggers de §2.2 sólo rechazan |
-| `china_unit_transport`              | ídem                                                                                | `china.unit.write`                                                                          |
-| `china_unit_state_history`          | ídem                                                                                | nadie directo; sólo la RPC de cambio de fase                                                |
-| `china_unit_documents`              | `china.unit.read`                                                                   | `china.document.write`                                                                      |
-| `china_document_types`              | `china.unit.read`                                                                   | `china.catalog.write`                                                                       |
+| Tabla                               | Leer                                                                                | Escribir                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `flow_settings`, `flow_transport_*` | `authenticated`                                                                     | nadie directo; sólo sus RPC                                                        |
+| `china_unit_states` y compañía      | `authenticated`                                                                     | `flows.china.write`; las concesiones, sólo por su RPC                              |
+| `china_units`                       | `china.unit.read`, o `parts.project.read` con un proyecto que la vincule (desde C6) | `china.unit.write`, sin `current_state_id` ni `quote_id`; alta y baja sólo por RPC |
+| `china_quote_units`                 | `china.unit.read`, o quien lee la cotización (`EXISTS` sobre `quotes`)              | nadie directo; sólo `set_china_quote_units` (`china.unit.write`)                   |
+| `china_unit_transport`              | ídem                                                                                | `china.unit.write`                                                                 |
+| `china_unit_state_history`          | ídem                                                                                | nadie directo; sólo la RPC de cambio de fase                                       |
+| `china_unit_documents`              | `china.unit.read`                                                                   | `china.document.write`                                                             |
+| `china_document_types`              | `china.unit.read`                                                                   | `china.catalog.write`                                                              |
 
 Las políticas usan `(SELECT has_permission('…'))` y `TO authenticated`, como el
 resto del repo.
@@ -1207,22 +1257,22 @@ resto del repo.
 
 ## 8. Quién lo hace cumplir
 
-| Regla                                                | En la base (lo que no se puede saltear)                                                                                                             | Espejo en TS (sólo UX)                 |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Una regla apagada no se marca en ninguna fase        | trigger en la tabla de fases; `set_flow_rule` rechaza apagar con marcas (`23514`)                                                                   | bloque «Reglas»                        |
-| Una regla no soportada no se enciende                | `set_flow_rule` (`22023`) con `_flow_supports`                                                                                                      | `FLOW_SUPPORT` (paridad)               |
-| La demora apagada no avisa ni cuenta «trabados»      | `flow_stale_threshold` = 0: el cron lo llama; el dashboard, Medición, el cuello de botella y el explicador lo espejan con `effectiveStaleThreshold` | —                                      |
-| Cada flujo ofrece su oferta                          | `flow_transport_options` (`DEFINER`, con la clave de editar transporte del flujo)                                                                   | los selectores                         |
-| Una espera bloquea al entrar                         | `change_vehicle_state`, `change_china_unit_state(s)`, `change_part_item_state(s)`                                                                   | `computeTransitionBlock` y sus gemelos |
-| Una fase que otro flujo espera no se borra           | FK `RESTRICT` y el conteo de `delete_*_state`                                                                                                       | el inspector («la esperan 2 fases»)    |
-| El estado de una espera no deja ver repuestos ajenos | `vehicle_waits` y `china_unit_waits`: sólo números, con el gate de quien mira                                                                       | —                                      |
-| Un repuesto sólo viaja con un vehículo que existe    | trigger en `part_items` y `CHECK` de las seis columnas                                                                                              | el interruptor del drawer              |
-| Una unidad nace de una venta China                   | `create_china_units_from_quote`; sin `GRANT INSERT` para `authenticated`                                                                            | el botón de la cotización              |
-| Una venta no tiene más unidades que las que cubre    | `enforce_china_unit_quote_cap` (con la cotización `FOR UPDATE`) y `enforce_quote_units_floor`; `CHECK` sobre `units_count`                          | «2 de 3» y la cantidad preseleccionada |
-| Sólo quien cierra la venta (o admin y dueño) fija N  | la RLS de `quotes` y `enforce_final_quote_edit`, sin cambios                                                                                        | el campo «Unidades» del wizard         |
-| Mover una unidad                                     | `china.unit.advance` y los roles de la fase, en la RPC; sin `UPDATE` sobre `current_state_id`                                                       | el botón «Avanzar»                     |
-| Mover un vehículo USA con la clave nueva             | la rama de `change_vehicle_state`                                                                                                                   | `passesRoleGate`                       |
-| Nadie se queda sin `flows.china.write`               | el guardián, en sus dos lugares                                                                                                                     | el interruptor deshabilitado (R1)      |
+| Regla                                                      | En la base (lo que no se puede saltear)                                                                                                                       | Espejo en TS (sólo UX)                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Una regla apagada no se marca en ninguna fase              | trigger en la tabla de fases; `set_flow_rule` rechaza apagar con marcas (`23514`)                                                                             | bloque «Reglas»                          |
+| Una regla no soportada no se enciende                      | `set_flow_rule` (`22023`) con `_flow_supports`                                                                                                                | `FLOW_SUPPORT` (paridad)                 |
+| La demora apagada no avisa ni cuenta «trabados»            | `flow_stale_threshold` = 0: el cron lo llama; el dashboard, Medición, el cuello de botella y el explicador lo espejan con `effectiveStaleThreshold`           | —                                        |
+| Cada flujo ofrece su oferta                                | `flow_transport_options` (`DEFINER`, con la clave de editar transporte del flujo)                                                                             | los selectores                           |
+| Una espera bloquea al entrar                               | `change_vehicle_state`, `change_china_unit_state(s)`, `change_part_item_state(s)`                                                                             | `computeTransitionBlock` y sus gemelos   |
+| Una fase que otro flujo espera no se borra                 | FK `RESTRICT` y el conteo de `delete_*_state`                                                                                                                 | el inspector («la esperan 2 fases»)      |
+| El estado de una espera no deja ver repuestos ajenos       | `vehicle_waits` y `china_unit_waits`: sólo números, con el gate de quien mira                                                                                 | —                                        |
+| Un repuesto sólo viaja con un vehículo que existe          | trigger en `part_items` y `CHECK` de las seis columnas                                                                                                        | el interruptor del drawer                |
+| Una unidad nace de una venta China                         | `create_china_units_from_quote`; sin `GRANT INSERT` para `authenticated`                                                                                      | el botón de la cotización                |
+| Una venta no tiene más unidades que las que cubre          | `enforce_china_unit_quote_cap` (con la cotización `FOR UPDATE`) y `enforce_quote_units_floor`, los dos sobre `china_quote_units`; `CHECK (units_count >= 1)`  | «2 de 3» y la cantidad preseleccionada   |
+| Sólo quien crea unidades fija N, y sólo en una China final | `set_china_quote_units` (`china.unit.write`; exige la condición al escribir) y `create_china_units_from_quote` (la vuelve a exigir); sin `GRANT` de escritura | el panel «Esta venta cubre [N] unidades» |
+| Mover una unidad                                           | `china.unit.advance` y los roles de la fase, en la RPC; sin `UPDATE` sobre `current_state_id`                                                                 | el botón «Avanzar»                       |
+| Mover un vehículo USA con la clave nueva                   | la rama de `change_vehicle_state`                                                                                                                             | `passesRoleGate`                         |
+| Nadie se queda sin `flows.china.write`                     | el guardián, en sus dos lugares                                                                                                                               | el interruptor deshabilitado (R1)        |
 
 ---
 
@@ -1252,7 +1302,6 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
 | `rbac_delete_role`                                                          | cuenta las concesiones de China                                                                | C1     | B2a                   | sí            |
 | `rbac_guard_permission_admin_exists`, `rbac_set_role_permissions`           | `flows.china.write` en el arreglo                                                              | C1     | B2a                   | sí            |
 | `storage_object_refcount` y las políticas de logística en `storage.objects` | rama `china/`; «ni `parts/` ni `china/`»                                                       | C5     | B6                    | sí            |
-| `quotes`                                                                    | columna `units_count`, dos `CHECK` y `enforce_quote_units_floor`                               | C2     | `remote_schema`       | sí            |
 
 **TypeScript**
 
@@ -1286,9 +1335,9 @@ existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
   `lib/item-documents.ts` y `queries/item-documents.ts` (lo que pide la próxima
   fase, con esperas), `queries/vehicle-arrival.ts` (el flujo), el alta de proyecto
   (unidad China) y la tarjeta «Repuestos» (también en la ficha China).
-- `cotizaciones` (C3): `china/` — el campo «Unidades» del wizard final y `saveChinaQuote`
-  (`china/actions.ts`) que lo escribe; la página de la cotización (el bloque «Unidades
-  China»). Nada del cálculo cambia: `units_count` no entra a `build-quote-china`.
+- `cotizaciones` (C3): **el wizard y `saveChinaQuote` no cambian**; sólo la página de la
+  cotización (el bloque «Unidades China», con el panel de N y el rótulo «por unidad ×
+  N»). Nada del cálculo cambia: N no entra a `build-quote-china`.
 - Otros: `actividad/lib/target-table-labels.tsx` (tablas nuevas),
   `src/types/database.ts` (alias y `PermissionKey`), `src/lib/layout/nav.ts`
   (ítem «China»), la página de la cotización (la acción «Crear unidades China»),
@@ -1308,13 +1357,13 @@ Fuera de esta lista, ninguno de los 42 archivos ni de los 44 objetos SQL que lee
 
 ### 10.1 Cómo cumple cada pieza las reglas
 
-| Regla                | Cómo se cumple                                                                                                                                                                                                                                                                                                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sólo estructura      | Tablas, columnas, constraints, índices, políticas, funciones, triggers y una vista. Las fases de China, las reglas encendidas, las ofertas y los tipos de documento se cargan desde la UI; `flow_settings` nace vacía (§4.1).                                                                                                                   |
-| Cero UUIDs literales | Claves y roles por `key`.                                                                                                                                                                                                                                                                                                                       |
-| Aditivas             | Todo es nuevo salvo: el `CHECK` de `kind` ampliado en dos tablas de requisitos (§3.2), la columna `quotes.units_count` con su `DEFAULT` constante, sus dos `CHECK` y su trigger (§2.2), el `UPDATE` de metadatos (`enforced_at`) de dos claves (§6.6), y `CREATE OR REPLACE` o `DROP` + `CREATE` de funciones que cambian. Ninguna borra datos. |
-| Excepción de datos   | Sólo `permissions` y `role_permissions` (§6.6).                                                                                                                                                                                                                                                                                                 |
-| Backfills            | **Ninguno**: sin oferta se ofrece todo; sin fila en `flow_settings` valen las reglas de hoy; `transport_follows` nace `own` por su `DEFAULT`; B5 no se migra (§3.5).                                                                                                                                                                            |
+| Regla                | Cómo se cumple                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sólo estructura      | Tablas, columnas, constraints, índices, políticas, funciones, triggers y una vista. Las fases de China, las reglas encendidas, las ofertas y los tipos de documento se cargan desde la UI; `flow_settings` nace vacía (§4.1).                  |
+| Cero UUIDs literales | Claves y roles por `key`.                                                                                                                                                                                                                      |
+| Aditivas             | Todo es nuevo salvo: el `CHECK` de `kind` ampliado en dos tablas de requisitos (§3.2), el `UPDATE` de metadatos (`enforced_at`) de dos claves (§6.6), y `CREATE OR REPLACE` o `DROP` + `CREATE` de funciones que cambian. Ninguna borra datos. |
+| Excepción de datos   | Sólo `permissions` y `role_permissions` (§6.6).                                                                                                                                                                                                |
+| Backfills            | **Ninguno**: sin oferta se ofrece todo; sin fila en `flow_settings` valen las reglas de hoy; `transport_follows` nace `own` por su `DEFAULT`; B5 no se migra (§3.5).                                                                           |
 
 ### 10.2 Encima de la tanda sin desplegar
 
@@ -1346,12 +1395,10 @@ solo lugar (§4.3); su test lista exactamente qué se quita y qué se agrega, y 
 sonda compara los vehículos que toma contra el cálculo viejo. Los más delicados son
 `change_vehicle_state`, `delete_vehicle_state` y `notify_stalled_logistics_vehicles`,
 más el trigger nuevo sobre `vehicle_states`.
-`quotes` se toca sólo agregando: una columna con `DEFAULT` constante (sin reescribir
-la tabla ni `UPDATE`), dos `CHECK` que ninguna fila viola (todas valen 1) y un
-`BEFORE UPDATE OF units_count`, que no se dispara mientras nadie nombre esa columna.
-`enforce_final_quote_edit` no se edita: ve la columna nueva en su diferencia y, como
-las demás, la deja cambiar sólo a admin y dueño en una cotización final; un test
-fija que, con `units_count` sin tocar, sus resultados no cambian. Con las tablas
+**`quotes` no se toca** (§2.2, decisión #9): ni columna, ni `CHECK`, ni trigger, y
+`enforce_final_quote_edit` no se edita. La cantidad de unidades vive en
+`china_quote_units`, una tabla nueva y vacía; un test fija que `quotes` y ese
+trigger no cambian entre la migración anterior y la nueva. Con las tablas
 nuevas vacías —sin esperas, sin filas en `flow_settings`, sin la
 clave fuera de dueño y admin— su conducta es idéntica: **la sección
 `state_transition` de `rbac-smoke` queda igual en todos los pasos**, y es la
@@ -1360,7 +1407,7 @@ prueba de que el cambio es aditivo.
 ### 10.4 Requisitos técnicos de cada migración
 
 - Los valores nuevos de `log_action` (`flow_settings_updated`,
-  `flow_transport_offer_updated`, `china_unit_created`, `china_unit_deleted`,
+  `flow_transport_offer_updated`, `china_unit_created`, `china_unit_deleted`, `china_quote_units_set`,
   `china_unit_state_changed`, `china_container_transport_updated`, …) van en **su
   propia migración anterior** (`55P04`; ver la cabecera de `20260907140000`). La
   configuración del flujo China audita con los verbos de siempre y se distingue por
@@ -1386,8 +1433,9 @@ prueba de que el cambio es aditivo.
   catálogo `unit.*` con su espejo, sin prefijos que se pisen con `transport.*`,
   `vehicle.*`, `item.*` ni `project.*`; una sonda de «llegó» con la misma tabla de
   casos para las tres funciones, incluido el «no aplica»; `TRASH_FOREIGN_KEYS`
-  (`china_units.catalog_vehicle_id` y `.quote_id`, `queda`), `trash-readers.ts`
-  (`create_china_units_from_quote`, `enforce_china_unit_quote_cap`, `vehicle_waits`), `STORAGE_REFERENCE_COLUMNS`
+  (`china_units.catalog_vehicle_id`, `china_units.quote_id` y `china_quote_units.quote_id`, `queda`), `trash-readers.ts`
+  (`create_china_units_from_quote`, `set_china_quote_units`, `enforce_china_unit_quote_cap`,
+  `enforce_quote_units_floor`, `vehicle_waits`), `STORAGE_REFERENCE_COLUMNS`
   (`china_unit_documents.storage_path`), y `MANIFEST_POLICIES` y
   `MANIFEST_FUNCTIONS` con sus gates.
 - **`rbac-smoke --check`**: baseline nueva y fila en el historial de
@@ -1608,7 +1656,7 @@ pestañas USA y Repuestos no cambian (sus tests siguen verdes); un rol aditivo c
 sólo `flows.china.write` ve sólo la pestaña China; quitarle la clave al último rol
 falla; un requisito de documento en China se rechaza diciendo por qué.
 
-**C2 · Las unidades (datos).** `quotes.units_count` con sus dos `CHECK` y
+**C2 · Las unidades (datos).** `china_quote_units` con `set_china_quote_units` y
 `enforce_quote_units_floor` (§2.2); `china_units`, `china_unit_transport` y
 `china_unit_state_history`; las claves `china.unit.read`, `china.unit.write` y
 `china.unit.advance`; RLS y grants por columna; `create_china_units_from_quote`
@@ -1617,35 +1665,38 @@ falla; un requisito de documento en China se rechaza diciendo por qué.
 `unit.*` con su evaluador; `china_unit_waits`; `flow_transport_options('china')`;
 `TRASH_FOREIGN_KEYS` y `trash-readers.ts`; los `log_action` en su migración previa;
 la feature `src/features/china/` con su README; y la fila China del bloque de
-roles. Sin tocar el wizard: hasta C3, todas las ventas valen 1 y N se corrige a
-mano (admin y dueño).
+roles. **No toca `quotes`, ni el wizard, ni `saveChinaQuote`.** Hasta C3 no hay
+pantalla para fijar N: se escribe con la RPC a mano.
 _Terminado_: sin `china.unit.read` no se lee ninguna fila; mover sin
 `china.unit.advance` da `42501`, y escribir `current_state_id` directo no se puede;
 dos movimientos con el mismo `p_expected_state_id` → el segundo da `PT409`; una
 cotización USA, preliminar, invalidada, en la papelera o con `office_vehicle_id` no
-crea unidades, y `units_count > 1` en una de ésas lo rechaza el `CHECK`; con
-`units_count = 3`, una llamada con `p_count = 3` crea las tres (con su historial y
-su auditoría) y la siguiente da `23514` con los tres números; `p_count = 2` y luego
-`p_count = 2` crea dos y rechaza la segunda sin crear ninguna; dos llamadas
-simultáneas que sumarían más de N dejan **exactamente N** (prueba con dos
-sesiones); un `INSERT` directo con `service_role` tampoco pasa de N; bajar
-`units_count` por debajo de las que hay se rechaza, y borrar una unidad devuelve su
-lugar; un asesor no sube `units_count` de una cotización final (`42501`, el
-trigger de hoy) y un admin sí; **las cotizaciones de hoy valen 1 y su lectura, su
-edición y `enforce_final_quote_edit` no cambian** (test sobre el cuerpo y
-`rbac-smoke` idéntico); el celular no se copia si quien crea no lo puede ver;
-mandar el modelo o la cotización a la papelera no esconde las unidades.
+crea unidades, y `set_china_quote_units` con N > 1 sobre una de ésas se rechaza;
+**sin fila en `china_quote_units`, N = 1**: una llamada con `p_count = 1` crea la
+unidad y la siguiente da `23514`; con N = 3, una llamada con `p_count = 3` crea las
+tres (con su historial y su auditoría) y la siguiente da `23514` con los tres
+números; `p_count = 2` y luego `p_count = 2` crea dos y rechaza la segunda sin crear
+ninguna; dos llamadas simultáneas que sumarían más de N dejan **exactamente N**
+(prueba con dos sesiones); un `INSERT` directo con `service_role` tampoco pasa de N;
+bajar N por debajo de las que hay, o borrar la fila de `china_quote_units`, se
+rechaza, y borrar una unidad devuelve su lugar; **un asesor sin `china.unit.write`
+no escribe N** (`42501`) y quien la tiene sí, también en una cotización final (sin
+ser admin ni dueño); cada `set_china_quote_units` deja una fila de auditoría;
+**`quotes`, `enforce_final_quote_edit` y la lectura y edición de una cotización no
+cambian** (test sobre el catálogo y `rbac-smoke` idéntico); el celular no se copia
+si quien crea no lo puede ver; mandar el modelo o la cotización a la papelera no
+esconde las unidades, y purgar la cotización borra su fila de `china_quote_units`.
 
 **C3 · Las pantallas.** La sección `(china)`, `/china` (la hoja, los filtros en la
 URL, mover por lote), `/china/unidades/[id]` (la ficha con el transporte desplegado
 y el historial), «Crear unidades China» y «2 de 3» con sus enlaces en la cotización,
-el campo «Unidades» del wizard China final (con la regla de §2.2: sólo en una venta
-final, sin tocar ningún cálculo), el bloque «Transporte» de la pestaña China y el
-ítem de nav.
-_Terminado_: crear las unidades de una cotización final con N = 3 (de a 2 y de a 1)
-y moverlas hasta una fase con un requisito de dato muestra el motivo y lo levanta
-al cargar la tarjeta; el asesor que guarda la cotización final con «Unidades: 3»
-la deja con `units_count = 3` y su total no cambia; los
+el panel «Esta venta cubre [N] unidades» y el rótulo «por unidad × N» (§2.2; **el
+wizard no cambia**), el bloque «Transporte» de la pestaña China y el ítem de nav.
+_Terminado_: quien tiene `china.unit.write` fija «Esta venta cubre 3 unidades» en
+una cotización final, crea las unidades (de a 2 y de a 1) y las mueve hasta una
+fase con un requisito de dato: muestra el motivo y lo levanta al cargar la
+tarjeta; el total de la cotización no cambia y dice «por unidad × 3»; quien lee la
+cotización sin esa clave ve «2 de 3» y el «× 3», sin panel; los
 filtros sobreviven a recargar; volver desde la ficha respeta `returnTo`; la
 perspectiva de asesor no ve el ítem de nav.
 
@@ -1772,9 +1823,8 @@ la única respuesta que además trae un dato nuevo es la #3. Lo que cada una fij
    unidades con una sola cotización, y `quotes` no tiene cantidad: una cotización
    tiene que poder crear N unidades. Que la unidad la cree una persona desde la
    cotización y no la conversión a venta, se acepta. **C2 se rediseñó por esto**
-   (§2.2: `quotes.units_count`, `create_china_units_from_quote` y la cota con dos
-   triggers) y la cabecera ya no supone una unidad por cotización. Lo que el
-   rediseño no pudo decidir solo es la #9.
+   (§2.2: `create_china_units_from_quote` y una cota con dos triggers) y la cabecera ya
+   no supone una unidad por cotización. Dónde vive N y quién lo anota lo cerró la #9.
 4. **El cliente de la unidad China**: dato propio con vínculo opcional al lead,
    como el proyecto de repuestos. Desbloquea C2.
 5. **La siembra**: las claves de China a dueño y admin, el asesor ninguna;
@@ -1788,27 +1838,29 @@ la única respuesta que además trae un dato nuevo es la #3. Lo que cada una fij
    fuera de alcance, con su costo (§13). Una versión anterior de este documento
    registró «se construyen D1 y D2»: estaba mal. Desbloquea D1.
 
-**Abierta, del rediseño de C2 (2026-10-03).**
+**Respondida por el dueño el 2026-10-04.**
 
 9. **Cómo se anota y qué significa la cantidad de una venta China de varias
-   unidades.** Dos cosas que `quotes` hoy no dice y que el código no puede
-   deducir:
-   - **¿El monto de la cotización es por unidad o por el total de las N?** Una
-     cotización China calcula el precio de **un** modelo; `units_count` es una
-     cantidad y no multiplica nada. _Recomendación_: por unidad, y que la cotización
-     y la ficha digan «× 3 unidades» sin mostrar un total que nadie calculó. Si el
-     monto fuera el total, hay que decidir cómo se reparte entre unidades, que hoy
-     no necesita nadie (las unidades no tienen precio, §2.1).
-   - **¿Quién anota cuántas son?** _Recomendación_ (la del diseño): el asesor que
-     cierra la cotización final, en el wizard, y que lo corrija sólo admin o dueño,
-     que es lo que ya pasa con cualquier cambio a una cotización final. La
-     alternativa es que lo teclee quien crea las unidades (`china.unit.write`):
-     no hace falta tocar el wizard, pero la cota deja de significar «vendidas»
-     (§2.2, alternativa descartada) y, para un rol que no es admin, exige una RPC
-     aparte (`set_china_quote_units`) porque `enforce_final_quote_edit` se lo
-     impide.
-     _No bloquea C2_ (la cota vive en la columna, la escriba quien la escriba): **bloquea
-     C3**, el campo del wizard y los rótulos.
+   unidades.** Respondida: **el monto de la cotización es por unidad**, y **N lo anota
+   quien crea las unidades**, en una tabla propia (la «opción A» de la
+   recomendación alternativa). Lo que fija:
+   - **El monto es por unidad.** Una cotización China calcula el precio de **un**
+     modelo; N es una cantidad y no multiplica nada. La cotización y la ficha dicen
+     «× 3 unidades» y no muestran un total que nadie calculó. Las unidades no
+     tienen precio (§2.1): no hay nada que repartir.
+   - **N vive en `china_quote_units(quote_id, units_count)`** (§2.2), escrita sólo
+     por `set_china_quote_units`, con `china.unit.write`. **`quotes` no recibe
+     columna ni `CHECK`, y `enforce_final_quote_edit` no se toca.** El tope de
+     `enforce_china_unit_quote_cap` y el piso de N (`enforce_quote_units_floor`)
+     leen esa tabla; la condición «más de 1 sólo en una venta China final sin unidad
+     de Oficina» la exige la RPC (y la de creación, cada vez).
+   - **Lo que se acepta a cambio** (por qué la alternativa que §2.2 había descartado
+     ahora se adopta): N deja de ser el dato que cerró el asesor y pasa a ser lo que
+     declara quien crea las unidades. La base impide pasarse de N y bajarlo por
+     debajo de lo creado, no declararlo de más; queda la bitácora. A cambio, no se
+     toca `quotes` en producción ni el wizard, y quien tiene `china.unit.write` lo
+     corrige sin ser admin ni dueño. **El wizard no cambia**: desbloquea C3 sin el
+     campo «Unidades».
 
 _Las preguntas originales, sin cambios:_
 
