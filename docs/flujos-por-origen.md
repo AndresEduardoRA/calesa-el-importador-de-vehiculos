@@ -1,0 +1,1540 @@
+# Flujos por origen: USA, China y Repuestos
+
+Diseño de cinco cambios que se piden juntos porque se tocan entre sí:
+
+1. `/configuracion/flujos` gobierna **tres** flujos: **USA** (el de vehículos de
+   hoy), **China** (nuevo) y **Repuestos** (el de hoy).
+2. Los flujos se pueden **conectar**, de forma opcional y en los dos sentidos
+   (USA↔Repuestos, China↔Repuestos): una fase espera a que el otro flujo llegue a
+   cierta fase. Generaliza lo que hoy hacen `counts_as_parts_arrival` y
+   `project.vehicle_arrived` (B5).
+3. Las **reglas de cada flujo** (vitrina, portal del cliente, participación en
+   logística, alerta por demora) se encienden y se apagan desde la pantalla. Hoy
+   están fijas en `FLOW_CAPABILITIES` (`configuracion/lib/flow-model.ts:77-100`).
+4. **Puertos y navieras por flujo**: qué puertos de origen y de destino y qué
+   navieras ofrece cada flujo, propios o compartidos con otro, a la vista en la
+   pantalla del flujo. Un repuesto puede **viajar con su vehículo** (hereda
+   naviera, puertos y contenedor) o separarse.
+5. **Roles**: claves por flujo (ver, configurar, mover), y `/configuracion/roles`
+   muestra qué puede y qué no cada rol en cada flujo.
+
+Esto es **diseño, no implementación**. No hay migración, ni componentes, ni
+actions: el SQL que aparece es ilustrativo y vive sólo en este documento. Todo lo
+que dice «hoy» fue leído contra `supabase/migrations/` y `src/` el 2026-10-03,
+sobre `main` en `542159aa`, no contra la memoria ni contra la base de producción.
+«RyF §x» es la sección x de [repuestos-y-flujos.md](repuestos-y-flujos.md).
+
+**Va encima de [repuestos-y-flujos.md](repuestos-y-flujos.md)**, que es su base
+(el mismo motor y las mismas reglas) y que está **commiteado pero no desplegado**:
+producción no tiene ninguna de sus 41 migraciones (`20261001100000` …
+`20261003120000`; [despliegue-repuestos.md](despliegue-repuestos.md)). Nada de
+acá reescribe esas migraciones: lo nuevo son migraciones posteriores que
+redefinen, desde su cuerpo vigente, las funciones que haga falta, en una tanda de
+despliegue que va después (§10.2).
+
+**Reglas heredadas que este documento no discute** (las «Decisiones ya tomadas»
+de RyF y las de `CLAUDE.md`):
+
+- Migraciones: sólo estructura, cero UUIDs literales, aditivas. Única excepción de
+  datos: filas de `permissions` y `role_permissions` (roles por `key`,
+  `ON CONFLICT DO NOTHING`, con el guardián apagado alrededor del `INSERT`). Los
+  backfills, por `INSERT … SELECT` y no-op la segunda vez: **este diseño no
+  necesita ninguno** (§10.1).
+- Los valores de negocio —las fases de China, qué regla está encendida, qué
+  puertos y navieras ofrece cada flujo, los tipos de documento— se cargan desde la
+  pantalla, nunca por migración.
+- `anon` siempre cerrado: cada tabla y función nueva lleva su
+  `REVOKE … FROM anon` estático y con firma completa; cada política, su `TO`
+  explícito.
+- Conflicto de edición concurrente: `PT409`, nunca `40001`.
+- Lo que nace nuevo se hace cumplir **por clave** desde el primer día, como
+  Repuestos.
+
+**Supuestos.** El dueño no los confirmó: son revisables, y cada uno dice qué
+cambia si resulta falso (son la decisión abierta #1, §14).
+
+1. **China lo recorre cada unidad vendida a un cliente, agrupable por
+   contenedor.** Hoy esa unidad no existe: `catalog_vehicles` es un catálogo de
+   **modelos** («Vehículos del catálogo China por categoría»,
+   `remote_schema.sql:8458`; «se pueden vender muchos»,
+   `cotizaciones/queries/sold-vehicles.ts:18-24`), una venta China es sólo una
+   cotización `final` —`convert_quote_to_sale` no crea nada para un modelo
+   (`20260918120000:636-741`)— y `sales.vehicle_id`, `vehicle_payments.vehicle_id`
+   y `vehicle_transport` apuntan sólo a `vehicles`, que es USA. _Si es falso_
+   (China también trae stock sin cliente): la unidad tiene que poder nacer sin
+   cotización y la vitrina pasa a tener sentido para China; cambian §2.2 y §4.2.
+2. **Conectar = esperas entre fases + viajar juntos.** Una conexión no mueve nada:
+   frena la entrada a una fase hasta que el otro flujo llegue a otra, y deja que un
+   repuesto use el transporte de su vehículo. _Si «conectar» tuviera que mover_
+   (que el vehículo llegue y sus repuestos avancen solos): es otro diseño,
+   descartado en §3.8.
+3. **RBAC sólo aditivo: las Fases 4–7 siguen diferidas**
+   (`docs/rbac/README.md:19-21`). Ninguna clave nueva le quita nada a dueño, admin
+   ni asesor; lo que se agrega para USA es una porción aditiva de la Fase 6, como
+   A7. _Si el dueño quiere poder quitar_ (el «admin recortado» que
+   `docs/rbac/README.md:50-55` dice que no se busca): es la Fase 6 completa, fuera
+   de alcance.
+
+Este diseño agrega dos supuestos menores, también revisables (#3 de §14): **una
+cotización China = una unidad** (`quotes` no tiene cantidad) y **la unidad la
+crea una persona desde la cotización**, no la conversión a venta, que por
+decisión no toca logística (`docs/DECISIONES.md`, 2026-08-29).
+
+---
+
+## 0. El modelo en una página
+
+Palabras que el resto del documento usa con significado preciso:
+
+- **Flujo**: un grafo de fases con sus transiciones, requisitos y reglas. Hay
+  tres: **USA** (fases en `vehicle_states`; lo recorre cada fila de `vehicles`),
+  **China** (`china_unit_states`; lo recorre cada unidad) y **Repuestos**
+  (`part_states`; lo recorre cada ítem). En TypeScript,
+  `FlowKind = 'usa' | 'china' | 'parts'`.
+- **Unidad China**: un vehículo físico vendido con una cotización China `final`
+  (`china_units`). Es la entidad nueva.
+- **Vínculo**: la relación, fija por código, entre una entidad de un flujo y una
+  de otro. Hay dos: proyecto de repuestos ↔ vehículo USA
+  (`part_projects.vehicle_id`, existe) y proyecto de repuestos ↔ unidad China
+  (`part_projects.china_unit_id`, nuevo). No hay vínculo USA↔China.
+- **Espera**: un requisito para entrar a una fase (`kind = 'wait'`) que se cumple
+  cuando la entidad vinculada del otro flujo **llegó** a una fase dada. Es el
+  «conectar» del pedido.
+- **Llegó** (a la fase Q): la regla de B5 aplicada a cualquier fase. Entró a Q
+  alguna vez (historial), o está en Q, o está más adelante en una fase no final;
+  si terminó en una fase final sin pasar por Q, **no llegó**.
+- **Fase de llegada**: la fase de un flujo de vehículos que cuenta como «llegó el
+  vehículo» para repuestos. Es la marca de B5 (`counts_as_parts_arrival`), ahora
+  una por flujo de vehículos (USA y China).
+- **Viajar juntos**: un repuesto marcado así usa el transporte de su vehículo
+  (naviera, puertos, contenedor, fechas) en vez del suyo. Lo **lee**; no lo copia.
+- **Regla de un flujo** (en el código, capacidad): vitrina, portal del cliente,
+  participación en logística, alerta por demora. Está **soportada** si el código
+  sabe hacerla para ese flujo (fijo por código) y **encendida** si el dueño la
+  prendió (dato, `flow_settings`).
+- **Oferta de transporte**: qué puertos de origen, puertos de destino y navieras
+  ofrecen los selectores de un flujo; propia o la de otro flujo.
+
+Las preguntas que este diseño tenía que contestar:
+
+| Pregunta                                                         | Respuesta                                                                                                                                                                                                                                                                                                 | Dónde |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| ¿China reusa `vehicles`/`vehicle_states` o lleva tablas gemelas? | **Tablas gemelas.** Contados hoy: 42 archivos de `src/` y 44 objetos SQL vivos leen `vehicles`, que es un lote de subasta (`lot NOT NULL`, único por plataforma); 51 archivos consumen `VehicleState` y 29 objetos SQL leen `vehicle_states`. Es más que lo que descartó la columna `flow` el 2026-10-01. | §1.2  |
+| ¿Cómo se conectan dos flujos?                                    | Con un requisito **de espera** en la fase del flujo que espera, que nombra una fase del otro flujo. B5 queda como su caso más común, sin migrar datos: «Llegó el vehículo» es la espera a la fase de llegada.                                                                                             | §3    |
+| ¿Qué espera un vehículo de sus muchos repuestos?                 | Que **todos sus repuestos en curso** hayan llegado (no cuentan los de stock ni los que terminaron sin llegar). Un repuesto espera a su vehículo.                                                                                                                                                          | §3.4  |
+| ¿Qué es «configurar desde la UI» una regla?                      | Encenderla o apagarla, dentro de lo que el código soporta para ese flujo. **Apagar exige que ninguna fase la use**: así ningún lector de hoy cambia.                                                                                                                                                      | §4    |
+| ¿Dónde se configuran puertos y navieras?                         | En la pantalla del flujo: una **oferta** por flujo (un subconjunto de `ports` y de las navieras de Contactos), propia o compartida. Sin oferta se ofrece todo, como hoy.                                                                                                                                  | §5    |
+| ¿Qué claves por flujo?                                           | China nace con su trío por clave, como Repuestos. USA conserva el suyo y gana una clave aditiva para mover (la `logistics.state.transition.any` de la Fase 6). `/configuracion/roles` dice, por flujo, qué decide una clave y qué decide el rol.                                                          | §6    |
+
+### 0.1 Hechos del código que deciden el diseño
+
+- **`FLOW_CAPABILITIES` es «la única fuente»** de qué secciones muestra el
+  inspector (`flow-model.ts:42-47`), con dos flujos (`FlowKind`, `:21`) y dos
+  pestañas (`flow-access.ts:38`). Las cuatro reglas viven como columnas por fase
+  sólo en `vehicle_states` (`remote_schema.sql:9365-9387`): `part_states` nació
+  sin ninguna (`20261002140000`, «Ninguna de las seis columnas que sólo tienen
+  sentido para vehículos»).
+- **Cada regla tiene un solo lector, y es de USA.** Vitrina: `web.vehiculos_usa`
+  (`20260917130000:182`); la vitrina de China no mira fases
+  (`20260918120000:213`). Portal: `web.portal_snapshot`, que sólo lee
+  `public.vehicles` (`20260912190000:33-41`) y se muestra desde otro repositorio
+  (`elimportador-web`, `src/app/mi-vehiculo/`). Logística: la sección
+  `(logistica)` vía `isBoardPhaseState` (`logistica/lib/board-phases.ts:28-32`).
+  Demora: `notify_stalled_logistics_vehicles()`
+  (`remote_schema.sql:3968-4037`), que además sólo mira fases de logística
+  (`:3996`).
+- **B5 es la única conexión entre flujos**, y va en un sentido y a una fase: una
+  marca del lado del vehículo (`vehicle_states.counts_as_parts_arrival`, con un
+  índice único parcial **global**, `20261002270000:86-90`), una clave de dato del
+  lado del repuesto (`project.vehicle_arrived`) y una regla con cinco estados
+  (`part_projects_vehicle_status`: `arrived`, `passed`, `ended`, `pending`,
+  `unconfigured`; `20261002280000:52-120`). El vehículo externo usa una fecha
+  manual (`part_projects.vehicle_arrived_on`) y la venta suelta cumple siempre
+  (`_part_item_field_is_set`, `20261002320000:582-618`).
+- **Los lectores de requisitos filtran el tipo de forma explícita**:
+  `.eq('kind', 'document')` y `.eq('kind', 'field')` en
+  `transition-context.ts:62,68`, `bulk-transition.ts:165,171`,
+  `admin-operations.ts:159,165`, `vehicle-logistics-reference.ts:67,72` y
+  `logistics-vehicles-list.ts:294`; en SQL, `change_vehicle_state` y
+  `change_part_item_state` hacen `join` al catálogo de cada tipo. Un tipo nuevo de
+  requisito no rompe a ninguno: **lo ignoran**, que es otra forma de equivocarse
+  (la cadena diría «puede avanzar» y la RPC lo rechazaría).
+- **`change_vehicle_state` está en producción** (cuerpo vigente:
+  `20261002110000`), no toma la fila con `FOR UPDATE` (deuda 12 de
+  `docs/PLAN.md`) y su mensaje lo lee la UI tal cual. La sección
+  `state_transition` de `scripts/rbac-smoke.sql` (`:1468-1626`) lo recorre entero
+  con los tres roles de sistema, y quedó idéntica en todo el plan anterior.
+- **Puertos**: `ports` no distingue origen, destino ni mercado
+  (`remote_schema.sql:9892-9913`; `country` es texto libre). La tarjeta de
+  transporte y el drawer de un repuesto ofrecen **todos** los puertos, también los
+  `is_available = false` (`logistica/queries/vehicle-transport.ts:45-49`,
+  `repuestos/queries/project-detail.ts:288,311-314`), con la misma lista para
+  origen y destino (`vehicle-transport-form-modal.tsx:92-121`). El cotizador no
+  usa `ports` (rutas fijas `'china' | 'usa_chile' | 'usa_bolivia'`,
+  `cotizaciones/queries/transport-routes.client.ts:7-22`). Todavía no hay ningún
+  puerto chino cargado (`docs/rediseno/puertos-plan.md:199-211`).
+- **Navieras**: una sola categoría puede ser «la» naviera
+  (`contact_categories.purpose_key` es `UNIQUE`, `20261001120000:55`), así que
+  USA y Repuestos ofrecen la misma lista
+  (`vehicle_transport_contact_options('naviera')`, `20261001140000:82-128`;
+  `parts_contact_options('naviera')`, `20261002190000:550-596`).
+- **El transporte de un vehículo USA está en una tarjeta que nace plegada** en
+  `/vehiculos/usa/[id]` (`page.tsx:338-350`: un `AccordionSection` sin
+  `defaultOpen`, que vale `false`, `components/ui/accordion-section.tsx:9`).
+- **Un repuesto no tiene ningún lazo con el transporte de su vehículo**: lleva sus
+  propias columnas (`20261002190000:163-174`), y la hoja de contenedores agrupa por
+  el `container_number` del repuesto y nada más (`part_container_groups`,
+  `20261002320000:423-473`).
+- **RBAC: USA no tiene clave para mover ni para ver.** Mover es la exención por
+  `get_my_role()` más la lista de la fase o de la transición más las concesiones
+  de A7 (`change_vehicle_state`); sus espejos comparan el rol real
+  (`logistica/page.tsx:97`, `cadena/page.tsx:52`, `passesRoleGate` en
+  `vehiculos/lib/state-targets.ts`), y la sección `(logistica)` entra por rol
+  (`(logistica)/layout.tsx:68-72`). La clave que la Fase 6 diseñó para la
+  exención, `logistics.state.transition.any`, no existe
+  (`docs/rbac/00-diseno-rbac.md:1197-1200`).
+- **`/configuracion/roles` agrupa por `permissions.module`**
+  (`roles/permission-matrix.tsx:47`) y no muestra ni las concesiones por fase ni
+  lo que todavía decide el rol: ningún componente de `roles/` lee las tablas
+  puente. El guardián protege dos claves (`20261002140000:1580,1654`) y la
+  pantalla no lo espeja: quitarle la última la rechaza la base después de guardar.
+
+---
+
+## 1. Tres flujos, un motor
+
+### 1.1 Qué se comparte y qué no
+
+| Pieza                   | USA                                                                 | China                                      | Repuestos                                             | ¿Compartido?                                      |
+| ----------------------- | ------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------- |
+| Lo que recorre el flujo | `vehicles`                                                          | `china_units` (nueva)                      | `part_items`                                          | No                                                |
+| Fases                   | `vehicle_states`                                                    | `china_unit_states`                        | `part_states`                                         | No                                                |
+| Transiciones            | `vehicle_state_transitions` (con lista de roles propia)             | `china_unit_state_transitions` (sin lista) | `part_state_transitions` (sin lista)                  | No                                                |
+| Requisitos              | `vehicle_state_requirements`                                        | `china_unit_state_requirements`            | `part_state_requirements`                             | **Mismo modelo**: documento, dato y espera (§3.2) |
+| Historial               | `vehicle_state_history`                                             | `china_unit_state_history`                 | `part_item_state_history`                             | No                                                |
+| Tipos de documento      | `document_types`                                                    | `china_document_types`                     | `part_document_types`                                 | No (§2.6)                                         |
+| Quién mueve             | enum + `vehicle_state_allowed_roles` + `…_transition_allowed_roles` | clave + `china_unit_state_allowed_roles`   | clave + `part_state_allowed_roles`                    | China copia el modelo de Repuestos                |
+| Cambio de fase          | `change_vehicle_state`                                              | `change_china_unit_state(s)`               | `change_part_item_state(s)`                           | Misma secuencia (RyF §2.2)                        |
+| RPC de configuración    | las de hoy                                                          | 11 gemelas `*_china_unit_state*`           | 11 gemelas `*_part_state*`                            | **Mismo contrato** (firma y SQLSTATE)             |
+| Transporte              | `vehicle_transport`                                                 | `china_unit_transport`                     | columnas de `part_items`, o las de su vehículo (§5.4) | No                                                |
+| Reglas y oferta         | `flow_settings`, `flow_transport_ports`, `flow_transport_carriers`  | ídem                                       | ídem                                                  | **Sí**: una fila o una lista por flujo            |
+| Modelo TS y pantalla    | `flow-model.ts`, `FlujosScreen` con `?flujo=`                       | ídem                                       | ídem                                                  | **Sí**                                            |
+
+`FlujosScreen` ya recibe sus acciones por props desde la página
+(`flujos/page.tsx:146-165` y `:209-221`): China pasa las suyas, como Repuestos.
+
+### 1.2 China: tablas gemelas, contando los lectores de hoy
+
+La alternativa es la que RyF §1.2 descartó para repuestos, ahora con un argumento
+más a favor: una unidad China **es** un vehículo. Dos variantes:
+
+- **(a) Reusar**: cada unidad China es una fila de `vehicles` con una columna de
+  origen, y sus fases son filas de `vehicle_states` con una columna `flow`.
+- **(b) Tablas gemelas**: `china_units` y su flujo (`china_unit_states` y
+  compañía), como Repuestos.
+
+**Lo que (a) daría gratis**, y es real: la cadena, la bandeja y la medición de
+`/logistica`; documentos (`vehicle_documents`), gastos (`vehicle_expenses`),
+pagos y cuentas por cobrar (`vehicle_payments`), el portal del cliente, la alerta
+por demora y las alertas de aduana y de llegada estimada. Todo eso cuelga de
+`vehicles.id`.
+
+**Lo que (a) cuesta, contado el 2026-10-03.** Una referencia cuenta si una línea
+que no es comentario hace `.from('x')`, un embed `x(` o `x!`, `Tables<'x'>`, o usa
+el nombre como `target_table`/`ref_table`; los objetos SQL, con la última
+definición de cada uno:
+
+| Tabla            | Archivos de `src/` (sin tests)                         | Objetos SQL vivos que la leen               | Lo que asumen                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vehicles`       | 42 (28 con `.from('vehicles')`); 30 importan `Vehicle` | 44 (40 funciones, 4 vistas), más 5 triggers | Que una fila es un **lote de subasta**: `lot NOT NULL` (`remote_schema.sql:9198`), único con la plataforma (`idx_vehicles_platform_lot_active`, `:12940`), `platform` es `copart \| iaai`, el slug público lleva el lote, unas 20 columnas de subasta. Lo leen las funciones de subasta (`process_ended_auctions`, `notify_auctions_ending_soon`, `notify_auction_ended`), el selector de cotizaciones USA (`quote_picker_vehicles`), el buscador («vehículos de subasta»), cinco funciones de la papelera que traducen `'usa'` a `vehicles`, 18 archivos que arman `/vehiculos/usa/…` a mano y el service worker, que manda **toda** notificación con `ref_table = 'vehicles'` a `/vehiculos/usa/` (`src/app/api/sw/route.ts:50`). |
+| `vehicle_states` | 19 (16 consultas); 51 consumen el tipo `VehicleState`  | 29 (26 funciones, 3 vistas), más 2 triggers | Que toda fila es una fase de USA: nombre único en toda la tabla (`vehicle_states_name_key`, `:12205`), una sola fase de llegada en todo el catálogo (`20261002270000:90`), `get_analytics` cuenta por **todas** las filas, `trash_bulk_candidates` busca «subasta terminada que nunca llegó a logística», y `vehicles.auction_auto_state_id` apunta acá.                                                                                                                                                                                                                                                                                                                                                                            |
+
+Con (a), cada uno de esos lectores —42 archivos y 44 objetos para `vehicles`, 19 y
+29 para `vehicle_states`, más los 51 que reciben un `VehicleState`— tiene que
+decidir, **antes** de que exista la primera unidad, si es «sólo USA» y filtra o
+«también China» y se adapta. Uno olvidado muestra una unidad China en el selector
+de cotizaciones USA o una fase «En fábrica» en el filtro de `/vehiculos`, sin que
+ningún test lo note. Además pide **relajar `vehicles.lot`** en producción (o
+inventar lotes) y partir dos restricciones globales de `vehicle_states`. El
+2026-10-01 la cuenta era «45 archivos de `src/` y una decena de funciones SQL» y
+alcanzó para descartar la columna `flow`; hoy es más.
+
+**Decisión: (b), tablas gemelas.** Ningún lector de hoy cambia porque exista
+China, y el costo —RPC gemelas— ya tiene su red: `flow-config-twins.sql-parity`
+pasa de pares a tríos. El precio de (b) queda escrito: **China no hereda nada de
+lo de arriba**. Lo que el plan le da (fases, transporte, contenedores, documentos,
+demora, repuestos) está en §12; lo que no (logística, gastos, pagos, aduana,
+portal, ventas) es fuera de alcance (§13), y cada uno, cuando se pida, es una
+decisión con su propio conteo.
+
+### 1.3 `FlowKind`, las pestañas y los nombres
+
+- `FlowKind` pasa de `'vehicles' | 'parts'` a `'usa' | 'china' | 'parts'`. Es
+  interno de `configuracion` (11 archivos sin contar tests) y el cambio es
+  mecánico. Se renombra porque, con China, «vehículos» deja de decir cuál: es el
+  argumento de RyF §1.2 contra un nombre que mentiría para siempre.
+- `?flujo=` acepta `usa`, `china` y `repuestos`. **`?flujo=vehiculos` sigue
+  funcionando** como `usa`, para enlaces y marcadores viejos.
+- Las pestañas dicen **USA · China · Repuestos**, en ese orden. Quién ve cada una
+  no cambia de regla (§6.5).
+- Encabezados: «El camino del vehículo USA», «El camino de la unidad China», «El
+  camino del repuesto».
+- En la base, las claves de flujo (`flow_settings.flow_key`, §4; la oferta, §5)
+  son las mismas tres: `usa`, `china`, `parts`.
+
+**Alternativa descartada: conservar `'vehicles'` y cambiar sólo la etiqueta.**
+Ahorra el renombre, pero deja un valor interno que dice «vehículos» al lado de
+otro flujo que también es de vehículos, y obliga a traducir entre `vehicles` (TS)
+y `usa` (base).
+
+---
+
+## 2. La unidad China
+
+### 2.1 Modelo
+
+`china_units` — una unidad física vendida:
+
+| Columna                                  | Regla                                                                                                                                                                                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quote_id`                               | FK → `quotes` `ON DELETE SET NULL`; **única** cuando no es nula (una unidad por venta).                                                                                                        |
+| `catalog_vehicle_id`                     | FK → `catalog_vehicles` `ON DELETE SET NULL` (el modelo).                                                                                                                                      |
+| `model_label`                            | `NOT NULL`: la foto del modelo al crear (marca, modelo, año). Se muestra cuando el modelo ya no se puede leer.                                                                                 |
+| `vin`                                    | Se carga cuando se conoce; si no es nulo, no está en blanco.                                                                                                                                   |
+| `lead_id`, `client_name`, `client_phone` | El cliente (§2.4). `client_name` `NOT NULL`.                                                                                                                                                   |
+| `current_state_id`                       | FK → `china_unit_states` `ON DELETE RESTRICT`, `NOT NULL`. `authenticated` no tiene `UPDATE` sobre esta columna (grants por columna): sólo la mueve la RPC, el mismo candado que `part_items`. |
+| `notes` y auditoría                      | `created_by`, `updated_by`, `created_at`, `updated_at`.                                                                                                                                        |
+
+`china_unit_transport` — 1:1 con la unidad (PK = `unit_id`, `ON DELETE CASCADE`),
+con las columnas de `vehicle_transport`: naviera, puertos de origen y de destino,
+contenedor, booking/BL, salida, llegada estimada y notas. **Tabla aparte y no
+columnas de la unidad**, por lo mismo que USA (RyF §3.1) y por una razón más:
+Repuestos tiene que poder leer el transporte de la unidad con la que viajan sus
+piezas (§5.4) sin leer la fila de la unidad (cliente, teléfono, notas), y una
+política no esconde columnas.
+
+`china_unit_state_history` — `unit_id` (`CASCADE`), `from_state_id`,
+`to_state_id`, `changed_by`, `note`, `changed_at`. Lo escribe sólo la RPC de
+cambio de fase.
+
+**Ningún precio ni costo vive en la unidad.** El precio está en la cotización, con
+su propia RLS; la RLS no puede esconder una columna (la fuga F6 de
+`docs/PLAN.md`).
+
+### 2.2 Cómo nace
+
+Desde la cotización. En una cotización China `final` y vigente, quien tiene
+`china.unit.write` ve «Crear unidad China». La RPC
+`create_china_unit_from_quote(p_quote_id, p_state_id)` (`SECURITY DEFINER`):
+
+1. sesión, cuenta no bloqueada y `china.unit.write` (`42501`);
+2. la cotización existe, no está en la papelera, es `import_source = 'china'`,
+   `kind = 'final'`, `status = 'active'`, tiene `catalog_vehicle_id` y **no** tiene
+   `office_vehicle_id` (una «China con unidad física» ya es una unidad de Oficina y
+   no viaja; `docs/DECISIONES.md:241`);
+3. no tiene unidad todavía (si no, `23505`: «Esta venta ya tiene su unidad
+   China»);
+4. la fase es inicial y activa; si hay más de una inicial, `p_state_id` es
+   obligatorio, como el alta de un repuesto (RyF §6.8);
+5. copia la foto del modelo y el cliente (§2.4), inserta, escribe la entrada del
+   historial y audita.
+
+Lee `quotes` y `catalog_vehicles` siendo `DEFINER`, así que se clasifica en
+`trash-readers.ts` como `filtra`: filtra `deleted_at` en el cuerpo.
+
+**Alternativa descartada: crearla dentro de `convert_quote_to_sale`.** La
+conversión es de ida, la comparten USA y Oficina, y «la venta no toca ninguna fase
+de logística»: un cambio de fase puede fallar y dejar la venta a medias
+(`docs/DECISIONES.md`, 2026-08-29). Crear la unidad es un paso aparte y explícito,
+que además puede esperar a que la venta se confirme.
+
+**Alternativa descartada: unidades sueltas, sin cotización.** Contradice el
+supuesto 1. Si China también trae stock sin cliente, `quote_id` deja de ser el
+único origen y se agrega un alta manual (§14 #1).
+
+### 2.3 El contenedor
+
+«Agrupable por contenedor» es una **vista**, no una entidad: las unidades con el
+mismo `china_unit_transport.container_number` (sin distinguir mayúsculas ni
+espacios) forman un grupo. Es el criterio de la hoja de llegada marítima de
+repuestos (`part_container_groups`) y de RyF §3.2: «así no se reconstruye un
+`shipments` paralelo».
+
+- `china_container_groups(p_state_ids, p_pattern, p_limit, p_offset)`: una fila
+  por contenedor con sus unidades, sus fechas y cuántos repuestos viajan con ellas
+  (§5.4); paginada por contenedor, como `part_container_groups`.
+- **Editar el transporte de un contenedor** es
+  `set_china_container_transport(p_container, p_patch, p_expected_updated_at)`:
+  aplica naviera, puertos, booking y fechas a todas sus unidades en una
+  transacción, con `PT409` si alguna cambió mientras tanto, y audita una fila por
+  unidad.
+- **«Marcar llegó»** es mover por lote las unidades del contenedor
+  (`change_china_units_state`, unidad por unidad, como `change_part_items_state`).
+
+**Alternativa descartada: una tabla `china_containers`** (número, naviera,
+puertos, llegada estimada; las unidades apuntan a ella). Ahorraría la edición por
+lote, pero es el `shipments` que la política del 2026-09-23 acaba de sacar de la
+interfaz (`logistica/README.md:18-33`): una agrupación con su propio ciclo de
+vida, sus «agrupaciones fantasma» y su limpieza. La pantalla igual trabaja por
+contenedor; la base guarda el transporte de cada unidad.
+
+### 2.4 El cliente
+
+Como el proyecto de repuestos (RyF §14 #1): **dato propio, con vínculo opcional al
+lead**. Al crear, `lead_id` viene de la cotización y `client_name` del lead;
+`client_phone` se copia **sólo si quien crea la unidad puede ver ese teléfono**
+(`get_lead_phone`, la protección por asesor de `leads`). Una RPC `DEFINER` que lo
+copiara sin mirar eso se lo mostraría a todo el que ve unidades China. Después se
+editan como datos de la unidad.
+
+### 2.5 Borrar, la papelera y la cotización
+
+- **Borrar**: sólo con `delete_china_unit(p_id)` (`china.unit.write`), y sólo si la
+  unidad no tiene más historial que el de su alta, ni documentos, ni un proyecto de
+  repuestos (`23514` con el motivo). Si no, la unidad sigue su flujo hasta una
+  fase final.
+- **No es raíz de la papelera**: `china_units` no entra a `TRASH_TABLES`. Sus dos
+  FK hacia raíces se clasifican en `TRASH_FOREIGN_KEYS` como **`queda`**
+  (`china_units.catalog_vehicle_id` y `china_units.quote_id`): una unidad tiene
+  plata pagada y un auto en tránsito, y no se esconde porque su modelo o su
+  cotización vayan a la papelera. Muestra su foto (`model_label`, `client_name`).
+  Ninguna política suya mira a esas tablas, y la purga pone las FK en `NULL`
+  (`_trash_purge_one` sólo aborta ante `NO ACTION`).
+- **No se agrega un aviso en `_trash_preview`** (§13): una cotización con
+  comprobante ya no entra a la papelera, y un modelo con cotizaciones finales nunca
+  es candidato del borrado por lotes (C3 de `docs/papelera-vehiculos.md` §9.2).
+
+### 2.6 Documentos
+
+`china_unit_documents`, con el mismo formato que `part_item_documents` (estado,
+borrado suave, revisión, `mime_type`), y un catálogo **propio**,
+`china_document_types`. Los archivos van al bucket `vehicle-files` bajo
+`china/{unidad}/…`, con políticas de `storage.objects` por prefijo y
+`china.document.write`; las de logística se acotan a «ni `parts/` ni `china/`»
+(desde B6 son «no `parts/`»). `storage_object_refcount` suma
+`china_unit_documents.storage_path` y la columna entra en
+`STORAGE_REFERENCE_COLUMNS`. Valen las cuatro capas contra huérfanos de
+`CLAUDE.md`, y un documento no se comprime.
+
+**Alternativa descartada: usar el catálogo de USA (`document_types`).** Le
+ahorraría al dueño cargar dos veces «BL» o «DUI», pero ata dos flujos por su
+catálogo: `delete_document_type` y los conteos de uso (en producción) tendrían que
+sumar China, y el catálogo se edita con `logistics.catalog.write`, que quien
+configura China puede no tener. Es la misma razón por la que Repuestos tiene el
+suyo. Es la decisión abierta #6.
+
+### 2.7 Pantallas
+
+La sección `(china)`, con la forma de `(repuestos)`: layout con
+`requireProfile()` + `getEffectivePermissions().has('china.unit.read')` (si no,
+`notFound()`), sidebar y nav móvil con su modelo en `china/lib/china-nav.ts`, y el
+ítem «China» en la nav principal con `permission: 'china.unit.read'`.
+
+| Ruta                        | Qué es                                                                                                                                                                                                              | Clave                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `/china`                    | La hoja de unidades: modelo, cliente, VIN, fase, contenedor, naviera, salida, llegada estimada. Filtros en la URL (nuqs + `FilterShell`) por fase, contenedor, cliente y modelo; mover por lote.                    | `china.unit.read` (+ `advance`)          |
+| `/china/unidades/[id]`      | La ficha: cabecera (modelo con enlace a `/vehiculos/china/[id]`, cliente, VIN, cotización), fase y «Avanzar» con lo que pide la próxima, **transporte desplegado**, documentos, historial y la tarjeta «Repuestos». | `china.unit.read`                        |
+| `/china/contenedores`       | Las unidades agrupadas por contenedor; editar el transporte del contenedor; «Marcar llegó».                                                                                                                         | `china.unit.read` (+ `write`, `advance`) |
+| `/china/tipos-de-documento` | El catálogo `china_document_types`.                                                                                                                                                                                 | `china.catalog.write`                    |
+
+En la cotización China final aparece «Crear unidad China» (con
+`china.unit.write`) o, si ya existe, el enlace a la unidad. Nada de esto toca
+`/vehiculos?origen=china`, que sigue siendo el catálogo de modelos.
+
+---
+
+## 3. Conexiones: esperas entre flujos
+
+### 3.1 Vínculos
+
+Conectar dos flujos exige saber qué entidad de uno corresponde a cuál del otro.
+Eso es **cableado de código** (una FK), no configuración:
+
+| Vínculo           | Columna                               | Cardinalidad             |
+| ----------------- | ------------------------------------- | ------------------------ |
+| Repuestos ↔ USA   | `part_projects.vehicle_id` (existe)   | un proyecto por vehículo |
+| Repuestos ↔ China | `part_projects.china_unit_id` (nueva) | un proyecto por unidad   |
+
+`part_projects.china_unit_id`: FK → `china_units` `ON DELETE RESTRICT` (una
+unidad con proyecto no se borra, §2.5), única cuando no es nula, con dos `CHECK`
+**nuevos** (no se toca el de B8): un proyecto no apunta a un vehículo USA **y** a
+una unidad, y `kind = 'vehicle' OR china_unit_id IS NULL` (una venta suelta no
+tiene vehículo). El alta de proyecto ofrece «vehículo USA», «unidad China» o
+«externo».
+
+**No hay vínculo USA↔China**, y por eso tampoco conexión USA↔China: ninguna
+entidad de uno corresponde a una del otro (§13).
+
+### 3.2 La espera es un requisito
+
+Una espera es una fila más de la tabla de requisitos **del flujo que espera**, con
+`kind = 'wait'`:
+
+| Tabla de requisitos                     | Columna nueva                                  | Apunta a                              |
+| --------------------------------------- | ---------------------------------------------- | ------------------------------------- |
+| `vehicle_state_requirements` (USA)      | `wait_part_state_id`                           | `part_states`                         |
+| `china_unit_state_requirements` (China) | `wait_part_state_id`                           | `part_states`                         |
+| `part_state_requirements` (Repuestos)   | `wait_vehicle_state_id`, `wait_china_state_id` | `vehicle_states`, `china_unit_states` |
+
+- `kind` amplía su `CHECK` a `document | field | wait` (`DROP CONSTRAINT` +
+  `ADD CONSTRAINT`). Es **la única relajación** de este diseño, acotada por el
+  `CHECK` de abajo. Las filas de hoy no cambian: una fila `wait` tiene
+  `document_type_id` y `field_key` nulos, y las dos equivalencias de A5a
+  (`(kind = 'document') = (document_type_id is not null)` y la de `field`) la
+  aceptan tal cual.
+- `CHECK`: `kind = 'wait'` ⇔ exactamente una columna `wait_*` no nula. `UNIQUE`
+  parcial `(state_id, wait_*)`: una fase no espera dos veces a la misma fase.
+- Las FK `wait_*` son **`ON DELETE RESTRICT`**: borrar una fase que otro flujo
+  espera se rechaza con un mensaje legible («La fase «Ruta taller» del flujo
+  Repuestos espera a ésta: quitá esa espera o jubilá esta fase»), que
+  `delete_vehicle_state`, `delete_part_state` y `delete_china_unit_state` cuentan
+  antes de borrar. **No cascadea**: la espera es configuración del otro flujo, y
+  quien borra la fase puede no tener la clave para configurarlo.
+- `is_blocking` y `notes` valen como siempre: una espera que «sólo avisa» se
+  muestra y no frena.
+- La valida el trigger de forma de cada tabla (`enforce_vehicle_state_requirement_shape`
+  y sus gemelos): la fase apuntada existe y la espera es entre flujos vinculados
+  (§3.1).
+- Se crea con una RPC nueva por flujo (`add_vehicle_state_wait`,
+  `add_china_unit_state_wait`, `add_part_state_wait`), y se quita o se marca
+  bloqueante con las de hoy (`remove_*_requirement`,
+  `set_*_requirement_blocking`), que aprenden a nombrarla en la auditoría (el
+  `coalesce` de A5a, ahora con tres ramas). **No se cambia la firma de
+  `add_state_requirement`**: está en producción, y otra firma es `DROP` +
+  `CREATE` con sus grants y dos sobrecargas posibles; una RPC aparte es aditiva y
+  la pantalla ya recibe las acciones por props. Las tres nuevas entran como trío en
+  `flow-config-twins`.
+
+**Alternativa descartada: una tabla `flow_connections` evaluada aparte.** Un
+requisito ya tiene todo lo que una espera necesita —se evalúa sólo al entrar,
+puede bloquear o sólo avisar, se muestra en «Qué pide para entrar», en el progreso
+y en el motivo de un rechazo— y las tres RPC de cambio de fase ya lo recorren. Una
+tabla aparte duplicaría cada uno de esos lectores.
+
+### 3.3 «Llegó»: una sola regla para los tres flujos
+
+La regla de B5 (`part_projects_vehicle_status`, con la corrección de `ended`),
+sacada de la fase marcada y aplicada a una fase Q cualquiera, para una entidad E de
+su flujo:
+
+| Estado    | Cuándo                                                                                  | ¿Cumple? |
+| --------- | --------------------------------------------------------------------------------------- | -------- |
+| `arrived` | E tiene una entrada de historial **a Q** (la fecha es la primera, en el día de Bolivia) | sí       |
+| `passed`  | sin esa entrada, E está **en** Q, o en una fase **no final** con `sort_order` mayor     | sí       |
+| `ended`   | sin esa entrada, E está en una fase **final**                                           | no       |
+| `pending` | ninguno de los anteriores                                                               | no       |
+
+Se implementa una vez por tipo de entidad —`_vehicle_reached_state`,
+`_china_unit_reached_state` y `_part_item_reached_state`—, con la misma tabla de
+casos fijada por una sonda. Son `SECURITY INVOKER`: ven sólo lo que la RLS de
+quien llama deja ver, como `_vehicle_field_is_set` desde A5b-fix, y por eso
+pueden tener `EXECUTE` para `authenticated` (las llama `part_projects_vehicle_status`,
+que es `INVOKER`) sin ser un oráculo. Son exactamente las reglas de B5: la fecha
+nunca sale del orden y el «pasó» sí, y una fase final no distingue una entrega de
+un abandono (el costo que B5 ya asumió, cabecera de `20261002280000`).
+
+**Cuándo una espera no aplica** (se cumple sin mirar nada):
+
+- **De un repuesto a su vehículo**: el proyecto no tiene vínculo con el flujo
+  esperado (es externo, es una venta suelta, o está vinculado al otro flujo), o el
+  vehículo no se puede leer (USA en la papelera, o purgado). Una espera a USA no
+  aplica en el proyecto de una unidad China, ni al revés: una fase de repuestos
+  puede tener una espera a USA y otra a China, y cada proyecto cumple la suya.
+- **De un vehículo o una unidad a sus repuestos**: no tiene proyecto, el proyecto
+  está cerrado (`closed_at`), o no tiene repuestos en curso (§3.4).
+
+Para un vehículo **externo** la espera general no aplica porque no hay historial
+que mirar; el atajo de B5 (§3.5) sí tiene la fecha manual.
+
+### 3.4 Un vehículo espera a sus repuestos
+
+Un repuesto espera a **su** vehículo: una entidad. Un vehículo, o una unidad,
+espera a **sus repuestos**: muchas. La regla:
+
+- Cuentan los repuestos **en curso** del proyecto vinculado: `surplus_at IS NULL`
+  (el stock ya no es de este vehículo; la misma definición que el aviso de la
+  papelera, B11).
+- De ésos, los que están `ended` frente a Q —terminaron en una fase final sin
+  pasar por Q: un «PERDIDO»— **no frenan**, porque no van a llegar nunca. Se
+  muestran.
+- La espera se cumple cuando **ninguno** está `pending`.
+
+El motivo dice cuántos: `Repuestos en «Instalado» (llegaron 1 de 3; 1 terminó sin
+llegar)`. Que un repuesto terminado sin llegar no frene es la decisión abierta #2.
+
+**Alternativa descartada: un modo «al menos uno llegó»**, configurable por
+espera. No hay un caso pedido, y sería una segunda semántica que el dueño tendría
+que tener presente en cada fase. Si aparece, es una columna `wait_mode` con su
+`CHECK`.
+
+### 3.5 B5 dentro del modelo nuevo
+
+B5 **no se migra ni se borra**: se generaliza a su alrededor.
+
+- **La fase de llegada pasa a ser una por flujo de vehículos.**
+  `vehicle_states.counts_as_parts_arrival` sigue siendo la de USA, con su índice
+  único parcial, y `china_unit_states.counts_as_parts_arrival` es la de China, con
+  el mismo índice y la misma desmarca en su `update_*`. Se marca desde el bloque
+  «Conexiones» de cada flujo (§3.7), no ya desde una sección suelta del inspector.
+- **`project.vehicle_arrived` («Llegó el vehículo») es la espera a la fase de
+  llegada**, con dos cosas que una espera general no tiene y por las que se
+  conserva: es **de los dos flujos** —mira la fase de llegada de USA o la de China
+  según el vínculo del proyecto— y para un vehículo **externo** usa la fecha manual
+  (`vehicle_arrived_on`). En la pantalla aparece entre las esperas, como «Llegó el
+  vehículo (a la fase de llegada de su flujo)».
+- `part_projects_vehicle_status` se reescribe sobre la regla común (`DROP` +
+  `CREATE`, porque devuelve una columna más, `flow`): proyecto vinculado y legible
+  → la regla de §3.3 contra la fase de llegada de su flujo; externo, purgado o
+  ilegible → la fecha manual; venta suelta → se cumple (la rama de B8). Mismos
+  estados que hoy; `unconfigured` sigue siendo «su flujo no tiene fase de
+  llegada».
+- **Sin migrar datos**: los requisitos `project.vehicle_arrived` que el dueño
+  cargue después de desplegar B5 siguen valiendo igual, ahora también para los
+  proyectos de unidades China. Convertirlos en esperas sería un `UPDATE` de datos,
+  fuera de las reglas.
+
+**Alternativa descartada: generalizar sólo la marca** (N fases marcadas por
+flujo, cada una con su clave de dato fija). Obliga a configurar en dos pantallas
+—marcar en el flujo esperado, pedir en el que espera—, con dos claves distintas, y
+con una marca por par de flujos dos fases no pueden esperar a fases distintas.
+
+### 3.6 Quién ve el estado de una espera
+
+Una espera cruza permisos: quien mueve un vehículo USA puede no tener
+`parts.project.read`, y quien mueve repuestos puede no tener `china.unit.read`.
+
+- **Para mover**, las tres RPC de cambio de fase son `SECURITY DEFINER` y evalúan
+  todo. El motivo de un rechazo nombra la fase esperada y, del lado de los
+  repuestos, **sólo números** («llegaron 1 de 3»): nunca descripciones, precios
+  ni proveedores.
+- **Para mostrar** (la cadena, la bandeja, «Avanzar», el progreso de la ficha):
+  `vehicle_waits(p_vehicle_ids)` y `china_unit_waits(p_unit_ids)` son
+  `SECURITY DEFINER`, porque leen repuestos ajenos a quien mira. Devuelven, por
+  espera, la fase, el estado y los números; acotadas a los ids de la página; con
+  el gate de quien mira lo que espera (`logistics.read.all` o
+  `can_access_vehicle_logistics`; `china.unit.read`). `vehicle_waits` lee
+  `vehicles`: entra en `trash-readers.ts` como `filtra`. Los lectores SQL de la
+  cadena (`logistics_chain_summary`, `logistics_inbox_facts`, que son `INVOKER`)
+  usan la misma cuenta, `_vehicle_parts_wait(p_vehicle_id, p_part_state_id)`
+  (`DEFINER`), que reafirma ese gate adentro: tiene `EXECUTE` para
+  `authenticated` porque la llaman lectores `INVOKER`, y aun así no es un oráculo
+  de repuestos para cualquiera (la lección de A5b-fix, `docs/DECISIONES.md`).
+- **Del lado de los repuestos**, para USA no hace falta nada nuevo: `vehicles`, su
+  historial y sus fases ya se leen (RyF §8). Para China, tres políticas
+  **aditivas** de `SELECT`, como la de B5 sobre `vehicle_transport`
+  (`20261002270000:523`): quien tiene `parts.project.read` lee la unidad, su
+  historial y su transporte **sólo si un proyecto la vincula**. Con eso
+  `part_projects_vehicle_status` y las esperas hacia China siguen siendo
+  `INVOKER`, y se miden en `verify:leaks` como F14.
+
+**Alternativa descartada: que cada lector mire los repuestos con la RLS de quien
+mira.** Un asesor de logística sin `parts.project.read` vería «ningún repuesto» y
+un vehículo frenado se le mostraría libre: el error que §0.1 describe, al revés.
+
+### 3.7 En la pantalla
+
+- **«Qué pide para entrar»** (`state-requirements-section.tsx`) suma un tercer
+  tipo, **«Espera a otro flujo»**: se elige el flujo (sólo los vinculados: desde USA
+  o China, Repuestos; desde Repuestos, USA o China, más «Llegó el vehículo») y la
+  fase, y si bloquea o sólo avisa.
+- **Bloque «Conexiones»** en los ajustes del flujo (§4.3): las esperas en los dos
+  sentidos —«Este flujo espera a…» y «Esperan a este flujo…»—, cada una con
+  enlace a su fase, y la **fase de llegada** del flujo (USA y China). Las del otro
+  sentido se ven y no se editan: se editan en la pestaña del flujo que espera, con
+  su clave.
+- **«Revisar»** (`buildFlowChecks`) suma dos avisos: **esperas cruzadas** (una
+  fase de USA espera a una de Repuestos que, por otra espera, necesita que ese
+  vehículo llegue más adelante: un abrazo mortal que la base no impide, como no
+  impide una fase sin salida) y **espera a una fase jubilada** (nadie nuevo llega;
+  sólo cumplen los que ya pasaron).
+- El inspector de la fase **esperada** dice cuántas esperas la nombran, que es lo
+  que impide borrarla.
+
+### 3.8 Lo descartado
+
+- **Que conectar mueva** (llegar a una fase de USA hace avanzar los repuestos). Un
+  cambio de fase pasa por grafo, roles y requisitos, y cualquiera puede fallar:
+  mover en cascada deja la mitad hecha o necesita un permiso que quien movió no
+  tiene. Las esperas frenan; avanzar sigue siendo de una persona.
+- **Esperas entre USA y China**: no hay vínculo (§3.1).
+- **Esperas sobre un dato del otro flujo** («el vehículo tiene naviera»): un dato
+  se pide en el flujo dueño del dato; una espera mira fases.
+
+---
+
+## 4. Reglas por flujo
+
+### 4.1 Soportada y encendida
+
+«Configurar una regla desde la UI» no puede querer decir prender cualquier regla
+en cualquier flujo: la vitrina de un repuesto no la lee nadie, y prenderla sería
+un interruptor que no hace nada. Entonces cada regla de cada flujo tiene dos
+atributos:
+
+- **Soportada** — cableado de código: el flujo tiene las columnas por fase y el
+  lector existe. Vive en `_flow_supports(p_flow, p_rule)` (SQL, `IMMUTABLE`) y en
+  su espejo `FLOW_SUPPORT` (TS), fijados por un test de paridad. Una regla no
+  soportada se muestra igual, apagada, con el motivo.
+- **Encendida** — dato: `flow_settings`, editable desde la pantalla. Sin fila vale
+  el valor por defecto del código, **que es el de hoy**: USA con las cuatro
+  encendidas; China y Repuestos con todas apagadas.
+
+`flow_settings`: `flow_key text PRIMARY KEY` (`CHECK` `usa | china | parts`),
+cuatro `boolean NOT NULL` (`logistics`, `stale_alert`, `public_showcase`,
+`client_portal`), `transport_offer_from` (§5.2), `updated_by` y `updated_at`.
+**La migración no inserta filas**: la primera la crea la RPC cuando alguien cambia
+algo, con los valores vigentes.
+
+**Alternativa descartada: sembrar las tres filas.** Sería extender la excepción de
+datos (hoy sólo claves de permiso) para algo que el valor por defecto resuelve.
+
+### 4.2 La matriz
+
+| Regla                      | Columnas por fase                                         | Lector                                     | USA                                                            | China                                                                                                         | Repuestos                             |
+| -------------------------- | --------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Participación en logística | `is_logistics_phase`                                      | `(logistica)`: cadena, bandeja, medición   | soportada · encendida                                          | **no soportada**: `/logistica` lee `vehicles`; China tiene su hoja (§2.7)                                     | no soportada                          |
+| Alerta por demora          | `stale_after_days`                                        | `notify_stalled_*` (cron diario)           | soportada · encendida (sólo mira fases de logística, como hoy) | soportada desde **D1** · nace apagada                                                                         | soportada desde **D2** · nace apagada |
+| Vitrina del sitio          | `is_public_listing`                                       | `web.vehiculos_usa`                        | soportada · encendida                                          | **no soportada**: la unidad ya está vendida; la vitrina de China es el catálogo de modelos, que no mira fases | no soportada                          |
+| Portal del cliente         | `is_client_visible`, `client_label`, `client_description` | `web.portal_snapshot` + `elimportador-web` | soportada · encendida                                          | **no soportada**: el portal lee sólo `vehicles` y vive en otro repositorio                                    | no soportada                          |
+
+Al final del plan, entonces, el dueño puede **encender** la demora en China y en
+Repuestos y **apagar** cualquiera de las cuatro de USA. Las demás combinaciones se
+ven como «no disponible en este flujo» con su motivo: hacer una soportada es
+código, y cada una es su propia decisión (§13).
+
+### 4.3 Encender y apagar
+
+- **Encender** una regla soportada muestra su sección en el inspector de cada
+  fase. Si es de marca, no cambia nada más: hasta que se marque una fase, nada se
+  ve distinto. La demora, en cambio, empieza a avisar al día siguiente, con el
+  umbral de cada fase o, si no tiene, el de hoy
+  (`app_settings.logistics_stale_days_default`); la pantalla lo dice antes de
+  confirmar.
+- **Apagar una regla de marca** —logística, vitrina, portal— **exige que ninguna
+  fase la tenga marcada**: la RPC rechaza (`23514`) y nombra las fases («Desmarcá
+  «En patio» y «Listo para entregar» antes de apagar la vitrina de USA»). Por eso
+  **ningún lector cambia**: un flujo con la regla apagada no tiene fases marcadas,
+  y el lector de hoy ya da «nada». Como la política de `vehicle_states` es
+  `FOR ALL` y deja escribir directo por la API, un trigger
+  `BEFORE INSERT OR UPDATE` rechaza marcar una fase con la regla apagada: la base
+  cumple la regla que la pantalla dice. El trigger es `SECURITY DEFINER`, como el
+  de formatos de A5b, para no depender de que quien escribe pueda ejecutar las
+  funciones internas.
+- **Apagar la demora** no tiene marca que mirar (`stale_after_days` nulo hereda el
+  umbral por defecto: «encendida» es lo normal). Apagada, el cron salta el flujo:
+  `notify_stalled_logistics_vehicles` gana una condición sobre `flow_settings` (una
+  inserción; es el único lector de reglas que cambia), y los de China y Repuestos
+  nacen mirándola.
+- La RPC: `set_flow_rule(p_flow, p_rule, p_enabled, p_expected_updated_at)`, con
+  la clave de **configurar** ese flujo (`42501`), regla no soportada (`22023`),
+  marcas presentes (`23514`), `PT409` sobre `flow_settings.updated_at`, y
+  auditoría `flow_settings_updated` con el antes y el después.
+- La pantalla: un panel **«Ajustes del flujo»** en `/configuracion/flujos`, a la
+  vista y no plegado, con tres bloques: **Reglas** (éste), **Transporte** (§5.3) y
+  **Conexiones** (§3.7). La vitrina de USA, además, sigue avisando si
+  `web_settings.show_usa` está apagado (el aviso de hoy del inspector).
+
+**Alternativa descartada: que los lectores miren `flow_settings`** (las marcas se
+quedan y la regla apagada hace que el lector las ignore). Permitiría apagar sin
+desmarcar y volver a encender con todo como estaba, pero cambia cuatro lectores
+de producción —una vista de `web`, la función del portal que consume otro
+repositorio, la cadena y el cron— para algo que se resuelve desmarcando. Con la
+regla de arriba sólo cambia el cron, y por una razón que no tiene alternativa.
+
+**Alternativa descartada: guardarlas en `app_settings`**: su `UPDATE` es sólo del
+dueño por rol (`remote_schema.sql:14562`) y su RPC ya se rompió tres veces por
+copiar un cuerpo viejo (RyF §9.1).
+
+### 4.4 `FLOW_CAPABILITIES` se parte en dos
+
+`FlowCapabilities` (`flow-model.ts:48-75`) junta hoy dos cosas distintas:
+
+- **Cableado**, que sigue en código (`FLOW_STRUCTURE`): cómo se mueve
+  (`roleRule`: `vehicle` en USA; `phase` en China y Repuestos), qué datos evalúa
+  (`requirementFields`), dónde vive su catálogo de documentos
+  (`documentCatalog`), su sustantivo y **qué reglas soporta** (`FLOW_SUPPORT`).
+- **Reglas**, que pasan a dato: `logisticsPhase`, `staleAlert`, `publicShowcase`
+  y `clientPortal`. La página las lee de `flow_settings` (con los valores por
+  defecto del código) y se las pasa a `FlujosScreen`, que deja de preguntarle a la
+  constante.
+
+`arrivalMarker` deja de ser una capacidad: la fase de llegada existe en los flujos
+que tienen vínculo con Repuestos (USA y China) y vive en el bloque «Conexiones».
+
+---
+
+## 5. Puertos y navieras por flujo
+
+### 5.1 Hoy
+
+Repartido en tres lugares y sin ninguna noción de flujo: los puertos se cargan en
+`/configuracion/puertos` (admin y dueño, por país); las navieras son las empresas
+compartidas de la única categoría marcada «Naviera» en Contactos; y lo que se
+eligió para un vehículo vive en la tarjeta «Transporte», plegada en la ficha USA.
+Todos los selectores ofrecen todo (§0.1).
+
+### 5.2 La oferta de un flujo
+
+Tres listas por flujo, en dos tablas:
+
+- `flow_transport_ports (flow_key, port_id, role)`, con `role` en
+  `origin | destination`; PK de las tres columnas; FK a `ports`
+  `ON DELETE CASCADE`.
+- `flow_transport_carriers (flow_key, company_id)`; FK a `contact_companies`
+  `ON DELETE CASCADE`.
+
+Reglas:
+
+- **Una lista vacía no restringe**: se ofrece todo, como hoy. Por eso no hay
+  backfill y nada cambia hasta que el dueño elige.
+- **Compartida**: `flow_settings.transport_offer_from` nombra otro flujo
+  («Repuestos usa la oferta de USA»). Un solo nivel: un `CHECK` impide que sea él
+  mismo y un trigger impide encadenar. Es el «compartidos o separados según
+  configuración» del pedido.
+- **Nunca se ofrece un puerto `is_available = false`** (hoy sí, en la tarjeta y en
+  Repuestos), ni una empresa privada.
+- **Lo ya guardado se respeta**: la oferta filtra lo que se ofrece, no lo que se
+  guardó. Un valor que ya no está en la oferta se muestra y se re-agrega a su
+  selector —el patrón que ya usa la naviera de la tarjeta
+  (`vehicle-transport-form-modal.tsx:25-34`)— y ninguna restricción de la base lo
+  rechaza: cambiar la oferta nunca deja un dato inválido.
+- `deletePort` y la ficha de una empresa suman «se ofrece en N flujos» a su
+  mensaje de impacto.
+
+Los selectores dejan de leer `ports` entero y `*_contact_options('naviera')`: los
+tres flujos usan **`flow_transport_options(p_flow)`** (`SECURITY DEFINER`, porque
+las empresas son de admin y dueño por RLS), con el gate de quien edita el
+transporte de ese flujo —`logistics.transport.write`, `china.unit.write` o
+`parts.project.write`—, que devuelve
+`{ originPorts, destinationPorts, carriers, hasMarkedCategory }`.
+`parts_contact_options` sigue sirviendo a los demás propósitos (proveedor, taller,
+bodega); `vehicle_transport_contact_options` queda sin llamadores y no se borra en
+T1: quitar una función de producción es un paso aparte.
+
+`set_flow_transport_offer(p_flow, p_origin_port_ids, p_destination_port_ids,
+p_carrier_ids, p_share_from, p_expected_updated_at)` reemplaza la oferta entera en
+una transacción, con la clave de configurar el flujo y `PT409`. Las dos tablas no
+tienen política de escritura: la clave depende del `flow_key` de cada fila, y así
+la oferta se cambia y se audita como una sola cosa.
+
+**Alternativa descartada: marcar en cada puerto si es de origen o de destino**
+(una columna en `ports`). Un puerto es de origen para un flujo y de destino para
+otro, y `ports` es de admin y dueño por rol: quien configura Repuestos no podría
+tocarlo. **Alternativa descartada: una categoría de Contactos por flujo**
+(«Navieras USA», «Navieras China»): `purpose_key` es único y es cableado de
+selector, no de flujo, y una empresa tendría que estar en dos categorías para
+servir a dos flujos.
+
+### 5.3 Dónde se ve y se edita
+
+En el bloque **«Transporte»** de los ajustes del flujo (§4.3): las tres listas —o
+«Sin restricción»—, «Compartida con USA» si corresponde, y qué clave la edita.
+Editar abre un modal con los puertos agrupados por país (la agrupación de
+`/configuracion/puertos`, `lib/ports-country.ts`) en dos columnas, origen y
+destino, y las navieras de la categoría marcada. Enlaces a «Administrar puertos» y
+«Administrar navieras» para crear lo que falta, que sigue siendo de admin y dueño.
+
+El dato de cada vehículo sigue en su ficha, pero a la vista: la tarjeta
+«Transporte» de `/vehiculos/usa/[id]` abre desplegada cuando tiene datos
+(`defaultOpen`), y la de la unidad China nace desplegada.
+
+### 5.4 Viajar juntos
+
+`part_items.transport_follows text NOT NULL DEFAULT 'own'`, con `CHECK`
+`own | vehicle`:
+
+- **`vehicle`**: el repuesto usa el transporte del vehículo de su proyecto
+  —`vehicle_transport` si es USA, `china_unit_transport` si es China— para
+  **naviera, puerto de origen, puerto de destino, contenedor, salida y llegada
+  estimada**. Vía, transportista, tracking y bodega siguen siendo del repuesto: el
+  tramo hasta el puerto es suyo.
+- Un `CHECK` exige que con `vehicle` esas seis columnas propias estén vacías: hay
+  una sola fuente. Pasar a `vehicle` las vacía en la misma escritura; **separarlo**
+  (volver a `own`) copia el transporte vigente del vehículo como punto de partida.
+- Un trigger rechaza `vehicle` si el proyecto no tiene vínculo («este proyecto no
+  tiene vehículo con el que viajar»: externo o venta suelta). Si el vínculo
+  desaparece después (la purga de un vehículo USA), el transporte efectivo queda
+  vacío y el drawer lo dice. Mientras el vehículo está en la papelera, su
+  transporte no se ve (la política restrictiva de `vehicle_transport` manda), y el
+  drawer también lo dice.
+- `authenticated` gana `UPDATE` sobre la columna (los grants de `part_items` son
+  por columna desde B3a).
+
+**El transporte efectivo** es una vista, `part_item_transport`
+(`security_invoker`, como `logistics_vehicles`): por ítem, las seis columnas
+resueltas y de dónde salen (`own | usa | china | missing`). La leen todos los
+lectores de transporte del repuesto (§9): el evaluador de `item.carrier`,
+`item.origin_port`, `item.destination_port`, `item.container_number`,
+`item.departed_at` e `item.eta`; `part_container_groups` —así un repuesto que
+viaja con su vehículo aparece en el contenedor del vehículo—; los filtros por
+contenedor de `/repuestos` y «Marcar llegó». El nombre de una naviera heredada
+sale de `parts_contact_names`, que aprende a incluir las navieras de los vehículos
+vinculados.
+
+Para leer el transporte del vehículo hace falta permiso: USA ya tiene la política
+aditiva de B5 («leer desde repuestos»); China, la de §3.6.
+
+**Alternativa descartada: copiar el transporte del vehículo al repuesto** al
+marcarlo. Se desincroniza la primera vez que cambia la llegada estimada, que es lo
+que más cambia. Leerlo es la única forma de que «viajan juntos» siga siendo
+cierto.
+
+### 5.5 Lo que no se hace
+
+Ninguna pantalla nueva lee, nombra ni enlaza `shipments` ni
+`customs_declarations` (política 2026-09-23). El cotizador no se toca: sus rutas
+de transporte (`transport_routes`) no son puertos ni son de un flujo.
+
+---
+
+## 6. Roles por flujo
+
+### 6.1 El trío de cada flujo
+
+| Flujo         | Ver                                                                                                                                                                                      | Configurar                     | Mover                                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **USA**       | La fase de cada vehículo: todos, sin clave (como hoy). Su logística —documentos, transporte, gastos— de **todos** los vehículos: `logistics.read.all`; sin ella, sólo la de los propios. | `logistics.state_config.write` | La regla de cada fase (el enum con la exención de dueño y admin, más las concesiones de A7) **o** la clave nueva `logistics.state.transition.any` (§6.2) |
+| **China**     | `china.unit.read`                                                                                                                                                                        | `flows.china.write`            | `china.unit.advance`, más los roles de la fase (sin exención)                                                                                            |
+| **Repuestos** | `parts.project.read`                                                                                                                                                                     | `flows.parts.write`            | `parts.item.advance`, más los roles de la fase (sin exención)                                                                                            |
+
+A eso se suman las claves de escribir de cada flujo: en USA
+`logistics.transport.write`, `logistics.document.write` y compañía; en China
+`china.unit.write`, `china.document.write` y `china.catalog.write`; en Repuestos,
+las de hoy.
+
+USA conserva su forma porque cambiarla es la Fase 6 (supuesto 3): ni «ver» ni
+«mover» de USA pasan a exigir una clave. Lo que el pedido gana igual es que la
+pantalla de roles lo diga (§6.4).
+
+**Alternativa descartada: claves obligatorias de ver y de mover para USA**,
+sembradas en los tres roles de sistema para que nadie pierda nada el primer día.
+Le daría al dueño la posibilidad de quitárselas a un rol de sistema, que es
+exactamente restar —la Fase 6 y el «admin recortado»— y dejaría dos fuentes (el
+enum y la clave) decidiendo lo mismo hasta que la Fase 6 saque una.
+
+### 6.2 USA: una clave aditiva para mover
+
+`logistics.state.transition.any` — «Mover vehículos USA en cualquier fase» —, con
+**el nombre y la semántica que la Fase 6 ya le dio**
+(`docs/rbac/00-diseno-rbac.md:1197-1200`), en una porción aditiva como la de A7:
+
+- En `change_vehicle_state`, la exención pasa de «dueño o admin» a «dueño, admin
+  **o** quien tenga la clave». A quien la tiene no se le aplica la lista de la
+  fase ni la de la transición; **el grafo y los requisitos sí**: documentos, datos
+  y esperas frenan igual.
+- Se siembra en dueño y admin, que ya están exentos: **la matriz de
+  `state_transition` queda idéntica**, porque sus actores sólo tienen su rol de
+  sistema. La gana el rol aditivo que el dueño elija («Encargado de logística»),
+  que hoy necesita una concesión por fase y otra por transición.
+- Espejos: `passesRoleGate` (`vehiculos/lib/state-targets.ts`) mira la clave junto
+  con el rol. `canAdvance` de la cadena y de la bandeja sigue por rol, porque la
+  sección `(logistica)` sigue cerrada por rol (abrirla es la decisión abierta #7).
+- Cuando llegue la Fase 6, se quita la exención por `get_my_role()` y queda sólo la
+  clave: no hay nada que renombrar.
+
+**No es una clave «pendiente»**: nace con su punto de enforcement (la rama en
+`change_vehicle_state`), que es lo que `docs/rbac/README.md` exige y la razón por
+la que `logistics.state.transition`, sin `.any`, no se creó nunca.
+
+**Alternativa descartada: un nombre por flujo (`flows.usa.advance`).** Uniforme
+con China, pero la Fase 6 ya tiene diseñada esta clave con este nombre; dos claves
+para lo mismo convivirían el día que llegue.
+
+### 6.3 China: por clave desde el primer día
+
+| Clave                  | Módulo | Nombre en la matriz                    | Dónde se hace cumplir                                                                                                                                                                                                   |
+| ---------------------- | ------ | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flows.china.write`    | flows  | Configurar el flujo China              | escritura de `china_unit_states`, `…_transitions` y `…_requirements`; las 11 RPC gemelas y `add_china_unit_state_wait`; `set_china_unit_state_allowed_roles`; `set_flow_rule` y `set_flow_transport_offer` para `china` |
+| `china.unit.read`      | china  | Ver unidades China                     | `SELECT` de `china_units`, `china_unit_transport`, `china_unit_state_history`, `china_unit_documents` y `china_document_types`; `china_container_groups`, `china_unit_waits`; el layout `(china)` y la nav              |
+| `china.unit.write`     | china  | Crear y editar unidades China          | `UPDATE` de `china_units` (por columna) y escritura de `china_unit_transport`; `create_china_unit_from_quote`, `delete_china_unit`, `set_china_container_transport`; `flow_transport_options('china')`                  |
+| `china.unit.advance`   | china  | Mover unidades China de fase           | `change_china_unit_state`, `change_china_units_state`                                                                                                                                                                   |
+| `china.document.write` | china  | Gestionar documentos de unidades China | escritura de `china_unit_documents`; `storage.objects` con prefijo `china/`                                                                                                                                             |
+| `china.catalog.write`  | china  | Editar tipos de documento China        | escritura de `china_document_types`                                                                                                                                                                                     |
+
+`MODULE_LABEL` suma `china: 'China'`, y `PermissionKey` (`src/types/database.ts`)
+suma las seis claves de China y `logistics.state.transition.any`. Como en
+Repuestos, la de configurar va al módulo «Flujos» y el resto al del flujo.
+
+`china_unit_state_allowed_roles` funciona como `part_state_allowed_roles` (RyF
+§4.3): admite cualquier rol, sin filas = cualquiera con `china.unit.advance`, sin
+exención por rol, y se escribe sólo por su RPC y con dominancia.
+`rbac_delete_role` cuenta también estas concesiones.
+
+### 6.4 `/configuracion/roles`: qué puede y qué no
+
+Hoy un rol se describe por los interruptores de la matriz, y lo que no puede es un
+interruptor apagado; lo que deciden el rol de sistema y las concesiones por fase no
+aparece (§0.1). Se agrega, en el detalle de cada rol y arriba de la matriz, un
+bloque **«Flujos»**:
+
+|           | Ver                         | Configurar | Mover                                                                            |
+| --------- | --------------------------- | ---------- | -------------------------------------------------------------------------------- |
+| USA       | ✓ de todos / sólo los suyos | ✓ / —      | «Siempre» (dueño, admin o la clave) · «Hasta 9 de 24 fases» · «Ninguna»          |
+| China     | ✓ / —                       | ✓ / —      | «Todas las fases» · «12 de 14 (2 restringidas a otros roles)» · «Falta la clave» |
+| Repuestos | ✓ / —                       | ✓ / —      | ídem                                                                             |
+
+- Cada celda dice **de dónde sale**: la clave (con enlace a su fila de la matriz),
+  el rol de sistema («por ser asesor») o las concesiones de la fase.
+- **«Mover» se despliega** en la lista de fases a las que llega y a las que no, con
+  el motivo de cada una («la lista de la fase es sólo dueño y admin», «falta
+  `china.unit.advance`», «restringida a Encargado de repuestos»). Se calcula con
+  las funciones puras que ya espejan cada RPC —`passesRoleGate` (USA),
+  `part-role-rules.ts` (Repuestos) y su gemela de China— en una función
+  `describeRoleInFlows`, testeada contra la matriz de `state_transition` para los
+  roles de sistema.
+- Para un rol **aditivo** dice lo que suma el rol, «además de lo que la persona
+  tenga por su rol de sistema».
+- Lo que sigue decidido por rol se nombra donde importa: «La sección Logística:
+  sólo dueño y admin (por rol)».
+- La matriz gana un filtro «Todas · Las que tiene · Las que no tiene» y el conteo
+  («12 de 30»: las 23 claves de hoy más las siete de §6.6).
+- **El guardián, espejado**: el interruptor de una clave protegida que sólo tiene
+  este rol queda deshabilitado, con el motivo («Es el último rol con «Configurar el
+  flujo China»: nadie podría volver a otorgarla»), en vez del `23514` después de
+  guardar.
+
+Lee las tablas puente con `readWithRetry`: leerlas con `?? []` es la deuda 3c de
+`docs/PLAN.md`, y acá un error pintaría «no puede nada».
+
+### 6.5 Gates de página
+
+| Página                             | Hoy                                                | Pasa a                                                                                       |
+| ---------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `/configuracion/flujos`            | dos pestañas; ve quien la edita, más dueño y admin | tres pestañas, con la misma regla por pestaña (`FLOW_WRITE_KEY.china = 'flows.china.write'`) |
+| Sección `(china)`                  | —                                                  | `china.unit.read`, como `(repuestos)`                                                        |
+| Nav principal                      | —                                                  | ítem «China» con `permission: 'china.unit.read'`                                             |
+| `/cotizaciones/[id]` (China final) | —                                                  | «Crear unidad China» con `china.unit.write`                                                  |
+| `/configuracion/roles`             | `rbac.role.read`                                   | sin cambios                                                                                  |
+| `(logistica)`                      | dueño y admin, por rol                             | sin cambios (decisión abierta #7)                                                            |
+
+### 6.6 Siembra y guardián
+
+- Las siete claves, `ON CONFLICT (key) DO NOTHING`, cada una con su `enforced_at`
+  real y en la migración que crea su punto de enforcement.
+- Concesiones por `roles.key`: las de China a **dueño y admin**, al asesor
+  ninguna; `logistics.state.transition.any` a dueño y admin. Con el trigger del
+  guardián apagado alrededor del `INSERT`, como B1–B10. Es la decisión abierta #5.
+- `flows.china.write` entra al arreglo de claves protegidas, en los dos lugares
+  (`20261002140000:1580` y `:1654`; sumarla es agregar un literal).
+- `logistics.state_config.write` y `flows.parts.write` actualizan su
+  `enforced_at` (precedente: `20261002110000`) con las RPC nuevas que gatean
+  (`set_flow_rule`, `set_flow_transport_offer` y las de espera).
+
+---
+
+## 7. Modelo de datos
+
+### 7.1 Tablas nuevas
+
+| Tabla                                                                                                                  | Para qué                                                                    | Paso   |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------ |
+| `flow_settings`                                                                                                        | Reglas encendidas y oferta compartida, por flujo; nace sin filas            | F1, T1 |
+| `flow_transport_ports`, `flow_transport_carriers`                                                                      | Oferta de transporte por flujo                                              | T1     |
+| `china_unit_states`, `china_unit_state_transitions`, `china_unit_state_requirements`, `china_unit_state_allowed_roles` | El flujo China (gemelas de las de Repuestos; requisitos con los tres tipos) | C1     |
+| `china_units`, `china_unit_transport`, `china_unit_state_history`                                                      | La unidad, su transporte y su historial                                     | C2     |
+| `china_document_types`, `china_unit_documents`                                                                         | Documentos de la unidad                                                     | C5     |
+
+Y una vista: `part_item_transport` (T2).
+
+### 7.2 Columnas nuevas en tablas que existen
+
+| Tabla                        | Columna                                                  | Regla                                            | Paso   |
+| ---------------------------- | -------------------------------------------------------- | ------------------------------------------------ | ------ |
+| `vehicle_state_requirements` | `wait_part_state_id`                                     | FK `RESTRICT`; `kind` amplía su `CHECK`          | E1     |
+| `part_state_requirements`    | `wait_vehicle_state_id` (E1), `wait_china_state_id` (C6) | ídem                                             | E1, C6 |
+| `part_projects`              | `china_unit_id`                                          | FK `RESTRICT`, única no nula, dos `CHECK` nuevos | C6     |
+| `part_items`                 | `transport_follows`                                      | `NOT NULL DEFAULT 'own'`, `CHECK` y trigger      | T2     |
+| `china_unit_states`          | `counts_as_parts_arrival` (C6), `stale_after_days` (D1)  | como en `vehicle_states`                         | C6, D1 |
+| `part_states`                | `stale_after_days`                                       | como en `vehicle_states`                         | D2     |
+
+Todas nacen nulas o con `DEFAULT` constante: no reescriben la tabla ni piden
+`UPDATE`.
+
+### 7.3 Resumen de RLS
+
+| Tabla                               | Leer                                                                                | Escribir                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `flow_settings`, `flow_transport_*` | `authenticated`                                                                     | nadie directo; sólo sus RPC                                                        |
+| `china_unit_states` y compañía      | `authenticated`                                                                     | `flows.china.write`; las concesiones, sólo por su RPC                              |
+| `china_units`                       | `china.unit.read`, o `parts.project.read` con un proyecto que la vincule (desde C6) | `china.unit.write`, sin `current_state_id` ni `quote_id`; alta y baja sólo por RPC |
+| `china_unit_transport`              | ídem                                                                                | `china.unit.write`                                                                 |
+| `china_unit_state_history`          | ídem                                                                                | nadie directo; sólo la RPC de cambio de fase                                       |
+| `china_unit_documents`              | `china.unit.read`                                                                   | `china.document.write`                                                             |
+| `china_document_types`              | `china.unit.read`                                                                   | `china.catalog.write`                                                              |
+
+Las políticas usan `(SELECT has_permission('…'))` y `TO authenticated`, como el
+resto del repo.
+
+---
+
+## 8. Quién lo hace cumplir
+
+| Regla                                                | En la base (lo que no se puede saltear)                                                       | Espejo en TS (sólo UX)                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Una regla apagada no se marca en ninguna fase        | trigger en la tabla de fases; `set_flow_rule` rechaza apagar con marcas (`23514`)             | bloque «Reglas»                        |
+| Una regla no soportada no se enciende                | `set_flow_rule` (`22023`) con `_flow_supports`                                                | `FLOW_SUPPORT` (paridad)               |
+| La demora apagada no avisa                           | el cron (`notify_stalled_*`)                                                                  | —                                      |
+| Cada flujo ofrece su oferta                          | `flow_transport_options` (`DEFINER`, con la clave de editar transporte del flujo)             | los selectores                         |
+| Una espera bloquea al entrar                         | `change_vehicle_state`, `change_china_unit_state(s)`, `change_part_item_state(s)`             | `computeTransitionBlock` y sus gemelos |
+| Una fase que otro flujo espera no se borra           | FK `RESTRICT` y el conteo de `delete_*_state`                                                 | el inspector («la esperan 2 fases»)    |
+| El estado de una espera no deja ver repuestos ajenos | `vehicle_waits` y `china_unit_waits`: sólo números, con el gate de quien mira                 | —                                      |
+| Un repuesto sólo viaja con un vehículo que existe    | trigger en `part_items` y `CHECK` de las seis columnas                                        | el interruptor del drawer              |
+| Una unidad nace de una venta China                   | `create_china_unit_from_quote`; sin `GRANT INSERT` para `authenticated`                       | el botón de la cotización              |
+| Mover una unidad                                     | `china.unit.advance` y los roles de la fase, en la RPC; sin `UPDATE` sobre `current_state_id` | el botón «Avanzar»                     |
+| Mover un vehículo USA con la clave nueva             | la rama de `change_vehicle_state`                                                             | `passesRoleGate`                       |
+| Nadie se queda sin `flows.china.write`               | el guardián, en sus dos lugares                                                               | el interruptor deshabilitado (R1)      |
+
+---
+
+## 9. Lectores existentes que cambian
+
+Contados el 2026-10-03. «Cuerpo vigente» es la migración que lo define hoy en
+`main`, desde donde se redefine (§10.2); «En producción» dice si el objeto ya
+existe en la base desplegada, y entonces se toca sólo agregando (§10.3).
+
+**SQL**
+
+| Objeto                                                                      | Cambio                                                            | Paso   | Cuerpo vigente        | En producción |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------ | --------------------- | ------------- |
+| `change_vehicle_state`                                                      | rama de espera; exención por `logistics.state.transition.any`     | E2, R2 | A7 (`20261002110000`) | sí            |
+| `delete_vehicle_state`                                                      | cuenta las esperas que nombran la fase                            | E1     | `20260917100000`      | sí            |
+| `notify_stalled_logistics_vehicles`                                         | salta USA si la demora está apagada                               | F1     | `remote_schema`       | sí            |
+| trigger nuevo en `vehicle_states`                                           | rechaza marcar una regla apagada                                  | F1     | —                     | la tabla, sí  |
+| `logistics_chain_summary`, `logistics_inbox_facts`                          | la espera cuenta como bloqueo                                     | E2     | A5b                   | sí            |
+| `set_state_requirement_blocking`, `remove_state_requirement`                | nombran una espera en la auditoría                                | E1     | A5a                   | sí            |
+| sus gemelas de Repuestos, y `enforce_*_requirement_shape` de los dos flujos | validan y nombran una espera                                      | E1     | A5a, B2a              | no            |
+| `change_part_item_state`, `change_part_items_state`                         | rama de espera                                                    | E2     | B6                    | no            |
+| `delete_part_state`                                                         | cuenta las esperas que la nombran                                 | E1     | B2b                   | no            |
+| `part_projects_vehicle_status`                                              | sobre la regla común; USA o China (`DROP` + `CREATE`)             | E2, C6 | B5 (corrección)       | no            |
+| `_part_item_field_is_set`                                                   | transporte efectivo; `project.vehicle_arrived` también para China | T2, C6 | B8                    | no            |
+| `part_container_groups`                                                     | contenedor efectivo                                               | T2     | B8                    | no            |
+| `parts_contact_names`                                                       | navieras heredadas                                                | T2     | `20261003100000`      | no            |
+| `rbac_delete_role`                                                          | cuenta las concesiones de China                                   | C1     | B2a                   | sí            |
+| `rbac_guard_permission_admin_exists`, `rbac_set_role_permissions`           | `flows.china.write` en el arreglo                                 | C1     | B2a                   | sí            |
+| `storage_object_refcount` y las políticas de logística en `storage.objects` | rama `china/`; «ni `parts/` ni `china/`»                          | C5     | B6                    | sí            |
+
+**TypeScript**
+
+- `configuracion`: `lib/flow-model.ts` (`FlowKind`, `FLOW_STRUCTURE`, reglas desde
+  datos, los avisos de esperas cruzadas y de fase jubilada), `lib/flow-access.ts`
+  (tres pestañas), `lib/flow-fields.ts` (claves `unit.*`), `components/flujos/*`
+  (`flow-tabs`, `flujos-screen`, `flow-inspector`,
+  `state-requirements-section` con el tipo espera, `flow-node`, `flow-list`,
+  `flow-chain`), `queries/flujos.ts`, `flujos-repuestos.ts` y `flujos-audit.ts`
+  (tablas de China), la página `flujos/page.tsx`; y en roles, `lib/roles-ui.ts`,
+  `components/roles/permission-matrix.tsx`, `roles-admin.tsx` y
+  `queries/roles.ts`.
+- `logistica`: `lib/state-transition.ts` (`computeTransitionBlock` con esperas),
+  `queries/transition-context.ts`, `bulk-transition.ts`,
+  `logistics-vehicles-list.ts`, `entity-vehicle-readiness.ts`,
+  `vehicle-field-facts.ts` (los hechos de espera), `flow-explainer.client.ts` y
+  `components/flow-explainer/phase-detail-modal.tsx`; `queries/vehicle-transport.ts`
+  y `components/vehicle-transport-form-modal.tsx` (la oferta).
+- `vehiculos`: `lib/state-targets.ts` (`passesRoleGate` con la clave),
+  `queries/vehicle-logistics.ts`, `vehicle-logistics-reference.ts`,
+  `components/vehicle-detail/document-history-panel.tsx`, y
+  `app/(dashboard)/vehiculos/usa/[id]/page.tsx` (la tarjeta desplegada).
+- `dashboard`: `queries/admin-operations.ts`, `lib/admin-work-queue.ts` (la
+  espera como bloqueo).
+- `repuestos`: `lib/item-fields.ts` (grupo «Transporte» con «Viaja con el
+  vehículo»), `queries/project-detail.ts` (oferta y transporte efectivo),
+  `containers.ts`, `pedidos.ts` y `lib/pedidos-filters.ts` (contenedor efectivo),
+  `lib/item-documents.ts` y `queries/item-documents.ts` (lo que pide la próxima
+  fase, con esperas), `queries/vehicle-arrival.ts` (el flujo), el alta de proyecto
+  (unidad China) y la tarjeta «Repuestos» (también en la ficha China).
+- Otros: `actividad/lib/target-table-labels.tsx` (tablas nuevas),
+  `src/types/database.ts` (alias y `PermissionKey`), `src/lib/layout/nav.ts`
+  (ítem «China»), la página de la cotización (la acción «Crear unidad China»),
+  `contactos` y `configuracion/actions/port-actions.ts` (impacto de borrar).
+
+Todo lector de requisitos de RyF §2.6 se revisa contra una fila `wait`, que tiene
+`document_type_id` y `field_key` nulos: es el caso que A5a ya cubrió con
+`!= null`, así que en E1 tolerarla es casi siempre no hacer nada, y en E2 hay que
+**mostrarla**.
+
+Fuera de esta lista, ninguno de los 42 archivos ni de los 44 objetos SQL que leen
+`vehicles` cambia porque exista China.
+
+---
+
+## 10. Estrategia de migración
+
+### 10.1 Cómo cumple cada pieza las reglas
+
+| Regla                | Cómo se cumple                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sólo estructura      | Tablas, columnas, constraints, índices, políticas, funciones, triggers y una vista. Las fases de China, las reglas encendidas, las ofertas y los tipos de documento se cargan desde la UI; `flow_settings` nace vacía (§4.1).                  |
+| Cero UUIDs literales | Claves y roles por `key`.                                                                                                                                                                                                                      |
+| Aditivas             | Todo es nuevo salvo: el `CHECK` de `kind` ampliado en dos tablas de requisitos (§3.2), el `UPDATE` de metadatos (`enforced_at`) de dos claves (§6.6), y `CREATE OR REPLACE` o `DROP` + `CREATE` de funciones que cambian. Ninguna borra datos. |
+| Excepción de datos   | Sólo `permissions` y `role_permissions` (§6.6).                                                                                                                                                                                                |
+| Backfills            | **Ninguno**: sin oferta se ofrece todo; sin fila en `flow_settings` valen las reglas de hoy; `transport_follows` nace `own` por su `DEFAULT`; B5 no se migra (§3.5).                                                                           |
+
+### 10.2 Encima de la tanda sin desplegar
+
+- **No se edita ningún archivo de las 41 migraciones de la tanda de repuestos**
+  (`20261001100000` … `20261003120000`). Las nuevas van después.
+- Las funciones que esa tanda define y este diseño cambia se redefinen **desde su
+  cuerpo vigente en `main`** —el de la tanda—, no desde el de producción. Cada una
+  lleva un test que lo fija, como `vehicle-state-arrival.test.ts`: las líneas
+  vigentes sobreviven enteras y en orden, y lo agregado es una lista literal.
+- **Orden de despliegue**: primero la tanda de repuestos
+  ([despliegue-repuestos.md](despliegue-repuestos.md)), después ésta, con su propia
+  guía en el mismo formato (consultas previas, ventanas que rompen, ensayo con el
+  volcado). Esta tanda no funciona sin la anterior: las esperas viven en las
+  tablas de A5a y B2a, viajar juntos en `part_items`, la fase de llegada es la de
+  B5.
+- Si al desplegar la primera tanda el dueño ya cargó requisitos
+  `project.vehicle_arrived` o marcó la fase de llegada, siguen valiendo igual
+  (§3.5): este diseño no los toca.
+
+### 10.3 Lo que ya corre en producción
+
+Todo objeto que ya existe en la base desplegada (la última columna de §9) se toca
+**sólo con inserciones** sobre su cuerpo vigente en `main` —la exención nueva de
+`change_vehicle_state`, por ejemplo, es un `if` anidado y no una línea
+reescrita—, con su test línea por línea y su `REVOKE` estático repetido. Los más
+delicados son `change_vehicle_state`, `delete_vehicle_state` y
+`notify_stalled_logistics_vehicles`, más el trigger nuevo sobre `vehicle_states`.
+Con las tablas nuevas vacías —sin esperas, sin filas en `flow_settings`, sin la
+clave fuera de dueño y admin— su conducta es idéntica: **la sección
+`state_transition` de `rbac-smoke` queda igual en todos los pasos**, y es la
+prueba de que el cambio es aditivo.
+
+### 10.4 Requisitos técnicos de cada migración
+
+- Los valores nuevos de `log_action` (`flow_settings_updated`,
+  `flow_transport_offer_updated`, `china_unit_created`, `china_unit_deleted`,
+  `china_unit_state_changed`, `china_container_transport_updated`, …) van en **su
+  propia migración anterior** (`55P04`; ver la cabecera de `20260907140000`). La
+  configuración del flujo China audita con los verbos de siempre y se distingue por
+  `target_table`, como B2a.
+- `REVOKE ALL … FROM anon` estático en cada tabla y función nueva. Las internas
+  que sólo llaman RPC o triggers `DEFINER` (`_flow_supports`, el catálogo `unit.*`
+  y su evaluador, como en B3b) además sin `EXECUTE` para `authenticated`; las
+  `_*_reached_state` y `_vehicle_parts_wait` sí lo tienen, porque las llaman
+  lectores `INVOKER` (§3.3, §3.6).
+- Funciones que cambian de firma o de columnas de salida: `DROP` + `CREATE` +
+  grants (`part_projects_vehicle_status`, como en la corrección de B5).
+- Las funciones `SECURITY DEFINER` nuevas que lean `vehicles`, `quotes` o
+  `catalog_vehicles` se clasifican en `trash-readers.ts`; las FK nuevas hacia una
+  raíz de la papelera, en `TRASH_FOREIGN_KEYS`.
+- Después de cada una: `pnpm gen:types`, `src/types/database.ts` (alias y
+  `PermissionKey`), `pnpm typecheck`, `pnpm gen:sql-snapshot`.
+
+### 10.5 La red de tests
+
+- **`sql-parity`**: `flow-config-twins` pasa de pares a **tríos** (las 11 de
+  configuración y las de espera), por firma y por SQLSTATE; paridad de
+  `_flow_supports` y los valores por defecto con `FLOW_SUPPORT`; paridad del
+  catálogo `unit.*` con su espejo, sin prefijos que se pisen con `transport.*`,
+  `vehicle.*`, `item.*` ni `project.*`; una sonda de «llegó» con la misma tabla de
+  casos para las tres funciones, incluido el «no aplica»; `TRASH_FOREIGN_KEYS`
+  (`china_units.catalog_vehicle_id` y `.quote_id`, `queda`), `trash-readers.ts`
+  (`create_china_unit_from_quote`, `vehicle_waits`), `STORAGE_REFERENCE_COLUMNS`
+  (`china_unit_documents.storage_path`), y `MANIFEST_POLICIES` y
+  `MANIFEST_FUNCTIONS` con sus gates.
+- **`rbac-smoke --check`**: baseline nueva y fila en el historial de
+  `docs/rbac/README.md` en cada paso que agrega tablas, políticas o claves.
+  **`state_transition` idéntica siempre**, también en E2 y R2.
+- **`pnpm verify:leaks`**: un bloque F por paso con datos nuevos —la oferta (nadie
+  la escribe sin la clave), las unidades (sin `china.unit.read` no se lee nada;
+  nadie mueve sin `china.unit.advance` ni escribe `current_state_id` directo), las
+  políticas aditivas de C6 (con proyecto sí, sin proyecto no, sin la clave no,
+  nunca escriben), los documentos y el prefijo `china/`, y `vehicle_waits` (sin el
+  gate, nada)—.
+- **e2e** de cada pantalla nueva, con fases y datos propios del test, como B5.
+
+---
+
+## 11. Cómo se ve al final
+
+Para quien configura, `/configuracion/flujos` tiene tres pestañas y, en cada una,
+el camino de siempre más «Ajustes del flujo»: qué reglas tiene encendidas (y cuáles
+no puede tener, y por qué), qué puertos y navieras ofrece, y a qué fases de otros
+flujos espera o lo esperan. Para quien opera, un repuesto marcado «viaja con el
+vehículo» sigue solo la llegada estimada del contenedor; un vehículo con una espera
+no entra a «Entregado» mientras le falten repuestos, y el motivo dice cuántos; y
+una unidad China tiene su hoja, su ficha y su contenedor. Para el dueño,
+`/configuracion/roles` dice, por rol y por flujo, qué puede ver, configurar y
+mover, y por qué no lo demás.
+
+---
+
+## 12. Plan de ejecución
+
+Pasos chicos, cada uno con su commit. **Criterio común de terminado** (vale para
+todos y no se repite abajo):
+
+- migración aplicada con `supabase db reset` limpio con la CLI instalada (nunca
+  `pnpm dlx`), sobre `main` con la tanda de repuestos incluida;
+- `pnpm gen:types`, `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores
+  y 0 warnings; `pnpm test` verde; `pnpm gen:sql-snapshot` regenerado;
+- `rbac-smoke --check` sin diferencias, o con baseline nueva y fila en el
+  historial; **`state_transition` idéntica**; `pnpm verify:leaks` en verde con el
+  bloque del paso;
+- README de la feature (y de `china` desde C2, con su fila en el índice de
+  `CLAUDE.md`) y entrada en `docs/DECISIONES.md` cuando el paso decide algo;
+- commit `tipo(scope): descripción` y `git status` limpio a la vista.
+
+Orden: **F1 → R1 → R2 → T1 → T2 → E1 → E2 → E3 → C1 → C2 → C3 → C4 → C5 → C6 →
+D1 → D2**. R1 y R2 no dependen de nada; C6 necesita T2 y E2; D1 necesita C2.
+
+### F — Los flujos como dato
+
+**F1 · Las reglas del flujo.** `flow_settings` (sin filas), `_flow_supports` y los
+valores por defecto, `set_flow_rule`, el trigger de `vehicle_states`, la condición
+del cron de demora y el `log_action` `flow_settings_updated`; en TS,
+`FlowKind = 'usa' | 'china' | 'parts'` con `?flujo=vehiculos` como alias,
+`FLOW_STRUCTURE` y las reglas desde datos, y el panel «Ajustes del flujo» con el
+bloque «Reglas» (USA y Repuestos).
+_Terminado_: con `flow_settings` vacía la pantalla se ve igual que hoy (los tests
+de pantalla no cambian salvo el renombre); apagar la vitrina de USA con fases
+marcadas se rechaza nombrándolas, y sin marcas se apaga, se audita y su sección
+desaparece del inspector; marcar `is_public_listing` por la API con la regla
+apagada da `23514`; con la demora apagada el cron no notifica (sonda); una regla
+no soportada se ve «no disponible» con su motivo.
+
+### R — Roles
+
+**R1 · El bloque «Flujos» en `/configuracion/roles`.** `describeRoleInFlows`
+(pura), el bloque con Ver, Configurar y Mover y el detalle por fase, el filtro y el
+conteo de la matriz, y el guardián espejado. Sin migración.
+_Terminado_: para los tres roles de sistema, el detalle de «Mover» de USA coincide
+con la matriz de `state_transition` (test contra la baseline); un rol aditivo con
+una concesión en una fase la muestra; la última clave protegida no se puede apagar
+desde la pantalla y dice por qué; un error al leer las concesiones se muestra como
+error, no como «no puede nada».
+
+**R2 · `logistics.state.transition.any`.** La clave (dueño y admin), la rama en
+`change_vehicle_state` (sólo inserciones, con su test línea por línea), el espejo
+en `passesRoleGate` y la celda de R1.
+_Terminado_: `state_transition` idéntica; un rol aditivo sobre asesor con la clave
+mueve un vehículo desde `/vehiculos/usa/[id]` a una fase «sólo dueño y admin», y
+sin ella no; con la clave, un requisito bloqueante frena igual; el bloque de roles
+dice «Siempre (por la clave)».
+
+### T — Transporte por flujo
+
+**T1 · La oferta.** `flow_transport_ports`, `flow_transport_carriers`,
+`transport_offer_from`, `set_flow_transport_offer` y `flow_transport_options`; el
+bloque «Transporte» (USA y Repuestos); la tarjeta «Transporte» y el drawer del
+repuesto usan la RPC (origen y destino con su lista, sin puertos no disponibles, lo
+guardado re-agregado); la tarjeta de la ficha USA abre desplegada si tiene datos;
+el impacto en `deletePort` y en la ficha de una empresa.
+_Terminado_: sin oferta, los selectores ofrecen lo mismo que hoy menos los puertos
+no disponibles; con oferta, sólo ella; «Repuestos usa la de USA» se cumple al
+cambiar la de USA; un valor guardado fuera de la oferta se sigue viendo y se puede
+conservar; nadie sin la clave de configurar escribe la oferta (`verify:leaks`);
+`grep` en lo nuevo no encuentra `shipment` ni `embarque`.
+
+**T2 · Viajar juntos (USA).** `part_items.transport_follows` con su `CHECK` y su
+trigger, la vista `part_item_transport`, el evaluador `item.*`,
+`part_container_groups`, los filtros por contenedor y «Marcar llegó» con el
+contenedor efectivo, `parts_contact_names` y el interruptor del drawer.
+_Terminado_: un repuesto que viaja con su vehículo aparece en el contenedor del
+vehículo y cambia de llegada estimada cuando cambia la del vehículo; un requisito
+`item.container_number` se cumple con el contenedor heredado; separarlo copia el
+transporte vigente; un proyecto externo no puede marcarlo; los repuestos que no
+viajan juntos no cambian (los tests de B8 siguen verdes).
+
+### E — Esperas entre USA y Repuestos
+
+**E1 · Las esperas existen y los lectores las toleran.** Las columnas `wait_*` en
+las dos tablas, el `CHECK` de `kind` ampliado, los triggers de forma, las FK
+`RESTRICT` y su conteo en `delete_vehicle_state` y `delete_part_state`, la
+auditoría con nombre, y `add_vehicle_state_wait` y `add_part_state_wait`, sin UI.
+_Terminado_: una espera insertada a mano en local no rompe ninguna pantalla ni
+cambia ningún número (cadena, bandeja, explicador, dashboard, flujos, hoja de
+repuestos); borrar una fase esperada da el mensaje legible; `state_transition`
+idéntica.
+
+**E2 · La base evalúa y los lectores muestran.** `_vehicle_reached_state` y
+`_part_item_reached_state` sobre la regla común, `part_projects_vehicle_status`
+reescrita sobre ella, la cuenta de repuestos de §3.4, `vehicle_waits`, la rama de
+espera en `change_vehicle_state` (sólo inserciones) y en
+`change_part_item_state(s)`, la cadena y la bandeja la cuentan como bloqueo, y los
+espejos TS.
+_Terminado_: sin esperas, el mensaje de hoy queda byte a byte igual (test); un
+repuesto con una espera a «En patio» no entra hasta que su vehículo llega, y entra
+si ya pasó; un vehículo con una espera a «Instalado» no entra mientras un repuesto
+en curso no llegó, entra si el que falta es un «PERDIDO», y entra si no tiene
+proyecto; a un admin sin `parts.project.read` la cadena le muestra «Falta
+Repuestos en «Instalado» (llegaron 2 de 3)» y nada más de esos repuestos; la
+tarjeta de llegada de B5 da las mismas fechas que antes (golden de B5).
+
+**E3 · La pantalla.** «Espera a otro flujo» en «Qué pide para entrar», el bloque
+«Conexiones» con la fase de llegada (que deja la sección suelta del inspector), los
+avisos de esperas cruzadas y de fase jubilada, y «la esperan N fases» en el
+inspector.
+_Terminado_: crear, pasar a «sólo avisa» y quitar una espera en los dos sentidos
+desde la UI, con entrada legible en el historial; las esperas del otro flujo se ven
+y no se editan sin su clave; un abrazo mortal armado a propósito aparece en
+«Revisar».
+
+### C — China
+
+**C1 · El flujo China.** Las cuatro tablas (con requisitos de dato y de espera
+desde el primer día; de documento no, hasta C5), las 11 RPC gemelas y
+`add_china_unit_state_wait`, `flows.china.write` con el guardián,
+`rbac_delete_role`, la pestaña «China» en `/configuracion/flujos`, y
+`flow-config-twins` en tríos. El catálogo `unit.*` nace vacío y lo llena C2, como
+B2a y B3b.
+_Terminado_: en local se arman fases de China con sus transiciones desde la UI; las
+pestañas USA y Repuestos no cambian (sus tests siguen verdes); un rol aditivo con
+sólo `flows.china.write` ve sólo la pestaña China; quitarle la clave al último rol
+falla; un requisito de documento en China se rechaza diciendo por qué.
+
+**C2 · Las unidades (datos).** `china_units`, `china_unit_transport` y
+`china_unit_state_history`; las claves `china.unit.read`, `china.unit.write` y
+`china.unit.advance`; RLS y grants por columna; `create_china_unit_from_quote`,
+`delete_china_unit` y `change_china_unit_state(s)` con datos y esperas; el catálogo
+`unit.*` con su evaluador; `china_unit_waits`; `flow_transport_options('china')`;
+`TRASH_FOREIGN_KEYS` y `trash-readers.ts`; los `log_action` en su migración
+previa; la feature `src/features/china/` con su README; y la fila China del bloque
+de roles.
+_Terminado_: sin `china.unit.read` no se lee ninguna fila; mover sin
+`china.unit.advance` da `42501`, y escribir `current_state_id` directo no se puede;
+dos movimientos con el mismo `p_expected_state_id` → el segundo da `PT409`; una
+cotización USA, preliminar, invalidada, en la papelera, con `office_vehicle_id` o
+que ya tiene unidad no crea una; el celular no se copia si quien crea no lo puede
+ver; mandar el modelo o la cotización a la papelera no esconde la unidad.
+
+**C3 · Las pantallas.** La sección `(china)`, `/china` (la hoja, los filtros en la
+URL, mover por lote), `/china/unidades/[id]` (la ficha con el transporte desplegado
+y el historial), «Crear unidad China» y el enlace en la cotización, el bloque
+«Transporte» de la pestaña China y el ítem de nav.
+_Terminado_: crear una unidad desde una cotización final y moverla hasta una fase
+con un requisito de dato muestra el motivo y lo levanta al cargar la tarjeta; los
+filtros sobreviven a recargar; volver desde la ficha respeta `returnTo`; la
+perspectiva de asesor no ve el ítem de nav.
+
+**C4 · Contenedores.** `china_container_groups`, `set_china_container_transport`
+y `/china/contenedores` con «Marcar llegó».
+_Terminado_: editar el transporte de un contenedor lo cambia en todas sus unidades
+y deja una fila de auditoría por unidad; si una cambió mientras tanto, `PT409` y no
+se escribe ninguna; «Marcar llegó» mueve las que puede y dice por qué no las otras.
+
+**C5 · Documentos de la unidad.** `china_document_types` y su página,
+`china_unit_documents`, `china.document.write` y `china.catalog.write`, las
+políticas de `storage.objects` con prefijo `china/` (y las de logística
+acotadas), el refcount, la rama de documento de `change_china_unit_state`, y
+«Documento» en «Qué pide para entrar» de China.
+_Terminado_: con sólo `logistics.document.write` no se sube ni se borra en
+`china/`, y con sólo `china.document.write` no se toca nada fuera de `china/`;
+`storage_object_refcount` cuenta los objetos de `china/`; un requisito «BL (sólo
+PDF)» bloquea hasta que se aprueba un PDF.
+
+**C6 · China y Repuestos.** `part_projects.china_unit_id` con sus `CHECK`, la fase
+de llegada de China, `part_projects_vehicle_status` con `flow`, las políticas
+aditivas sobre la unidad, su historial y su transporte, `wait_china_state_id` y la
+rama China de las esperas, viajar juntos con una unidad, el alta de proyecto y la
+tarjeta «Repuestos» en la ficha China.
+_Terminado_: el proyecto de una unidad China ve su llegada con la fase de llegada de
+China, y `project.vehicle_arrived` se cumple con ella; un repuesto que viaja con la
+unidad aparece en su contenedor, en `/china/contenedores` y en
+`/repuestos/contenedores`; quien sólo tiene `parts.project.read` lee la unidad
+vinculada y ninguna otra (`verify:leaks`); una unidad con proyecto no se borra.
+
+### D — La demora en China y en Repuestos
+
+**D1 · China.** `china_unit_states.stale_after_days`, `notify_stalled_china_units()`
+y su cron (mira las fases activas y no finales: China no tiene «fase de
+logística»), el tipo de notificación con su destino (`/china/unidades/[id]`,
+también en el service worker y en la lista de notificaciones), y el soporte en
+`_flow_supports`.
+_Terminado_: con la regla apagada (como nace) no notifica; encendida, una unidad con
+más días que el umbral notifica una vez cada 72 h, como la de USA; el inspector de
+China muestra la sección sólo con la regla encendida.
+
+**D2 · Repuestos.** `part_states.stale_after_days`, `notify_stalled_part_items()`
+y su cron, ídem.
+_Terminado_: ídem, con los repuestos en stock afuera.
+
+---
+
+## 13. Fuera de alcance y hallazgos colaterales
+
+**Fuera de alcance**, dicho como «no se hace sin que alguien lo pida»:
+
+- **China en `/logistica`** (cadena, bandeja, medición): «participación en
+  logística» queda no soportada para China. Sería una vista de varios flujos sobre
+  `logistics_vehicles`; si se pide, se cuenta aparte.
+- **Gastos, pagos, cuentas por cobrar, margen y aduana (DUI) de una unidad China**:
+  todas sus tablas apuntan a `vehicles` (`vehicle_payments.vehicle_id` es
+  `NOT NULL`). Hoy una venta China tampoco los tiene.
+- **`sales` para China**: nadie en la app escribe `sales`
+  (`dashboard/queries/owner-committed.ts:52-56`).
+- **Portal del cliente para China**: `portal_snapshot` lee sólo `vehicles` y el
+  portal vive en otro repositorio.
+- **Vitrina de unidades China y de repuestos.**
+- **Conexión USA↔China**: no hay vínculo.
+- **Una vista de contenedores de todos los flujos** («qué viene en este
+  contenedor»: vehículos USA, unidades China y repuestos). Cada flujo tiene la
+  suya; juntarlas es una consulta nueva, no un cambio de modelo.
+- **Que conectar mueva** (§3.8) y las **esperas sobre datos** del otro flujo.
+- **Avisar cuando una espera se cumple**: ni al equipo de repuestos cuando llega
+  el vehículo (ya fuera de alcance en RyF §13) ni a logística cuando llegan los
+  repuestos.
+- **Abrir `(logistica)` a roles aditivos** (decisión abierta #7) y el resto de la
+  Fase 6 (dejar de leer el enum).
+- **Un aviso en `_trash_preview`** por las unidades China de un modelo o de una
+  cotización.
+- **Bitácora de la unidad** más allá de la nota de cada movimiento, y las unidades
+  en el **buscador global**.
+- **Copiar fases o una oferta** de un flujo a otro.
+- **`vehicles.port_id`**: la decisión #5 de RyF §14 sigue abierta y este diseño no
+  la toca.
+
+**Hallazgos colaterales** (no son parte del plan; se anotan para no perderlos):
+
+- `docs/logistica-flujo.md:345-352` dice que no hay portal del cliente y que
+  `is_client_visible`, `client_label` y `client_description` no los lee nadie.
+  Quedó viejo: desde el 2026-09-12 los lee `web.portal_snapshot`
+  (`20260912190000`), el portal existe en `elimportador-web`, y el inspector de
+  `/configuracion/flujos` los edita (`flow-inspector.tsx:799-864`).
+- La tarjeta «Transporte» y el drawer de un repuesto ofrecen puertos
+  `is_available = false` (§0.1); T1 lo corrige de paso.
+- `getContactOptionsByPurpose` (`contactos/queries/contact-options.ts`) no tiene
+  llamadores, y `create_parts_contact` (RyF §3.4) nunca se construyó.
+- El vocabulario de origen no es uno: `set_vehicle_showcase` dice `'office'` y la
+  papelera y `web.*` dicen `'oficina'`.
+
+---
+
+## 14. Decisiones abiertas para el dueño
+
+Sólo lo que el código no deja decidir. Cada una dice qué paso bloquea.
+
+1. **Los tres supuestos del inicio.** ¿China son sólo unidades vendidas, sin stock
+   sin cliente? ¿Conectar es esperar y viajar juntos, sin mover en cascada? ¿El
+   RBAC sigue siendo sólo aditivo?
+   _Bloquea C2 (el primero), E1 (el segundo) y R2 (el tercero)._
+2. **¿Un repuesto que terminó sin llegar («PERDIDO») frena a su vehículo?**
+   Recomendación: no; se muestra («1 terminó sin llegar») y no frena, porque no va
+   a llegar nunca.
+   _Bloquea E2._
+3. **Una venta China, una unidad.** ¿Hay ventas de varias unidades con una sola
+   cotización? `quotes` no tiene cantidad: si las hay, una cotización tiene que
+   poder crear N unidades. ¿Y está bien que la unidad la cree una persona desde la
+   cotización, y no la conversión a venta?
+   _Bloquea C2._
+4. **El cliente de la unidad China**: ¿dato propio con vínculo opcional al lead,
+   como el proyecto de repuestos (recomendado), o el lead de la cotización, con su
+   protección de teléfono por asesor?
+   _Bloquea C2._
+5. **La siembra.** ¿Las claves de China para dueño y admin, y el asesor ninguna?
+   ¿`logistics.state.transition.any` sólo en dueño y admin, y a qué rol aditivo se
+   la darías?
+   _Bloquea C1, C2 y R2._
+6. **Los tipos de documento de China**: ¿catálogo propio (recomendado, §2.6) o el
+   mismo de USA?
+   _Bloquea C5._
+7. **¿Abrir la sección Logística a quien tenga `logistics.read.all`?** Hoy entran
+   sólo dueño y admin, por rol; sería el «ver» de USA por clave. Costo L: la
+   sección compara el rol real en varios lugares.
+   _No bloquea ningún paso; define si se agrega uno._
+8. **¿Qué demora querés?** D1 (China) y D2 (Repuestos) nacen apagadas: ¿se
+   construyen las dos, una o ninguna? ¿A quién avisan: a quien puede mover
+   (`china.unit.advance`, `parts.item.advance`; propuesta) o a dueño y admin, como
+   la de USA?
+   _Bloquea D1 y D2._

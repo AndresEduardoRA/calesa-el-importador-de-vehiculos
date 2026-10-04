@@ -5,6 +5,16 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
+## `configuracion/flujos` + `china` — flujos por origen: USA, China y Repuestos ([flujos-por-origen.md](flujos-por-origen.md)) · **diseño (2026-10-03), sin empezar**
+
+Tres flujos en `/configuracion/flujos` (USA, China —nuevo: cada unidad vendida, con tablas gemelas— y Repuestos), esperas entre
+fases de flujos vinculados que generalizan B5, reglas del flujo (vitrina, portal, logística, demora) que se encienden desde la
+pantalla, oferta de puertos y navieras por flujo con repuestos que viajan con su vehículo, y claves por flujo con un bloque
+«Flujos» en `/configuracion/roles`. Es diseño: ningún paso empezado. Va **encima de la tanda de repuestos, que todavía no está
+desplegada** ([despliegue-repuestos.md](despliegue-repuestos.md)), sin reescribir sus migraciones, y se despliega después. Plan en
+su §12 (F1 → R1–R2 → T1–T2 → E1–E3 → C1–C6 → D1–D2); ocho decisiones abiertas del dueño en su §14 —la primera, confirmar los
+supuestos del inicio—, que bloquean E1, E2, C1, C2, C5, R2 y el bloque D.
+
 ## `repuestos` + `configuracion/flujos` — repuestos y flujos configurables ([repuestos-y-flujos.md](repuestos-y-flujos.md)) · **terminado (2026-10-03)**
 
 El plan de [repuestos-y-flujos.md](repuestos-y-flujos.md) §12 —A1–A8 sobre vehículos y B1–B12 de repuestos— está hecho
