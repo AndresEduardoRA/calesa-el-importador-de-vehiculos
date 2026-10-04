@@ -4,6 +4,7 @@ import { Archive, LogOut } from 'lucide-react'
 import {
   countNoun,
   FLOW_STRUCTURE,
+  nounForms,
   type FlowKind,
   type FlowModel,
 } from '@/features/configuracion/lib/flow-model'
@@ -39,6 +40,7 @@ export function FlowChain({
   onSelect: (id: string) => void
 }) {
   const { noun } = FLOW_STRUCTURE[kind]
+  const f = nounForms(kind)
 
   return (
     <div className="overflow-hidden rounded-2xl border border-(--color-line) bg-(--color-surface)">
@@ -52,7 +54,7 @@ export function FlowChain({
         <span className="flex-1" />
         <span className="flex items-center gap-1.5 text-[11.5px] text-(--color-ink-faint)">
           <span className="h-0.5 w-3.5 bg-(--color-line-strong)" />
-          el {noun.one} avanza por acá
+          {f.el} {noun.one} avanza por acá
         </span>
       </div>
 
@@ -92,7 +94,7 @@ export function FlowChain({
                 Salidas del camino
               </span>
               <span className="text-[11.5px] text-(--color-ink-faint)">
-                El {noun.one} se va de la cadena y no vuelve.
+                {f.El} {noun.one} se va de la cadena y no vuelve.
               </span>
             </div>
             <p className="m-0 mb-3 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
@@ -140,7 +142,7 @@ export function FlowChain({
               </span>
               <span className="text-[11.5px] text-(--color-ink-faint)">
                 Fuera de las opciones futuras, pero siguen siendo el estado
-                actual de {noun.many} viejos.
+                actual de {noun.many} {f.viejos}.
               </span>
             </div>
             <div className="flex flex-wrap gap-2">

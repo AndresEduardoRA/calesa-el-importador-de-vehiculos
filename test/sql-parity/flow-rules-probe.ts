@@ -308,7 +308,11 @@ begin
   -- ── set_flow_rule ───────────────────────────────────────────────────────────
   v_set := jsonb_build_object(
     'advisorNoKey', pg_temp.run_as(v_adv, $q$select public.set_flow_rule('usa', 'stale_alert', false)$q$),
-    'chinaNoKey',   pg_temp.run_as(v_owner, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
+    'chinaNoKey',   pg_temp.run_as(v_adv, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
+    -- C1 (#5 de §14): el dueño y el admin ya tienen flows.china.write; cruzan la puerta y chocan
+    -- con el 22023 de «ese flujo no tiene dónde leer la demora» (la demora de China es D1, no C1).
+    'chinaOwnerCrosses', pg_temp.run_as(v_owner, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
+    'chinaAdminCrosses', pg_temp.run_as(v_admin, $q$select public.set_flow_rule('china', 'stale_alert', true)$q$),
     'partsUnsupported', pg_temp.run_as(v_owner, $q$select public.set_flow_rule('parts', 'logistics', true)$q$),
     'partsStaleUnsupported', pg_temp.run_as(v_owner, $q$select public.set_flow_rule('parts', 'stale_alert', true)$q$),
     'unknownFlow',  pg_temp.run_as(v_owner, $q$select public.set_flow_rule('motos', 'stale_alert', true)$q$),

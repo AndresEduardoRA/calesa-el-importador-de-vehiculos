@@ -74,6 +74,7 @@ export type PermissionKey =
   | 'parts.quote_config.write'
   | 'parts.catalog.write'
   | 'flows.parts.write'
+  | 'flows.china.write'
   | 'vehicles.showcase.write'
 
 // ── Tablas ────────────────────────────────────────────────────────────────────
@@ -204,6 +205,15 @@ export type PartStateTransition = Tables<'part_state_transitions'>
 export type PartStateRequirement = Tables<'part_state_requirements'>
 export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
 export type PartDocumentType = Tables<'part_document_types'>
+
+// ── China: el flujo (C1 de docs/flujos-por-origen.md) ────────────────────────
+// Cuatro tablas propias, gemelas de las de Repuestos. Sin unidades todavía
+// (`china_units` llega en C2). `kind` es `text` + CHECK (`field | wait`; el
+// documento llega con C5).
+export type ChinaUnitState = Tables<'china_unit_states'>
+export type ChinaUnitStateTransition = Tables<'china_unit_state_transitions'>
+export type ChinaUnitStateRequirement = Tables<'china_unit_state_requirements'>
+export type ChinaUnitStateAllowedRole = Tables<'china_unit_state_allowed_roles'>
 export type PartProject = Tables<'part_projects'>
 export type PartItem = Tables<'part_items'>
 export type PartItemDocument = Tables<'part_item_documents'>

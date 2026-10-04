@@ -1,8 +1,5 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import { getEffectivePermissions } from '@/features/auth/lib/permissions'
-import { getRoleContext } from '@/features/auth/lib/roles'
-import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
 import {
   partDocumentTypeAsDocumentType,
   partRequirementAsFlowRequirement,
@@ -11,9 +8,7 @@ import {
 } from '@/features/configuracion/lib/part-flow-data'
 import type { FlujosData } from './flujos'
 import { getFlowConnectionsData } from './flujos-conexiones'
-
-/** La clave que da derecho a mover un repuesto de fase (B3b la hace cumplir). */
-const ADVANCE_KEY = 'parts.item.advance'
+import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
 
 /**
  * Todo lo que necesita la pestaña **Repuestos** de `/configuracion/flujos`
@@ -68,7 +63,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
       .order('sort_order')
       .order('name'),
     supabase.rpc('part_flow_counts'),
-    getPartFlowRoleGrants(),
+    getPhaseFlowRoleGrants('parts'),
     getFlowConnectionsData('parts'),
   ])
 
@@ -94,111 +89,4 @@ export async function getPartFlowData(): Promise<FlujosData> {
     durations: [],
     staleDefaultDays: 0,
   }
-}
-
-/**
- * Los roles que se pueden conceder en una fase de repuestos y quién los tiene
- * (§4.3). A diferencia de `getFlowRoleGrants` (vehículos):
- *
- *  · **Se ofrecen todos los roles, también los de sistema**: no hay enum que los
- *    cubra, y «dueño» o «asesor» son roles como cualquier otro para esta regla.
- *  · Hay una sola tabla (`part_state_allowed_roles`), sin concesiones por
- *    transición.
- *  · Trae `advanceHolders`: por cada persona activa que tiene la clave
- *    `parts.item.advance`, los ids de todos sus roles — para avisar «nadie
- *    puede mover hasta acá» cuando una fase queda restringida a roles que
- *    ninguna de ellas tiene. Sale de las mismas tablas que `my_permissions()`
- *    (`user_roles ⋈ role_permissions`), todas de lectura abierta a
- *    `authenticated`; las personas bloqueadas no cuentan (no pueden mover nada).
- *
- * **Dominancia**: igual que en vehículos, sale de `my_role_context()` (la
- * calculada en SQL con los permisos reales, la que exigen las RPC al dar o
- * quitar un rol). La pantalla sólo la usa para deshabilitar con el motivo.
- */
-async function getPartFlowRoleGrants(): Promise<FlowRoleGrants> {
-  const supabase = await createClient()
-
-  const [
-    { data: roles },
-    { data: rolePermissions },
-    { data: permissions },
-    { data: grantRows },
-    { data: userRoles },
-    { data: profiles },
-    context,
-    mine,
-  ] = await Promise.all([
-    supabase
-      .from('roles')
-      .select('id, key, name, is_system, sort_order')
-      .order('is_system', { ascending: false })
-      .order('sort_order', { ascending: false })
-      .order('name'),
-    supabase.from('role_permissions').select('role_id, permission_key'),
-    supabase.from('permissions').select('key, name'),
-    supabase.from('part_state_allowed_roles').select('state_id, role_id'),
-    supabase.from('user_roles').select('user_id, role_id'),
-    supabase.from('profiles').select('id, is_blocked'),
-    getRoleContext(),
-    getEffectivePermissions(),
-  ])
-
-  const mineSet: ReadonlySet<string> = mine
-  const permissionName = new Map(
-    (permissions ?? []).map((p) => [p.key, p.name]),
-  )
-  const dominatedByKey = new Map(context.map((r) => [r.key, r.isSelectable]))
-
-  const keysByRole = new Map<string, string[]>()
-  for (const rp of rolePermissions ?? []) {
-    keysByRole.set(rp.role_id, [
-      ...(keysByRole.get(rp.role_id) ?? []),
-      rp.permission_key,
-    ])
-  }
-
-  const options = (roles ?? []).map((r) => {
-    const isDominated = dominatedByKey.get(r.key) ?? false
-    return {
-      id: r.id,
-      key: r.key,
-      name: r.name,
-      isSystem: r.is_system,
-      isDominated,
-      missingPermissions: isDominated
-        ? []
-        : (keysByRole.get(r.id) ?? [])
-            .filter((k) => !mineSet.has(k))
-            .map((k) => permissionName.get(k) ?? k)
-            .sort((a, b) => a.localeCompare(b, 'es')),
-    }
-  })
-
-  const rolesWithKey = new Set(
-    (rolePermissions ?? [])
-      .filter((rp) => rp.permission_key === ADVANCE_KEY)
-      .map((rp) => rp.role_id),
-  )
-  const blocked = new Set(
-    (profiles ?? []).filter((p) => p.is_blocked).map((p) => p.id),
-  )
-  const rolesByUser = new Map<string, string[]>()
-  for (const ur of userRoles ?? []) {
-    if (!blocked.has(ur.user_id)) {
-      rolesByUser.set(ur.user_id, [
-        ...(rolesByUser.get(ur.user_id) ?? []),
-        ur.role_id,
-      ])
-    }
-  }
-  const advanceHolders = [...rolesByUser.values()].filter((ids) =>
-    ids.some((id) => rolesWithKey.has(id)),
-  )
-
-  const byState: Record<string, string[]> = {}
-  for (const row of grantRows ?? []) {
-    byState[row.state_id] = [...(byState[row.state_id] ?? []), row.role_id]
-  }
-
-  return { roles: options, byState, byTransition: {}, advanceHolders }
 }

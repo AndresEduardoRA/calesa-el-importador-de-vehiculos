@@ -86,7 +86,7 @@ describe('las tres tablas de verdad: SQL y TypeScript dicen lo mismo', () => {
 })
 
 describe('set_flow_rule', () => {
-  it('sin la clave de configurar ESE flujo: 42501 (también China, cuya clave todavía no existe)', () => {
+  it('sin la clave de configurar ESE flujo: 42501 (también China: un asesor sin flows.china.write)', () => {
     expect(probe.setRule.advisorNoKey).toMatchObject({
       sqlstate: '42501',
       message: 'No tenés permiso para configurar el flujo de USA.',
@@ -95,6 +95,16 @@ describe('set_flow_rule', () => {
       sqlstate: '42501',
       message: 'No tenés permiso para configurar el flujo de China.',
     })
+  })
+
+  it('desde C1 el dueño y el admin cruzan la puerta de China (flows.china.write): ya no es 42501', () => {
+    for (const who of ['chinaOwnerCrosses', 'chinaAdminCrosses']) {
+      expect(probe.setRule[who], who).toMatchObject({
+        sqlstate: '22023',
+        message:
+          'Todavía no se puede configurar la alerta por demora en el flujo de China: ese flujo no tiene dónde leerla.',
+      })
+    }
   })
 
   it('la cuenta bloqueada no escribe', () => {

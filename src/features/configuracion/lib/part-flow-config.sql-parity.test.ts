@@ -302,11 +302,11 @@ describe('el trigger de forma de los requisitos de repuestos', () => {
 
 describe('el guardián de claves protegidas', () => {
   it.each(['rbac_guard_permission_admin_exists', 'rbac_set_role_permissions'])(
-    '%s protege las dos claves de flujo: la de vehículos y la de repuestos',
+    '%s protege las claves de flujo: la de vehículos, la de repuestos y (desde C1) la de China',
     (name) => {
       const { src } = sqlFunction(name)
       expect(src).toMatch(
-        /v_protected_keys\s+text\[\] := array\['logistics\.state_config\.write', 'flows\.parts\.write'\];/,
+        /v_protected_keys\s+text\[\] := array\['logistics\.state_config\.write', 'flows\.parts\.write', 'flows\.china\.write'\];/,
       )
     },
   )

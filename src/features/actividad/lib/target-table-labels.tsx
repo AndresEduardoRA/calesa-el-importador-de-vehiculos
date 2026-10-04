@@ -29,6 +29,9 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   part_states: 'Fase de repuestos',
   part_state_transitions: 'Transición de fase de repuestos',
   part_state_requirements: 'Requisito de fase de repuestos',
+  china_unit_states: 'Fase de China',
+  china_unit_state_transitions: 'Transición de fase de China',
+  china_unit_state_requirements: 'Requisito de fase de China',
   document_types: 'Tipo de documento',
   part_conditions: 'Condición de repuesto',
   part_transport_modes: 'Vía de transporte de repuestos',
@@ -84,11 +87,14 @@ export function TargetTableIcon({
     case 'vehicle_payments':
     case 'vehicle_states':
     case 'vehicle_state_transitions':
+    case 'china_unit_states':
+    case 'china_unit_state_transitions':
     case 'part_projects':
     case 'part_items':
       return <Car size={size} className={className} />
     case 'vehicle_state_requirements':
     case 'part_state_requirements':
+    case 'china_unit_state_requirements':
     case 'document_types':
     case 'part_document_types':
       return <FileText size={size} className={className} />

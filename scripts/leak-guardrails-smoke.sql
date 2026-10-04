@@ -5175,3 +5175,268 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F27 · C1: el flujo China se configura sólo con su clave, y esa clave no abre ni USA ni Repuestos ═══
+-- 20261003210000 (docs/flujos-por-origen.md §6.3, §10.5): cuatro tablas, doce RPC y dos helpers para
+-- las fases de China, más `flows.china.write` (sembrada sólo en dueño y admin: decisión #5, §14). El riesgo
+-- es el de F9 —una tabla o función nueva que pg_default_acl deja abierta a `anon`— más dos propios: las
+-- concesiones de rol (china_unit_state_allowed_roles) deciden QUIÉN mueve unidades, así que una puerta
+-- lateral ESCALA; y una clave nueva que abriera otra pestaña sería peor que no tenerla. Seis cosas:
+--   1. anon no tiene NINGÚN privilegio sobre las cuatro tablas, ni EXECUTE sobre las doce RPC ni los dos
+--      helpers; authenticated no lo tiene sobre los helpers; un SELECT real como anon falla con 42501;
+--   2. authenticated no escribe las concesiones por fuera de la RPC ni edita las transiciones (sin GRANT);
+--   3. un asesor SIN la clave no escribe: ni por las RPC (42501) ni directo en las tres tablas (RLS), y sus
+--      UPDATE/DELETE no tocan ninguna fila;
+--   4. un rol aditivo con SÓLO flows.china.write configura China y no escribe ni USA ni Repuestos (42501);
+--   5. lo inverso: con las claves de USA y de Repuestos pero sin la de China, nadie escribe China;
+--   6. control positivo: el dueño crea y edita una fase por la RPC, y la clave nació en dueño y admin y no
+--      en el asesor.
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_diego   constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_tables  constant text[] := array[
+    'china_unit_states', 'china_unit_state_transitions', 'china_unit_state_requirements',
+    'china_unit_state_allowed_roles'];
+  v_funcs   constant text[] := array[
+    'create_china_unit_state', 'update_china_unit_state', 'reorder_china_unit_states',
+    'delete_china_unit_state', 'add_china_unit_state_transition',
+    'remove_china_unit_state_transition', 'add_china_unit_state_requirement',
+    'set_china_unit_state_requirement_blocking', 'set_china_unit_state_requirement_shape',
+    'remove_china_unit_state_requirement', 'set_china_unit_state_allowed_roles',
+    'add_china_unit_state_wait'];
+  v_helpers constant text[] := array[
+    '_china_unit_state_requirement_fields', 'enforce_china_unit_state_requirement_shape'];
+  v_bad     text;
+  v_t       text;
+  v_stmt    text;
+  v_ok      boolean;
+  v_state   text;
+  v_n       integer;
+  v_a       uuid;
+  v_b       uuid;
+  v_new     uuid;
+  v_ps      uuid;
+  v_role_c  uuid;
+  v_role_up uuid;
+begin
+  reset role;
+
+  -- 1a. Ningún privilegio de tabla para anon.
+  select string_agg(t || ':' || p, ', ' order by t, p) into v_bad
+    from unnest(v_tables) as t
+   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p
+   where has_table_privilege('anon', 'public.' || t, p);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|anon no tiene ningún privilegio sobre las cuatro tablas del flujo China';
+  else
+    raise notice 'LEAK|FAIL|F27|anon tiene privilegios sobre el flujo China: %', v_bad;
+  end if;
+
+  -- 1b. Y una lectura real como anon falla por permisos en cada una.
+  v_bad := null;
+  foreach v_t in array v_tables loop
+    begin
+      execute 'set local role anon';
+      execute format('select count(*) from public.%I', v_t) into v_n;
+      v_ok := false;
+    exception when insufficient_privilege then
+      v_ok := true;
+    end;
+    reset role;
+    if not v_ok then
+      v_bad := concat_ws(', ', v_bad, v_t);
+    end if;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|un SELECT como anon sobre cada tabla del flujo China falla con 42501';
+  else
+    raise notice 'LEAK|FAIL|F27|anon pudo leer: %', v_bad;
+  end if;
+
+  -- 1c. EXECUTE de las funciones.
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_funcs || v_helpers)
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|anon no tiene EXECUTE sobre las doce RPC del flujo China ni sobre sus dos helpers';
+  else
+    raise notice 'LEAK|FAIL|F27|anon tiene EXECUTE sobre: %', v_bad;
+  end if;
+
+  select string_agg(p.proname, ', ' order by p.proname) into v_bad
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace
+     and p.proname = any(v_helpers)
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|authenticated no puede ejecutar los helpers internos del flujo China';
+  else
+    raise notice 'LEAK|FAIL|F27|authenticated tiene EXECUTE sobre helpers internos: %', v_bad;
+  end if;
+
+  -- 2. Las concesiones de rol sólo se escriben por la RPC (dominancia).
+  select string_agg(x.tbl || ':' || x.priv, ', ' order by x.tbl, x.priv) into v_bad
+    from (values
+      ('public.china_unit_state_allowed_roles', 'INSERT'),
+      ('public.china_unit_state_allowed_roles', 'UPDATE'),
+      ('public.china_unit_state_allowed_roles', 'DELETE'),
+      ('public.china_unit_state_allowed_roles', 'TRUNCATE'),
+      ('public.china_unit_state_transitions',   'UPDATE')
+    ) as x(tbl, priv)
+   where has_table_privilege('authenticated', x.tbl, x.priv);
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|authenticated no escribe las concesiones de rol por fuera de la RPC ni edita las transiciones (sin GRANT)';
+  else
+    raise notice 'LEAK|FAIL|F27|authenticated puede escribir directo: %', v_bad;
+  end if;
+
+  -- Fixture como postgres: dos fases de China y de Repuestos, y un rol aditivo con SÓLO la clave de China.
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F27 A', 10) returning id into v_a;
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F27 B', 20) returning id into v_b;
+  insert into public.part_states (name, sort_order) values ('LEAK-PROBE F27 Rep fixture', 9990) returning id into v_ps;
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f27_china', 'LEAK-PROBE F27 sólo China', false, 995) returning id into v_role_c;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_c, 'flows.china.write');
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f27_usa_rep', 'LEAK-PROBE F27 USA y Repuestos', false, 996) returning id into v_role_up;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_role_up, 'logistics.state_config.write'), (v_role_up, 'flows.parts.write');
+
+  -- 3. Un asesor sin ninguna clave de flujo no escribe China.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  begin
+    perform public.create_china_unit_state('LEAK-PROBE F27 asesor');
+    v_ok := false;
+  exception when insufficient_privilege then
+    v_ok := true;
+  end;
+  if v_ok then
+    raise notice 'LEAK|PASS|F27|un asesor sin flows.china.write no crea una fase de China por la RPC (42501)';
+  else
+    raise notice 'LEAK|FAIL|F27|un asesor sin flows.china.write creó una fase por la RPC';
+  end if;
+
+  v_bad := null;
+  foreach v_stmt in array array[
+    'insert into public.china_unit_states (name) values (''LEAK-PROBE F27 directo'')',
+    format('insert into public.china_unit_state_transitions (from_state_id, to_state_id) values (%L, %L)', v_a, v_b),
+    format('insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id) values (%L, ''wait'', %L)', v_a, v_ps)
+  ] loop
+    begin
+      execute v_stmt;
+      v_bad := concat_ws('; ', v_bad, v_stmt);
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|un asesor sin flows.china.write no inserta directo en las tres tablas de configuración (RLS, 42501)';
+  else
+    raise notice 'LEAK|FAIL|F27|un asesor sin flows.china.write insertó directo: %', v_bad;
+  end if;
+
+  -- UPDATE/DELETE: la RLS filtra en silencio (0 filas), así que se mide el efecto.
+  update public.china_unit_states set name = 'LEAK-PROBE F27 editada' where id = v_a;
+  get diagnostics v_n = row_count;
+  v_bad := case when v_n > 0 then format('update (%s fila(s))', v_n) end;
+  delete from public.china_unit_states where id = v_b;
+  get diagnostics v_n = row_count;
+  if v_n > 0 then
+    v_bad := concat_ws(', ', v_bad, format('delete (%s fila(s))', v_n));
+  end if;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F27|un asesor sin flows.china.write no edita ni borra fases de China (0 filas afectadas)';
+  else
+    raise notice 'LEAK|FAIL|F27|un asesor sin flows.china.write modificó fases: %', v_bad;
+  end if;
+  reset role;
+
+  -- 4. Un rol aditivo con SÓLO la clave de China: China sí; USA y Repuestos no.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role_c, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_bad := '';
+  begin
+    v_new := public.create_china_unit_state('LEAK-PROBE F27 con la clave');
+  exception when others then
+    v_bad := v_bad || ' china=' || sqlstate;
+  end;
+  foreach v_stmt in array array[
+    $q$select public.create_vehicle_state('LEAK-PROBE F27 USA')$q$,
+    $q$select public.create_part_state('LEAK-PROBE F27 Rep')$q$
+  ] loop
+    v_state := 'sin error';
+    begin
+      execute v_stmt;
+    exception when others then
+      v_state := sqlstate;
+    end;
+    if v_state <> '42501' then
+      v_bad := v_bad || ' ' || left(v_stmt, 38) || '=' || v_state;
+    end if;
+  end loop;
+  reset role;
+  if v_bad = ''
+     and (select count(*) from public.china_unit_states where id = v_new) = 1
+     and (select count(*) from public.vehicle_states where name = 'LEAK-PROBE F27 USA') = 0
+     and (select count(*) from public.part_states where name = 'LEAK-PROBE F27 Rep') = 0 then
+    raise notice 'LEAK|PASS|F27|con SÓLO flows.china.write se configura China y no se escribe ni USA ni Repuestos (42501)';
+  else
+    raise notice 'LEAK|FAIL|F27|con la clave de China:%', v_bad;
+  end if;
+
+  -- 5. Lo inverso: con las claves de USA y de Repuestos y sin la de China, China no se escribe.
+  delete from public.user_roles where user_id = v_diego and role_id = v_role_c;
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_diego, v_role_up, false);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_diego), true);
+  execute 'set local role authenticated';
+  v_state := 'sin error';
+  begin
+    perform public.create_china_unit_state('LEAK-PROBE F27 sin la clave');
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = '42501'
+     and (select count(*) from public.china_unit_states where name = 'LEAK-PROBE F27 sin la clave') = 0 then
+    raise notice 'LEAK|PASS|F27|con las claves de USA y de Repuestos pero sin la de China, nadie escribe el flujo China (42501)';
+  else
+    raise notice 'LEAK|FAIL|F27|sin la clave de China: sqlstate=%', v_state;
+  end if;
+  delete from public.user_roles where user_id = v_diego and role_id = v_role_up;
+
+  -- 6. Control positivo: el dueño sí; y la clave nació en dueño y admin, no en el asesor.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_new := public.create_china_unit_state('LEAK-PROBE F27 dueño');
+  select count(*) into v_n from public.china_unit_states where id = v_new;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F27|control positivo: el dueño crea una fase de China por la RPC y la lee';
+  else
+    raise notice 'LEAK|FAIL|F27|control positivo roto: el dueño no vio la fase que creó (% fila(s))', v_n;
+  end if;
+  update public.china_unit_states set name = 'LEAK-PROBE F27 editada por el dueño' where id = v_a;
+  get diagnostics v_n = row_count;
+  if v_n = 1 then
+    raise notice 'LEAK|PASS|F27|control positivo: el dueño sí edita una fase de China directo (la RLS lo deja con la clave)';
+  else
+    raise notice 'LEAK|FAIL|F27|control positivo roto: el dueño editó % fila(s), se esperaba 1', v_n;
+  end if;
+  reset role;
+
+  select string_agg(r.key, ', ' order by r.key) into v_bad
+    from public.role_permissions rp join public.roles r on r.id = rp.role_id
+   where rp.permission_key = 'flows.china.write' and r.key not like 'leak\_probe\_%';
+  if v_bad = 'admin, owner' then
+    raise notice 'LEAK|PASS|F27|flows.china.write está en dueño y admin y en ningún otro rol del seed (el asesor, ninguna)';
+  else
+    raise notice 'LEAK|FAIL|F27|quién tiene flows.china.write: %', v_bad;
+  end if;
+end;
+$$;
+
+reset role;

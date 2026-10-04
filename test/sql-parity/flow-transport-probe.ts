@@ -233,7 +233,17 @@ begin
     'setAdvisor', pg_temp.run_as(v_adv, $q$select public.set_flow_transport_offer('usa', '{}', '{}', '{}')$q$,
       $q$select jsonb_build_object('rows', (select count(*) from public.flow_settings),
                                     'ports', (select count(*) from public.flow_transport_ports))$q$),
-    'setChinaOwner', pg_temp.run_as(v_owner, $q$select public.set_flow_transport_offer('china', '{}', '{}', '{}')$q$),
+    'setChinaAdvisor', pg_temp.run_as(v_adv, $q$select public.set_flow_transport_offer('china', '{}', '{}', '{}')$q$),
+    -- C1 (#5 de §14): el dueño y el admin ya tienen flows.china.write, así que cruzan la puerta y
+    -- la RPC escribe la fila y el puerto de China (se lee antes de deshacer: run_as no deja nada).
+    'setChinaOwner', pg_temp.run_as(v_owner,
+      format($q$select public.set_flow_transport_offer('china', array[%L::uuid], '{}', '{}')$q$, v_pa),
+      $q$select jsonb_build_object('rows', (select count(*) from public.flow_settings where flow_key = 'china'),
+                                    'ports', (select count(*) from public.flow_transport_ports where flow_key = 'china'))$q$),
+    'setChinaAdmin', pg_temp.run_as(v_admin,
+      format($q$select public.set_flow_transport_offer('china', array[%L::uuid], '{}', '{}')$q$, v_pa),
+      $q$select jsonb_build_object('rows', (select count(*) from public.flow_settings where flow_key = 'china'),
+                                    'ports', (select count(*) from public.flow_transport_ports where flow_key = 'china'))$q$),
     'setUnknownFlow', pg_temp.run_as(v_owner, $q$select public.set_flow_transport_offer('motos', '{}', '{}', '{}')$q$),
     'setNullFlow', pg_temp.run_as(v_owner, $q$select public.set_flow_transport_offer(null, '{}', '{}', '{}')$q$),
     'setSelfShare', pg_temp.run_as(v_owner, $q$select public.set_flow_transport_offer('usa', '{}', '{}', '{}', 'usa')$q$),

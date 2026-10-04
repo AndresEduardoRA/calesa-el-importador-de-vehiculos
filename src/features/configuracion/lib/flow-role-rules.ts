@@ -383,11 +383,16 @@ export function describeRuleAudit(row: {
   }
 
   const subject = typeof n.name === 'string' ? n.name : null
-  const thing =
-    row.target_table === 'part_states' ? 'un repuesto' : 'un vehículo'
+  const isChina = row.target_table === 'china_unit_states'
+  const byPhaseOnly = row.target_table === 'part_states' || isChina
+  const thing = isChina
+    ? 'una unidad China'
+    : row.target_table === 'part_states'
+      ? 'un repuesto'
+      : 'un vehículo'
   const where = isTransition
     ? `mover ${thing} de «${subject ?? '?'}»`
-    : row.target_table === 'part_states'
+    : byPhaseOnly
       ? `mover ${thing} hasta «${subject ?? '?'}»`
       : `mover ${thing} hasta «${subject ?? '?'}» (por la regla de la fase)`
   const out: string[] = []

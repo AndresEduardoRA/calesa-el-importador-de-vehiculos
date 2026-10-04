@@ -17,6 +17,19 @@ import {
   setTransitionRoles,
 } from '@/features/configuracion/actions/vehicle-state-actions'
 import {
+  addChinaRequirement,
+  addChinaTransition,
+  createChinaUnitState,
+  deleteChinaUnitState,
+  removeChinaRequirement,
+  removeChinaTransition,
+  reorderChinaUnitStates,
+  setChinaRequirementBlocking,
+  setChinaRequirementShape,
+  setChinaUnitStateRoles,
+  updateChinaUnitState,
+} from '@/features/configuracion/actions/china-unit-state-actions'
+import {
   addPartRequirement,
   addPartStateWait,
   addPartTransition,
@@ -55,6 +68,7 @@ import { setFlowRule } from '@/features/configuracion/actions/flow-settings-acti
 import { setFlowTransportOffer } from '@/features/configuracion/actions/flow-transport-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
+import { getChinaFlowData } from '@/features/configuracion/queries/flujos-china'
 import { getPartFlowData } from '@/features/configuracion/queries/flujos-repuestos'
 import { getFlowSettings } from '@/features/configuracion/queries/flow-settings'
 import { getFlowTransportData } from '@/features/configuracion/queries/flow-transport'
@@ -66,14 +80,13 @@ export const dynamic = 'force-dynamic'
 /**
  * Un motor, una pantalla, un flujo por pestaña (docs/flujos-por-origen.md §1.3):
  * `?flujo=usa` (el de siempre; `?flujo=vehiculos` sigue funcionando como alias) o
- * `?flujo=repuestos`. `?flujo=china` espera a C1: hoy no tiene pestaña. `?fase=<id>` abre la
- * pestaña con esa fase seleccionada (E3: es el enlace de las esperas entre flujos).
+ * `?flujo=china` o `?flujo=repuestos`. `?fase=<id>` abre la pestaña con esa fase seleccionada (E3: es el enlace de las esperas entre flujos).
  *
  * **El gate es por clave** (§5.3), no sólo por rol: `flowTabAccess` decide quién
  * ve y quién edita cada pestaña —`logistics.state_config.write` la de USA,
- * `flows.parts.write` la de repuestos; dueño y admin ven las dos aunque no
- * escriban—. Sin eso, un rol aditivo sobre asesor que sólo tiene
- * `flows.parts.write` nunca llegaría a su pantalla.
+ * `flows.china.write` la de China, `flows.parts.write` la de repuestos; dueño y admin
+ * ven las tres aunque no escriban—. Sin eso, un rol aditivo sobre asesor que sólo tiene
+ * `flows.china.write` o `flows.parts.write` nunca llegaría a su pantalla.
  *
  * **Un `?flujo=` que la persona no puede ver cae a la pestaña que sí puede**
  * (`resolveFlowTab`): ni 404 ni una pantalla vacía. Sólo `notFound()` si no ve
@@ -119,6 +132,12 @@ export default async function FlujosPage({
 
       {kind === 'parts' ? (
         <PartsFlow
+          tabs={tabs}
+          canWrite={canWrite}
+          initialSelectedId={initialSelectedId}
+        />
+      ) : kind === 'china' ? (
+        <ChinaFlow
           tabs={tabs}
           canWrite={canWrite}
           initialSelectedId={initialSelectedId}
@@ -272,6 +291,66 @@ async function PartsFlow({
           onRemoveRequirement: removePartRequirement,
           onSetFlowRule: setFlowRule.bind(null, 'parts'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'parts'),
+        }}
+      />
+    </>
+  )
+}
+
+async function ChinaFlow({
+  tabs,
+  canWrite,
+  initialSelectedId,
+}: {
+  tabs: FlowKind[]
+  canWrite: boolean
+  initialSelectedId: string | null
+}) {
+  // Sin la oferta de transporte: el bloque «Transporte» de la pestaña China llega con C3,
+  // cuando la unidad tiene transporte (C2) que ofrecerle.
+  const [data, audit, settings] = await Promise.all([
+    getChinaFlowData(),
+    getFlujosAudit('china'),
+    getFlowSettings('china'),
+  ])
+
+  const inChain = data.states.filter((s) => s.is_active && !s.is_final).length
+  const { noun } = FLOW_STRUCTURE.china
+
+  return (
+    <>
+      <PageHeader
+        title="El camino de la unidad China"
+        subtitle={`De la venta a la entrega, en ${inChain} fases. Cada ${noun.one} recorre este camino por su cuenta, no la cotización entera.`}
+      />
+
+      <FlowTabs tabs={tabs} active="china" />
+
+      <FlujosScreen
+        key="china"
+        kind="china"
+        settings={settings}
+        data={data}
+        audit={audit}
+        canWrite={canWrite}
+        // Los documentos de las unidades China llegan con C5.
+        canWriteCatalog={false}
+        showUsa={false}
+        viewableFlows={tabs}
+        initialSelectedId={initialSelectedId}
+        actions={{
+          onCreate: createChinaUnitState,
+          onUpdate: updateChinaUnitState,
+          onAddTransition: addChinaTransition,
+          onRemoveTransition: removeChinaTransition,
+          onSetStateRoleRule: setChinaUnitStateRoles,
+          onDelete: deleteChinaUnitState,
+          onReorder: reorderChinaUnitStates,
+          onAddRequirement: addChinaRequirement,
+          onSetRequirementBlocking: setChinaRequirementBlocking,
+          onSetRequirementShape: setChinaRequirementShape,
+          onRemoveRequirement: removeChinaRequirement,
+          onSetFlowRule: setFlowRule.bind(null, 'china'),
         }}
       />
     </>

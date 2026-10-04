@@ -1,7 +1,7 @@
 /**
- * Catálogos de `field_key` de los dos flujos, fijos por código — espejos de
- * `_vehicle_state_requirement_fields()` y `_part_state_requirement_fields()`
- * (SQL). Agregar una clave es código (una rama en el evaluador SQL, una fila
+ * Catálogos de `field_key` de los tres flujos, fijos por código — espejos de
+ * `_vehicle_state_requirement_fields()`, `_part_state_requirement_fields()` y
+ * `_china_unit_state_requirement_fields()` (SQL). Agregar una clave es código (una rama en el evaluador SQL, una fila
  * acá, una migración), no una fila de datos.
  * `vehicle-state-requirement-kind.sql-parity.test.ts` y
  * `part-flow-config.sql-parity.test.ts` fijan que cada lista coincida
@@ -61,8 +61,20 @@ export const PART_FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'project.client_paid', label: 'El cliente pagó' },
 ]
 
+/**
+ * Datos evaluables del flujo China: las claves `unit.*` (§2.3). **Nace vacío**, a
+ * propósito, como `PART_FLOW_FIELDS` en B2a (docs/DECISIONES.md, C1): cada clave necesita su
+ * evaluador y éste necesita `china_units`, que nace en C2. Con el catálogo de la base vacío
+ * (`_china_unit_state_requirement_fields()`) el trigger rechaza todo requisito de dato, así
+ * que la pantalla no ofrece ninguno. C2 las llena en la misma migración que el evaluador.
+ */
+export const CHINA_FLOW_FIELDS: FlowField[] = []
+
 const LABEL_BY_FIELD_KEY = new Map(
-  [...FLOW_FIELDS, ...PART_FLOW_FIELDS].map((f) => [f.fieldKey, f.label]),
+  [...FLOW_FIELDS, ...PART_FLOW_FIELDS, ...CHINA_FLOW_FIELDS].map((f) => [
+    f.fieldKey,
+    f.label,
+  ]),
 )
 
 /** Lookup con caída al propio `field_key`: una clave nueva llega por

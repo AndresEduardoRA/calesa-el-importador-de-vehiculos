@@ -14,6 +14,7 @@ import {
   countNoun,
   FLOW_LABEL,
   FLOW_STRUCTURE,
+  nounForms,
   requirementName,
   stateCascade,
   stateDeletionBlockers,
@@ -260,6 +261,7 @@ export function FlujosScreen({
   actions: FlujosActions
 }) {
   const caps = FLOW_STRUCTURE[kind]
+  const f = nounForms(kind)
   const rules = settings?.rules ?? resolveFlowRules(kind)
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -411,7 +413,7 @@ export function FlujosScreen({
     const name = requirementName(r)
     const ok = await confirm(
       r.isBlocking
-        ? `«${name}» hoy bloquea la entrada a esta fase. Al quitarlo, los ${caps.noun.many} van a poder entrar sin ${
+        ? `«${name}» hoy bloquea la entrada a esta fase. Al quitarlo, ${f.los} ${caps.noun.many} van a poder entrar sin ${
             r.kind === 'document'
               ? 'ese documento'
               : r.kind === 'wait'
@@ -431,14 +433,14 @@ export function FlujosScreen({
       const req = selected?.requirements.find((r) => r.id === id)
       const ok = await confirm(
         req?.wait
-          ? `Al marcarla como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase ${
+          ? `Al marcarla como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase ${
               kind === 'parts'
                 ? `hasta que su vehículo llegue a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
                 : `hasta que sus repuestos en curso lleguen a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
             }. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que el otro flujo llegue.`
           : req?.kind === 'field'
-            ? `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.`
-            : `Al marcarlo como bloqueante, ningún ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`,
+            ? `Al marcarlo como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.`
+            : `Al marcarlo como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`,
         { title: 'Hacer que bloquee', confirmLabel: 'Sí, que bloquee' },
       )
       if (!ok) {
@@ -500,7 +502,7 @@ export function FlujosScreen({
       const ok = await confirm(
         `¿Jubilar «${vm.state.name}»? Dejará de ofrecerse como destino.${
           vm.vehicles > 0
-            ? ` Los ${countNoun(kind, vm.vehicles)} que ya ${vm.vehicles === 1 ? 'está' : 'están'} acá conservan esta fase.`
+            ? ` ${f.Los} ${countNoun(kind, vm.vehicles)} que ya ${vm.vehicles === 1 ? 'está' : 'están'} acá conservan esta fase.`
             : ''
         }`,
         { title: 'Jubilar fase', confirmLabel: 'Jubilar' },
@@ -558,7 +560,7 @@ export function FlujosScreen({
 
   async function handleRemoveTransition(id: string, name: string) {
     const ok = await confirm(
-      `¿Quitar la salida hacia «${name}»? Los ${caps.noun.many} que estén en esta fase pierden ese destino.`,
+      `¿Quitar la salida hacia «${name}»? ${f.Los} ${caps.noun.many} que estén en esta fase pierden ese destino.`,
       { title: 'Quitar salida', confirmLabel: 'Quitar' },
     )
     if (ok) {
@@ -728,9 +730,9 @@ export function FlujosScreen({
   }
 
   /**
-   * La regla de una fase de repuestos (§4.3): sólo roles, sin enum ni
+   * La regla de una fase de repuestos o de China (§4.3, §6.3): sólo roles, sin enum ni
    * exención. Si la fase queda restringida a roles que nadie con
-   * `parts.item.advance` tiene, se avisa ANTES de escribir —el editor ya lo
+   * la clave de mover (`parts.item.advance`, `china.unit.advance`) tiene, se avisa ANTES de escribir —el editor ya lo
    * muestra en vivo— porque guardarla así deja la fase sin nadie que pueda
    * llegar a ella.
    */
@@ -742,6 +744,7 @@ export function FlujosScreen({
       stateName: vm.state.name,
       roleIds: draft.roleIds,
       grants: data.roleGrants,
+      flow: kind === 'china' ? 'china' : 'parts',
     })
     if (warning) {
       const ok = await confirm(warning, {
@@ -878,7 +881,8 @@ export function FlujosScreen({
         <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-faint)">
           Podés ver cómo está armado el flujo —es lo que explica por qué un{' '}
           {caps.noun.one} está trabado— pero configurarlo pide el permiso de
-          configurar el flujo de {kind === 'parts' ? 'repuestos' : 'USA'}.
+          configurar el flujo de{' '}
+          {kind === 'parts' ? 'repuestos' : FLOW_LABEL[kind]}.
         </p>
       )}
 
@@ -1057,7 +1061,7 @@ export function FlujosScreen({
                 )
               }
               onSavePhaseRule={(vm, draft) => {
-                void (kind === 'parts'
+                void (caps.roleRule === 'phase'
                   ? handleSavePartPhaseRule(vm, draft)
                   : handleSavePhaseRule(vm, draft))
               }}

@@ -1684,6 +1684,34 @@ pestañas USA y Repuestos no cambian (sus tests siguen verdes); un rol aditivo c
 sólo `flows.china.write` ve sólo la pestaña China; quitarle la clave al último rol
 falla; un requisito de documento en China se rechaza diciendo por qué.
 
+**Precisiones que C1 cerró (2026-10-04, `docs/DECISIONES.md`):**
+
+- **§7.1 y el plan de C1 se contradecían en los tipos de requisito de China**: la tabla de §7.1 dice «requisitos con los tres tipos» y C1
+  dice «de dato y de espera desde el primer día; de documento no, hasta C5». Manda C1, que es el plan de este paso y es lo único coherente
+  con el resto: el documento necesita `china_document_types` y los documentos de la unidad, que nacen en C5. **La tabla nace sin las columnas
+  de documento** (`document_type_id`, cantidad y formatos) y su `CHECK` de `kind` admite sólo `field` y `wait`; C5 agrega las columnas y
+  amplía el `CHECK`, aditivamente. §7.1 describe el estado final.
+- **Un documento se rechaza con 22023 y un mensaje que dice por qué y qué se puede pedir** («…los documentos de las unidades China no existen
+  aún. Pedí un dato o una espera a una fase de otro flujo»). La RPC conserva la firma de las gemelas (cantidad y formatos incluidos, que no se
+  miran), para que la pantalla reciba las acciones de los tres flujos sin adaptar nada.
+- **Un dato tampoco se puede cargar todavía, y es a propósito**: el catálogo `unit.*` nace vacío (el plan lo dice) y el trigger de forma y la
+  RPC rechazan todo `field_key` con 23514, como B2a hizo con `item.*`. **Lo único que se puede pedir hoy es una espera**, y la pantalla
+  tampoco la ofrece (siguiente punto): la pestaña dice «Todavía no hay nada que pedir en una fase de este flujo».
+- **`add_china_unit_state_wait` existe (C1) pero la pantalla no la ofrece**: nadie evalúa la espera hasta C2 y la pestaña Repuestos no ve las
+  esperas de China hasta C6 (su «Esperan a este flujo…» mira un solo flujo). Es el mismo orden que E1 antes de E3. La base ya es consistente:
+  borrar una fase de Repuestos que una de China espera da un mensaje legible (`delete_part_state` suma el conteo, **sólo inserciones** sobre
+  su cuerpo vigente) y la FK `RESTRICT` es la red.
+- **`delete_china_unit_state` cascadea** transiciones, requisitos y concesiones, como `delete_part_state` desde B2b (no rechaza, como
+  decía la primera versión de B2a): no hay todavía unidades que impidan borrar. C2 suma «unidades en la fase» y su historial.
+- **Sin `advanceHolders` el aviso «nadie puede mover hasta acá» no se inventa.** `china.unit.advance` nace en C2; antes, ningún rol la
+  tiene y avisarlo en cada fase restringida sería decir algo que no decidió quien configura.
+- **El bloque «Transporte» de la pestaña China no se muestra** (C3 lo trae, con la unidad que tiene transporte) y **la fila China del bloque de
+  roles** es de C2 (§12 la nombra ahí). Lo que sí se muestra: «Reglas» (las cuatro no disponibles, con su motivo) y «Conexiones».
+- **`flow-config-twins` en tríos, sin tocar el archivo de los pares**: `china-flow-config.sql-parity.test.ts` (y su sonda) extiende la promesa
+  a China —misma firma que las dos gemelas y mismo SQLSTATE que la de Repuestos, que ya lo era del de USA— y fija las cinco divergencias.
+- **Los cuatro objetos que ya existían** (`delete_part_state`, `rbac_delete_role` y los dos guardianes) se redefinen desde su cuerpo vigente
+  con **sólo inserciones**, o un único literal en el arreglo de claves protegidas (`china-flow-bodies.test.ts`, línea por línea).
+
 **C2 · Las unidades (datos).** `china_quote_units` con `set_china_quote_units` y
 `enforce_quote_units_floor` (§2.2); `china_units`, `china_unit_transport` y
 `china_unit_state_history`; las claves `china.unit.read`, `china.unit.write` y

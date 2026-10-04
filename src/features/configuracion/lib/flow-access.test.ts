@@ -13,14 +13,17 @@ describe('flowTabAccess (§5.3: cada pestaña según su propia clave)', () => {
       access('owner', ['logistics.state_config.write', 'flows.parts.write']),
     ).toEqual([
       { kind: 'usa', canView: true, canWrite: true },
+      { kind: 'china', canView: true, canWrite: false },
       { kind: 'parts', canView: true, canWrite: true },
     ])
     expect(access('admin', ['logistics.state_config.write'])).toEqual([
       { kind: 'usa', canView: true, canWrite: true },
+      { kind: 'china', canView: true, canWrite: false },
       { kind: 'parts', canView: true, canWrite: false },
     ])
     expect(access('admin')).toEqual([
       { kind: 'usa', canView: true, canWrite: false },
+      { kind: 'china', canView: true, canWrite: false },
       { kind: 'parts', canView: true, canWrite: false },
     ])
   })
@@ -28,6 +31,7 @@ describe('flowTabAccess (§5.3: cada pestaña según su propia clave)', () => {
   it('un rol aditivo sobre asesor que sólo tiene flows.parts.write ve y edita sólo repuestos', () => {
     expect(access('advisor', ['flows.parts.write'])).toEqual([
       { kind: 'usa', canView: false, canWrite: false },
+      { kind: 'china', canView: false, canWrite: false },
       { kind: 'parts', canView: true, canWrite: true },
     ])
   })
@@ -35,6 +39,7 @@ describe('flowTabAccess (§5.3: cada pestaña según su propia clave)', () => {
   it('quien sólo tiene logistics.state_config.write ve y edita sólo vehículos', () => {
     expect(access('advisor', ['logistics.state_config.write'])).toEqual([
       { kind: 'usa', canView: true, canWrite: true },
+      { kind: 'china', canView: false, canWrite: false },
       { kind: 'parts', canView: false, canWrite: false },
     ])
   })

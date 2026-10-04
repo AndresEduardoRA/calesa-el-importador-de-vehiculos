@@ -268,15 +268,25 @@ describe('compartir es de un solo nivel', () => {
 })
 
 describe('la puerta', () => {
-  it('sin la clave de configurar ESE flujo no se escribe (42501), también China, cuya clave todavía no existe', () => {
+  it('sin la clave de configurar ESE flujo no se escribe (42501), también China: un asesor sin flows.china.write', () => {
     expect(call('setAdvisor')).toMatchObject({
       sqlstate: '42501',
       message: 'No tenés permiso para configurar el flujo de USA.',
     })
-    expect(call('setChinaOwner')).toMatchObject({
+    expect(call('setChinaAdvisor')).toMatchObject({
       sqlstate: '42501',
       message: 'No tenés permiso para configurar el flujo de China.',
     })
+  })
+
+  it('desde C1 el dueño y el admin cruzan la puerta de China y la RPC escribe su fila (es la misma configuración que la pantalla de C3 va a escribir)', () => {
+    for (const who of ['setChinaOwner', 'setChinaAdmin']) {
+      expect(call(who), who).toMatchObject({
+        sqlstate: null,
+        message: null,
+        read: { rows: 1, ports: 1 },
+      })
+    }
   })
 
   it('leer lo que ofrece un flujo pide la clave de editar su transporte (42501), también China', () => {
@@ -329,7 +339,15 @@ describe('la puerta', () => {
     ]) {
       const src = sqlFunction(fn).src
       for (const [flow, key] of Object.entries(FLOW_WRITE_KEY)) {
-        expect(src, `${fn}: ${flow}`).toContain(`when '${flow}'`)
+        if (flow === 'china') {
+          // China es la rama `else` de la cuenta de la clave (el flujo que no es USA ni Repuestos):
+          // no hay `when 'china'`, pero la rama tiene que nombrar SU clave, no cualquier otra.
+          expect(src, `${fn}: ${flow}`).toMatch(
+            new RegExp(`else\\s+'${key.replaceAll('.', '\\.')}'`),
+          )
+        } else {
+          expect(src, `${fn}: ${flow}`).toContain(`when '${flow}'`)
+        }
         expect(src, `${fn}: ${key}`).toContain(`'${key}'`)
       }
     }

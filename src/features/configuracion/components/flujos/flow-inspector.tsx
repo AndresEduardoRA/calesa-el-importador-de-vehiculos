@@ -27,6 +27,7 @@ import {
 import {
   FLOW_LABEL,
   FLOW_STRUCTURE,
+  nounForms,
   flowDisplayOrder,
   flowPhaseHref,
   stateCascade,
@@ -174,6 +175,7 @@ export function FlowInspector({
   const { state } = vm
   const caps = FLOW_STRUCTURE[kind]
   const CountIcon = kind === 'parts' ? Package : Car
+  const f = nounForms(kind)
   const deleteBlockers = stateDeletionBlockers(vm, kind)
   const cascade = stateCascade(vm)
   const taken = new Set(vm.outgoing.map((o) => o.state.id))
@@ -219,7 +221,9 @@ export function FlowInspector({
         <CountIcon size={15} className="flex-none text-(--color-copper-ink)" />
         <p className="m-0 text-[12.5px] leading-relaxed text-(--color-ink-soft)">
           {vm.vehicles === 0 ? (
-            <>No hay ningún {caps.noun.one} acá ahora.</>
+            <>
+              No hay {f.ningun} {caps.noun.one} acá ahora.
+            </>
           ) : (
             <>
               <strong>
@@ -406,7 +410,8 @@ export function FlowInspector({
                 <span>
                   <strong>Estado inicial</strong>
                   <span className="mt-0.5 block text-[11px] leading-relaxed font-normal text-(--color-ink-faint)">
-                    Se ofrece cuando un {caps.noun.one} todavía no tiene estado.
+                    Se ofrece cuando {f.un} {caps.noun.one} todavía no tiene
+                    estado.
                   </span>
                 </span>
               </label>
@@ -626,7 +631,7 @@ export function FlowInspector({
 
         {vm.outgoing.length === 0 && !state.is_final && (
           <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-rust-ink)">
-            Sin salida: un {caps.noun.one} que entre acá no puede seguir
+            Sin salida: {f.un} {caps.noun.one} que entre acá no puede seguir
             avanzando{kind === 'usa' ? ', ni con permiso de dueño' : ''} — el
             grafo no ofrece a dónde ir.
             {vm.vehicles > 0 && (
@@ -757,6 +762,7 @@ export function FlowInspector({
       ) : (
         <PartRoleRuleSection
           key={state.id}
+          flow={kind === 'china' ? 'china' : 'parts'}
           vm={vm}
           grants={roleGrants}
           canWrite={canWrite}
@@ -914,7 +920,7 @@ export function FlowInspector({
               {kind === 'usa'
                 ? 'No tiene vehículos, historial ni autoclasificación de subasta asociados: se puede borrar de verdad.'
                 : `No tiene ${caps.noun.many} ni historial asociados: se puede borrar de verdad.`}
-              {kind === 'parts' && cascade.label != null && (
+              {kind !== 'usa' && cascade.label != null && (
                 <>
                   {' '}
                   Al borrarla se van también{' '}

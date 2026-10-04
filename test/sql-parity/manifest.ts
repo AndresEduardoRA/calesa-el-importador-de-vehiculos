@@ -313,6 +313,28 @@ export const MANIFEST_FUNCTIONS = [
   'add_vehicle_state_wait',
   'add_part_state_wait',
 
+  // configuracion/lib/china-flow-config.sql-parity.test.ts y flow-config-twins
+  // (tríos): C1 de docs/flujos-por-origen.md (§1.1, §3.2, §6.3, §6.6) — el flujo China.
+  // Las once RPC de configuración (gemelas de las de repuestos y de vehículos, que ya
+  // estaban arriba para comparar firmas), la espera, su catálogo de campos (vacío hasta
+  // C2) y el trigger de forma. delete_part_state, rbac_delete_role y los dos guardianes
+  // ya estaban arriba: C1 los redefine con sólo inserciones y china-flow-bodies.test.ts
+  // fija sus cuerpos línea por línea.
+  '_china_unit_state_requirement_fields',
+  'enforce_china_unit_state_requirement_shape',
+  'create_china_unit_state',
+  'update_china_unit_state',
+  'reorder_china_unit_states',
+  'delete_china_unit_state',
+  'add_china_unit_state_transition',
+  'remove_china_unit_state_transition',
+  'add_china_unit_state_requirement',
+  'set_china_unit_state_requirement_blocking',
+  'set_china_unit_state_requirement_shape',
+  'remove_china_unit_state_requirement',
+  'set_china_unit_state_allowed_roles',
+  'add_china_unit_state_wait',
+
   // logistica/lib/flow-waits-evaluation.sql-parity.test.ts: E2 de
   // docs/flujos-por-origen.md (§3.2–§3.6). Las esperas se evalúan: la regla común de
   // «llegó» (una por tipo de entidad), la cuenta de repuestos de un vehículo (con y sin
@@ -432,6 +454,22 @@ export const MANIFEST_POLICIES = [
   'part_state_requirements: eliminar',
   'part_state_allowed_roles: leer',
 
+  // configuracion/lib/china-flow-config.sql-parity.test.ts (C1): lo mismo para el flujo
+  // China — leer abierto a authenticated; escribir con flows.china.write, sin UPDATE en
+  // las transiciones y sin ninguna escritura en china_unit_state_allowed_roles.
+  'china_unit_states: leer',
+  'china_unit_states: insertar',
+  'china_unit_states: editar',
+  'china_unit_states: eliminar',
+  'china_unit_state_transitions: leer',
+  'china_unit_state_transitions: insertar',
+  'china_unit_state_transitions: eliminar',
+  'china_unit_state_requirements: leer',
+  'china_unit_state_requirements: insertar',
+  'china_unit_state_requirements: editar',
+  'china_unit_state_requirements: eliminar',
+  'china_unit_state_allowed_roles: leer',
+
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): leer con
   // parts.project.read, escribir con parts.project.write (§6.7). Sin ninguna
   // política de DELETE ni de escritura del historial: lo fijan las políticas
@@ -535,6 +573,9 @@ export const MANIFEST_TABLE_POLICIES = [
   // alta y baja, sin política de UPDATE.
   'part_state_allowed_roles',
   'part_state_transitions',
+  // C1 (configuracion/lib/china-flow-config.sql-parity.test.ts): ídem para China.
+  'china_unit_state_allowed_roles',
+  'china_unit_state_transitions',
   // B3a (repuestos/lib/part-projects.sql-parity.test.ts): ninguna de las cuatro
   // tiene política de DELETE, y el historial no tiene NINGUNA de escritura —
   // sólo lo escribirá la RPC de cambio de fase (B3b). Una `FOR ALL` nueva con
@@ -887,6 +928,8 @@ export const MANIFEST_TRIGGERS = [
   // configuracion/lib/part-flow-config.sql-parity.test.ts (B2a): el gemelo del
   // de requisitos de vehículos, SECURITY DEFINER desde el día uno.
   'trg_part_state_requirements_shape_guard',
+  // configuracion/lib/china-flow-config.sql-parity.test.ts (C1): el gemelo para China.
+  'trg_china_unit_state_requirements_shape_guard',
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): el mensaje legible
   // del segundo proyecto de un vehículo.
   'trg_part_projects_vehicle_unique',
@@ -986,6 +1029,12 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_state_requirements_max_files_check',
   'part_state_requirements_allowed_mime_types_check',
   'part_state_transitions_no_self_loop',
+  // configuracion/lib/china-flow-config.sql-parity.test.ts (C1): los requisitos de China
+  // son de dato o de espera —el documento llega con C5—, y `kind = 'wait'` ⇔ wait_part_state_id.
+  'china_unit_state_requirements_kind_check',
+  'china_unit_state_requirements_field_key_check',
+  'china_unit_state_requirements_wait_check',
+  'china_unit_state_transitions_no_self_loop',
   // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): la ruta de un
   // documento está bajo parts/ y en la carpeta de su propio ítem; un archivo
   // aprobado/subido tiene archivo; los estados son los de vehicle_documents.

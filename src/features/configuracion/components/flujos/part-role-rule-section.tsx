@@ -11,13 +11,15 @@ import {
   describePartRule,
   nobodyCanMoveMessage,
   partPhaseRoleIds,
+  type PhaseRuleFlow,
 } from '@/features/configuracion/lib/part-role-rules'
 import { RoleRuleEditor } from './role-rule-editor'
 
 /**
- * «Quién puede mover un repuesto hasta acá» — la regla de roles del flujo de
- * repuestos (B2b, docs/repuestos-y-flujos.md §4.3). Reusa el editor de A7b, y
- * es **bastante más simple que `RoleRuleSection`** porque la regla lo es:
+ * «Quién puede mover un repuesto (o una unidad China) hasta acá» — la regla de roles de los
+ * flujos «por fase»: Repuestos (B2b, docs/repuestos-y-flujos.md §4.3) y China (C1,
+ * docs/flujos-por-origen.md §6.3). Reusa el editor de A7b, y es **bastante más simple que
+ * `RoleRuleSection`** porque la regla lo es:
  *
  *  · Sólo por fase: las transiciones de repuestos no tienen lista propia, así
  *    que no hay «Transiciones de entrada» ni «Usar la regla de la fase».
@@ -32,13 +34,32 @@ import { RoleRuleEditor } from './role-rule-editor'
  *
  * El padre debe montarlo con `key={fase}`.
  */
+const COPY: Record<
+  PhaseRuleFlow,
+  { heading: string; permission: string; config: string }
+> = {
+  parts: {
+    heading: 'Quién puede mover un repuesto hasta acá',
+    permission: 'el permiso de mover repuestos de fase',
+    config: 'repuestos',
+  },
+  china: {
+    heading: 'Quién puede mover una unidad hasta acá',
+    permission: 'el permiso de mover unidades de fase',
+    config: 'China',
+  },
+}
+
 export function PartRoleRuleSection({
   vm,
   grants,
   canWrite,
   busy,
   onSave,
+  flow = 'parts',
 }: {
+  /** De qué flujo es la fase: sólo cambia cómo se nombra lo que se mueve. */
+  flow?: PhaseRuleFlow
   vm: FlowStateVM
   grants: FlowRoleGrants
   canWrite: boolean
@@ -58,21 +79,23 @@ export function PartRoleRuleSection({
     setEditing(false)
   }
 
+  const copy = COPY[flow]
   const stuck = nobodyCanMoveMessage({
     stateName: vm.state.name,
     roleIds,
     grants,
+    flow,
   })
 
   return (
     <section className="border-t border-(--color-line) px-4 py-3.5">
       <h3 className="m-0 mb-2.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
-        Quién puede mover un repuesto hasta acá
+        {copy.heading}
       </h3>
       <p className="m-0 mb-3 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
         Sin roles elegidos,{' '}
         <strong className="text-(--color-ink)">
-          mueve cualquiera que tenga el permiso de mover repuestos de fase
+          mueve cualquiera que tenga {copy.permission}
         </strong>
         . Con roles elegidos, además hay que tener uno de ellos. Acá{' '}
         <strong className="text-(--color-ink)">no hay excepción por rol</strong>
@@ -96,7 +119,7 @@ export function PartRoleRuleSection({
           )}
         </div>
         <p className="m-0 text-[12px] leading-relaxed text-(--color-ink)">
-          {describePartRule(roleIds, grants)}
+          {describePartRule(roleIds, grants, flow)}
         </p>
         {stuck && (
           <p
@@ -121,6 +144,7 @@ export function PartRoleRuleSection({
                   stateName: vm.state.name,
                   roleIds: draft.roleIds,
                   grants,
+                  flow,
                 })
                 return message ? [message] : []
               }}
@@ -135,7 +159,7 @@ export function PartRoleRuleSection({
       {!canWrite && (
         <p className="m-0 mt-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
           Sólo lectura: cambiar esta regla pide el permiso de configurar el
-          flujo de repuestos.
+          flujo de {copy.config}.
         </p>
       )}
     </section>

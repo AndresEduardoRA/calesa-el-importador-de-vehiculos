@@ -81,6 +81,7 @@ configuracion/
 │   ├── document-mime-groups.ts     # MIME_GROUPS («PDF»/«Imágenes», A6) que ofrece el requisito documental, fijado por sql-parity contra storage.buckets('vehicle-files')
 │   ├── state-reorder.ts            # el arrastre de fases en puro: permuta los sort_order ya ocupados + el «esperado» de la lista — con tests y sql-parity contra la RPC
 │   ├── role-guards.ts              # las reglas del RBAC que la UI anticipa (puras, sin I/O)
+│   ├── china-flow-data.ts          # C1: las filas de China con la forma de las de vehículos (chinaStateAsFlowState, …) — puro, con test; como part-flow-data.ts
 │   ├── role-flows.ts               # R1: describeRoleInFlows — qué puede un rol en USA y Repuestos (ver, configurar, mover fase por fase y por qué) — puro; test contra la baseline de state_transition
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
@@ -110,6 +111,8 @@ configuracion/
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
 │   ├── flujos-conexiones.ts        # E3: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA mira Repuestos y al revés)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
+│   ├── flujos-china.ts             # getChinaFlowData (C1): lo mismo para China, con la forma de FlujosData; sin conteos (no hay unidades hasta C2) ni documentos (C5)
+│   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (sin clave, sin `advanceHolders`)
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
 │   ├── flow-transport.ts           # T1: getFlowTransportOptions(flujo) (lo que ofrecen HOY los selectores, la RPC; la usan la tarjeta «Transporte» de USA y el drawer del repuesto) y getFlowTransportData (la oferta de cada flujo + entre qué se elige, para el bloque «Transporte»)
@@ -132,6 +135,7 @@ configuracion/
 │   ├── settings-actions.ts         # updateQuoteSetting (enruta: versión o app_settings), updateDollarRates, updateRegistrationOpen, updateVisitedTtl, updateCompanyInfo, updatePortsDefaultCountry
 │   ├── vehicle-state-actions.ts    # CRUD completo de vehicle_states/vehicle_state_transitions + reorderStates (arrastre) + setTransitionRoles/setStateRoleRule (A7b); un patch auditado cubre todos los campos de negocio
 │   ├── flow-transport-actions.ts   # T1: setFlowTransportOffer → set_flow_transport_offer (reemplaza la oferta ENTERA; gate: la clave de configurar el flujo; PT409)
+│   ├── china-unit-state-actions.ts  # C1: la gemela de part-state-actions para China (once RPC *_china_unit_state*), gate flows.china.write — sin esperas (la pantalla no las ofrece hasta C2/C6)
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
@@ -265,18 +269,20 @@ revalidan `/configuracion/cotizacion` +
 `/cotizaciones/nuevo`.
 
 **`/configuracion/flujos`** gatea por **clave** (B2b, §5.3 de
-`docs/repuestos-y-flujos.md`), y tiene **dos pestañas** (**USA** y **Repuestos**; China
-entra en C1) que se eligen con `?flujo=usa` (o `?flujo=vehiculos`, que sigue
-funcionando como alias) o `?flujo=repuestos` (`FlowTabs`: enlaces, no estado de
-cliente — cada flujo se renderiza en el servidor con sus propias tablas).
+`docs/repuestos-y-flujos.md`), y tiene **tres pestañas** (**USA · China · Repuestos**;
+China entró con C1, `docs/flujos-por-origen.md` §1.3) que se eligen con `?flujo=usa` (o
+`?flujo=vehiculos`, que sigue funcionando como alias), `?flujo=china` o `?flujo=repuestos`
+(`FlowTabs`: enlaces, no estado de cliente — cada flujo se renderiza en el servidor con sus
+propias tablas).
 `lib/flow-access.ts` lo decide, puro y con tests:
 
 - **Edita** cada pestaña quien tiene _su_ clave: `logistics.state_config.write`
-  (USA, hoy `admin` y `owner`) o `flows.parts.write` (repuestos).
+  (USA, hoy `admin` y `owner`), `flows.china.write` (China, sólo dueño y admin: decisión #5
+  de §14) o `flows.parts.write` (repuestos).
 - **Ve** una pestaña quien la edita, y además dueño y admin aunque no la tengan
   (solo lectura: la configuración es lo que explica por qué algo está trabado).
-  Un rol aditivo sobre asesor que sólo tiene `flows.parts.write` entra y ve
-  **sólo** Repuestos.
+  Un rol aditivo sobre asesor que sólo tiene `flows.parts.write` (o `flows.china.write`)
+  entra y ve **sólo** esa pestaña.
 - Un `?flujo=` que la persona no puede ver (o uno desconocido, o ninguno) **cae a
   la pestaña que sí puede ver**: ni 404 ni una pantalla vacía. `notFound()`
   sólo si no ve ninguna. La perspectiva simulada se respeta (el rol sale de
@@ -541,6 +547,35 @@ menos un pago registrado; su mensaje sólo trae la etiqueta, nunca un monto).
 Los prefijos de los dos flujos no se pisan (`transport.*`/`vehicle.*` frente a
 `item.*`/`project.*`), así que `flowFieldLabel` resuelve los dos con un solo
 lookup. Ver DECISIONES, B2a y B3b.
+
+**El flujo China (C1 de `docs/flujos-por-origen.md` §1.1, §6.3).** Gemelo de Repuestos para el tercer
+flujo, y con el mismo mecanismo: sus fases se arman desde la pestaña **China** con
+`china-unit-state-actions.ts` (once RPC `*_china_unit_state*`, mismas firmas que las de
+Repuestos) y se leen con `queries/flujos-china.ts`, que adapta las filas con
+`lib/china-flow-data.ts` (`chinaStateAsFlowState`, …) a la forma de las de vehículos. Lo que ya
+corre en la pantalla —el camino, la lista, el inspector, «Revisar», el historial acotado por
+`target_table`— no sabe de qué flujo viene. Lo que China **todavía no tiene**, y la pantalla dice
+en vez de esconder:
+
+- **Documentos** (llegan con C5): `FLOW_STRUCTURE.china.documentCatalog = 'none'`. «Qué pide para
+  entrar» no ofrece «Documento» y explica por qué; si alguien lo pide por la API,
+  `add_china_unit_state_requirement` lo rechaza con 22023 y un mensaje que dice qué se puede pedir.
+- **Datos** (llegan con C2, junto con su evaluador): `CHINA_FLOW_FIELDS` nace vacío, espejo del
+  catálogo vacío de la base (`_china_unit_state_requirement_fields`). Fijado por
+  `china-flow-config.sql-parity.test.ts`.
+- **Esperas** (`add_china_unit_state_wait`, a una fase de Repuestos): la RPC existe y se prueba, pero
+  **la pantalla no las ofrece todavía**: nadie las evalúa hasta C2 y la pestaña Repuestos no ve las
+  de China hasta C6 (E1 antes de E3, mismo criterio). Borrar una fase de Repuestos que una de China
+  espera da un mensaje legible (`delete_part_state` la cuenta).
+- **Clave de mover** (`china.unit.advance`, C2): la regla de roles por fase se edita, pero sin
+  `advanceHolders` el aviso «nadie puede mover hasta acá» no se inventa
+  (`queries/flujos-phase-roles.ts`, compartido con Repuestos).
+- **Transporte** (bloque «Transporte» de la pestaña, C3), **la fila China del bloque de roles** (C2),
+  **demora** (D1) y **fase de llegada** (C6): ninguno de los tres aparece.
+
+El género importa: lo que recorre China es **una unidad** (femenino) y los textos genéricos de la pantalla
+ya decían «un/el/ningún {sustantivo}». `nounForms(kind)` (`lib/flow-model.ts`) da los determinantes y
+el adjetivo que concuerdan; para USA y Repuestos salen idénticos a como eran.
 
 **La base del flujo de repuestos (B2a de `docs/repuestos-y-flujos.md` §1.1).**
 Cuatro tablas propias (`part_states`, `part_state_transitions`,
@@ -881,20 +916,20 @@ en la base. `lib/role-guards.ts` no repite esas reglas para decidir: las
 repite para **explicarlas antes**, con el control deshabilitado y el motivo
 visible (patrón `disabledReason` de `XCell`).
 
-| Regla                                                                                                                                  | Dónde decide                                                                      | Cómo se anticipa                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Dominancia: no se administra un rol con permisos que no se tienen (§4.5)                                                               | las 6 RPC, contra `my_permissions()`                                              | fila "Solo lectura" + toggles y botones deshabilitados                                                                                                                                                                               |
-| No se otorga un permiso que no se tiene                                                                                                | ídem, antes **y** después del cambio                                              | toggle deshabilitado con el motivo                                                                                                                                                                                                   |
-| Los roles de sistema no se borran ni cambian su `key` (§4.3)                                                                           | `rbac_roles_guard()` + las RPC                                                    | botón deshabilitado + `key` de solo lectura                                                                                                                                                                                          |
-| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                                                                                  | CONSTRAINT TRIGGER diferido                                                       | esos 3 toggles quedan fijos con el motivo                                                                                                                                                                                            |
-| Nadie puede dejar al sistema sin administrador de permisos (§9.1)                                                                      | ídem, al COMMIT                                                                   | aviso permanente si solo queda 1, y aviso al guardar                                                                                                                                                                                 |
-| Ningún rol se queda sin al menos uno de un arreglo de "claves protegidas" (§9.1: `logistics.state_config.write` y `flows.parts.write`) | `rbac_set_role_permissions()` (amigable) + el mismo CONSTRAINT TRIGGER (absoluto) | el toggle de la clave que sólo tiene este rol queda deshabilitado: «Es el último rol con «…»» (`lastHolderKeys`); el arreglo espejado es `PROTECTED_PERMISSION_KEYS`, fijado contra el catálogo por `role-guards.sql-parity.test.ts` |
-| El catálogo de permisos es fijo por código (§4.6)                                                                                      | no hay RPC de alta                                                                | nota en la matriz explicando por qué no hay botón                                                                                                                                                                                    |
+| Regla                                                                                                                                                       | Dónde decide                                                                      | Cómo se anticipa                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dominancia: no se administra un rol con permisos que no se tienen (§4.5)                                                                                    | las 6 RPC, contra `my_permissions()`                                              | fila "Solo lectura" + toggles y botones deshabilitados                                                                                                                                                                               |
+| No se otorga un permiso que no se tiene                                                                                                                     | ídem, antes **y** después del cambio                                              | toggle deshabilitado con el motivo                                                                                                                                                                                                   |
+| Los roles de sistema no se borran ni cambian su `key` (§4.3)                                                                                                | `rbac_roles_guard()` + las RPC                                                    | botón deshabilitado + `key` de solo lectura                                                                                                                                                                                          |
+| El rol `owner` no pierde las 3 claves `rbac.*` (§9.1)                                                                                                       | CONSTRAINT TRIGGER diferido                                                       | esos 3 toggles quedan fijos con el motivo                                                                                                                                                                                            |
+| Nadie puede dejar al sistema sin administrador de permisos (§9.1)                                                                                           | ídem, al COMMIT                                                                   | aviso permanente si solo queda 1, y aviso al guardar                                                                                                                                                                                 |
+| Ningún rol se queda sin al menos uno de un arreglo de "claves protegidas" (§9.1: `logistics.state_config.write`, `flows.parts.write` y `flows.china.write`) | `rbac_set_role_permissions()` (amigable) + el mismo CONSTRAINT TRIGGER (absoluto) | el toggle de la clave que sólo tiene este rol queda deshabilitado: «Es el último rol con «…»» (`lastHolderKeys`); el arreglo espejado es `PROTECTED_PERMISSION_KEYS`, fijado contra el catálogo por `role-guards.sql-parity.test.ts` |
+| El catálogo de permisos es fijo por código (§4.6)                                                                                                           | no hay RPC de alta                                                                | nota en la matriz explicando por qué no hay botón                                                                                                                                                                                    |
 
 ### El bloque «Flujos» (R1)
 
-Arriba de la matriz, en el detalle de cada rol: por flujo (USA, Repuestos; China
-llega con C1), **Ver · Configurar · Mover** y de dónde sale cada respuesta (la
+Arriba de la matriz, en el detalle de cada rol: por flujo (USA, Repuestos; la fila China
+llega con C2, cuando existen `china.unit.*`), **Ver · Configurar · Mover** y de dónde sale cada respuesta (la
 clave, con salto a su fila; el rol de sistema; las concesiones de la fase).
 `describeRoleInFlows` (`lib/role-flows.ts`) calcula **sin I/O** lo que ya espejan
 `passesRoleGate` (USA, entrada por entrada: la transición con lista propia o la

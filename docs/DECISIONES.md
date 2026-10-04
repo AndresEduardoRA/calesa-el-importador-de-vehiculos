@@ -9957,3 +9957,98 @@ existían, así que no hay `gen:types` ni snapshot nuevos (salen idénticos).
 ### Lo que no se hizo (a propósito)
 
 C1 y todo lo que sigue, y la pestaña China (`?flujo=china` sigue sin pestaña).
+
+## 2026-10-04 — C1 de flujos-por-origen: el flujo China (base, clave, guardián y pestaña)
+
+`docs/flujos-por-origen.md` §1.1, §3.2, §6.3, §6.6, §10, §12 (C1). El tercer flujo existe: **se arman sus fases con sus transiciones desde
+`/configuracion/flujos`**, la pestaña **China** aparece entre USA y Repuestos (estaba escondida desde F1), y `flows.china.write` es una clave real,
+sembrada sólo en dueño y admin (decisión #5 de §14) y protegida por el guardián. **No hay unidades todavía** (`china_units` es C2): el flujo se
+arma y nadie lo recorre. Migración `20261003210000_china_flow_config.sql`.
+
+### Lo que decide este paso
+
+- **§7.1 y el plan de C1 se contradecían: manda C1.** §7.1 dice que `china_unit_state_requirements` tiene «los tres tipos»; C1 dice «de dato y de
+  espera desde el primer día; de documento no, hasta C5». Siguen las dos cosas a la vez: la tabla nace **sin las columnas de documento** y con
+  `CHECK (kind IN ('field','wait'))`, y C5 las agrega y amplía el `CHECK` (aditivo). §7.1 es el estado final. Un requisito de documento se
+  rechaza con **22023** y un mensaje que dice por qué y qué se puede pedir en su lugar; `add_china_unit_state_requirement` conserva la firma de sus
+  dos gemelas (cantidad y formatos incluidos, que no mira) para que la pantalla reciba las acciones de los tres flujos sin adaptar nada.
+- **Un dato tampoco se puede cargar, y es a propósito.** El catálogo `unit.*` nace vacío (el plan lo dice, como B2a con `item.*`): el trigger de forma
+  y la RPC dan 23514 ante cualquier `field_key`, y `CHINA_FLOW_FIELDS` es la lista vacía que lo espeja. Cargar «el contenedor es obligatorio»
+  antes de que algo lo evalúe sería frenar unidades de golpe el día que llegue C2.
+- **La espera existe y la pantalla no la ofrece.** `add_china_unit_state_wait` (misma firma que `add_part_state_wait`, la fase esperada llamada
+  `p_wait_state_id`) se prueba con la sonda; pero nadie evalúa una espera de China hasta C2 y la pestaña Repuestos no ve las de China hasta C6
+  (su bloque «Esperan a este flujo…» mira un solo flujo). Ofrecerla ahora habría creado una espera que no frena ni se ve desde su otro
+  extremo: E1 antes de E3, mismo criterio. Lo que sí es consistente desde hoy en la base: **borrar una fase de Repuestos que una de China espera
+  da un mensaje legible** (`delete_part_state` suma el conteo —sólo inserciones sobre su cuerpo vigente— y la FK `RESTRICT` es la red).
+- **Borrar una fase de China cascadea** transiciones, requisitos y concesiones, como `delete_part_state` desde B2b y no como la primera versión
+  de B2a: las FK son `CASCADE`, la RPC cuenta lo que se va y lo deja en la auditoría (`transitions_removed`, `requirements_removed`,
+  `extra_roles` por nombre). Sólo rechaza la fase inicial; C2 le suma «unidades en la fase» y su historial.
+- **Cuatro objetos que ya existían se redefinen con sólo inserciones** (`delete_part_state`, `rbac_delete_role` y los dos guardianes, cuyo único
+  cambio es un literal en el arreglo de claves protegidas): **tres lugares** que `role-guards.sql-parity.test.ts` ata —los dos de la base y
+  `PROTECTED_PERMISSION_KEYS`—, sin aflojarlo. `rbac_delete_role` y los guardianes ya están en producción: `china-flow-bodies.test.ts` fija
+  línea por línea que ninguna cambió ni se movió.
+- **Sin `advanceHolders` el aviso «nadie puede mover hasta acá» no se inventa.** La regla de roles por fase se edita, pero `china.unit.advance`
+  nace en C2: antes, ningún rol la tiene y avisarlo en cada fase restringida sería decir algo que no decidió quien configura
+  (`queries/flujos-phase-roles.ts`, que sale de `flujos-repuestos.ts` y lo comparten los dos flujos «por fase»).
+- **Una unidad es femenino, y la pantalla ya decía «un/el/ningún {sustantivo}».** `FLOW_STRUCTURE.china.noun` ya existía (`unidad`) pero cada texto
+  genérico del inspector, la lista, el camino y los diálogos llevaba su artículo masculino escrito: «un unidad», «el unidad». `nounForms(kind)`
+  da los determinantes y el adjetivo que concuerdan, y se usa en cada uno de esos textos; para USA y Repuestos salen idénticos a como eran.
+- **Lo que la pestaña China no muestra todavía**: el bloque «Transporte» (C3: la unidad todavía no tiene transporte), la fila China del bloque de
+  roles de `/configuracion/roles` (C2, cuando existen `china.unit.*`), la demora (D1) y la fase de llegada (C6). «Reglas» y «Conexiones» sí: las
+  cuatro reglas salen «no disponible en este flujo», con su motivo.
+- **`flow-config-twins` en tríos, sin tocar el archivo de los pares.** `china-flow-config.sql-parity.test.ts` y su sonda extienden la promesa a China:
+  la misma firma que las dos gemelas y el mismo SQLSTATE que la de Repuestos, **que ya lo era del de USA** (57 casos medidos con las RPC reales;
+  ninguna diferencia), más las **cinco divergencias**, nombradas con las dos salidas a la vista —todas porque China no tiene documentos ni datos
+  todavía—. Una sexta tiene que decidirse ahí.
+
+### Lo que se vio
+
+- **El fixture de la propia sonda mordió a su primera versión.** Una fase de Repuestos «libre» que la sonda usaba para el caso `deleteState/ok` era
+  también la esperada por una fase de China de las fixtures: el SQLSTATE de Repuestos era 23514 y el de China `null`, y la sonda marcaba un par
+  distinto. Era la prueba de que el conteo nuevo de `delete_part_state` funciona; se separaron las fixtures.
+- **El `BEFORE INSERT` de forma corre antes que la RLS**: un asesor sin la clave que inserta directo una fila con un `field_key` inválido ve el 23514 del
+  trigger y no el 42501 de la política. No filtra nada (el mensaje habla del catálogo, no de datos) pero `F27` mide el 42501 con una fila válida
+  —una espera—, como F9 con un documento.
+- **El chequeo de «el último que define» de `flow-waits-bodies.test.ts` (E1) busca el `CREATE` por su texto** (`"public"."delete_part_state"(`), y la
+  redefinición de C1 sale de `pg_get_functiondef` (`public.delete_part_state(`): ese test **no la ve** y por eso sigue verde sin tocarlo. No es la
+  intención de E1 —ahí «E1 es la última definición» era cierto sólo hasta hoy—; lo cubre `china-flow-bodies.test.ts`, que sí la mira. Conviene que
+  un próximo paso unifique el criterio de esos dos tests.
+
+### Los tests que C1 vuelve falsos (se cambiaron, con permiso explícito)
+
+El encargo era que las pestañas USA y Repuestos siguieran con sus tests verdes **sin tocarlos**, y que si alguno había que cambiarlo se parara a
+explicarlo. Se paró: **ocho tests unitarios y un e2e** afirmaban «China no existe todavía». Ningún cambio altera lo que USA o Repuestos hacen;
+todos son efecto de lo que C1 busca (la pestaña China, la clave `flows.china.write` para dueño y admin, #5 de §14). Se aplicaron tras la
+aprobación del dueño del repo:
+
+- `flow-access.test.ts` (3): `FLOW_TABS` es `[usa, china, parts]`; el resto de las filas sigue igual.
+- `part-flow-config.sql-parity.test.ts` (2): el arreglo de claves protegidas de los dos guardianes tiene tres claves (el `role-guards`
+  parity, que ata esos dos sitios con `PROTECTED_PERMISSION_KEYS`, no se tocó).
+- `flow-rules.sql-parity.test.ts` (1) y `flow-transport.sql-parity.test.ts` (1): «sin la clave de configurar ESE flujo → 42501, también China» se
+  probaba con **el dueño** porque nadie tenía la clave de China; ahora la tiene. Las sondas lo corren como **un asesor sin clave**, así que el
+  42501 sigue probando la puerta, y se agregó la aserción positiva de que el dueño y el admin ahora **la cruzan** (`set_flow_rule('china', …)` →
+  22023 «no tiene dónde leerla»; `set_flow_transport_offer('china', …)` → escribe).
+- `flow-transport.sql-parity.test.ts` (1): «cada RPC pide la MISMA clave que la pestaña» buscaba `when 'china'`; en las RPC de transporte China es
+  la rama `else` de la cuenta de la clave. **No se aflojó**: para China exige que esa rama `else` nombre `flows.china.write`.
+- `e2e/demora-lectores.spec.ts:122`: «China todavía no tiene pestaña» pasa a exigir los enlaces `USA, China, Repuestos`. Se comprobó que **falla
+  sólo con C1** (con el código de `HEAD` pasa) y que no es intermitente.
+
+### Efecto de C1 sobre una RPC anterior: el transporte de China ya es alcanzable
+
+`set_flow_transport_offer('china', …)` (E-transporte, anterior a C1) ya pedía `flows.china.write` en la rama `else` de su cuenta de la clave.
+Hasta C1 nadie la tenía, así que nadie podía llamarla para China; desde C1 **el dueño y el admin pueden configurarla por RPC directa antes de
+que exista la pantalla** (el bloque Transporte de China es C3, y la pestaña de C1 no lo ofrece). No es un hueco: es la misma configuración,
+con la misma puerta, que la pantalla escribirá después, y quien llega ahí ya puede configurar el flujo. Queda fijado por la aserción positiva
+de `flow-transport.sql-parity.test.ts`.
+
+### Verificación
+
+- `pnpm typecheck`, `pnpm run lint` en 0 errores y 0 warnings.
+- `supabase db reset` limpio con la CLI instalada (2.109.1): `rbac-smoke --check` **idéntico** tras regenerar la baseline (`state_transition` y
+  `state_catalog` sin una línea de diferencia; 136 líneas nuevas y 46 modificadas, explicadas en `docs/rbac/README.md`) y `pnpm verify:leaks`
+  **274 OK · 0 FAIL** (la sección nueva, F27, son 13), medidos **antes** de la suite e2e.
+
+### Lo que no se hizo (a propósito)
+
+C2 y todo lo que sigue: ninguna unidad, ningún transporte, ninguna clave `china.unit.*`, ni la fila China del bloque de roles. La pestaña no
+ofrece esperas, datos ni documentos todavía. La demora de China (D1) y la fase de llegada (C6) tampoco.

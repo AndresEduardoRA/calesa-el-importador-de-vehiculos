@@ -13,6 +13,7 @@ import {
 import {
   FLOW_LABEL,
   FLOW_STRUCTURE,
+  nounForms,
   requirementName,
   type FlowKind,
   type FlowRequirement,
@@ -176,7 +177,7 @@ function ShapeFields({
 function waitMeaning(flowKind: FlowKind, otherFlowLabel: string): string {
   return flowKind === 'parts'
     ? `El repuesto no entra a la fase hasta que su vehículo llegó a la fase elegida de ${otherFlowLabel}.`
-    : `El vehículo no entra a la fase hasta que todos sus repuestos en curso llegaron a la fase elegida de ${otherFlowLabel}: no cuentan los de stock ni los que terminaron sin llegar.`
+    : `${flowKind === 'china' ? 'La unidad' : 'El vehículo'} no entra a la fase hasta que todos sus repuestos en curso llegaron a la fase elegida de ${otherFlowLabel}: no cuentan los de stock ni los que terminaron sin llegar.`
 }
 
 /**
@@ -277,8 +278,13 @@ export function StateRequirementsSection({
   // repuestos se llenó en B3b); el guardia queda por si un flujo nace sin él.
   const offersFields = fields.length > 0
 
+  // Un flujo sin documentos todavía (China hasta C5) no ofrece «Documento»: arranca en lo que sí.
+  const hasDocuments = caps.documentCatalog !== 'none'
+
   function openAdding() {
-    setKind('document')
+    setKind(
+      hasDocuments ? 'document' : fieldCandidates.length > 0 ? 'field' : 'wait',
+    )
     setDocumentTypeId(docCandidates[0]?.id ?? '')
     setFieldKey(fieldCandidates[0]?.fieldKey ?? '')
     setWaitStateId(waitCandidates[0]?.id ?? '')
@@ -343,6 +349,19 @@ export function StateRequirementsSection({
         docCandidates.length === 0 &&
         fieldCandidates.length === 0 &&
         waitCandidates.length === 0 &&
+        !hasDocuments && (
+          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Todavía no hay nada que pedir en una fase de este flujo: los
+            documentos y los datos de las {caps.noun.many} se agregan más
+            adelante.
+          </p>
+        )}
+
+      {canWrite &&
+        !adding &&
+        docCandidates.length === 0 &&
+        fieldCandidates.length === 0 &&
+        waitCandidates.length === 0 &&
         caps.documentCatalog === 'page' && (
           <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
             No hay tipos de documento activos para pedir en esta fase
@@ -367,7 +386,9 @@ export function StateRequirementsSection({
               size="sm"
               className="mb-2"
               options={[
-                { value: 'document', label: 'Documento' },
+                ...(hasDocuments
+                  ? [{ value: 'document', label: 'Documento' }]
+                  : []),
                 ...(offersFields ? [{ value: 'field', label: 'Dato' }] : []),
                 ...(waitCandidates.length > 0
                   ? [{ value: 'wait', label: 'Espera' }]
@@ -486,7 +507,7 @@ export function StateRequirementsSection({
         <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
           {flowKind === 'usa'
             ? 'Esta fase no pide ningún documento, dato ni espera. El medidor de un vehículo acá muestra «—», que significa «nadie definió qué se espera», no «está al día».'
-            : 'Esta fase no pide ningún documento, dato ni espera: cualquier repuesto puede entrar a ella sin cargar nada.'}
+            : `Esta fase no pide ningún documento, dato ni espera: cualquier ${caps.noun.one} puede entrar a ella sin cargar nada.`}
         </p>
       )}
 
@@ -525,7 +546,7 @@ function describeWait(
   }
   return flowKind === 'parts'
     ? `Ningún repuesto entra a «${stateName}» hasta que su vehículo llegó a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
-    : `Ningún vehículo entra a «${stateName}» hasta que sus repuestos en curso llegaron a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
+    : `${nounForms(flowKind).Ningun} ${FLOW_STRUCTURE[flowKind].noun.one} entra a «${stateName}» hasta que sus repuestos en curso llegaron a «${wait.stateName}» de ${flow}.${entities > 0 ? ` Hoy hay ${entities} adentro.` : ''}`
 }
 
 function RequirementCard({
@@ -659,7 +680,7 @@ function RequirementCard({
         {r.wait
           ? describeWait(r.wait, r.isBlocking, flowKind, stateName, vehicles)
           : r.isBlocking
-            ? `Ningún ${caps.noun.one} entra a «${stateName}» sin ${
+            ? `${nounForms(flowKind).Ningun} ${caps.noun.one} entra a «${stateName}» sin ${
                 r.kind === 'document'
                   ? 'este documento aprobado'
                   : 'este dato cargado'

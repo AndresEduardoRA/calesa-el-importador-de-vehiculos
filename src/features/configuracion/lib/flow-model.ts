@@ -8,6 +8,7 @@ import type {
   VehicleStateTransition,
 } from '@/types/database'
 import {
+  CHINA_FLOW_FIELDS,
   FLOW_FIELDS,
   PART_FLOW_FIELDS,
   flowFieldLabel,
@@ -17,8 +18,7 @@ import { resolveFlowRules, type FlowRules } from './flow-rules'
 
 /**
  * Los tres flujos que gobierna `/configuracion/flujos` (docs/flujos-por-origen.md
- * §1.3): **USA** (el de vehículos de siempre), **China** (sus fases llegan en C1;
- * hasta entonces no tiene pestaña) y **Repuestos** (B2). Un motor, una pantalla,
+ * §1.3): **USA** (el de vehículos de siempre), **China** (C1) y **Repuestos** (B2). Un motor, una pantalla,
  * un catálogo de fases por flujo. Se llamaba `'vehicles'` y no decía cuál de los
  * dos flujos de vehículos era: es el argumento de RyF §1.2 contra un nombre que
  * mentiría para siempre. Son también las claves de `flow_settings.flow_key`.
@@ -79,7 +79,7 @@ export interface FlowStructure {
   /**
    * Quién puede mover hasta una fase. `'vehicle'`: el enum con su exención de
    * dueño/admin, roles adicionales y lista por transición (A7). `'phase'`:
-   * sólo roles, sólo por fase, sin exención (§4.3).
+   * sólo roles, sólo por fase, sin exención (§4.3; también China, §6.3).
    */
   roleRule: 'vehicle' | 'phase'
   /** Los datos evaluables que ofrece «Qué pide para entrar». Vacío = sólo documentos. */
@@ -88,10 +88,12 @@ export interface FlowStructure {
    * Dónde se administra el catálogo de tipos de documento. `'modal'`: el de
    * USA, acá mismo. `'page'`: el de repuestos vive en `/repuestos/catalogos`
    * (otra clave, `parts.catalog.write`), y renombrar un tipo desde un requisito
-   * no se ofrece.
+   * no se ofrece. `'none'`: el flujo todavía no tiene documentos (China hasta C5, §12):
+   * «Qué pide para entrar» no ofrece «Documento» y dice por qué.
    */
-  documentCatalog: 'modal' | 'page'
-  noun: { one: string; many: string }
+  documentCatalog: 'modal' | 'page' | 'none'
+  /** El sustantivo de lo que recorre el flujo, con su género (`unidad` es femenino). */
+  noun: { one: string; many: string; feminine: boolean }
 }
 
 export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
@@ -100,23 +102,57 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     roleRule: 'vehicle',
     requirementFields: FLOW_FIELDS,
     documentCatalog: 'modal',
-    noun: { one: 'vehículo', many: 'vehículos' },
+    noun: { one: 'vehículo', many: 'vehículos', feminine: false },
   },
-  // China no tiene fases hasta C1: esto es sólo para que el tipo sea total.
+  // China (C1): sus fases se arman desde la pantalla como las de repuestos, pero sin
+  // datos evaluables (llegan con C2), sin documentos (C5) y sin fase de llegada (C6).
   china: {
     arrivalMarker: false,
     roleRule: 'phase',
-    requirementFields: [],
-    documentCatalog: 'page',
-    noun: { one: 'unidad', many: 'unidades' },
+    requirementFields: CHINA_FLOW_FIELDS,
+    documentCatalog: 'none',
+    noun: { one: 'unidad', many: 'unidades', feminine: true },
   },
   parts: {
     arrivalMarker: false,
     roleRule: 'phase',
     requirementFields: PART_FLOW_FIELDS,
     documentCatalog: 'page',
-    noun: { one: 'repuesto', many: 'repuestos' },
+    noun: { one: 'repuesto', many: 'repuestos', feminine: false },
   },
+}
+
+/**
+ * Los determinantes y el adjetivo que concuerdan con el sustantivo del flujo: «un vehículo»,
+ * «un repuesto», pero «una unidad». Para los textos de la pantalla que nombran lo que recorre
+ * el flujo con un artículo delante (los de los flujos masculinos salen idénticos a como eran).
+ */
+export function nounForms(kind: FlowKind) {
+  return FLOW_STRUCTURE[kind].noun.feminine
+    ? {
+        un: 'una',
+        el: 'la',
+        El: 'La',
+        ningun: 'ninguna',
+        Ningun: 'Ninguna',
+        todo: 'toda',
+        nuevo: 'nueva',
+        los: 'las',
+        Los: 'Las',
+        viejos: 'viejas',
+      }
+    : {
+        un: 'un',
+        el: 'el',
+        El: 'El',
+        ningun: 'ningún',
+        Ningun: 'Ningún',
+        todo: 'todo',
+        nuevo: 'nuevo',
+        los: 'los',
+        Los: 'Los',
+        viejos: 'viejos',
+      }
 }
 
 /** «1 vehículo» / «3 repuestos». */
@@ -915,12 +951,13 @@ export function stateDeletionBlockers(
 ): StateDeletionBlocker[] {
   const blockers: StateDeletionBlocker[] = []
   const { one, many } = FLOW_STRUCTURE[kind].noun
+  const f = nounForms(kind)
   const plural = (n: number) => (n === 1 ? one : many)
 
   if (vm.state.is_initial) {
     blockers.push({
       key: 'initial',
-      label: `Es la fase inicial: todo ${one} nuevo entra por acá.`,
+      label: `Es la fase inicial: ${f.todo} ${one} ${f.nuevo} entra por acá.`,
     })
   }
   if (vm.vehicles > 0) {

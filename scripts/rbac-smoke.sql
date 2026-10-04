@@ -877,6 +877,11 @@ begin
       -- repuestos ajenos.
       ('_part_item_field_is_set',            'evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase'),
       ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC'),
+      -- C1 (docs/flujos-por-origen.md §3.2, §12): el catálogo de campos del flujo China
+      -- (vacío hasta C2) y el trigger de forma de sus requisitos. Sólo los llaman las RPC
+      -- de requisitos y el trigger, todos SECURITY DEFINER.
+      ('_china_unit_state_requirement_fields', 'catalogo de campos del flujo China; sólo lo llaman el trigger de forma y las RPC'),
+      ('enforce_china_unit_state_requirement_shape', 'trigger de forma de china_unit_state_requirements; no es una RPC'),
       -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
       -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.
       ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC'),

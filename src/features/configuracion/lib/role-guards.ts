@@ -49,6 +49,7 @@ export const OWNER_LOCKED_KEYS: readonly string[] = [
 export const PROTECTED_PERMISSION_KEYS: readonly string[] = [
   'logistics.state_config.write',
   'flows.parts.write',
+  'flows.china.write',
 ]
 
 /**

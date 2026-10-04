@@ -412,6 +412,126 @@ export function partFlowAuditCount(action: string): number {
   )
 }
 
+// ── C1: el flujo China ───────────────────────────────────────────────────────
+
+export interface ChinaFlowRoleFixture {
+  roleId: string
+  roleName: string
+  advisorEmail: string
+}
+
+/**
+ * Un rol aditivo —no de sistema— que contiene SOLO `flows.china.write`, asignado a `asesor2`:
+ * el actor de la verificación de C1 (entra a `/configuracion/flujos` por la clave, no por el
+ * rol base). Las claves se ponen con la RPC real (`rbac_set_role_permissions`, como el dueño:
+ * gate y dominancia incluidos), igual que `createPartsFlowRoleFixture`.
+ */
+export function createChinaFlowRoleFixture(): ChinaFlowRoleFixture {
+  const ts = Date.now()
+  const advisorEmail = 'asesor2@importadora.bo'
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${advisorEmail}'`,
+  )
+
+  const roleName = `E2E C1 flujos ${ts}`
+  const roleId = psql(`
+    insert into roles (key, name, is_system, sort_order)
+    values ('e2e_c1_${ts}', '${roleName}', false, 953)
+    returning id
+  `)
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.rbac_set_role_permissions(
+      '${roleId}'::uuid, array['flows.china.write']::text[]);
+    reset role;
+  `)
+  psql(`
+    insert into user_roles (user_id, role_id, is_primary)
+    values ('${advisorId}', '${roleId}', false)
+  `)
+
+  return { roleId, roleName, advisorEmail }
+}
+
+/** Las concesiones de fase primero (la FK del rol es RESTRICT), después la asignación y el rol. */
+export function cleanupChinaFlowRoleFixture(
+  fixture: ChinaFlowRoleFixture,
+): void {
+  psql(
+    `delete from china_unit_state_allowed_roles where role_id = '${fixture.roleId}'`,
+  )
+  psql(`delete from user_roles where role_id = '${fixture.roleId}'`)
+  psql(`delete from roles where id = '${fixture.roleId}'`)
+}
+
+/** Las fases de China que un spec de C1 creó por la UI (borrar la fase se lleva sus transiciones). */
+export function cleanupChinaStatesByName(names: readonly string[]): void {
+  const list = names.map((n) => `'${n.replace(/'/g, "''")}'`).join(', ')
+  psql(`delete from china_unit_states where name in (${list})`)
+}
+
+export function chinaStateNames(): string[] {
+  const out = psql(
+    `select name from china_unit_states order by sort_order, name`,
+  )
+  return out ? out.split('\n') : []
+}
+
+export function chinaTransitionCount(): number {
+  return Number(psql(`select count(*) from china_unit_state_transitions`))
+}
+
+/** Lo que el flujo China dejó en la bitácora para un verbo (sus tres `target_table`). */
+export function chinaFlowAuditCount(action: string): number {
+  return Number(
+    psql(
+      `select count(*) from audit_logs where action = '${action}' and target_table like 'china\\_unit\\_state%'`,
+    ),
+  )
+}
+
+/** Las fases y transiciones de Repuestos, que NO deben moverse por tocar China. */
+export function partFlowCounts(): { states: number; transitions: number } {
+  return {
+    states: Number(psql(`select count(*) from part_states`)),
+    transitions: Number(psql(`select count(*) from part_state_transitions`)),
+  }
+}
+
+/**
+ * Llama a una RPC de China como `email` por la API (rol `authenticated`, como la app) y devuelve
+ * el mensaje con el que se rechazó, o `null` si pasó. Las fixtures de arriba no sirven para esto:
+ * `psql` hace `ON_ERROR_STOP` y lanza.
+ */
+export function chinaRpcError(email: string, call: string): string | null {
+  const userId = psql(`select id from profiles where email = '${email}'`)
+  try {
+    psql(`
+      select set_config('request.jwt.claims',
+        json_build_object('sub', '${userId}', 'role', 'authenticated')::text, false);
+      set role authenticated;
+      ${call};
+      reset role;
+    `)
+    return null
+  } catch (error) {
+    const stderr = (error as { stderr?: string }).stderr ?? String(error)
+    return /ERROR:\s+(.*)/.exec(stderr)?.[1]?.trim() ?? stderr
+  }
+}
+
+/** El id de una fase de China por su nombre (para llamar a una RPC con él). */
+export function chinaStateIdByName(name: string): string {
+  return psql(
+    `select id from china_unit_states where name = '${name.replace(/'/g, "''")}'`,
+  )
+}
+
 // ── B3b: el cambio de fase de un repuesto ────────────────────────────────────
 
 export interface PartMoveFixture {

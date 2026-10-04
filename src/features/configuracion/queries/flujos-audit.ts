@@ -32,7 +32,7 @@ export const FLUJOS_ACTIONS = [
 
 /**
  * Las tablas que cada flujo audita, por `audit_logs.target_table`. **Las RPC de
- * repuestos reutilizan los verbos de las de vehículos** (`state_created`,
+ * repuestos y de China reutilizan los verbos de las de vehículos** (`state_created`,
  * `transition_deleted`…) y se distinguen sólo por esta columna (B2a,
  * docs/DECISIONES.md): sin acotar por ella, el historial de vehículos mostraría
  * las fases de repuestos y al revés. `document_types` es el catálogo de tipos de
@@ -46,8 +46,11 @@ export const FLUJOS_AUDIT_TABLES = {
     'vehicle_state_requirements',
     'document_types',
   ],
-  // China no tiene fases hasta C1.
-  china: [],
+  china: [
+    'china_unit_states',
+    'china_unit_state_transitions',
+    'china_unit_state_requirements',
+  ],
   parts: ['part_states', 'part_state_transitions', 'part_state_requirements'],
 } as const satisfies Record<FlowKind, readonly string[]>
 

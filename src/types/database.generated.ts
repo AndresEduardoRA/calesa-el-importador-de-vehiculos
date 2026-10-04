@@ -889,6 +889,216 @@ export type Database = {
           },
         ]
       }
+      china_unit_state_allowed_roles: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          role_id: string
+          state_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          role_id: string
+          state_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          role_id?: string
+          state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_state_allowed_roles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_allowed_roles_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_allowed_roles_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_unit_state_requirements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          field_key: string | null
+          id: string
+          is_blocking: boolean
+          kind: string
+          notes: string | null
+          state_id: string
+          wait_part_state_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          field_key?: string | null
+          id?: string
+          is_blocking?: boolean
+          kind?: string
+          notes?: string | null
+          state_id: string
+          wait_part_state_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          field_key?: string | null
+          id?: string
+          is_blocking?: boolean
+          kind?: string
+          notes?: string | null
+          state_id?: string
+          wait_part_state_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_state_requirements_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_requirements_state_id_fkey'
+            columns: ['state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_requirements_wait_part_state_id_fkey'
+            columns: ['wait_part_state_id']
+            isOneToOne: false
+            referencedRelation: 'part_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_unit_state_transitions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          from_state_id: string
+          id: string
+          to_state_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          from_state_id: string
+          id?: string
+          to_state_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          from_state_id?: string
+          id?: string
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_state_transitions_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_transitions_from_state_id_fkey'
+            columns: ['from_state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_state_transitions_to_state_id_fkey'
+            columns: ['to_state_id']
+            isOneToOne: false
+            referencedRelation: 'china_unit_states'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      china_unit_states: {
+        Row: {
+          color: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          icon: string | null
+          id: string
+          is_active: boolean
+          is_final: boolean
+          is_initial: boolean
+          name: string
+          sort_order: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_active?: boolean
+          is_final?: boolean
+          is_initial?: boolean
+          name: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          icon?: string | null
+          id?: string
+          is_active?: boolean
+          is_final?: boolean
+          is_initial?: boolean
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'china_unit_states_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'china_unit_states_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       contact_categories: {
         Row: {
           created_at: string
@@ -9077,6 +9287,13 @@ export type Database = {
       }
     }
     Functions: {
+      _china_unit_state_requirement_fields: {
+        Args: never
+        Returns: {
+          field_key: string
+          label: string
+        }[]
+      }
       _flow_rule_default: {
         Args: { p_flow: string; p_rule: string }
         Returns: boolean
@@ -9184,6 +9401,33 @@ export type Database = {
         Returns: Json
       }
       acquire_inactive_lead: { Args: { p_lead_id: string }; Returns: undefined }
+      add_china_unit_state_requirement: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_document_type_id?: string
+          p_field_key?: string
+          p_is_blocking?: boolean
+          p_kind?: string
+          p_max_files?: number
+          p_min_files?: number
+          p_notes?: string
+          p_state_id: string
+        }
+        Returns: string
+      }
+      add_china_unit_state_transition: {
+        Args: { p_from_state_id: string; p_to_state_id: string }
+        Returns: string
+      }
+      add_china_unit_state_wait: {
+        Args: {
+          p_is_blocking?: boolean
+          p_notes?: string
+          p_state_id: string
+          p_wait_state_id: string
+        }
+        Returns: string
+      }
       add_part_state_requirement: {
         Args: {
           p_allowed_mime_types?: string[]
@@ -9362,6 +9606,17 @@ export type Database = {
         }
         Returns: string
       }
+      create_china_unit_state: {
+        Args: {
+          p_color?: string
+          p_description?: string
+          p_is_final?: boolean
+          p_is_initial?: boolean
+          p_name: string
+          p_sort_order?: number
+        }
+        Returns: string
+      }
       create_document_type: {
         Args: { p_description?: string; p_name: string }
         Returns: string
@@ -9437,6 +9692,7 @@ export type Database = {
         Args: { p_message_id: string }
         Returns: undefined
       }
+      delete_china_unit_state: { Args: { p_id: string }; Returns: undefined }
       delete_document_type: { Args: { p_id: string }; Returns: undefined }
       delete_event: { Args: { p_event_id: string }; Returns: undefined }
       delete_part_item: { Args: { p_id: string }; Returns: undefined }
@@ -10063,6 +10319,14 @@ export type Database = {
         Args: { p_notes?: string; p_reservation_id: string }
         Returns: undefined
       }
+      remove_china_unit_state_requirement: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
+      remove_china_unit_state_transition: {
+        Args: { p_id: string }
+        Returns: undefined
+      }
       remove_part_state_requirement: {
         Args: { p_id: string }
         Returns: undefined
@@ -10078,6 +10342,10 @@ export type Database = {
       }
       rename_document_type: {
         Args: { p_id: string; p_name: string }
+        Returns: undefined
+      }
+      reorder_china_unit_states: {
+        Args: { p_expected_updated_at?: string; p_ids: string[] }
         Returns: undefined
       }
       reorder_part_states: {
@@ -10209,6 +10477,23 @@ export type Database = {
         }[]
       }
       seed_default_pipeline: { Args: { p_owner_id: string }; Returns: string }
+      set_china_unit_state_allowed_roles: {
+        Args: { p_role_ids: string[]; p_state_id: string }
+        Returns: undefined
+      }
+      set_china_unit_state_requirement_blocking: {
+        Args: { p_id: string; p_is_blocking: boolean }
+        Returns: undefined
+      }
+      set_china_unit_state_requirement_shape: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_id: string
+          p_max_files?: number
+          p_min_files: number
+        }
+        Returns: undefined
+      }
       set_document_type_active: {
         Args: { p_id: string; p_is_active: boolean }
         Returns: undefined
@@ -10361,6 +10646,10 @@ export type Database = {
       }
       unshare_lead: {
         Args: { p_advisor_id: string; p_lead_id: string }
+        Returns: undefined
+      }
+      update_china_unit_state: {
+        Args: { p_expected_updated_at?: string; p_id: string; p_patch: Json }
         Returns: undefined
       }
       update_lead_phone: {

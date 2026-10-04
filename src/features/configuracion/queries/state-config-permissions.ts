@@ -88,3 +88,17 @@ export async function denyUnlessCanConfigPartStates(): Promise<string | null> {
     ? null
     : 'No tenés permiso para configurar el flujo de repuestos.'
 }
+
+/**
+ * El candado de afuera de las actions del flujo **China** (C1): la clave
+ * `flows.china.write`, que es la que exigen las RPC `*_china_unit_state*` y las políticas
+ * de `china_unit_states` y compañía. Misma razón y misma forma que
+ * `denyUnlessCanConfigPartStates`: son claves distintas y un rol aditivo puede tener una
+ * sola.
+ */
+export async function denyUnlessCanConfigChinaStates(): Promise<string | null> {
+  const can = await getEffectivePermissions()
+  return can.has('flows.china.write')
+    ? null
+    : 'No tenés permiso para configurar el flujo China.'
+}

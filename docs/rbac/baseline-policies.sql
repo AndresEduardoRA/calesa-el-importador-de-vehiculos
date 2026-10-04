@@ -13,6 +13,10 @@ ALTER TABLE public.chat_conversation_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.china_commission_rates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_state_allowed_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_state_requirements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_state_transitions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.china_unit_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_companies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_company_categories ENABLE ROW LEVEL SECURITY;
@@ -353,6 +357,92 @@ CREATE POLICY "china_commission_rates: gestionar"
 
 CREATE POLICY "china_commission_rates: leer"
   ON public.china_commission_rates
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "china_unit_state_allowed_roles: leer"
+  ON public.china_unit_state_allowed_roles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "china_unit_state_requirements: editar"
+  ON public.china_unit_state_requirements
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('flows.china.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_state_requirements: eliminar"
+  ON public.china_unit_state_requirements
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_state_requirements: insertar"
+  ON public.china_unit_state_requirements
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_state_requirements: leer"
+  ON public.china_unit_state_requirements
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "china_unit_state_transitions: eliminar"
+  ON public.china_unit_state_transitions
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_state_transitions: insertar"
+  ON public.china_unit_state_transitions
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_state_transitions: leer"
+  ON public.china_unit_state_transitions
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "china_unit_states: editar"
+  ON public.china_unit_states
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (( SELECT has_permission('flows.china.write'::text) AS has_permission))
+  WITH CHECK (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_states: eliminar"
+  ON public.china_unit_states
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_states: insertar"
+  ON public.china_unit_states
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (( SELECT has_permission('flows.china.write'::text) AS has_permission));
+
+CREATE POLICY "china_unit_states: leer"
+  ON public.china_unit_states
   AS PERMISSIVE
   FOR SELECT
   TO authenticated

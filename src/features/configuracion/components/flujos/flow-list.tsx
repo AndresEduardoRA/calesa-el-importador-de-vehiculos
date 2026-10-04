@@ -4,6 +4,7 @@ import { GripVertical, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   FLOW_STRUCTURE,
+  nounForms,
   formatRequirements,
   type FlowGroup,
   type FlowKind,
@@ -60,6 +61,7 @@ export function FlowList({
 }) {
   const sinSalida = chain.filter((v) => v.outgoing.length === 0).length
   const caps = FLOW_STRUCTURE[kind]
+  const f = nounForms(kind)
 
   return (
     <div className="space-y-5">
@@ -68,7 +70,7 @@ export function FlowList({
         rules={rules}
         group="chain"
         title="En la cadena"
-        description={`El orden en que un ${caps.noun.one} pasa de una fase a la siguiente.`}
+        description={`El orden en que ${f.un} ${caps.noun.one} pasa de una fase a la siguiente.`}
         items={chain}
         canWrite={canWrite}
         reordering={reordering}
@@ -84,7 +86,7 @@ export function FlowList({
           rules={rules}
           group="exits"
           title="Salidas del camino"
-          description={`Estados finales: el ${caps.noun.one} se va de la cadena y no vuelve.`}
+          description={`Estados finales: ${f.el} ${caps.noun.one} se va de la cadena y no vuelve.`}
           items={exits}
           canWrite={canWrite}
           reordering={reordering}
@@ -101,7 +103,7 @@ export function FlowList({
           rules={rules}
           group="retired"
           title="Jubiladas"
-          description={`Fuera de las opciones futuras, pero siguen siendo el estado actual de ${caps.noun.many} viejos.`}
+          description={`Fuera de las opciones futuras, pero siguen siendo el estado actual de ${caps.noun.many} ${f.viejos}.`}
           items={retired}
           canWrite={canWrite}
           reordering={reordering}
@@ -116,7 +118,7 @@ export function FlowList({
         <Info size={14} className="flex-none text-(--color-ink-faint)" />
         <span className="text-[12.5px] text-(--color-ink-faint)">
           {sinSalida > 0
-            ? `«Va hacia 0» significa sin salida: el ${caps.noun.one} entra y no puede seguir. ${
+            ? `«Va hacia 0» significa sin salida: ${f.el} ${caps.noun.one} entra y no puede seguir. ${
                 sinSalida === 1 ? 'Una fase está' : `${sinSalida} fases están`
               } así hoy.`
             : 'Ninguna fase quedó sin salida: de todas se puede seguir avanzando. «Llega desde 0» en la primera fila es correcto — es el estado inicial.'}

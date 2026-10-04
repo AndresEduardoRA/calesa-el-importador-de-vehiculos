@@ -130,10 +130,12 @@ test('con flow_settings vacía /configuracion/flujos es el de siempre, y ?flujo=
   await expect(
     flowTabs(page).getByRole('link', { name: 'USA', exact: true }),
   ).toHaveAttribute('aria-current', 'page')
-  // China todavía no tiene pestaña (no tiene fases hasta C1).
-  await expect(flowTabs(page).getByRole('link', { name: 'China' })).toHaveCount(
-    0,
-  )
+  // China tiene su pestaña desde C1, entre USA y Repuestos.
+  await expect(flowTabs(page).getByRole('link')).toHaveText([
+    'USA',
+    'China',
+    'Repuestos',
+  ])
   for (const label of [
     'Participación en logística',
     'Alerta por demora',

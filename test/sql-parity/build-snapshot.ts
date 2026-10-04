@@ -63,6 +63,10 @@ import {
   partFlowConfigProbeSql,
 } from './part-flow-config-probe'
 import {
+  chinaFlowConfigProbeSql,
+  parseChinaFlowConfigProbe,
+} from './china-flow-config-probe'
+import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
 } from './part-projects-probe'
@@ -592,6 +596,9 @@ export function buildSnapshot(): SchemaSnapshot {
     // de repuestos contra su gemela de vehículos, y el guardián de la clave.
     partFlowConfigProbe: parsePartFlowConfigProbe(
       psql(partFlowConfigProbeSql()),
+    ),
+    chinaFlowConfigProbe: parseChinaFlowConfigProbe(
+      psql(chinaFlowConfigProbeSql()),
     ),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el

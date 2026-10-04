@@ -15,17 +15,39 @@ const ARRIVAL_FIELD_KEY = 'project.vehicle_arrived'
  * suyas que nombran las de éste, para decir «la esperan N fases» y mostrar el bloque
  * «Conexiones» en los dos sentidos.
  *
- * Hoy el otro flujo es el único con el que hay vínculo: USA mira Repuestos y Repuestos
- * mira USA (China llega con C6). Se lee todo entero —catálogos de cardinalidad fija, una
+ * Hoy el otro flujo es el único con el que hay vínculo: USA mira Repuestos, Repuestos mira
+ * USA y China mira Repuestos (C1: una fase de China puede esperar a una de Repuestos; la
+ * espera de Repuestos hacia China y la vista de China desde Repuestos llegan con C6). Se
+ * lee todo entero —catálogos de cardinalidad fija, una
  * decena o dos de fases y de requisitos— y **no por ids**: las dos tablas se leen con
  * `authenticated` (`"…: leer"`, `USING (true)`), así que quien sólo configura un flujo ve
  * las esperas del otro sin ninguna clave de más. Verlas no es editarlas: las escrituras
  * pasan por las RPC de cada flujo, con la clave de ese flujo.
  */
 export async function getFlowConnectionsData(
-  kind: 'usa' | 'parts',
+  kind: 'usa' | 'china' | 'parts',
 ): Promise<FlowConnectionsInput> {
   const supabase = await createClient()
+
+  if (kind === 'china') {
+    // Las fases de Repuestos, para nombrar a qué espera cada fase de China. Ninguna espera
+    // del otro flujo nombra una fase de China hasta C6 (`wait_china_state_id`): nada entra.
+    const { data: states } = await supabase
+      .from('part_states')
+      .select('id, name, is_active, is_final, sort_order')
+    return {
+      otherKind: 'parts',
+      otherStates: (states ?? []).map((s): FlowStateRef => ({
+        id: s.id,
+        name: s.name,
+        isActive: s.is_active,
+        isFinal: s.is_final,
+        sortOrder: s.sort_order,
+        countsAsArrival: false,
+      })),
+      incomingWaits: [],
+    }
+  }
 
   if (kind === 'usa') {
     const [{ data: states }, { data: waits }, { data: arrivals }] =
