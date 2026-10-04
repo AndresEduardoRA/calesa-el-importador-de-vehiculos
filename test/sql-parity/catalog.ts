@@ -16,6 +16,7 @@ import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-pro
 import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
 import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
+import type { VehicleTransitionAnyProbeSnapshot } from './vehicle-transition-any-probe'
 import type { FlowRulesProbeSnapshot } from './flow-rules-probe'
 import type { FlowTransportProbeSnapshot } from './flow-transport-probe'
 import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe'
@@ -250,6 +251,8 @@ export interface SchemaSnapshot {
   partQuoteConfigProbe: PartQuoteConfigProbeSnapshot
   /** La vitrina de un vehículo: quién publica, qué columnas, papelera, bloqueo y precio derivado. */
   vehicleShowcaseProbe: VehicleShowcaseProbeSnapshot
+  /** R2: la clave de mover en cualquier fase — quién la trae, qué salta (listas) y qué no (grafo, requisitos). */
+  vehicleTransitionAnyProbe: VehicleTransitionAnyProbeSnapshot
   partQuotesProbe: PartQuotesProbeSnapshot
   /** F1: las reglas de un flujo — soporte, valores por defecto, umbral de demora, cron, set_flow_rule y el trigger. */
   flowRulesProbe: FlowRulesProbeSnapshot
@@ -529,6 +532,11 @@ export function flowTransportProbe(): FlowTransportProbeSnapshot {
 
 export function vehicleShowcaseProbe(): VehicleShowcaseProbeSnapshot {
   return loadSnapshot().vehicleShowcaseProbe
+}
+
+/** R2: `logistics.state.transition.any` en `change_vehicle_state`, por comportamiento. */
+export function vehicleTransitionAnyProbe(): VehicleTransitionAnyProbeSnapshot {
+  return loadSnapshot().vehicleTransitionAnyProbe
 }
 
 /** B11: los repuestos en curso en la papelera (vista previa, asesor, lote, candidatos), por comportamiento. */

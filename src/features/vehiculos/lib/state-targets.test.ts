@@ -74,17 +74,24 @@ const TRANSITIONS = [
 ]
 
 function subjects(
-  real: { base: string; extra?: string[] },
-  perspective?: string,
+  real: { base: string; extra?: string[]; any?: boolean },
+  perspective?: string | { role: string; any?: boolean },
 ): RoleSubjects {
+  const persp =
+    typeof perspective === 'string' ? { role: perspective } : perspective
   return {
     real: {
       baseRole: real.base,
       roleKeys: [real.base, ...(real.extra ?? [])],
+      ...(real.any === true ? { canTransitionAny: true } : {}),
     },
     perspective:
-      perspective != null
-        ? { baseRole: perspective, roleKeys: [perspective] }
+      persp != null
+        ? {
+            baseRole: persp.role,
+            roleKeys: [persp.role],
+            ...(persp.any === true ? { canTransitionAny: true } : {}),
+          }
         : null,
   }
 }
@@ -181,6 +188,54 @@ describe('resolveStateTargets — rama aditiva (A7)', () => {
       'con-lista',
       'sin-lista',
     ])
+  })
+})
+
+describe('resolveStateTargets — la clave logistics.state.transition.any (R2)', () => {
+  it('quien la tiene salta la lista de la fase y la de la transición; sin ella, no', () => {
+    expect(targetsFrom(origen, subjects({ base: 'advisor' }))).toEqual([])
+    expect(
+      targetsFrom(origen, subjects({ base: 'advisor', any: true })),
+    ).toEqual(['con-lista', 'sin-lista'])
+  })
+
+  it('no salta el grafo ni el destino inactivo: sólo se ofrecen destinos con transición desde la fase actual', () => {
+    const inactiva = state('inactiva', ['owner', 'admin'], {
+      is_active: false,
+    })
+    const sinCamino = state('sin-camino', ['owner', 'admin'])
+    const ids = resolveStateTargets({
+      allStates: [...ALL, inactiva, sinCamino],
+      transitions: [...TRANSITIONS, transition('origen', 'inactiva', null)],
+      currentState: origen,
+      grants: NO_STATE_ROLE_GRANTS,
+      subjects: subjects({ base: 'advisor', any: true }),
+    }).map((st) => st.id)
+    expect(ids).toEqual(['con-lista', 'sin-lista'])
+  })
+
+  it('con el vehículo sin fase, la clave sólo abre los estados iniciales', () => {
+    expect(targetsFrom(null, subjects({ base: 'advisor', any: true }))).toEqual(
+      ['inicial'],
+    )
+  })
+
+  it('la perspectiva sólo restringe: la clave real no se ofrece si la perspectiva simulada no la tiene', () => {
+    expect(
+      targetsFrom(
+        origen,
+        subjects({ base: 'advisor', any: true }, { role: 'advisor' }),
+      ),
+    ).toEqual([])
+    expect(
+      targetsFrom(
+        origen,
+        subjects(
+          { base: 'advisor', any: true },
+          { role: 'advisor', any: true },
+        ),
+      ),
+    ).toEqual(['con-lista', 'sin-lista'])
   })
 })
 

@@ -134,7 +134,11 @@ es el gate de `change_vehicle_state()`, que decide por **rol**: el enum
 `allowed_roles`, la exención de owner/admin y, desde A7
 (`docs/repuestos-y-flujos.md` §4.2), los roles aditivos concedidos en una fase
 o transición. Su espejo (`vehiculos/lib/state-targets.ts`) necesita entonces
-los roles de la persona, no una clave.
+los roles de la persona, no una clave. Desde R2
+(`docs/flujos-por-origen.md` §6.2) el gate suma una clave,
+`logistics.state.transition.any`: cada sujeto lleva `canTransitionAny`, que para
+`real` sale de `getRealPermissions()` (los permisos sin perspectiva: lo que mira
+el servidor) y para la perspectiva de la intersección `getEffectivePermissions()`.
 
 `getRoleSubjects()` (`lib/role-subjects.ts`) sale de la misma fuente que
 `getEffectivePermissions()` —`getPerspective()` + `my_role_context()`— y

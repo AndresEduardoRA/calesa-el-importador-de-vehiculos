@@ -59,6 +59,7 @@ export type PermissionKey =
   | 'logistics.catalog.write'
   | 'logistics.margin.read'
   | 'logistics.state_config.write'
+  | 'logistics.state.transition.any'
   | 'logistics.read.all'
   | 'rbac.role.read'
   | 'rbac.role.write'

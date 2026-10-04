@@ -4545,4 +4545,178 @@ begin
 end;
 $$;
 
+-- ═══ F24 · R2: la clave de mover en cualquier fase salta las LISTAS de rol y nada más ═══
+-- 20261003180000: logistics.state.transition.any en change_vehicle_state(). El riesgo es doble: que la clave sea una
+-- puerta que se salte lo que no debía (el grafo, los requisitos, la cuenta bloqueada) y que alguien pueda dársela sin
+-- poder. Siete cosas:
+--   1. anon no ejecuta change_vehicle_state; authenticated sí (la función gatea adentro);
+--   2. la clave la traen sólo dueño y admin: el asesor del seed no la tiene;
+--   3. un asesor sin la clave no entra a una fase restringida a dueño y admin, y su intento no escribe nada;
+--   4. control positivo: con un rol que la trae, el mismo asesor sí entra (sin esto 3, 5, 6 y 7 pasarían con la rama rota);
+--   5. con la clave, un requisito bloqueante de dato frena igual (la clave no es un permiso para saltarse requisitos);
+--   6. con la clave no se llega por un camino que no existe (el grafo vale igual);
+--   7. con la clave pero con la cuenta bloqueada no se mueve, y un asesor no se la puede dar (42501) ni a un rol ni a sí mismo.
+do $$
+declare
+  v_adv     constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_key     constant text := 'logistics.state.transition.any';
+  v_role    uuid;
+  v_from    uuid;
+  v_dest    uuid;
+  v_data    uuid;
+  v_isolated uuid;
+  v_vehicle uuid;
+  v_bad     text;
+  v_state   text;
+  v_hist    integer;
+  v_cur     uuid;
+  v_who     text;
+  v_got     text;
+begin
+  reset role;
+  -- Parte de un asesor SIN claves propias: alguno de los bloques de arriba le deja roles aditivos.
+  delete from public.user_roles where user_id = v_adv and not is_primary;
+  update public.profiles set is_blocked = false where id = v_adv;
+
+  -- 1. anon / authenticated.
+  if not has_function_privilege('anon', 'public.change_vehicle_state(uuid, uuid, text)', 'execute')
+     and not has_function_privilege('public', 'public.change_vehicle_state(uuid, uuid, text)', 'execute')
+     and has_function_privilege('authenticated', 'public.change_vehicle_state(uuid, uuid, text)', 'execute') then
+    raise notice 'LEAK|PASS|F24|anon no ejecuta change_vehicle_state; authenticated sí (gatea adentro)';
+  else
+    raise notice 'LEAK|FAIL|F24|ACL de change_vehicle_state: anon o public la ejecutan, o authenticated no';
+  end if;
+
+  -- 2. Quién trae la clave.
+  select string_agg(r.key, ',' order by r.key) into v_bad
+    from public.role_permissions rp join public.roles r on r.id = rp.role_id
+   where rp.permission_key = v_key;
+  if v_bad = 'admin,owner'
+     and not exists (select 1 from public.user_roles ur join public.role_permissions rp on rp.role_id = ur.role_id
+                      where ur.user_id = v_adv and rp.permission_key = v_key) then
+    raise notice 'LEAK|PASS|F24|la clave la traen sólo owner y admin; el asesor del seed no la tiene';
+  else
+    raise notice 'LEAK|FAIL|F24|quién trae la clave: %', v_bad;
+  end if;
+
+  -- Fixture: origen → destino restringido, → destino con un dato bloqueante, y una fase aislada (sin transición).
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F24 origen', '{owner,admin}', v_owner, 9990) returning id into v_from;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F24 restringida', '{owner,admin}', v_owner, 9991) returning id into v_dest;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F24 con dato', '{owner,admin}', v_owner, 9992) returning id into v_data;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order)
+  values ('LEAK-PROBE F24 aislada', '{owner,admin}', v_owner, 9993) returning id into v_isolated;
+  insert into public.vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by)
+  values (v_from, v_dest, null, v_owner), (v_from, v_data, null, v_owner);
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+  values (v_data, 'field', 'transport.carrier', true, v_owner);
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('LEAKF24', 'LEAK-PROBE F24', 'X', 'Y', v_owner, v_owner, v_from) returning id into v_vehicle;
+  insert into public.roles (key, name, is_system, sort_order)
+  values ('leak_probe_f24_key', 'LEAK-PROBE F24 con clave', false, 997) returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key) values (v_role, v_key);
+
+  -- 3. Sin la clave, el asesor no entra a la fase restringida y no se escribe nada.
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.change_vehicle_state(v_vehicle, v_dest, 'leak f24');
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  select current_state_id into v_cur from public.vehicles where id = v_vehicle;
+  select count(*) into v_hist from public.vehicle_state_history where vehicle_id = v_vehicle and note = 'leak f24';
+  if v_state = 'P0001' and v_cur = v_from and v_hist = 0 then
+    raise notice 'LEAK|PASS|F24|un asesor sin la clave no entra a una fase restringida a dueño y admin, y no se escribe nada';
+  else
+    raise notice 'LEAK|FAIL|F24|sin la clave: estado=% fase_cambió=% historial=%', v_state, v_cur <> v_from, v_hist;
+  end if;
+
+  -- 5 y 6 (con la clave): el requisito bloqueante y el grafo valen igual. Se miden ANTES del positivo para que el
+  -- vehículo siga en el origen.
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv, v_role, false);
+  v_bad := '';
+  foreach v_who in array array['data', 'isolated']
+  loop
+    v_got := 'sin error';
+    begin
+      perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+      execute 'set local role authenticated';
+      perform public.change_vehicle_state(v_vehicle, case v_who when 'data' then v_data else v_isolated end, 'leak f24');
+    exception when others then
+      v_got := sqlstate || ':' || left(sqlerrm, 28);
+    end;
+    reset role;
+    select current_state_id into v_cur from public.vehicles where id = v_vehicle;
+    if v_cur <> v_from or v_got not like 'P0001:%' then
+      v_bad := v_bad || format(' %s(%s)', v_who, v_got);
+    end if;
+  end loop;
+  if v_bad = '' then
+    raise notice 'LEAK|PASS|F24|con la clave, un requisito bloqueante de dato frena igual y no hay camino a una fase sin transición (P0001, el vehículo no se mueve)';
+  else
+    raise notice 'LEAK|FAIL|F24|con la clave se saltó algo:%', v_bad;
+  end if;
+
+  -- 7a. Con la clave pero la cuenta bloqueada: no se mueve.
+  update public.profiles set is_blocked = true where id = v_adv;
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.change_vehicle_state(v_vehicle, v_dest, 'leak f24');
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  update public.profiles set is_blocked = false where id = v_adv;
+  select current_state_id into v_cur from public.vehicles where id = v_vehicle;
+  if v_state <> 'sin error' and v_cur = v_from then
+    raise notice 'LEAK|PASS|F24|con la clave pero con la cuenta bloqueada no se mueve (%)', v_state;
+  else
+    raise notice 'LEAK|FAIL|F24|una cuenta bloqueada con la clave movió el vehículo';
+  end if;
+
+  -- 4. Control positivo: con la clave el asesor entra a la fase restringida a dueño y admin.
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.change_vehicle_state(v_vehicle, v_dest, 'leak f24');
+  exception when others then
+    v_state := sqlstate || ':' || sqlerrm;
+  end;
+  reset role;
+  select current_state_id into v_cur from public.vehicles where id = v_vehicle;
+  if v_state = 'sin error' and v_cur = v_dest then
+    raise notice 'LEAK|PASS|F24|control positivo: con un rol que trae la clave el asesor entra a una fase restringida a dueño y admin';
+  else
+    raise notice 'LEAK|FAIL|F24|con la clave no entró: % (fase=%)', v_state, v_cur;
+  end if;
+
+  -- 7b. Nadie sin poder se da la clave: un asesor no la agrega a un rol (ni al propio ni a otro).
+  delete from public.user_roles where user_id = v_adv and role_id = v_role;
+  v_state := 'sin error';
+  begin
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+    execute 'set local role authenticated';
+    perform public.rbac_set_role_permissions(v_role, array[v_key, 'logistics.read.all']);
+  exception when others then
+    v_state := sqlstate;
+  end;
+  reset role;
+  if v_state = '42501'
+     and (select count(*) from public.role_permissions where role_id = v_role) = 1 then
+    raise notice 'LEAK|PASS|F24|un asesor no puede modificar los permisos de un rol para darse la clave (42501, sin escribir)';
+  else
+    raise notice 'LEAK|FAIL|F24|el asesor tocó permisos de un rol: estado=%', v_state;
+  end if;
+end;
+$$;
+
 reset role;

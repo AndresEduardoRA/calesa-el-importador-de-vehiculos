@@ -247,8 +247,11 @@ fuente de verdad si de todos modos se intenta.
 
 **Qué destinos se ofrecen** (`lib/state-targets.ts`, `resolveStateTargets`):
 desde A7 (`docs/repuestos-y-flujos.md` §4.2) es el gate de rol REAL de
-`change_vehicle_state()`, línea por línea — owner/admin siempre; si no, el rol
-base en `coalesce(transición.allowed_roles, fase.allowed_roles)` (`'{}'` es
+`change_vehicle_state()`, línea por línea — owner/admin siempre; desde R2
+(`docs/flujos-por-origen.md` §6.2) también quien tenga la clave
+`logistics.state.transition.any` (`RoleSubject.canTransitionAny`: no se le aplica
+la lista de la fase ni la de la transición, pero el grafo y los requisitos sí);
+si no, el rol base en `coalesce(transición.allowed_roles, fase.allowed_roles)` (`'{}'` es
 «nadie más», no «cualquiera»); si no, un rol aditivo concedido donde manda la
 regla (en la transición si tiene lista propia, si no en la fase destino;
 `queries/state-role-grants.ts` lee las dos tablas puente). Los roles salen de

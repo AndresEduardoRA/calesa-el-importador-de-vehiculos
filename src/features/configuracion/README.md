@@ -857,8 +857,12 @@ clave, con salto a su fila; el rol de sistema; las concesiones de la fase).
 fase, más las concesiones) y la regla de repuestos (clave + lista de la fase,
 sin exención). Describe lo guardado, no los interruptores sin guardar.
 
-- **«Siempre» (USA) sale hoy sólo de ser dueño o admin**; «Siempre (por la clave)»
-  llega con R2. «Mover» USA de un rol aditivo dice sólo lo que ese rol suma.
+- **«Siempre» (USA) sale de ser dueño o admin (por rol) o, desde R2, de tener
+  `logistics.state.transition.any`: «Siempre (por la clave)»**, con el motivo
+  «Por la clave «…»» en cada fase. La clave no salta el grafo: una fase a la que no
+  llega ninguna transición sigue sin alcanzarse. Si el rol es de dueño o admin, manda
+  el rol («Por ser dueño»), que es lo que vale si un día se le quita la clave.
+  «Mover» USA de un rol aditivo dice sólo lo que ese rol suma.
 - Un rol aditivo suma a lo que la persona tenga por su rol de sistema: el bloque
   lo avisa; «Falta la clave» de Repuestos puede cubrirla otro rol de la persona.
 - La sección Logística sigue siendo por rol (dueño y admin): se nombra aparte.

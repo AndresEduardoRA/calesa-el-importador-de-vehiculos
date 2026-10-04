@@ -198,6 +198,33 @@ export function grantRoleOnTransition(fixture: RoleGrantFixture): void {
   `)
 }
 
+/**
+ * R2 (`docs/flujos-por-origen.md` §6.2): le da al rol de la fixture la clave
+ * `logistics.state.transition.any` con la RPC real, como el dueño (gate y
+ * dominancia incluidos), no con un INSERT.
+ */
+export function grantTransitionAnyKey(fixture: RoleGrantFixture): void {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  psql(`
+    select set_config('request.jwt.claims',
+      json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text, false);
+    set role authenticated;
+    select public.rbac_set_role_permissions(
+      '${fixture.roleId}'::uuid, array['logistics.state.transition.any']::text[]);
+    reset role;
+  `)
+}
+
+/** Un requisito bloqueante de dato (Naviera) sobre una fase: se va con ella. */
+export function addBlockingCarrierRequirement(stateId: string): void {
+  psql(`
+    insert into vehicle_state_requirements (state_id, kind, field_key, is_blocking)
+    values ('${stateId}', 'field', 'transport.carrier', true)
+  `)
+}
+
 export function vehicleStateOf(vehicleId: string): string {
   return psql(`select current_state_id from vehicles where id = '${vehicleId}'`)
 }

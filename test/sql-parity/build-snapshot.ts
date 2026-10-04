@@ -74,6 +74,10 @@ import {
   parseVehicleShowcaseProbe,
   vehicleShowcaseProbeSql,
 } from './vehicle-showcase-probe'
+import {
+  parseVehicleTransitionAnyProbe,
+  vehicleTransitionAnyProbeSql,
+} from './vehicle-transition-any-probe'
 import { flowRulesProbeSql, parseFlowRulesProbe } from './flow-rules-probe'
 import {
   flowTransportProbeSql,
@@ -630,6 +634,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // cerrada de columnas, la papelera, el bloqueo y el precio público derivado.
     vehicleShowcaseProbe: parseVehicleShowcaseProbe(
       psql(vehicleShowcaseProbeSql()),
+    ),
+    // R2 (docs/flujos-por-origen.md §6.2): `logistics.state.transition.any` — quién la
+    // trae, que salta la lista de la fase y la de la transición y NO el grafo ni los
+    // requisitos, que dueño y admin siguen exentos por rol y que A7 sigue igual.
+    vehicleTransitionAnyProbe: parseVehicleTransitionAnyProbe(
+      psql(vehicleTransitionAnyProbeSql()),
     ),
     // B10 (docs/repuestos-y-flujos.md §9.2): las cotizaciones — la foto de la
     // configuración y que no se mueve, aceptar sin duplicar, lo que no se escribe

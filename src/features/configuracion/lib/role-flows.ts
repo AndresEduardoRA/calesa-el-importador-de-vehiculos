@@ -19,9 +19,9 @@ import type { FlowKind } from './flow-model'
  * (`passesRoleGate` para USA) y está testeada contra la matriz de
  * `state_transition` de la baseline (`role-flows.baseline.test.ts`).
  *
- * Sólo describe lo que existe: China llega con C1 (hoy no hay claves de China) y
- * la celda «Siempre (por la clave)» de USA llega con R2, así que hoy «Siempre»
- * sale únicamente de ser dueño o admin.
+ * Sólo describe lo que existe: China llega con C1 (hoy no hay claves de China).
+ * «Siempre» en USA sale de ser dueño o admin (por rol) o de tener la clave
+ * `logistics.state.transition.any` (R2, §6.2): «Siempre (por la clave)».
  *
  * Una función pura, sin I/O ni React: la usa un componente de cliente.
  */
@@ -44,6 +44,7 @@ export const FLOW_KEYS = {
   usa: {
     readAll: 'logistics.read.all',
     configure: 'logistics.state_config.write',
+    moveAny: 'logistics.state.transition.any',
   },
   parts: {
     read: 'parts.project.read',
@@ -218,20 +219,29 @@ function describeUsaMove(input: DescribeRoleInFlowsInput): Pick<
   granted: boolean
   source: FlowSource
 } {
-  const { role, data } = input
+  const { role, data, permissionNames } = input
   const usa = data.usa
   const baseRole =
     SYSTEM_BASE_ROLES.includes(role.key) && role.isSystem
       ? role.key
       : NO_BASE_ROLE
   // Dueño y admin: la exención por `get_my_role()`. R2 (docs/flujos-por-origen.md
-  // §6.2) suma acá la clave `logistics.state.transition.any`.
+  // §6.2) suma la clave `logistics.state.transition.any`: quien la tiene tampoco
+  // pasa por las listas. Si además es dueño o admin, manda el rol: es lo que
+  // sigue valiendo si un día se le quita la clave.
   const exempt = baseRole === 'owner' || baseRole === 'admin'
+  const moveAnyKey = FLOW_KEYS.usa.moveAny
+  const byKey = !exempt && role.permissionKeys.includes(moveAnyKey)
+  const moveAnyName = permissionNames[moveAnyKey] ?? moveAnyKey
   const grants: StateRoleGrants = {
     byState: new Map(Object.entries(usa.stateGrants)),
     byTransition: new Map(Object.entries(usa.transitionGrants)),
   }
-  const subject = { baseRole, roleKeys: [role.id] }
+  const subject = {
+    baseRole,
+    roleKeys: [role.id],
+    canTransitionAny: role.permissionKeys.includes(moveAnyKey),
+  }
 
   const activePhases = usa.phases
     .filter((p) => p.is_active)
@@ -267,6 +277,8 @@ function describeUsaMove(input: DescribeRoleInFlowsInput): Pick<
         entries,
         reachable,
         exempt,
+        byKey,
+        moveAnyName,
         baseRole,
         roleName: role.name,
       }),
@@ -281,6 +293,16 @@ function describeUsaMove(input: DescribeRoleInFlowsInput): Pick<
       granted: true,
       label: 'Siempre',
       source: { kind: 'role', text: `Por ser ${BASE_ROLE_NAME[baseRole]}` },
+      phases,
+      reached,
+      total,
+    }
+  }
+  if (byKey) {
+    return {
+      granted: true,
+      label: 'Siempre (por la clave)',
+      source: { kind: 'key', key: moveAnyKey, name: moveAnyName },
       phases,
       reached,
       total,
@@ -322,6 +344,8 @@ function usaPhaseReason({
   entries,
   reachable,
   exempt,
+  byKey,
+  moveAnyName,
   baseRole,
   roleName,
 }: {
@@ -330,6 +354,8 @@ function usaPhaseReason({
   entries: FlowEntryVerdict[]
   reachable: boolean
   exempt: boolean
+  byKey: boolean
+  moveAnyName: string
   baseRole: string
   roleName: string
 }): string {
@@ -340,6 +366,9 @@ function usaPhaseReason({
   if (reachable) {
     if (exempt) {
       return `Por ser ${BASE_ROLE_NAME[baseRole]}`
+    }
+    if (byKey) {
+      return `Por la clave «${moveAnyName}»`
     }
     // La primera entrada que pasa explica el porqué; el resto suma la cuenta.
     const first = passing[0]

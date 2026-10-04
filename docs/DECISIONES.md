@@ -9499,3 +9499,79 @@ OR UPDATE OF transport_follows, project_id`): pasar a `vehicle` exige proyecto c
 
 China (`source = 'china'`, `china_unit_transport`: llega con C6), las esperas (E) y R2. Ninguna pantalla nueva lee, nombra ni enlaza lo que la política
 del 2026-09-23 deja fuera.
+
+## 2026-10-03 — R2 de flujos-por-origen: `logistics.state.transition.any`, una rama aditiva en `change_vehicle_state`
+
+R2 de `docs/flujos-por-origen.md` §12 (diseño en §6.2, §10.3 y §6.6). Migración `20261003180000`. Decisión #5 de §14,
+respondida por el dueño el 2026-10-03 (sólo dueño y admin; a qué rol aditivo dársela lo decide él después, desde la pantalla).
+
+- **La clave nace con su punto de enforcement.** `logistics.state.transition.any` («Mover vehículos USA en cualquier
+  fase», módulo `logistics`, `enforced_at = fn:change_vehicle_state`), sembrada por `roles.key` **sólo en `owner` y
+  `admin`**, con el guardián de `role_permissions` apagado alrededor del `INSERT`. No es de las claves protegidas por el
+  guardián (quitársela a dueño y admin no deja a nadie sin poder administrar permisos, y ellos siguen exentos por rol).
+- **`change_vehicle_state` recibe dos líneas de código y siete de comentario, y ninguna cambia.** La función ya corre en
+  producción y mueve todos los vehículos, así que el cuerpo vigente (el de A7, `20261002110000`) se tomó **por script** y
+  se le insertó `if not public.has_permission('logistics.state.transition.any') then` justo antes del chequeo de listas y
+  su `end if;` justo después: un `if` anidado dentro del de dueño y admin, **sin re-indentar** lo de adentro, para que el
+  diff del archivo sea sólo `+`. `vehicle-transition-any.sql-parity.test.ts` lo fija línea por línea: cada línea vigente
+  sobrevive entera y en orden (subsecuencia común más larga), lo agregado es exactamente la lista literal de ese archivo,
+  la rama queda dentro del `if` de dueño y admin y envuelve el chequeo de listas (los requisitos de más abajo quedan
+  fuera), la función no agrega ningún `errcode`, y el catálogo trae el cuerpo del archivo. No hizo falta cambiar ninguna
+  línea existente.
+- **Qué salta la clave y qué no.** Salta **la lista de la fase y la de la transición** (y las concesiones de A7: ya no
+  hacen falta). **No** salta el grafo (sin transición configurada: «Transición no permitida…»), ni el destino inactivo,
+  ni los requisitos bloqueantes (un documento o un dato que falta frena con el mismo mensaje), ni la cuenta bloqueada
+  (`assert_not_blocked()` va antes). La sonda `vehicle-transition-any-probe.ts` mide cada uno con la RPC real; que A7
+  sigue igual (una concesión por fase mueve sin la clave) y que dueño y admin siguen exentos aunque se les quite la clave.
+- **Roles reales, no perspectiva.** `has_permission()` resuelve `my_permissions()`, que son los roles reales de
+  `auth.uid()`: la perspectiva sigue siendo simulación de UI. El espejo lo respeta: `RoleSubject.canTransitionAny`
+  (opcional, ausente = no) sale, para el sujeto real, de `getRealPermissions()` (nueva, en `auth/lib/permissions.ts`: sin
+  simular reusa `getEffectivePermissions()` y no agrega una llamada; simulando pide `my_effective_permissions()` sin
+  perspectiva), y para la perspectiva de la intersección. `resolveStateTargets` exige que pasen los dos, así que la
+  perspectiva sólo esconde.
+- **El bloque de roles.** Un rol aditivo con la clave dice **«Siempre (por la clave)»** con la clave nombrada, y cada
+  fase alcanzable dice «Por la clave «…»»; una fase a la que ninguna transición llega sigue sin alcanzarse. Un rol de
+  sistema dueño o admin que además la tiene sigue diciendo «Siempre / Por ser dueño»: es lo que vale si un día se le
+  quita la clave. `canAdvance` de la cadena y de la bandeja **no** cambia (la sección `(logistica)` sigue cerrada por
+  rol; es la decisión abierta #7, que el dueño dejó cerrada).
+- **`state_transition` idéntica, con tres pruebas independientes.** `rbac-smoke --check` antes de regenerar: sólo 43
+  líneas distintas, todas conteos de `permissions` (23 → 24) y `role_permissions` (43 → 45) en `rls_sweep` y `residue`;
+  ninguna de `state_transition`, `state_catalog` ni `baseline-policies.sql`. La foto congelada anterior a A7
+  (`state-transition-matrix.pre-a7.json`) sigue intacta y su test pasa. Y los dos espejos (`state-targets.baseline`,
+  `role-flows.baseline`) siguen verdes contra la baseline regenerada.
+- **`verify:leaks` F24 (siete chequeos), probada contra una mutación.** ACL de la función; quién trae la clave (sólo
+  `owner,admin`); un asesor sin la clave no entra a una fase restringida y no escribe nada; con la clave, el requisito
+  bloqueante y la falta de camino frenan igual; cuenta bloqueada con la clave no mueve; control positivo (con la clave
+  entra); y un asesor no puede darse la clave modificando un rol (`42501`). Con la clave concedida también al asesor del
+  seed da **cinco FAIL**; revertida, 0.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), `pnpm gen:types` (sin cambios: la firma no
+  cambió), `pnpm gen:sql-snapshot` (sonda nueva `vehicleTransitionAnyProbe`, sin marcas de tiempo ni uuids: sus nombres de
+  fase y de tipo de documento son fijos), `typecheck`, `lint` y `build` en 0 errores y 0 warnings.
+- `pnpm test`: **3776 tests** (nuevos: `vehicle-transition-any.sql-parity` —el texto línea por línea y la conducta—,
+  `state-targets` ampliado —la clave, el grafo, el estado inicial y la perspectiva— y `role-flows` ampliado).
+- `pnpm verify:leaks`: **245 OK · 0 FAIL** (F24 nueva).
+- `rbac-smoke`: baseline regenerada sobre el `db reset` limpio, antes de cualquier e2e, con su fila y su sección en
+  `docs/rbac/README.md`; `--check` inmediatamente después, idéntico.
+- e2e: `e2e/roles-transicion-cualquier-fase.spec.ts` (3 tests): un asesor con un rol aditivo **sin** la clave no ve el
+  destino ni «Cambiar estado»; con la clave (dada por `rbac_set_role_permissions`, como el dueño) lo mueve desde
+  `/vehiculos/usa/[id]` a una fase y por una transición «sólo dueño y admin»; con un requisito bloqueante de Naviera la
+  base lo rechaza diciendo qué falta y el vehículo no se mueve; y el bloque de `/configuracion/roles` pasa de «Ninguna» a
+  «Siempre (por la clave)». **La suite e2e completa, una vez: 153 de 153** (13,5 min; los 150 de antes —incluido `e2e/roles-adicionales.spec.ts` (A7) y `e2e/roles-flujos-bloque.spec.ts` (R1)— más los 3 nuevos).
+
+### Lo que se vio y no se tocó
+
+- **El destino con un requisito de dato bloqueante se ofrece habilitado**: la UI sólo atenúa por documentos
+  (`blockedReasons`), y para un dato la base rechaza al confirmar. Es lo de siempre, no es de R2; el e2e lo mide como
+  está.
+- **Una corrida de `verify:leaks` dio un FAIL en F23** («control positivo roto: source=missing», el bloque de T2, que corre
+  antes que F24) y no se repitió en ninguna de las corridas siguientes (245 OK · 0 FAIL varias veces; 238 antes de F24). No se
+  reprodujo ni se investigó: R2 no toca nada que F23 lea (`vehicle_transport`, `part_item_transport`). Queda anotado por si
+  reaparece.
+
+### Lo que no se hizo (a propósito)
+
+Dar la clave a un rol aditivo (lo decide el dueño desde la pantalla), E1 y todo lo que sigue, y ajustar C2 por las ventas
+China de varias unidades (paso aparte).

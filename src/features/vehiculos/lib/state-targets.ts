@@ -33,6 +33,10 @@ export const NO_STATE_ROLE_GRANTS: StateRoleGrants = {
  * inicial)? Es la regla de la base, línea por línea:
  *
  *  1. owner y admin siempre (exención por `get_my_role()`);
+ *  1b. R2 (docs/flujos-por-origen.md §6.2): o quien tiene la clave
+ *     `logistics.state.transition.any`, a quien no se le aplica ni la lista de
+ *     la fase ni la de la transición (el grafo y los requisitos sí: este
+ *     espejo sólo decide el gate de rol);
  *  2. si no, el rol base tiene que estar en
  *     `coalesce(transición.allowed_roles, fase.allowed_roles)` — ojo: `'{}'`
  *     es «nadie más», no «cualquiera»;
@@ -47,6 +51,9 @@ export function passesRoleGate(
   grants: StateRoleGrants,
 ): boolean {
   if (subject.baseRole === 'owner' || subject.baseRole === 'admin') {
+    return true
+  }
+  if (subject.canTransitionAny === true) {
     return true
   }
   const ownList = transition?.allowed_roles ?? null

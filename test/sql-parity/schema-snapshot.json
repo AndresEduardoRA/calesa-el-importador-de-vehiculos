@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:94b9100954eb06b3c9eb3fd551a2556ddc91971737004855af36ea819d9fa31d",
+  "migrationsDigest": "sha256:d783674b50ecacdbca55e774c00f0a954e170898afa80ed3fe97b8eaaeaa3495",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -117,7 +117,8 @@
     "20261003140000_flow_rules.sql",
     "20261003150000_flow_transport_log_action.sql",
     "20261003160000_flow_transport_offer.sql",
-    "20261003170000_part_item_travels_with_vehicle.sql"
+    "20261003170000_part_item_travels_with_vehicle.sql",
+    "20261003180000_vehicle_state_transition_any.sql"
   ],
   "functions": {
     "_flow_rule_default": {
@@ -253,7 +254,7 @@
       "securityDefiner": true
     },
     "change_vehicle_state": {
-      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
+      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    -- R2 (docs/flujos-por-origen.md §6.2): quien tiene logistics.state.transition.any\n    -- mueve a cualquier fase: no se le aplica ni la lista de la fase ni la de la\n    -- transición. El grafo (transición configurada, destino activo) y los\n    -- requisitos de más abajo SÍ valen igual. has_permission() resuelve los roles\n    -- REALES de auth.uid(), como el `exists` de A7: la perspectiva no llega acá.\n    -- Las líneas de adentro no se re-indentan: este cuerpo sólo recibe\n    -- inserciones (vehicle-transition-any.sql-parity.test.ts).\n    if not public.has_permission('logistics.state.transition.any') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
       "args": "p_vehicle_id uuid, p_to_state_id uuid, p_note text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -10992,6 +10993,79 @@
       "usa": true,
       "china": true,
       "office": true
+    }
+  },
+  "vehicleTransitionAnyProbe": {
+    "catalogRow": {
+      "module": "logistics",
+      "enforcedAt": "fn:change_vehicle_state"
+    },
+    "keyHolders": ["admin", "owner"],
+    "keyRemoved": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "withKeyOwnList": {
+      "message": null,
+      "sqlstate": null
+    },
+    "adminStillMoves": {
+      "message": null,
+      "sqlstate": null
+    },
+    "ownerStillMoves": {
+      "message": null,
+      "sqlstate": null
+    },
+    "a7GrantStillMoves": {
+      "message": null,
+      "sqlstate": null
+    },
+    "withKeyRestricted": {
+      "message": null,
+      "sqlstate": null
+    },
+    "withoutKeyOwnList": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "withKeyMissingData": {
+      "message": "Faltan datos obligatorios para \"Sonda R2 con dato\": Naviera",
+      "sqlstate": "P0001"
+    },
+    "withKeyInactiveDest": {
+      "message": "El estado \"Sonda R2 inactiva\" está inactivo y ya no puede usarse como destino",
+      "sqlstate": "P0001"
+    },
+    "withKeyNoTransition": {
+      "message": "Transición no permitida entre esos estados",
+      "sqlstate": "P0001"
+    },
+    "withKeyWroteHistory": {
+      "audit": 1,
+      "history": 1
+    },
+    "ownerAdminWithoutKey": {
+      "admin": {
+        "message": null,
+        "sqlstate": null
+      },
+      "owner": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "withKeyBeforeRemoval": {
+      "message": null,
+      "sqlstate": null
+    },
+    "withoutKeyRestricted": {
+      "message": "Tu rol no tiene permiso para esta transición",
+      "sqlstate": "P0001"
+    },
+    "withKeyMissingDocument": {
+      "message": "Faltan documentos obligatorios para \"Sonda R2 con documento\": Sonda R2 documento",
+      "sqlstate": "P0001"
     }
   },
   "partQuotesProbe": {

@@ -71,3 +71,27 @@ export const getEffectivePermissions = cache(
     return new Set((data ?? []) as PermissionKey[])
   },
 )
+
+/**
+ * Los permisos REALES de la persona, sin la perspectiva simulada: lo que mira el
+ * servidor. Lo necesita el espejo de las reglas que la base resuelve con
+ * `has_permission()` —hoy el gate de `change_vehicle_state()` con
+ * `logistics.state.transition.any`—, que nunca se entera de la perspectiva.
+ *
+ * Sin simular, es exactamente `getEffectivePermissions()` (la misma llamada,
+ * cacheada una vez); simulando, `my_effective_permissions(NULL)` devuelve
+ * `my_permissions()` tal cual, que es «sin simular» (§8.2 ④ del diseño).
+ */
+export const getRealPermissions = cache(
+  async (): Promise<ReadonlySet<PermissionKey>> => {
+    const { simulating } = await getPerspective()
+    if (!simulating) {
+      return getEffectivePermissions()
+    }
+    const supabase = await createClient()
+    const data = await readWithRetry('my_effective_permissions', () =>
+      supabase.rpc('my_effective_permissions', {}),
+    )
+    return new Set((data ?? []) as PermissionKey[])
+  },
+)

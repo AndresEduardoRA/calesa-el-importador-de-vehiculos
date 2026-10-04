@@ -10,6 +10,7 @@ import {
 const NAMES = {
   'logistics.read.all': 'Ver la logística de todos los vehículos',
   'logistics.state_config.write': 'Configurar el flujo de vehículos',
+  'logistics.state.transition.any': 'Mover vehículos USA en cualquier fase',
   'parts.project.read': 'Ver repuestos',
   'flows.parts.write': 'Configurar el flujo de repuestos',
   'parts.item.advance': 'Mover repuestos de fase',
@@ -329,5 +330,69 @@ describe('describeRoleInFlows · Repuestos', () => {
     expect(row.view.granted).toBe(true)
     expect(row.configure.granted).toBe(true)
     expect(parts(describe_(additive())).view.granted).toBe(false)
+  })
+})
+
+describe('describeRoleInFlows · USA · la clave de mover en cualquier fase (R2)', () => {
+  const withKey = additive({
+    permissionKeys: ['logistics.state.transition.any'],
+  })
+
+  it('un rol aditivo con la clave dice «Siempre (por la clave)» y nombra la clave', () => {
+    const move = usa(describe_(withKey)).move
+    expect(move.granted).toBe(true)
+    expect(move.label).toBe('Siempre (por la clave)')
+    expect(move.source).toEqual({
+      kind: 'key',
+      key: 'logistics.state.transition.any',
+      name: 'Mover vehículos USA en cualquier fase',
+    })
+  })
+
+  it('sin la clave el mismo rol sigue en «Ninguna»: la clave es lo único que cambia', () => {
+    expect(usa(describe_(additive())).move.label).toBe('Ninguna')
+  })
+
+  it('con la clave llega a toda fase con camino desde otra: el motivo es la clave, aun donde la lista dice sólo dueño y admin', () => {
+    const phases = usa(describe_(withKey)).move.phases as UsaPhaseVerdict[]
+    const byId = Object.fromEntries(phases.map((p) => [p.id, p]))
+    expect(byId.B?.reachable).toBe(true)
+    expect(byId.B?.reason).toBe(
+      'Por la clave «Mover vehículos USA en cualquier fase»',
+    )
+    expect(byId.C?.entries.map((e) => [e.transitionId, e.passes])).toEqual([
+      ['B>C', true],
+      ['A>C', true],
+    ])
+  })
+
+  it('no salta el grafo: una fase a la que no llega ninguna transición sigue sin alcanzarse', () => {
+    const data: RoleFlowsData = {
+      ...DATA,
+      usa: {
+        ...DATA.usa,
+        phases: [...DATA.usa.phases, phase('Isla', { sort_order: 9 })],
+      },
+    }
+    const isla = usa(describe_(withKey, data)).move.phases.find(
+      (p) => p.id === 'Isla',
+    )
+    expect(isla?.reachable).toBe(false)
+    expect(isla?.reason).toBe('Ninguna transición llega a esta fase')
+  })
+
+  it('el dueño con la clave sigue diciendo «Siempre» por ser dueño: es lo que vale si se le quita la clave', () => {
+    const owner = describe_({
+      id: 'owner',
+      key: 'owner',
+      name: 'Dueño',
+      isSystem: true,
+      permissionKeys: ['logistics.state.transition.any'],
+    })
+    expect(usa(owner).move.label).toBe('Siempre')
+    expect(usa(owner).move.source).toEqual({
+      kind: 'role',
+      text: 'Por ser dueño',
+    })
   })
 })
