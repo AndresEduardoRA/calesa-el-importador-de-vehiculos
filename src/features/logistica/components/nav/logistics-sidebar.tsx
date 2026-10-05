@@ -29,7 +29,13 @@ import type { LogisticsNavBadges } from '../../queries/nav-badges'
  * lado, 216 corta la etiqueta. Es además el ancho del `Sidebar` del panel, así
  * que entrar y salir de la sección no mueve el contenido de lugar.
  */
-export function LogisticsSidebar({ badges }: { badges: LogisticsNavBadges }) {
+export function LogisticsSidebar({
+  badges,
+  permissions,
+}: {
+  badges: LogisticsNavBadges
+  permissions: readonly string[]
+}) {
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-(--color-line) bg-(--color-surface) lg:flex">
       <div className="flex items-center gap-2 px-4 pt-4 pb-5">
@@ -46,7 +52,7 @@ export function LogisticsSidebar({ badges }: { badges: LogisticsNavBadges }) {
       </div>
 
       <nav className="flex-1 overflow-x-hidden overflow-y-auto px-3 pb-8">
-        <LogisticsNavList badges={badges} />
+        <LogisticsNavList badges={badges} permissions={permissions} />
       </nav>
     </aside>
   )

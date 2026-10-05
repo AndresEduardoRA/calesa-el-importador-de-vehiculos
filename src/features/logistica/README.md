@@ -36,9 +36,8 @@ los modelos nuevos. Hoy:
   explicador del flujo y Contactos. No proyectan embarques ni declaraciones, ni sus controles
   (Medición no ofrece los filtros nuevos, aunque los parámetros de URL se siguen aplicando).
 - **Se borró** el aviso de llegada estimada de embarque (`shipment_eta_due`); el valor del enum se conserva.
-- **Logística se abrirá por clave en el paso siguiente.** Hasta entonces la sección sigue por rol
-  (`(logistica)/layout.tsx`), y los destinatarios del aviso de tributos —dueño y admin, por rol— se
-  revisan en ese paso.
+- **Logística se abre por clave desde el paso siguiente (H11, 2026-10-05)**: ver «La sección se abre
+  por clave», abajo.
 
 Lo que la política protegía sigue valiendo: una UI nueva trabaja a nivel de vehículo y de la referencia de
 transporte, no de `shipments` (congelada): el único lector que queda de esa tabla en `src/` es la
@@ -434,6 +433,43 @@ este repo (ver `docs/logistica-flujo.md` §5). Tampoco enlaza a
 `/configuracion/flujos`: los enlaces de "Antes de que esto funcione" van a
 `/configuracion/puertos` y `/configuracion/contactos`, las dos pantallas que
 si sí existen para lo que el drawer pide configurar.
+
+## La sección se abre por clave (H11)
+
+Desde `20261005200000` (`docs/DECISIONES.md`, 2026-10-05, «La sección Logística se abre por clave»)
+`(logistica)` no entra por rol sino por **`logistics.section.read`** («Entrar a la sección
+Logística»), que dueño y admin tienen por la migración y que el dueño le puede dar a un rol adicional
+desde `/configuracion/roles`.
+
+| Qué                                                                                                                | Clave                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Entrar a la sección; Bandeja del día, La cadena, ¿Dónde está?, Embarques, Declaraciones y Archivos, **en lectura** | `logistics.section.read`                                                                 |
+| Medición (agregados de toda la operación)                                                                          | además `logistics.read.all`                                                              |
+| El alcance de todo lo anterior                                                                                     | los vehículos propios (`can_access_vehicle_logistics`), o todos con `logistics.read.all` |
+| Editar transporte, crear un embarque, sumar o sacar vehículos                                                      | `logistics.transport.write`                                                              |
+| Declaraciones: crear, editar (si ve todos sus vehículos), sumar o sacar vehículos                                  | `logistics.customs.write`                                                                |
+| Documentos, gastos, margen                                                                                         | `logistics.document.write`, `logistics.expense.write`, `logistics.margin.read`           |
+| «Avanzar» en Bandeja y La cadena; los lotes de fase                                                                | `logistics.state.transition.any` (o dueño/admin por rol); la RPC decide                  |
+
+- **Dónde se decide**: el layout (`notFound()` sin la clave efectiva), el menú
+  (`visibleLogisticsNav`: cada ítem puede pedir una clave más; hoy sólo Medición), la página de
+  Medición (`canReadLogisticsMetrics`) y `/api/logistica/chain` (un route handler no pasa por el
+  layout). La entrada y el menú usan las claves **efectivas** (con la perspectiva); el alcance, las
+  **reales** (`getLogisticsReadsAll`, `lib/vehicle-scope.ts`), como la base.
+- **Ningún enlace de la sección lleva a una pantalla que quien mira no puede abrir**: por eso
+  Embarques, Declaraciones y Archivos entran con la clave de la sección y no con la de escribir
+  («Pertenece a» enlaza a ellas); la ficha `/logistica/vehiculo/[id]` de un vehículo fuera del
+  alcance da 404; el enlace a `/configuracion/contactos` sólo se ofrece a dueño y admin; y la ficha
+  `/vehiculos/usa/[id]` enlaza a `/logistica` con la clave **y** el vehículo al alcance.
+- **La base** recorta igual aunque la pantalla se equivoque: `logistics_chain_scope` no deja pedir
+  «todos» sin `read.all` (salvo sin identidad: el servidor, un cron); las escrituras piden el
+  vehículo al alcance; editar una DUI pide verla entera; `get_vehicle_margin` y los dos borrados
+  DEFINER miran el alcance. F43 de `pnpm verify:leaks` lo mide con las 256 combinaciones de claves.
+- **Contactos**: `contact_companies` se lee por rol; para el rol adicional, los desplegables y los
+  nombres salen de `logistics_contact_options()` y `logistics_contact_names()` (`queries/catalogs.ts`).
+- **No mira el alcance** (H20, anotado y sin arreglar): `change_vehicle_state` con
+  `logistics.state.transition.any`. Los lotes de la sección verifican cada id en el servidor
+  (`readVehiclesInScope`); por la API la base no lo impide.
 
 ## Permisos × perspectiva
 
@@ -1189,12 +1225,13 @@ Las fases ofrecidas en «Avanzar en lote» son las de la cadena logística
 
 ### Permisos
 
-La sección entra por rol (`(logistica)/layout.tsx`). En la página, agregar, sacar, editar el
-transporte, «Marcar llegó» y el lote piden `logistics.transport.write` (`canWriteTransport`);
-el prorrateo, `logistics.expense.write`; el documento común, `logistics.document.write`. La base
-vuelve a decidir cada cosa (RLS de `vehicle_transport`, la RPC, `change_vehicle_state`).
-`logistics.shipment.write` **ya no controla ninguna escritura** (las tablas están congeladas) y
-sigue nombrada en Roles: anotado en H11.
+La sección entra por la clave `logistics.section.read` (H11; ver «La sección se abre por clave»):
+con ella sola, la hoja y la página del grupo se ven en lectura, con los vehículos del alcance. En la
+página, agregar, sacar, editar el transporte, «Marcar llegó» y el lote piden `logistics.transport.write`
+(`canWriteTransport`); el prorrateo, `logistics.expense.write`; el documento común,
+`logistics.document.write`. La base vuelve a decidir cada cosa (RLS de `vehicle_transport`, que pide
+además el vehículo al alcance; la RPC; `change_vehicle_state`). `logistics.shipment.write` **se retiró
+del catálogo** con H11: desde que las tablas se congelaron no controlaba nada.
 
 ## Declaraciones (nacionalización)
 
@@ -1719,8 +1756,12 @@ cuando no es admin/owner.
 
 ### Destinatarios: por qué ningún asesor
 
-Las tres van solo a admin/owner —**por rol**: `profiles.role in ('admin','owner')`, activos y no
-bloqueados; se revisa en el paso que abre Logística por clave—. Ninguna es accionable por quien vende:
+`vehicle_stalled` y `expense_over_budget` van solo a admin/owner —**por rol**: `profiles.role in
+('admin','owner')`, activos y no bloqueados—. **`customs_tax_due`, desde el paso que abre Logística por
+clave (H11, `20261005200000`), va por clave y alcance**: a quien tiene `logistics.customs.write` y
+`logistics.section.read` (el aviso enlaza a `/logistica/declaraciones/[id]`) y ve esa DUI
+(`logistics.read.all`, o alguno de sus vehículos vivos a su alcance). En el seed siguen siendo dueño y
+admins; un asesor sin esas claves no lo recibe. Ninguna de las otras dos es accionable por quien vende:
 pagar tributos, coordinar un retiro, destrabar un vehículo y cortar un gasto
 son responsabilidades operativas o financieras. Y el costo/margen es dato
 sensible — `logistics.margin.read` es admin/owner, así que mandarle

@@ -10044,6 +10044,14 @@ export type Database = {
           quote_id: string
         }[]
       }
+      _user_can_access_vehicle_logistics: {
+        Args: { p_user_id: string; p_vehicle_id: string }
+        Returns: boolean
+      }
+      _user_has_permission: {
+        Args: { p_key: string; p_user_id: string }
+        Returns: boolean
+      }
       _vehicle_customs_fact: {
         Args: { p_key: string; p_vehicle_id: string }
         Returns: boolean
@@ -10578,6 +10586,10 @@ export type Database = {
         }
         Returns: string
       }
+      customs_declaration_in_full_scope: {
+        Args: { p_declaration_id: string }
+        Returns: boolean
+      }
       customs_declaration_list: {
         Args: {
           p_aforo?: string
@@ -10764,6 +10776,20 @@ export type Database = {
           expected_docs: number
           state_id: string
           vehicle_count: number
+        }[]
+      }
+      logistics_contact_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          id: string
+          name: string
+        }[]
+      }
+      logistics_contact_options: {
+        Args: never
+        Returns: {
+          id: string
+          name: string
         }[]
       }
       logistics_customs_overdue_count: {

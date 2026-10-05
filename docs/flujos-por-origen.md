@@ -1227,7 +1227,9 @@ bloque **«Flujos»**:
 - Para un rol **aditivo** dice lo que suma el rol, «además de lo que la persona
   tenga por su rol de sistema».
 - Lo que sigue decidido por rol se nombra donde importa: «La sección Logística:
-  sólo dueño y admin (por rol)».
+  sólo dueño y admin (por rol)». _Desde H11 (2026-10-05) la sección entra por clave y el
+  bloque lo dice en su tabla «Logística»: ver `docs/DECISIONES.md`, «La sección Logística se
+  abre por clave»._
 - La matriz gana un filtro «Todas · Las que tiene · Las que no tiene» y el conteo
   («12 de 30»: las 23 claves de hoy más las siete de §6.6).
 - **El guardián, espejado**: el interruptor de una clave protegida que sólo tiene
@@ -2134,7 +2136,10 @@ la única respuesta que además trae un dato nuevo es la #3. Lo que cada una fij
    dársela lo decide el dueño después, desde la pantalla. Desbloquea C1, C2 y R2.
 6. **Tipos de documento de China**: catálogo propio (§2.6). Desbloquea C5.
 7. **La sección Logística no se abre** a quien tenga `logistics.read.all`: queda
-   por rol, como hoy. No se agrega ningún paso.
+   por rol, como hoy. No se agrega ningún paso. _**Revertida el 2026-10-05** (H11 de
+   `docs/auditoria-coherencia.md`; `docs/DECISIONES.md`, «La sección Logística se abre por
+   clave»): la sección entra por la clave nueva `logistics.section.read`, con el alcance de
+   `logistics.read.all` o de los vehículos propios, y Medición pide además `read.all`._
 8. **La demora**: **sí en China (D1), no en Repuestos.** D1 nace apagada y avisa a
    quien puede mover la unidad (`china.unit.advance`). D2 sale del plan y pasa a
    fuera de alcance, con su costo (§13). Una versión anterior de este documento

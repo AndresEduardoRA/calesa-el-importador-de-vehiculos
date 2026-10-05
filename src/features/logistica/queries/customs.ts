@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getLogisticsContactNames } from './catalogs'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern } from '@/lib/search-pattern'
 import { boliviaToday } from '@/lib/dates'
@@ -79,10 +80,16 @@ export async function getCustomsDeclarationsListData(
   // Acotado a los ids de ESTA página, como manda la regla del proyecto para
   // toda query de seguimiento. Además viaja por POST, así que el techo de la
   // línea de request ni siquiera está en el camino.
-  const taxByDeclaration = await getDeclarationsTaxStatus(
-    rows.map((d) => d.id),
-    supabase,
-  )
+  const [taxByDeclaration, brokerNames] = await Promise.all([
+    getDeclarationsTaxStatus(
+      rows.map((d) => d.id),
+      supabase,
+    ),
+    missingBrokerNames(
+      supabase,
+      rows.flatMap((d) => (d.broker_name == null ? [d.id] : [])),
+    ),
+  ])
 
   const items = rows.map((d) => {
     const tax = taxByDeclaration.get(d.id) ?? {
@@ -101,7 +108,7 @@ export async function getCustomsDeclarationsListData(
       aforoChannel: d.aforo_channel as AforoChannel | null,
       acceptedAt: d.accepted_at,
       taxDueDate: d.tax_due_date,
-      brokerName: d.broker_name,
+      brokerName: d.broker_name ?? brokerNames.get(d.id) ?? null,
       customsWarehouse: d.customs_warehouse,
       // El conteo de vehículos ya no es una segunda query: sale del mismo
       // `active_vehicles` del RPC, así que la columna «Vehículos» y el
@@ -223,6 +230,14 @@ export async function getCustomsDeclarationDetail(
   const broker = Array.isArray(declaration.broker)
     ? declaration.broker[0]
     : declaration.broker
+  // `contact_companies` se lee por ROL: para quien entra por clave (H11) el
+  // embed viene vacío y el nombre sale de `logistics_contact_names`.
+  const brokerFallback =
+    !broker?.name && declaration.broker_company_id
+      ? (await getLogisticsContactNames([declaration.broker_company_id])).get(
+          declaration.broker_company_id,
+        )
+      : undefined
 
   return {
     id: declaration.id,
@@ -232,7 +247,7 @@ export async function getCustomsDeclarationDetail(
     acceptedAt: declaration.accepted_at,
     taxDueDate: declaration.tax_due_date,
     brokerCompanyId: declaration.broker_company_id,
-    brokerName: broker?.name ?? null,
+    brokerName: broker?.name ?? brokerFallback ?? null,
     customsWarehouse: declaration.customs_warehouse,
     notes: declaration.notes,
     vehicles,
@@ -327,4 +342,37 @@ export async function getVehicleActiveCustomsDeclaration(
   return declaration
     ? { id: declaration.id, duiNumber: declaration.dui_number }
     : null
+}
+
+/**
+ * El despachante de las declaraciones de una página cuyo nombre la lista no
+ * trajo (`customs_declaration_list` hace join a `contact_companies`, que se lee
+ * por ROL: para quien entra por clave, H11, sale `null`). Acotado a los ids de
+ * la página. Devuelve `declarationId → nombre`.
+ */
+async function missingBrokerNames(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  declarationIds: string[],
+): Promise<Map<string, string>> {
+  if (declarationIds.length === 0) {
+    return new Map()
+  }
+  const { data } = await supabase
+    .from('customs_declarations')
+    .select('id, broker_company_id')
+    .in('id', declarationIds)
+  const withBroker = (data ?? []).flatMap((d) =>
+    d.broker_company_id ? [{ id: d.id, brokerId: d.broker_company_id }] : [],
+  )
+  const names = await getLogisticsContactNames(
+    withBroker.map((d) => d.brokerId),
+  )
+  const out = new Map<string, string>()
+  for (const d of withBroker) {
+    const name = names.get(d.brokerId)
+    if (name) {
+      out.set(d.id, name)
+    }
+  }
+  return out
 }

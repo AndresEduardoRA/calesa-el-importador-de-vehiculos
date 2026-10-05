@@ -127,7 +127,7 @@ export async function getLogisticsVehiclesList(
   const { mode = 'default' } = options
   const isChain = mode === 'chain'
   const supabase = await createClient()
-  const profile = await requireProfile()
+  await requireProfile()
   const filters = await resolveLogisticsFilters(searchParams)
   const q = searchParams[LOGISTICS_FILTER_PARAMS.search]
   const sort = searchParams[LOGISTICS_FILTER_PARAMS.sort]
@@ -157,10 +157,8 @@ export async function getLogisticsVehiclesList(
   // la vista `logistics_vehicles_scoped` (`20260823120000`) aplica el mismo
   // predicado en SQL. Antes esto era un `.or()` con todos los ids de sus leads
   // y vínculos, que a partir de ~217 uuids devolvía 414.
-  const { relation, hasAnyAccessibleVehicle } = await getAdvisorVehicleScope(
-    supabase,
-    profile.role,
-  )
+  const { relation, hasAnyAccessibleVehicle } =
+    await getAdvisorVehicleScope(supabase)
 
   const from = (page - 1) * LOGISTICS_LIST_PAGE_SIZE
   const to = from + LOGISTICS_LIST_PAGE_SIZE - 1

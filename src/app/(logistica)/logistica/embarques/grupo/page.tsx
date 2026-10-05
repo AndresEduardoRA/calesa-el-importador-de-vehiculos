@@ -13,6 +13,7 @@ import { getShipmentGroupReadiness } from '@/features/logistica/queries/shipment
 import { getShipmentVehiclesCustomsSummary } from '@/features/logistica/queries/customs'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
+import { getLogisticsReadsAll } from '@/features/logistica/lib/vehicle-scope'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,10 @@ export default async function EmbarqueGrupoPage({
     redirect('/logistica/embarques')
   }
 
-  const permissions = await getLogisticsPermissions()
+  const [permissions, readsAll] = await Promise.all([
+    getLogisticsPermissions(),
+    getLogisticsReadsAll(),
+  ])
   const [detail, catalogs, boardStates, activeStates, offer] =
     await Promise.all([
       getShipmentGroupDetail(reference),
@@ -105,6 +109,7 @@ export default async function EmbarqueGrupoPage({
         boardStates={boardStates}
         activeStates={activeStates}
         transitions={transitions}
+        scopedSearch={!readsAll}
       />
     </section>
   )

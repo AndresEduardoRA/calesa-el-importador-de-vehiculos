@@ -12,9 +12,10 @@ export interface LogisticsDrawerContext {
   /** `null` si no hay sesión resuelta — el drawer degrada a solo lectura. */
   currentUserId: string | null
   role: string
+  /** Dueño o admin por la perspectiva: lo piden los drawers prestados de
+   *  leads y cotizaciones para SUS acciones (reasignar, anular…), que siguen
+   *  siendo por rol. No decide nada de la sección Logística, que va por clave. */
   isAdmin: boolean
-  /** Abrir el detalle logístico completo desde el footer del drawer. */
-  canOpenLogisticsDetail: boolean
   /** Subir / revisar documentos desde la tab Documentos (`DocumentChecklistPanel`). */
   canWriteDocuments: boolean
   /** Cómo mostrar los importes en la ficha comercial y en la cotización. */
@@ -48,7 +49,6 @@ export async function getLogisticsDrawerContext(): Promise<LogisticsDrawerContex
     currentUserId: profile?.id ?? null,
     role,
     isAdmin,
-    canOpenLogisticsDetail: isAdmin,
     canWriteDocuments: permissions.canWriteDocuments,
     exchangeMode: rates?.mode ?? 'both',
   }

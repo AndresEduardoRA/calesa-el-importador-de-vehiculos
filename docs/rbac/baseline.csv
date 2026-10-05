@@ -2791,7 +2791,6 @@ storage_objects,anon,bucket:web-testimonials,update,ok,0,1,-,rls=deny
 storage_objects,anon,bucket:web-testimonials,delete,ok,0,1,-,rls=deny
 has_permission,owner,logistics.document.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.expense.write,call,ok,true,-,-,facade_key
-has_permission,owner,logistics.shipment.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.transport.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.customs.write,call,ok,true,-,-,facade_key
 has_permission,owner,logistics.catalog.write,call,ok,true,-,-,facade_key
@@ -2802,9 +2801,9 @@ has_permission,owner,rbac.role.read,call,ok,true,-,-,rbac_key
 has_permission,owner,rbac.role.write,call,ok,true,-,-,rbac_key
 has_permission,owner,rbac.user_role.write,call,ok,true,-,-,rbac_key
 has_permission,owner,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_expect_false
+has_permission,owner,logistics.section.read,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.document.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.expense.write,call,ok,true,-,-,facade_key
-has_permission,admin,logistics.shipment.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.transport.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.customs.write,call,ok,true,-,-,facade_key
 has_permission,admin,logistics.catalog.write,call,ok,true,-,-,facade_key
@@ -2815,9 +2814,9 @@ has_permission,admin,rbac.role.read,call,ok,false,-,-,rbac_key
 has_permission,admin,rbac.role.write,call,ok,false,-,-,rbac_key
 has_permission,admin,rbac.user_role.write,call,ok,true,-,-,rbac_key
 has_permission,admin,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_expect_false
+has_permission,admin,logistics.section.read,call,ok,true,-,-,facade_key
 has_permission,advisor,logistics.document.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.expense.write,call,ok,false,-,-,facade_key
-has_permission,advisor,logistics.shipment.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.transport.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.customs.write,call,ok,false,-,-,facade_key
 has_permission,advisor,logistics.catalog.write,call,ok,false,-,-,facade_key
@@ -2828,9 +2827,9 @@ has_permission,advisor,rbac.role.read,call,ok,false,-,-,rbac_key
 has_permission,advisor,rbac.role.write,call,ok,false,-,-,rbac_key
 has_permission,advisor,rbac.user_role.write,call,ok,false,-,-,rbac_key
 has_permission,advisor,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_expect_false
+has_permission,advisor,logistics.section.read,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.document.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.expense.write,call,ok,false,-,-,facade_key
-has_permission,advisor_blocked,logistics.shipment.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.transport.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.customs.write,call,ok,false,-,-,facade_key
 has_permission,advisor_blocked,logistics.catalog.write,call,ok,false,-,-,facade_key
@@ -2841,9 +2840,9 @@ has_permission,advisor_blocked,rbac.role.read,call,ok,false,-,-,rbac_key
 has_permission,advisor_blocked,rbac.role.write,call,ok,false,-,-,rbac_key
 has_permission,advisor_blocked,rbac.user_role.write,call,ok,false,-,-,rbac_key
 has_permission,advisor_blocked,rbac.smoke.nonexistent.key,call,ok,false,-,-,control_key_expect_false
+has_permission,advisor_blocked,logistics.section.read,call,ok,false,-,-,facade_key
 has_permission,anon,logistics.document.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.expense.write,call,error,null,-,42501,facade_key
-has_permission,anon,logistics.shipment.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.transport.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.customs.write,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.catalog.write,call,error,null,-,42501,facade_key
@@ -2854,6 +2853,7 @@ has_permission,anon,rbac.role.read,call,error,null,-,42501,rbac_key
 has_permission,anon,rbac.role.write,call,error,null,-,42501,rbac_key
 has_permission,anon,rbac.user_role.write,call,error,null,-,42501,rbac_key
 has_permission,anon,rbac.smoke.nonexistent.key,call,error,null,-,42501,control_key_expect_false
+has_permission,anon,logistics.section.read,call,error,null,-,42501,facade_key
 anon_rpc,anon,get_registration_open,call,executed,-,-,-,whitelist_expect_executed
 anon_rpc,anon,get_analytics,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,set_user_blocked,call,no_grant,-,-,42501,expect_no_grant
@@ -2989,9 +2989,6 @@ role_gate_drift,advisor,logistics.document.write,canWriteDocuments,MATCH,false,f
 role_gate_drift,admin,logistics.expense.write,canWriteExpenses,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,owner,logistics.expense.write,canWriteExpenses,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,advisor,logistics.expense.write,canWriteExpenses,MATCH,false,false,-,ts=false sql=false
-role_gate_drift,admin,logistics.shipment.write,canWriteShipments,MATCH,true,true,-,ts=true sql=true
-role_gate_drift,owner,logistics.shipment.write,canWriteShipments,MATCH,true,true,-,ts=true sql=true
-role_gate_drift,advisor,logistics.shipment.write,canWriteShipments,MATCH,false,false,-,ts=false sql=false
 role_gate_drift,admin,logistics.customs.write,canWriteCustoms,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,owner,logistics.customs.write,canWriteCustoms,MATCH,true,true,-,ts=true sql=true
 role_gate_drift,advisor,logistics.customs.write,canWriteCustoms,MATCH,false,false,-,ts=false sql=false
@@ -3006,47 +3003,41 @@ role_gate_drift,owner,logistics.state_config.write,canConfigStates,MATCH,true,tr
 role_gate_drift,advisor,logistics.state_config.write,canConfigStates,MATCH,false,false,-,ts=false sql=false
 perspective,advisor,perspective:advisor,canWriteDocuments,false,false,false,-,effective = real AND gate
 perspective,advisor,perspective:advisor,canWriteExpenses,false,false,false,-,effective = real AND gate
-perspective,advisor,perspective:advisor,canWriteShipments,false,false,false,-,effective = real AND gate
 perspective,advisor,perspective:advisor,canWriteCustoms,false,false,false,-,effective = real AND gate
 perspective,advisor,perspective:advisor,canWriteCatalog,false,false,false,-,effective = real AND gate
 perspective,advisor,perspective:advisor,canReadMargin,false,false,false,-,effective = real AND gate
 perspective,advisor,perspective:advisor,canConfigStates,false,false,false,-,effective = real AND gate
 perspective,admin,perspective:advisor,canWriteDocuments,false,true,false,-,effective = real AND gate
 perspective,admin,perspective:advisor,canWriteExpenses,false,true,false,-,effective = real AND gate
-perspective,admin,perspective:advisor,canWriteShipments,false,true,false,-,effective = real AND gate
 perspective,admin,perspective:advisor,canWriteCustoms,false,true,false,-,effective = real AND gate
 perspective,admin,perspective:advisor,canWriteCatalog,false,true,false,-,effective = real AND gate
 perspective,admin,perspective:advisor,canReadMargin,false,true,false,-,effective = real AND gate
 perspective,admin,perspective:advisor,canConfigStates,false,true,false,-,effective = real AND gate
 perspective,admin,perspective:admin,canWriteDocuments,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canWriteExpenses,true,true,true,-,effective = real AND gate
-perspective,admin,perspective:admin,canWriteShipments,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canWriteCustoms,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canReadMargin,true,true,true,-,effective = real AND gate
 perspective,admin,perspective:admin,canConfigStates,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteDocuments,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteExpenses,false,true,false,-,effective = real AND gate
-perspective,owner,perspective:advisor,canWriteShipments,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteCustoms,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canWriteCatalog,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canReadMargin,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:advisor,canConfigStates,false,true,false,-,effective = real AND gate
 perspective,owner,perspective:admin,canWriteDocuments,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canWriteExpenses,true,true,true,-,effective = real AND gate
-perspective,owner,perspective:admin,canWriteShipments,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canWriteCustoms,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canReadMargin,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:admin,canConfigStates,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteDocuments,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteExpenses,true,true,true,-,effective = real AND gate
-perspective,owner,perspective:owner,canWriteShipments,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteCustoms,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canWriteCatalog,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canReadMargin,true,true,true,-,effective = real AND gate
 perspective,owner,perspective:owner,canConfigStates,true,true,true,-,effective = real AND gate
-assert,-,perspective_matrix_rpc_matches_role_gate,my_effective_permissions,PASS,0,42,-,my_effective_permissions(perspectiva) debe dar lo mismo que has_permission(rol real) AND ROLE_GATE
+assert,-,perspective_matrix_rpc_matches_role_gate,my_effective_permissions,PASS,0,36,-,my_effective_permissions(perspectiva) debe dar lo mismo que has_permission(rol real) AND ROLE_GATE
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000001,get_lead_phone,masked,+*** ******77,-,-,in_lead_advisors=false
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000001,get_lead_phones,masked,false,-,-,in_lead_advisors=false
 lead_phone,owner,lead:c0000000-0000-0000-0000-000000000002,get_lead_phone,masked,+*** ******54,-,-,in_lead_advisors=false

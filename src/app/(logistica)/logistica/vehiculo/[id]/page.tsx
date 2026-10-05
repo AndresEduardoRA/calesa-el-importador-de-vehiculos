@@ -49,10 +49,12 @@ export const dynamic = 'force-dynamic'
  * carpetas: el mismo vehículo se alcanza desde varias vistas, y anidarla
  * multiplicaría URLs para el mismo recurso.
  *
- * **El gate de perspectiva (admin/owner, `notFound()` si no) vive en el
- * layout de `(logistica)`**, no acá — cubre toda la sección de una sola vez.
- * Antes esta página lo repetía por su cuenta; se sacó cuando el layout pasó a
- * cubrirlo, para no tener el mismo chequeo en dos lugares. `getRoleSubjects()`
+ * **El gate de la sección (`logistics.section.read`) vive en el layout de
+ * `(logistica)`**, no acá — cubre toda la sección de una sola vez. Lo que sí
+ * se chequea acá es el ALCANCE: desde que la sección se abre por clave (H11)
+ * entra quien sólo ve sus vehículos, y la ficha de uno ajeno es un 404 —no una
+ * cabecera con su historial y un `StateChanger` sin datos—. Lo decide
+ * `can_access_vehicle_logistics` (`logistics.hasAccess`). `getRoleSubjects()`
  * (roles reales + perspectiva) se llama acá porque alimenta `getVehicleFlow()`
  * (qué destinos de `StateChanger` puede mover esta persona), no por el gate.
  *
@@ -82,7 +84,7 @@ export default async function VehicleLogisticsPage({
     // contra `stale_after_days`, que está en NULL en las 12 fases.
     getAvgDaysByPhase(),
   ])
-  if (!flow) {
+  if (!flow || !flow.logistics.hasAccess) {
     notFound()
   }
 

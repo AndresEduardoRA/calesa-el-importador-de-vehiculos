@@ -9,6 +9,7 @@ import {
   CustomsTable,
 } from '@/features/logistica/components'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { getPerspective } from '@/lib/layout/perspective'
 import {
   CUSTOMS_PAGE_SIZE,
   getCustomsActionCounts,
@@ -52,7 +53,13 @@ export default async function DeclaracionesPage({
     permanentRedirect(`/logistica/declaraciones/${sp.open}`)
   }
 
-  const permissions = await getLogisticsPermissions()
+  const [permissions, { role }] = await Promise.all([
+    getLogisticsPermissions(),
+    getPerspective(),
+  ])
+  // `/configuracion/contactos` es por ROL (dueño y admin): sólo a ellos se les
+  // ofrece el enlace. Un enlace que no abre es navegación rota (H11).
+  const canManageContacts = role === 'admin' || role === 'owner'
   const limit = Math.max(CUSTOMS_PAGE_SIZE, Number(sp.n) || CUSTOMS_PAGE_SIZE)
   const includeFinished = sp.terminadas === '1'
 
@@ -131,6 +138,7 @@ export default async function DeclaracionesPage({
           }
           hasCarriers={catalogs.contactCompanies.length > 0}
           canWriteCustoms={permissions.canWriteCustoms}
+          canManageContacts={canManageContacts}
         />
       ) : (
         <>
@@ -232,10 +240,12 @@ function DeclaracionesEmptyState({
   hasAnyDeclarationEver,
   hasCarriers,
   canWriteCustoms,
+  canManageContacts,
 }: {
   hasAnyDeclarationEver: boolean
   hasCarriers: boolean
   canWriteCustoms: boolean
+  canManageContacts: boolean
 }) {
   if (hasAnyDeclarationEver) {
     return (
@@ -262,15 +272,23 @@ function DeclaracionesEmptyState({
       <EmptyState
         icon={<FileStack size={32} />}
         title="Sin declaraciones todavía"
-        description="Antes de crear la primera, cargá navieras y despachantes."
-        action={
-          <Link
-            href="/configuracion/contactos"
-            className="text-sm font-medium text-(--color-copper-ink) hover:underline"
-          >
-            Administrar navieras
-          </Link>
+        description={
+          canManageContacts
+            ? 'Antes de crear la primera, cargá navieras y despachantes.'
+            : 'Antes de crear la primera, un administrador tiene que cargar navieras y despachantes.'
         }
+        {...(canManageContacts
+          ? {
+              action: (
+                <Link
+                  href="/configuracion/contactos"
+                  className="text-sm font-medium text-(--color-copper-ink) hover:underline"
+                >
+                  Administrar navieras
+                </Link>
+              ),
+            }
+          : {})}
       />
     )
   }

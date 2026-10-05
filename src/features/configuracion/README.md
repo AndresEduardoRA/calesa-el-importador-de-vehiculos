@@ -1097,7 +1097,13 @@ sola función compartida, `describeListedMove`). Describe lo guardado, no los in
   «Mover» USA de un rol aditivo dice sólo lo que ese rol suma.
 - Un rol aditivo suma a lo que la persona tenga por su rol de sistema: el bloque
   lo avisa; «Falta la clave» de Repuestos puede cubrirla otro rol de la persona.
-- La sección Logística sigue siendo por rol (dueño y admin): se nombra aparte.
+- **La tabla «Logística» (H11, 2026-10-05)**: debajo de los tres flujos, cuatro filas —**Sección**
+  (si entra y a qué pantallas, por `logistics.section.read`, y el alcance, por `logistics.read.all`),
+  **Transporte**, **Embarques** y **Declaraciones** (qué ve en la sección y qué edita, por
+  `transport.write` y `customs.write`; una clave de escribir sin la de la sección se dice «sólo desde la
+  ficha» o «sin pantalla»)—, con `data-logistics` en cada fila. Las claves salen de `LOGISTICS_KEYS`, las
+  mismas que el layout de `(logistica)`, el menú y la base. La nota dice si el rol entra, **por la
+  clave** (antes, por rol).
 - **Los tests**: `role-flows.baseline.test.ts` contrasta el detalle de «Mover»
   de USA, entrada por entrada, con la matriz de `state_transition` de
   `docs/rbac/baseline.csv` para los tres roles de sistema (comparte el lector

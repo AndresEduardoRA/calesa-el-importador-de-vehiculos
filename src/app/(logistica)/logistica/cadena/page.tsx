@@ -9,6 +9,7 @@ import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
 import { LOGISTICS_LIST_PAGE_SIZE } from '@/features/logistica/queries/logistics-vehicles-list'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
 import { requireProfile } from '@/features/auth/lib/auth'
+import { getRealPermissions } from '@/features/auth/lib/permissions'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -37,19 +38,24 @@ export default async function CadenaPage({
   const filterOptionsPromise = getLogisticsFilterOptions()
   const dataPromise = getChainScreenData(sp, 1)
 
-  const [data, filterOptions, profile] = await Promise.all([
+  const [data, filterOptions, profile, realPermissions] = await Promise.all([
     dataPromise,
     filterOptionsPromise,
     requireProfile(),
+    getRealPermissions(),
   ])
 
-  // ⚠ No hay clave de `has_permission()` para «transicionar de estado», y acá
-  // no se inventa una: `change_vehicle_state()` lo gobierna con
-  // `vehicle_states.allowed_roles` / `vehicle_state_transitions.allowed_roles`,
-  // donde owner y admin siempre pueden. Este booleano espeja esa misma regla,
-  // igual que el de la Bandeja, y contra el rol REAL — el mismo criterio con el
-  // que se elige la relación de lectura.
-  const canAdvance = profile.role === 'admin' || profile.role === 'owner'
+  // «Avanzar» espeja las dos exenciones de `change_vehicle_state()` que valen
+  // para cualquier arista: ser dueño o admin (por rol) o tener la clave
+  // `logistics.state.transition.any` (R2, docs/flujos-por-origen.md §6.2). Un
+  // rol que sólo figura en la lista de roles de alguna fase no ve el botón acá
+  // (lo mueve desde la ficha, donde el `StateChanger` evalúa cada arista); la
+  // RPC decide igual. Contra el rol y las claves REALES, el mismo criterio con
+  // el que se elige el alcance.
+  const canAdvance =
+    profile.role === 'admin' ||
+    profile.role === 'owner' ||
+    realPermissions.has('logistics.state.transition.any')
 
   // Sólo cuando el filtro actual no dejó ninguna fila: `getLogisticsNavBadges()`
   // es `cache()` y el layout de la sección ya la pidió en este mismo request,

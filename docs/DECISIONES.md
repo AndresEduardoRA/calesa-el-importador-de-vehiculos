@@ -11557,3 +11557,85 @@ pagada por ausencia de dato). El aviso abre la declaración: `refHref` y los dos
 - **e2e:** `e2e/menu-embarques-declaraciones.spec.ts` (6): el menú tiene «Embarques» y «Declaraciones»; **menú → una declaración → un vehículo → de vuelta a la declaración por la fila «Declaración» de la ficha, y lo
   mismo con un embarque**; «Pertenece a» de la ficha de logística lleva a los dos destinos; La cadena trae la columna y filtra por la referencia (en minúsculas); los 308 de compatibilidad llegan a una ruta que existe (H14).
   **La suite completa, 248 de 248** (23,0 min, una sola corrida limpia, sin reintentos; los 242 de antes más los 6 nuevos), sobre un `db reset` limpio con kong reiniciado.
+
+## 2026-10-05 — La sección Logística se abre por clave (H11)
+
+**Qué se decide (el dueño).** `(logistica)` deja de entrar por ROL (dueño y admin) y entra por CLAVE: alguien con un rol adicional —por ejemplo «Encargado de logística», sobre un asesor— trabaja La
+cadena, Embarques y Declaraciones según sus claves, y no ve ni toca nada más. **Revierte la decisión abierta #7 de `docs/flujos-por-origen.md` §14**, que se había respondido «no se abre». Cierra H11
+de `docs/auditoria-coherencia.md`. Migración `20261005200000_logistics_section_by_key.sql`.
+
+### El mapa de claves
+
+- **`logistics.section.read`** («Entrar a la sección Logística»), clave nueva, para dueño y admin. Sola, abre Bandeja del día, La cadena, ¿Dónde está?, Embarques, Declaraciones y Archivos **en modo
+  lectura y dentro del alcance**. Embarques, Declaraciones y Archivos entran con ella y no con su clave de escritura —ajuste del dueño al plan—: «Pertenece a», en La cadena y en la ficha, enlaza al
+  embarque y a la declaración, y **ningún enlace de la sección puede llevar a una pantalla que quien mira no puede abrir**.
+- **Las claves de escritura habilitan las acciones, no la entrada**: `transport.write` (editar el transporte, crear un embarque, sumar o sacar vehículos), `customs.write` (declaraciones),
+  `document.write`, `expense.write`, `margin.read`, y mover por `state.transition.any` (o por las listas de roles de cada fase, como siempre).
+- **Medición** pide además `logistics.read.all`: son agregados de toda la operación. Sin la clave, el ítem no aparece y la página da 404.
+- **El alcance** es el de `can_access_vehicle_logistics`: los vehículos propios, o todos con `logistics.read.all`. Un asesor sin claves de logística sigue sin ver la sección.
+- **La entrada y el menú usan las claves EFECTIVAS** (con la perspectiva), como China y Repuestos; **el alcance, las REALES**, como la base. El ítem «Logística» del menú principal pasa de `roles` a
+  `permission`.
+
+### Lo que confiaba en «sólo entran dueño y admin», y cómo se cerró
+
+- **El alcance en TypeScript iba por rol** (`logisticsRelationFor(role)`: `role === 'advisor'` ⇒ propios). Un aditivo con `read.all` quedaba recortado en La cadena y no en las tablas. Pasa a la clave.
+- **`logistics_chain_scope` (INVOKER) tomaba el booleano `p_scoped` del cliente**: con `false`, los conteos de toda la cadena para cualquiera. Ahora «todos» lo da `read.all`: el booleano sólo puede
+  pedir menos. **Sin identidad** (`postgres`, `service_role`: el servidor, una sonda, un cron) vale el booleano como antes: no hay a quién recortar y la RLS tampoco aplica (`flow-waits-probe` corre así).
+  Lo heredan La cadena, la Bandeja, las tareas de Archivos y la cobertura de Medición.
+- **Tres DEFINER con la clave como único gate**: `get_vehicle_margin`, `delete_vehicle_document`, `delete_vehicle_expense`. Suman `can_access_vehicle_logistics`; fuera del alcance contestan lo mismo que
+  sin la fila («Sin permisos» / «… no encontrado»).
+- **Las políticas de escritura de `vehicle_transport`, `vehicle_expenses`, `vehicle_documents` y `customs_declaration_vehicles` eran sólo la clave**: el `INSERT` aceptaba cualquier `vehicle_id`. Suman
+  `can_access_vehicle_logistics(vehicle_id)` (se ALTERAN, no se reemplazan).
+- **Editar o borrar una DUI** exige ver todos sus vehículos vivos (`customs_declaration_in_full_scope`, DEFINER porque desde la política la tabla puente ya viene recortada): número, plazo y despachante
+  son de la DUI. Mismo criterio que `set_vehicle_shipment_transport` para el transporte de un grupo.
+- **La ficha `/logistica/vehiculo/[id]` no miraba el alcance**: cabecera, historial y `StateChanger` de cualquier vehículo. Da 404 sin `can_access`.
+- **Los buscadores de «Agregar vehículo»** (embarque, declaración) leían `vehicles`, de lectura abierta: ofrecían vehículos ajenos. Sin `read.all` buscan en `logistics_vehicles_scoped` (el servidor les
+  baja `scopedSearch`: el lint prohíbe consultar permisos desde el navegador). Y los lotes de fase de embarque y declaración verifican el alcance de cada id en el servidor antes de llamar a
+  `change_vehicle_state` (ver H20).
+- **«Avanzar»** en Bandeja y La cadena iba por rol: suma `logistics.state.transition.any`. Los comentarios que decían que esa clave no existía se corrigieron.
+- **`/api/logistica/chain`** no pasa por el layout: repite el gate de la sección.
+- **Contactos**: `contact_companies` se lee por rol (dueño y admin), y el rol adicional veía vacíos los desplegables de despachante y proveedor y el nombre del despachante. Dos DEFINER de sólo id y
+  nombre: `logistics_contact_options()` (las compartidas, con `customs.write` o `expense.write`) y `logistics_contact_names(ids)` (el nombre de una empresa que figura en algo que quien llama ve). La
+  política del directorio no se tocó. El enlace «Administrar navieras» de Declaraciones (a `/configuracion/contactos`, por rol) sólo se ofrece a dueño y admin.
+- **Los enlaces de entrada**: la ficha `/vehiculos/usa/[id]` enlaza a `/logistica` (detalle, grupo, declaración) con la clave de la sección **y** el vehículo al alcance.
+
+### El aviso de plazo de tributos
+
+Los destinatarios pasan de «dueño y admin, por rol» a **quien tiene `logistics.customs.write`, `logistics.section.read` y ve esa DUI** (`read.all`, o alguno de sus vehículos vivos a su alcance: el
+mismo criterio que la política de lectura de la DUI), activo y no bloqueado. **La sección es parte de la regla, y no estaba en el pedido literal** («la clave de declaraciones con alcance sobre esa
+DUI»): el aviso enlaza a `/logistica/declaraciones/[id]`, y sin la clave de la sección ese enlace no abre. Con el mapa de arriba, `customs.write` sin la sección no tiene pantalla donde usarse. Como el
+cron corre sin identidad, «tiene la clave» y «a su alcance» de OTRO usuario los resuelven dos internas nuevas, `_user_has_permission` y `_user_can_access_vehicle_logistics`, sin `EXECUTE` para la
+aplicación; su paridad con `has_permission` y `can_access_vehicle_logistics` bajo la identidad de cada usuario la mide F43. En el seed los destinatarios no cambian (dueño y admins).
+
+### `logistics.shipment.write` se retira
+
+Desde el paso de Embarques no controlaba nada (`shipments` y `shipment_vehicles` congeladas; ninguna política ni función la nombra, y en TypeScript sólo estaba en `PermissionKey`). Se borran sus
+concesiones —también las de roles adicionales en producción— y la fila del catálogo. Sale de las cuatro listas de `rbac-smoke.sql`.
+
+### El bloque «Flujos» de `/configuracion/roles`
+
+Suma una tabla «Logística» (H11, la parte S): **Sección** (si entra, a qué pantallas, y el alcance), **Transporte**, **Embarques** y **Declaraciones** (qué ve en la sección y qué edita). La nota deja
+de decir «por rol». Lo calcula `describeRoleInFlows` con las mismas claves que el layout, el menú y la base; lo miden `role-flows.test.ts`, el e2e y F43.
+
+### Cómo se mide
+
+- **F43 de `pnpm verify:leaks`**: un rol adicional sobre un asesor con las 2⁸ combinaciones de las ocho claves de la sección, contra 25 lectores y escrituras (tablas, La cadena, Bandeja, Archivos,
+  Medición, Embarques, Declaraciones, contactos, los tres DEFINER, los `INSERT`/`UPDATE`, el aviso de tributos y la paridad de las dos internas); y, por cada usuario del seed, que «propios» de La cadena
+  sea exactamente `can_access_vehicle_logistics` (si no, una fila enlazaría a una ficha que da 404).
+- **`e2e/logistica-por-clave.spec.ts`**: el dueño crea el rol en `/configuracion/roles` con sólo la clave de la sección; el asesor ve lo suyo en las cinco pantallas sin ningún botón que escriba, no ve
+  Medición ni la ficha ajena; con la clave de transporte, sumada desde la misma pantalla, edita el transporte de su embarque. Un asesor sin claves no ve la sección.
+- **Tests que cambiaron** (aprobados en el plan): `role-flows.test.ts` (la nota por clave y la tabla nueva), `customs-tax-notice.sql-parity.test.ts` y su sonda (destinatarios por clave y alcance, con
+  dos roles adicionales), las etiquetas de F42 sobre el aviso, `trash-readers.ts` (tres DEFINER nuevos clasificados) y `rbac-smoke.sql` con su baseline (historial en `docs/rbac/README.md`).
+  `state_transition` idéntica.
+
+### Lo que se vio y no se tocó
+
+- **H20 (anotado, sin arreglar; va al paso de seguridad con H16, H17 y H18)**: `change_vehicle_state`, en la rama de `logistics.state.transition.any`, no mira el alcance: con la clave se mueve por la
+  API cualquier vehículo por id. La sección no lo ofrece y sus lotes lo verifican en el servidor; la base, no.
+- **La lectura del bucket `vehicle-files`** sigue abierta por bucket (decisión ya tomada, `DECISIONES.md`, B6).
+- **La política de lectura de `vehicle_transport` para Repuestos** (`parts.project.read` y el vehículo con proyecto) hace que un rol con esa clave y la de la sección vea en Embarques vehículos fuera de
+  su alcance de logística. Es lo que la base le deja leer; sus filas enlazan a `/vehiculos/usa/[id]`, que abre, y «Editar transporte» del grupo queda trabado si no ve a todos.
+- **`advisorName`** de La cadena sale vacío para un lead ajeno (`lead_advisors` se lee por rol): con `read.all`, la columna no dice el asesor de un vehículo que no es suyo.
+- **El drawer de una cotización** sigue enlazando a `/logistica/vehiculo/[id]` por rol (dueño y admin): no tiene las claves de quien mira, y abrirlo a otros pediría pasárselas por cada uno de sus seis
+  montajes. Para dueño y admin el enlace abre; a un asesor con la clave no se le ofrece (de menos, nunca roto).
+- **H19** (el portal y el Dashboard leen el embarque congelado) sigue abierto.

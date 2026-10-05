@@ -3,7 +3,7 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
-import { logisticsRelationFor } from '../lib/vehicle-scope'
+import { getLogisticsReadsAll } from '../lib/vehicle-scope'
 import {
   assignDocumentTaskBucket,
   buildDocumentTaskGroups,
@@ -56,9 +56,8 @@ export interface DocumentTaskCounts {
 export const getDocumentTaskCounts = cache(
   async (): Promise<DocumentTaskCounts | null> => {
     const supabase = await createClient()
-    const profile = await requireProfile()
-    const scoped =
-      logisticsRelationFor(profile.role) === 'logistics_vehicles_scoped'
+    await requireProfile()
+    const scoped = !(await getLogisticsReadsAll())
 
     const { data, error } = await supabase.rpc(
       'logistics_document_task_summary',
@@ -103,9 +102,8 @@ export interface DocumentTasksData extends DocumentTasksView {
  */
 export async function getDocumentTasks(): Promise<DocumentTasksData> {
   const supabase = await createClient()
-  const profile = await requireProfile()
-  const scoped =
-    logisticsRelationFor(profile.role) === 'logistics_vehicles_scoped'
+  await requireProfile()
+  const scoped = !(await getLogisticsReadsAll())
 
   const [counts, { data, error }] = await Promise.all([
     getDocumentTaskCounts(),

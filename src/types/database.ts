@@ -53,7 +53,6 @@ export type RbacUserRole = Tables<'user_roles'>
 export type PermissionKey =
   | 'logistics.document.write'
   | 'logistics.expense.write'
-  | 'logistics.shipment.write'
   | 'logistics.transport.write'
   | 'logistics.customs.write'
   | 'logistics.catalog.write'
@@ -61,6 +60,7 @@ export type PermissionKey =
   | 'logistics.state_config.write'
   | 'logistics.state.transition.any'
   | 'logistics.read.all'
+  | 'logistics.section.read'
   | 'rbac.role.read'
   | 'rbac.role.write'
   | 'rbac.user_role.write'

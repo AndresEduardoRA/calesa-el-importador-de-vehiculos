@@ -6,7 +6,7 @@ import { boliviaToday } from '@/lib/dates'
 import { requireProfile } from '@/features/auth/lib/auth'
 import {
   getAdvisorVehicleScope,
-  logisticsRelationFor,
+  getLogisticsReadsAll,
 } from '../lib/vehicle-scope'
 import {
   assignInboxBucket,
@@ -68,9 +68,8 @@ export interface DailyInboxCounts {
 export const getDailyInboxCounts = cache(
   async (): Promise<DailyInboxCounts | null> => {
     const supabase = await createClient()
-    const profile = await requireProfile()
-    const scoped =
-      logisticsRelationFor(profile.role) === 'logistics_vehicles_scoped'
+    await requireProfile()
+    const scoped = !(await getLogisticsReadsAll())
 
     const { data, error } = await supabase.rpc('logistics_inbox_summary', {
       p_scoped: scoped,
@@ -131,14 +130,13 @@ export interface DailyInboxData extends DailyInboxView {
  */
 export async function getDailyInbox(): Promise<DailyInboxData> {
   const supabase = await createClient()
-  const profile = await requireProfile()
-  const scoped =
-    logisticsRelationFor(profile.role) === 'logistics_vehicles_scoped'
+  await requireProfile()
+  const scoped = !(await getLogisticsReadsAll())
   const today = boliviaToday()
 
   const [summary, scope] = await Promise.all([
     getDailyInboxCounts(),
-    getAdvisorVehicleScope(supabase, profile.role),
+    getAdvisorVehicleScope(supabase),
   ])
 
   const { data, error } = await supabase.rpc('logistics_inbox_rows', {

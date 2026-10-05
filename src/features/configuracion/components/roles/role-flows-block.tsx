@@ -14,7 +14,9 @@ import type {
  * El bloque «Flujos» del detalle de un rol (docs/flujos-por-origen.md §6.4):
  * por flujo, si el rol puede **ver**, **configurar** y **mover**, y de dónde
  * sale cada respuesta —la clave (con salto a su fila de la matriz), el rol de
- * sistema o las concesiones de la fase—. Sólo presentación: el cálculo es
+ * sistema o las concesiones de la fase—. Debajo, la tabla «Logística» (H11):
+ * si entra a la sección y con qué alcance, y qué ve y edita de transporte,
+ * embarques y declaraciones. Sólo presentación: el cálculo es
  * `describeRoleInFlows`.
  */
 export function RoleFlowsBlock({
@@ -50,6 +52,35 @@ export function RoleFlowsBlock({
             onJumpToPermission={onJumpToPermission}
           />
         ))}
+      </div>
+
+      <div className="space-y-2">
+        <h4 className="text-xs font-semibold tracking-wide text-(--color-ink-soft) uppercase">
+          Logística
+        </h4>
+        <div className="space-y-3">
+          {description.logistics.map((row) => (
+            <div
+              key={row.key}
+              className="rounded border border-(--color-line) bg-(--color-surface) p-3"
+              data-logistics={row.key}
+            >
+              <p className="mb-2 text-sm font-medium">{row.label}</p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <CellView
+                  title={row.titles[0]}
+                  cell={row.view}
+                  onJumpToPermission={onJumpToPermission}
+                />
+                <CellView
+                  title={row.titles[1]}
+                  cell={row.write}
+                  onJumpToPermission={onJumpToPermission}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {description.notes.length > 0 && (

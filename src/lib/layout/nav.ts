@@ -192,14 +192,17 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   },
   {
     // Separada del "Panel" a pedido: logística es su propia área, no una
-    // tarea administrativa más.
+    // tarea administrativa más. Va por CLAVE, como Repuestos y China (H11 de la
+    // auditoría de coherencia): `logistics.section.read`, la misma que pide el
+    // layout de `(logistica)`. Dueño y admin la tienen por la concesión de la
+    // migración; un rol aditivo sobre asesor que la contenga ve el ítem.
     section: 'Logística',
     items: [
       {
         href: '/logistica',
         label: 'Logística',
         icon: Truck,
-        roles: ['admin', 'owner'],
+        permission: 'logistics.section.read',
       },
     ],
   },

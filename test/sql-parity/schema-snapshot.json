@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:309915d67204034fa4b118b96e38e3d2b24d3b5c1949cf59dc715924c066ec68",
+  "migrationsDigest": "sha256:3afbaf2321324362590ee7afb9caef21f4959340c469b1ee48f20310b0694321",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -142,7 +142,8 @@
     "20261005160000_customs_declaration_by_phase.sql",
     "20261005170000_flow_wait_lifted_log_action.sql",
     "20261005180000_flow_waits_lifted_from_other_flow.sql",
-    "20261005190000_logistics_revoke_hiding_policy.sql"
+    "20261005190000_logistics_revoke_hiding_policy.sql",
+    "20261005200000_logistics_section_by_key.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -5442,6 +5443,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public._user_can_access_vehicle_logistics": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
     "public._vehicle_customs_truth": {
       "tables": ["customs_declaration_vehicles"],
       "webRelations": [],
@@ -5557,6 +5564,12 @@
       "mentionsDeletedAt": true
     },
     "public.customs_declaration_delete_window": {
+      "tables": ["customs_declaration_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.customs_declaration_in_full_scope": {
       "tables": ["customs_declaration_vehicles", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
@@ -5686,6 +5699,17 @@
       "tables": ["vehicle_documents"],
       "webRelations": [],
       "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.logistics_contact_names": {
+      "tables": [
+        "customs_declaration_vehicles",
+        "vehicle_expenses",
+        "vehicle_transport",
+        "vehicles"
+      ],
+      "webRelations": [],
+      "securityDefiner": true,
       "mentionsDeletedAt": true
     },
     "public.logistics_customs_tax_status": {
@@ -13649,6 +13673,11 @@
       "taxJobCommand": "SELECT public.notify_customs_tax_due();",
       "taxJobScheduled": true
     },
+    "byKey": {
+      "withSectionOwn": 1,
+      "withoutSectionOwn": 0,
+      "withSectionForeign": 0
+    },
     "shape": {
       "types": ["customs_tax_due"],
       "refTables": ["customs_declarations"],
@@ -13666,7 +13695,7 @@
       "paid": 0,
       "today": 3,
       "tooold": 0,
-      "unpaid": 3,
+      "unpaid": 4,
       "overdue": 3,
       "partial": 3
     },
@@ -13676,7 +13705,7 @@
       "paid": 0,
       "today": 3,
       "tooold": 0,
-      "unpaid": 3,
+      "unpaid": 4,
       "overdue": 3,
       "partial": 3
     }

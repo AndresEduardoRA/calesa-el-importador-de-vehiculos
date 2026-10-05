@@ -9305,7 +9305,8 @@ drop function pg_temp.f41_assert(text, boolean, text);
 --   2. el filtro por referencia de La cadena (p_shipment_id) no es un oráculo: un asesor que pide la referencia de un vehículo
 --      ajeno cuenta cero, el dueño sí la encuentra (control positivo), no distingue mayúsculas ni espacios, y un uuid viejo
 --      de embarque no rompe nada (ya no se castea);
---   3. el aviso de plazo de tributos llega SÓLO a dueño y admin (por rol), nunca a un asesor, y no avisa por una DUI ya pagada;
+--   3. el aviso de plazo de tributos llega a quien tiene la clave de declaraciones y la de la sección y ve la DUI (desde
+--      20261005200000, H11: en el seed, dueño y admin), nunca a un asesor sin claves, y no avisa por una DUI ya pagada;
 --      nadie lo ejecuta por la API (ni anon ni authenticated);
 --   4. lo retirado no queda: notify_shipment_eta_due no existe, ningún job de pg_cron la llama, y la Bandeja ya no devuelve las
 --      ocho columnas de aduana y embarque (ni las ve anon);
@@ -9435,10 +9436,10 @@ begin
   -- ───────── 3. El aviso de plazo de tributos ─────────
   perform set_config('request.jwt.claims', '', true);
   perform public.notify_customs_tax_due();
-  perform pg_temp.f42_assert('el aviso de tributos llega a dueño y admin por la DUI sin pagar',
+  perform pg_temp.f42_assert('el aviso de tributos llega a dueño y admin por la DUI sin pagar (tienen las claves de declaraciones, de la sección y «todos»)',
     (select count(*) from public.notifications n where n.type = 'customs_tax_due' and n.ref_id = v_decl and n.recipient_id in (v_owner, v_admin)) = 2,
     'no llegó a los dos');
-  perform pg_temp.f42_assert('… y a ningún asesor: ni los que registraron los vehículos de la DUI',
+  perform pg_temp.f42_assert('… y a ningún asesor sin claves de logística: ni los que registraron los vehículos de la DUI',
     not exists (select 1 from public.notifications n where n.type = 'customs_tax_due' and n.ref_id in (v_decl, v_decl_paid) and n.recipient_id in (v_adv, v_adv2)),
     'le llegó a un asesor');
   perform pg_temp.f42_assert('no avisa por una DUI ya pagada (la definición es la de logistics_customs_tax_status)',
@@ -9496,3 +9497,378 @@ reset role;
 drop function pg_temp.f42_try(uuid, text);
 drop function pg_temp.f42_count(uuid, text);
 drop function pg_temp.f42_assert(text, boolean, text);
+
+-- ═══ F43 · La sección Logística se abre por clave: un rol adicional con cada combinación de claves contra cada lector ═══
+-- 20261005200000 (docs/DECISIONES.md, 2026-10-05, «La sección Logística se abre por clave»; docs/auditoria-coherencia.md, H11).
+-- Hasta acá a `(logistica)` entraban sólo dueño y admin (por rol), y varios lectores y DEFINER confiaban en eso. Ahora entra
+-- un rol adicional sobre un asesor, con las claves que le dé el dueño. Se le da al asesor 1 un rol de la sonda y se recorren
+-- las 2⁸ = 256 combinaciones de las ocho claves de la sección (section.read, read.all, transport.write, customs.write,
+-- document.write, expense.write, margin.read, state.transition.any) contra cada lector y cada escritura, como ese asesor, y
+-- se compara con lo que la clave y el ALCANCE permiten: lo propio (vehículos que creó), o todo con read.all. Riesgos:
+--   1. un lector que muestra lo ajeno sin read.all: las cinco tablas de la logística, La cadena / la Bandeja / las tareas de
+--      documentos / la cobertura (por logistics_chain_scope, aunque el cliente mande p_scoped = false), los grupos de
+--      embarque, la lista de declaraciones y el nombre de un contacto (logistics_contact_names);
+--   2. una escritura que pasa sobre lo ajeno con la clave sola: INSERT/UPDATE en transporte, gastos, documentos y la tabla
+--      puente de la DUI; editar una DUI que se ve sólo en parte; get_vehicle_margin, delete_vehicle_document y
+--      delete_vehicle_expense (los tres DEFINER que confiaban en «sólo dueño y admin tienen la clave»);
+--   3. una clave que no abre lo que dice: lo propio tiene que pasar con la clave (control positivo en cada combinación);
+--   4. el aviso de tributos: llega con customs.write + section.read a la DUI que ve, y no sin alguna de las dos;
+--   5. las dos funciones internas del aviso (_user_has_permission, _user_can_access_vehicle_logistics) espejan a las de
+--      verdad bajo la identidad de cada usuario, y nadie las ejecuta por la API;
+--   6. «propios» de la vista de La cadena (logistics_vehicles_scoped) es el mismo conjunto que can_access_vehicle_logistics
+--      para cada asesor: si no, La cadena enlazaría a una ficha que da 404.
+-- NO se mide (anotado como H20, sin arreglar): change_vehicle_state con logistics.state.transition.any no mira el alcance.
+create function pg_temp.f43_count(p_actor uuid, p_sql text) returns bigint
+language plpgsql as $f$
+declare
+  v_n bigint;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('select count(*) from (%s) t', p_sql) into v_n;
+  exception when others then
+    v_n := -1;
+  end;
+  execute 'reset role';
+  return v_n;
+end $f$;
+
+-- Un valor escalar (bigint) como el actor; -1 si falla.
+create function pg_temp.f43_scalar(p_actor uuid, p_sql text) returns bigint
+language plpgsql as $f$
+declare
+  v_n bigint;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql into v_n;
+  exception when others then
+    v_n := -1;
+  end;
+  execute 'reset role';
+  return coalesce(v_n, 0);
+end $f$;
+
+-- Los ids que devuelve un select de una columna uuid, como el actor (ordenados; null si falla).
+create function pg_temp.f43_ids(p_actor uuid, p_sql text) returns uuid[]
+language plpgsql as $f$
+declare
+  v_ids uuid[];
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('select coalesce(array_agg(id order by id), ''{}''::uuid[]) from (%s) t', p_sql) into v_ids;
+  exception when others then
+    v_ids := null;
+  end;
+  execute 'reset role';
+  return v_ids;
+end $f$;
+
+-- Ejecuta una escritura como el actor y la DESHACE (sub-transacción): 'ok:<filas>' o el SQLSTATE.
+create function pg_temp.f43_probe(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+declare
+  v_rows bigint;
+  v_out  text;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql;
+    get diagnostics v_rows = row_count;
+    v_out := 'ok:' || v_rows;
+    raise exception 'f43 rollback' using errcode = 'F4300';
+  exception
+    when sqlstate 'F4300' then null;
+    when others then v_out := sqlstate;
+  end;
+  execute 'reset role';
+  return v_out;
+end $f$;
+
+create function pg_temp.f43_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F43|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F43|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_adv2   constant uuid := '00000000-0000-0000-0000-000000000004';
+  c_keys   constant text[] := array[
+    'logistics.section.read', 'logistics.read.all', 'logistics.transport.write', 'logistics.customs.write',
+    'logistics.document.write', 'logistics.expense.write', 'logistics.margin.read', 'logistics.state.transition.any'];
+  v_phase  uuid;
+  v_cat    uuid;
+  v_dtype  uuid;
+  v_role   uuid;
+  v_a uuid; v_b uuid; v_c uuid; v_d uuid; v_e uuid; v_f uuid;  -- a, b, e del asesor 1; c, d, f del asesor 2
+  v_doc_a uuid; v_doc_c uuid; v_exp_a uuid; v_exp_c uuid;
+  v_decl_own uuid; v_decl_mix uuid; v_decl_oth uuid;
+  v_co_own uuid; v_co_oth uuid;
+  v_owner_all_chain bigint; v_owner_own_chain bigint;
+  v_owner_all_inbox bigint; v_owner_own_inbox bigint;
+  v_owner_all_tasks bigint; v_owner_own_tasks bigint;
+  v_owner_all_cov bigint;   v_owner_own_cov bigint;
+  v_mask   int;
+  v_has    boolean[];
+  sec boolean; ra boolean; tw boolean; cw boolean; dw boolean; ew boolean; mr boolean;
+  v_fail   jsonb := '{}'::jsonb;  -- lector → primera combinación que falló
+  v_got    text;
+  v_n      bigint;
+  v_u      record;
+  v_mism   bigint;
+  v_reader text;
+  v_readers text[] := array[
+    'tabla vehicle_transport', 'tabla vehicle_documents', 'tabla vehicle_expenses', 'tabla customs_declarations',
+    'tabla customs_declaration_vehicles', 'La cadena (logistics_chain_summary, p_scoped = false)',
+    'la Bandeja (logistics_inbox_facts, p_scoped = false)', 'Archivos (logistics_document_task_facts, p_scoped = false)',
+    'Medición (logistics_document_coverage, p_scoped = false)', 'Embarques (vehicle_shipment_groups)',
+    'Declaraciones (customs_declaration_list)', 'logistics_contact_names',
+    'get_vehicle_margin', 'delete_vehicle_document', 'delete_vehicle_expense',
+    'INSERT vehicle_expenses', 'INSERT vehicle_documents', 'UPDATE vehicle_transport', 'INSERT vehicle_transport',
+    'INSERT customs_declaration_vehicles', 'UPDATE customs_declarations', 'logistics_contact_options',
+    'aviso de tributos', '_user_has_permission = has_permission', '_user_can_access_vehicle_logistics = can_access_vehicle_logistics'];
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  select id into v_phase from public.vehicle_states
+   where is_logistics_phase and is_active and not is_final and allows_container_assignment and allows_customs_declaration
+     and not exists (select 1 from public.vehicle_state_requirements r where r.state_id = vehicle_states.id and r.is_blocking)
+   order by sort_order limit 1;
+  select id into v_cat from public.expense_categories where is_active order by sort_order limit 1;
+  select id into v_dtype from public.document_types where is_active order by sort_order limit 1;
+  perform pg_temp.f43_assert('fixture: una fase de la cadena con contenedor y declaración y sin requisitos bloqueantes, una categoría de gasto y un tipo de documento',
+    v_phase is not null and v_cat is not null and v_dtype is not null, 'falta alguna');
+
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F43-A', 'LEAK-F43 OWN A', v_adv,  v_phase) returning id into v_a;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F43-B', 'LEAK-F43 OWN B', v_adv,  v_phase) returning id into v_b;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F43-E', 'LEAK-F43 OWN E', v_adv,  v_phase) returning id into v_e;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F43-C', 'LEAK-F43 OTHER C', v_adv2, v_phase) returning id into v_c;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F43-D', 'LEAK-F43 OTHER D', v_adv2, v_phase) returning id into v_d;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F43-F', 'LEAK-F43 OTHER F', v_adv2, v_phase) returning id into v_f;
+  insert into public.vehicle_transport (vehicle_id, booking_reference) values (v_a, 'LEAK-F43-REF-OWN'), (v_c, 'LEAK-F43-REF-OTHER');
+  insert into public.vehicle_documents (vehicle_id, document_type_id, filename) values (v_a, v_dtype, 'leak-f43-a.pdf') returning id into v_doc_a;
+  insert into public.vehicle_documents (vehicle_id, document_type_id, filename) values (v_c, v_dtype, 'leak-f43-c.pdf') returning id into v_doc_c;
+  insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values (v_a, v_cat, 'internal', 'usd', 1) returning id into v_exp_a;
+  insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values (v_c, v_cat, 'internal', 'usd', 1) returning id into v_exp_c;
+  insert into public.contact_companies (name, owner_id, visibility) values ('LEAK-F43 Despachante propio', v_owner, 'shared') returning id into v_co_own;
+  insert into public.contact_companies (name, owner_id, visibility) values ('LEAK-F43 Despachante ajeno', v_owner, 'shared') returning id into v_co_oth;
+  -- Tres DUI sin pagar que vencen hoy: la del vehículo propio (A), la que ampara uno propio y uno ajeno (B, D) y la ajena (C).
+  insert into public.customs_declarations (dui_number, tax_due_date, broker_company_id) values ('LEAK-F43-DUI-OWN', current_date, v_co_own) returning id into v_decl_own;
+  insert into public.customs_declarations (dui_number, tax_due_date) values ('LEAK-F43-DUI-MIX', current_date) returning id into v_decl_mix;
+  insert into public.customs_declarations (dui_number, tax_due_date, broker_company_id) values ('LEAK-F43-DUI-OTHER', current_date, v_co_oth) returning id into v_decl_oth;
+  insert into public.customs_declaration_vehicles (declaration_id, vehicle_id)
+  values (v_decl_own, v_a), (v_decl_mix, v_b), (v_decl_mix, v_d), (v_decl_oth, v_c);
+
+  -- El rol adicional de la sonda, sobre el asesor 1 (como lo crearía el dueño en /configuracion/roles).
+  insert into public.roles (key, name) values ('leak_f43_logistica', 'LEAK-F43 Encargado de logística') returning id into v_role;
+  insert into public.user_roles (user_id, role_id) values (v_adv, v_role);
+
+  -- Lo que ve el dueño (todo) y lo que ve el dueño de los vehículos del asesor 1: el oráculo de los agregados.
+  v_owner_all_chain := pg_temp.f43_scalar(v_owner, 'select coalesce(sum(vehicle_count), 0) from public.logistics_chain_summary(p_scoped => false, p_q => ''LEAK-F43'')');
+  v_owner_own_chain := pg_temp.f43_scalar(v_owner, 'select coalesce(sum(vehicle_count), 0) from public.logistics_chain_summary(p_scoped => false, p_q => ''LEAK-F43 OWN'')');
+  v_owner_all_inbox := pg_temp.f43_count(v_owner, 'select 1 from public.logistics_inbox_facts(false) where name like ''LEAK-F43 %''');
+  v_owner_own_inbox := pg_temp.f43_count(v_owner, 'select 1 from public.logistics_inbox_facts(false) where name like ''LEAK-F43 OWN%''');
+  v_owner_all_tasks := pg_temp.f43_count(v_owner, 'select 1 from public.logistics_document_task_facts(false) where vehicle_name like ''LEAK-F43 %''');
+  v_owner_own_tasks := pg_temp.f43_count(v_owner, 'select 1 from public.logistics_document_task_facts(false) where vehicle_name like ''LEAK-F43 OWN%''');
+  v_owner_all_cov := pg_temp.f43_scalar(v_owner, 'select coalesce(sum(vehicles), 0) from public.logistics_document_coverage(p_scoped => false, p_q => ''LEAK-F43'')');
+  v_owner_own_cov := pg_temp.f43_scalar(v_owner, 'select coalesce(sum(vehicles), 0) from public.logistics_document_coverage(p_scoped => false, p_q => ''LEAK-F43 OWN'')');
+  perform pg_temp.f43_assert('control positivo: el dueño ve los seis vehículos de la sonda en La cadena y tres son del asesor 1',
+    v_owner_all_chain = 6 and v_owner_own_chain = 3 and v_owner_all_inbox = 6 and v_owner_own_inbox = 3,
+    format('cadena %s/%s, bandeja %s/%s', v_owner_all_chain, v_owner_own_chain, v_owner_all_inbox, v_owner_own_inbox));
+
+  -- ───────── Las 256 combinaciones ─────────
+  for v_mask in 0..255 loop
+    delete from public.role_permissions where role_id = v_role;
+    v_has := array[]::boolean[];
+    for i in 1..8 loop
+      v_has := v_has || ((v_mask >> (i - 1)) & 1 = 1);
+      if v_has[i] then
+        insert into public.role_permissions (role_id, permission_key) values (v_role, c_keys[i]);
+      end if;
+    end loop;
+    sec := v_has[1]; ra := v_has[2]; tw := v_has[3]; cw := v_has[4]; dw := v_has[5]; ew := v_has[6]; mr := v_has[7];
+
+    -- 1. Lectores
+    v_reader := v_readers[1];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.vehicle_transport where vehicle_id in (%L, %L)', v_a, v_c));
+    if v_n <> (case when ra then 2 else 1 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[2];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.vehicle_documents where id in (%L, %L)', v_doc_a, v_doc_c));
+    if v_n <> (case when ra then 2 else 1 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[3];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.vehicle_expenses where id in (%L, %L)', v_exp_a, v_exp_c));
+    if v_n <> (case when ra then 2 else 1 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[4];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.customs_declarations where id in (%L, %L, %L)', v_decl_own, v_decl_mix, v_decl_oth));
+    if v_n <> (case when ra then 3 else 2 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[5];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.customs_declaration_vehicles where declaration_id in (%L, %L, %L)', v_decl_own, v_decl_mix, v_decl_oth));
+    if v_n <> (case when ra then 4 else 2 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[6];
+    v_n := pg_temp.f43_scalar(v_adv, 'select coalesce(sum(vehicle_count), 0) from public.logistics_chain_summary(p_scoped => false, p_q => ''LEAK-F43'')');
+    if v_n <> (case when ra then v_owner_all_chain else v_owner_own_chain end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[7];
+    v_n := pg_temp.f43_count(v_adv, 'select 1 from public.logistics_inbox_facts(false) where name like ''LEAK-F43 %''');
+    if v_n <> (case when ra then v_owner_all_inbox else v_owner_own_inbox end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[8];
+    v_n := pg_temp.f43_count(v_adv, 'select 1 from public.logistics_document_task_facts(false) where vehicle_name like ''LEAK-F43 %''');
+    if v_n <> (case when ra then v_owner_all_tasks else v_owner_own_tasks end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[9];
+    v_n := pg_temp.f43_scalar(v_adv, 'select coalesce(sum(vehicles), 0) from public.logistics_document_coverage(p_scoped => false, p_q => ''LEAK-F43'')');
+    if v_n <> (case when ra then v_owner_all_cov else v_owner_own_cov end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[10];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.vehicle_shipment_groups(array[%L]::uuid[], ''LEAK-F43-REF-%%'', 100, 0)', v_phase));
+    if v_n <> (case when ra then 2 else 1 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[11];
+    v_n := pg_temp.f43_count(v_adv, 'select 1 from public.customs_declaration_list(p_q => ''LEAK-F43-DUI-%'', p_include_finished => true, p_limit => 50)');
+    if v_n <> (case when ra then 3 else 2 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+    v_reader := v_readers[12];
+    v_n := pg_temp.f43_count(v_adv, format('select 1 from public.logistics_contact_names(array[%L, %L]::uuid[])', v_co_own, v_co_oth));
+    if v_n <> (case when ra then 2 else 1 end) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_n)); end if;
+
+    -- 2. Los tres DEFINER que confiaban en «sólo dueño y admin»
+    v_reader := v_readers[13];
+    v_got := pg_temp.f43_probe(v_adv, format('select public.get_vehicle_margin(%L)', v_a)) || '/' || pg_temp.f43_probe(v_adv, format('select public.get_vehicle_margin(%L)', v_c));
+    if v_got <> ((case when mr then 'ok:1' else 'P0001' end) || '/' || (case when mr and ra then 'ok:1' else 'P0001' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[14];
+    v_got := pg_temp.f43_probe(v_adv, format('select public.delete_vehicle_document(%L)', v_doc_a)) || '/' || pg_temp.f43_probe(v_adv, format('select public.delete_vehicle_document(%L)', v_doc_c));
+    if v_got <> ((case when dw then 'ok:1' else 'P0001' end) || '/' || (case when dw and ra then 'ok:1' else 'P0001' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[15];
+    v_got := pg_temp.f43_probe(v_adv, format('select public.delete_vehicle_expense(%L, %L)', v_a, v_exp_a)) || '/' || pg_temp.f43_probe(v_adv, format('select public.delete_vehicle_expense(%L, %L)', v_c, v_exp_c));
+    if v_got <> ((case when ew then 'ok:1' else 'P0001' end) || '/' || (case when ew and ra then 'ok:1' else 'P0001' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+
+    -- 3. Las escrituras por la API: la clave Y el vehículo al alcance
+    v_reader := v_readers[16];
+    v_got := pg_temp.f43_probe(v_adv, format('insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values (%L, %L, ''internal'', ''usd'', 2)', v_a, v_cat))
+          || '/' || pg_temp.f43_probe(v_adv, format('insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values (%L, %L, ''internal'', ''usd'', 2)', v_c, v_cat));
+    if v_got <> ((case when ew then 'ok:1' else '42501' end) || '/' || (case when ew and ra then 'ok:1' else '42501' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[17];
+    v_got := pg_temp.f43_probe(v_adv, format('insert into public.vehicle_documents (vehicle_id, document_type_id, filename) values (%L, %L, ''f43.pdf'')', v_a, v_dtype))
+          || '/' || pg_temp.f43_probe(v_adv, format('insert into public.vehicle_documents (vehicle_id, document_type_id, filename) values (%L, %L, ''f43.pdf'')', v_c, v_dtype));
+    if v_got <> ((case when dw then 'ok:1' else '42501' end) || '/' || (case when dw and ra then 'ok:1' else '42501' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[18];
+    v_got := pg_temp.f43_probe(v_adv, format('update public.vehicle_transport set notes = ''f43'' where vehicle_id = %L', v_a))
+          || '/' || pg_temp.f43_probe(v_adv, format('update public.vehicle_transport set notes = ''f43'' where vehicle_id = %L', v_c));
+    if v_got <> ((case when tw then 'ok:1' else 'ok:0' end) || '/' || (case when tw and ra then 'ok:1' else 'ok:0' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[19];
+    v_got := pg_temp.f43_probe(v_adv, format('insert into public.vehicle_transport (vehicle_id, notes) values (%L, ''f43'')', v_e))
+          || '/' || pg_temp.f43_probe(v_adv, format('insert into public.vehicle_transport (vehicle_id, notes) values (%L, ''f43'')', v_f));
+    if v_got <> ((case when tw then 'ok:1' else '42501' end) || '/' || (case when tw and ra then 'ok:1' else '42501' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[20];
+    v_got := pg_temp.f43_probe(v_adv, format('insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (%L, %L)', v_decl_own, v_e))
+          || '/' || pg_temp.f43_probe(v_adv, format('insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (%L, %L)', v_decl_own, v_f));
+    if v_got <> ((case when cw then 'ok:1' else '42501' end) || '/' || (case when cw and ra then 'ok:1' else '42501' end)) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[21];
+    v_got := pg_temp.f43_probe(v_adv, format('update public.customs_declarations set notes = ''f43'' where id = %L', v_decl_own))
+          || '/' || pg_temp.f43_probe(v_adv, format('update public.customs_declarations set notes = ''f43'' where id = %L', v_decl_mix))
+          || '/' || pg_temp.f43_probe(v_adv, format('update public.customs_declarations set notes = ''f43'' where id = %L', v_decl_oth));
+    if v_got <> ((case when cw then 'ok:1' else 'ok:0' end) || '/' || (case when cw and ra then 'ok:1' else 'ok:0' end) || '/' || (case when cw and ra then 'ok:1' else 'ok:0' end))
+       and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+    v_reader := v_readers[22];
+    v_got := pg_temp.f43_probe(v_adv, 'select * from public.logistics_contact_options()');
+    if ((v_got like 'ok:%') <> (cw or ew) or (not (cw or ew) and v_got <> '42501')) and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+
+    -- 4. El aviso de tributos (como pg_cron: postgres, sin identidad)
+    v_reader := v_readers[23];
+    delete from public.notifications where recipient_id = v_adv and type = 'customs_tax_due';
+    perform set_config('request.jwt.claims', '', true);
+    perform public.notify_customs_tax_due();
+    v_got := (select count(*) from public.notifications where recipient_id = v_adv and type = 'customs_tax_due' and ref_id = v_decl_own)::text
+          || '/' || (select count(*) from public.notifications where recipient_id = v_adv and type = 'customs_tax_due' and ref_id = v_decl_mix)::text
+          || '/' || (select count(*) from public.notifications where recipient_id = v_adv and type = 'customs_tax_due' and ref_id = v_decl_oth)::text;
+    if v_got <> ((case when cw and sec then '1' else '0' end) || '/' || (case when cw and sec then '1' else '0' end) || '/' || (case when cw and sec and ra then '1' else '0' end))
+       and not v_fail ? v_reader then v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, v_got)); end if;
+
+    -- 5. Las dos internas del aviso, contra las de verdad, con la identidad del asesor
+    v_reader := v_readers[24];
+    for i in 1..8 loop
+      if public._user_has_permission(v_adv, c_keys[i])
+         <> (pg_temp.f43_scalar(v_adv, format('select public.has_permission(%L)::int', c_keys[i])) = 1)
+         and not v_fail ? v_reader then
+        v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: %s', v_mask, c_keys[i]));
+      end if;
+    end loop;
+    v_reader := v_readers[25];
+    if pg_temp.f43_ids(v_adv, 'select v.id from public.vehicles v where v.deleted_at is null and public.can_access_vehicle_logistics(v.id)')
+       is distinct from (select coalesce(array_agg(v.id order by v.id), '{}'::uuid[]) from public.vehicles v
+                          where v.deleted_at is null and public._user_can_access_vehicle_logistics(v_adv, v.id))
+       and not v_fail ? v_reader then
+      v_fail := v_fail || jsonb_build_object(v_reader, format('máscara %s: los conjuntos difieren', v_mask));
+    end if;
+  end loop;
+
+  foreach v_reader in array v_readers loop
+    perform pg_temp.f43_assert(format('%s: las 256 combinaciones dan lo que la clave y el alcance permiten', v_reader),
+      not v_fail ? v_reader, coalesce(v_fail ->> v_reader, ''));
+  end loop;
+
+  -- ───────── 6. Para cada usuario del seed ─────────
+  delete from public.role_permissions where role_id = v_role;
+  for v_u in select p.id, p.email from public.profiles p where not p.is_blocked order by p.email loop
+    -- _user_can_access_vehicle_logistics corre como postgres (nadie más la ejecuta); can_access_vehicle_logistics, como el usuario.
+    perform pg_temp.f43_assert(format('%s: _user_can_access_vehicle_logistics = can_access_vehicle_logistics en cada vehículo', v_u.email),
+      pg_temp.f43_ids(v_u.id, 'select v.id from public.vehicles v where v.deleted_at is null and public.can_access_vehicle_logistics(v.id)')
+      is not distinct from (select coalesce(array_agg(v.id order by v.id), '{}'::uuid[]) from public.vehicles v
+                             where v.deleted_at is null and public._user_can_access_vehicle_logistics(v_u.id, v.id)),
+      'los conjuntos difieren');
+    perform pg_temp.f43_assert(format('%s: _user_has_permission = has_permission en cada clave del catálogo', v_u.email),
+      not exists (select 1 from public.permissions k
+                   where public._user_has_permission(v_u.id, k.key)
+                         <> (pg_temp.f43_scalar(v_u.id, format('select public.has_permission(%L)::int', k.key)) = 1)),
+      'alguna clave difiere');
+    -- «propios» de La cadena = can_access_vehicle_logistics, en los dos sentidos (sólo tiene sentido sin read.all).
+    if not public._user_has_permission(v_u.id, 'logistics.read.all') then
+      v_mism := pg_temp.f43_scalar(v_u.id,
+        'select count(*) from public.vehicles v where v.deleted_at is null and (exists (select 1 from public.logistics_vehicles_scoped s where s.id = v.id)) <> public.can_access_vehicle_logistics(v.id)');
+      perform pg_temp.f43_assert(format('%s: los «propios» de La cadena son exactamente los vehículos a su alcance (una fila de La cadena nunca enlaza a una ficha que da 404)', v_u.email),
+        v_mism = 0, format('%s distintos', v_mism));
+    end if;
+  end loop;
+
+  -- ───────── 7. ACL ─────────
+  perform pg_temp.f43_assert('nadie de la aplicación ejecuta las dos funciones internas del aviso (serían una sonda de permisos y de alcance)',
+    not has_function_privilege('anon', 'public._user_has_permission(uuid, text)', 'execute')
+    and not has_function_privilege('authenticated', 'public._user_has_permission(uuid, text)', 'execute')
+    and not has_function_privilege('anon', 'public._user_can_access_vehicle_logistics(uuid, uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public._user_can_access_vehicle_logistics(uuid, uuid)', 'execute'),
+    'alguna se ejecuta');
+  perform pg_temp.f43_assert('anon no ejecuta ninguna de las funciones nuevas o redefinidas del paso',
+    not has_function_privilege('anon', 'public.logistics_contact_options()', 'execute')
+    and not has_function_privilege('anon', 'public.logistics_contact_names(uuid[])', 'execute')
+    and not has_function_privilege('anon', 'public.customs_declaration_in_full_scope(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.get_vehicle_margin(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.delete_vehicle_document(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.delete_vehicle_expense(uuid, uuid)', 'execute'),
+    'anon ejecuta alguna');
+  perform pg_temp.f43_assert('logistics.shipment.write ya no está en el catálogo ni concedida a nadie; logistics.section.read la tienen dueño y admin, no el asesor',
+    not exists (select 1 from public.permissions where key = 'logistics.shipment.write')
+    and not exists (select 1 from public.role_permissions where permission_key = 'logistics.shipment.write')
+    and exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id where r.key = 'owner' and rp.permission_key = 'logistics.section.read')
+    and exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id where r.key = 'admin' and rp.permission_key = 'logistics.section.read')
+    and not exists (select 1 from public.role_permissions rp join public.roles r on r.id = rp.role_id where r.key = 'advisor' and rp.permission_key like 'logistics.%'),
+    'el catálogo no es el esperado');
+  perform pg_temp.f43_assert('sin identidad (el servidor, un cron) logistics_chain_scope sigue sin recortar con p_scoped = false',
+    (select count(*) from public.logistics_chain_scope(false, 'LEAK-F43')) = 6, 'recortó');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f43_count(uuid, text);
+drop function pg_temp.f43_scalar(uuid, text);
+drop function pg_temp.f43_ids(uuid, text);
+drop function pg_temp.f43_probe(uuid, text);
+drop function pg_temp.f43_assert(text, boolean, text);

@@ -6,7 +6,8 @@ import { refHref } from '@/features/notificaciones/lib/notification-href'
 
 /**
  * El aviso de plazo de tributos, medido por comportamiento (revocación de la política del
- * 2026-09-23; migración 20261005190000, `docs/DECISIONES.md`, 2026-10-05). Lee la sonda congelada en
+ * 2026-09-23; migración 20261005190000, `docs/DECISIONES.md`, 2026-10-05; destinatarios por clave y
+ * alcance desde 20261005200000, H11). Lee la sonda congelada en
  * `schema-snapshot.json` (`test/sql-parity/customs-tax-notice-probe.ts`: `notify_customs_tax_due` corrida
  * como postgres, sin sesión, como pg_cron), así que no necesita la base levantada.
  *
@@ -17,17 +18,26 @@ import { refHref } from '@/features/notificaciones/lib/notification-href'
 const probe = customsTaxNoticeProbe()
 
 describe('notify_customs_tax_due: qué avisa', () => {
-  it('hay a quién avisar: dueño y admin activos y no bloqueados, por rol', () => {
+  it('hay a quién avisar: activos y no bloqueados con la clave de declaraciones, la de la sección y «todos» (en el seed, dueño y admins)', () => {
     expect(probe.recipients).toBeGreaterThanOrEqual(2)
   })
 
   it('avisa a cada destinatario de la DUI que vence en la ventana, la vencida hace poco y la parcial', () => {
     const n = probe.recipients
     expect(probe.notified).toMatchObject({
-      unpaid: n,
+      // + el rol adicional con la sección, por la DUI de su vehículo (ver abajo).
+      unpaid: n + 1,
       overdue: n,
       partial: n,
       today: n,
+    })
+  })
+
+  it('por clave y alcance (H11): un rol adicional con declaraciones y la sección recibe el aviso de la DUI que ve, no el de una ajena; sin la sección, ninguno', () => {
+    expect(probe.byKey).toEqual({
+      withSectionOwn: 1,
+      withSectionForeign: 0,
+      withoutSectionOwn: 0,
     })
   })
 

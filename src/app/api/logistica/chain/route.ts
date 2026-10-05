@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getCurrentProfile } from '@/features/auth/lib/auth'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { getChainScreenData } from '@/features/logistica/queries/chain-page'
 
 export const dynamic = 'force-dynamic'
@@ -22,14 +23,14 @@ const CHAIN_LAST_PAGE = 50
  * el recorte por asesor no es RLS de
  * `vehicles` —esa policy es `USING (deleted_at IS NULL)`— sino de qué relación
  * se lee (`logistics_vehicles_scoped` vs. `logistics_vehicles`), y esa
- * decisión se toma contra el rol REAL en el servidor. Dejársela al browser
+ * decisión se toma contra la clave REAL `logistics.read.all` en el servidor. Dejársela al browser
  * sería dejar que el cliente elija su propio alcance. Acá la request lleva un
  * número de página y los filtros activos: su tamaño no depende de cuántos
  * vehículos haya.
  *
- * El gate de perspectiva admin/owner lo hace el layout de `(logistica)` para
- * las páginas, pero un route handler no pasa por ese layout: acá se repite con
- * `getCurrentProfile()`. Es hoy el único route handler de la sección que sirve
+ * El gate de la sección (`logistics.section.read`, efectiva) lo hace el layout
+ * de `(logistica)` para las páginas, pero un route handler no pasa por ese
+ * layout: acá se repite. Sin la clave, 404, como la página. Es hoy el único route handler de la sección que sirve
  * datos: `/api/logistica/file-url` firma un archivo por id.
  *
  *   Response: { groups, total }  |  { error: string }
@@ -41,6 +42,9 @@ export async function GET(req: NextRequest) {
   }
   if (profile.is_blocked) {
     return NextResponse.json({ error: 'Sin permisos.' }, { status: 403 })
+  }
+  if (!(await getEffectivePermissions()).has('logistics.section.read')) {
+    return NextResponse.json({ error: 'No encontrado.' }, { status: 404 })
   }
 
   const searchParams = Object.fromEntries(req.nextUrl.searchParams)

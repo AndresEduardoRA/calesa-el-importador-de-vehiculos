@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { requireProfile } from '@/features/auth/lib/auth'
-import { getPerspective } from '@/lib/layout/perspective'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { ProfileProvider } from '@/features/auth/components/profile-provider'
 import { getVisitedInit } from '@/lib/visited-queries'
@@ -10,6 +10,7 @@ import {
 } from '@/features/logistica/components/nav'
 import { FlowExplainerButton } from '@/features/logistica/components/flow-explainer'
 import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
+import { getLogisticsReadsAll } from '@/features/logistica/lib/vehicle-scope'
 
 /**
  * Route group de logística: chrome propio reducido — sin `Sidebar` ni
@@ -23,16 +24,17 @@ import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
  * heredaban el de `(dashboard)` y ahora heredan este. Sacarlo de acá deja
  * todas las rutas sin autenticación.
  *
- * **Toda la sección es exclusiva de admin/owner, bajo perspectiva.** Un
- * asesor —real o simulado— no ve nada de logística: `notFound()` acá cubre los
- * siete destinos de la nav (Embarques y Declaraciones incluidos), el detalle de
- * vehículo, la hoja de un embarque y la de una declaración, y las rutas de
- * carpetas, todas de una vez — ninguna página del group repite este chequeo
- * por su cuenta. Es
- * **fidelidad de simulación, no un límite de seguridad**: RLS, los RPC y las
- * actions siguen evaluando el rol real, exactamente igual que antes; esto
- * solo hace que un asesor real, o un owner simulando asesor, no vea la
- * sección en absoluto, en vez de verla vacía o con partes ocultas.
+ * **La sección se abre por CLAVE, no por rol** (H11, `20261005200000`):
+ * entra quien tiene `logistics.section.read` entre sus claves efectivas —con
+ * la perspectiva, como China y Repuestos—, y cada ítem del menú puede pedir
+ * otra (Medición pide `logistics.read.all`; `visibleLogisticsNav`). Dueño y
+ * admin la tienen por su rol; un asesor sin claves de logística, ni real ni
+ * simulado, no entra: `notFound()` acá cubre todas las rutas del group de una
+ * vez — ninguna página repite este chequeo, salvo Medición por su clave. Lo
+ * que cada pantalla muestra lo recorta el ALCANCE (`logistics.read.all` o los
+ * vehículos propios, `lib/vehicle-scope.ts`), y lo que deja hacer, la clave de
+ * escritura de cada acción. Es **fidelidad de simulación, no un límite de
+ * seguridad**: RLS, las RPC y las actions siguen evaluando las claves reales.
  *
  * Qué se descartó al salir de `(dashboard)`, y por qué no hace falta:
  * - `LiveProvider` y compañía — logística no usa `useLive` en ningún lado.
@@ -45,7 +47,6 @@ import { getLogisticsNavBadges } from '@/features/logistica/queries/nav-badges'
  *   alimentaban el chrome. Los permisos que la feature sí usa los pide ella
  *   misma (`getLogisticsPermissions()`), y la perspectiva simulada se sigue
  *   aplicando porque `getEffectivePermissions()` la lee server-side.
- *   `getPerspective()` sí se necesita acá, para el gate de arriba.
  *
  * `ThemeProvider`, `NuqsAdapter` y `Toaster` viven en el layout raíz, así que
  * se heredan igual.
@@ -67,13 +68,23 @@ export default async function LogisticaLayout({
   children: React.ReactNode
 }) {
   const profile = await requireProfile()
-  const { role } = await getPerspective()
-  if (role !== 'admin' && role !== 'owner') {
+  const permissions = await getEffectivePermissions()
+  if (!permissions.has('logistics.section.read')) {
     notFound()
   }
 
-  const [{ entries: initialVisited, ttlHours: visitedTtlHours }, badges] =
-    await Promise.all([getVisitedInit(), getLogisticsNavBadges()])
+  const [
+    { entries: initialVisited, ttlHours: visitedTtlHours },
+    badges,
+    readsAll,
+  ] = await Promise.all([
+    getVisitedInit(),
+    getLogisticsNavBadges(),
+    getLogisticsReadsAll(),
+  ])
+  // Strings, no grupos de nav: los grupos llevan íconos (componentes) y no
+  // pueden cruzar a un Client Component. Mismo criterio que `(china)`.
+  const permissionKeys = [...permissions]
 
   return (
     <ProfileProvider
@@ -82,7 +93,7 @@ export default async function LogisticaLayout({
       visitedTtlHours={visitedTtlHours}
     >
       <div className="flex min-h-screen">
-        <LogisticsSidebar badges={badges} />
+        <LogisticsSidebar badges={badges} permissions={permissionKeys} />
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* En escritorio la cabecera queda casi vacía a propósito: la nav
@@ -90,8 +101,8 @@ export default async function LogisticaLayout({
               mantiene el tema a la derecha cuando el disparador de móvil no se
               renderiza (`lg:hidden` lo saca del flujo, no lo deja invisible). */}
           <header className="flex shrink-0 items-center gap-2 border-b border-(--color-line) bg-(--color-surface) px-4 py-2.5 sm:px-6">
-            <LogisticsMobileNav badges={badges} />
-            <FlowExplainerButton badges={badges} />
+            <LogisticsMobileNav badges={badges} permissions={permissionKeys} />
+            <FlowExplainerButton badges={badges} scoped={!readsAll} />
 
             <div className="ml-auto">
               <ThemeToggle />

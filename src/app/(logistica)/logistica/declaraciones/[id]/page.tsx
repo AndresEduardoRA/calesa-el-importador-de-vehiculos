@@ -7,6 +7,7 @@ import {
   CustomsStepper,
 } from '@/features/logistica/components/customs-page'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { getLogisticsReadsAll } from '@/features/logistica/lib/vehicle-scope'
 import { getCustomsDeclarationDetail } from '@/features/logistica/queries/customs'
 import { getDeclarationTaxStatus } from '@/features/logistica/queries/customs-tax-status'
 import { getCustomsVehiclesReadiness } from '@/features/logistica/queries/customs-vehicle-readiness'
@@ -43,7 +44,10 @@ export default async function DeclaracionDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const permissions = await getLogisticsPermissions()
+  const [permissions, readsAll] = await Promise.all([
+    getLogisticsPermissions(),
+    getLogisticsReadsAll(),
+  ])
 
   const [declaration, catalogs, boardStates] = await Promise.all([
     getCustomsDeclarationDetail(id),
@@ -137,6 +141,7 @@ export default async function DeclaracionDetailPage({
         documentTypes={catalogs.documentTypes}
         expenseCategories={catalogs.expenseCategories}
         boardStates={boardStates}
+        scopedSearch={!readsAll}
       />
     </section>
   )

@@ -1,6 +1,10 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import {
+  getLogisticsContactNames,
+  withContactOptionsFallback,
+} from '@/features/logistica/queries/catalogs'
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
 import {
   getVehicleFieldFacts,
@@ -303,6 +307,21 @@ export async function getVehicleLogisticsData(
     requirementsByState[req.state_id] = list
   }
 
+  // `contact_companies` se lee por ROL: para quien entra a la logística por
+  // clave (H11) el embed del proveedor viene vacío. Se completan los nombres
+  // que falten, y el desplegable del formulario, con las dos RPC de sólo id y
+  // nombre (`logistica/queries/catalogs`).
+  const missingCompanyIds = (expenses ?? []).flatMap((e) => {
+    const company = Array.isArray(e.contact_company)
+      ? e.contact_company[0]
+      : e.contact_company
+    return e.contact_company_id && !company?.name ? [e.contact_company_id] : []
+  })
+  const [contactNames, contactOptions] = await Promise.all([
+    getLogisticsContactNames(missingCompanyIds),
+    withContactOptionsFallback(contactCompanies ?? []),
+  ])
+
   const expensesResolved: VehicleExpenseRow[] = (expenses ?? []).map((e) => {
     const cat = Array.isArray(e.expense_category)
       ? e.expense_category[0]
@@ -316,7 +335,11 @@ export async function getVehicleLogisticsData(
       expense_category_name: cat?.name ?? 'Sin categoría',
       kind: e.kind,
       contact_company_id: e.contact_company_id,
-      contact_company_name: company?.name ?? null,
+      contact_company_name:
+        company?.name ??
+        (e.contact_company_id
+          ? (contactNames.get(e.contact_company_id) ?? null)
+          : null),
       currency: e.currency,
       amount: e.amount,
       exchange_rate_applied: e.exchange_rate_applied,
@@ -332,7 +355,7 @@ export async function getVehicleLogisticsData(
     expenses: expensesResolved,
     documentTypes: documentTypes ?? [],
     expenseCategories: expenseCategories ?? [],
-    contactCompanies: contactCompanies ?? [],
+    contactCompanies: contactOptions,
     missingRequirementsByState,
     missingNonDocumentByState,
     requirementsByState,

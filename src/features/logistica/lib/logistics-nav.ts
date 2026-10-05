@@ -8,6 +8,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
+import type { PermissionKey } from '@/types/database'
 import type { LogisticsNavBadges } from '../queries/nav-badges'
 
 /** Qué número lleva el ítem, o `null` si el prototipo no le pone ninguno. */
@@ -21,6 +22,9 @@ export interface LogisticsNavItem {
   /** `true` pinta el número en rojo: no es decoración, es que ese número
    *  cuenta cosas vencidas. */
   urgent?: boolean
+  /** Clave que, además de `logistics.section.read` (la de la sección), pide
+   *  este ítem para verse. Sin ella, el ítem es de toda la sección. */
+  permission?: PermissionKey
 }
 
 export interface LogisticsNavGroup {
@@ -89,7 +93,14 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
         icon: Files,
         badge: 'files',
       },
-      { href: '/logistica/medicion', label: 'Medición', icon: BarChart3 },
+      {
+        href: '/logistica/medicion',
+        label: 'Medición',
+        icon: BarChart3,
+        // Agregados de toda la operación (tiempos por fase, throughput,
+        // cobertura): sólo con el alcance «todos».
+        permission: 'logistics.read.all',
+      },
     ],
   },
 ]
@@ -110,6 +121,24 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
  * (`/logistica/fase/**`, `/logistica/panel`, `/logistica/nacionalizacion`)
  * tampoco encienden nada porque redirigen antes de renderizarse.
  */
+/**
+ * El menú de la sección para quien mira (H11, la sección se abre por clave):
+ * cada ítem con su `permission`, si la lleva. Las claves son las EFECTIVAS
+ * (con la perspectiva), igual que el gate del layout. Los grupos se conservan
+ * aunque queden vacíos de algún ítem: `LogisticsNavList` dibuja el badge según
+ * la posición del grupo.
+ */
+export function visibleLogisticsNav(
+  permissions: readonly string[],
+): LogisticsNavGroup[] {
+  return LOGISTICS_NAV.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) => !item.permission || permissions.includes(item.permission),
+    ),
+  }))
+}
+
 export function isLogisticsNavActive(href: string, pathname: string): boolean {
   if (href === '/logistica') {
     return pathname === '/logistica'

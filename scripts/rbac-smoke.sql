@@ -417,8 +417,10 @@ $storage$;
 -- ---------------------------------------------------------------------
 -- ASSERT 1 — has_permission(): las claves de la fachada × cada actor.
 --
--- Los 21 pares (3 roles × las 7 claves originales) que la Fase 2 verifica
--- uno por uno. Desde 20260804200000 la fachada resuelve contra
+-- Los 18 pares (3 roles × las 6 claves originales que quedan) que la Fase 2
+-- verificaba uno por uno —eran 21 con las 7; `logistics.shipment.write` se
+-- retiró del catálogo el 2026-10-05 (H11, 20261005200000: desde el paso de
+-- Embarques no controlaba nada)—. Desde 20260804200000 la fachada resuelve contra
 -- user_roles ⋈ role_permissions en vez del CASE; estos 21 pares son la
 -- prueba de que el swap reprodujo el mapeo letra por letra.
 --
@@ -427,6 +429,8 @@ $storage$;
 --     `get_my_role() in ('admin','owner')` de "shipments: leer",
 --     "customs_declarations: leer" y can_access_vehicle_logistics()
 --     (las fugas de §2.3). Antes de la Fase 2 daba false para todos.
+--   · logistics.section.read → owner y admin (H11, 20261005200000): la clave
+--     que abre la sección Logística. El asesor, ninguna.
 --   · rbac.role.read / rbac.role.write → solo owner (§4.7).
 --   · rbac.user_role.write → owner y admin (§11 P6): es la capacidad que
 --     tenia set_user_role() para un admin sobre un no-owner. Esa RPC se
@@ -470,7 +474,6 @@ begin
       select * from (values
         (1,'logistics.document.write'),
         (2,'logistics.expense.write'),
-        (3,'logistics.shipment.write'),
         (4,'logistics.transport.write'),
         (5,'logistics.customs.write'),
         (6,'logistics.catalog.write'),
@@ -480,7 +483,8 @@ begin
         (10,'rbac.role.read'),
         (11,'rbac.role.write'),
         (12,'rbac.user_role.write'),
-        (13,'rbac.smoke.nonexistent.key')
+        (13,'rbac.smoke.nonexistent.key'),
+        (14,'logistics.section.read')
       ) v(ord, key) order by v.ord
     loop
       v_res   := null;
@@ -1032,7 +1036,9 @@ $lockout$;
 -- de verdad que puedan desincronizarse, y por eso el nombre de la sección
 -- (`role_gate_drift`) quedó viejo.
 --
--- Se conserva, con el mismo nombre y las mismas 21 filas, porque lo que
+-- Se conserva, con el mismo nombre y las mismas filas (21 hasta el
+-- 2026-10-05; 18 desde que `logistics.shipment.write` salió del catálogo,
+-- H11), porque lo que
 -- mide sigue importando: el literal transcrito abajo es el mapeo
 -- rol→clave ORIGINAL, anterior a todo el RBAC, y compararlo contra la
 -- fachada viva es lo que detecta que alguien cambió role_permissions y
@@ -1054,9 +1060,6 @@ begin
       (4,'logistics.expense.write','canWriteExpenses','admin'),
       (5,'logistics.expense.write','canWriteExpenses','owner'),
       (6,'logistics.expense.write','canWriteExpenses','advisor'),
-      (7,'logistics.shipment.write','canWriteShipments','admin'),
-      (8,'logistics.shipment.write','canWriteShipments','owner'),
-      (9,'logistics.shipment.write','canWriteShipments','advisor'),
       (10,'logistics.customs.write','canWriteCustoms','admin'),
       (11,'logistics.customs.write','canWriteCustoms','owner'),
       (12,'logistics.customs.write','canWriteCustoms','advisor'),
@@ -1114,7 +1117,9 @@ $drift$;
 -- ---------------------------------------------------------------------
 -- ASSERT 2 — matriz de perspectiva.
 --
--- Las 42 filas de esta sección son la FOTO CONGELADA de cómo resolvía
+-- Las 36 filas de esta sección (42 hasta el 2026-10-05: 6 combinaciones × 7
+-- claves; `logistics.shipment.write` salió del catálogo con H11) son la FOTO
+-- CONGELADA de cómo resolvía
 -- permisos el frontend ANTES de la Fase 3:
 --     effective[k] = has_permission(k) [rol REAL]  AND  ROLE_GATE[k] ∋ perspectiva
 -- para cada (rol real × perspectiva permitida) de ALLOWED, o sea 6
@@ -1169,7 +1174,6 @@ begin
       select * from (values
         (1,'logistics.document.write','canWriteDocuments'),
         (2,'logistics.expense.write','canWriteExpenses'),
-        (3,'logistics.shipment.write','canWriteShipments'),
         (4,'logistics.customs.write','canWriteCustoms'),
         (5,'logistics.catalog.write','canWriteCatalog'),
         (6,'logistics.margin.read','canReadMargin'),
@@ -1264,7 +1268,6 @@ begin
       select * from (values
         (1,'logistics.document.write','canWriteDocuments'),
         (2,'logistics.expense.write','canWriteExpenses'),
-        (3,'logistics.shipment.write','canWriteShipments'),
         (4,'logistics.customs.write','canWriteCustoms'),
         (5,'logistics.catalog.write','canWriteCatalog'),
         (6,'logistics.margin.read','canReadMargin'),

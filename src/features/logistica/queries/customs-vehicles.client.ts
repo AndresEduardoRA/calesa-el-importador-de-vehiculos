@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/client'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import type { VehicleSearchPage } from '@/features/vehiculos/types'
+import { searchScopedPhaseVehicles } from './scoped-vehicle-search.client'
 
 /**
  * Ids de vehículos activos en CUALQUIER declaración aduanera (no solo la que
@@ -30,8 +31,21 @@ const PAGE_SIZE = 20
 export async function searchCustomsDeclarationVehicles(
   query: string,
   offset: number,
+  /** Sin `logistics.read.all`: sólo los vehículos propios. Por defecto
+   *  recorta (olvidarlo recorta de más, nunca de menos). */
+  scoped = true,
 ): Promise<VehicleSearchPage> {
   const supabase = createClient()
+  // Alcance (H11): sin `logistics.read.all`, sólo los vehículos propios.
+  if (scoped) {
+    return searchScopedPhaseVehicles(
+      supabase,
+      'allows_customs_declaration',
+      query,
+      offset,
+      PAGE_SIZE,
+    )
+  }
   const clean = query.trim()
   let request = supabase
     .from('vehicles')

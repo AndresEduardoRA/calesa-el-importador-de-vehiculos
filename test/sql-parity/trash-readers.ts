@@ -257,6 +257,26 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
   },
 
   // ── Ven la papelera a propósito ───────────────────────────────────────────
+  'public._user_can_access_vehicle_logistics': {
+    kind: 've-la-papelera',
+    tables: ['vehicles'],
+    why: 'Espejo de can_access_vehicle_logistics para OTRO usuario (lo usa el aviso de tributos, por cron): responde «¿puede ver la logística de este vehículo?», no «¿está vivo?». El filtro de papelera lo pone quien la llama (notify_customs_tax_due une al vehículo vivo). H11, 20261005200000.',
+  },
+  'public.customs_declaration_in_full_scope': {
+    kind: 'filtra',
+    tables: ['customs_declaration_vehicles', 'vehicles'],
+    why: 'Las políticas de editar y borrar una DUI piden ver todos sus vehículos VIVOS: uno de la papelera no cuenta (JOIN con deleted_at IS NULL). H11, 20261005200000.',
+  },
+  'public.logistics_contact_names': {
+    kind: 'filtra',
+    tables: [
+      'customs_declaration_vehicles',
+      'vehicle_expenses',
+      'vehicle_transport',
+      'vehicles',
+    ],
+    why: 'Sólo nombra una empresa que figura en algo visible de un vehículo VIVO (JOIN con deleted_at IS NULL en las tres ramas): no resuelve el despachante, el proveedor ni la naviera de lo que está en la papelera. H11, 20261005200000.',
+  },
   'public.can_access_vehicle_logistics': {
     kind: 've-la-papelera',
     tables: ['vehicles'],

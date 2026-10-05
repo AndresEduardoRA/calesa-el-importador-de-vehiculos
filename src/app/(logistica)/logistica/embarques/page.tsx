@@ -14,6 +14,7 @@ import {
   parseShipmentGroupFilters,
 } from '@/features/logistica/lib/shipment-groups'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { getLogisticsReadsAll } from '@/features/logistica/lib/vehicle-scope'
 import {
   getShipmentGroupsData,
   legacyShipmentHref,
@@ -53,9 +54,10 @@ export default async function EmbarquesPage({
 
   const page = parsePage(sp['page'])
   const filters = parseShipmentGroupFilters(sp)
-  const [permissions, data] = await Promise.all([
+  const [permissions, data, readsAll] = await Promise.all([
     getLogisticsPermissions(),
     getShipmentGroupsData(sp, page),
+    getLogisticsReadsAll(),
   ])
 
   // Una página más allá del final: vuelve a la primera en vez de un vacío engañoso.
@@ -76,7 +78,9 @@ export default async function EmbarquesPage({
         title="Embarques"
         subtitle="Los vehículos que comparten una referencia de embarque, con su naviera, sus puertos y su llegada estimada."
         action={
-          permissions.canWriteTransport ? <NewShipmentGroupButton /> : undefined
+          permissions.canWriteTransport ? (
+            <NewShipmentGroupButton scopedSearch={!readsAll} />
+          ) : undefined
         }
       />
 

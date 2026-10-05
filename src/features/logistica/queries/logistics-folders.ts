@@ -13,7 +13,7 @@ import {
 } from '../lib/logistics-filters'
 import { getBoardPhaseStates } from './board-states'
 import {
-  logisticsRelationFor,
+  getLogisticsVehiclesRelation,
   type LogisticsVehiclesRelation,
 } from '../lib/vehicle-scope'
 
@@ -41,8 +41,8 @@ export async function getLogisticsPhaseFolders(
   q: string | undefined,
 ): Promise<PhaseFolder[]> {
   const supabase = await createClient()
-  const profile = await requireProfile()
-  const relation = logisticsRelationFor(profile.role)
+  await requireProfile()
+  const relation = await getLogisticsVehiclesRelation()
   const allBoardStates = await getBoardPhaseStates()
   const states = resolveBoardStates(allBoardStates, filters.fases)
 
@@ -89,9 +89,9 @@ async function countLogisticsVehicles(
   }: {
     /** Misma relación que usan el tablero y la lista, para que los conteos de
      *  las carpetas no cuenten vehículos que las filas de adentro no muestran
-     *  (`logisticsRelationFor`). Hoy no hay diferencia visible porque el layout
-     *  de `(logistica)` no deja entrar a ningún asesor; cuando ese gate se
-     *  relaje, el número y la lista ya coinciden. */
+     *  (`logisticsRelationFor`, por la clave `logistics.read.all`). Desde que
+     *  la sección se abre por clave (H11) un rol adicional sin esa clave entra
+     *  recortado, y el número y la lista coinciden. */
     relation: LogisticsVehiclesRelation
     stateId: string
     filters: LogisticsFilters

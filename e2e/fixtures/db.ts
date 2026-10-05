@@ -5570,3 +5570,122 @@ export function itemSurplusAt(itemId: string): string | null {
     ) || null
   )
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// H11 — la sección Logística se abre por clave (`e2e/logistica-por-clave.spec.ts`)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const H11_PREFIX = 'E2E H11'
+/** El asesor del rol adicional (el spec borra el rol al terminar). */
+export const H11_ADVISOR_EMAIL = 'asesor4@importadora.bo'
+/** El rol que el spec crea desde `/configuracion/roles`. */
+export const H11_ROLE_NAME = 'E2E H11 Encargado de logística'
+
+export interface LogisticsByKeyFixture {
+  own: { id: string; name: string; lot: string; reference: string; dui: string }
+  other: {
+    id: string
+    name: string
+    lot: string
+    reference: string
+    dui: string
+  }
+  destination: { id: string; name: string }
+}
+
+/** Borra todo lo del spec: el rol (con sus concesiones), vehículos, DUI, transporte y documentos. */
+export function cleanupLogisticsByKey(): void {
+  psql(`
+    delete from user_roles where role_id in (select id from roles where name = '${H11_ROLE_NAME}');
+    delete from role_permissions where role_id in (select id from roles where name = '${H11_ROLE_NAME}');
+    delete from roles where name = '${H11_ROLE_NAME}';
+    delete from audit_logs
+     where action::text = 'vehicle_shipment_transport_updated'
+       and target_id in (select id from vehicles where lot like 'E2E-H11-%');
+    delete from customs_declaration_vehicles
+     where declaration_id in (select id from customs_declarations where dui_number like 'E2E-H11-%');
+    delete from customs_declarations where dui_number like 'E2E-H11-%';
+    delete from vehicles where lot like 'E2E-H11-%';
+  `)
+}
+
+/**
+ * Dos vehículos en «Subasta ganada» (fase de la cadena del seed, con contenedor y declaración, sin
+ * requisitos bloqueantes): uno registrado por el asesor del rol (el PROPIO) y otro por el dueño (el
+ * AJENO). Cada uno con su referencia de embarque, su DUI y un documento por revisar, para que aparezca
+ * en las cinco pantallas.
+ */
+export function createLogisticsByKey(): LogisticsByKeyFixture {
+  cleanupLogisticsByKey()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const advisorId = psql(
+    `select id from profiles where email = '${H11_ADVISOR_EMAIL}'`,
+  )
+  const phaseId = 'b0000000-0000-0000-0000-000000000003'
+  const docTypeId = psql(
+    `select id from document_types where is_active order by sort_order limit 1`,
+  )
+  const [origin, destination, otherDestination] = psql(`
+    select id || '|' || name from ports where is_available order by name limit 3`)
+    .split('\n')
+    .map((row) => {
+      const [id = '', name = ''] = row.split('|')
+      return { id, name }
+    })
+
+  const vehicle = (tag: 'PROPIO' | 'AJENO', createdBy: string) => {
+    const lot = `E2E-H11-${tag}-${ts}`
+    const name = `${H11_PREFIX} ${tag === 'PROPIO' ? 'Propio' : 'Ajeno'} ${ts}`
+    const reference = `E2E-H11-REF-${tag}-${ts}`
+    const dui = `E2E-H11-DUI-${tag}-${ts}`
+    const id = psql(`
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${lot}', '${name}', '${phaseId}', '${createdBy}')
+      returning id`)
+    psql(`
+      insert into vehicle_transport (vehicle_id, origin_port_id, destination_port_id, booking_reference, updated_by)
+      values ('${id}', '${origin?.id}', '${destination?.id}', '${reference}', '${ownerId}');
+      insert into vehicle_documents (vehicle_id, document_type_id, filename, status)
+      values ('${id}', '${docTypeId}', 'e2e-h11.pdf', 'uploaded');
+      with d as (
+        insert into customs_declarations (dui_number) values ('${dui}') returning id
+      )
+      insert into customs_declaration_vehicles (declaration_id, vehicle_id) select d.id, '${id}' from d;`)
+    return { id, name, lot, reference, dui }
+  }
+
+  return {
+    own: vehicle('PROPIO', advisorId),
+    other: vehicle('AJENO', ownerId),
+    destination: otherDestination ?? { id: '', name: '' },
+  }
+}
+
+/** Le da al asesor del spec el rol creado desde la pantalla (lo que hace `rbac_grant_role`). */
+export function grantH11RoleToAdvisor(): void {
+  psql(`
+    insert into user_roles (user_id, role_id, granted_by)
+    select (select id from profiles where email = '${H11_ADVISOR_EMAIL}'),
+           r.id,
+           (select id from profiles where email = 'owner@importadora.bo')
+      from roles r where r.name = '${H11_ROLE_NAME}'`)
+}
+
+/** Las claves que el rol del spec tiene guardadas. */
+export function h11RoleKeys(): string[] {
+  const out = psql(`
+    select rp.permission_key from role_permissions rp
+      join roles r on r.id = rp.role_id
+     where r.name = '${H11_ROLE_NAME}' order by 1`)
+  return out ? out.split('\n') : []
+}
+
+/** El puerto de destino guardado en el transporte de un vehículo. */
+export function destinationPortOf(vehicleId: string): string {
+  return psql(
+    `select coalesce(destination_port_id::text, '') from vehicle_transport where vehicle_id = '${vehicleId}'`,
+  )
+}

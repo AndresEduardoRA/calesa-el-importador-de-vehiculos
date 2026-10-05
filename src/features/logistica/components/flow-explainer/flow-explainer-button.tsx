@@ -25,8 +25,11 @@ import { FlowExplainerContent } from './flow-explainer-content'
  */
 export function FlowExplainerButton({
   badges,
+  scoped,
 }: {
   badges: LogisticsNavBadges
+  /** Sin `logistics.read.all`: las cifras son las de los vehículos propios. */
+  scoped: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -37,7 +40,7 @@ export function FlowExplainerButton({
       return
     }
     let canceled = false
-    fetchFlowExplainerData().then((res) => {
+    fetchFlowExplainerData(scoped).then((res) => {
       if (!canceled) {
         setData(res)
         setLoaded(true)
@@ -46,7 +49,7 @@ export function FlowExplainerButton({
     return () => {
       canceled = true
     }
-  }, [open, loaded])
+  }, [open, loaded, scoped])
 
   return (
     <>

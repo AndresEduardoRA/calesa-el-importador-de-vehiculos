@@ -18,7 +18,13 @@ import type { LogisticsNavBadges } from '../../queries/nav-badges'
  * El cajón se cierra al navegar — sin eso queda tapando la pantalla a la que
  * acaba de llevar.
  */
-export function LogisticsMobileNav({ badges }: { badges: LogisticsNavBadges }) {
+export function LogisticsMobileNav({
+  badges,
+  permissions,
+}: {
+  badges: LogisticsNavBadges
+  permissions: readonly string[]
+}) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -39,7 +45,11 @@ export function LogisticsMobileNav({ badges }: { badges: LogisticsNavBadges }) {
         side="left"
         size="sm"
       >
-        <LogisticsNavList badges={badges} onNavigate={() => setOpen(false)} />
+        <LogisticsNavList
+          badges={badges}
+          permissions={permissions}
+          onNavigate={() => setOpen(false)}
+        />
       </Drawer>
     </div>
   )

@@ -73,6 +73,56 @@ export async function readLiveVehicleStates(
 }
 
 /**
+ * Los ids del lote que quien llama tiene a su ALCANCE (`can_access_vehicle_logistics`:
+ * `logistics.read.all`, o un vehículo propio). Lo piden los dos lotes de fase de la sección
+ * (embarque y declaración) antes de llamar a `change_vehicle_state()`, que no mira el alcance
+ * cuando el permiso sale de `logistics.state.transition.any` (H20, anotado en
+ * docs/auditoria-coherencia.md y sin arreglar en la base). Desde que la sección se abre por clave
+ * (H11) la pantalla sólo ofrece vehículos del alcance; esto cierra el mismo camino para un id que
+ * llegue armado a mano a la action.
+ *
+ * Primero una consulta a `logistics_vehicles_scoped` (los propios, acotada a los ids del lote);
+ * la RPC sólo para los que no salieron de ahí, que son los que puede sumar `read.all`.
+ */
+export async function readVehiclesInScope(
+  supabase: SupabaseClient<Database>,
+  vehicleIds: readonly string[],
+): Promise<Set<string>> {
+  const inScope = new Set<string>()
+  if (vehicleIds.length === 0) {
+    return inScope
+  }
+  const { data } = await supabase
+    .from('logistics_vehicles_scoped')
+    .select('id')
+    .in('id', [...vehicleIds])
+  for (const row of data ?? []) {
+    if (row.id != null) {
+      inScope.add(row.id)
+    }
+  }
+  const rest = vehicleIds.filter((id) => !inScope.has(id))
+  const checks = await Promise.all(
+    rest.map(async (id) => {
+      const { data: access } = await supabase.rpc(
+        'can_access_vehicle_logistics',
+        { p_vehicle_id: id },
+      )
+      return access === true ? id : null
+    }),
+  )
+  for (const id of checks) {
+    if (id != null) {
+      inScope.add(id)
+    }
+  }
+  return inScope
+}
+
+/** El rechazo de un vehículo del lote que quien llama no tiene a su alcance. */
+export const OUT_OF_SCOPE_ERROR = 'Este vehículo no está a tu alcance.'
+
+/**
  * **La guarda de concurrencia optimista, en un solo lugar.**
  *
  * `change_vehicle_state()` no tiene token de concurrencia: valida contra el

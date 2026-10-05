@@ -30,7 +30,13 @@ import {
  * transporte —con las mismas reglas que «Agregar vehículo» (H9 y H2 en la base)— y lleva a la
  * página del embarque. Si la referencia ya existe, el vehículo se suma a ese embarque.
  */
-export function NewShipmentGroupButton() {
+export function NewShipmentGroupButton({
+  scopedSearch = true,
+}: {
+  /** Sin `logistics.read.all`: los buscadores de «Agregar vehículo» ofrecen
+   *  sólo los propios (H11). Por defecto recorta. */
+  scopedSearch?: boolean
+}) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -47,13 +53,24 @@ export function NewShipmentGroupButton() {
         title="Nuevo embarque"
         subtitle="Un embarque son los vehículos que comparten la referencia (booking / BL)."
       >
-        {open && <NewGroupForm onClose={() => setOpen(false)} />}
+        {open && (
+          <NewGroupForm
+            onClose={() => setOpen(false)}
+            scopedSearch={scopedSearch}
+          />
+        )}
       </Modal>
     </>
   )
 }
 
-function NewGroupForm({ onClose }: { onClose: () => void }) {
+function NewGroupForm({
+  onClose,
+  scopedSearch,
+}: {
+  onClose: () => void
+  scopedSearch: boolean
+}) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [pending, startTransition] = useTransition()
@@ -119,7 +136,9 @@ function NewGroupForm({ onClose }: { onClose: () => void }) {
           value={vehicle}
           onChange={setVehicle}
           placeholder="Buscar vehículo…"
-          search={searchShipmentGroupVehicles}
+          search={(query, offset) =>
+            searchShipmentGroupVehicles(query, offset, scopedSearch)
+          }
         />
       </Field>
       <div className="flex gap-2 border-t border-(--color-line) pt-3">

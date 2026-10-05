@@ -2,7 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
-import { getPerspective } from '@/lib/layout/perspective'
+import { getEffectivePermissions } from '@/features/auth/lib/permissions'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import {
@@ -58,18 +58,15 @@ export interface PhaseDurationRow {
  * abiertas se devuelven aparte en `openSpans`, y "cuántos están trabados" ya lo
  * resuelve `logistics_vehicles.state_entered_at` sin BD nueva.
  *
- * **Gate owner/admin**, espejo de `src/app/(logistica)/layout.tsx`: mismo
- * `getPerspective()` (rol simulado, no el real) para que un owner mirando como
- * asesor vea lo mismo que vería el asesor — que es nada, porque el route group
- * entero le da 404. Sin recorte por asesor: el panel es agregado del módulo
- * completo o no es. `getPerspective` está bajo `React.cache()`, así que esta
- * segunda llamada por request no cuesta nada.
+ * **Gate por clave** (`canReadLogisticsMetrics`): la sección y
+ * `logistics.read.all`, efectivas (con la perspectiva), igual que el ítem
+ * Medición del menú. Sin recorte por vehículo: el panel es agregado del módulo
+ * completo o no es, así que quien entra a la sección con alcance «propios» no
+ * lo ve (La cadena y la ficha se quedan sin la barra de promedio).
  */
 export async function getAvgDaysByPhase(): Promise<PhaseDurationRow[]> {
   const supabase = await createClient()
-  await requireProfile()
-  const { role } = await getPerspective()
-  if (role !== 'admin' && role !== 'owner') {
+  if (!(await canReadLogisticsMetrics())) {
     return []
   }
 
@@ -114,8 +111,9 @@ export async function getAvgDaysByPhase(): Promise<PhaseDurationRow[]> {
 // propia, porque emparejar cada tránsito con el siguiente no se puede resolver
 // desde la app sin traerse el historial entero.
 //
-// Todas repiten el gate owner/admin del route group. `getPerspective()` está
-// bajo `React.cache()`, así que las llamadas de más por request no cuestan.
+// Todas repiten el gate de Medición (`canReadLogisticsMetrics`).
+// `getEffectivePermissions()` está bajo `React.cache()`, así que las llamadas
+// de más por request no cuestan.
 // =============================================================================
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
@@ -128,11 +126,16 @@ const THROUGHPUT_ROW_LIMIT = 5000
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
-/** ¿Esta perspectiva puede ver el panel? Espejo del gate del route group. */
-async function canReadPanel(): Promise<boolean> {
+/**
+ * ¿Quien mira puede ver Medición? La sección (`logistics.section.read`) y el
+ * alcance «todos» (`logistics.read.all`), las dos EFECTIVAS: es el mismo gate
+ * que el ítem del menú (`visibleLogisticsNav`) y que la página. Son agregados
+ * de toda la operación; con alcance «propios» no hay un panel que mostrar.
+ */
+export async function canReadLogisticsMetrics(): Promise<boolean> {
   await requireProfile()
-  const { role } = await getPerspective()
-  return role === 'admin' || role === 'owner'
+  const can = await getEffectivePermissions()
+  return can.has('logistics.section.read') && can.has('logistics.read.all')
 }
 
 /**
@@ -301,7 +304,7 @@ export async function getStalledCount(
     policy: { enabled: true, defaultDays: STALE_DAYS_FALLBACK },
     allUseDefault: true,
   }
-  if (!(await canReadPanel())) {
+  if (!(await canReadLogisticsMetrics())) {
     return empty
   }
 
@@ -412,7 +415,7 @@ export async function getDocumentCoverage(
   q?: string,
 ): Promise<DocumentCoverageData> {
   const empty: DocumentCoverageData = { rows: [], noVehiclesInScope: false }
-  if (!(await canReadPanel())) {
+  if (!(await canReadLogisticsMetrics())) {
     return empty
   }
 
@@ -422,11 +425,11 @@ export async function getDocumentCoverage(
     return empty
   }
 
-  // `p_scoped: false` — el panel es admin/owner (lo gatea `canReadPanel()`),
-  // que es el mismo motivo por el que esta query siempre leyó
-  // `logistics_vehicles` y no `logisticsRelationFor`. Si alguna vez se relaja
-  // el gate de `(logistica)`, este booleano es el único lugar a tocar, y ya no
-  // hay un `.or()` ni un `.in()` que reescribir.
+  // `p_scoped: false` — el panel exige `logistics.read.all` (lo gatea
+  // `canReadLogisticsMetrics()`), que es el mismo motivo por el que esta query lee
+  // `logistics_vehicles` y no `logisticsRelationFor`. Sin la clave la base
+  // recorta igual (`logistics_chain_scope`), así que este booleano no puede
+  // pedir de más.
   const { data, error } = await supabase.rpc('logistics_document_coverage', {
     p_scoped: false,
     p_state_ids: visible.map((s) => s.id),
@@ -512,7 +515,7 @@ export interface ThroughputPoint {
 export async function getThroughputByMonth(
   filters: LogisticsFilters,
 ): Promise<ThroughputPoint[]> {
-  if (!(await canReadPanel())) {
+  if (!(await canReadLogisticsMetrics())) {
     return []
   }
 

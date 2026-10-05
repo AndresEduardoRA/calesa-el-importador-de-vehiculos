@@ -65,6 +65,7 @@ export function CustomsDetailClient({
   documentTypes,
   expenseCategories,
   boardStates,
+  scopedSearch = true,
 }: {
   declaration: CustomsDeclarationDetail
   tax: DeclarationTaxStatus
@@ -77,6 +78,9 @@ export function CustomsDetailClient({
   documentTypes: DocumentType[]
   expenseCategories: ExpenseCategory[]
   boardStates: VehicleState[]
+  /** Sin `logistics.read.all`: los buscadores de «Agregar vehículo» ofrecen
+   *  sólo los propios (H11). Por defecto recorta. */
+  scopedSearch?: boolean
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -198,7 +202,9 @@ export function CustomsDetailClient({
             )
           }
           fetchExcludedIds={fetchActiveCustomsVehicleIds}
-          search={searchCustomsDeclarationVehicles}
+          search={(query, offset) =>
+            searchCustomsDeclarationVehicles(query, offset, scopedSearch)
+          }
           addHint="Se ofrecen los vehículos en fases donde se puede meter o sacar de una declaración (Configuración → Flujos)."
           emptyMessage="Sin vehículos amparados todavía."
           confirmRemoveMessage={(row: EntityVehicleRow) =>

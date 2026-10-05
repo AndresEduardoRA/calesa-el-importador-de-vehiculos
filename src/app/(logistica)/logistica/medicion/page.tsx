@@ -1,3 +1,4 @@
+import { notFound } from 'next/navigation'
 import { Lock, AlertTriangle, Gauge } from 'lucide-react'
 import { PageHeader } from '@/components/ui/ui'
 import { FilterShell } from '@/components/ui/filters'
@@ -17,6 +18,7 @@ import { resolveLogisticsFilters } from '@/features/logistica/queries/shipment-g
 import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
 import { getDailyInboxCounts } from '@/features/logistica/queries/daily-inbox'
 import {
+  canReadLogisticsMetrics,
   getAvgDaysByPhase,
   getDocumentCoverage,
   getStalledCount,
@@ -46,12 +48,16 @@ export default async function MedicionPage({
 }: {
   searchParams: Promise<FilterSearchParams>
 }) {
+  // La sección la abre el layout (`logistics.section.read`); Medición pide
+  // además `logistics.read.all` (agregados de toda la operación), el mismo
+  // gate que su ítem del menú. Sin ella la página no existe para quien mira:
+  // un enlace directo da 404, no un panel vacío. Cada query lo repite.
+  if (!(await canReadLogisticsMetrics())) {
+    notFound()
+  }
+
   const sp = await searchParams
   const filters = await resolveLogisticsFilters(sp)
-
-  // El gate owner/admin lo hace `src/app/(logistica)/layout.tsx` para todo el
-  // route group, y cada query lo repite por su cuenta. Acá no se chequea nada:
-  // un asesor —real o simulado— nunca llega a renderizar esta página.
   const [phases, stalled, folders, durations, coverage, throughput, inbox] =
     await Promise.all([
       getBoardPhaseStates(),

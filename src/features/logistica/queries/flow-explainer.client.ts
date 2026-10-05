@@ -59,14 +59,17 @@ export const EMPTY_FLOW_EXPLAINER_DATA: FlowExplainerData = {
  * separar "antes" de "después" de la cadena por el grafo real, no por
  * `sort_order` (ver el comentario de esa función).
  *
- * `logistics_chain_summary` sí necesita `p_scoped`, pero acá se llama
- * siempre con `false`: este botón solo vive dentro de `(logistica)`, cuyo
- * layout ya hace `notFound()` para cualquier rol que no sea admin/owner —
- * los dos roles para los que `logisticsRelationFor()` devuelve
- * `logistics_vehicles` (sin recorte de asesor). Ver
+ * `logistics_chain_summary` recibe `scoped` de quien monta el botón: desde
+ * que la sección se abre por clave (H11) entra un rol adicional sin
+ * `logistics.read.all`, y las cifras del explicador tienen que ser las de su
+ * alcance, las mismas que La cadena. La base no deja pedir de más
+ * (`logistics_chain_scope` recorta sin la clave aunque llegue `false`); el
+ * argumento evita pedir de menos a quien sí la tiene. Ver
  * `src/features/logistica/lib/vehicle-scope.ts`.
  */
-export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
+export async function fetchFlowExplainerData(
+  scoped: boolean,
+): Promise<FlowExplainerData> {
   const supabase = createClient()
 
   const [
@@ -100,7 +103,7 @@ export async function fetchFlowExplainerData(): Promise<FlowExplainerData> {
       .select('id, state_id, is_blocking, part_states(name)')
       .eq('kind', 'wait'),
     supabase.from('document_types').select('*').returns<DocumentType[]>(),
-    supabase.rpc('logistics_chain_summary', { p_scoped: false }),
+    supabase.rpc('logistics_chain_summary', { p_scoped: scoped }),
     fetchStalePolicy(),
   ])
 

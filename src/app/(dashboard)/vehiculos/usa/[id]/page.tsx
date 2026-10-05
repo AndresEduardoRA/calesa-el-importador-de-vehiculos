@@ -97,9 +97,8 @@ export default async function VehicleDetailPage({
   const isOwner = role === 'owner'
   const isAdminOrOwner = role === 'admin' || role === 'owner'
   // La pestaña Vitrina y su badge van por clave, no por rol (perspectiva ya aplicada).
-  const canPublish = (await getEffectivePermissions()).has(
-    'vehicles.showcase.write',
-  )
+  const effectivePermissions = await getEffectivePermissions()
+  const canPublish = effectivePermissions.has('vehicles.showcase.write')
 
   const data = await getVehicleDetailData(id, role, roleSubjects)
   if (!data) {
@@ -345,7 +344,14 @@ export default async function VehicleDetailPage({
               createdAt={vehicle.created_at}
               steps={logisticsSteps}
               reference={logistics}
-              canOpenLogistics={isAdminOrOwner}
+              // Los enlaces a /logistica (el detalle, el grupo de embarque, la
+              // declaración) sólo si la sección abre para quien mira (por clave,
+              // H11) y el vehículo está a su alcance: un enlace que no abre es
+              // navegación rota.
+              canOpenLogistics={
+                effectivePermissions.has('logistics.section.read') &&
+                logistics.hasAccess
+              }
             />
           </AccordionSection>
 

@@ -254,7 +254,8 @@ criterio que el resto de `getVehicleDetailData`.
   al embarque y a la declaración se retiraron por la política de visibilidad de Logística
   del 2026-09-23 y **volvieron el 2026-10-05**, cuando se revocó (ver «Pertenece a» en el README de `logistica`). La ficha
   `/vehiculos/usa/[id]` (grupo «Logística») tiene otra vez las filas «Embarque» y «Declaración», que son enlace
-  sólo si quien mira puede abrir Logística (`canOpenLogistics`).
+  sólo si quien mira puede abrir Logística (`canOpenLogistics`: la clave `logistics.section.read` y el vehículo a
+  su alcance, desde H11; antes, dueño y admin por rol).
 
 ### Margen real
 

@@ -3663,3 +3663,24 @@ Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, 
 Por qué cambia: la migración borra `notify_shipment_eta_due()` (el aviso de llegada estimada de embarque se retiró), así que ya no hay una función a la que medirle el `EXECUTE`; se quitó su fila de la lista de internas de `rbac-smoke.sql`. `notify_customs_tax_due()` **sigue** en la lista (`revoked`) y la migración repite su `REVOKE … FROM anon`. Lo que la migración hace con el cron, los avisos y las vistas lo miden `customs-tax-notice-probe.ts` y la sección **F42** de `pnpm verify:leaks`.
 
 Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), **antes** de cualquier corrida de e2e de esa base.
+
+### 2026-10-05 · `20261005200000` — la sección Logística se abre por clave (H11 de `docs/auditoria-coherencia.md`)
+
+**9 líneas menos en `baseline.csv`** (15 que salen, 6 que entran) y **14 políticas reescritas en `baseline-policies.sql`** (19 líneas; sin altas ni bajas). **`state_transition` y `state_catalog` no cambiaron ni una línea.**
+
+```diff
+-has_permission,<actor>,logistics.shipment.write,…                    (× 5 actores)
++has_permission,<actor>,logistics.section.read,…                      (× 5: owner y admin true; asesor, asesor bloqueado false; anon 42501)
+-role_gate_drift,<rol>,logistics.shipment.write,canWriteShipments,…   (× 3)
+-perspective,<real>,perspective:<p>,canWriteShipments,…               (× 6)
+-assert,-,perspective_matrix_rpc_matches_role_gate,…,PASS,0,42,…
++assert,-,perspective_matrix_rpc_matches_role_gate,…,PASS,0,36,…
+```
+
+Por qué cambia:
+
+- **Sale `logistics.shipment.write`.** Desde el paso de Embarques (`20261005140000`) no la nombraba ninguna política ni función (`shipments` y `shipment_vehicles` congeladas); la migración borra sus concesiones y la fila del catálogo. Se quitó de las cuatro listas de `rbac-smoke.sql` (ASSERT 1, 1b, 2 y 2b): `role_gate_drift` pasa de 21 a 18 filas y la matriz de perspectiva de 42 a 36. El conteo de `permissions` en `rls_sweep` no se mueve (−1 + 1).
+- **Entra `logistics.section.read`** («Entrar a la sección Logística»), para dueño y admin, en ASSERT 1. Es la clave que abre `(logistica)` desde este paso (antes, por rol).
+- **Las políticas de escritura piden el vehículo al alcance**: `insertar`, `editar` y `eliminar` de `vehicle_transport`, `vehicle_expenses`, `vehicle_documents` y `customs_declaration_vehicles` suman `can_access_vehicle_logistics(vehicle_id)` a su clave; `editar` y `eliminar` de `customs_declarations` suman `customs_declaration_in_full_scope(id)` (ver todos sus vehículos vivos). Hasta acá el `INSERT` aceptaba cualquier `vehicle_id` con la clave sola, porque la clave sólo la tenían dueño y admin. Para ellos nada cambia (`read.all`). Lo mide por combinación de claves la sección **F43** de `pnpm verify:leaks`.
+
+Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), **antes** de cualquier corrida de e2e de esa base.

@@ -10,6 +10,7 @@ import {
 } from '@/features/logistica/queries/daily-inbox'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
 import { requireProfile } from '@/features/auth/lib/auth'
+import { getRealPermissions } from '@/features/auth/lib/permissions'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
@@ -83,18 +84,24 @@ export default async function LogisticaPage({
 }
 
 async function BandejaScreen() {
-  const [data, permissions, profile] = await Promise.all([
+  const [data, permissions, profile, realPermissions] = await Promise.all([
     getDailyInbox(),
     getLogisticsPermissions(),
     requireProfile(),
+    getRealPermissions(),
   ])
 
-  // ⚠ No hay clave de `has_permission()` para «transicionar de estado», y acá
-  // no se inventa una: `change_vehicle_state()` lo gobierna con
-  // `vehicle_states.allowed_roles` / `vehicle_state_transitions.allowed_roles`,
-  // donde owner y admin siempre pueden. Mismo booleano que La cadena y que el
-  // `canDrag` del tablero, y contra el rol REAL.
-  const canAdvance = profile.role === 'admin' || profile.role === 'owner'
+  // «Avanzar» espeja las dos exenciones de `change_vehicle_state()` que valen
+  // para cualquier arista: ser dueño o admin (por rol) o tener la clave
+  // `logistics.state.transition.any` (R2, docs/flujos-por-origen.md §6.2). Un
+  // rol que sólo figura en la lista de roles de alguna fase no ve el botón acá
+  // (lo mueve desde la ficha, donde el `StateChanger` evalúa cada arista); la
+  // RPC decide igual. Contra el rol y las claves REALES, el mismo criterio con
+  // el que se elige el alcance.
+  const canAdvance =
+    profile.role === 'admin' ||
+    profile.role === 'owner' ||
+    realPermissions.has('logistics.state.transition.any')
 
   return (
     <section className="section space-y-6">

@@ -7,7 +7,9 @@ import { boliviaToday } from '@/lib/dates'
 import {
   buildBulkTransitionPreview,
   concurrencyConflict,
+  OUT_OF_SCOPE_ERROR,
   readLiveVehicleStates,
+  readVehiclesInScope,
 } from '../queries/bulk-transition'
 import {
   MAX_REFERENCE,
@@ -351,12 +353,28 @@ async function moveVehicles(
     return results
   }
 
-  const liveById = await readLiveVehicleStates(
-    supabase,
-    vehicles.map((v) => v.id),
-  )
+  const [liveById, inScope] = await Promise.all([
+    readLiveVehicleStates(
+      supabase,
+      vehicles.map((v) => v.id),
+    ),
+    readVehiclesInScope(
+      supabase,
+      vehicles.map((v) => v.id),
+    ),
+  ])
 
   for (const v of vehicles) {
+    if (!inScope.has(v.id)) {
+      results.push({
+        vehicleId: v.id,
+        lot: v.lot,
+        name: v.name,
+        ok: false,
+        error: OUT_OF_SCOPE_ERROR,
+      })
+      continue
+    }
     const conflict = concurrencyConflict(liveById.get(v.id), v.fromStateId)
     if (conflict) {
       results.push({

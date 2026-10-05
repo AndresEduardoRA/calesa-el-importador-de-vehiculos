@@ -228,8 +228,18 @@ describe('describeRoleInFlows · USA', () => {
     expect(usa(describe_(additive())).configure.granted).toBe(false)
   })
 
-  it('la sección Logística se dice por rol: entra dueño/admin, no el asesor ni un aditivo', () => {
+  it('la sección Logística se dice por clave: entra quien tiene «Entrar a la sección Logística», sea de sistema o aditivo', () => {
     const note = (r: RoleFlowsRole) => describe_(r).notes.join(' ')
+    expect(
+      note({
+        id: 'a',
+        key: 'admin',
+        name: 'Admin',
+        isSystem: true,
+        permissionKeys: ['logistics.section.read'],
+      }),
+    ).toContain('Este rol entra')
+    // Ser admin no alcanza: la sección va por la clave, no por el rol.
     expect(
       note({
         id: 'a',
@@ -238,7 +248,7 @@ describe('describeRoleInFlows · USA', () => {
         isSystem: true,
         permissionKeys: [],
       }),
-    ).toContain('Este rol entra')
+    ).toContain('Este rol no entra')
     expect(
       note({
         id: 'x',
@@ -249,6 +259,74 @@ describe('describeRoleInFlows · USA', () => {
       }),
     ).toContain('Este rol no entra')
     expect(note(additive())).toContain('Este rol no entra')
+    expect(
+      note(additive({ permissionKeys: ['logistics.section.read'] })),
+    ).toContain('Este rol entra')
+  })
+
+  it('la tabla «Logística»: sección, alcance, transporte, embarques y declaraciones por clave', () => {
+    const rows = (keys: string[]) =>
+      Object.fromEntries(
+        describe_(additive({ permissionKeys: keys })).logistics.map((r) => [
+          r.key,
+          r,
+        ]),
+      )
+
+    const none = rows([])
+    expect(Object.keys(none)).toEqual([
+      'section',
+      'transport',
+      'shipments',
+      'customs',
+    ])
+    expect(none.section?.view.label).toBe('No entra')
+    expect(none.customs?.view.granted).toBe(false)
+    expect(none.customs?.write.label).toBe('No')
+
+    // Sólo la sección: ve las seis pantallas, de sus vehículos, y no edita nada.
+    const reader = rows(['logistics.section.read'])
+    expect(reader.section?.view.label).toBe(
+      'Entra: Bandeja del día, La cadena, ¿Dónde está?, Embarques, Declaraciones y Archivos',
+    )
+    expect(reader.section?.write.label).toBe('Sólo sus vehículos')
+    expect(reader.shipments?.view.label).toBe(
+      'Ve los embarques, de sus vehículos',
+    )
+    expect(reader.shipments?.write.granted).toBe(false)
+    expect(reader.customs?.write.granted).toBe(false)
+
+    // Con «todos»: Medición se suma y el alcance cambia.
+    const all = rows(['logistics.section.read', 'logistics.read.all'])
+    expect(all.section?.view.label).toContain('Archivos y Medición')
+    expect(all.transport?.view.label).toBe(
+      'Ve el transporte, de todos los vehículos',
+    )
+
+    // La clave de escribir sin la sección: sólo la ficha (transporte) o nada.
+    const writerOnly = rows([
+      'logistics.transport.write',
+      'logistics.customs.write',
+    ])
+    expect(writerOnly.transport?.write.label).toBe(
+      'Edita el transporte de sus vehículos, sólo desde la ficha del vehículo',
+    )
+    expect(writerOnly.shipments?.write.label).toContain(
+      'sin la clave de la sección',
+    )
+    expect(writerOnly.customs?.write.label).toContain(
+      'sin la clave de la sección',
+    )
+
+    const manager = rows([
+      'logistics.section.read',
+      'logistics.transport.write',
+      'logistics.customs.write',
+    ])
+    expect(manager.shipments?.write.granted).toBe(true)
+    expect(manager.customs?.write.label).toContain(
+      'recibe el aviso de tributos',
+    )
   })
 
   it('un rol aditivo se marca como tal; uno de sistema no', () => {

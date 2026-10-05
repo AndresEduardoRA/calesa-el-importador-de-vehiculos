@@ -2,7 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import { requireProfile } from '@/features/auth/lib/auth'
-import { logisticsRelationFor } from '../lib/vehicle-scope'
+import { getLogisticsReadsAll } from '../lib/vehicle-scope'
 import type { LogisticsFilters } from '../lib/logistics-filters'
 
 export interface ChainPhaseSummary {
@@ -49,10 +49,9 @@ export async function getChainSummary(
   q?: string,
 ): Promise<ChainPhaseSummary[]> {
   const supabase = await createClient()
-  const profile = await requireProfile()
+  await requireProfile()
 
-  const scoped =
-    logisticsRelationFor(profile.role) === 'logistics_vehicles_scoped'
+  const scoped = !(await getLogisticsReadsAll())
 
   // `exactOptionalPropertyTypes`: los args opcionales del RPC no aceptan
   // `undefined` explícito, van por spread condicional.

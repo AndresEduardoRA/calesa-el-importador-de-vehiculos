@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { cache } from 'react'
+import { getRealPermissions } from '@/features/auth/lib/permissions'
 import type { createClient } from '@/lib/supabase/server'
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
@@ -20,16 +22,32 @@ export type LogisticsVehiclesRelation =
   'logistics_vehicles' | 'logistics_vehicles_scoped'
 
 /**
- * El gate de rol, en un solo lugar. Contra el rol REAL del caller
- * (`requireProfile()`), nunca contra la perspectiva simulada.
+ * El alcance, en un solo lugar: **por clave**, no por rol. Desde el paso que
+ * abre Logística por clave (H11, `20261005200000`) a la sección entra un rol
+ * adicional sobre un asesor, y lo que decide «propios o todos» es
+ * `logistics.read.all` —la misma clave que miran la RLS (`can_access_vehicle_logistics`)
+ * y `logistics_chain_scope`—, no que su rol base sea `'advisor'`. Antes un
+ * aditivo con `read.all` quedaba recortado acá y no en las tablas.
  *
- * Se compara contra `'advisor'` y no contra admin/owner porque así estaba
- * antes y cambiarlo movería el alcance: un rol aditivo futuro tiene que caer
- * exactamente del mismo lado que cae hoy. Por eso mismo la vista no lleva
- * ninguna cláusula de rol ni de permiso: si el criterio cambia, cambia acá.
+ * Contra los permisos REALES (`getRealPermissions()`), nunca contra la
+ * perspectiva simulada: el recorte espeja lo que la base hace con el rol real
+ * (ver README de `logistica`, «Alcance por vehículo»).
  */
-export function logisticsRelationFor(role: string): LogisticsVehiclesRelation {
-  return role === 'advisor' ? 'logistics_vehicles_scoped' : 'logistics_vehicles'
+export function logisticsRelationFor(
+  readsAll: boolean,
+): LogisticsVehiclesRelation {
+  return readsAll ? 'logistics_vehicles' : 'logistics_vehicles_scoped'
+}
+
+/** ¿Quien mira ve la logística de todos? `cache()`: una consulta por request. */
+export const getLogisticsReadsAll = cache(async (): Promise<boolean> => {
+  const permissions = await getRealPermissions()
+  return permissions.has('logistics.read.all')
+})
+
+/** La relación de quien mira (ver `logisticsRelationFor`). */
+export async function getLogisticsVehiclesRelation(): Promise<LogisticsVehiclesRelation> {
+  return logisticsRelationFor(await getLogisticsReadsAll())
 }
 
 export interface AdvisorVehicleScope {
@@ -66,13 +84,12 @@ export interface AdvisorVehicleScope {
  *
  * No recibe el id del asesor: `auth.uid()` lo resuelve la vista, y es el mismo
  * valor que `profile.id` (`getCurrentProfile()` busca el perfil por `user.id`).
- * Para admin/owner no consulta nada: devuelve la relación base.
+ * Con `logistics.read.all` no consulta nada: devuelve la relación base.
  */
 export async function getAdvisorVehicleScope(
   supabase: SupabaseServerClient,
-  role: string,
 ): Promise<AdvisorVehicleScope> {
-  const relation = logisticsRelationFor(role)
+  const relation = await getLogisticsVehiclesRelation()
   if (relation === 'logistics_vehicles') {
     return { relation, hasAnyAccessibleVehicle: true }
   }

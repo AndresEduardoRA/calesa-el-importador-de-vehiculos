@@ -42,6 +42,29 @@ const FLOW_LABEL: Record<RoleFlowKind, string> = {
   parts: 'Repuestos',
 }
 
+/**
+ * Las claves de la tabla «Logística» del bloque (H11 de la auditoría de
+ * coherencia, la sección se abre por clave). Una sola vez, para que no deriven
+ * del gate del layout de `(logistica)`, del menú (`visibleLogisticsNav`) ni de
+ * la base.
+ */
+export const LOGISTICS_KEYS = {
+  section: 'logistics.section.read',
+  readAll: 'logistics.read.all',
+  transport: 'logistics.transport.write',
+  customs: 'logistics.customs.write',
+} as const satisfies Record<string, PermissionKey>
+
+/** Las pantallas que abre `logistics.section.read`, en el orden del menú. */
+export const LOGISTICS_SECTION_SCREENS = [
+  'Bandeja del día',
+  'La cadena',
+  '¿Dónde está?',
+  'Embarques',
+  'Declaraciones',
+  'Archivos',
+] as const
+
 /** Las claves de cada columna del bloque. Una sola vez, para que no deriven. */
 export const FLOW_KEYS = {
   usa: {
@@ -181,8 +204,23 @@ export interface RoleFlowRow {
   move: MoveCell
 }
 
+/** Una fila de la tabla «Logística»: qué ve en la sección y qué puede editar. */
+export interface RoleLogisticsRow {
+  key: 'section' | 'transport' | 'shipments' | 'customs'
+  label: string
+  /** Los títulos de las dos columnas: «Entra»/«Alcance» en la fila de la
+   *  sección, «Ve»/«Edita» en las demás. */
+  titles: readonly [string, string]
+  /** En la sección: si entra (o si ve esto) y con qué alcance. */
+  view: FlowCell
+  /** Qué puede editar, y desde dónde. */
+  write: FlowCell
+}
+
 export interface RoleFlowsDescription {
   rows: RoleFlowRow[]
+  /** La sección Logística y lo que el rol hace en ella, por clave. */
+  logistics: RoleLogisticsRow[]
   /** Lo que sigue decidido por rol y no por clave, dicho donde importa. */
   notes: string[]
   /**
@@ -582,13 +620,115 @@ export function describeRoleInFlows(
     },
   ]
 
-  const opensLogistics =
-    role.isSystem && (role.key === 'owner' || role.key === 'admin')
+  const logistics = describeRoleInLogistics(has, permissionNames)
+  const opensLogistics = has.has(LOGISTICS_KEYS.section)
   const notes = [
     opensLogistics
-      ? 'La sección Logística: sólo dueño y admin (por rol). Este rol entra.'
-      : 'La sección Logística: sólo dueño y admin (por rol). Este rol no entra.',
+      ? 'La sección Logística se abre por la clave «Entrar a la sección Logística». Este rol entra.'
+      : 'La sección Logística se abre por la clave «Entrar a la sección Logística». Este rol no entra.',
   ]
 
-  return { rows, notes, additive }
+  return { rows, logistics, notes, additive }
+}
+
+/**
+ * La tabla «Logística» (H11): espeja el gate del layout de `(logistica)`
+ * (`logistics.section.read`), el ítem Medición (`logistics.read.all`), el
+ * alcance de las lecturas (`can_access_vehicle_logistics`: los propios, o
+ * todos con `read.all`) y las políticas de escritura de `vehicle_transport` y
+ * de las declaraciones (la clave Y el vehículo al alcance; editar una DUI,
+ * todos sus vehículos). Lo mide `e2e/logistica-por-clave.spec.ts` contra la
+ * pantalla y F43 de `pnpm verify:leaks` contra la base.
+ */
+function describeRoleInLogistics(
+  has: ReadonlySet<string>,
+  names: Readonly<Record<string, string>>,
+): RoleLogisticsRow[] {
+  const enters = has.has(LOGISTICS_KEYS.section)
+  const readsAll = has.has(LOGISTICS_KEYS.readAll)
+  const scope = readsAll ? 'de todos los vehículos' : 'de sus vehículos'
+  const sectionSource: FlowSource = {
+    kind: 'key',
+    key: LOGISTICS_KEYS.section,
+    name: names[LOGISTICS_KEYS.section] ?? LOGISTICS_KEYS.section,
+  }
+  const noSection: FlowCell = {
+    granted: false,
+    label: 'No: falta la clave de la sección',
+    source: sectionSource,
+  }
+  const inSection = (what: string): FlowCell =>
+    enters
+      ? { granted: true, label: `${what}, ${scope}`, source: sectionSource }
+      : noSection
+
+  const screens = [
+    ...LOGISTICS_SECTION_SCREENS,
+    ...(readsAll ? ['Medición'] : []),
+  ]
+
+  const writeCell = (
+    key: PermissionKey,
+    on: string,
+    onWithoutSection: string,
+  ): FlowCell => {
+    const granted = has.has(key)
+    return {
+      granted,
+      label: !granted ? 'No' : enters ? on : onWithoutSection,
+      source: { kind: 'key', key, name: names[key] ?? key },
+    }
+  }
+
+  return [
+    {
+      key: 'section',
+      label: 'Sección',
+      titles: ['Entra', 'Alcance'],
+      view: enters
+        ? {
+            granted: true,
+            label: `Entra: ${joinNames(screens)}`,
+            source: sectionSource,
+          }
+        : { granted: false, label: 'No entra', source: sectionSource },
+      write: keyCell(LOGISTICS_KEYS.readAll, names, has, {
+        on: 'Todos los vehículos (y Medición)',
+        off: 'Sólo sus vehículos',
+      }),
+    },
+    {
+      key: 'transport',
+      titles: ['Ve', 'Edita'],
+      label: 'Transporte',
+      view: inSection('Ve el transporte'),
+      write: writeCell(
+        LOGISTICS_KEYS.transport,
+        `Edita el transporte ${scope}`,
+        `Edita el transporte ${scope}, sólo desde la ficha del vehículo`,
+      ),
+    },
+    {
+      key: 'shipments',
+      titles: ['Ve', 'Edita'],
+      label: 'Embarques',
+      view: inSection('Ve los embarques'),
+      write: writeCell(
+        LOGISTICS_KEYS.transport,
+        'Crea embarques, suma o saca vehículos y edita el transporte del grupo (si ve todos sus vehículos)',
+        'No: sin la clave de la sección no hay pantalla de embarques',
+      ),
+    },
+    {
+      key: 'customs',
+      titles: ['Ve', 'Edita'],
+      label: 'Declaraciones',
+      view: inSection('Ve las declaraciones'),
+      write: writeCell(
+        LOGISTICS_KEYS.customs,
+        'Crea declaraciones, suma o saca sus vehículos y edita las que ampara enteras; recibe el aviso de tributos',
+        'No: sin la clave de la sección no hay pantalla de declaraciones',
+      ),
+    },
+  ]
 }

@@ -653,22 +653,22 @@ CREATE POLICY "customs_declaration_vehicles: editar"
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)))
+  WITH CHECK ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "customs_declaration_vehicles: eliminar"
   ON public.customs_declaration_vehicles
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "customs_declaration_vehicles: insertar"
   ON public.customs_declaration_vehicles
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+  WITH CHECK ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "customs_declaration_vehicles: leer"
   ON public.customs_declaration_vehicles
@@ -691,15 +691,15 @@ CREATE POLICY "customs_declarations: editar"
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND customs_declaration_in_full_scope(id)))
+  WITH CHECK ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND customs_declaration_in_full_scope(id)));
 
 CREATE POLICY "customs_declarations: eliminar"
   ON public.customs_declarations
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (( SELECT has_permission('logistics.customs.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.customs.write'::text) AS has_permission) AND customs_declaration_in_full_scope(id)));
 
 CREATE POLICY "customs_declarations: insertar"
   ON public.customs_declarations
@@ -2316,22 +2316,22 @@ CREATE POLICY "vehicle_documents: editar"
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (( SELECT has_permission('logistics.document.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.document.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.document.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)))
+  WITH CHECK ((( SELECT has_permission('logistics.document.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_documents: eliminar"
   ON public.vehicle_documents
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (( SELECT has_permission('logistics.document.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.document.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_documents: insertar"
   ON public.vehicle_documents
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (( SELECT has_permission('logistics.document.write'::text) AS has_permission));
+  WITH CHECK ((( SELECT has_permission('logistics.document.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_documents: leer"
   ON public.vehicle_documents
@@ -2354,22 +2354,22 @@ CREATE POLICY "vehicle_expenses: editar"
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (( SELECT has_permission('logistics.expense.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.expense.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.expense.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)))
+  WITH CHECK ((( SELECT has_permission('logistics.expense.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_expenses: eliminar"
   ON public.vehicle_expenses
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (( SELECT has_permission('logistics.expense.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.expense.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_expenses: insertar"
   ON public.vehicle_expenses
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (( SELECT has_permission('logistics.expense.write'::text) AS has_permission));
+  WITH CHECK ((( SELECT has_permission('logistics.expense.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_expenses: leer"
   ON public.vehicle_expenses
@@ -2638,22 +2638,22 @@ CREATE POLICY "vehicle_transport: editar"
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (( SELECT has_permission('logistics.transport.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.transport.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.transport.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)))
+  WITH CHECK ((( SELECT has_permission('logistics.transport.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_transport: eliminar"
   ON public.vehicle_transport
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (( SELECT has_permission('logistics.transport.write'::text) AS has_permission));
+  USING ((( SELECT has_permission('logistics.transport.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_transport: insertar"
   ON public.vehicle_transport
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (( SELECT has_permission('logistics.transport.write'::text) AS has_permission));
+  WITH CHECK ((( SELECT has_permission('logistics.transport.write'::text) AS has_permission) AND can_access_vehicle_logistics(vehicle_id)));
 
 CREATE POLICY "vehicle_transport: leer"
   ON public.vehicle_transport

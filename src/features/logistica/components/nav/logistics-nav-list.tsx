@@ -4,14 +4,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { navLinkClass } from '@/components/layout/nav-link-class'
 import {
-  LOGISTICS_NAV,
   isLogisticsNavActive,
+  visibleLogisticsNav,
   type LogisticsNavItem,
 } from '../../lib/logistics-nav'
 import type { LogisticsNavBadges } from '../../queries/nav-badges'
 
 /**
- * Los tres grupos con sus siete ítems. Lo comparten el `<aside>` de escritorio
+ * Los tres grupos con sus ítems (los que las claves de quien mira dejan ver). Lo comparten el `<aside>` de escritorio
  * y el cajón de móvil, así que el estado activo y el marcado del badge tienen
  * un solo lugar.
  *
@@ -105,15 +105,18 @@ const BADGE_VARIANT = ['pill', 'text', 'faint'] as const
 
 export function LogisticsNavList({
   badges,
+  permissions,
   onNavigate,
 }: {
   badges: LogisticsNavBadges
+  /** Claves efectivas de quien mira: deciden qué ítems se ven. */
+  permissions: readonly string[]
   /** Cerrar el cajón al navegar. Solo lo pasa el móvil. */
   onNavigate?: (() => void) | undefined
 }) {
   return (
     <>
-      {LOGISTICS_NAV.map((group, i) => (
+      {visibleLogisticsNav(permissions).map((group, i) => (
         <div key={group.label} className="mb-5 last:mb-0">
           <p className="mb-2 px-2 text-[10px] font-semibold tracking-[0.11em] text-(--color-ink-faint) uppercase">
             {group.label}

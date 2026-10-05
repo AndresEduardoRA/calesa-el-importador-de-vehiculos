@@ -79,6 +79,7 @@ export function ShipmentGroupDetailClient({
   boardStates,
   activeStates,
   transitions,
+  scopedSearch = true,
 }: {
   detail: ShipmentGroupDetail
   readiness: Map<string, ShipmentGroupVehicleReadiness>
@@ -94,6 +95,9 @@ export function ShipmentGroupDetailClient({
   /** Las fases activas: de ahí salen los destinos de «Marcar llegó», filtrados por el grafo. */
   activeStates: VehicleState[]
   transitions: PhaseTransition[]
+  /** Sin `logistics.read.all`: los buscadores de «Agregar vehículo» ofrecen
+   *  sólo los propios (H11). Por defecto recorta. */
+  scopedSearch?: boolean
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -242,7 +246,9 @@ export function ShipmentGroupDetailClient({
           canManageVehicles={canWriteTransport}
           onAddVehicle={addVehicle}
           onRemoveVehicle={removeVehicle}
-          search={searchShipmentGroupVehicles}
+          search={(query, offset) =>
+            searchShipmentGroupVehicles(query, offset, scopedSearch)
+          }
           excludedIds={memberIds}
           addPlaceholder="Buscar vehículo para agregar al embarque…"
           addHint="Se ofrecen los vehículos en fases donde se puede asignar contenedor y referencia. Agregarlo carga la referencia del embarque en su transporte."
