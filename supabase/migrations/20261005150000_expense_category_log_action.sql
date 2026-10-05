@@ -1,0 +1,25 @@
+-- =============================================================================
+-- 20261005150000 — Valor de log_action de la marca «Se usa como» de una categoría de gasto
+-- -----------------------------------------------------------------------------
+-- Paso de Nacionalización de docs/auditoria-coherencia.md (H8 y H13). La migración 20261005160000
+-- crea set_expense_category_purpose, que audita en la misma transacción que escribe:
+--
+--   expense_category_updated   se marcó o se desmarcó «Se usa como» de una categoría de gasto
+--                              (hoy el único propósito es «Tributos aduaneros»): una fila con
+--                              target_table = 'expense_categories', el nombre y la marca vieja y
+--                              la nueva
+--
+-- El tipo de documento ya tiene su valor (document_type_updated) y lo reusa.
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se puede USAR en la
+-- misma transacción que lo agrega (55P04), y la CLI aplica cada archivo en una (misma razón que
+-- 20261005130000).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión Enums<'log_action'>, y
+-- ACTION_LABEL/ACTION_TONE (Record exhaustivos) no compilan hasta que se agregue su etiqueta
+-- — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'expense_category_updated';

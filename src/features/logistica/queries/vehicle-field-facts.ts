@@ -2,7 +2,10 @@ import 'server-only'
 
 import type { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
-import { isVehicleFieldSet } from '../lib/vehicle-field-status'
+import {
+  isVehicleFieldSet,
+  type VehicleCustomsFacts,
+} from '../lib/vehicle-field-status'
 import {
   groupWaitsByVehicle,
   type VehicleWaitFact,
@@ -18,6 +21,12 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
  * una página ya paginada") — `vehicle_transport` puede no tener fila para
  * alguno (1:1 opcional, §3.1): `isVehicleFieldSet` ya sabe tratar eso como
  * "no cargado" para cualquier `transport.*`.
+ *
+ * Las dos claves de aduana (H8, `customs.*`) no se leen de las tablas de la
+ * declaración: las decide la base en `vehicle_customs_facts()` (una sola
+ * llamada por POST, acotada a los mismos ids), que contesta con el mismo
+ * evaluador que la RPC de cambio de fase. Un fallo ahí no es «no tiene DUI»:
+ * se reintenta una vez y, si sigue, lanza.
  */
 export async function getVehicleFieldFacts(
   supabase: SupabaseServerClient,
@@ -28,19 +37,30 @@ export async function getVehicleFieldFacts(
     return out
   }
 
-  const [{ data: vehicles }, { data: transports }] = await Promise.all([
-    supabase
-      .from('vehicles')
-      .select('id, vin, current_lead_id')
-      .in('id', vehicleIds),
-    supabase
-      .from('vehicle_transport')
-      .select(
-        'vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, booking_reference, departed_at, eta',
-      )
-      .in('vehicle_id', vehicleIds),
-  ])
+  const [{ data: vehicles }, { data: transports }, customs] = await Promise.all(
+    [
+      supabase
+        .from('vehicles')
+        .select('id, vin, current_lead_id')
+        .in('id', vehicleIds),
+      supabase
+        .from('vehicle_transport')
+        .select(
+          'vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, booking_reference, departed_at, eta',
+        )
+        .in('vehicle_id', vehicleIds),
+      readWithRetry('vehicle_customs_facts', () =>
+        supabase.rpc('vehicle_customs_facts', { p_vehicle_ids: vehicleIds }),
+      ),
+    ],
+  )
 
+  const customsByVehicle = new Map<string, VehicleCustomsFacts>(
+    (customs ?? []).map((c) => [
+      c.vehicle_id,
+      { has_dui: c.has_dui, taxes_paid: c.taxes_paid },
+    ]),
+  )
   const transportByVehicle = new Map(
     (transports ?? []).map((t) => [t.vehicle_id, t]),
   )
@@ -48,7 +68,7 @@ export async function getVehicleFieldFacts(
   for (const v of vehicles ?? []) {
     const transport = transportByVehicle.get(v.id) ?? null
     out.set(v.id, (fieldKey: string) =>
-      isVehicleFieldSet(fieldKey, transport, v),
+      isVehicleFieldSet(fieldKey, transport, v, customsByVehicle.get(v.id)),
     )
   }
 

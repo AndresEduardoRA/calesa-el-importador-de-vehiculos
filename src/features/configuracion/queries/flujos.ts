@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { FlowConnectionsInput } from '@/features/configuracion/lib/flow-model'
 import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
 import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
@@ -9,6 +10,7 @@ import { getOutOfRuleByPhase } from './flujos-out-of-rule'
 import { getFlowRoleGrants } from './flujos-roles'
 import type {
   DocumentType,
+  ExpenseCategory,
   VehicleState,
   VehicleStateRequirement,
   VehicleStateTransition,
@@ -72,6 +74,11 @@ export interface FlujosData {
    * ver. Ausente = no se lee (los tests de pantalla que no lo necesitan); una fase ausente = nadie.
    */
   outOfRule?: OutOfRuleByPhase
+  /**
+   * Las categorías de gasto (H13), para «Se usa como»: cuál son los tributos aduaneros. Sólo USA;
+   * ausente = no se ofrece.
+   */
+  expenseCategories?: ExpenseCategory[]
 }
 
 /**
@@ -146,6 +153,14 @@ export async function getFlujosData(): Promise<FlujosData> {
     getFlowConnectionsData('usa'),
     getOutOfRuleByPhase(supabase, 'usa'),
   ])
+  const expenseCategories = await readWithRetry('expense_categories', () =>
+    supabase
+      .from('expense_categories')
+      .select('*')
+      .order('sort_order')
+      .order('name')
+      .returns<ExpenseCategory[]>(),
+  )
 
   const stateList = states ?? []
   const documentTypeList = documentTypes ?? []
@@ -178,6 +193,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     roleGrants,
     connections,
     outOfRule,
+    expenseCategories: expenseCategories ?? [],
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,

@@ -8698,3 +8698,319 @@ drop function pg_temp.f39_try(uuid, text, text);
 drop function pg_temp.f39_reject(text, uuid, text, text, text[], text);
 drop function pg_temp.f39_ok(text, uuid, text);
 drop function pg_temp.f39_assert(text, boolean, text);
+
+-- ═══ F40 · Paso de Nacionalización: la declaración atada a las fases y a los requisitos (H8, H13) ═══
+-- 20261005160000 (docs/auditoria-coherencia.md, H8 —sondas c1–c4— y H13). Cinco riesgos:
+--   1. c1: que, por la API, se pueda METER o SACAR un vehículo de una declaración (o borrar la declaración que lo ampara)
+--      estando en una fase con la ventana apagada;
+--   2. c2/c3/c4: que se ENTRE a una fase que pide «Tiene DUI» o «Tributos pagados» sin cumplirlas, o que estando en ella se
+--      SAQUE el vehículo, se vacíe el número, se anule el pago, se sume un vehículo sin pagar a su DUI, se borre la
+--      declaración o se desmarque la categoría de tributos;
+--   3. que la RPC de cambio de fase sea un ORÁCULO para quien mueve un vehículo cuya logística no ve: tiene que contestarle
+--      lo mismo con la DUI pagada que sin declaración;
+--   4. quién escribe la ventana y las marcas (la clave de cada una, PT409, la marca única);
+--   5. que frene lo que no tiene que frenar: la fase que deja, cambiar de fase (no es perder), lo que ya estaba fuera de
+--      regla, los datos de la DUI que no son su composición.
+-- Cada rechazo se mide como el dueño y como el admin; lo que debe pasar, como el dueño.
+create function pg_temp.f40_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate || '|' || sqlerrm;
+  end;
+end $f$;
+
+-- Un SQLSTATE y TODAS las piezas del mensaje.
+create function pg_temp.f40_reject(p_label text, p_actor uuid, p_sql text, p_sqlstate text, p_needles text[]) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f40_try(p_actor, p_sql);
+  v_miss text;
+begin
+  select string_agg(n, ' / ') into v_miss from unnest(p_needles) n where position(n in coalesce(v_res, '')) = 0;
+  if left(v_res, length(p_sqlstate) + 1) = p_sqlstate || '|' and v_miss is null then
+    raise notice 'LEAK|PASS|F40|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F40|% — esperaba %, respuesta: % (faltó: %)', p_label, p_sqlstate, v_res, coalesce(v_miss, '—');
+  end if;
+end $f$;
+
+create function pg_temp.f40_ok(p_label text, p_actor uuid, p_sql text) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f40_try(p_actor, p_sql);
+begin
+  if v_res = 'ok' then
+    raise notice 'LEAK|PASS|F40|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F40|% — respuesta: %', p_label, v_res;
+  end if;
+end $f$;
+
+create function pg_temp.f40_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F40|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F40|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_actors uuid[] := array[v_owner, v_admin];
+  v_actor  uuid;
+  v_who    text;
+  v_tax    uuid;
+  v_other_cat uuid;
+  v_s_pre uuid; v_s_nac uuid; v_s_post uuid; v_s_off uuid;
+  v_d1 uuid; v_d2 uuid; v_d3 uuid; v_d4 uuid;
+  v_va uuid; v_vb uuid; v_vc uuid; v_vd uuid; v_ve uuid; v_vf uuid; v_vg uuid; v_vh uuid; v_vi uuid;
+  v_exp_a uuid;
+  v_res_f text; v_res_g text;
+  v_b boolean;
+  v_n bigint;
+begin
+  reset role;
+  select id into v_tax from public.expense_categories where purpose_key = 'customs_taxes';
+  select id into v_other_cat from public.expense_categories where purpose_key is null order by sort_order limit 1;
+
+  -- ───────── 0. El valor inicial: nada cambia hasta que alguien configure ─────────
+  perform pg_temp.f40_assert('valor inicial: la ventana nace en true y ninguna fase que ya existía quedó apagada',
+    (select count(*) from public.vehicle_states where not allows_customs_declaration) = 0
+    and (select column_default from information_schema.columns where table_schema = 'public'
+          and table_name = 'vehicle_states' and column_name = 'allows_customs_declaration') = 'true',
+    'hay fases apagadas o la columna no nace en true');
+  perform pg_temp.f40_assert('valor inicial: la marca de tributos es la categoría de hoy (e2…011) y la del comprobante, el tipo de hoy (e1…010)',
+    v_tax = 'e2000000-0000-0000-0000-000000000011'
+    and (select id from public.document_types where purpose_key = 'customs_tax_receipt') = 'e1000000-0000-0000-0000-000000000010',
+    'marca de tributos=' || coalesce(v_tax::text, 'ninguna'));
+  perform pg_temp.f40_assert('valor inicial: ninguna fase pide las claves de aduana (nadie nuevo queda fuera de regla)',
+    (select count(*) from public.vehicle_state_requirements where field_key like 'customs.%') = 0, 'hay alguna');
+
+  -- ───────── Fixtures (como postgres) ─────────
+  -- PRE → NAC → POST. NAC pide «Tiene DUI» y «Tributos pagados» (bloqueantes) y el asesor puede entrar. OFF: ventana apagada.
+  insert into public.vehicle_states (name, sort_order, created_by, allowed_roles)
+  values ('LEAK-PROBE F40 previa', 9970, v_owner, '{owner,admin,advisor}') returning id into v_s_pre;
+  insert into public.vehicle_states (name, sort_order, created_by, allowed_roles)
+  values ('LEAK-PROBE F40 nacionalización', 9971, v_owner, '{owner,admin,advisor}') returning id into v_s_nac;
+  insert into public.vehicle_states (name, sort_order, created_by, allowed_roles)
+  values ('LEAK-PROBE F40 después', 9972, v_owner, '{owner,admin,advisor}') returning id into v_s_post;
+  insert into public.vehicle_states (name, sort_order, created_by)
+  values ('LEAK-PROBE F40 fuera', 9973, v_owner) returning id into v_s_off;
+  insert into public.vehicle_state_transitions (from_state_id, to_state_id, created_by)
+  values (v_s_pre, v_s_nac, v_owner), (v_s_nac, v_s_post, v_owner);
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking)
+  values (v_s_nac, 'field', 'customs.dui', true), (v_s_nac, 'field', 'customs.taxes_paid', true);
+
+  -- D1: con número; va (pagado). D2: sin número; vc (pagado), ve (en OFF). D3: con número; vf (pagado, del dueño).
+  -- D4: con número; vh (pagado, del ASESOR). vb, vg, vi: sin declaración. vd: en OFF, sin declaración.
+  insert into public.customs_declarations (dui_number) values ('F40-DUI-1') returning id into v_d1;
+  insert into public.customs_declarations (dui_number) values (null) returning id into v_d2;
+  insert into public.customs_declarations (dui_number) values ('F40-DUI-3') returning id into v_d3;
+  insert into public.customs_declarations (dui_number) values ('F40-DUI-4') returning id into v_d4;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-A', 'LEAK-PROBE F40 vehículo A', v_owner, v_s_pre) returning id into v_va;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-B', 'LEAK-PROBE F40 vehículo B', v_owner, v_s_pre) returning id into v_vb;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-C', 'LEAK-PROBE F40 vehículo C', v_owner, v_s_pre) returning id into v_vc;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-D', 'LEAK-PROBE F40 vehículo D', v_owner, v_s_off) returning id into v_vd;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-E', 'LEAK-PROBE F40 vehículo E', v_owner, v_s_off) returning id into v_ve;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-F', 'LEAK-PROBE F40 vehículo F', v_owner, v_s_pre) returning id into v_vf;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-G', 'LEAK-PROBE F40 vehículo G', v_owner, v_s_pre) returning id into v_vg;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-H', 'LEAK-PROBE F40 vehículo H', v_adv, v_s_pre) returning id into v_vh;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F40-I', 'LEAK-PROBE F40 vehículo I', v_owner, v_s_pre) returning id into v_vi;
+  insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values
+    (v_d1, v_va), (v_d2, v_vc), (v_d2, v_ve), (v_d3, v_vf), (v_d4, v_vh);
+  insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount)
+  values (v_va, v_tax, 'internal', 'usd', 100) returning id into v_exp_a;
+  insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values
+    (v_vc, v_tax, 'internal', 'usd', 100), (v_vf, v_tax, 'internal', 'usd', 100), (v_vh, v_tax, 'internal', 'usd', 100);
+
+  -- La ventana se apaga como la apaga la pantalla: con la RPC, como el dueño.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_customs_window(v_s_off, false, (select updated_at from public.vehicle_states where id = v_s_off));
+  reset role;
+  perform pg_temp.f40_assert('control: set_phase_customs_window apagó la ventana',
+    (select not allows_customs_declaration from public.vehicle_states where id = v_s_off), 'sigue encendida');
+
+  -- ───────── 1. La ventana (c1) ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f40_reject('c1 [' || v_who || '] meter en una declaración un vehículo en una fase con la ventana apagada se rechaza', v_actor,
+      format('insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (%L, %L)', v_d1, v_vd), '23514',
+      array['El vehículo «LEAK-PROBE F40 vehículo D» (lote LEAK-F40-D)', 'LEAK-PROBE F40 fuera', 'meterlo en una declaración', 'No se guardó el cambio']);
+    perform pg_temp.f40_reject('c1 [' || v_who || '] sacarlo (removed_at) estando en una fase con la ventana apagada se rechaza', v_actor,
+      format('update public.customs_declaration_vehicles set removed_at = now() where vehicle_id = %L and removed_at is null', v_ve), '23514',
+      array['LEAK-PROBE F40 vehículo E', 'sacarlo de la declaración']);
+    perform pg_temp.f40_reject('c1 [' || v_who || '] borrar la fila que lo ampara es sacarlo y se rechaza', v_actor,
+      format('delete from public.customs_declaration_vehicles where vehicle_id = %L', v_ve), '23514',
+      array['LEAK-PROBE F40 vehículo E', 'sacarlo de la declaración']);
+    perform pg_temp.f40_reject('c1 [' || v_who || '] pasarlo a otra declaración se rechaza', v_actor,
+      format('update public.customs_declaration_vehicles set declaration_id = %L where vehicle_id = %L and removed_at is null', v_d1, v_ve), '23514',
+      array['LEAK-PROBE F40 vehículo E', 'pasarlo a otra declaración']);
+    perform pg_temp.f40_reject('c1 [' || v_who || '] borrar la declaración que ampara a un vehículo en una fase apagada se rechaza (el CASCADE no lo esquiva)', v_actor,
+      format('delete from public.customs_declarations where id = %L', v_d2), '23514',
+      array['LEAK-PROBE F40 vehículo E', 'borrar la declaración que lo ampara']);
+  end loop;
+  perform pg_temp.f40_assert('c1: tras los rechazos la composición quedó como estaba',
+    (select count(*) from public.customs_declaration_vehicles where vehicle_id = v_ve and declaration_id = v_d2 and removed_at is null) = 1
+    and (select count(*) from public.customs_declaration_vehicles where vehicle_id = v_vd) = 0
+    and exists (select 1 from public.customs_declarations where id = v_d2), 'cambió algo');
+  perform pg_temp.f40_ok('control: en una fase con la ventana apagada, el número de la DUI sigue editándose (no es la composición)', v_owner,
+    format('update public.customs_declarations set customs_warehouse = %L where id = %L', 'Recinto F40', v_d2));
+  perform pg_temp.f40_ok('control: en la fase que deja, meter un vehículo pasa', v_owner,
+    format('insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (%L, %L)', v_d3, v_vg));
+  perform pg_temp.f40_ok('control: y sacarlo también', v_owner,
+    format('update public.customs_declaration_vehicles set removed_at = now() where vehicle_id = %L and removed_at is null', v_vg));
+
+  -- ───────── 2. Entrar a una fase que pide las claves (c2, c3) ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f40_reject('c3 [' || v_who || '] entrar sin declaración se rechaza nombrando las dos claves', v_actor,
+      format('select public.change_vehicle_state(%L, %L, null)', v_vb, v_s_nac), 'P0001',
+      array['Faltan datos obligatorios para "LEAK-PROBE F40 nacionalización"', 'Tiene DUI', 'Tributos pagados']);
+    perform pg_temp.f40_reject('c2 [' || v_who || '] con declaración SIN número y tributos pagados se rechaza por «Tiene DUI»', v_actor,
+      format('select public.change_vehicle_state(%L, %L, null)', v_vc, v_s_nac), 'P0001',
+      array['Faltan datos obligatorios', 'Tiene DUI']);
+  end loop;
+  perform pg_temp.f40_assert('c2: la aduana libera por DUI: C pagó lo suyo, pero su DUI tiene a E sin pagar (parcial), así que también le falta «Tributos pagados»',
+    position('Tributos pagados' in pg_temp.f40_try(v_owner, format('select public.change_vehicle_state(%L, %L, null)', v_vc, v_s_nac))) > 0,
+    'no nombró Tributos pagados');
+  perform pg_temp.f40_ok('control: con DUI con número y pagada entera, entra', v_owner,
+    format('select public.change_vehicle_state(%L, %L, null)', v_va, v_s_nac));
+
+  -- ───────── 3. Sin oráculo para quien no ve la logística del vehículo ─────────
+  v_res_f := pg_temp.f40_try(v_adv, format('select public.change_vehicle_state(%L, %L, null)', v_vf, v_s_nac));
+  v_res_g := pg_temp.f40_try(v_adv, format('select public.change_vehicle_state(%L, %L, null)', v_vg, v_s_nac));
+  perform pg_temp.f40_assert('oráculo: el asesor que no ve la logística recibe EXACTAMENTE la misma respuesta con la DUI pagada (F) que sin declaración (G)',
+    v_res_f = v_res_g and position('Tiene DUI' in v_res_f) > 0 and position('Tributos pagados' in v_res_f) > 0,
+    'F=' || v_res_f || ' G=' || v_res_g);
+  perform pg_temp.f40_ok('oráculo (control): el dueño, que sí ve, mueve el mismo vehículo F', v_owner,
+    format('select public.change_vehicle_state(%L, %L, null)', v_vf, v_s_nac));
+  perform pg_temp.f40_ok('oráculo (control): el asesor mueve SU vehículo (H) con la DUI pagada: la clave se le cumple a quien ve', v_adv,
+    format('select public.change_vehicle_state(%L, %L, null)', v_vh, v_s_nac));
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  select public._vehicle_customs_fact(v_vf, 'customs.taxes_paid') into v_b;
+  reset role;
+  perform pg_temp.f40_assert('oráculo: llamar directo a _vehicle_customs_fact sobre un vehículo que no ve da false (aunque esté pagado)', v_b = false, 'dio ' || coalesce(v_b::text, 'null'));
+  perform pg_temp.f40_reject('oráculo: la verdad sin regla de acceso no la ejecuta authenticated', v_adv,
+    format('select public._vehicle_customs_truth(%L, %L)', v_vf, 'customs.dui'), '42501', array['permission denied']);
+
+  -- ───────── 4. Permanencia: estando en la fase que lo pide (c4 y H2) ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f40_reject('perm [' || v_who || '] sacar el vehículo de su declaración se rechaza', v_actor,
+      format('update public.customs_declaration_vehicles set removed_at = now() where vehicle_id = %L and removed_at is null', v_va), '23514',
+      array['El vehículo «LEAK-PROBE F40 vehículo A» (lote LEAK-F40-A)', 'LEAK-PROBE F40 nacionalización', '«Tiene DUI»', '«Tributos pagados»', 'No se guardó el cambio']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] borrar la fila que lo ampara se rechaza', v_actor,
+      format('delete from public.customs_declaration_vehicles where vehicle_id = %L', v_va), '23514',
+      array['LEAK-PROBE F40 vehículo A', 'No se guardó el cambio']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] vaciar el número de su DUI se rechaza por «Tiene DUI»', v_actor,
+      format('update public.customs_declarations set dui_number = null where id = %L', v_d1), '23514',
+      array['LEAK-PROBE F40 vehículo A', '«Tiene DUI»']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] dejar el número en blanco también', v_actor,
+      format('update public.customs_declarations set dui_number = %L where id = %L', '   ', v_d1), '23514',
+      array['«Tiene DUI»']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] anular el pago con la RPC (delete_vehicle_expense) se rechaza por «Tributos pagados»', v_actor,
+      format('select public.delete_vehicle_expense(%L, %L)', v_va, v_exp_a), '23514',
+      array['LEAK-PROBE F40 vehículo A', '«Tributos pagados»']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] anular el pago con un PATCH de deleted_at tampoco (la RLS ya lo cierra: el borrado suave va sólo por la RPC)', v_actor,
+      format('update public.vehicle_expenses set deleted_at = now() where id = %L', v_exp_a), '42501',
+      array['row-level security']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] cambiarle la categoría al pago se rechaza', v_actor,
+      format('update public.vehicle_expenses set expense_category_id = %L where id = %L', v_other_cat, v_exp_a), '23514',
+      array['«Tributos pagados»']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] borrar el pago se rechaza', v_actor,
+      format('delete from public.vehicle_expenses where id = %L', v_exp_a), '23514',
+      array['«Tributos pagados»']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] sumar a su DUI un vehículo sin pagar (la DUI queda parcial) se rechaza nombrando al que está en la fase', v_actor,
+      format('insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (%L, %L)', v_d1, v_vi), '23514',
+      array['LEAK-PROBE F40 vehículo A', '«Tributos pagados»']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] borrar su declaración se rechaza', v_actor,
+      format('delete from public.customs_declarations where id = %L', v_d1), '23514',
+      array['LEAK-PROBE F40 vehículo A']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] desmarcar la categoría de tributos con la RPC se rechaza', v_actor,
+      format('select public.set_expense_category_purpose(%L, %L)', v_tax, ''), '23514',
+      array['«Tributos pagados»', 'Le pasa lo mismo a']);
+    perform pg_temp.f40_reject('perm [' || v_who || '] y por la API también', v_actor,
+      format('update public.expense_categories set purpose_key = null where id = %L', v_tax), '23514',
+      array['«Tributos pagados»']);
+  end loop;
+  perform pg_temp.f40_assert('perm: tras los rechazos todo sigue como estaba (composición, número, pago y marca)',
+    (select count(*) from public.customs_declaration_vehicles where declaration_id = v_d1 and removed_at is null) = 1
+    and (select dui_number from public.customs_declarations where id = v_d1) = 'F40-DUI-1'
+    and (select deleted_at is null and expense_category_id = v_tax from public.vehicle_expenses where id = v_exp_a)
+    and (select purpose_key from public.expense_categories where id = v_tax) = 'customs_taxes', 'cambió algo');
+  perform pg_temp.f40_ok('control: lo que no toca las claves pasa (el plazo de tributos y el recinto de la DUI)', v_owner,
+    format('update public.customs_declarations set tax_due_date = current_date + 5, customs_warehouse = %L where id = %L', 'Recinto F40', v_d1));
+  perform pg_temp.f40_ok('control: un segundo pago sobre el mismo vehículo, y anularlo, pasan (sigue pagado)', v_owner,
+    format('insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values (%L, %L, %L, %L, 5); select public.delete_vehicle_expense(%L, (select id from public.vehicle_expenses where vehicle_id = %L and amount = 5 and deleted_at is null))', v_va, v_tax, 'internal', 'usd', v_va, v_va));
+  perform pg_temp.f40_ok('control: cambiar de fase no es perder: el vehículo pasa a la siguiente', v_owner,
+    format('select public.change_vehicle_state(%L, %L, null)', v_va, v_s_post));
+  perform pg_temp.f40_ok('control: fuera de la fase que lo pide, ya se puede vaciar el número y sacarlo', v_owner,
+    format('update public.customs_declarations set dui_number = null where id = %L; update public.customs_declaration_vehicles set removed_at = now() where vehicle_id = %L and removed_at is null', v_d1, v_va));
+
+  -- ───────── 5. Quién escribe la ventana y las marcas ─────────
+  perform pg_temp.f40_reject('RPC: el asesor no enciende ni apaga la ventana (42501)', v_adv,
+    format('select public.set_phase_customs_window(%L, true, null)', v_s_off), '42501', array['No tenés permiso']);
+  perform pg_temp.f40_reject('RPC: con la versión de la fase vieja, PT409', v_owner,
+    format('select public.set_phase_customs_window(%L, true, %L)', v_s_off, now() - interval '1 day'), 'PT409', array['cambió en otra pestaña']);
+  select count(*) into v_n from public.audit_logs where target_id = v_s_off and action = 'state_updated' and new_data ? 'allows_customs_declaration';
+  perform pg_temp.f40_assert('RPC: apagar la ventana dejó UNA fila state_updated con la marca vieja y la nueva', v_n = 1, 'filas=' || v_n);
+  perform pg_temp.f40_ok('RPC: sin cambio real no escribe (ya está apagada)', v_owner,
+    format('select public.set_phase_customs_window(%L, false, null)', v_s_off));
+  perform pg_temp.f40_assert('RPC: … y no audita',
+    (select count(*) from public.audit_logs where target_id = v_s_off and action = 'state_updated' and new_data ? 'allows_customs_declaration') = 1, 'auditó');
+  perform pg_temp.f40_reject('marca: el asesor no marca una categoría (42501)', v_adv,
+    format('select public.set_expense_category_purpose(%L, %L)', v_other_cat, 'customs_taxes'), '42501', array['No tenés permiso']);
+  perform pg_temp.f40_reject('marca: otra categoría ya es la de tributos: 23505 nombrándola', v_owner,
+    format('select public.set_expense_category_purpose(%L, %L)', v_other_cat, 'customs_taxes'), '23505',
+    array['«Tributos aduaneros» ya se usa como Tributos aduaneros']);
+  perform pg_temp.f40_reject('marca: un propósito que no existe, 22023', v_owner,
+    format('select public.set_document_type_purpose(%L, %L)', (select id from public.document_types where purpose_key is null limit 1), 'otro'), '22023',
+    array['no existe']);
+  perform pg_temp.f40_reject('marca: el tipo del comprobante también es único (23505)', v_owner,
+    format('select public.set_document_type_purpose(%L, %L)', (select id from public.document_types where purpose_key is null limit 1), 'customs_tax_receipt'), '23505',
+    array['ya se usa como comprobante de tributos']);
+  perform pg_temp.f40_ok('marca (control): desmarcar el tipo del comprobante pasa: no decide ningún veredicto', v_owner,
+    format('select public.set_document_type_purpose(%L, %L)', 'e1000000-0000-0000-0000-000000000010', ''));
+  perform pg_temp.f40_assert('marca: desmarcar auditó document_type_updated con la marca vieja',
+    exists (select 1 from public.audit_logs where action = 'document_type_updated' and target_id = 'e1000000-0000-0000-0000-000000000010'
+             and old_data ->> 'purpose_key' = 'customs_tax_receipt'), 'no auditó');
+  perform pg_temp.f40_ok('marca: el PATCH de la tabla sin la clave del catálogo (el asesor) no escribe nada (la RLS no le deja ninguna fila)', v_adv,
+    format('update public.expense_categories set purpose_key = null where id = %L', v_tax));
+  select count(*) into v_n from public.expense_categories where id = v_tax and purpose_key = 'customs_taxes';
+  perform pg_temp.f40_assert('marca: … y sigue marcada', v_n = 1, 'se desmarcó');
+
+  -- ───────── 6. anon ─────────
+  perform pg_temp.f40_assert('anon no ejecuta ninguna de las funciones nuevas',
+    not has_function_privilege('anon', 'public.set_phase_customs_window(uuid, boolean, timestamp with time zone)', 'execute')
+    and not has_function_privilege('anon', 'public.set_expense_category_purpose(uuid, text)', 'execute')
+    and not has_function_privilege('anon', 'public.set_document_type_purpose(uuid, text)', 'execute')
+    and not has_function_privilege('anon', 'public._vehicle_customs_fact(uuid, text)', 'execute')
+    and not has_function_privilege('anon', 'public.vehicle_customs_facts(uuid[])', 'execute')
+    and not has_function_privilege('anon', 'public.customs_declaration_list(text, text, boolean, integer)', 'execute')
+    and not has_function_privilege('anon', 'public._customs_tax_category_id()', 'execute'),
+    'anon puede ejecutar alguna');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f40_try(uuid, text);
+drop function pg_temp.f40_reject(text, uuid, text, text, text[]);
+drop function pg_temp.f40_ok(text, uuid, text);
+drop function pg_temp.f40_assert(text, boolean, text);

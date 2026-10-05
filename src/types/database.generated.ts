@@ -1936,6 +1936,7 @@ export type Database = {
           is_active: boolean
           is_client_visible_allowed: boolean
           name: string
+          purpose_key: string | null
           sort_order: number
           updated_at: string
           updated_by: string | null
@@ -1948,6 +1949,7 @@ export type Database = {
           is_active?: boolean
           is_client_visible_allowed?: boolean
           name: string
+          purpose_key?: string | null
           sort_order?: number
           updated_at?: string
           updated_by?: string | null
@@ -1960,6 +1962,7 @@ export type Database = {
           is_active?: boolean
           is_client_visible_allowed?: boolean
           name?: string
+          purpose_key?: string | null
           sort_order?: number
           updated_at?: string
           updated_by?: string | null
@@ -2095,6 +2098,7 @@ export type Database = {
           id: string
           is_active: boolean
           name: string
+          purpose_key: string | null
           sort_order: number
           updated_at: string
           updated_by: string | null
@@ -2106,6 +2110,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name: string
+          purpose_key?: string | null
           sort_order?: number
           updated_at?: string
           updated_by?: string | null
@@ -2117,6 +2122,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name?: string
+          purpose_key?: string | null
           sort_order?: number
           updated_at?: string
           updated_by?: string | null
@@ -8182,6 +8188,7 @@ export type Database = {
         Row: {
           allowed_roles: Database['public']['Enums']['user_role'][]
           allows_container_assignment: boolean
+          allows_customs_declaration: boolean
           client_description: string | null
           client_label: string | null
           color: string
@@ -8206,6 +8213,7 @@ export type Database = {
         Insert: {
           allowed_roles?: Database['public']['Enums']['user_role'][]
           allows_container_assignment?: boolean
+          allows_customs_declaration?: boolean
           client_description?: string | null
           client_label?: string | null
           color?: string
@@ -8230,6 +8238,7 @@ export type Database = {
         Update: {
           allowed_roles?: Database['public']['Enums']['user_role'][]
           allows_container_assignment?: boolean
+          allows_customs_declaration?: boolean
           client_description?: string | null
           client_label?: string | null
           color?: string
@@ -9856,6 +9865,17 @@ export type Database = {
         Args: { p_new: string; p_old: string }
         Returns: string
       }
+      _customs_keep_check: { Args: { p_before: Json }; Returns: undefined }
+      _customs_keep_snapshot: { Args: never; Returns: Json }
+      _customs_tax_category_id: { Args: never; Returns: string }
+      _customs_window_assert: {
+        Args: { p_action: string; p_vehicle_id: string }
+        Returns: undefined
+      }
+      _customs_window_message: {
+        Args: { p_action: string; p_state: string; p_subject: string }
+        Returns: string
+      }
       _doc_requirement_shortfall: {
         Args: {
           p_allowed_mime_types: string[]
@@ -9996,6 +10016,14 @@ export type Database = {
         Returns: {
           quote_id: string
         }[]
+      }
+      _vehicle_customs_fact: {
+        Args: { p_key: string; p_vehicle_id: string }
+        Returns: boolean
+      }
+      _vehicle_customs_truth: {
+        Args: { p_key: string; p_vehicle_id: string }
+        Returns: boolean
       }
       _vehicle_doc_matching_count: {
         Args: {
@@ -10489,6 +10517,26 @@ export type Database = {
           p_sort_order?: number
         }
         Returns: string
+      }
+      customs_declaration_list: {
+        Args: {
+          p_aforo?: string
+          p_include_finished?: boolean
+          p_limit?: number
+          p_q?: string
+        }
+        Returns: {
+          accepted_at: string
+          aforo_channel: string
+          broker_name: string
+          customs_warehouse: string
+          dui_number: string
+          finished_count: number
+          id: string
+          list_group: string
+          tax_due_date: string
+          total_count: number
+        }[]
       }
       delete_chat_message: {
         Args: { p_message_id: string }
@@ -11358,6 +11406,14 @@ export type Database = {
         Args: { p_id: string; p_is_active: boolean }
         Returns: undefined
       }
+      set_document_type_purpose: {
+        Args: { p_id: string; p_purpose: string }
+        Returns: undefined
+      }
+      set_expense_category_purpose: {
+        Args: { p_id: string; p_purpose: string }
+        Returns: undefined
+      }
       set_flow_rule: {
         Args: {
           p_enabled: boolean
@@ -11416,6 +11472,14 @@ export type Database = {
           p_allows: boolean
           p_expected_updated_at?: string
           p_flow: string
+          p_state_id: string
+        }
+        Returns: undefined
+      }
+      set_phase_customs_window: {
+        Args: {
+          p_allows: boolean
+          p_expected_updated_at?: string
           p_state_id: string
         }
         Returns: undefined
@@ -11570,6 +11634,14 @@ export type Database = {
       validate_quote_formula_params: {
         Args: { p_params: Json; p_source: string }
         Returns: string
+      }
+      vehicle_customs_facts: {
+        Args: { p_vehicle_ids: string[] }
+        Returns: {
+          has_dui: boolean
+          taxes_paid: boolean
+          vehicle_id: string
+        }[]
       }
       vehicle_out_of_rule: {
         Args: {
@@ -11788,6 +11860,7 @@ export type Database = {
         | 'china_unit_state_changed'
         | 'china_container_transport_updated'
         | 'vehicle_shipment_transport_updated'
+        | 'expense_category_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -12068,6 +12141,7 @@ export const Constants = {
         'china_unit_state_changed',
         'china_container_transport_updated',
         'vehicle_shipment_transport_updated',
+        'expense_category_updated',
       ],
       notification_type: [
         'auction_ended',

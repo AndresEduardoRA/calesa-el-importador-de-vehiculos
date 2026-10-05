@@ -23,6 +23,18 @@ export interface VehicleIdentityFacts {
   current_lead_id: string | null
 }
 
+/**
+ * Las dos claves de aduana de un vehículo (H8), **ya decididas por la base**:
+ * `vehicle_customs_facts()` las devuelve como las ve quien pregunta
+ * (`_vehicle_customs_fact`: sólo quien ve la logística del vehículo recibe un
+ * `true`). Acá no se vuelve a derivar «pagada»: es el veredicto de
+ * `logistics_customs_tax_status()` sobre la DUI entera.
+ */
+export interface VehicleCustomsFacts {
+  has_dui: boolean
+  taxes_paid: boolean
+}
+
 function isBlank(text: string | null | undefined): boolean {
   return text == null || text.trim() === ''
 }
@@ -36,6 +48,8 @@ export function isVehicleFieldSet(
   fieldKey: string,
   transport: VehicleTransportFacts | null,
   vehicle: VehicleIdentityFacts,
+  /** `null`/ausente = no se leyó (o no se ve): las dos claves de aduana dan `false`, igual que la base. */
+  customs?: VehicleCustomsFacts | null,
 ): boolean {
   switch (fieldKey) {
     case 'transport.carrier':
@@ -56,6 +70,10 @@ export function isVehicleFieldSet(
       return !isBlank(vehicle.vin)
     case 'vehicle.current_lead':
       return vehicle.current_lead_id != null
+    case 'customs.dui':
+      return customs?.has_dui === true
+    case 'customs.taxes_paid':
+      return customs?.taxes_paid === true
     default:
       return false
   }

@@ -493,4 +493,15 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_transport', 'vehicles'],
     why: 'Es el JOIN de la vista part_item_transport: el transporte de un vehículo en la papelera (v.deleted_at is not null) no cuenta, igual que en la vista. Sólo devuelve el número de contenedor al trigger, nunca a la API.',
   },
+  // ── H8 (docs/auditoria-coherencia.md): la declaración atada a las fases ───────────────────────────
+  'public._customs_keep_check': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Permanencia de las claves de aduana: sólo vuelve a evaluar y nombra vehículos VIVOS (v.deleted_at is null en el JOIN) que siguen en la misma fase. Uno que se fue a la papelera en la misma transacción no tiene fase que mantener y no se nombra.',
+  },
+  'public.customs_declaration_delete_window': {
+    kind: 'filtra',
+    tables: ['customs_declaration_vehicles', 'vehicles'],
+    why: 'Borrar una declaración: sólo mira la fase de sus vehículos activos y VIVOS (v.deleted_at is null) para decidir y nombrar el rechazo. Uno en la papelera no tiene fase que gobierne.',
+  },
 }

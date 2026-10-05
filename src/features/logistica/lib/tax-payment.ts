@@ -2,23 +2,6 @@ import { fmtDayMonth } from '@/lib/dates'
 import { dayDiff } from './inbox-buckets'
 
 /**
- * Categoría de gasto «Tributos aduaneros» y tipo de documento «Comprobante de
- * pago de tributos aduaneros», los dos fijados por el seed
- * (`supabase/seed/02_catalogos.sql:79` y `:56`, con `ON CONFLICT (id) DO
- * NOTHING`).
- *
- * Van por **id** y no por nombre a propósito: el rediseño
- * vuelve editable el nombre de un tipo de documento desde la pantalla de
- * configuración, así que el nombre deja de ser una clave estable. El id sí lo
- * es, y es el mismo que usa `logistics_customs_tax_status()` del lado de SQL —
- * si alguna vez cambian, cambian en los dos lados a la vez.
- */
-export const TRIBUTOS_EXPENSE_CATEGORY_ID =
-  'e2000000-0000-0000-0000-000000000011'
-export const TAX_RECEIPT_DOCUMENT_TYPE_ID =
-  'e1000000-0000-0000-0000-000000000010'
-
-/**
  * El estado de pago de una DUI. **Lo decide SQL, no esto**: sale tal cual de
  * `logistics_customs_tax_status()`, cuyo `case` es el único lugar del proyecto
  * donde vive la condición de «pagada» (ver el `COMMENT` de esa función). Acá

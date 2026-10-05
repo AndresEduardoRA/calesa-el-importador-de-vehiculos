@@ -14,7 +14,7 @@ import {
 } from '../../actions/customs-actions'
 import { removeDocumentObject } from '../../queries/common-document-upload.client'
 import { uploadCustomsTaxReceipt } from '../../queries/customs-documents.client'
-import { TRIBUTOS_EXPENSE_CATEGORY_ID } from '../../lib/tax-payment'
+import { CUSTOMS_TAXES_PURPOSE } from '@/features/configuracion/lib/catalog-purpose'
 import type { EntityVehicleRow } from '../../types'
 import type { ExpenseCategory } from '@/types/database'
 
@@ -76,10 +76,13 @@ export function AllocateExpenseModal({
   const [expenseDate, setExpenseDate] = useState<Date | null>(() =>
     parseDateOnly(boliviaToday()),
   )
+  // H13: la categoría de tributos es la marcada «Se usa como» en su catálogo,
+  // no un id fijo. Sin ninguna marcada no hay con qué registrar el pago.
+  const taxCategory = expenseCategories.find(
+    (c) => c.purpose_key === CUSTOMS_TAXES_PURPOSE,
+  )
   const [expenseCategoryId, setExpenseCategoryId] = useState(
-    isTributos
-      ? TRIBUTOS_EXPENSE_CATEGORY_ID
-      : (expenseCategories[0]?.id ?? ''),
+    isTributos ? (taxCategory?.id ?? '') : (expenseCategories[0]?.id ?? ''),
   )
   const [contactCompanyId, setContactCompanyId] = useState(
     defaultContactCompanyId ?? '',
@@ -99,9 +102,7 @@ export function AllocateExpenseModal({
   // literal de respaldo mentiría justo después de un renombre, que es el único
   // momento en que alguien miraría este texto (G11). Si el id no está en el
   // catálogo la fila lo dice, en vez de inventar una etiqueta.
-  const categoryName = expenseCategories.find(
-    (c) => c.id === TRIBUTOS_EXPENSE_CATEGORY_ID,
-  )?.name
+  const categoryName = taxCategory?.name
 
   async function submit() {
     setError(null)
@@ -221,8 +222,14 @@ export function AllocateExpenseModal({
         {isTributos ? (
           <Field label="Categoría">
             <p className="input flex items-center text-(--color-ink-soft)">
-              {categoryName ?? 'Sin categoría de tributos en el catálogo'}
+              {categoryName ?? 'Ninguna categoría se usa como tributos'}
             </p>
+            {categoryName == null && (
+              <span className="mt-1 block text-[11.5px] text-(--color-rust-ink)">
+                Marcá cuál es en Configuración → Flujos → Categorías de gasto
+                («Se usa como»). Hasta entonces el pago no se puede registrar.
+              </span>
+            )}
           </Field>
         ) : (
           <Field label="Categoría *">
@@ -371,7 +378,7 @@ export function AllocateExpenseModal({
           <button
             type="button"
             onClick={submit}
-            disabled={saving || !matches}
+            disabled={saving || !matches || (isTributos && taxCategory == null)}
             className="btn btn-copper btn-sm"
           >
             {saving && <Loader2 size={14} className="animate-spin" />}

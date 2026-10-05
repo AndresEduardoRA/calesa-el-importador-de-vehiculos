@@ -64,6 +64,8 @@ configuracion/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
+│   ├── customs-access-check.ts     # H8: el aviso «aduana-sin-acceso» de «Revisar» — una fase que pide «Tiene DUI» o «Tributos pagados» y un rol que puede mover hacia ella sin `logistics.read.all` (puro, con tests)
+│   ├── catalog-purpose.ts          # H13: el vocabulario de «Se usa como» de categorías de gasto (`customs_taxes`) y tipos de documento (`customs_tax_receipt`), con sus etiquetas
 │   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» (con el aviso del contenedor de H9: `flow-model-contenedor.test.ts`), `FlowKind` (`usa`/`china`/`parts`), `FLOW_STRUCTURE` (el cableado de cada flujo, con `containerAssignment`) — puro, con tests
 │   ├── flow-access.ts              # B2b: quién ve y quién edita cada pestaña (flowTabAccess) y a cuál cae un ?flujo= ajeno (resolveFlowTab) — puro, con tests
 │   ├── part-flow-data.ts           # B2b: las filas de part_* adaptadas a la forma de vehicle_* que consume la pantalla — puro
@@ -142,6 +144,7 @@ configuracion/
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── requirement-impact-actions.ts # H3: previewRequirementImpact(flujo, fase, candidato) — «¿cuántos quedarían fuera de regla?» (`*_requirement_impact`), sólo lectura; la página la pasa con `bind` por flujo
 │   ├── phase-container-actions.ts  # H9: setPhaseContainerWindow(flujo, fase, permitir, updated_at) → set_phase_container_window (la marca «Se puede asignar contenedor», en los tres flujos; gate: la clave de configurar ESE flujo; PT409); la página la pasa con `bind` por flujo
+│   ├── customs-config-actions.ts   # H8/H13: setPhaseCustomsWindow (la ventana de la declaración, USA, PT409) y «Se usa como» de los dos catálogos (setExpenseCategoryPurpose, setDocumentTypePurpose)
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -187,6 +190,7 @@ configuracion/
     │   ├── role-rule-section.tsx    #   «Quién puede mover un vehículo hasta acá»: la regla de la fase + una tarjeta por transición de entrada (A7b)
     │   ├── role-rule-editor.tsx     #   borrador asesor sí/no + roles adicionales, con avisos en vivo y roles no dominados deshabilitados con motivo (repuestos: sin casilla de asesor y con los roles de sistema)
     │   ├── rule-summary.tsx         #   la regla efectiva leída: «Siempre pueden: Dueño y admin» + asesores + roles adicionales
+    │   ├── expense-categories-modal.tsx #   H13: «Categorías de gasto» — lista mínima con «Se usa como» (sin alta, renombre ni borrado)
     │   ├── out-of-rule-section.tsx  #   H3: «Fuera de regla» del inspector — quiénes están en la fase sin cumplir lo que pide, con enlace a su ficha
     │   ├── state-requirements-section.tsx  #   «Qué pide para entrar»: documento (formatos+cantidad) o dato (A6) + renombre del tipo de documento
     │   └── new-state-form.tsx       #   alta de fase, en Modal
@@ -456,6 +460,29 @@ los tres.
 - **La bitácora** (`field-labels.ts`: «Se puede asignar contenedor»). La RPC audita una fila `state_updated` con el `name` de la
   fase (como `update_vehicle_state`) y la marca vieja y la nueva en `old_data` / `new_data`, así que el historial se lee solo:
   «Estado actualizado · En puerto — Se puede asignar contenedor: sí → no».
+
+**La declaración de aduana y «Se usa como» (H8 y H13, migración `20261005160000`; `docs/DECISIONES.md`, «El paso de
+Nacionalización»).** Sólo USA (`FLOW_STRUCTURE[kind].customsDeclaration`):
+
+- **La ventana**: la sección **«Declaración de aduana»** del inspector, con la casilla «Se puede meter o sacar de una
+  declaración» (`vehicle_states.allows_customs_declaration`, nace encendida). Gemela de la de H9: RPC propia
+  `set_phase_customs_window` (acción `setPhaseCustomsWindow`, `onSetCustomsWindow`), gate `logistics.state_config.write`,
+  `PT409` contra el `updated_at` de la fase, fila `state_updated` («Se puede meter o sacar de una declaración: sí → no» en la
+  bitácora). Quien la hace cumplir es la base (ver `logistica`, «Declaraciones»).
+- **Las claves «Tiene DUI» y «Tributos pagados»** aparecen solas en «Qué pide para entrar → Dato» (son filas de `FLOW_FIELDS`,
+  espejo de `_vehicle_state_requirement_fields()`).
+- **«Revisar»** suma **`aduana-sin-acceso`** (rojo, `lib/customs-access-check.ts`): una fase activa, no inicial, que pide
+  alguna de las dos de forma bloqueante, y entre los roles que pueden mover hacia ella (dueño y admin, el asesor si la regla lo
+  nombra, los adicionales concedidos ahí y los que tienen `logistics.state.transition.any`, leídos de `phaseEntries`) hay alguno
+  sin `logistics.read.all`: para quien no ve la logística del vehículo esas claves nunca se cumplen (la RPC no es un oráculo),
+  así que queda frenado siempre. Los permisos de cada rol llegan en `FlowRoleGrants.logisticsAccess` (`getFlowRoleGrants`);
+  sin ellos no se avisa.
+- **«Se usa como»**: el botón **«Categorías de gasto»** abre la lista mínima (`ExpenseCategoriesModal`; `FlujosData.
+expenseCategories`) con el selector por fila —hoy sólo «Tributos aduaneros»—, y el catálogo de documentos suma el mismo
+  selector por fila («Comprobante de tributos»). Las dos RPC (`set_expense_category_purpose`, `set_document_type_purpose`) piden
+  `logistics.catalog.write`, rechazan marcar cuando otra fila ya tiene la marca (`23505`, nombrándola: hay que desmarcar
+  primero, como en Contactos) y auditan. Desmarcar la categoría de tributos se rechaza si deja a alguien de una fase que pide
+  «Tributos pagados» sin cumplirla.
 
 **Las filas de repuestos se adaptan, no se duplican pantallas.**
 `lib/part-flow-data.ts` convierte `part_states`/`part_state_transitions`/

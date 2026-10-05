@@ -9,6 +9,7 @@ import {
   Car,
   ChevronDown,
   Container,
+  FileStack,
   GitBranch,
   Globe,
   Hourglass,
@@ -82,6 +83,7 @@ export function FlowInspector({
   onPreviewImpact,
   onAddWait,
   onSetContainerWindow,
+  onSetCustomsWindow,
   onClear,
   onUpdate,
   onSetActive,
@@ -149,6 +151,15 @@ export function FlowInspector({
    * con el `updated_at` de la fase que se leyó. Sin esto la sección existe pero es de sólo lectura.
    */
   onSetContainerWindow?: (
+    stateId: string,
+    allows: boolean,
+    expectedUpdatedAt: string,
+  ) => void
+  /**
+   * Encender o apagar «Se puede meter o sacar de una declaración» en la fase (H8,
+   * `set_phase_customs_window`). Sólo USA. Sin esto la sección es de sólo lectura.
+   */
+  onSetCustomsWindow?: (
     stateId: string,
     allows: boolean,
     expectedUpdatedAt: string,
@@ -845,6 +856,62 @@ export function FlowInspector({
           </p>
         )}
       </section>
+
+      {caps.customsDeclaration && (
+        <section className="border-t border-(--color-line) px-4 py-3.5">
+          <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+            <FileStack size={11} /> Declaración de aduana
+          </h3>
+          <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Fuera de las fases con esto encendido, un vehículo no se mete ni se
+            saca de una declaración, ni se borra la declaración que lo ampara;
+            lo que ya tiene se conserva. El número, el aforo y los tributos de
+            la declaración siguen editándose.
+          </p>
+          {canWrite && onSetCustomsWindow ? (
+            <label className="flex items-start gap-2 text-[13px] text-(--color-ink)">
+              <input
+                type="checkbox"
+                checked={state.allows_customs_declaration}
+                disabled={busy}
+                onChange={(e) =>
+                  onSetCustomsWindow(
+                    state.id,
+                    e.target.checked,
+                    state.updated_at,
+                  )
+                }
+              />
+              <span>
+                <strong>Se puede meter o sacar de una declaración</strong>
+                <span className="mt-0.5 block text-[11.5px] leading-relaxed font-normal text-(--color-ink-faint)">
+                  En esta fase se arma la declaración: el buscador de la
+                  declaración ofrece sus vehículos, y se pueden quitar.
+                </span>
+              </span>
+            </label>
+          ) : (
+            <span
+              className={cn(
+                'badge !text-[10.5px]',
+                state.allows_customs_declaration ? '' : 'badge-copper',
+              )}
+            >
+              {state.allows_customs_declaration
+                ? 'Se puede meter o sacar de una declaración'
+                : 'No se arma la declaración'}
+            </span>
+          )}
+          {!state.allows_customs_declaration && vm.vehicles > 0 && (
+            <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+              Hay {countNoun(kind, vm.vehicles)} acá ahora: la declaración que
+              ya {vm.vehicles === 1 ? 'tiene' : 'tienen'} se conserva, pero
+              mientras {vm.vehicles === 1 ? 'siga' : 'sigan'} en esta fase no se{' '}
+              {vm.vehicles === 1 ? 'lo' : 'los'} puede meter ni sacar de una.
+            </p>
+          )}
+        </section>
+      )}
 
       {caps.roleRule === 'vehicle' ? (
         <RoleRuleSection

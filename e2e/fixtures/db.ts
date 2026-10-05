@@ -5229,3 +5229,83 @@ export function legacyShipmentWithReference(): {
      order by s.reference limit 1`).split('|')
   return { id, reference }
 }
+
+// ── Paso de Nacionalización (H8, H13) ─────────────────────────────────────────────────────────────
+
+export interface CustomsKeyFixture {
+  phaseId: string
+  phaseName: string
+  vehicleId: string
+  declarationId: string
+  duiNumber: string
+}
+
+/**
+ * H8: una fase de prueba aislada (una sola transición de entrada, desde la inicial de verdad) y un
+ * vehículo parado en la inicial, amparado por una declaración propia CON número y SIN tributos
+ * pagados. La fase no pide nada: el spec le agrega «Tributos pagados» desde la pantalla.
+ */
+export function createCustomsKeyFixture(): CustomsKeyFixture {
+  const ts = Date.now()
+  const phaseName = `E2E H8 ${ts}`
+  const duiNumber = `E2E-H8-${ts}`
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const fromStateId = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const fromSortOrder = Number(
+    psql(`select sort_order from vehicle_states where id = '${fromStateId}'`),
+  )
+  const phaseId = psql(`
+    insert into vehicle_states
+      (name, sort_order, is_active, is_final, is_logistics_phase, allowed_roles, created_by)
+    values
+      ('${phaseName}', ${fromSortOrder + 1}, true, false, true, array['owner','admin']::user_role[], '${ownerId}')
+    returning id
+  `)
+  psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${fromStateId}', '${phaseId}', '${ownerId}')
+  `)
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-H8-${ts}', 'Vehículo de prueba H8', '${fromStateId}', '${ownerId}')
+    returning id
+  `)
+  const declarationId = psql(`
+    insert into customs_declarations (dui_number, created_by)
+    values ('${duiNumber}', '${ownerId}')
+    returning id
+  `)
+  psql(`
+    insert into customs_declaration_vehicles (declaration_id, vehicle_id, added_by)
+    values ('${declarationId}', '${vehicleId}', '${ownerId}')
+  `)
+  return { phaseId, phaseName, vehicleId, declarationId, duiNumber }
+}
+
+/** Registra el pago de tributos del vehículo: un gasto de la categoría MARCADA como tributos (H13). */
+export function payCustomsTaxes(vehicleId: string): void {
+  psql(`
+    insert into vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount)
+    select '${vehicleId}', c.id, 'internal', 'usd', 250
+      from expense_categories c where c.purpose_key = 'customs_taxes'
+  `)
+}
+
+/** El veredicto de la DUI tal como lo decide la base. */
+export function customsTaxStatus(declarationId: string): string {
+  return psql(
+    `select status from logistics_customs_tax_status(array['${declarationId}']::uuid[])`,
+  )
+}
+
+export function cleanupCustomsKeyFixture(fixture: CustomsKeyFixture): void {
+  // El vehículo primero (su composición y sus gastos cascadean con él), después la declaración ya
+  // vacía y la fase (sus requisitos y su transición cascadean con ella).
+  psql(`delete from vehicles where id = '${fixture.vehicleId}'`)
+  psql(`delete from customs_declarations where id = '${fixture.declarationId}'`)
+  psql(`delete from vehicle_states where id = '${fixture.phaseId}'`)
+}

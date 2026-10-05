@@ -11,12 +11,27 @@ import {
   deleteCustomsDeclarations,
   registerCustomsTaxPayment,
 } from './customs-actions'
-import { TRIBUTOS_EXPENSE_CATEGORY_ID } from '../lib/tax-payment'
-
 type FakeSupabase = Awaited<ReturnType<typeof createClient>>
 
+/** La categoría y el tipo marcados «Se usa como» (H13): ya no hay ids fijos. */
+const TAX_CATEGORY_ID = 'category-tributos'
+const RECEIPT_TYPE_ID = 'doctype-comprobante'
+
+/** `from(<catálogo>).select('id').eq('purpose_key', …).maybeSingle()` con la marca dada. */
+function marked(id: string | null) {
+  return {
+    select: vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        maybeSingle: vi
+          .fn()
+          .mockResolvedValue({ data: id ? { id } : null, error: null }),
+      }),
+    }),
+  }
+}
+
 const fields = {
-  expenseCategoryId: TRIBUTOS_EXPENSE_CATEGORY_ID,
+  expenseCategoryId: TAX_CATEGORY_ID,
   contactCompanyId: 'company-1',
   currency: 'usd' as const,
   exchangeRateApplied: null,
@@ -45,6 +60,12 @@ describe('customs-actions', () => {
         }),
       },
       from: vi.fn((table: string) => {
+        if (table === 'expense_categories') {
+          return marked(TAX_CATEGORY_ID)
+        }
+        if (table === 'document_types') {
+          return marked(RECEIPT_TYPE_ID)
+        }
         if (table === 'vehicle_documents') {
           return { insert: documentInsert }
         }
@@ -88,6 +109,12 @@ describe('customs-actions', () => {
         }),
       },
       from: vi.fn((table: string) => {
+        if (table === 'expense_categories') {
+          return marked(TAX_CATEGORY_ID)
+        }
+        if (table === 'document_types') {
+          return marked(RECEIPT_TYPE_ID)
+        }
         if (table === 'vehicle_documents') {
           return { insert: documentInsert }
         }
@@ -113,6 +140,118 @@ describe('customs-actions', () => {
       orphanPath: 'customs/declaration-1/receipt.pdf',
     })
     expect(expenseInsert).not.toHaveBeenCalled()
+  })
+
+  it('sin ninguna categoría marcada como tributos no registra nada y dice dónde marcarla', async () => {
+    const expenseInsert = vi.fn()
+    const supabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: 'user-1' } },
+        }),
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'expense_categories') {
+          return marked(null)
+        }
+        if (table === 'document_types') {
+          return marked(RECEIPT_TYPE_ID)
+        }
+        return { insert: expenseInsert }
+      }),
+    } as unknown as FakeSupabase
+    vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+
+    const result = await registerCustomsTaxPayment(
+      'declaration-1',
+      'DUI-1',
+      fields,
+      rows,
+      null,
+      null,
+    )
+
+    expect(result).toEqual({
+      error: expect.stringContaining('Categorías de gasto'),
+    })
+    expect(expenseInsert).not.toHaveBeenCalled()
+  })
+
+  it('rechaza una categoría que no es la marcada como tributos', async () => {
+    const expenseInsert = vi.fn()
+    const supabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: 'user-1' } },
+        }),
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'expense_categories') {
+          return marked(TAX_CATEGORY_ID)
+        }
+        if (table === 'document_types') {
+          return marked(RECEIPT_TYPE_ID)
+        }
+        return { insert: expenseInsert }
+      }),
+    } as unknown as FakeSupabase
+    vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+
+    const result = await registerCustomsTaxPayment(
+      'declaration-1',
+      'DUI-1',
+      { ...fields, expenseCategoryId: 'otra-categoria' },
+      rows,
+      null,
+      null,
+    )
+
+    expect(result).toEqual({
+      error: 'Esta acción registra solo tributos aduaneros.',
+    })
+    expect(expenseInsert).not.toHaveBeenCalled()
+  })
+
+  it('sin tipo marcado como comprobante registra el pago con el archivo en el gasto, sin copia documental', async () => {
+    const documentInsert = vi.fn()
+    const expenseInsert = vi.fn().mockResolvedValue({ error: null })
+    const supabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: 'user-1' } },
+        }),
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'expense_categories') {
+          return marked(TAX_CATEGORY_ID)
+        }
+        if (table === 'document_types') {
+          return marked(null)
+        }
+        if (table === 'vehicle_documents') {
+          return { insert: documentInsert }
+        }
+        return { insert: expenseInsert }
+      }),
+    } as unknown as FakeSupabase
+    vi.mocked(mockedCreateClient).mockResolvedValue(supabase)
+
+    const result = await registerCustomsTaxPayment(
+      'declaration-1',
+      'DUI-1',
+      fields,
+      rows,
+      'customs/declaration-1/receipt.pdf',
+      { name: 'receipt.pdf', mimeType: 'application/pdf', size: 1234 },
+    )
+
+    expect(result).toEqual({ ok: true })
+    expect(documentInsert).not.toHaveBeenCalled()
+    expect(expenseInsert).toHaveBeenCalledWith([
+      expect.objectContaining({
+        receipt_storage_path: 'customs/declaration-1/receipt.pdf',
+      }),
+    ])
   })
 
   it('borra varias declaraciones en una sola mutación', async () => {

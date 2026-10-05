@@ -191,13 +191,23 @@ export interface CustomsDeclarationListItem {
   vehicleCount: number
   /** Estado de pago de tributos, derivado en SQL. Ver `lib/tax-payment.ts`. */
   tax: DeclarationTaxStatus
+  /**
+   * En qué apartado de la hoja va (H8, `customs_declaration_list`): `en_fase` = algún vehículo
+   * en curso en una fase con «Se puede meter o sacar de una declaración» encendido; `otra` = lo
+   * demás que sigue en curso (o sin vehículos); `terminada` = todos sus vehículos terminados.
+   */
+  group: CustomsListGroup
 }
+
+export type CustomsListGroup = 'en_fase' | 'otra' | 'terminada'
 
 /** Una página de declaraciones + el total del filtro, para el subtítulo y el
  *  «Ver 20 más». */
 export interface CustomsDeclarationsPage {
   items: CustomsDeclarationListItem[]
   total: number
+  /** Cuántas terminadas hay con los mismos filtros, se muestren o no (`?terminadas=1`). */
+  finished: number
   /** Vencidas y todavía sin pagar, en TODO el alcance (no en la página). */
   overdue: number | null
 }

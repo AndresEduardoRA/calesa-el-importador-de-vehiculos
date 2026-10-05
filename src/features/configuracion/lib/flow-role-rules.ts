@@ -53,6 +53,17 @@ export interface FlowRoleGrants {
    * y admin pueden siempre y la pregunta no tiene sentido.
    */
   advanceHolders?: readonly (readonly string[])[]
+  /**
+   * Sólo en vehículos (H8): qué roles ven TODA la logística (`logistics.read.all`) y cuáles
+   * mueven a cualquier fase (`logistics.state.transition.any`), de sistema por su `key` y
+   * adicionales por id. Lo lee el aviso de «Revisar» de las claves de aduana: quien mueve hacia
+   * una fase que pide «Tiene DUI» o «Tributos pagados» sin ver la logística del vehículo queda
+   * frenado siempre. Ausente = no se avisa.
+   */
+  logisticsAccess?: {
+    readAll: { system: readonly UserRole[]; roleIds: readonly string[] }
+    transitionAny: { system: readonly UserRole[]; roleIds: readonly string[] }
+  }
 }
 
 export const NO_FLOW_ROLE_GRANTS: FlowRoleGrants = {

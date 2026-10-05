@@ -32,6 +32,7 @@ function state(id: string): VehicleState {
     client_description: null,
     counts_as_parts_arrival: false,
     allows_container_assignment: true,
+    allows_customs_declaration: true,
   } as VehicleState
 }
 

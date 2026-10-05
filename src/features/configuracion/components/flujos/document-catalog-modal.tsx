@@ -9,6 +9,7 @@ import {
   canDeleteDocumentType,
   type DocumentTypeUsage,
 } from '@/features/configuracion/lib/flow-model'
+import { DOCUMENT_TYPE_PURPOSE_LABEL } from '@/features/configuracion/lib/catalog-purpose'
 
 /**
  * Administración del catálogo de tipos de documento: alta, jubilar/reactivar,
@@ -35,6 +36,8 @@ export function DocumentCatalogModal({
   onSetActive,
   onMove,
   onDelete,
+  purposeById = {},
+  onSetPurpose,
 }: {
   open: boolean
   documentTypes: DocumentTypeUsage[]
@@ -46,6 +49,13 @@ export function DocumentCatalogModal({
   onSetActive: (doc: DocumentTypeUsage, isActive: boolean) => void
   onMove: (id: string, direction: 'up' | 'down') => void
   onDelete: (doc: DocumentTypeUsage) => void
+  /**
+   * «Se usa como» de cada tipo (H13, `document_types.purpose_key`): hoy sólo «Comprobante de
+   * tributos», el tipo con el que «Registrar pago» archiva el comprobante. Sin `onSetPurpose` no
+   * se muestra el selector.
+   */
+  purposeById?: Record<string, string | null>
+  onSetPurpose?: (doc: DocumentTypeUsage, purpose: string | null) => void
 }) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -153,6 +163,8 @@ export function DocumentCatalogModal({
               onSetActive={onSetActive}
               onMove={onMove}
               onDelete={onDelete}
+              purpose={purposeById[d.id] ?? null}
+              {...(onSetPurpose ? { onSetPurpose } : {})}
             />
           ))}
         </div>
@@ -173,6 +185,8 @@ export function DocumentCatalogModal({
                 onSetActive={onSetActive}
                 onMove={onMove}
                 onDelete={onDelete}
+                purpose={purposeById[d.id] ?? null}
+                {...(onSetPurpose ? { onSetPurpose } : {})}
               />
             ))}
           </div>
@@ -191,6 +205,8 @@ function DocumentCatalogRow({
   onSetActive,
   onMove,
   onDelete,
+  purpose,
+  onSetPurpose,
 }: {
   doc: DocumentTypeUsage
   canWrite: boolean
@@ -200,6 +216,8 @@ function DocumentCatalogRow({
   onSetActive: (doc: DocumentTypeUsage, isActive: boolean) => void
   onMove: (id: string, direction: 'up' | 'down') => void
   onDelete: (doc: DocumentTypeUsage) => void
+  purpose: string | null
+  onSetPurpose?: (doc: DocumentTypeUsage, purpose: string | null) => void
 }) {
   const canDelete = canDeleteDocumentType(doc)
   const hiddenHistoricalCount = doc.documentReferenceCount - doc.documentCount
@@ -266,6 +284,33 @@ function DocumentCatalogRow({
             ? ` · ${hiddenHistoricalCount} referencia${hiddenHistoricalCount === 1 ? '' : 's'} adicional${hiddenHistoricalCount === 1 ? '' : 'es'} en el historial`
             : ''}
         </p>
+        {onSetPurpose ? (
+          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-(--color-ink-faint)">
+            Se usa como
+            <select
+              value={purpose ?? ''}
+              disabled={!canWrite || busy}
+              aria-label={`Se usa como: ${doc.name}`}
+              onChange={(e) => onSetPurpose(doc, e.target.value || null)}
+              className="select !h-7 !w-auto !py-0 !text-[11.5px]"
+            >
+              <option value="">—</option>
+              {Object.entries(DOCUMENT_TYPE_PURPOSE_LABEL).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        ) : (
+          purpose != null && (
+            <span className="badge mt-1 !text-[10px]">
+              {DOCUMENT_TYPE_PURPOSE_LABEL[purpose] ?? purpose}
+            </span>
+          )
+        )}
       </div>
 
       {canWrite && (

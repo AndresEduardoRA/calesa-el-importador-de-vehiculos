@@ -13,7 +13,10 @@ import {
   removeVehicleFromCustomsDeclaration,
   updateCustomsDeclaration,
 } from '../../actions/customs-actions'
-import { fetchActiveCustomsVehicleIds } from '../../queries/customs-vehicles.client'
+import {
+  fetchActiveCustomsVehicleIds,
+  searchCustomsDeclarationVehicles,
+} from '../../queries/customs-vehicles.client'
 import { uploadCustomsDocument } from '../../queries/customs-documents.client'
 import type { CustomsVehicleReadiness } from '../../queries/customs-vehicle-readiness'
 import type { DeclarationTaxStatus } from '../../lib/tax-payment'
@@ -195,6 +198,8 @@ export function CustomsDetailClient({
             )
           }
           fetchExcludedIds={fetchActiveCustomsVehicleIds}
+          search={searchCustomsDeclarationVehicles}
+          addHint="Se ofrecen los vehículos en fases donde se puede meter o sacar de una declaración (Configuración → Flujos)."
           emptyMessage="Sin vehículos amparados todavía."
           confirmRemoveMessage={(row: EntityVehicleRow) =>
             `¿Quitar ${row.name} (lote ${row.lot}) de la declaración?`

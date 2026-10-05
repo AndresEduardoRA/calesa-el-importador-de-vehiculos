@@ -90,6 +90,16 @@ INSERT INTO public.expense_categories (id, name, description, sort_order) VALUES
   ('e2000000-0000-0000-0000-000000000014', 'Otros',                          'Cajón de sastre. Si una categoría se repite acá, conviene crearla.', 999)
 ON CONFLICT (id) DO NOTHING;
 
+-- «Se usa como» (H13, 20261005160000): la categoría de tributos y el tipo del comprobante. La
+-- migración marca estas mismas filas en producción; en un `db reset` corre antes que este seed y
+-- no las encuentra, así que el seed las marca él. Sólo si nadie tiene ya la marca (único).
+UPDATE public.expense_categories SET purpose_key = 'customs_taxes'
+ WHERE id = 'e2000000-0000-0000-0000-000000000011'
+   AND NOT EXISTS (SELECT 1 FROM public.expense_categories WHERE purpose_key = 'customs_taxes');
+UPDATE public.document_types SET purpose_key = 'customs_tax_receipt'
+ WHERE id = 'e1000000-0000-0000-0000-000000000010'
+   AND NOT EXISTS (SELECT 1 FROM public.document_types WHERE purpose_key = 'customs_tax_receipt');
+
 
 -- -----------------------------------------------------------------------------
 -- 3 y 4. Estados logísticos, transiciones, requisitos y jubilación

@@ -37,8 +37,14 @@ import {
  * `test/sql-parity/catalog.ts`.
  */
 
-/** La categoría de gasto «Tributos aduaneros», fijada por el seed. */
-const TRIBUTOS_CATEGORY_ID = 'e2000000-0000-0000-0000-000000000011'
+/**
+ * La categoría de gasto «Tributos aduaneros» que el seed fijaba por id. Desde H13
+ * (20261005160000) ninguna función ni ningún archivo de `logistica/` la escribe:
+ * es la categoría MARCADA «Se usa como» (`expense_categories.purpose_key`).
+ */
+const OLD_TRIBUTOS_CATEGORY_ID = 'e2000000-0000-0000-0000-000000000011'
+/** La lectura de la marca: `_customs_tax_category_id()` es su único lugar. */
+const TAX_MARK_READ = "purpose_key = 'customs_taxes'"
 
 const FEATURE_DIR = path.resolve(import.meta.dirname, '..')
 const TAX_PAYMENT_FILE = 'lib/tax-payment.ts'
@@ -95,13 +101,35 @@ function literals(chunk: string): string[] {
 }
 
 describe('SQL: la regla vive en una sola función, y las demás la delegan', () => {
-  it('el id de «Tributos aduaneros» aparece en UNA sola función de public', () => {
-    // Es la forma más directa de decir «la regla se escribe una vez». Una
-    // segunda función con este id en el cuerpo es, por definición, una segunda
-    // definición de «pagada» — aunque coincida hoy.
-    expect(functionsMentioning(TRIBUTOS_CATEGORY_ID)).toEqual([
+  it('ninguna función escribe el id fijo de «Tributos aduaneros»: la categoría es la marcada (H13)', () => {
+    // Antes de H13 el id aparecía en UNA función (logistics_customs_tax_status). Ahora en
+    // ninguna: una función con este id en el cuerpo es una segunda definición de «cuáles
+    // son los tributos» que ignora la marca.
+    expect(functionsMentioning(OLD_TRIBUTOS_CATEGORY_ID)).toEqual([])
+  })
+
+  it('la marca se lee en UNA sola función, y logistics_customs_tax_status la delega', () => {
+    expect(functionsMentioning(TAX_MARK_READ)).toEqual([
+      '_customs_tax_category_id',
+    ])
+    expect(functionsMentioning('_customs_tax_category_id')).toEqual([
       'logistics_customs_tax_status',
     ])
+  })
+
+  it('«Tributos pagados» (customs.taxes_paid) le pregunta el veredicto a logistics_customs_tax_status', () => {
+    // H8: la clave de dato se cumple cuando la DUI del vehículo está pagada ENTERA. No hay
+    // una segunda definición de «pagada»: la verdad de la clave lee el `status` de la
+    // función, y la clave con su regla de acceso delega en la verdad.
+    expect(functionsMentioning('logistics_customs_tax_status')).toContain(
+      '_vehicle_customs_truth',
+    )
+    const { src } = sqlFunction('_vehicle_customs_truth')
+    expect(src).toMatch(/s\.status\s*=\s*'pagado'/)
+    expect(src).not.toMatch(/expense/)
+    expect(sqlFunction('_vehicle_customs_fact').src).toContain(
+      'public._vehicle_customs_truth(p_vehicle_id, p_key)',
+    )
   })
 
   it('logistics_inbox_facts y logistics_customs_overdue_count la DELEGAN', () => {
@@ -144,14 +172,14 @@ describe('SQL ↔ TS: el mismo vocabulario de estados', () => {
 })
 
 describe('TypeScript: nadie en logistica/ reimplementa «pagada»', () => {
-  it('el id de «Tributos aduaneros» sólo se escribe en lib/tax-payment.ts', () => {
-    // El resto lo importa de ahí (actions/customs-actions.ts,
-    // queries/customs-vehicle-readiness.ts, components/…/allocate-expense-modal.tsx).
-    // Un literal suelto es alguien armando su propio filtro de gastos.
+  it('el id fijo de «Tributos aduaneros» no se escribe en ningún archivo de logistica/ (H13)', () => {
+    // Antes vivía sólo en lib/tax-payment.ts. Ahora la categoría se lee por su marca
+    // (`purpose_key`, vocabulario en configuracion/lib/catalog-purpose.ts): un literal
+    // suelto es alguien armando su propio filtro de gastos que ignora la marca.
     const offenders = featureSources()
-      .filter(({ source }) => source.includes(TRIBUTOS_CATEGORY_ID))
+      .filter(({ source }) => source.includes(OLD_TRIBUTOS_CATEGORY_ID))
       .map(({ file }) => file)
-    expect(offenders).toEqual([TAX_PAYMENT_FILE])
+    expect(offenders).toEqual([])
   })
 
   it('nadie compara paidVehicles contra activeVehicles — esa comparación ES la regla', () => {

@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import { TRIBUTOS_EXPENSE_CATEGORY_ID } from '../lib/tax-payment'
+import { CUSTOMS_TAXES_PURPOSE } from '@/features/configuracion/lib/catalog-purpose'
 import {
   getEntityVehiclesReadiness,
   type EntityVehicleReadiness,
@@ -24,7 +24,8 @@ export interface CustomsVehicleReadiness extends EntityVehicleReadiness {
  * **Esto no adivina nada, a diferencia del flete.** El flete de un embarque no
  * tiene FK y `getShipmentGroupReadiness` lo tiene que reconocer por el
  * prefijo de la nota; los tributos tienen `expense_category_id`, así que el
- * filtro es una FK y no una heurística de texto. `deleted_at is null` va
+ * filtro es la categoría marcada «Se usa como» tributos (H13), por la FK y
+ * no por una heurística de texto. `deleted_at is null` va
  * explícito: un gasto borrado suave no pagó nada.
  *
  * **Ojo con lo que este número NO es**: es el detalle por vehículo, para la
@@ -48,9 +49,11 @@ export async function getCustomsVehiclesReadiness(
     getEntityVehiclesReadiness(vehicles, boardStates),
     supabase
       .from('vehicle_expenses')
-      .select('vehicle_id, amount_usd, receipt_storage_path')
+      .select(
+        'vehicle_id, amount_usd, receipt_storage_path, category:expense_categories!inner(purpose_key)',
+      )
       .in('vehicle_id', vehicleIds)
-      .eq('expense_category_id', TRIBUTOS_EXPENSE_CATEGORY_ID)
+      .eq('category.purpose_key', CUSTOMS_TAXES_PURPOSE)
       .is('deleted_at', null),
   ])
 

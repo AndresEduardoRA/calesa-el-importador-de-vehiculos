@@ -57,6 +57,10 @@ const FIELD_LABEL: Record<string, string> = {
   counts_as_parts_arrival: 'Cuenta como llegada para repuestos',
   // La marca de fase de H9 (`set_phase_container_window`, un `state_updated` con sólo esta clave).
   allows_container_assignment: 'Se puede asignar contenedor',
+  // La ventana de la declaración (H8, `set_phase_customs_window`) y «Se usa como» de los dos
+  // catálogos (H13, `set_expense_category_purpose` / `set_document_type_purpose`).
+  allows_customs_declaration: 'Se puede meter o sacar de una declaración',
+  purpose_key: 'Se usa como',
   is_client_visible: 'Visible para el cliente',
   client_label: 'Nombre para el cliente',
   client_description: 'Descripción para el cliente',

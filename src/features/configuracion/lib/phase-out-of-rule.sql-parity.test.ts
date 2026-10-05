@@ -235,15 +235,20 @@ describe.each(FLOWS)('H3 — $name: el evaluador es el de la RPC', (flow) => {
 })
 
 describe('H3 — quién lo ve: el gate de cada lector es la política de lectura de lo que evalúa', () => {
-  it('USA: por vehículo, can_access_vehicle_logistics — igual a la política de vehicle_transport y de vehicle_documents', () => {
+  it('USA: por vehículo, can_access_vehicle_logistics — igual a la política de vehicle_transport, vehicle_documents y de lo que leen las claves de aduana', () => {
     for (const fn of ['vehicle_out_of_rule', 'vehicle_requirement_impact']) {
       expect(sqlFunction(fn).src).toContain(
         'public.can_access_vehicle_logistics(v.id)',
       )
     }
+    // H8: «Tiene DUI» y «Tributos pagados» leen la composición de la declaración y los gastos
+    // del vehículo; su lectura es la misma regla, así que el lector no nombra a nadie por un
+    // dato que quien mira no podría leer.
     for (const policy of [
       'vehicle_transport: leer',
       'vehicle_documents: leer',
+      'customs_declaration_vehicles: leer',
+      'vehicle_expenses: leer',
     ]) {
       const using = sqlPolicy(policy).using ?? ''
       expect(

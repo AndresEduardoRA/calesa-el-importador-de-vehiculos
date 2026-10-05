@@ -15,6 +15,8 @@ import {
   type FlowField,
 } from './flow-fields'
 import { resolveFlowRules, type FlowRules } from './flow-rules'
+import { buildCustomsAccessChecks } from './customs-access-check'
+import type { FlowRoleGrants } from './flow-role-rules'
 
 /**
  * Los tres flujos que gobierna `/configuracion/flujos` (docs/flujos-por-origen.md
@@ -110,6 +112,12 @@ export interface FlowStructure {
     label: string
     covers: string
   }
+  /**
+   * La ventana de la declaración de aduana (H8, `vehicle_states.allows_customs_declaration`):
+   * en qué fases se puede meter o sacar un vehículo de una declaración. Sólo USA: China
+   * nacionaliza con fase + documento y Repuestos no nacionaliza.
+   */
+  customsDeclaration: boolean
 }
 
 export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
@@ -127,6 +135,7 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
       covers:
         'el contenedor y la referencia de embarque (booking / BL) del vehículo',
     },
+    customsDeclaration: true,
   },
   // China (C1): sus fases se arman desde la pantalla como las de repuestos. Sus datos
   // evaluables llegaron con C2, sus documentos —con catálogo propio, decisión #6— con C5, y su
@@ -147,6 +156,7 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
       covers:
         'el contenedor y la referencia de embarque (booking / BL) de la unidad',
     },
+    customsDeclaration: false,
   },
   parts: {
     arrivalMarker: false,
@@ -161,6 +171,7 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
       covers:
         'el contenedor del repuesto, incluido pasar o quitar «Viaja con el vehículo»',
     },
+    customsDeclaration: false,
   },
 }
 
@@ -451,6 +462,11 @@ export interface BuildFlowModelInput {
    * muestran con el nombre de la fase que se pueda resolver y nada más.
    */
   connections?: FlowConnectionsInput
+  /**
+   * Los roles del flujo con sus permisos de logística (H8, `FlowRoleGrants.logisticsAccess`): sin
+   * esto «Revisar» no avisa de quien quedaría frenado por las claves de aduana. Sólo USA.
+   */
+  roleGrants?: FlowRoleGrants
 }
 
 /**
@@ -511,6 +527,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     durations,
     staleDefaultDays,
     connections: connectionsInput,
+    roleGrants,
   } = input
 
   const otherById = new Map(
@@ -663,7 +680,10 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     exits,
     retired,
     byId: new Map(vms.map((v) => [v.state.id, v])),
-    checks: buildFlowChecks(chain, kind, rules, connections, vms),
+    checks: [
+      ...buildFlowChecks(chain, kind, rules, connections, vms),
+      ...(kind === 'usa' ? buildCustomsAccessChecks(vms, roleGrants) : []),
+    ],
     connections,
     chainRows,
     totalVehiclesInChain: chain.reduce((acc, v) => acc + v.vehicles, 0),

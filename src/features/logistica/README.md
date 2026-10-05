@@ -1200,6 +1200,35 @@ declaración, sin agregar ninguna query. Declaraciones no usa puertos —el úni
 prerequisito que puede faltar son navieras/despachantes, que comparten
 `contact_companies` con Embarques.
 
+### Atada a las fases y a los requisitos (paso de Nacionalización, H8 y H13)
+
+Desde `20261005160000` (`docs/DECISIONES.md`, «El paso de Nacionalización») la declaración sigue
+siendo una entidad, pero:
+
+- **La ventana.** Cada fase de USA tiene «Se puede meter o sacar de una declaración»
+  (`vehicle_states.allows_customs_declaration`, nace encendida; se marca en el inspector de
+  `/configuracion/flujos`). Fuera de ella la base rechaza (`23514`) meter, sacar, pasar a otra
+  declaración y **borrar la declaración** que ampara al vehículo. El buscador del panel de vehículos
+  (`searchCustomsDeclarationVehicles`) ofrece sólo fases encendidas, activas y no finales. El
+  número, el aforo y los demás datos de la DUI se editan en cualquier fase.
+- **Las dos claves de dato.** «Tiene DUI» (`customs.dui`: activo en una declaración con número) y
+  «Tributos pagados» (`customs.taxes_paid`: su DUI pagada ENTERA, el `status` de
+  `logistics_customs_tax_status`) se piden en cualquier fase desde «Qué pide para entrar». Las evalúa
+  el mismo motor: la RPC de cambio de fase, «fuera de regla» (H3) y la ficha
+  (`vehicle_customs_facts`, en `queries/vehicle-field-facts.ts`). Para quien no ve la logística del
+  vehículo dan siempre «no cumplida»: la RPC no es un oráculo.
+- **La permanencia.** Estando en una fase que las pide no se vacía el número, no se saca el
+  vehículo, no se anula ni se recategoriza el pago, no se suma a la DUI un vehículo sin pagar, no se
+  borra la declaración y no se desmarca la categoría de tributos (`23514`, nombrando el vehículo y
+  la fase). Las acciones devuelven el mensaje tal cual.
+- **La hoja** (`customs_declaration_list`, `INVOKER`) va en apartados: primero las que tienen algún
+  vehículo en curso en una fase encendida, después las demás en curso (o sin vehículos), y las
+  terminadas (todos sus vehículos en fases finales) sólo con `?terminadas=1`.
+- **H13.** Qué categoría son los tributos y con qué tipo se archiva el comprobante lo dice la marca
+  «Se usa como» de cada catálogo (`purpose_key`; vocabulario en
+  `configuracion/lib/catalog-purpose.ts`), no un id fijo. La base lee la categoría en un solo lugar,
+  `_customs_tax_category_id()`.
+
 ### La tabla
 
 Seis columnas —`Declaración` (con el recinto de sub-línea) · `Despachante` ·
@@ -1223,7 +1252,7 @@ El aforo se dibuja con `lib/aforo.ts` (`badge badge-pine|badge-copper|
 badge-rust`, o `badge` pelado sin canal) y **no** con el `AFORO_STYLE`
 copiado que tenía el bug de contraste.
 
-**El orden es fijo**: `tax_due_date ASC NULLS LAST, id`. El desempate por
+**El orden es fijo**: el apartado (H8, arriba), y dentro de él `tax_due_date ASC NULLS LAST, id`. El desempate por
 `id` no es decorativo — sin un ORDER BY total, dos filas empatadas alternan
 de página y el «Ver 20 más» duplica o saltea. Nota: el prototipo dibuja
 la DUI pagada quinta, pero su propio subtítulo dice «ordenadas por el plazo de
@@ -1268,8 +1297,11 @@ editable: el pago de tributos en sí a veces va directo a la Aduana). Valida
 que la suma cuadre con el total antes de permitir confirmar, cliente y
 servidor.
 
-En modo `tributos` la categoría queda fijada en «Tributos aduaneros» y se
-puede adjuntar el comprobante — ver "El pago de tributos" abajo.
+En modo `tributos` la categoría queda fijada en la marcada «Se usa como»
+Tributos aduaneros (H13) y se puede adjuntar el comprobante — ver "El pago de
+tributos" abajo. Sin ninguna categoría marcada el modal lo dice y no deja
+guardar; sin tipo de documento marcado, el comprobante queda en cada gasto
+(`receipt_storage_path`) sin la copia documental.
 
 ### El pago de tributos, y por qué no hay columna de pago
 
@@ -1281,11 +1313,11 @@ desincronizado en cuanto cambie la lista de vehículos amparados. Es lo que el
 `COMMENT` de la tabla venía diciendo: «los tributos y honorarios del
 despachante en `vehicle_expenses`».
 
-| Dato        | Dónde vive                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monto       | `vehicle_expenses.amount`, categoría «Tributos aduaneros» (`e2000000-…-011`)                                                                |
-| Fecha       | `vehicle_expenses.expense_date`                                                                                                             |
-| Comprobante | `vehicle_documents` tipo «Comprobante de pago de tributos aduaneros» (`e1000000-…-010`), que ya era requisito **esperado** de la fase `023` |
+| Dato        | Dónde vive                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Monto       | `vehicle_expenses.amount`, la categoría marcada «Se usa como» Tributos aduaneros (H13; hoy `e2000000-…-011`)                               |
+| Fecha       | `vehicle_expenses.expense_date`                                                                                                            |
+| Comprobante | `vehicle_documents` del tipo marcado «Se usa como» comprobante de tributos (H13; hoy `e1000000-…-010`), requisito **esperado** de la `023` |
 
 **La condición de «pagada» vive en UN solo lugar**, y ese lugar es SQL: el
 `case` de `logistics_customs_tax_status()`

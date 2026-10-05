@@ -8,7 +8,7 @@
  * exactamente con su función.
  *
  * Las claves llevan prefijo de origen (§2.3) y los dos vocabularios no se
- * pisan: `transport.*` y `vehicle.*` son de vehículos; `item.*` es de repuestos
+ * pisan: `transport.*`, `vehicle.*` y `customs.*` son de vehículos; `item.*` es de repuestos
  * (y `project.*` desde B5/B7). Por eso `flowFieldLabel` puede resolver las de los dos
  * flujos con un solo lookup, y el test de paridad exige que no se solapen.
  *
@@ -29,6 +29,10 @@ export const FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'transport.eta', label: 'Llegada estimada' },
   { fieldKey: 'vehicle.vin', label: 'VIN' },
   { fieldKey: 'vehicle.current_lead', label: 'Cliente vinculado' },
+  // H8: las dos claves de aduana. Se cumplen leyendo la declaración (`_vehicle_customs_fact`):
+  // «Tiene DUI» = activo en una declaración con número; «Tributos pagados» = su DUI pagada entera.
+  { fieldKey: 'customs.dui', label: 'Tiene DUI' },
+  { fieldKey: 'customs.taxes_paid', label: 'Tributos pagados' },
 ]
 
 /**

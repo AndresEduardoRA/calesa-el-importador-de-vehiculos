@@ -8,6 +8,7 @@ import type {
   AforoChannel,
   CustomsDeclarationDetail,
   CustomsDeclarationsPage,
+  CustomsListGroup,
   EntityVehicleRow,
 } from '../types'
 import {
@@ -23,6 +24,8 @@ import {
 export interface CustomsDeclarationsListFilters {
   q?: string | undefined
   aforo?: string | undefined
+  /** Con las terminadas (`?terminadas=1`): todos sus vehículos en fases finales. */
+  includeFinished?: boolean | undefined
   /** Cuántas filas mostrar. El «Ver 20 más» del pie sube este número. */
   limit?: number | undefined
 }
@@ -31,49 +34,46 @@ export interface CustomsDeclarationsListFilters {
  *  datos de hoy el pie no aparece nunca. */
 export const CUSTOMS_PAGE_SIZE = 20
 
+const LIST_GROUPS: readonly CustomsListGroup[] = [
+  'en_fase',
+  'otra',
+  'terminada',
+]
+
 /**
- * Declaraciones aduaneras visibles para el caller. La RLS de
- * `customs_declarations` (20260801120003) ya resuelve el alcance por
- * asesor — admin/owner ven todas, un asesor solo las que amparan algún
- * vehículo al que tiene acceso — mismo criterio que `getShipmentsListData`,
- * así que acá tampoco hay que replicar ningún filtro de alcance.
+ * Declaraciones aduaneras visibles para el caller, agrupadas (H8): primero las que tienen algún
+ * vehículo en curso en una fase con la ventana de la declaración encendida, después las demás en
+ * curso, y las terminadas sólo con `includeFinished`. Lo decide `customs_declaration_list`
+ * (INVOKER): la RLS de `customs_declarations` ya resuelve el alcance por asesor, y el grupo se
+ * arma con los vehículos que el caller ve. El orden es total —grupo, plazo de tributos (sin plazo
+ * al final), id— para que el «Ver 20 más» no duplique ni saltee.
  */
 export async function getCustomsDeclarationsListData(
   filters: CustomsDeclarationsListFilters,
 ): Promise<CustomsDeclarationsPage> {
   const supabase = await createClient()
   const limit = filters.limit ?? CUSTOMS_PAGE_SIZE
+  const q = filters.q
+    ? `%${escapeLikePattern(normalizeSearch(filters.q))}%`
+    : null
 
-  let query = supabase
-    .from('customs_declarations')
-    .select(
-      'id, dui_number, aforo_channel, accepted_at, tax_due_date, customs_warehouse, broker:contact_companies(name)',
-      { count: 'exact' },
-    )
-    // El orden es FIJO y es el que el subtítulo afirma («ordenadas por el plazo
-    // de tributos»); no hay control de orden en la pantalla. El desempate por
-    // `id` no es decorativo: sin un ORDER BY total, dos filas con el mismo
-    // `tax_due_date` alternan de página y el «Ver 20 más» duplica o saltea
-    // (§E.5, la misma lección que La cadena).
-    .order('tax_due_date', { ascending: true, nullsFirst: false })
-    .order('id', { ascending: true })
-    .range(0, limit - 1)
-
-  if (filters.q) {
-    const nq = escapeLikePattern(normalizeSearch(filters.q))
-    query = query.ilike('dui_number', `%${nq}%`)
-  }
-  if (filters.aforo) {
-    query = query.eq('aforo_channel', filters.aforo)
-  }
-
-  const [{ data: declarations, count }, overdue] = await Promise.all([
-    query,
+  const [{ data: declarations, error }, overdue] = await Promise.all([
+    supabase.rpc('customs_declaration_list', {
+      ...(q ? { p_q: q } : {}),
+      ...(filters.aforo ? { p_aforo: filters.aforo } : {}),
+      p_include_finished: filters.includeFinished === true,
+      p_limit: limit,
+    }),
     getOverdueDeclarationsCount(supabase),
   ])
+  if (error) {
+    throw error
+  }
   const rows = declarations ?? []
+  const total = Number(rows[0]?.total_count ?? 0)
+  const finished = Number(rows[0]?.finished_count ?? 0)
   if (rows.length === 0) {
-    return { items: [], total: count ?? 0, overdue }
+    return { items: [], total: 0, finished, overdue }
   }
 
   // Acotado a los ids de ESTA página, como manda la regla del proyecto para
@@ -85,7 +85,6 @@ export async function getCustomsDeclarationsListData(
   )
 
   const items = rows.map((d) => {
-    const broker = Array.isArray(d.broker) ? d.broker[0] : d.broker
     const tax = taxByDeclaration.get(d.id) ?? {
       declarationId: d.id,
       taxDueDate: d.tax_due_date,
@@ -102,17 +101,20 @@ export async function getCustomsDeclarationsListData(
       aforoChannel: d.aforo_channel as AforoChannel | null,
       acceptedAt: d.accepted_at,
       taxDueDate: d.tax_due_date,
-      brokerName: broker?.name ?? null,
+      brokerName: d.broker_name,
       customsWarehouse: d.customs_warehouse,
       // El conteo de vehículos ya no es una segunda query: sale del mismo
       // `active_vehicles` del RPC, así que la columna «Vehículos» y el
       // denominador de «2 de 3 pagados» son literalmente el mismo número.
       vehicleCount: tax.activeVehicles,
       tax,
+      group: LIST_GROUPS.includes(d.list_group as CustomsListGroup)
+        ? (d.list_group as CustomsListGroup)
+        : 'otra',
     }
   })
 
-  return { items, total: count ?? items.length, overdue }
+  return { items, total, finished, overdue }
 }
 
 /**

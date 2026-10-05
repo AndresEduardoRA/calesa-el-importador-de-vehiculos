@@ -3,7 +3,14 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { BookText, Eye, Plus, RotateCw, TriangleAlert } from 'lucide-react'
+import {
+  BookText,
+  Eye,
+  Plus,
+  Receipt,
+  RotateCw,
+  TriangleAlert,
+} from 'lucide-react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
@@ -65,6 +72,7 @@ import {
 import { nobodyCanMoveMessage } from '@/features/configuracion/lib/part-role-rules'
 import type { UserRole } from '@/types/database'
 import { DocumentCatalogModal } from './document-catalog-modal'
+import { ExpenseCategoriesModal } from './expense-categories-modal'
 import { FlowChain } from './flow-chain'
 import { FlowChecks } from './flow-checks'
 import { FlowHistory } from './flow-history'
@@ -216,6 +224,25 @@ export interface FlujosActions {
     allows: boolean,
     expectedUpdatedAt?: string,
   ) => Promise<ActionResult>
+  /**
+   * Encender o apagar «Se puede meter o sacar de una declaración» en una fase de USA
+   * (`set_phase_customs_window`, H8). Mismo contrato que `onSetContainerWindow`.
+   */
+  onSetCustomsWindow?: (
+    stateId: string,
+    allows: boolean,
+    expectedUpdatedAt?: string,
+  ) => Promise<ActionResult>
+  /** «Se usa como» de un tipo de documento (H13, `set_document_type_purpose`). `null` = desmarcar. */
+  onSetDocumentTypePurpose?: (
+    id: string,
+    purpose: string | null,
+  ) => Promise<ActionResult>
+  /** «Se usa como» de una categoría de gasto (H13, `set_expense_category_purpose`). */
+  onSetExpenseCategoryPurpose?: (
+    id: string,
+    purpose: string | null,
+  ) => Promise<ActionResult>
 }
 
 /**
@@ -314,6 +341,7 @@ export function FlujosScreen({
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
   const [newStateOpen, setNewStateOpen] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(false)
+  const [expenseCatalogOpen, setExpenseCatalogOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
   const [transportOpen, setTransportOpen] = useState(false)
@@ -363,6 +391,7 @@ export function FlujosScreen({
         durations: data.durations,
         staleDefaultDays: data.staleDefaultDays,
         connections: data.connections,
+        roleGrants: data.roleGrants,
       }),
     [kind, rules, data, deletingId],
   )
@@ -937,7 +966,7 @@ export function FlujosScreen({
           size="sm"
           ariaLabel="Vista de la configuración del flujo"
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {caps.documentCatalog === 'modal' ? (
             <button
               type="button"
@@ -953,6 +982,17 @@ export function FlujosScreen({
               </Link>
             )
           )}
+          {caps.customsDeclaration &&
+            data.expenseCategories &&
+            actions.onSetExpenseCategoryPurpose && (
+              <button
+                type="button"
+                onClick={() => setExpenseCatalogOpen(true)}
+                className="btn btn-ghost btn-sm"
+              >
+                <Receipt size={15} /> Categorías de gasto
+              </button>
+            )}
           {canWrite ? (
             <button
               type="button"
@@ -1115,6 +1155,22 @@ export function FlujosScreen({
                       ),
                   }
                 : {})}
+              {...(actions.onSetCustomsWindow
+                ? {
+                    onSetCustomsWindow: (
+                      stateId: string,
+                      allows: boolean,
+                      expectedUpdatedAt: string,
+                    ) =>
+                      runMutation(() =>
+                        (actions.onSetCustomsWindow ?? missingAction)(
+                          stateId,
+                          allows,
+                          expectedUpdatedAt,
+                        ),
+                      ),
+                  }
+                : {})}
               {...(actions.onSetContainerWindow
                 ? {
                     onSetContainerWindow: (
@@ -1222,7 +1278,40 @@ export function FlujosScreen({
         onDelete={(doc) => {
           void handleDeleteDocumentType(doc)
         }}
+        purposeById={Object.fromEntries(
+          data.documentTypes.map((d) => [d.id, d.purpose_key]),
+        )}
+        {...(actions.onSetDocumentTypePurpose
+          ? {
+              onSetPurpose: (doc: { id: string }, purpose: string | null) =>
+                runMutation(() =>
+                  (actions.onSetDocumentTypePurpose ?? missingAction)(
+                    doc.id,
+                    purpose,
+                  ),
+                ),
+            }
+          : {})}
       />
+
+      {caps.customsDeclaration && data.expenseCategories && (
+        <ExpenseCategoriesModal
+          open={expenseCatalogOpen}
+          categories={data.expenseCategories}
+          canWrite={canWriteCatalog}
+          busy={pending}
+          error={error}
+          onClose={() => setExpenseCatalogOpen(false)}
+          onSetPurpose={(category, purpose) =>
+            runMutation(() =>
+              (actions.onSetExpenseCategoryPurpose ?? missingAction)(
+                category.id,
+                purpose,
+              ),
+            )
+          }
+        />
+      )}
 
       {dialog}
     </div>

@@ -17,6 +17,7 @@ import {
 } from '@/features/logistica/queries/customs'
 import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
 import type { CustomsActionKind } from '@/features/logistica/lib/tax-payment'
+import type { CustomsListGroup } from '@/features/logistica/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,6 +41,7 @@ export default async function DeclaracionesPage({
     aforo?: string
     open?: string
     n?: string
+    terminadas?: string
   }>
 }) {
   const sp = await searchParams
@@ -52,15 +54,26 @@ export default async function DeclaracionesPage({
 
   const permissions = await getLogisticsPermissions()
   const limit = Math.max(CUSTOMS_PAGE_SIZE, Number(sp.n) || CUSTOMS_PAGE_SIZE)
+  const includeFinished = sp.terminadas === '1'
 
   const [page, actionCounts, catalogs] = await Promise.all([
-    getCustomsDeclarationsListData({ q: sp.q, aforo: sp.aforo, limit }),
+    getCustomsDeclarationsListData({
+      q: sp.q,
+      aforo: sp.aforo,
+      includeFinished,
+      limit,
+    }),
     getCustomsActionCounts(),
     getLogisticsCatalogs(),
   ])
 
   const remaining = page.total - page.items.length
   const nextHref = buildMoreHref(sp, limit + CUSTOMS_PAGE_SIZE)
+  // H8: tres apartados en el orden que ya trae la base (en fase, las demás, terminadas).
+  const sections = LIST_SECTIONS.map((sec) => ({
+    ...sec,
+    items: page.items.filter((d) => d.group === sec.group),
+  })).filter((sec) => sec.items.length > 0)
 
   return (
     <section className="section mx-auto w-full max-w-295 space-y-6">
@@ -121,12 +134,26 @@ export default async function DeclaracionesPage({
         />
       ) : (
         <>
-          <CustomsTable
-            declarations={page.items}
-            today={boliviaToday()}
-            canWriteCustoms={permissions.canWriteCustoms}
-            canWriteExpenses={permissions.canWriteExpenses}
-          />
+          {sections.map((sec) => (
+            <div key={sec.group} className="space-y-2">
+              {sections.length > 1 || sec.group !== 'en_fase' ? (
+                <div>
+                  <h2 className="text-[13px] font-semibold text-(--color-ink)">
+                    {sec.title}
+                  </h2>
+                  <p className="text-[12px] text-(--color-ink-faint)">
+                    {sec.hint}
+                  </p>
+                </div>
+              ) : null}
+              <CustomsTable
+                declarations={sec.items}
+                today={boliviaToday()}
+                canWriteCustoms={permissions.canWriteCustoms}
+                canWriteExpenses={permissions.canWriteExpenses}
+              />
+            </div>
+          ))}
           {remaining > 0 && (
             <div className="flex justify-center">
               <Link href={nextHref} className="btn btn-secondary btn-sm">
@@ -136,8 +163,62 @@ export default async function DeclaracionesPage({
           )}
         </>
       )}
+
+      {page.finished > 0 && (
+        <div className="flex justify-center">
+          <Link
+            href={buildFinishedHref(sp, !includeFinished)}
+            className="text-[12.5px] font-medium text-(--color-copper-ink) hover:underline"
+          >
+            {includeFinished
+              ? 'Ocultar las terminadas'
+              : `Ver ${page.finished === 1 ? 'la terminada' : `las ${page.finished} terminadas`}`}
+          </Link>
+        </div>
+      )}
     </section>
   )
+}
+
+const LIST_SECTIONS: {
+  group: CustomsListGroup
+  title: string
+  hint: string
+}[] = [
+  {
+    group: 'en_fase',
+    title: 'En las fases de la declaración',
+    hint: 'Con algún vehículo en curso en una fase donde se arma la declaración.',
+  },
+  {
+    group: 'otra',
+    title: 'Las demás',
+    hint: 'Sin vehículos, o con sus vehículos en curso en fases donde no se arma la declaración (Configuración → Flujos).',
+  },
+  {
+    group: 'terminada',
+    title: 'Terminadas',
+    hint: 'Todos sus vehículos están en una fase final.',
+  },
+]
+
+/** Muestra u oculta las terminadas conservando los filtros (vuelve a la primera página). */
+function buildFinishedHref(
+  sp: { q?: string; aforo?: string },
+  show: boolean,
+): string {
+  const params = new URLSearchParams()
+  if (sp.q) {
+    params.set('q', sp.q)
+  }
+  if (sp.aforo) {
+    params.set('aforo', sp.aforo)
+  }
+  if (show) {
+    params.set('terminadas', '1')
+  }
+  const query = params.toString()
+  return `/logistica/declaraciones${query ? `?${query}` : ''}`
 }
 
 /**
@@ -207,7 +288,7 @@ function DeclaracionesEmptyState({
  *  servidor y no un fetch de cliente: la pantalla tiene 6 filas, no hace falta
  *  el aparato de La cadena. */
 function buildMoreHref(
-  sp: { q?: string; aforo?: string },
+  sp: { q?: string; aforo?: string; terminadas?: string },
   next: number,
 ): string {
   const params = new URLSearchParams()
@@ -216,6 +297,9 @@ function buildMoreHref(
   }
   if (sp.aforo) {
     params.set('aforo', sp.aforo)
+  }
+  if (sp.terminadas === '1') {
+    params.set('terminadas', '1')
   }
   params.set('n', String(next))
   return `/logistica/declaraciones?${params.toString()}`

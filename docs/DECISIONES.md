@@ -11230,3 +11230,120 @@ La seed (`05_logistica_ops.sql`) corre después del backfill de A3 y **repite el
   (dos filas de auditoría, el contenedor intacto) y, con la fase sin la marca, la página traba la edición nombrándolos; «Marcar llegó» ofrece sólo la fase a la que el grafo deja ir (no la
   otra activa), mueve a los dos por `change_vehicle_state` y deja «Llegó en el embarque X, <fecha>» en el historial; y un enlace viejo a `/logistica/embarques/<id>` llega al grupo de la
   referencia de ese embarque (un id inexistente, a la hoja)—.
+
+## 2026-10-05 — El paso de Nacionalización: la declaración atada a las fases y a los requisitos (H8, H13)
+
+**Problema** (`docs/auditoria-coherencia.md`, H8 —sondas c0–c4— y H13). La declaración (`customs_declarations` y su tabla puente) no aparecía en ninguna fase, requisito ni clave de
+dato: se declaraba en cualquier fase (c1), se entraba a «En nacionalización» sin declaración (c3), y se salía sin pagar (c4) porque «pagada» sólo existía en
+`logistics_customs_tax_status()` y nadie la consultaba al mover. Y «pagada» dependía de dos UUID fijos del seed sobre catálogos que se editan (H13). Datos de producción, consultados por el
+dueño el 2026-10-05: 1 declaración, 1 vehículo, 0 tributos por vencer.
+
+### Las decisiones del dueño (2026-10-05)
+
+1. **La declaración se mantiene como entidad** (una DUI, varios vehículos; número, aforo, aceptación, plazo de tributos, despachante y recinto son de la DUI), pero queda atada a las fases
+   y a los requisitos. No se pasó al modelo «dato del vehículo» (N-A de §2.4 de la auditoría).
+2. **China sigue nacionalizando con fase + documento**; sus datos de DUI quedan fuera de alcance (anotado en la auditoría).
+3. **Un interruptor por fase en USA, como el de H9**, dice en qué fases se puede meter o sacar un vehículo de una declaración; la base lo impone y nace encendido. El buscador ofrece sólo
+   vehículos en fases encendidas, activas y no finales.
+4. **Dos claves de dato para pedir en cualquier fase USA**: «Tiene DUI» (está en una declaración con número) y «Tributos pagados», evaluadas por el mismo motor que las demás.
+5. **«Tributos pagados» = la DUI del vehículo pagada ENTERA** (`logistics_customs_tax_status = 'pagado'`), no por vehículo: la aduana libera por DUI, y con pago parcial no sale ninguno.
+6. **H13: la categoría de gasto y el tipo de documento se marcan desde su catálogo**, como «Se usa como» en Contactos; las marcas iniciales son las de hoy. Para las categorías de gasto, que
+   no tenían pantalla, **una lista mínima «Categorías de gasto» con «Se usa como», sin alta, renombre ni borrado**. La marca del tipo de documento sólo decide cómo se archiva el comprobante.
+7. **La lista de declaraciones** sube las que tienen algún vehículo en curso (fase no final, fuera de la papelera) en una fase encendida; las que tienen todos sus vehículos terminados van
+   aparte, como `?terminados` en Embarques.
+8. **«Revisar» avisa** si una fase USA pide «Tiene DUI» o «Tributos pagados» y entre los roles que pueden mover hacia ella hay alguno sin acceso a la logística del vehículo.
+9. **La navegación y el aviso de plazo de tributos no se tocan**: vuelven en el paso de la revocación de la política del 2026-09-23.
+
+### Qué se cambió
+
+1. `20261005150000_expense_category_log_action.sql` — el valor `expense_category_updated` de `log_action`, solo en su archivo (55P04).
+2. `20261005160000_customs_declaration_by_phase.sql`, una transacción:
+   - **La ventana**: `vehicle_states.allows_customs_declaration boolean NOT NULL DEFAULT true`; `set_phase_customs_window(fase, permitir, updated_at esperado)` (`DEFINER`, gate
+     `logistics.state_config.write`, `PT409`, sin cambio no audita, fila `state_updated`); los triggers de fila `trg_customs_declaration_vehicles_window` (meter, sacar —`removed_at` o
+     `DELETE`— y pasar a otra declaración) y `trg_customs_declarations_delete_window` (borrar la declaración saca a sus vehículos en `CASCADE`, que no pasa por el de la composición).
+   - **Las claves**: `customs.dui` y `customs.taxes_paid` en `_vehicle_state_requirement_fields()` (las nueve filas de antes, iguales); `_vehicle_field_is_set` (en producción) gana dos
+     `WHEN` que delegan en `_vehicle_customs_fact` (sus nueve ramas, iguales; sigue `INVOKER`); `_vehicle_customs_truth` (la verdad, sin regla de acceso, sólo para el motor);
+     `_vehicle_customs_fact` (`DEFINER`: `can_access_vehicle_logistics` Y la verdad); `vehicle_customs_facts(ids)` para la ficha.
+   - **La permanencia**: triggers de SENTENCIA, antes y después, sobre `customs_declaration_vehicles` (todo), `customs_declarations` (`dui_number`, borrado), `vehicle_expenses`
+     (`deleted_at`, categoría, vehículo, borrado) y `expense_categories` (`purpose_key`, borrado), con `_customs_keep_snapshot` / `_customs_keep_check`.
+   - **H13**: `purpose_key` con `CHECK` y un índice único parcial en `expense_categories` (`customs_taxes`) y `document_types` (`customs_tax_receipt`); la migración marca `e2…011` y
+     `e1…010` (en un `db reset` corre antes que el seed, que las marca él: `02_catalogos.sql`); `_customs_tax_category_id()`; `set_expense_category_purpose` y
+     `set_document_type_purpose` (`DEFINER`, `logistics.catalog.write`, otra con la marca 23505 nombrándola, auditadas).
+   - **`logistics_customs_tax_status`** (fijada por `test/sql-parity`): misma firma, mismas columnas y el mismo `CASE`; el literal de la categoría pasa a ser
+     `_customs_tax_category_id()`, y un vehículo en la papelera no cuenta como vehículo de la DUI también leída como `postgres` (decisión 6 de abajo).
+   - **`customs_declaration_list(...)`** (`INVOKER`): la hoja agrupada y paginada.
+3. La app: el inspector de la fase USA gana la sección «Declaración de aduana»; `/configuracion/flujos` gana «Categorías de gasto» (con «Se usa como») y «Se usa como» en el catálogo de
+   documentos; «Revisar» gana el aviso `aduana-sin-acceso` (`configuracion/lib/customs-access-check.ts`, con los permisos de cada rol en `FlowRoleGrants.logisticsAccess`); el espejo TS
+   de las claves (`flow-fields.ts`, `vehicle-field-status.ts`, `vehicle-field-facts.ts`, que lee `vehicle_customs_facts`); «Registrar pago», el modal y la readiness leen la categoría y
+   el tipo MARCADOS (el vocabulario vive en `configuracion/lib/catalog-purpose.ts`; las constantes `TRIBUTOS_EXPENSE_CATEGORY_ID` y `TAX_RECEIPT_DOCUMENT_TYPE_ID` desaparecieron);
+   el buscador de la declaración (`searchCustomsDeclarationVehicles`); y `/logistica/declaraciones` en tres apartados con `?terminadas=1`.
+
+### Decisiones de este paso
+
+1. **Sin oráculo, sin tocar `change_vehicle_state`.** Quién ve la declaración, su composición y sus gastos lo decide la misma regla en las tres tablas: `logistics.read.all` o
+   `can_access_vehicle_logistics(vehículo)`. La RPC de cambio de fase corre como `postgres` pero `auth.uid()` sigue siendo quien mueve, así que `_vehicle_customs_fact` le da «no
+   cumplida» SIEMPRE a quien no ve la logística del vehículo: la respuesta es la misma con la DUI pagada que sin declaración (F40 lo mide comparando las dos respuestas). El precio: esa
+   persona nunca entra a una fase que pida estas claves; es lo que avisa «Revisar» (decisión 8 del dueño). Cambiar el cuerpo de `change_vehicle_state` habría reabierto tres tests de
+   «sólo inserciones».
+2. **Quien sí ve recibe el veredicto de la DUI ENTERA**, aunque no vea a los demás vehículos de esa DUI (`_vehicle_customs_fact` es `DEFINER`). Es un bit sobre su propio vehículo —«su
+   DUI está pagada»—, sin montos, fechas ni nombres de los otros; es lo que necesita la aduana y lo que contesta la RPC.
+3. **La permanencia no usa los triggers genéricos de H2**, por tres razones: borrar una declaración arrastra a sus vehículos en `CASCADE` (`pg_trigger_depth() > 1`, que H2 no mira), un
+   pago o un vehículo más cambian el veredicto de TODA la DUI (no sólo el de la fila que se escribe), y `delete_vehicle_expense` (`DEFINER`) no mira el acceso de quien borra. Por eso es de
+   SENTENCIA, sobre los vehículos parados en una fase que pide alguna de las dos claves, y con la VERDAD (no con la regla de acceso de quien escribe). Cambiar de fase no es perder (compara
+   sólo si el vehículo sigue en la misma fase), y lo que ya estaba fuera de regla se sigue editando.
+4. **Desmarcar la categoría de tributos o pasarle la marca a otra** pasa por esa permanencia: se rechaza si deja a alguien de una fase que pide «Tributos pagados» sin cumplirla. Marcar otra
+   cuando ya hay una se rechaza nombrándola (hay que desmarcar primero, como en Contactos): así desmarcar y marcar son dos pasos y la permanencia mide cada uno. Borrar la categoría marcada
+   con gastos ya lo impide la FK (cuenta también los borrados suaves); sin gastos, se borra y ningún vehículo cambia. Sin categoría marcada, ninguna DUI con vehículos está pagada, nadie
+   cumple «Tributos pagados» y el modal de «Registrar pago» lo explica y no deja guardar.
+5. **El tipo del comprobante no decide nada.** Desmarcarlo o borrarlo (el catálogo ya sólo deja borrar tipos huérfanos): «Registrar pago» guarda el gasto con su comprobante
+   (`receipt_storage_path`) y omite la copia como documento, como ya hacía si el tipo no existía.
+6. **Un vehículo en la papelera no es vehículo de la DUI**, tampoco cuando el motor lee `logistics_customs_tax_status` como `postgres`. Con RLS ya no contaba (la RESTRICTIVE de
+   `customs_declaration_vehicles`); sin el filtro explícito, un vehículo en la papelera sin pagar dejaba la DUI «parcial» para la RPC mientras `/logistica/declaraciones` la mostraba pagada.
+7. **La ventana mira la composición, no los datos de la DUI**: número, aforo, plazo, despachante y recinto se siguen editando en cualquier fase (los protege, si una fase los pide, la
+   permanencia). La regla del canal de aforo de las acciones (`addVehicleToCustomsDeclaration`) sigue como estaba.
+8. **Los tres apartados de la hoja**: «en fase» (algún vehículo en curso en una fase encendida), «las demás» (en curso en fases apagadas, sin fase, o sin vehículos —una DUI recién creada
+   tiene que verse para poder llenarla—) y «terminadas» (todos sus vehículos en fases finales), sólo con `?terminadas=1`. Las tiles siguen contando todo el alcance. Con todo encendido
+   (como nace) la hoja se ve como antes salvo las terminadas.
+9. **«Revisar» mira roles, no personas**: avisa si un rol que puede mover hacia la fase (dueño y admin siempre, el asesor si la regla lo nombra, los adicionales concedidos ahí y los que
+   tienen `logistics.state.transition.any`) no tiene `logistics.read.all`. Un asesor ve la logística de sus vehículos, así que el aviso dice «con los vehículos cuya logística no ve».
+
+### Qué queda fuera de regla con la seed
+
+**Nada nuevo**: ninguna fase pide las claves nuevas y la ventana nace encendida en todas (los 21 de H3 siguen igual). Si mañana se pidiera «Tiene DUI» desde «RUAT en trámite» en
+adelante, quedarían 2 (el de RUAT sin número y el de «Pago parcial», que está en una declaración sin número). En producción tampoco cambia nada mientras nadie lo configure.
+
+### Lo que se vio y no se tocó (anotado en la auditoría)
+
+- **Las claves de transporte dan un bit a quien mueve sin ver** (H17): `change_vehicle_state` evalúa `transport.*` como `postgres`, así que quien mueve un vehículo cuya logística no ve
+  aprende si tiene naviera, contenedor o fechas por el mensaje de rechazo. Las claves de aduana no lo tienen (decisión 1); las de transporte siguen como estaban.
+- **China**: sus datos de DUI (decisión 2 del dueño).
+
+### Los tests existentes que cambiaron (con visto bueno)
+
+- `logistica/lib/customs-tax-paid.sql-parity.test.ts`: «el id aparece en UNA sola función» pasa a «ninguna función escribe el id; la marca se lee en UNA (`_customs_tax_category_id`) y
+  `logistics_customs_tax_status` la delega; «Tributos pagados» le pregunta el veredicto»; «el id sólo en `lib/tax-payment.ts`» pasa a «en ningún archivo de `logistica/`».
+- `test/sql-parity/manifest.ts`: las sondas de la marca y de `_customs_tax_category_id` (la del id viejo queda, para afirmar que no aparece), y las funciones, políticas y triggers nuevos.
+- `logistica/actions/customs-actions.test.ts`: la categoría marcada en vez de la constante, más los casos «sin marca», «otra categoría» y «sin tipo marcado».
+- `configuracion/lib/phase-out-of-rule.sql-parity.test.ts`: el permiso de H3 también es igual a la lectura de `customs_declaration_vehicles` y `vehicle_expenses`.
+- Las fixtures que arman una fase USA completa (19 archivos): `allows_customs_declaration: true`. En tres de ellos (`flujos-screen-fuera-de-regla`, `state-requirements-section`,
+  `flow-model.test`), además, `purpose_key: null` en la fixture de un tipo de documento, por la misma razón (el tipo lo pide): no estaba en la lista del plan.
+- `test/sql-parity/trash-readers.ts`: `_customs_keep_check` y `customs_declaration_delete_window` clasificadas (`filtra`).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): las dos migraciones y la seed (que marca las dos filas de hoy) aplicadas. `pnpm gen:types` y
+  `pnpm gen:sql-snapshot` regenerados; `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings.
+- **Tests:** `pnpm test` verde (**5662**; el único skip es el generador opt-in del golden de tarjetas). Nuevos: `logistica/lib/customs-by-phase.sql-parity.test.ts` (la ventana, las
+  claves y su delegación, la verdad y la regla de acceso, la permanencia de sentencia, las marcas, los grants), `configuracion/lib/customs-access-check.test.ts` (el aviso de «Revisar»)
+  y `logistica/lib/vehicle-field-status-customs.test.ts`.
+- **`pnpm verify:leaks`: 679 OK · 0 FAIL** (los 607 de antes y **F40**, 72). F40 mide como dueño y como admin: c1 (meter, sacar, pasar de declaración y borrar la declaración fuera de
+  la ventana), c2/c3 (entrar sin declaración, con la DUI sin número, con la DUI parcial), el oráculo (el asesor que no ve recibe la misma respuesta con la DUI pagada que sin
+  declaración; `_vehicle_customs_fact` directo da false; `_vehicle_customs_truth` no la ejecuta), la permanencia (sacar, borrar la fila, vaciar o blanquear el número, anular el pago
+  por la RPC, recategorizarlo, borrarlo, sumar uno sin pagar, borrar la declaración, desmarcar la categoría por la RPC y por la API), los controles que deben pasar, las RPC (42501,
+  `PT409`, sin cambio no audita, 23505, 22023) y anon. Se probó **rompiéndolo a propósito**, dentro de una transacción: con los triggers de la ventana apagados fallan 34; con
+  `_vehicle_customs_fact` sin la regla de acceso, 3 (el oráculo); con los triggers de permanencia apagados, 27.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: sin diferencias (`baseline.csv` y `baseline-policies.sql` idénticos; `state_transition` idéntica).
+- **e2e:** **la suite completa, 236 de 236** (21,3 min, una sola corrida limpia, sin reintentos; los 235 de antes más `e2e/nacionalizacion-requisitos.spec.ts`), sobre un `db reset`
+  limpio con kong reiniciado. Una primera corrida se cortó a los 88 tests porque `flujos-roles-ui.spec.ts` («en teléfono (390 px)») encontró que el botón nuevo «Categorías de gasto»
+  desbordaba la barra a 390 px; la barra pasó a `flex-wrap` y la suite se corrió entera de nuevo. Nuevo: `e2e/nacionalizacion-requisitos.spec.ts` —se pide «Tributos pagados»
+  (bloqueante) desde el inspector, la ficha logística de un vehículo con la DUI con número y sin pagar frena el destino con ese motivo, y pagada la DUI entera el destino se libera—.

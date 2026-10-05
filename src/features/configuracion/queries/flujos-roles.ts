@@ -7,6 +7,7 @@ import type {
   FlowRoleGrants,
   FlowRoleOption,
 } from '@/features/configuracion/lib/flow-role-rules'
+import type { UserRole } from '@/types/database'
 
 /**
  * Los roles adicionales concedidos en el flujo de vehículos (las dos tablas
@@ -49,7 +50,6 @@ export async function getFlowRoleGrants(): Promise<FlowRoleGrants> {
       supabase
         .from('roles')
         .select('id, key, name, is_system, sort_order')
-        .eq('is_system', false)
         .order('sort_order', { ascending: false })
         .order('name'),
     ),
@@ -85,28 +85,53 @@ export async function getFlowRoleGrants(): Promise<FlowRoleGrants> {
     ])
   }
 
-  const options: FlowRoleOption[] = (roles ?? []).map((r) => {
-    const isDominated = dominatedByKey.get(r.key) ?? false
+  const allRoles = roles ?? []
+  const options: FlowRoleOption[] = allRoles
+    .filter((r) => !r.is_system)
+    .map((r) => {
+      const isDominated = dominatedByKey.get(r.key) ?? false
+      return {
+        id: r.id,
+        key: r.key,
+        name: r.name,
+        isSystem: r.is_system,
+        isDominated,
+        missingPermissions: isDominated
+          ? []
+          : (keysByRole.get(r.id) ?? [])
+              .filter((k) => !mineSet.has(k))
+              .map((k) => permissionName.get(k) ?? k)
+              .sort((a, b) => a.localeCompare(b, 'es')),
+      }
+    })
+
+  // H8: quién ve toda la logística y quién mueve a cualquier fase, para el aviso de «Revisar»
+  // de las claves de aduana. Los de sistema van por su `key` (es lo que guarda `allowed_roles`).
+  const holders = (permission: string) => {
+    const withKey = allRoles.filter((r) =>
+      (keysByRole.get(r.id) ?? []).includes(permission),
+    )
     return {
-      id: r.id,
-      key: r.key,
-      name: r.name,
-      isSystem: r.is_system,
-      isDominated,
-      missingPermissions: isDominated
-        ? []
-        : (keysByRole.get(r.id) ?? [])
-            .filter((k) => !mineSet.has(k))
-            .map((k) => permissionName.get(k) ?? k)
-            .sort((a, b) => a.localeCompare(b, 'es')),
+      system: withKey
+        .filter((r) => r.is_system && isUserRole(r.key))
+        .map((r) => r.key as UserRole),
+      roleIds: withKey.filter((r) => !r.is_system).map((r) => r.id),
     }
-  })
+  }
 
   return {
     roles: options,
     byState: groupIds(stateRows ?? [], 'state_id'),
     byTransition: groupIds(transitionRows ?? [], 'transition_id'),
+    logisticsAccess: {
+      readAll: holders('logistics.read.all'),
+      transitionAny: holders('logistics.state.transition.any'),
+    },
   }
+}
+
+function isUserRole(key: string): key is UserRole {
+  return key === 'owner' || key === 'admin' || key === 'advisor'
 }
 
 export function groupIds<K extends string>(

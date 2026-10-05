@@ -3,9 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import {
-  TAX_RECEIPT_DOCUMENT_TYPE_ID,
-  TRIBUTOS_EXPENSE_CATEGORY_ID,
-} from '../lib/tax-payment'
+  CUSTOMS_TAX_RECEIPT_PURPOSE,
+  CUSTOMS_TAXES_PURPOSE,
+} from '@/features/configuracion/lib/catalog-purpose'
 import {
   buildBulkTransitionPreview,
   concurrencyConflict,
@@ -379,9 +379,6 @@ export async function registerCustomsTaxPayment(
   receiptStoragePath: string | null,
   receiptFile: { name: string; mimeType: string | null; size: number } | null,
 ): Promise<ActionResult & { orphanPath?: string }> {
-  if (fields.expenseCategoryId !== TRIBUTOS_EXPENSE_CATEGORY_ID) {
-    return { error: 'Esta acción registra solo tributos aduaneros.' }
-  }
   const invalid = validateAllocation(fields, rows)
   if (invalid) {
     return { error: invalid }
@@ -395,14 +392,40 @@ export async function registerCustomsTaxPayment(
     return { error: 'No autenticado' }
   }
 
+  // H13: qué categoría es «tributos» y con qué tipo se archiva el comprobante
+  // lo dice la marca «Se usa como» de cada catálogo, no un id fijo.
+  const [{ data: taxCategory }, { data: receiptType }] = await Promise.all([
+    supabase
+      .from('expense_categories')
+      .select('id')
+      .eq('purpose_key', CUSTOMS_TAXES_PURPOSE)
+      .maybeSingle(),
+    supabase
+      .from('document_types')
+      .select('id')
+      .eq('purpose_key', CUSTOMS_TAX_RECEIPT_PURPOSE)
+      .maybeSingle(),
+  ])
+  if (taxCategory == null) {
+    return {
+      error:
+        'Ninguna categoría de gasto se usa como Tributos aduaneros. Marcala en Configuración → Flujos → Categorías de gasto.',
+    }
+  }
+  if (fields.expenseCategoryId !== taxCategory.id) {
+    return { error: 'Esta acción registra solo tributos aduaneros.' }
+  }
+
   let documentIds: string[] = []
-  if (receiptStoragePath != null) {
+  // Sin tipo marcado como comprobante el pago se registra igual: el archivo
+  // queda en cada gasto (`receipt_storage_path`), sin la copia documental.
+  if (receiptStoragePath != null && receiptType != null) {
     const { data, error } = await supabase
       .from('vehicle_documents')
       .insert(
         rows.map((r) => ({
           vehicle_id: r.vehicleId,
-          document_type_id: TAX_RECEIPT_DOCUMENT_TYPE_ID,
+          document_type_id: receiptType.id,
           status: 'uploaded' as const,
           storage_path: receiptStoragePath,
           filename: receiptFile?.name ?? null,
@@ -413,8 +436,8 @@ export async function registerCustomsTaxPayment(
       )
       .select('id')
     if (error) {
-      // El tipo fijo del comprobante pertenecía al seed, pero desde que el
-      // catálogo permite borrar tipos huérfanos puede no existir. El archivo
+      // El tipo marcado como comprobante pudo borrarse entre la lectura y el
+      // INSERT (el catálogo permite borrar tipos huérfanos). El archivo
       // sigue teniendo un vínculo canónico y visible en cada gasto mediante
       // `vehicle_expenses.receipt_storage_path`, así que esta FK concreta no
       // debe impedir registrar el pago. El INSERT es atómico: ante 23503 no se

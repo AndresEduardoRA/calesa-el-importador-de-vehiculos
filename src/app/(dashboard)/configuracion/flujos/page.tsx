@@ -67,6 +67,11 @@ import {
 } from '@/features/configuracion/lib/flow-access'
 import { setFlowRule } from '@/features/configuracion/actions/flow-settings-actions'
 import { setPhaseContainerWindow } from '@/features/configuracion/actions/phase-container-actions'
+import {
+  setDocumentTypePurpose,
+  setExpenseCategoryPurpose,
+  setPhaseCustomsWindow,
+} from '@/features/configuracion/actions/customs-config-actions'
 import { previewRequirementImpact } from '@/features/configuracion/actions/requirement-impact-actions'
 import { setFlowTransportOffer } from '@/features/configuracion/actions/flow-transport-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
@@ -229,6 +234,10 @@ async function UsaFlow({
           onSetFlowRule: setFlowRule.bind(null, 'usa'),
           onSetContainerWindow: setPhaseContainerWindow.bind(null, 'usa'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'usa'),
+          // H8 y H13: la ventana de la declaración y «Se usa como» de los dos catálogos.
+          onSetCustomsWindow: setPhaseCustomsWindow,
+          onSetDocumentTypePurpose: setDocumentTypePurpose,
+          onSetExpenseCategoryPurpose: setExpenseCategoryPurpose,
         }}
       />
     </>

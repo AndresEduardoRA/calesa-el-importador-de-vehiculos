@@ -57,6 +57,8 @@ export function partStateAsFlowState(p: PartState): VehicleState {
     counts_as_parts_arrival: false,
     // H9: la marca de la fase se lee tal cual: el interruptor del inspector es el mismo en los tres flujos.
     allows_container_assignment: p.allows_container_assignment,
+    // H8: la ventana de la declaración de aduana sólo existe en USA; el inspector no la muestra acá.
+    allows_customs_declaration: false,
   }
 }
 
@@ -98,5 +100,7 @@ export function partDocumentTypeAsDocumentType(
     updated_by: d.updated_by,
     // Sólo gobierna el portal del cliente de vehículos.
     is_client_visible_allowed: false,
+    // H13: «Se usa como» sólo existe en el catálogo de USA.
+    purpose_key: null,
   }
 }

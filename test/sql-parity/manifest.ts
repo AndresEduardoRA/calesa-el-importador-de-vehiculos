@@ -484,6 +484,26 @@ export const MANIFEST_FUNCTIONS = [
   // gemela de set_china_container_transport.
   'vehicle_shipment_groups',
   'set_vehicle_shipment_transport',
+
+  // logistica/lib/customs-by-phase.sql-parity.test.ts: el paso de Nacionalización (H8 y H13 de
+  // docs/auditoria-coherencia.md, migración 20261005160000). La declaración atada a las fases (la
+  // ventana), las dos claves de dato de aduana, su permanencia y las marcas «Se usa como».
+  '_customs_tax_category_id',
+  '_vehicle_customs_truth',
+  '_vehicle_customs_fact',
+  'vehicle_customs_facts',
+  '_customs_window_message',
+  '_customs_window_assert',
+  'customs_declaration_vehicle_window',
+  'customs_declaration_delete_window',
+  '_customs_keep_snapshot',
+  '_customs_keep_check',
+  'customs_keep_before',
+  'customs_keep_after',
+  'set_phase_customs_window',
+  'set_expense_category_purpose',
+  'set_document_type_purpose',
+  'customs_declaration_list',
 ] as const
 
 /**
@@ -718,6 +738,9 @@ export const MANIFEST_POLICIES = [
   // USA repite a mano con can_access_vehicle_logistics (las de China y Repuestos ya están arriba).
   'vehicle_transport: leer',
   'vehicle_documents: leer',
+  // H8: lo que leen las dos claves de aduana, con la misma regla.
+  'customs_declaration_vehicles: leer',
+  'vehicle_expenses: leer',
 ] as const
 
 /**
@@ -1234,6 +1257,18 @@ export const MANIFEST_TRIGGERS = [
   'trg_vehicle_transport_container_window',
   'trg_china_unit_transport_container_window',
   'trg_part_items_window_container',
+  // logistica/lib/customs-by-phase.sql-parity.test.ts (H8): la ventana de la declaración y la
+  // permanencia de las dos claves de aduana (de SENTENCIA, antes y después).
+  'trg_customs_declaration_vehicles_window',
+  'trg_customs_declarations_delete_window',
+  'trg_customs_declaration_vehicles_keep_b',
+  'trg_customs_declaration_vehicles_keep_a',
+  'trg_customs_declarations_keep_b',
+  'trg_customs_declarations_keep_a',
+  'trg_vehicle_expenses_customs_keep_b',
+  'trg_vehicle_expenses_customs_keep_a',
+  'trg_expense_categories_customs_keep_b',
+  'trg_expense_categories_customs_keep_a',
 ] as const
 
 /**
@@ -1383,9 +1418,13 @@ export const MANIFEST_VIEW_COLUMN_USAGE = [
 ] as const
 
 export const MANIFEST_PROBES = [
-  // La categoría de gasto «Tributos aduaneros». Tiene que aparecer en UNA sola
-  // función: la condición de «pagada» se escribe una vez.
+  // La categoría de gasto «Tributos aduaneros» de antes de H13. Desde
+  // 20261005160000 no la escribe NINGUNA función: es la categoría marcada.
   'e2000000-0000-0000-0000-000000000011',
+  // H13: la lectura de la marca «Se usa como» de tributos. Tiene que aparecer en
+  // UNA sola función (_customs_tax_category_id), y la delega quien la necesita.
+  "purpose_key = 'customs_taxes'",
+  '_customs_tax_category_id',
   // Quién delega en la definición de «pagada» en vez de recalcularla.
   'logistics_customs_tax_status',
   // Quién delega en la condición de «lead dormido» en vez de recalcularla:
