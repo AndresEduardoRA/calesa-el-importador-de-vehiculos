@@ -477,4 +477,15 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicles'],
     why: 'H3: cuenta cuántos vehículos quedarían fuera de regla. Sólo cuenta vehículos fuera de la papelera (v.deleted_at is null): la DEFINER no confía en que la RLS esconda uno borrado.',
   },
+  // ── H9 (docs/auditoria-coherencia.md): en qué fases se puede asignar un contenedor ───────────────
+  'public.vehicle_container_window': {
+    kind: 'filtra',
+    tables: ['vehicle_transport', 'vehicles'],
+    why: 'Sólo lee el nombre, el lote y la fase de un vehículo VIVO (v.deleted_at is null) para decidir y nombrar el rechazo: uno en la papelera no tiene fase que gobierne, no se rechaza ni se nombra. Del transporte sólo pregunta si la fila ya existe (un upsert dispara el BEFORE INSERT), y no devuelve nada de ella.',
+  },
+  'public._part_project_container': {
+    kind: 'filtra',
+    tables: ['vehicle_transport', 'vehicles'],
+    why: 'Es el JOIN de la vista part_item_transport: el transporte de un vehículo en la papelera (v.deleted_at is not null) no cuenta, igual que en la vista. Sólo devuelve el número de contenedor al trigger, nunca a la API.',
+  },
 }

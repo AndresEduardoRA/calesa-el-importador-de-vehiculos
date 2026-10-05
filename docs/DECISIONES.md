@@ -10743,7 +10743,7 @@ dato "acá se puede asignar contenedor" o "acá se puede estar en un embarque"»
 
 - **Qué ata.** Cierra la forma de H4 (`addVehicleToShipment` no mira la fase) y de H9 (el contenedor es texto libre y no mira la fase en ningún flujo): una vez que la fase lo diga, la base tiene qué hacer cumplir. Es una regla por fase y por
   flujo, de la familia de las reglas de F1 (`docs/flujos-por-origen.md` §4): encendida o apagada desde `/configuracion/flujos`, con su soporte por flujo.
-- **Qué NO se hizo.** Nada: no existe el interruptor, ni su columna, ni su regla en la base. Es un paso propio.
+- **Qué NO se hizo.** Nada: no existe el interruptor, ni su columna, ni su regla en la base. Es un paso propio. **Construido el 2026-10-05** (entrada «H9 de la auditoría de coherencia: en qué fases se puede asignar un contenedor», más abajo). H4 sigue pendiente del paso de Embarques.
 
 ## 2026-10-04 — H2 de la auditoría de coherencia: lo que la fase actual pide de forma bloqueante no se vacía
 
@@ -11040,3 +11040,90 @@ Cuatro, todos por la misma razón —cerrar lo que H15 cierra los dejaba midiend
   y `current_lead_id` por `INSERT`, F37 da 5 FAIL; los grants se restauraron (49 de UPDATE y 51 de INSERT).
 - **e2e: la suite completa, 224 de 224** (21,1 min, una sola corrida, sin reintentos), sobre un `db reset` limpio con kong reiniciado. Incluye la papelera por su pantalla (mandar, restaurar, purgar y el aviso de
   repuestos en curso), el alta, la edición y la vitrina. Ningún test e2e cambió.
+
+## 2026-10-05 — H9 de la auditoría de coherencia: en qué fases se puede asignar un contenedor
+
+**Problema** (`docs/auditoria-coherencia.md`, H9; sondas b3, eb1, eb3 y rb1). El contenedor es texto libre y no mira la fase en ningún flujo: se ponía, se cambiaba y se vaciaba en cualquier fase —un vehículo «En subasta» o «Entregado», una unidad «Producción», un repuesto «Pedido» o «Instalado»— y «Marcar llegó» de las dos hojas de contenedores ofrecía todas las fases activas, no
+las que el grafo deja ir. La decisión del dueño (entrada «Las tres respuestas del dueño…», #3): **un interruptor por fase dice en qué fases se puede asignar un contenedor o un embarque, en los tres flujos**, que se enciende en el inspector de la fase de `/configuracion/flujos` como las demás marcas de fase. Fuera de esas fases el contenedor (y en USA la referencia de embarque) no se pone,
+no se cambia ni se vacía; lo que ya tenía se conserva.
+
+### El valor inicial: **encendido (`true`) en todas las fases**
+
+`allows_container_assignment boolean NOT NULL DEFAULT true`, en `vehicle_states`, `china_unit_states` y `part_states`. **Las fases que ya existen y las que se creen nacen con «se puede».** Es el único valor con el que ninguna asignación que hoy pasa empieza a fallar sin que alguien toque la configuración: producción tiene vehículos con contenedor en fases de todo tipo (sonda b3: «En subasta» y
+«Entregado» pasan hoy), y cualquier otro valor inicial —apagada, o «derivada» de los datos de hoy— los dejaría de golpe con un contenedor que la regla no deja tocar. La marca restringe, y quien restringe es el dueño: apaga las fases donde no quiere que se asigne. Se midió: ninguna fase de la seed queda apagada y la columna nace en `true` (F38 de `pnpm verify:leaks`).
+
+### Qué se cambió
+
+`20261005120000_container_window_by_phase.sql` — aditiva en lo que importa: una columna con `DEFAULT` constante en cada tabla de fases (no reescribe la tabla), tres triggers `BEFORE` que con la marca encendida no rechazan nada, una RPC y **una inserción** en una función de C4 que todavía no está en producción. Una sola transacción. **Las tres RPC de cambio de fase, `shipments` y `shipment_vehicles` no se tocan**; tampoco
+las tres RPC de «editar una fase» (ver la decisión 2); `state_transition` queda idéntica.
+
+1. **USA** — `trg_vehicle_transport_container_window` (`BEFORE INSERT OR UPDATE OR DELETE` sobre `vehicle_transport`): con el vehículo en una fase con la marca apagada, rechaza (`23514`) poner, cambiar o vaciar `container_number` y `booking_reference`. Naviera, puertos, fechas y notas no se miran.
+2. **China** — `trg_china_unit_transport_container_window` (igual, sobre `china_unit_transport`), sólo `container_number`; y `set_china_container_transport` (C4) gana UNA comprobación después del `PT409` y antes de escribir: si UNA unidad en curso del contenedor está en una fase con la marca apagada, rechaza el cambio entero nombrando las unidades (modelo y VIN) y la fase; la transacción no escribió
+   nada, así que ninguna unidad queda tocada.
+3. **Repuestos** — `trg_part_items_window_container` (`BEFORE INSERT OR UPDATE OF container_number, transport_follows, project_id` sobre `part_items`): compara el contenedor **efectivo** (`part_item_transport`: el propio, o el del vehículo o la unidad del proyecto si «Viaja con el vehículo») de antes con el de después. La fase que gobierna es la **del repuesto**.
+4. **La RPC** `set_phase_container_window(p_flow, p_state_id, p_allows, p_expected_updated_at)`: el gate de configurar las fases de cada flujo (`logistics.state_config.write`, `flows.china.write`, `flows.parts.write`), `PT409` si la fase cambió, sin cambio real no escribe ni audita, y con cambio deja una fila `state_updated` con el `name` de la fase (como `update_vehicle_state`: el historial se lee sin un join) y la marca vieja y la nueva.
+5. **Tres funciones internas** (`_container_window_verb`, `_container_window_message`, `_part_project_container`) y las tres de trigger, sin `EXECUTE` para `anon` ni `authenticated`.
+
+### Decisiones
+
+1. **Qué cuenta como «asignar»: poner, cambiar y vaciar, comparando recortado.** Reenviar el formulario con el mismo contenedor (con o sin espacios de más) no es un cambio: el «Guardar» de la tarjeta de transporte es un upsert de la fila entera y tiene que pasar en una fase donde el contenedor ya estaba.
+2. **Una RPC propia para la marca, no una clave más de `update_vehicle_state` / `update_china_unit_state` / `update_part_state`.** Esas tres RPC tienen su cuerpo fijado por tests de «sólo inserciones» (`vehicle-state-arrival`, `china-stale-bodies`): agregarles una clave habría obligado a reabrir esos tests, y el pedido dice que un test existente que haya que cambiar se
+   consulta antes. Con la RPC propia no cambió ninguno. Es el precedente de `set_flow_rule` y de `set_vehicle_state_allowed_roles`.
+3. **Un upsert dispara el `BEFORE INSERT` aunque la fila ya exista.** Sin una guarda, «Guardar» con el mismo contenedor se habría visto como «poner». Los dos triggers de transporte, en el `INSERT`, miran si la fila existe y dejan que decida el `BEFORE UPDATE` (el que compara contra lo que había). Lo mide F38 (el upsert igual pasa, el upsert con otro contenedor rechaza).
+4. **El contenedor entero de China rechaza por UNA unidad fuera de la ventana**, aunque la RPC sólo cambie naviera, puertos, booking y fechas (nunca el número): editar el contenedor entero toca a todas sus unidades, y el dueño pidió que se rechace nombrándola, sin escribir ninguna. La unidad en una fase **final** no cuenta (la RPC ya no la toca). En la ficha de una unidad, en cambio,
+   la naviera, los puertos y las fechas siguen editándose en esa fase: la ventana es del contenedor.
+5. **«Viaja con el vehículo» se juzga por el contenedor efectivo.** Pasar a `vehicle` vacía las columnas propias y pasa a ver el del vehículo: se rechaza si eso cambia lo que el repuesto ve (propio distinto del del vehículo, recortado y sin distinguir vacío de ninguno). Separarlo (`own`) copia el contenedor del vehículo: el efectivo no cambia y no se rechaza. Si los dos están vacíos pasar a `vehicle` no cambia nada y pasa. Lo gobierna la
+   fase **del repuesto**.
+6. **El transporte heredado que cambia el vehículo no lo frena la fase del repuesto** (mismo criterio que H2, decisión #10): es una escritura sobre `vehicle_transport` o `china_unit_transport`, y el trigger de esas tablas sólo mira a su entidad dueña. F38 lo mide: el vehículo cambia y vacía su contenedor con el repuesto que viaja con él en una fase apagada, y el repuesto ve el valor nuevo.
+7. **Fuera de la regla, a propósito:** un repuesto **en stock** (`surplus_at`: está fuera del flujo, como en H2); un vehículo **en la papelera** o **sin fase** (no hay marca que leer); las acciones referenciales (`pg_trigger_depth() > 1`: el `CASCADE` de borrar el vehículo o la unidad, el `SET NULL` de un puerto) y la purga; el cambio de fase (entrar a una fase no es asignar). Borrar el repuesto tampoco
+   es «vaciar su contenedor», así que el trigger de `part_items` no mira `DELETE`.
+8. **El orden de los triggers de `part_items` importa.** Postgres dispara los `BEFORE` por orden alfabético; `trg_part_items_window_container` se llama así para ir **después** de `trg_part_items_transport_follows` (T2), que completa `NEW` al separar o cambiar de proyecto. Un test fija que es el último `BEFORE` de la tabla.
+9. **La referencia (booking / BL) de China no se gobierna.** El dueño nombró «la referencia de embarque» en USA; China tiene la misma columna (`china_unit_transport.booking_reference`, mismo rótulo en la pantalla) y el pedido no la nombra. Sumarla es una línea del trigger y de la comprobación de la RPC; queda anotada.
+10. **El mensaje nombra la fase y dice cómo salir.** «El vehículo «X» (lote N) está en «Fase», una fase donde no se asigna contenedor: no se puede cambiar el contenedor. Lo que ya tiene se conserva. No se guardó el cambio. Pasalo a una fase donde se pueda, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).» Es el mismo en los tres flujos;
+    la unidad se nombra con modelo y VIN, como en C4, y el repuesto con su descripción y su proyecto.
+11. **Sin excepción por rol.** Ni el dueño ni el admin pueden asignar el contenedor fuera de la ventana: lo que pueden es cambiar la marca.
+12. **La pantalla anticipa leyendo la configuración, no una copia.** Cada ficha lee la columna de la fase actual de su entidad y deja el campo de sólo lectura con un aviso que nombra la fase (`readOnly`, **no** `disabled`: un campo deshabilitado no viaja en el `FormData` y la acción convertiría lo que falta en `NULL`, o sea vaciaría el contenedor que se quería conservar). La base sigue siendo
+    quien decide.
+
+### «Revisar» y «Marcar llegó»
+
+- **«Revisar» avisa** (`contenedor-inalcanzable`) cuando una fase activa pide el contenedor para entrar (un requisito de dato bloqueante: `transport.container_number`, `unit.container_number` o `item.container_number`; en USA también `transport.booking_reference`, porque ahí la misma marca gobierna la referencia) y **ningún camino hacia ella pasa por una fase con la marca encendida**: el
+  dato no se podría haber cargado en ningún momento. Se calcula sobre el grafo de transiciones entre fases activas, desde las iniciales y sin pasar por la propia fase; con la marca encendida en todas (el valor inicial) no avisa nunca.
+- **«Marcar llegó»** de `/china/contenedores` y `/repuestos/contenedores` ofrece sólo las fases a las que el grafo deja ir desde las de las entidades que se están marcando (la **unión** de sus salidas: un contenedor con unidades en dos fases ofrece lo que cualquiera alcanza; la RPC sigue validando una por una y devuelve el motivo de cada rechazo). Es el filtro del **grafo**, no de roles ni de requisitos.
+
+### Lo que el pedido decía y el código contradecía (resuelto, anotado)
+
+- **«La hoja de Repuestos con alguna entidad fuera de su ventana: rechaza nombrándola, sin escribir ninguna».** En Repuestos no existe hoy una escritura que cambie el contenedor de **varios** repuestos a la vez: `/repuestos/contenedores` sólo tiene «Marcar llegó» (que mueve de fase, y no se toca) y la hoja de un proyecto edita **una celda de un repuesto por vez**. El caso se cumple tal como el código lo permite: la celda o el drawer de un repuesto
+  fuera de su ventana se rechaza nombrando el repuesto, su proyecto y la fase, y no escribe nada. Para un contenedor entero de Repuestos no hay qué rechazar porque no hay quién lo escriba.
+- **«En USA la referencia de embarque».** Ver la decisión 9: China tiene la misma columna y no se gobierna.
+- **eb3 (el mismo número de contenedor en un vehículo USA y en una unidad China)** figura en el título del hallazgo H9, pero la decisión del dueño es una ventana por fase, no un registro único de contenedores: sigue como estaba (cada flujo agrupa por su texto).
+
+### Lo que se vio y no se tocó
+
+- **H4 queda pendiente del paso de Embarques.** `addVehicleToShipment` sigue sin mirar la fase y `shipments`/`shipment_vehicles` no se tocaron. La marca por fase ya existe y es lo que ese paso puede leer.
+- **H5–H8 y H10–H16 no se tocaron.**
+- **«Avanzar» de la ficha no sabe de la marca.** Si la fase siguiente exige el contenedor y la actual no deja asignarlo, la persona queda trabada hasta encender la marca (o hasta que «Revisar» la avise de antemano). No se agregó un aviso en la tarjeta de avance.
+- **«Revisar» avisa también una fase inalcanzable que pide el contenedor.** Con la definición literal (no hay una fase buena en el camino), una fase a la que no llega ningún camino desde las iniciales también cuenta, y eso se suma al aviso «inalcanzable» que ya existía. Se dejó literal.
+- **El historial de flujos escribe los booleanos en minúscula** («sí → no»), como todos sus campos; el cajón de `/actividad` usa «Sí/No». No se cambió.
+
+### Los tests existentes: ninguno cambió
+
+Ninguna línea de un test existente se borró ni se cambió: **0 líneas borradas** en los 29 archivos de test que ya existían y se tocaron, y **153 agregadas**. Son de dos clases, las dos mecánicas:
+
+- **Una propiedad nueva obligatoria en una fixture** (`allows_container_assignment: true`, `allowsContainerAssignment: true`, `lockedUnits: []`, `transitions={…}`): la columna nueva entra a los tipos generados de las tres tablas de fases y a las props de las dos hojas de contenedores, y `pnpm typecheck` las pide. 26 archivos, una o dos líneas cada uno (los de `configuracion/components/flujos`, `configuracion/lib`,
+  `logistica/lib`, `repuestos` y `china/components/contenedores`).
+- **Un `it` nuevo al final** en `audit-summary.test.ts` y `flow-history.test.tsx` (la marca se lee en español en la bitácora).
+
+Lo que se esquivó para no tocar ninguno: las tres RPC de «editar una fase» **no** se redefinieron (la decisión 2), porque `vehicle-state-arrival.test.ts` fija que el cuerpo de `update_vehicle_state` es el de B5 y `china-stale-bodies.test.ts` que `update_china_unit_state` se toca sólo con inserciones. Los e2e de «Marcar llegó» existentes (`china-contenedores`, `repuestos-contenedores-stock`) eligen destinos que el grafo
+de su fixture sí deja, y pasan sin tocarse.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): la migración 134 y la seed aplicadas sin tocar la seed. `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados sobre ese reset limpio; `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check` limpio sobre lo tocado.
+- **Tests:** `pnpm test` verde (**5549** sobre la base limpia, +239 sobre los 5310 de H15; el único skip es el generador opt-in del golden de tarjetas). Nuevos: `configuracion/lib/container-window.sql-parity.test.ts` (35: es aditiva y nace en `true`, los triggers y su orden, qué gobierna cada flujo, el JOIN de la vista, la inserción de `set_china_container_transport` línea por línea contra C4, la RPC y que nada de lo que no se tocaba se tocó),
+  `src/lib/container-window.test.ts` y `src/lib/phase-targets.test.ts`, los de «Revisar» (`flow-model-contenedor.test.ts`, 22), la acción y el inspector (`phase-container-actions.test.ts`, `flujos-screen-contenedor.test.tsx`), las fichas y hojas de los tres flujos (`vehicle-transport-container-window.test.tsx`, `unit-transport-card.test.tsx`, `container-card-window.test.tsx`, `container-card-arrival-targets.test.tsx`,
+  `item-drawer-container-window.test.tsx`, `items-sheet-container-window.test.tsx`, `item-fields-container-window.test.tsx`, `project-workspace-container-window.test.tsx`, `item-container-window.test.ts`, `containers-arrival-destinations.test.ts`, `container-lock.test.ts`) y los lectores de `queries/`. Los de pantalla se probaron **rompiéndolos a propósito**: con `disabled` en vez de `readOnly` fallan los que miran el
+  `FormData`; sin el bloqueo de la celda, sin el filtro de destinos o sin la regla de separar, fallan los suyos.
+- **`pnpm verify:leaks`: 552 OK · 0 FAIL** (los 457 de antes y los 95 de **F38**). Se probó **rompiéndolo a propósito**, dentro de una transacción: sin el trigger de USA fallan 22, sin el de China 11, sin el de Repuestos 15, y con el de Repuestos renombrado para que se dispare antes de `trg_part_items_transport_follows` fallan 2 (el orden importa).
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` y `baseline-policies.sql` **idénticos** (sin política ni clave nuevas); `state_transition` sin una línea de diferencia. Anotado en el historial de `docs/rbac/README.md`.
+- **e2e:** **la suite completa, 231 de 231** (22,5 min, una sola corrida limpia, sin reintentos; los 224 de H15 más los 7 de `contenedor-ventana.spec.ts`), sobre un `db reset` limpio con kong reiniciado. Nuevo: `e2e/contenedor-ventana.spec.ts` —el interruptor se apaga y se enciende **desde el inspector de la fase** y el efecto se ve en la ficha: USA (contenedor y referencia de sólo lectura con el aviso, «Guardar» otra cosa los conserva, y encendido se editan), China (la hoja traba el contenedor entero nombrando las unidades y la ficha deja el contenedor de sólo lectura; «Marcar llegó» ofrece sólo las fases del grafo) y Repuestos (el drawer, y «Marcar llegó»), más los dos casos con la pantalla vieja, donde la base rechaza y el mensaje se lee entero—. La primera corrida completa dio 228 de 231: los 3 que fallaron eran errores de mi propio spec (`uncheck()` sobre un checkbox controlado por el servidor, y un selector ambiguo de «Editar»), no de la pantalla; se corrigieron, el spec dio 8 de 8 y se repitió la suite entera. Ningún e2e existente cambió.

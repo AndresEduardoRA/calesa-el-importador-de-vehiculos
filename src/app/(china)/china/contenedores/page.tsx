@@ -107,6 +107,7 @@ export default async function ContenedoresPage({
             <ContainersScreen
               groups={data.groups}
               states={data.states}
+              transitions={data.transitions}
               canAdvance={permissions.canAdvance}
               canEdit={canEdit}
               offer={offer}

@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
 import { getFlowTransportOptions } from '@/features/configuracion/queries/flow-transport'
+import type { ContainerWindow } from '@/lib/container-window'
 import type { PhaseLock } from '@/lib/phase-lock'
 import type { VehicleTransport } from '@/types/database'
 
@@ -30,6 +31,16 @@ export interface VehicleTransportCardData {
   /** Los datos que la fase ACTUAL del vehículo pide como bloqueantes y por lo tanto no se pueden
    *  vaciar mientras siga en ella (H2). `null` sin fase o sin datos pedidos. */
   phaseLock: PhaseLock | null
+  /** Si en la fase ACTUAL del vehículo se puede asignar contenedor y referencia de embarque (H9:
+   *  `vehicle_states.allows_container_assignment`). `null` sin fase o sin permiso de editar el
+   *  transporte; con la marca encendida viene `allowed: true`. */
+  containerWindow: ContainerWindow | null
+}
+
+/** Lo que la fase ACTUAL del vehículo le avisa a quien edita su transporte. */
+export interface VehiclePhaseGuards {
+  phaseLock: PhaseLock | null
+  containerWindow: ContainerWindow | null
 }
 
 /** La fila 1:1 de `vehicle_transport`, o `null` si no se cargó todavía o la
@@ -65,13 +76,17 @@ async function getVehicleTransportCarrier(
 }
 
 /**
- * Los datos que la fase ACTUAL del vehículo pide como bloqueantes (H2): salen de las filas de
- * `vehicle_state_requirements` de esa fase, no de una copia de la regla. El rechazo lo decide la
- * base (trigger `trg_*_phase_keep_*`); esto sólo deja avisar junto al campo antes de guardar.
+ * Lo que la fase ACTUAL del vehículo le avisa a quien edita su transporte, con UNA lectura de la
+ * fase: qué datos pide como bloqueantes (H2) y si deja asignar contenedor (H9). Ambos salen de la
+ * configuración —las filas de `vehicle_state_requirements` de esa fase y su marca
+ * `allows_container_assignment`—, no de una copia de la regla: quien decide y rechaza es la base
+ * (`trg_*_phase_keep_*` y `trg_vehicle_transport_container_window`); esto sólo deja avisar junto
+ * al campo antes de guardar. Sin fase (o con el vehículo fuera del alcance de la RLS) no hay nada
+ * que avisar: los dos son `null`.
  */
-export async function getVehiclePhaseLock(
+export async function getVehiclePhaseGuards(
   vehicleId: string,
-): Promise<PhaseLock | null> {
+): Promise<VehiclePhaseGuards> {
   const supabase = await createClient()
   const { data: vehicle } = await supabase
     .from('vehicles')
@@ -80,12 +95,12 @@ export async function getVehiclePhaseLock(
     .maybeSingle()
   const stateId = vehicle?.current_state_id
   if (!stateId) {
-    return null
+    return { phaseLock: null, containerWindow: null }
   }
   const [{ data: state }, { data: requirements }] = await Promise.all([
     supabase
       .from('vehicle_states')
-      .select('name')
+      .select('name, allows_container_assignment')
       .eq('id', stateId)
       .maybeSingle(),
     supabase
@@ -95,12 +110,20 @@ export async function getVehiclePhaseLock(
       .eq('kind', 'field')
       .eq('is_blocking', true),
   ])
+  if (!state) {
+    return { phaseLock: null, containerWindow: null }
+  }
   const fieldKeys = (requirements ?? []).flatMap((r) =>
     r.field_key ? [r.field_key] : [],
   )
-  return state && fieldKeys.length > 0
-    ? { phaseName: state.name, fieldKeys }
-    : null
+  return {
+    phaseLock:
+      fieldKeys.length > 0 ? { phaseName: state.name, fieldKeys } : null,
+    containerWindow: {
+      phaseName: state.name,
+      allowed: state.allows_container_assignment,
+    },
+  }
 }
 
 /**
@@ -111,20 +134,33 @@ export async function getVehiclePhaseLock(
  *
  * `offer` sólo se pide con `canWriteTransport`: la RPC exige
  * `logistics.transport.write` y fallaría para quien no la tiene — no tiene
- * sentido pedirla para una tarjeta de solo lectura.
+ * sentido pedirla para una tarjeta de solo lectura. Lo mismo vale para los avisos
+ * de la fase actual (`phaseLock`, `containerWindow`).
  */
 export async function getVehicleTransportCard(
   vehicleId: string,
   canWriteTransport: boolean,
 ): Promise<VehicleTransportCardData> {
-  const [transport, ports, carrier, offer, phaseLock] = await Promise.all([
+  const [transport, ports, carrier, offer, guards] = await Promise.all([
     getVehicleTransport(vehicleId),
     getPortOptions(),
     getVehicleTransportCarrier(vehicleId),
     canWriteTransport ? getFlowTransportOptions('usa') : Promise.resolve(null),
-    // Sólo quien puede editar el transporte necesita el aviso.
-    canWriteTransport ? getVehiclePhaseLock(vehicleId) : Promise.resolve(null),
+    // Sólo quien puede editar el transporte necesita los avisos de la fase (H2 y H9).
+    canWriteTransport
+      ? getVehiclePhaseGuards(vehicleId)
+      : Promise.resolve<VehiclePhaseGuards>({
+          phaseLock: null,
+          containerWindow: null,
+        }),
   ])
 
-  return { transport, ports, carrier, offer, phaseLock }
+  return {
+    transport,
+    ports,
+    carrier,
+    offer,
+    phaseLock: guards.phaseLock,
+    containerWindow: guards.containerWindow,
+  }
 }

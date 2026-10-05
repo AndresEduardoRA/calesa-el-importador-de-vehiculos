@@ -122,7 +122,7 @@ de cambio de fase no se tocó.
 
 - **La hoja de contenedores**: si **una** unidad del contenedor queda sin un dato que su fase pide, `set_china_container_transport` se rechaza entera nombrando esa unidad y **ninguna** queda
   escrita (la transacción se deshace). El modal lo avisa en general («si la fase de alguna unidad pide un dato, el cambio entero se rechaza y dice cuál unidad lo pide») y muestra el mensaje con `toastError`;
-  no avisa por unidad porque no carga la fase de cada una.
+  no avisa por unidad lo que la fase pide porque no carga los requisitos de la fase de cada una.
 - **La ficha**: junto a cada campo de la tarjeta «Transporte» y al VIN de «Datos de la unidad» que la fase pide **y que hoy tiene valor** dice «Lo pide la fase «X»: no se puede dejar vacío.»
   (`unitPhaseLock` en `lib/unit-requirements.ts`, de los mismos `requirements` que ya trae la ficha).
 - **Lo que no se bloquea**: un documento rechazado en la revisión, un requisito agregado con unidades adentro (H3), y el borrado físico/`CASCADE` de la unidad (corren dentro de otro trigger).
@@ -136,6 +136,40 @@ de archivos por encima del tope. No se la saca de la fase ni se frena nada. La e
 
 - **La ficha**: `PhaseOutOfRuleNotice` arriba de «Fase actual» («Para cumplir «X» falta Naviera y el BL (0 de 1)»), de `getUnitOutOfRule()` (`queries/unit-out-of-rule.ts`).
 - **La pestaña China de `/configuracion/flujos`**: el inspector de la fase lista las unidades con su enlace (`/china/unidades/[id]`) y lo que les falta.
+
+## La marca «Se puede asignar contenedor» (H9, migración `20261005120000_container_window_by_phase.sql`)
+
+Cada fase del flujo China tiene un interruptor, `china_unit_states.allows_container_assignment` (nace encendido), que dice si en ella se puede asignar contenedor. La
+base lo hace cumplir de dos maneras, las dos con `23514` y un mensaje que nombra la unidad (modelo y VIN) y la fase:
+
+- **Una unidad**: el trigger `trg_china_unit_transport_container_window` rechaza poner, cambiar o vaciar `china_unit_transport.container_number` (INSERT, UPDATE, DELETE y el
+  upsert) mientras la unidad está en una fase con la marca apagada. Naviera, puertos, fechas, notas y la referencia (booking / BL) **no** se gobiernan en China. Reenviar el
+  mismo contenedor no es un cambio (el formulario completo con el mismo contenedor pasa).
+- **El contenedor entero**: `set_china_container_transport` rechaza —después del `PT409` y antes de escribir— si **una** unidad **en curso** (fase no final) del contenedor está
+  en una fase con la marca apagada («No se pudo editar el contenedor "X": hay 1 unidad en una fase donde no se asigna contenedor («Modelo» (VIN …) en «Fase»)… No se cambió
+  ninguna unidad…»). Las unidades en fase final no cuentan.
+
+**Las pantallas lo anticipan; la base decide.** El aviso sale de la fila de la fase (la configuración), no de una copia de la regla, y se calcula con lo que la pantalla ya leía:
+`getChinaStates()` pide la columna (`ChinaState.allowsContainerAssignment`, opcional: sólo lo trae esa query) y nadie abre una consulta de más. Los helpers compartidos con USA y
+Repuestos son `@/lib/container-window` (`ContainerWindow`, `containerWindowHint`) y `@/lib/phase-targets`; lo propio de China está en `lib/container-lock.ts`.
+
+- **La ficha** (`UnitTransportCard`): con la fase actual de la unidad apagada, «Contenedor» queda de **sólo lectura** con su valor y el aviso «En «X» no se asigna contenedor…»
+  (`containerWindow`, de `unitContainerWindow(detail.stateId, detail.states)`). Es `readOnly` y **no** `disabled` a propósito: un campo deshabilitado no viaja en el `FormData` y
+  `upsertChinaUnitTransport` convierte lo que falta en `NULL`, o sea vaciaría el contenedor que se quería conservar (un test lo fija y falla si se cambia a `disabled`). Lo demás
+  del transporte sigue editable.
+- **La hoja de contenedores** (`ContainerCard`): si alguna unidad **en curso** del contenedor está en una fase apagada, «Editar transporte» queda **deshabilitado** y un aviso
+  (`data-container-locked`) nombra las unidades con su fase, hasta tres y «y N más» como la base. Sale de `ContainerGroup.lockedUnits`, que `getChinaContainersData` arma con
+  `lockedContainerUnits` a partir de las unidades de los contenedores de la página que ya leía (de **todas** las fases, se vean o no con el filtro: la edición las escribe a todas),
+  ordenadas por id como la base. Una unidad en fase final no traba.
+- **«Marcar llegó» sólo ofrece fases a las que el grafo deja ir.** «Pasan a la fase *» ya no lista todas las activas: lista las **activas** a las que `china_unit_state_transitions`
+  deja ir desde las fases de las unidades que se están marcando (la **unión**; `offeredTargetStates` de `@/lib/phase-targets`) y se recalcula al marcar o desmarcar; si lo elegido
+  deja de ser alcanzable, se suelta. Si ninguna es alcanzable lo dice («Desde las fases de estas unidades el flujo no deja ir a ninguna fase.») y «Confirmar llegada» queda
+  deshabilitado. El grafo llega por `ContainersData.transitions` (`getChinaTransitions()`: configuración chica, con cache por request, sin consultar desde el componente). El filtro
+  es del **grafo**: los roles de la fase destino y sus requisitos los sigue decidiendo `change_china_units_state`, unidad por unidad y con su motivo.
+- **El rechazo se lee entero.** Las actions devuelven `error.message` tal cual y los dos formularios lo muestran con `toastError` (`@/lib/toast-error`: la duración crece con el
+  largo, tope 15 s), como H2. Un conflicto `PT409` sigue cerrando el modal y volviendo a leer; cualquier otro rechazo lo deja abierto con lo escrito.
+- **No anticipa**: que un requisito de la próxima fase pida el contenedor estando en una fase que no deja asignarlo (el aviso de «Avanzar» no lo sabe; la contradicción se arregla
+  encendiendo la marca o quitando el requisito en `/configuracion/flujos`), ni el cambio de fase de otra persona mientras se mira la hoja (la base rechaza con su mensaje).
 
 ## Acceso: por clave, no por rol
 
@@ -210,13 +244,13 @@ grupo. No hay tabla `china_containers`; lo que se guarda es el transporte de cad
 `/repuestos/contenedores` (B8) con una función de lectura, una de escritura por lote y el mismo «Marcar llegó».
 Migraciones `20261004110000` (el valor de `log_action`, solo en su archivo por el 55P04) y `20261004120000`.
 
-| Qué                         | Cómo                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **La hoja**                 | `china_container_groups(p_state_ids, p_pattern, p_limit, p_offset)`, `SECURITY INVOKER` (manda la RLS; el gate `china.unit.read` está además en el cuerpo): una fila por contenedor, **paginada por contenedor** (20), con las unidades de las fases que se miran, su salida y su llegada estimada (primera y última). Orden: llegada más próxima primero.   |
-| **Qué contenedores se ven** | Los que tienen alguna unidad en una fase **no final**; `?terminados=1` devuelve los que ya terminaron y `?fase=` mira una fase puntual (se respeta aunque sea final). Filtros en la URL (`FilterShell`, nuqs): el buscador del número (`?q=`), la fase y «Incluir terminados». No hay una marca «el contenedor llegó»: «llegó» es haber movido sus unidades. |
-| **Editar el transporte**    | `set_china_container_transport(p_container, p_patch, p_expected_updated_at)` (abajo). Con `china.unit.write` **y** `china.unit.read`.                                                                                                                                                                                                                        |
-| **«Marcar llegó»**          | `confirmChinaContainerArrival` → `change_china_units_state` (la RPC del lote de `/china`): cada unidad en su sub-bloque con la fase en que se la vio (`PT409` sólo en ésa); la nota «Llegó en contenedor X, dd/mm/aaaa» se propone y se edita; las que no llegaron se desmarcan y **quedan donde están**. Con `china.unit.advance`.                          |
-| **El resultado**            | `MoveResultPanel` (el de la hoja): unidad por unidad, qué se movió y por qué no las demás **con el motivo de la base** («Faltan datos obligatorios para "Embarcado": VIN», «Transición no permitida…»), y el conflicto `PT409` aparte con «Recargar la hoja».                                                                                                |
+| Qué                         | Cómo                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **La hoja**                 | `china_container_groups(p_state_ids, p_pattern, p_limit, p_offset)`, `SECURITY INVOKER` (manda la RLS; el gate `china.unit.read` está además en el cuerpo): una fila por contenedor, **paginada por contenedor** (20), con las unidades de las fases que se miran, su salida y su llegada estimada (primera y última). Orden: llegada más próxima primero.                                                                                              |
+| **Qué contenedores se ven** | Los que tienen alguna unidad en una fase **no final**; `?terminados=1` devuelve los que ya terminaron y `?fase=` mira una fase puntual (se respeta aunque sea final). Filtros en la URL (`FilterShell`, nuqs): el buscador del número (`?q=`), la fase y «Incluir terminados». No hay una marca «el contenedor llegó»: «llegó» es haber movido sus unidades.                                                                                            |
+| **Editar el transporte**    | `set_china_container_transport(p_container, p_patch, p_expected_updated_at)` (abajo). Con `china.unit.write` **y** `china.unit.read`.                                                                                                                                                                                                                                                                                                                   |
+| **«Marcar llegó»**          | `confirmChinaContainerArrival` → `change_china_units_state` (la RPC del lote de `/china`): ofrece sólo las fases activas a las que el grafo deja ir desde las de las unidades marcadas (H9, sección anterior); cada unidad en su sub-bloque con la fase en que se la vio (`PT409` sólo en ésa); la nota «Llegó en contenedor X, dd/mm/aaaa» se propone y se edita; las que no llegaron se desmarcan y **quedan donde están**. Con `china.unit.advance`. |
+| **El resultado**            | `MoveResultPanel` (el de la hoja): unidad por unidad, qué se movió y por qué no las demás **con el motivo de la base** («Faltan datos obligatorios para "Embarcado": VIN», «Transición no permitida…»), y el conflicto `PT409` aparte con «Recargar la hoja».                                                                                                                                                                                           |
 
 **Editar el transporte de un contenedor** cambia naviera, puertos, referencia (booking / BL) y fechas de **todas las unidades en
 curso** del contenedor, en una transacción:
@@ -298,6 +332,7 @@ china/
 │   └── quote-china-units.client.ts  # el bloque de la cotización (browser)
 ├── lib/                             # puro: china-filters · china-nav · unit-ordinal · unit-requirements · batch-move ·
 │                                    #       quote-units · unit-model · containers · container-transport (C4) · unit-documents (C5) · unit-label (C6) ·
+│                                    #       container-lock (H9: la marca «Se puede asignar contenedor» que anticipan la ficha y la hoja) ·
 │                                    #       (+ los tests de paridad con el SQL)
 ├── hooks/use-quote-china-units.ts
 └── components/

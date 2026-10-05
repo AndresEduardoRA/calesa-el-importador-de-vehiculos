@@ -133,6 +133,12 @@ export interface PedidoState {
   isFinal: boolean
   /** Fase en la que entra un repuesto nuevo (el alta pide elegir si hay más de una). */
   isInitial: boolean
+  /**
+   * H9: `false` = en esta fase no se asigna contenedor (no se pone, no se cambia ni se vacía). Es la
+   * marca de la fase (`part_states.allows_container_assignment`); la hace cumplir la base y la
+   * pantalla sólo la anticipa.
+   */
+  allowsContainerAssignment: boolean
 }
 
 export interface PedidosData {
@@ -238,6 +244,13 @@ export interface ProjectDetail {
   documentRequirements: DocumentRequirement[]
   /** Los datos que cada fase pide como bloqueantes (H2), por fase: `{ [stateId]: ['item.carrier', …] }`. */
   blockingFieldKeysByState: Record<string, string[]>
+  /**
+   * El contenedor del vehículo (o de la unidad China) del proyecto, o `null` si no tiene o el
+   * proyecto no tiene vehículo del sistema (H9). Es el que vería un repuesto al pasar a «Viaja con
+   * el vehículo»: con la marca de su fase apagada, la pantalla lo compara con el propio para saber
+   * si el cambio se rechazaría.
+   */
+  vehicleContainer: string | null
   /**
    * Los repuestos de este proyecto que están FUERA DE REGLA (H3): parados en una fase sin cumplir lo
    * que ésta pide de forma bloqueante, con lo que les falta. `{ [itemId]: … }`; uno que cumple no
@@ -428,6 +441,11 @@ export interface ContainersData {
   page: number
   pageSize: number
   states: PedidoState[]
+  /**
+   * Lo que el grafo del flujo (`part_state_transitions`) deja hacer desde las fases en las que están
+   * los repuestos de la página: acotado a ellas. «Marcar llegó» ofrece sólo esos destinos.
+   */
+  transitions: PartTransition[]
   /** La página trajo tantos repuestos como el tope de filas de la API: puede faltar alguno. */
   itemsTruncated: boolean
 }

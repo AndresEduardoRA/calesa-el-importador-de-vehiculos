@@ -96,6 +96,19 @@ export interface FlowStructure {
   documentCatalogLabel: string
   /** El sustantivo de lo que recorre el flujo, con su género (`unidad` es femenino). */
   noun: { one: string; many: string; feminine: boolean }
+  /**
+   * La marca de fase «Se puede asignar contenedor» (H9, `allows_container_assignment`): existe en
+   * los tres flujos y gobierna lo que acá se dice. `fieldKeys` son los datos de «Qué pide para
+   * entrar» que esa marca hace inalcanzables si ninguna fase del camino la tiene encendida (los
+   * lee «Revisar»; en USA incluye la referencia de embarque porque la misma marca la gobierna).
+   * `label` es el texto de la casilla del inspector y `covers` lo que se puede poner, cambiar o
+   * vaciar en una fase con la marca encendida, ya con el dueño del dato.
+   */
+  containerAssignment: {
+    fieldKeys: readonly string[]
+    label: string
+    covers: string
+  }
 }
 
 export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
@@ -106,6 +119,13 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     documentCatalog: 'modal',
     documentCatalogLabel: 'Catálogo de documentos',
     noun: { one: 'vehículo', many: 'vehículos', feminine: false },
+    containerAssignment: {
+      fieldKeys: ['transport.container_number', 'transport.booking_reference'],
+      label:
+        'Se puede asignar contenedor y la referencia de embarque (booking / BL)',
+      covers:
+        'el contenedor y la referencia de embarque (booking / BL) del vehículo',
+    },
   },
   // China (C1): sus fases se arman desde la pantalla como las de repuestos. Sus datos
   // evaluables llegaron con C2, sus documentos —con catálogo propio, decisión #6— con C5, y su
@@ -117,6 +137,11 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     documentCatalog: 'page',
     documentCatalogLabel: 'Tipos de documento de China',
     noun: { one: 'unidad', many: 'unidades', feminine: true },
+    containerAssignment: {
+      fieldKeys: ['unit.container_number'],
+      label: 'Se puede asignar contenedor',
+      covers: 'el contenedor de la unidad',
+    },
   },
   parts: {
     arrivalMarker: false,
@@ -125,6 +150,12 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     documentCatalog: 'page',
     documentCatalogLabel: 'Catálogos de repuestos',
     noun: { one: 'repuesto', many: 'repuestos', feminine: false },
+    containerAssignment: {
+      fieldKeys: ['item.container_number'],
+      label: 'Se puede asignar contenedor',
+      covers:
+        'el contenedor del repuesto, incluido pasar o quitar «Viaja con el vehículo»',
+    },
   },
 }
 
@@ -627,7 +658,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     exits,
     retired,
     byId: new Map(vms.map((v) => [v.state.id, v])),
-    checks: buildFlowChecks(chain, kind, rules, connections),
+    checks: buildFlowChecks(chain, kind, rules, connections, vms),
     connections,
     chainRows,
     totalVehiclesInChain: chain.reduce((acc, v) => acc + v.vehicles, 0),
@@ -841,12 +872,17 @@ export function findCrossedWaits(connections: FlowConnections): CrossedWaits[] {
  * Tono según `CLAUDE.md`: rojo = alerta, azul = informativo, verde = cerrado
  * bien. No hay ámbar porque no hay clase de badge ámbar en el tema, y el hue
  * suelto como texto no llega a 4.5:1 en oscuro.
+ *
+ * `allStates` son TODAS las fases del flujo con su modelo (activas, finales y jubiladas): el aviso
+ * del contenedor (H9) recorre el grafo de transiciones, y `chain` (activas no finales) lo cortaría
+ * en las salidas. Sin él se usa `chain`.
  */
 export function buildFlowChecks(
   chain: FlowStateVM[],
   kind: FlowKind = 'usa',
   rules: FlowRules = resolveFlowRules(kind),
   connections?: FlowConnections,
+  allStates: FlowStateVM[] = chain,
 ): FlowCheck[] {
   const checks: FlowCheck[] = []
 
@@ -948,7 +984,106 @@ export function buildFlowChecks(
     checks.push(...buildWaitChecks(connections))
   }
 
+  checks.push(...buildContainerChecks(allStates, kind))
+
   return checks
+}
+
+/**
+ * Las fases ACTIVAS alcanzables desde `from` siguiendo las transiciones, sin entrar nunca a las
+ * jubiladas ni a `skip`. Las de partida cuentan como alcanzadas (salvo que no sean activas o sean
+ * `skip`).
+ */
+function reachableFrom(
+  from: readonly string[],
+  active: ReadonlyMap<string, FlowStateVM>,
+  skip: string | null,
+): Set<string> {
+  const seen = new Set<string>()
+  const stack: string[] = []
+  const visit = (id: string) => {
+    if (id !== skip && active.has(id) && !seen.has(id)) {
+      seen.add(id)
+      stack.push(id)
+    }
+  }
+  from.forEach(visit)
+  for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+    for (const o of active.get(id)?.outgoing ?? []) {
+      visit(o.state.id)
+    }
+  }
+  return seen
+}
+
+/**
+ * **El contenedor que ninguna fase del camino deja asignar** (H9). Una fase activa P que pide el
+ * contenedor para entrar —un requisito de dato bloqueante cuya clave es una de
+ * `containerAssignment.fieldKeys` del flujo— sólo se puede cumplir si, ANTES de entrar, alguien lo
+ * asignó en una fase con la marca «Se puede asignar contenedor» encendida. Se avisa cuando no hay
+ * ninguna que sirva.
+ *
+ * Definición: se recorre el grafo de transiciones sólo entre fases ACTIVAS. R son las fases
+ * alcanzables desde las iniciales SIN pasar por P (las iniciales cuentan como alcanzadas). Hay camino
+ * bueno si alguna Q de R, distinta de P, tiene la marca encendida y desde ella P es alcanzable. Una
+ * P inicial no se avisa: nadie «entra» a una inicial por la RPC de cambio de fase. Un requisito que
+ * sólo avisa no frena a nadie y no cuenta. Una sola entrada para todas: cuenta cuántas fases y
+ * nombra la primera cuando es una. Nace sólo cuando hay algo que decir: con la marca encendida en
+ * todas (el valor inicial) la franja es la de siempre.
+ */
+function buildContainerChecks(
+  allStates: readonly FlowStateVM[],
+  kind: FlowKind,
+): FlowCheck[] {
+  const { fieldKeys } = FLOW_STRUCTURE[kind].containerAssignment
+  const active = new Map(
+    allStates.filter((v) => v.state.is_active).map((v) => [v.state.id, v]),
+  )
+  const asked = (v: FlowStateVM) =>
+    v.requirements.filter(
+      (r) =>
+        r.kind === 'field' &&
+        r.isBlocking &&
+        r.fieldKey != null &&
+        fieldKeys.includes(r.fieldKey),
+    )
+  const initials = [...active.values()]
+    .filter((v) => v.state.is_initial)
+    .map((v) => v.state.id)
+
+  const unreachable = [...active.values()].filter((p) => {
+    if (p.state.is_initial || asked(p).length === 0) {
+      return false
+    }
+    const before = reachableFrom(initials, active, p.state.id)
+    return ![...before].some(
+      (id) =>
+        active.get(id)?.state.allows_container_assignment === true &&
+        reachableFrom([id], active, null).has(p.state.id),
+    )
+  })
+  const first = unreachable[0]
+  if (!first) {
+    return []
+  }
+
+  const names = [
+    ...new Set(
+      unreachable.flatMap((p) =>
+        asked(p).map((r) => `«${requirementName(r)}»`),
+      ),
+    ),
+  ].join(' y ')
+  return [
+    {
+      key: 'contenedor-inalcanzable',
+      tone: 'rust',
+      label:
+        unreachable.length === 1
+          ? `«${first.state.name}» pide ${names} para entrar, pero ninguna fase del camino hasta ahí deja asignar contenedor: encendé «Se puede asignar contenedor» en una fase anterior`
+          : `${unreachable.length} fases piden ${names} para entrar, pero ninguna fase del camino hasta ahí deja asignar contenedor`,
+    },
+  ]
 }
 
 /**

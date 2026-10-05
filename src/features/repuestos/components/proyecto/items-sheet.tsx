@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo } from 'react'
 import { PanelRightOpen } from 'lucide-react'
+import { containerWindowHintFor } from '@/lib/container-window'
+import { itemContainerWindow } from '../../lib/item-container-window'
 import type { ItemDocumentSummary } from '../../lib/item-documents'
 import {
   isInheritedTransportField,
@@ -49,6 +51,10 @@ const HEAD_CELL =
  *  · **Una fila nueva al final** agrega un repuesto (`AddItemRow`).
  *  · Sin `parts.project.write` todo es de sólo lectura; sin `parts.item.advance`
  *    la fase no se mueve.
+ *  · **Contenedor y fase (H9)**: si la fase del repuesto tiene apagada la marca «Se puede
+ *    asignar contenedor» (y el repuesto no está en stock), la celda «N° contenedor» queda de sólo
+ *    lectura con un candado y el aviso; las demás celdas siguen como siempre. La marca sale de la
+ *    fila de la fase (`states`): la base es quien rechaza, esto sólo lo adelanta.
  *  · **Documentos (B6)**: junto al botón de abrir, un clip con cuántos requisitos
  *    de documento de la próxima fase ya se cumplen («1/2»). No es una columna de
  *    datos —`PEDIDOS_COLUMNS` sigue siendo la lista del Excel—: es un indicador
@@ -175,6 +181,12 @@ export function ItemsSheet({
           <tbody>
             {items.map((item, row) => {
               const state = stateById.get(item.stateId)
+              // H9: sin permiso de editar no hay nada que explicar (ya es de sólo lectura), y un repuesto
+              // que viaja con su vehículo ya ve el contenedor del vehículo, de sólo lectura.
+              const containerHint =
+                canEdit && item.transport.follows === 'own'
+                  ? containerWindowHintFor(itemContainerWindow(item, states))
+                  : undefined
               const moving = movingIds.has(item.id)
               const docSummary = documentSummaries.get(item.id)
               const stickyBg = highlighted.has(item.id)
@@ -234,6 +246,8 @@ export function ItemsSheet({
 
                   {PEDIDOS_COLUMNS.map((col, c) => {
                     const def = col.field ? itemField(col.field) : null
+                    const lockedHint =
+                      def?.key === 'container' ? containerHint : undefined
                     return (
                       <td
                         key={col.key}
@@ -270,11 +284,13 @@ export function ItemsSheet({
                             variant="cell"
                             editable={
                               canEdit &&
+                              lockedHint == null &&
                               !(
                                 item.transport.follows === 'vehicle' &&
                                 isInheritedTransportField(def.key)
                               )
                             }
+                            lockedHint={lockedHint}
                             nav={{ row, col: c }}
                             onSave={(value) =>
                               onSaveField(item.id, def.key, value)

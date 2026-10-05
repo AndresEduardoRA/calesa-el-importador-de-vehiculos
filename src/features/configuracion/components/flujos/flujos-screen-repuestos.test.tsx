@@ -41,6 +41,7 @@ function part(id: string, over: Record<string, unknown> = {}): VehicleState {
     created_at: NOW,
     updated_at: NOW,
     updated_by: null,
+    allows_container_assignment: true,
     ...over,
   })
 }

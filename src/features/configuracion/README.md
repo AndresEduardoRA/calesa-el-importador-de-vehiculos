@@ -64,7 +64,7 @@ configuracion/
 │   ├── quote-settings.ts           # allowlist QUOTE_SETTING_TYPES + validateQuoteSetting
 │   ├── quote-formula.ts            # qué clave va a la versión de qué origen (5 conjuntos + guarda de exhaustividad), tipos de params, QuoteRates
 │   ├── quote-formula-rows.ts       # bandas/filas/precedentes en el orden real de cálculo (CIF → impuestos → póliza → lado origen) — consumida por la grilla de cotizaciones, con su propio test de cobertura
-│   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar», `FlowKind` (`usa`/`china`/`parts`), `FLOW_STRUCTURE` (el cableado de cada flujo) — puro, con tests
+│   ├── flow-model.ts               # modelo de la pantalla de flujos: cadena/salidas/jubiladas, requisitos resueltos, franja «Revisar» (con el aviso del contenedor de H9: `flow-model-contenedor.test.ts`), `FlowKind` (`usa`/`china`/`parts`), `FLOW_STRUCTURE` (el cableado de cada flujo, con `containerAssignment`) — puro, con tests
 │   ├── flow-access.ts              # B2b: quién ve y quién edita cada pestaña (flowTabAccess) y a cuál cae un ?flujo= ajeno (resolveFlowTab) — puro, con tests
 │   ├── part-flow-data.ts           # B2b: las filas de part_* adaptadas a la forma de vehicle_* que consume la pantalla — puro
 │   ├── part-role-rules.ts          # B2b: la regla de roles de repuestos (§4.3, sólo por fase, sin exención) y el aviso «nadie puede mover hasta acá» — puro
@@ -141,6 +141,7 @@ configuracion/
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
 │   ├── requirement-impact-actions.ts # H3: previewRequirementImpact(flujo, fase, candidato) — «¿cuántos quedarían fuera de regla?» (`*_requirement_impact`), sólo lectura; la página la pasa con `bind` por flujo
+│   ├── phase-container-actions.ts  # H9: setPhaseContainerWindow(flujo, fase, permitir, updated_at) → set_phase_container_window (la marca «Se puede asignar contenedor», en los tres flujos; gate: la clave de configurar ESE flujo; PT409); la página la pasa con `bind` por flujo
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -182,7 +183,7 @@ configuracion/
     │   ├── flow-node.tsx            #   un nodo de la cadena, con sus requisitos desplegados
     │   ├── flow-list.tsx            #   vista «Lista»: 7 columnas (6 en repuestos: sin «Umbral»)
     │   ├── flow-history.tsx         #   vista «Historial de cambios», sobre audit_logs
-    │   ├── flow-inspector.tsx       #   panel lateral: editar la fase seleccionada
+    │   ├── flow-inspector.tsx       #   panel lateral: editar la fase seleccionada (incluida la sección «Contenedor», H9, en los tres flujos)
     │   ├── role-rule-section.tsx    #   «Quién puede mover un vehículo hasta acá»: la regla de la fase + una tarjeta por transición de entrada (A7b)
     │   ├── role-rule-editor.tsx     #   borrador asesor sí/no + roles adicionales, con avisos en vivo y roles no dominados deshabilitados con motivo (repuestos: sin casilla de asesor y con los roles de sistema)
     │   ├── rule-summary.tsx         #   la regla efectiva leída: «Siempre pueden: Dueño y admin» + asesores + roles adicionales
@@ -409,6 +410,52 @@ o una forma cambiada. **No se lo saca de la fase ni se frena nada**: se lo muest
 
 La ficha de cada entidad dice lo mismo en su idioma (`PhaseOutOfRuleNotice`, `src/components/ui`): ver `vehiculos`/`logistica`,
 `china` y `repuestos`.
+
+**La marca «Se puede asignar contenedor» (H9, migración `20261005120000`; `docs/auditoria-coherencia.md`, H9, y la
+decisión del dueño del 2026-10-04).** Un interruptor **por fase**, en los tres flujos, dice dónde se puede asignar un contenedor
+—y, en USA, la referencia de embarque (booking / BL)—: la columna `allows_container_assignment` de `vehicle_states`,
+`china_unit_states` y `part_states`, una marca más de la fase como la vitrina o la llegada. Se enciende en el inspector, en la
+sección **«Contenedor»** (no depende de ninguna regla de `flow_settings`: existe siempre), y los adaptadores
+(`chinaStateAsFlowState`, `partStateAsFlowState`) la pasan tal cual, así que `vm.state.allows_container_assignment` existe en
+los tres.
+
+- **El valor inicial es `true` en todas las fases** (las que hay y las que se creen). Es el único valor con el que nada de lo que
+  hoy se puede hacer empieza a fallar sin que alguien toque la configuración: producción tiene contenedores puestos en
+  cualquier fase, y cualquier otro valor inicial los dejaría de golpe fuera de regla. **Apagarla restringe**: el dueño apaga las
+  fases donde no quiere que se asigne.
+- **Quién la hace cumplir es la base, no la pantalla.** Fuera de las fases con la marca encendida, un trigger rechaza (`23514`,
+  con la fase nombrada) poner, cambiar o vaciar el contenedor: en USA `vehicle_transport.container_number` **y**
+  `booking_reference`; en China `china_unit_transport.container_number` (y `set_china_container_transport` rechaza editar un
+  contenedor que tiene una unidad en una fase apagada); en Repuestos el contenedor **efectivo** del repuesto, incluido pasar o
+  quitar «Viaja con el vehículo». **Lo que ya tenía se conserva**, y el resto del transporte (naviera, puertos, fechas) sigue
+  editándose. Qué no se hace cumplir a propósito (el transporte heredado, la referencia de China, la papelera) está en el
+  encabezado de la migración.
+- **La escritura es la RPC `set_phase_container_window(flujo, fase, permitir, updated_at esperado)`** (acción
+  `setPhaseContainerWindow`, `bind` por flujo en la página; `onSetContainerWindow` en `FlujosActions`). Gate: la clave de
+  configurar ese flujo (`logistics.state_config.write`, `flows.china.write`, `flows.parts.write`; `42501`), `PT409` si el
+  `updated_at` **de la fase** que leyó la pantalla ya no coincide, sin cambio real no escribe ni audita, y con cambio deja una
+  fila `state_updated` con `{"allows_container_assignment": viejo}` → `{…: nuevo}` (`target_table` de la fase). **Es una RPC
+  propia y no una clave más de `update_vehicle_state` / `update_china_unit_state` / `update_part_state`** (ni de su
+  `UpdateStatePatch`): esas tres fijan su cuerpo con tests de «sólo inserciones» (`vehicle-state-arrival`, `china-stale-bodies`)
+  que una marca nueva no tiene por qué reabrir.
+- **El inspector** (`FlowInspector`): con permiso de escribir, la casilla «Se puede asignar contenedor» (en USA «… y la
+  referencia de embarque (booking / BL)»; en Repuestos aclara que incluye «Viaja con el vehículo»; los textos salen de
+  `FLOW_STRUCTURE[kind].containerAssignment` y de `nounForms`); sin permiso —o con la pantalla sin la acción cableada—, un
+  badge: sin color si se puede, `badge-copper` (informativo, no alarma) si no. Con la marca apagada y gente en la fase, una
+  línea dice cuántos hay y que lo que ya tienen se conserva.
+- **«Revisar»** (`buildFlowChecks`, 5.º argumento: todas las fases con su modelo; sin él, la cadena) suma el aviso
+  **`contenedor-inalcanzable`** (rojo, sólo cuando hay algo que decir, siempre al final de la franja). Una fase **activa** P pide
+  el contenedor para entrar —un requisito de dato **bloqueante** cuyo `field_key` es `transport.container_number` /
+  `transport.booking_reference` (USA), `unit.container_number` (China) o `item.container_number` (Repuestos), la lista de
+  `containerAssignment.fieldKeys`— y **ningún camino hacia ella pasa por una fase con la marca encendida**: se recorre el grafo
+  de transiciones sólo entre fases activas; R son las alcanzables desde las iniciales sin pasar por P (las iniciales cuentan);
+  hay camino bueno si alguna Q de R, distinta de P, tiene la marca encendida y desde ella se llega a P. Una P inicial no avisa
+  (nadie «entra» a una inicial por la RPC de cambio de fase), un requisito que sólo avisa no cuenta, una fase jubilada no es
+  camino. Una sola entrada: nombra la fase si es una, cuenta cuántas si son varias. Con la marca encendida en todas (el valor
+  inicial) la franja es la de siempre.
+- **La bitácora** (`field-labels.ts`: «Se puede asignar contenedor»). La RPC audita una fila `state_updated` con el `name` de la
+  fase (como `update_vehicle_state`) y la marca vieja y la nueva en `old_data` / `new_data`, así que el historial se lee solo:
+  «Estado actualizado · En puerto — Se puede asignar contenedor: sí → no».
 
 **Las filas de repuestos se adaptan, no se duplican pantallas.**
 `lib/part-flow-data.ts` convierte `part_states`/`part_state_transitions`/

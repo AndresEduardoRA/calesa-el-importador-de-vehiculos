@@ -1296,6 +1296,7 @@ export type Database = {
       }
       china_unit_states: {
         Row: {
+          allows_container_assignment: boolean
           color: string
           counts_as_parts_arrival: boolean
           created_at: string
@@ -1313,6 +1314,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          allows_container_assignment?: boolean
           color?: string
           counts_as_parts_arrival?: boolean
           created_at?: string
@@ -1330,6 +1332,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          allows_container_assignment?: boolean
           color?: string
           counts_as_parts_arrival?: boolean
           created_at?: string
@@ -4814,6 +4817,7 @@ export type Database = {
       }
       part_states: {
         Row: {
+          allows_container_assignment: boolean
           color: string
           created_at: string
           created_by: string | null
@@ -4829,6 +4833,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          allows_container_assignment?: boolean
           color?: string
           created_at?: string
           created_by?: string | null
@@ -4844,6 +4849,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          allows_container_assignment?: boolean
           color?: string
           created_at?: string
           created_by?: string | null
@@ -8175,6 +8181,7 @@ export type Database = {
       vehicle_states: {
         Row: {
           allowed_roles: Database['public']['Enums']['user_role'][]
+          allows_container_assignment: boolean
           client_description: string | null
           client_label: string | null
           color: string
@@ -8198,6 +8205,7 @@ export type Database = {
         }
         Insert: {
           allowed_roles?: Database['public']['Enums']['user_role'][]
+          allows_container_assignment?: boolean
           client_description?: string | null
           client_label?: string | null
           color?: string
@@ -8221,6 +8229,7 @@ export type Database = {
         }
         Update: {
           allowed_roles?: Database['public']['Enums']['user_role'][]
+          allows_container_assignment?: boolean
           client_description?: string | null
           client_label?: string | null
           color?: string
@@ -9834,6 +9843,19 @@ export type Database = {
           label: string
         }[]
       }
+      _container_window_message: {
+        Args: {
+          p_actions: string[]
+          p_pron: string
+          p_state: string
+          p_subject: string
+        }
+        Returns: string
+      }
+      _container_window_verb: {
+        Args: { p_new: string; p_old: string }
+        Returns: string
+      }
       _doc_requirement_shortfall: {
         Args: {
           p_allowed_mime_types: string[]
@@ -9905,6 +9927,10 @@ export type Database = {
           p_max_files: number
           p_min_files: number
         }
+        Returns: string
+      }
+      _part_project_container: {
+        Args: { p_project_id: string }
         Returns: string
       }
       _part_state_requirement_fields: {
@@ -11382,6 +11408,15 @@ export type Database = {
           p_reason?: string
           p_reference?: string
           p_refund_status: string
+        }
+        Returns: undefined
+      }
+      set_phase_container_window: {
+        Args: {
+          p_allows: boolean
+          p_expected_updated_at?: string
+          p_flow: string
+          p_state_id: string
         }
         Returns: undefined
       }

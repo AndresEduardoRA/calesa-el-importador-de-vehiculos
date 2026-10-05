@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { UnitDocumentsCard } from '@/features/china/components/ficha/documentos'
 import { documentRequirementsOf } from '@/features/china/lib/unit-documents'
+import { unitContainerWindow } from '@/features/china/lib/container-lock'
 import { unitPhaseLock } from '@/features/china/lib/unit-requirements'
 import {
   UnitDataCard,
@@ -64,6 +65,8 @@ export default async function UnidadPage({
     detail.states,
     detail.requirements,
   )
+  // H9: si la fase actual deja asignar contenedor, de la marca de la fila de la fase que la ficha ya leyó.
+  const containerWindow = unitContainerWindow(detail.stateId, detail.states)
   // Borrar sólo se ofrece mientras el historial es el de su alta, la unidad no tiene documentos y
   // no tiene proyecto de repuestos (la base lo vuelve a exigir, también por los borrados suave de los
   // documentos, que esta lista no ve, y por un proyecto que quien mira no lea).
@@ -137,6 +140,7 @@ export default async function UnidadPage({
           transport={detail.transport}
           offer={detail.transportOffer}
           phaseLock={phaseLock}
+          containerWindow={containerWindow}
           canWrite={permissions.canWrite}
         />
         <UnitDataCard

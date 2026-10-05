@@ -8,6 +8,7 @@ import { StatePill } from '@/components/ui/ui'
 import { boliviaToday, fmtDate } from '@/lib/dates'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { withReturnTo } from '@/lib/return-to'
+import { offeredTargetStates } from '@/lib/phase-targets'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
 import { confirmChinaContainerArrival } from '../../actions/container-actions'
 import { describeSummary, summarizeMove } from '../../lib/batch-move'
@@ -18,8 +19,9 @@ import {
   describePlan,
   describeRange,
 } from '../../lib/containers'
+import { containerLockNotice } from '../../lib/container-lock'
 import { describeOrdinal } from '../../lib/unit-ordinal'
-import type { ChinaState, ContainerGroup } from '../../types'
+import type { ChinaState, ChinaTransition, ContainerGroup } from '../../types'
 import type { MoveResultView } from '../hoja/move-result-panel'
 import { ContainerTransportModal } from './container-transport-modal'
 
@@ -39,10 +41,18 @@ const HEAD_CELL =
  * **«Editar transporte»** (con `china.unit.write` y `china.unit.read`) abre el modal que cambia
  * naviera, puertos, referencia y fechas de **todas las unidades en curso** del contenedor, se vean o
  * no en la hoja (un filtro de fase muestra menos de lo que se escribe, y la tarjeta lo dice).
+ *
+ * **Lo que anticipa de la configuración (H9).** (1) Si alguna unidad en curso está en una fase con
+ * «Se puede asignar contenedor» apagada (`group.lockedUnits`), la base rechaza editar el contenedor
+ * entero: el botón queda deshabilitado y un aviso nombra las unidades y su fase. (2) «Marcar llegó»
+ * ofrece sólo las fases activas a las que el grafo (`transitions`) deja ir desde las fases de las
+ * unidades que se están marcando: se recalcula al marcar o desmarcar. El motivo de cada unidad que
+ * igual no se pueda mover (rol, requisito) lo sigue dando la base. **La autoridad es la base.**
  */
 export function ContainerCard({
   group,
   states,
+  transitions,
   canAdvance,
   canEdit,
   offer,
@@ -50,6 +60,8 @@ export function ContainerCard({
 }: {
   group: ContainerGroup
   states: ChinaState[]
+  /** El grafo de fases: de él salen los destinos de «Marcar llegó». */
+  transitions: ChinaTransition[]
   canAdvance: boolean
   canEdit: boolean
   offer: FlowTransportOptions | null
@@ -64,12 +76,13 @@ export function ContainerCard({
   const [arrived, setArrived] = useState<Record<string, boolean>>({})
   const stateId = useId()
   const noteId = useId()
+  const lockId = useId()
+  const noDestinationsId = useId()
 
   const stateById = useMemo(
     () => new Map(states.map((s) => [s.id, s])),
     [states],
   )
-  const destinations = states.filter((s) => s.isActive)
   const eta = describeRange(group.firstEta, group.lastEta)
   const departed = describeRange(group.firstDeparted, group.lastDeparted)
 
@@ -80,6 +93,26 @@ export function ContainerCard({
       arrived: arrived[u.id] ?? true,
     })),
   )
+  // Sólo las fases activas a las que el grafo deja ir desde las de las unidades que se marcan (la
+  // unión): se recalcula al marcar y desmarcar. Si lo elegido deja de ser alcanzable, se suelta.
+  const graph = useMemo(
+    () =>
+      transitions.map((t) => ({
+        from_state_id: t.fromStateId,
+        to_state_id: t.toStateId,
+      })),
+    [transitions],
+  )
+  const destinations = offeredTargetStates(
+    states.filter((s) => s.isActive),
+    plan.move.map((m) => m.expectedStateId),
+    graph,
+  )
+  const target = destinations.find((s) => s.id === toStateId)
+  const chosenStateId = target?.id ?? ''
+  const noDestinations = plan.move.length > 0 && destinations.length === 0
+  // H9: una unidad en curso en una fase sin asignación de contenedor traba editarlo entero.
+  const lockNotice = containerLockNotice(group.lockedUnits)
   const hiddenEditable = Math.max(
     group.editableCount - editableShown(group, stateById),
     0,
@@ -93,13 +126,12 @@ export function ContainerCard({
   }
 
   function confirm() {
-    const target = stateById.get(toStateId)
-    if (!target || !canConfirmArrival(plan, toStateId)) {
+    if (!target || !canConfirmArrival(plan, chosenStateId)) {
       return
     }
     startTransition(async () => {
       const res = await confirmChinaContainerArrival({
-        toStateId,
+        toStateId: target.id,
         note: note.trim() || null,
         move: plan.move,
       })
@@ -175,6 +207,8 @@ export function ContainerCard({
           <button
             type="button"
             onClick={() => setEditing(true)}
+            disabled={lockNotice != null}
+            aria-describedby={lockNotice != null ? lockId : undefined}
             className="btn btn-ghost btn-sm"
           >
             <Pencil size={13} aria-hidden /> Editar transporte
@@ -191,6 +225,16 @@ export function ContainerCard({
           </button>
         )}
       </header>
+
+      {canEdit && group.editableCount > 0 && lockNotice != null && (
+        <p
+          id={lockId}
+          data-container-locked={group.lockedUnits.length}
+          className="m-0 border-b border-(--color-line) px-3 py-1.5 text-[12px] text-(--color-ink-soft)"
+        >
+          {lockNotice}
+        </p>
+      )}
 
       {hiddenEditable > 0 && (
         <p
@@ -318,18 +362,34 @@ export function ContainerCard({
               </label>
               <select
                 id={stateId}
-                value={toStateId}
+                value={chosenStateId}
                 onChange={(e) => setToStateId(e.target.value)}
-                disabled={pending}
+                disabled={pending || noDestinations}
+                aria-describedby={noDestinations ? noDestinationsId : undefined}
                 className="select h-9 w-full"
               >
-                <option value="">Elegí la fase…</option>
+                <option value="">
+                  {plan.move.length === 0
+                    ? 'Marcá una unidad…'
+                    : 'Elegí la fase…'}
+                </option>
                 {destinations.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
               </select>
+              {noDestinations && (
+                <p
+                  id={noDestinationsId}
+                  role="status"
+                  data-no-destinations
+                  className="m-0 mt-1 text-[12px] text-(--color-rust-ink)"
+                >
+                  Desde las fases de estas unidades el flujo no deja ir a
+                  ninguna fase.
+                </p>
+              )}
             </div>
             <div>
               <label
@@ -368,7 +428,7 @@ export function ContainerCard({
             </button>
             <button
               type="submit"
-              disabled={pending || !canConfirmArrival(plan, toStateId)}
+              disabled={pending || !canConfirmArrival(plan, chosenStateId)}
               className="btn btn-copper btn-sm"
             >
               {pending && <Loader2 size={13} className="animate-spin" />}

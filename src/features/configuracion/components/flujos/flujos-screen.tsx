@@ -205,6 +205,17 @@ export interface FlujosActions {
     offer: FlowTransportOfferInput,
     expectedUpdatedAt: string | null,
   ) => Promise<ActionResult>
+  /**
+   * Encender o apagar «Se puede asignar contenedor» en una fase (`set_phase_container_window`,
+   * H9): en los tres flujos, con el flujo ya aplicado por la página (`bind`). El tercer argumento
+   * es el `updated_at` de la FASE que la pantalla leyó, para el conflicto de edición concurrente.
+   * Es una acción propia y no una clave de `onUpdate`: no entra al patch de las tres RPC de fase.
+   */
+  onSetContainerWindow?: (
+    stateId: string,
+    allows: boolean,
+    expectedUpdatedAt?: string,
+  ) => Promise<ActionResult>
 }
 
 /**
@@ -1100,6 +1111,22 @@ export function FlujosScreen({
                         (actions.onAddWait ?? missingAction)(
                           stateId,
                           waitStateId,
+                        ),
+                      ),
+                  }
+                : {})}
+              {...(actions.onSetContainerWindow
+                ? {
+                    onSetContainerWindow: (
+                      stateId: string,
+                      allows: boolean,
+                      expectedUpdatedAt: string,
+                    ) =>
+                      runMutation(() =>
+                        (actions.onSetContainerWindow ?? missingAction)(
+                          stateId,
+                          allows,
+                          expectedUpdatedAt,
                         ),
                       ),
                   }

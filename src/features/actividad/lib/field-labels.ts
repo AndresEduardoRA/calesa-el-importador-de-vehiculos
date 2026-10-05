@@ -55,6 +55,8 @@ const FIELD_LABEL: Record<string, string> = {
   ordinal: 'Unidad número',
   is_public_listing: 'Vitrina pública',
   counts_as_parts_arrival: 'Cuenta como llegada para repuestos',
+  // La marca de fase de H9 (`set_phase_container_window`, un `state_updated` con sólo esta clave).
+  allows_container_assignment: 'Se puede asignar contenedor',
   is_client_visible: 'Visible para el cliente',
   client_label: 'Nombre para el cliente',
   client_description: 'Descripción para el cliente',

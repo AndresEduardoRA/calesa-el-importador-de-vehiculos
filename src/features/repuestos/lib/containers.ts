@@ -14,6 +14,7 @@
  */
 
 import { parseList, type FilterSearchParams } from '@/lib/filter-params'
+import { offeredTargetStates } from '@/lib/phase-targets'
 import { escapeLikePattern } from '@/lib/search-pattern'
 import type {
   FilterGroupDef,
@@ -135,6 +136,35 @@ export function buildContainerPlan(
   }
   return { move, notes, stayCount }
 }
+
+/**
+ * Las fases a las que «Marcar llegó» deja pasar a los repuestos que se están marcando: **la unión**
+ * de lo que el grafo del flujo (`part_state_transitions`) permite desde las fases en las que están
+ * (`arrivingStateIds`), y sólo fases **activas**, en el orden recibido. Un contenedor con repuestos
+ * en dos fases ofrece lo que cualquiera de las dos puede alcanzar; `change_part_items_state` sigue
+ * validando repuesto por repuesto (roles, requisitos) y rechaza, con su motivo, al que no pueda.
+ * Vacío si no hay repuestos marcados o ninguna fase es alcanzable.
+ */
+export function arrivalDestinations<
+  S extends { id: string; isActive: boolean },
+>(
+  states: readonly S[],
+  arrivingStateIds: readonly string[],
+  transitions: readonly { fromStateId: string; toStateId: string }[],
+): S[] {
+  return offeredTargetStates(
+    states.filter((s) => s.isActive),
+    arrivingStateIds,
+    transitions.map((t) => ({
+      from_state_id: t.fromStateId,
+      to_state_id: t.toStateId,
+    })),
+  )
+}
+
+/** Lo que dice el selector «Pasan a la fase» cuando el grafo no deja ir a ningún lado. */
+export const NO_ARRIVAL_DESTINATIONS =
+  'Desde las fases de estos repuestos el flujo no deja ir a ninguna fase.'
 
 /** ¿Se puede confirmar? Hace falta una fase destino y al menos un repuesto que llegó. */
 export function canConfirmArrival(

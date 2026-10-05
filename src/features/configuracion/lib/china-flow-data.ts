@@ -53,6 +53,8 @@ export function chinaStateAsFlowState(c: ChinaUnitState): VehicleState {
     client_label: null,
     client_description: null,
     counts_as_parts_arrival: c.counts_as_parts_arrival,
+    // H9: la marca de la fase se lee tal cual: el interruptor del inspector es el mismo en los tres flujos.
+    allows_container_assignment: c.allows_container_assignment,
   }
 }
 

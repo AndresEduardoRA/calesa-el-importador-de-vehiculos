@@ -43,6 +43,7 @@ function state(over: Partial<ChinaUnitState> & { id: string }): ChinaUnitState {
     sort_order: 0,
     is_active: true,
     counts_as_parts_arrival: false,
+    allows_container_assignment: true,
     stale_after_days: null,
     created_by: null,
     updated_by: null,
@@ -112,6 +113,7 @@ describe('los adaptadores de China al motor de la pantalla', () => {
       is_public_listing: false,
       is_client_visible: false,
       counts_as_parts_arrival: false,
+      allows_container_assignment: true,
     })
   })
 

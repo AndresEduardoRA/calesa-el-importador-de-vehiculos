@@ -28,6 +28,7 @@ function state(id: string, over: Partial<PartState> = {}): PartState {
     created_at: '2026-10-02T00:00:00Z',
     updated_at: '2026-10-02T00:00:00Z',
     updated_by: null,
+    allows_container_assignment: true,
     ...over,
   }
 }

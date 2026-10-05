@@ -55,6 +55,8 @@ export function partStateAsFlowState(p: PartState): VehicleState {
     client_label: null,
     client_description: null,
     counts_as_parts_arrival: false,
+    // H9: la marca de la fase se lee tal cual: el interruptor del inspector es el mismo en los tres flujos.
+    allows_container_assignment: p.allows_container_assignment,
   }
 }
 

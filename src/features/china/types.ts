@@ -12,6 +12,14 @@ export interface ChinaState {
   isFinal: boolean
   isActive: boolean
   sortOrder: number
+  /**
+   * `allows_container_assignment` (H9): `false` = en esta fase no se pone, no se cambia ni se vacía el
+   * contenedor de la unidad. Opcional porque `ChinaState` se arma en varios sitios que no lo
+   * necesitan (el bloque de la cotización, la hoja): sólo lo trae `getChinaStates()` —la ficha y la
+   * hoja de contenedores, que son quienes lo anticipan—. Ausente = no se sabe, no se anticipa nada;
+   * quien decide es la base.
+   */
+  allowsContainerAssignment?: boolean
 }
 
 /** Una salida permitida (`china_unit_state_transitions`). */
@@ -170,6 +178,18 @@ export interface ContainerUnitRow {
 }
 
 /**
+ * Una unidad EN CURSO de un contenedor que está en una fase con «Se puede asignar contenedor»
+ * apagada (H9): por ella `set_china_container_transport` rechaza editar el contenedor entero.
+ */
+export interface ContainerLockedUnit {
+  id: string
+  modelLabel: string
+  vin: string | null
+  /** Nombre de la fase en la que está hoy. */
+  phaseName: string
+}
+
+/**
  * Un contenedor de la hoja (`china_container_groups`): una fila por número, con las unidades que
  * la pantalla muestra y lo que hace falta para editarlo entero.
  */
@@ -197,6 +217,12 @@ export interface ContainerGroup {
    * hoja no dice «0». Ausente = una fuente que no lo trae.
    */
   partCount?: number | null
+  /**
+   * Las unidades EN CURSO del contenedor (se vean o no, como las que la edición escribe) que están
+   * en una fase donde no se asigna contenedor, en el orden de la base (por id). Vacía = se puede
+   * editar el contenedor entero (H9).
+   */
+  lockedUnits: ContainerLockedUnit[]
   /** Sólo las unidades de las fases que la hoja mira. */
   units: ContainerUnitRow[]
   /**
@@ -213,6 +239,12 @@ export interface ContainersData {
   page: number
   pageSize: number
   states: ChinaState[]
+  /**
+   * El grafo de transiciones entre fases: «Marcar llegó» ofrece sólo los destinos a los que deja ir
+   * desde las fases de las unidades marcadas. Es configuración (unas decenas de filas), no una
+   * lista por unidad: se lee entera.
+   */
+  transitions: ChinaTransition[]
   /** La lectura de unidades topó con el máximo de filas de la API: se dice, no se disimula. */
   unitsTruncated: boolean
 }

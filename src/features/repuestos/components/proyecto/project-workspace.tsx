@@ -86,6 +86,7 @@ export function ProjectWorkspace({
   documents,
   documentRequirements,
   blockingFieldKeysByState,
+  vehicleContainer = null,
   outOfRuleByItem = {},
   waits,
   documentTypes,
@@ -105,6 +106,8 @@ export function ProjectWorkspace({
   documents: PartDocument[]
   documentRequirements: DocumentRequirement[]
   blockingFieldKeysByState: Record<string, string[]>
+  /** El contenedor del vehículo (o de la unidad) del proyecto (H9): para el aviso de «Viaja con el vehículo». */
+  vehicleContainer?: string | null
   /** Los repuestos fuera de regla (H3), con lo que les falta: `{ [itemId]: … }`. */
   outOfRuleByItem?: Readonly<Record<string, EntityOutOfRule>>
   /** Las esperas de las fases al vehículo de este proyecto (E2): vacío si no aplican. */
@@ -428,6 +431,7 @@ export function ProjectWorkspace({
         documents={openItem ? (documentsByItem.get(openItem.id) ?? []) : []}
         documentRequirements={documentRequirements}
         blockingFieldKeysByState={blockingFieldKeysByState}
+        vehicleContainer={vehicleContainer}
         outOfRule={openItem ? (outOfRuleByItem[openItem.id] ?? null) : null}
         waits={waits}
         documentTypes={documentTypes}

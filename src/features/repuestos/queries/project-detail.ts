@@ -27,6 +27,7 @@ import {
   getProjectWaits,
 } from './item-documents'
 import { getBlockingFieldKeysByState } from './phase-field-locks'
+import { getProjectVehicleContainer } from './project-container'
 import { getItemsOutOfRule } from './item-out-of-rule'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
@@ -167,6 +168,7 @@ export async function getProjectDetail(
     waits,
     unit,
     blockingFieldKeysByState,
+    vehicleContainer,
   ] = await Promise.all([
     readItems(supabase, id),
     readEffectiveTransport(supabase, id),
@@ -204,6 +206,11 @@ export async function getProjectDetail(
       : Promise.resolve(null),
     // H2: los datos que cada fase pide como bloqueantes, para avisar junto al campo del drawer.
     getBlockingFieldKeysByState(supabase),
+    // H9: el contenedor del vehículo o de la unidad, para el aviso del interruptor «Viaja con el vehículo».
+    getProjectVehicleContainer(supabase, {
+      vehicleId: project.vehicle_id,
+      chinaUnitId: project.china_unit_id,
+    }),
   ])
 
   // T2 (§5.4): lo que viaja con su vehículo trae el transporte del vehículo en vez del
@@ -266,6 +273,7 @@ export async function getProjectDetail(
     documents,
     documentRequirements,
     blockingFieldKeysByState,
+    vehicleContainer,
     outOfRuleByItem,
     waits,
     documentTypes,

@@ -4917,3 +4917,149 @@ export function createFueraDeReglaFixture(): FueraDeReglaFixture {
     },
   }
 }
+
+// ── H9: la ventana de fases del contenedor ──────────────────────────────────
+
+const H9_PREFIX = 'E2E H9'
+
+export interface ContenedorVentanaUsaFixture {
+  vehicleId: string
+  vehicleName: string
+  lot: string
+  phaseId: string
+  phaseName: string
+  /** El contenedor y la referencia con los que nace el transporte del vehículo. */
+  container: string
+  booking: string
+}
+
+/** Todo lo que crea la fixture USA de H9, por el prefijo `E2E H9` (y el lote `E2E-H9-`). */
+export function cleanupContenedorVentanaUsa(): void {
+  psql(`
+    delete from audit_logs
+     where action::text = 'state_updated'
+       and target_id in (select id from vehicle_states where name like '${H9_PREFIX} %');
+    delete from vehicles where lot like 'E2E-H9-%';
+    delete from vehicle_states where name like '${H9_PREFIX} %';
+  `)
+}
+
+/**
+ * Un vehículo USA parado en una fase PROPIA, con su transporte cargado (contenedor y referencia). La fase
+ * nace con la marca «Se puede asignar contenedor» encendida, como toda fase: el spec la apaga y la
+ * enciende desde la pantalla. Aislado del seed: ninguna fase ni vehículo de la semilla se toca.
+ */
+export function createContenedorVentanaUsa(): ContenedorVentanaUsaFixture {
+  cleanupContenedorVentanaUsa()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const phaseName = `${H9_PREFIX} Patio ${ts}`
+  const phaseId = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${phaseName}', 9980, '${ownerId}') returning id`)
+  const lot = `E2E-H9-${ts}`
+  const vehicleName = `${H9_PREFIX} Vehículo ${ts}`
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('${lot}', '${vehicleName}', '${phaseId}', '${ownerId}')
+    returning id`)
+  const container = `E2EH9-${ts}`
+  const booking = `BK-H9-${ts}`
+  psql(`
+    insert into vehicle_transport (vehicle_id, container_number, booking_reference, updated_by)
+    values ('${vehicleId}', '${container}', '${booking}', '${ownerId}')`)
+  return {
+    vehicleId,
+    vehicleName,
+    lot,
+    phaseId,
+    phaseName,
+    container,
+    booking,
+  }
+}
+
+/** El contenedor y la referencia de un vehículo USA, tal como los guarda la base. */
+export function vehicleContainerFacts(vehicleId: string): {
+  container: string | null
+  booking: string | null
+} {
+  const out = psql(`
+    select coalesce(container_number, '') || '|' || coalesce(booking_reference, '')
+      from vehicle_transport where vehicle_id = '${vehicleId}'`)
+  const [container = '', booking = ''] = out.split('|')
+  return { container: container || null, booking: booking || null }
+}
+
+/** El contenedor de una unidad China, o `null`. */
+export function chinaUnitContainerOf(unitId: string): string | null {
+  return (
+    psql(
+      `select coalesce(container_number, '') from china_unit_transport where unit_id = '${unitId}'`,
+    ) || null
+  )
+}
+
+/** El contenedor PROPIO de un repuesto, o `null`. */
+export function partItemContainerOf(itemId: string): string | null {
+  return (
+    psql(
+      `select coalesce(container_number, '') from part_items where id = '${itemId}'`,
+    ) || null
+  )
+}
+
+/** Le carga un contenedor propio a un repuesto (la fase todavía deja: la marca nace encendida). */
+export function setPartItemContainer(itemId: string, container: string): void {
+  psql(
+    `update part_items set container_number = '${container}' where id = '${itemId}'`,
+  )
+}
+
+/** La marca «Se puede asignar contenedor» de una fase, tal como está en la base. */
+export function phaseContainerWindowOf(
+  flow: 'usa' | 'china' | 'parts',
+  stateId: string,
+): boolean {
+  const table = {
+    usa: 'vehicle_states',
+    china: 'china_unit_states',
+    parts: 'part_states',
+  }[flow]
+  return (
+    psql(
+      `select allows_container_assignment from ${table} where id = '${stateId}'`,
+    ) === 't'
+  )
+}
+
+/** Cuántas filas `state_updated` dejó la marca de una fase en la bitácora. */
+export function phaseContainerWindowAuditCount(stateId: string): number {
+  return Number(
+    psql(`
+      select count(*) from audit_logs
+       where action::text = 'state_updated' and target_id = '${stateId}'
+         and new_data ? 'allows_container_assignment'`),
+  )
+}
+
+/**
+ * Apaga o enciende la marca de una fase POR DETRÁS de la app (una pantalla abierta no se entera): para
+ * probar que, con la pantalla vieja, es la base la que rechaza y el mensaje se lee.
+ */
+export function setPhaseContainerWindowBehindTheApp(
+  flow: 'usa' | 'china' | 'parts',
+  stateId: string,
+  allows: boolean,
+): void {
+  const table = {
+    usa: 'vehicle_states',
+    china: 'china_unit_states',
+    parts: 'part_states',
+  }[flow]
+  psql(
+    `update ${table} set allows_container_assignment = ${allows} where id = '${stateId}'`,
+  )
+}

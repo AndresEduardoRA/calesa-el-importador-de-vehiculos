@@ -6,9 +6,12 @@ import { Anchor, Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { StatePill } from '@/components/ui/ui'
 import { boliviaToday, fmtDate } from '@/lib/dates'
+import { toastError } from '@/lib/toast-error'
 import { confirmContainerArrival } from '../../actions/container-actions'
 import { describeSummary, summarizeMove } from '../../lib/batch-move'
 import {
+  NO_ARRIVAL_DESTINATIONS,
+  arrivalDestinations,
   arrivalNote,
   buildContainerPlan,
   canConfirmArrival,
@@ -19,6 +22,7 @@ import {
 import type {
   ConfirmArrivalResult,
   ContainerGroup,
+  PartTransition,
   PedidoState,
 } from '../../types'
 import type { MoveResultView } from '../pedidos/move-result-panel'
@@ -38,7 +42,10 @@ interface ItemDraft {
  * **«Marcar llegó»** (sólo con `parts.item.advance`) abre el panel de llegada:
  * todos los repuestos vienen marcados; **se desmarcan los que no llegaron** (con su
  * propia nota si se quiere, «no venía») y se elige **la fase** a la que pasan los
- * que sí. La nota de cada historial («Llegó en contenedor X, <fecha>») se propone y
+ * que sí. **El selector ofrece sólo las fases a las que el grafo del flujo deja ir desde las
+ * fases en las que están los repuestos marcados** (la unión; `arrivalDestinations`), y se
+ * recalcula al marcar o desmarcar: si ninguna es alcanzable lo dice y no deja confirmar.
+ * La nota de cada historial («Llegó en contenedor X, <fecha>») se propone y
  * se edita antes de confirmar. Confirmar mueve por lote
  * (`change_part_items_state`) y el resultado se informa **ítem por ítem**, con los
  * motivos y el conflicto PT409, igual que el lote de `/repuestos`.
@@ -49,12 +56,15 @@ interface ItemDraft {
 export function ContainerCard({
   group,
   states,
+  transitions,
   canAdvance,
   canEdit,
   onResult,
 }: {
   group: ContainerGroup
   states: PedidoState[]
+  /** Lo que el grafo deja hacer desde las fases de los repuestos de la página. */
+  transitions: PartTransition[]
   canAdvance: boolean
   /** `parts.project.write`: las notas de los que no llegaron. */
   canEdit: boolean
@@ -67,8 +77,8 @@ export function ContainerCard({
   const [drafts, setDrafts] = useState<Record<string, ItemDraft>>({})
   const stateId = useId()
   const noteId = useId()
+  const noDestinationsId = useId()
 
-  const destinations = states.filter((s) => s.isActive)
   const eta = describeRange(group.firstEta, group.lastEta)
   const departed = describeRange(group.firstDeparted, group.lastDeparted)
 
@@ -83,6 +93,17 @@ export function ContainerCard({
     [group.items, drafts],
   )
   const plan = buildContainerPlan(planItems)
+
+  // Sólo las fases a las que el grafo deja ir desde las de los repuestos MARCADOS: la unión, y activas.
+  // Se recalcula al marcar o desmarcar; la fase ya elegida que dejó de ser alcanzable no cuenta.
+  const hasArriving = plan.move.length > 0
+  const destinations = arrivalDestinations(
+    states,
+    plan.move.map((m) => m.expectedStateId),
+    transitions,
+  )
+  const noDestinations = hasArriving && destinations.length === 0
+  const targetId = destinations.some((s) => s.id === toStateId) ? toStateId : ''
 
   function openPanel() {
     setDrafts({})
@@ -103,19 +124,19 @@ export function ContainerCard({
   }
 
   function confirm() {
-    const target = states.find((s) => s.id === toStateId)
-    if (!target || !canConfirmArrival(plan, toStateId)) {
+    const target = destinations.find((s) => s.id === targetId)
+    if (!target || !canConfirmArrival(plan, targetId)) {
       return
     }
     startTransition(async () => {
       const res = await confirmContainerArrival({
-        toStateId,
+        toStateId: targetId,
         note: note.trim() || null,
         move: plan.move,
         notes: canEdit ? plan.notes : [],
       })
       if (res.error || !res.outcomes) {
-        toast.error(res.error ?? 'No se pudo confirmar la llegada.')
+        toastError(res.error ?? 'No se pudo confirmar la llegada.')
         return
       }
       const byId = new Map(group.items.map((i) => [i.id, i]))
@@ -303,18 +324,33 @@ export function ContainerCard({
               </label>
               <select
                 id={stateId}
-                value={toStateId}
+                value={targetId}
                 onChange={(e) => setToStateId(e.target.value)}
-                disabled={pending}
+                disabled={pending || !hasArriving || noDestinations}
+                aria-describedby={noDestinations ? noDestinationsId : undefined}
                 className="select h-9 w-full"
               >
-                <option value="">Elegí la fase…</option>
+                <option value="">
+                  {noDestinations
+                    ? 'Ninguna fase disponible'
+                    : 'Elegí la fase…'}
+                </option>
                 {destinations.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
               </select>
+              {noDestinations && (
+                <p
+                  id={noDestinationsId}
+                  role="status"
+                  data-no-destinations
+                  className="m-0 mt-1 text-[12px] leading-snug text-(--color-rust-ink)"
+                >
+                  {NO_ARRIVAL_DESTINATIONS}
+                </p>
+              )}
             </div>
             <div>
               <label
@@ -353,7 +389,7 @@ export function ContainerCard({
             </button>
             <button
               type="submit"
-              disabled={pending || !canConfirmArrival(plan, toStateId)}
+              disabled={pending || !canConfirmArrival(plan, targetId)}
               className="btn btn-copper btn-sm"
             >
               {pending && <Loader2 size={13} className="animate-spin" />}

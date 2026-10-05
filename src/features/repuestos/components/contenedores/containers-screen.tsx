@@ -6,6 +6,7 @@ import { TriangleAlert } from 'lucide-react'
 import type {
   ConfirmArrivalResult,
   ContainerGroup,
+  PartTransition,
   PedidoState,
 } from '../../types'
 import {
@@ -26,11 +27,14 @@ import { ContainerCard } from './container-card'
 export function ContainersScreen({
   groups,
   states,
+  transitions,
   canAdvance,
   canEdit,
 }: {
   groups: ContainerGroup[]
   states: PedidoState[]
+  /** Lo que el grafo deja hacer desde las fases de los repuestos de la página: «Marcar llegó» ofrece sólo eso. */
+  transitions: PartTransition[]
   canAdvance: boolean
   canEdit: boolean
 }) {
@@ -86,6 +90,7 @@ export function ContainersScreen({
           key={group.container}
           group={group}
           states={states}
+          transitions={transitions}
           canAdvance={canAdvance}
           canEdit={canEdit}
           onResult={(view, raw) => {

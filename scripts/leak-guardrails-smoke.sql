@@ -7956,3 +7956,469 @@ $$;
 reset role;
 drop function pg_temp.f37_try(uuid, text);
 drop function pg_temp.f37_assert(text, boolean, text);
+
+-- ═══ F38 · H9: el contenedor sólo se asigna en las fases que lo permiten, en los tres flujos ═══
+-- 20261005120000 (docs/auditoria-coherencia.md, H9; sondas b3, eb1, eb3 y rb1). Cinco riesgos:
+--   1. b3 / eb1 / rb1: que, por la API, se pueda PONER, CAMBIAR o VACIAR el contenedor (y en USA la referencia de embarque) de una
+--      entidad cuya fase tiene la marca apagada, en los tres flujos y por cada camino (UPDATE, upsert, DELETE de la fila, el
+--      contenedor entero de China, «Viaja con el vehículo» en Repuestos);
+--   2. que la regla frene lo que NO tiene que frenar: lo mismo de siempre (un upsert con el mismo contenedor), lo que no es el
+--      contenedor (naviera, notas, la referencia de China), el transporte HEREDADO que cambia el vehículo, un repuesto en stock,
+--      el cambio de fase, el CASCADE, y todo lo de las fases con la marca encendida;
+--   3. que rechazar escriba algo a medias (el contenedor entero de China: ninguna unidad queda escrita);
+--   4. quién enciende y apaga la marca (set_phase_container_window: la clave de configurar las fases de cada flujo, PT409, sin
+--      cambio no audita) y que nadie la escriba por el PATCH de la tabla sin esa clave;
+--   5. que el valor inicial sea «se puede»: ninguna fase que ya existía quedó apagada, y la columna nace en true.
+-- Cada caso se mide como el dueño y como el admin (los rechazos) y como el dueño (lo que debe pasar).
+create function pg_temp.f38_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate || '|' || sqlerrm;
+  end;
+end $f$;
+
+-- Rechazo: 23514 y el mensaje trae TODAS las piezas (entidad, fase, lo que se intentó, «se conserva», «No se guardó»).
+create function pg_temp.f38_reject(p_label text, p_actor uuid, p_sql text, p_needles text[]) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f38_try(p_actor, p_sql);
+  v_miss text;
+begin
+  select string_agg(n, ' / ') into v_miss from unnest(p_needles) n where position(n in coalesce(v_res, '')) = 0;
+  if left(v_res, 6) = '23514|' and v_miss is null then
+    raise notice 'LEAK|PASS|F38|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F38|% — respuesta: % (faltó: %)', p_label, v_res, coalesce(v_miss, '—');
+  end if;
+end $f$;
+
+create function pg_temp.f38_ok(p_label text, p_actor uuid, p_sql text) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f38_try(p_actor, p_sql);
+begin
+  if v_res = 'ok' then
+    raise notice 'LEAK|PASS|F38|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F38|% — respuesta: %', p_label, v_res;
+  end if;
+end $f$;
+
+-- Un SQLSTATE puntual (para la RPC de la marca: 42501, 22023, 23503, PT409).
+create function pg_temp.f38_state(p_label text, p_actor uuid, p_sql text, p_sqlstate text) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f38_try(p_actor, p_sql);
+begin
+  if left(v_res, length(p_sqlstate) + 1) = p_sqlstate || '|' then
+    raise notice 'LEAK|PASS|F38|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F38|% — esperaba %, respuesta: %', p_label, p_sqlstate, v_res;
+  end if;
+end $f$;
+
+create function pg_temp.f38_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F38|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F38|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_actors uuid[] := array[v_owner, v_admin];
+  v_actor  uuid;
+  v_who    text;
+  v_co1 uuid; v_co2 uuid;
+  v_p1 uuid; v_p2 uuid;
+  v_n bigint;
+  v_rows bigint;
+  -- USA
+  v_us_off uuid; v_us_on uuid;
+  v_va uuid; v_vb uuid; v_vc uuid; v_vd uuid; v_vnew uuid; v_vgone uuid; v_vtrash uuid;
+  -- China
+  v_cs_off uuid; v_cs_on uuid;
+  v_cu1_id constant uuid := 'f3800000-0000-4000-8000-000000000001';
+  v_cu2_id constant uuid := 'f3800000-0000-4000-8000-000000000002';
+  v_cu3_id constant uuid := 'f3800000-0000-4000-8000-000000000003';
+  v_cu4_id constant uuid := 'f3800000-0000-4000-8000-000000000004';
+  v_cu5_id constant uuid := 'f3800000-0000-4000-8000-000000000005';
+  v_cu1 uuid; v_cu2 uuid; v_cu3 uuid; v_cu4 uuid; v_cu5 uuid;
+  -- Repuestos
+  v_ps_off uuid; v_ps_on uuid;
+  v_proj_loose uuid; v_proj_veh uuid; v_proj_vempty uuid;
+  v_ia uuid; v_ib uuid; v_ic uuid; v_id uuid; v_ie uuid; v_if uuid; v_ig uuid; v_ih uuid;
+  v_veh_with uuid; v_veh_empty uuid;
+  v_audit_before bigint;
+begin
+  reset role;
+  select id into v_co1 from public.contact_companies order by name limit 1;
+  select id into v_co2 from public.contact_companies order by name offset 1 limit 1;
+  select id into v_p1 from public.ports order by name limit 1;
+  select id into v_p2 from public.ports order by name offset 1 limit 1;
+
+  -- ───────── 5. El valor inicial: «se puede» en toda fase que ya existía ─────────
+  perform pg_temp.f38_assert('valor inicial: la columna nace en true en las tres tablas de fases',
+    (select count(*) from information_schema.columns
+      where table_schema = 'public' and column_name = 'allows_container_assignment'
+        and table_name in ('vehicle_states', 'china_unit_states', 'part_states')
+        and column_default = 'true' and is_nullable = 'NO') = 3,
+    'faltó la columna, su DEFAULT true o su NOT NULL en alguna de las tres');
+  perform pg_temp.f38_assert('valor inicial: ninguna fase que ya existía (la seed) quedó con la marca apagada',
+    (select count(*) from public.vehicle_states where not allows_container_assignment)
+    + (select count(*) from public.china_unit_states where not allows_container_assignment)
+    + (select count(*) from public.part_states where not allows_container_assignment) = 0,
+    'hay fases con la marca apagada antes de que nadie la toque');
+
+  -- ───────── Fixtures (como postgres) ─────────
+  -- USA: una fase «fuera» y una «dentro». va: en «fuera» con contenedor y referencia. vb: en «fuera», sin contenedor.
+  -- vc: en «dentro». vd: en «fuera» y SIN fila de transporte.
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F38 USA fuera', 9960, v_owner) returning id into v_us_off;
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F38 USA dentro', 9961, v_owner) returning id into v_us_on;
+  perform pg_temp.f38_assert('valor inicial: una fase nueva de USA nace con la marca encendida',
+    (select allows_container_assignment from public.vehicle_states where id = v_us_off), 'nació apagada');
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-A', 'LEAK-PROBE F38 vehículo A', v_owner, v_us_off) returning id into v_va;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-B', 'LEAK-PROBE F38 vehículo B', v_owner, v_us_off) returning id into v_vb;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-C', 'LEAK-PROBE F38 vehículo C', v_owner, v_us_on) returning id into v_vc;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-D', 'LEAK-PROBE F38 vehículo D', v_owner, v_us_off) returning id into v_vd;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-N', 'LEAK-PROBE F38 vehículo N', v_owner, v_us_on) returning id into v_vnew;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-T', 'LEAK-PROBE F38 vehículo T', v_owner, v_us_off) returning id into v_vtrash;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-G', 'LEAK-PROBE F38 vehículo G', v_owner, v_us_off) returning id into v_vgone;
+  -- Con la marca encendida (como nace) el alta con contenedor pasa: la fixture no se frena a sí misma.
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, container_number, booking_reference)
+  values (v_va, v_co1, 'F38-USA-A', 'BK-F38-A');
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id) values (v_vb, v_co1);
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, container_number, booking_reference)
+  values (v_vc, v_co1, 'F38-USA-C', 'BK-F38-C');
+  insert into public.vehicle_transport (vehicle_id, container_number) values (v_vgone, 'F38-USA-G'), (v_vtrash, 'F38-USA-T');
+
+  -- La marca se apaga como la apaga la pantalla: con la RPC, como el dueño.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('usa', v_us_off, false, (select updated_at from public.vehicle_states where id = v_us_off));
+  reset role;
+  perform pg_temp.f38_assert('control: set_phase_container_window apagó la marca de la fase de USA',
+    (select not allows_container_assignment from public.vehicle_states where id = v_us_off), 'sigue encendida');
+
+  -- ───────── 1. USA ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: cambiar el contenedor por UPDATE se rechaza nombrando el vehículo, la fase y lo que se conserva', v_actor,
+      format('update public.vehicle_transport set container_number = %L where vehicle_id = %L', 'F38-OTRO', v_va),
+      array['El vehículo «LEAK-PROBE F38 vehículo A» (lote LEAK-F38-A)', 'LEAK-PROBE F38 USA fuera', 'cambiar el contenedor', 'Lo que ya tiene se conserva', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: vaciar el contenedor se rechaza', v_actor,
+      format('update public.vehicle_transport set container_number = null where vehicle_id = %L', v_va),
+      array['LEAK-PROBE F38 USA fuera', 'vaciar el contenedor', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: poner un contenedor donde no había se rechaza', v_actor,
+      format('update public.vehicle_transport set container_number = %L where vehicle_id = %L', 'F38-NUEVO', v_vb),
+      array['LEAK-PROBE F38 USA fuera', 'poner el contenedor', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: la referencia de embarque también se cambia y se vacía sólo donde se puede', v_actor,
+      format('update public.vehicle_transport set booking_reference = %L where vehicle_id = %L', 'BK-OTRA', v_va),
+      array['LEAK-PROBE F38 USA fuera', 'cambiar la referencia (booking / BL)', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: vaciar la referencia de embarque se rechaza', v_actor,
+      format('update public.vehicle_transport set booking_reference = null where vehicle_id = %L', v_va),
+      array['vaciar la referencia (booking / BL)', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: el contenedor y la referencia a la vez nombran las dos cosas', v_actor,
+      format('update public.vehicle_transport set container_number = %L, booking_reference = %L where vehicle_id = %L', 'F38-X', 'BK-X', v_va),
+      array['cambiar el contenedor ni cambiar la referencia (booking / BL)']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: el upsert (lo que hace «Guardar» en la tarjeta) con OTRO contenedor se rechaza', v_actor,
+      format('insert into public.vehicle_transport (vehicle_id, container_number) values (%L, %L) on conflict (vehicle_id) do update set container_number = excluded.container_number', v_va, 'F38-OTRO'),
+      array['cambiar el contenedor', 'LEAK-PROBE F38 USA fuera']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: el alta de una fila de transporte con contenedor se rechaza', v_actor,
+      format('insert into public.vehicle_transport (vehicle_id, container_number) values (%L, %L)', v_vd, 'F38-ALTA'),
+      array['El vehículo «LEAK-PROBE F38 vehículo D»', 'poner el contenedor']);
+    perform pg_temp.f38_reject('b3 [' || v_who || '] USA: borrar la fila que lleva el contenedor es vaciarlo y se rechaza', v_actor,
+      format('delete from public.vehicle_transport where vehicle_id = %L', v_va),
+      array['vaciar el contenedor', 'vaciar la referencia (booking / BL)']);
+  end loop;
+  select count(*) into v_n from public.vehicle_transport
+   where vehicle_id = v_va and container_number = 'F38-USA-A' and booking_reference = 'BK-F38-A';
+  perform pg_temp.f38_assert('USA: tras los rechazos lo que el vehículo ya tenía se conserva (contenedor y referencia)', v_n = 1, 'filas intactas=' || v_n);
+  select count(*) into v_n from public.vehicle_transport where vehicle_id = v_vb and container_number is null;
+  perform pg_temp.f38_assert('USA: y el que no tenía contenedor sigue sin él', v_n = 1, 'filas=' || v_n);
+  select count(*) into v_n from public.vehicle_transport where vehicle_id = v_vd;
+  perform pg_temp.f38_assert('USA: el alta rechazada no dejó la fila', v_n = 0, 'filas=' || v_n);
+
+  perform pg_temp.f38_ok('control: en la fase que no deja, cambiar la naviera y las notas pasa (no es el contenedor)', v_owner,
+    format('update public.vehicle_transport set carrier_company_id = %L, notes = %L where vehicle_id = %L', v_co2, 'nota F38', v_va));
+  perform pg_temp.f38_ok('control: el upsert con el MISMO contenedor y la misma referencia pasa (reenviar el formulario no es un cambio)', v_owner,
+    format('insert into public.vehicle_transport (vehicle_id, carrier_company_id, container_number, booking_reference) values (%L, %L, %L, %L) on conflict (vehicle_id) do update set carrier_company_id = excluded.carrier_company_id, container_number = excluded.container_number, booking_reference = excluded.booking_reference', v_va, v_co1, 'F38-USA-A', 'BK-F38-A'));
+  perform pg_temp.f38_ok('control: el mismo contenedor con espacios de más (lo recortado es lo mismo) pasa', v_owner,
+    format('update public.vehicle_transport set container_number = %L where vehicle_id = %L', '  F38-USA-A ', v_va));
+  perform pg_temp.f38_ok('control: la fase que SÍ deja: poner, cambiar y vaciar el contenedor y la referencia pasan', v_owner,
+    format('update public.vehicle_transport set container_number = %L, booking_reference = %L where vehicle_id = %L; update public.vehicle_transport set container_number = null, booking_reference = null where vehicle_id = %L', 'F38-C2', 'BK-C2', v_vc, v_vc));
+  perform pg_temp.f38_ok('control: en la fase que deja se puede dar de alta la fila con contenedor', v_owner,
+    format('insert into public.vehicle_transport (vehicle_id, container_number) values (%L, %L)', v_vnew, 'F38-ALTA-DENTRO'));
+
+  -- El CASCADE de borrar el vehículo y la papelera no son «asignar contenedor» (corren dentro de otro trigger / sin fase viva).
+  perform pg_temp.f38_ok('control: borrar el vehículo (el CASCADE a su transporte) pasa aunque su contenedor esté en una fase que no deja', null,
+    format('delete from public.vehicles where id = %L', v_vgone));
+  perform pg_temp.f38_ok('control: mandar a la papelera un vehículo con contenedor en una fase que no deja pasa', v_owner,
+    format('select public.trash_vehicles(jsonb_build_array(jsonb_build_object(%L, %L, %L, %L)), %L, %L, true, null)', 'origin', 'usa', 'id', v_vtrash, 'single', 'F38'));
+
+  -- Encender la marca desde la RPC levanta la restricción; apagarla la vuelve a poner.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('usa', v_us_off, true, null);
+  reset role;
+  perform pg_temp.f38_ok('control: con la marca encendida otra vez el contenedor del mismo vehículo se cambia', v_owner,
+    format('update public.vehicle_transport set container_number = %L where vehicle_id = %L', 'F38-USA-A2', v_va));
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('usa', v_us_off, false, null);
+  reset role;
+  perform pg_temp.f38_reject('apagarla otra vez vuelve a rechazar lo mismo', v_owner,
+    format('update public.vehicle_transport set container_number = %L where vehicle_id = %L', 'F38-USA-A3', v_va),
+    array['LEAK-PROBE F38 USA fuera', 'cambiar el contenedor']);
+
+  -- ───────── 1. China ─────────
+  insert into public.china_unit_states (name, sort_order, is_initial) values ('LEAK-PROBE F38 China fuera', 9962, true) returning id into v_cs_off;
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F38 China dentro', 9963) returning id into v_cs_on;
+  insert into public.china_unit_state_transitions (from_state_id, to_state_id) values (v_cs_off, v_cs_on);
+  perform pg_temp.f38_assert('valor inicial: una fase nueva de China nace con la marca encendida',
+    (select allows_container_assignment from public.china_unit_states where id = v_cs_off), 'nació apagada');
+  -- cu1 y cu2 comparten contenedor (cu1 en «fuera», cu2 en «dentro»); cu3 sólo en «dentro»; cu4 en «fuera» sin contenedor;
+  -- cu5 en «fuera» con su propio contenedor, para el borrado.
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu1_id, 'LEAK-PROBE F38 unidad 1', 'cliente', v_cs_off, 'F38CVIN1') returning id into v_cu1;
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu2_id, 'LEAK-PROBE F38 unidad 2', 'cliente', v_cs_on, 'F38CVIN2') returning id into v_cu2;
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu3_id, 'LEAK-PROBE F38 unidad 3', 'cliente', v_cs_on, 'F38CVIN3') returning id into v_cu3;
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu4_id, 'LEAK-PROBE F38 unidad 4', 'cliente', v_cs_off, null) returning id into v_cu4;
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu5_id, 'LEAK-PROBE F38 unidad 5', 'cliente', v_cs_off, 'F38CVIN5') returning id into v_cu5;
+  insert into public.china_unit_transport (unit_id, container_number, carrier_company_id, booking_reference)
+  values (v_cu1, 'F38-CN-MIX', v_co1, 'BK-1'), (v_cu2, 'F38-CN-MIX', v_co1, 'BK-1'),
+         (v_cu3, 'F38-CN-ON', v_co1, 'BK-3'), (v_cu5, 'F38-CN-5', v_co1, 'BK-5');
+  insert into public.china_unit_transport (unit_id) values (v_cu4);
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('china', v_cs_off, false, null);
+  reset role;
+
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f38_reject('eb1 [' || v_who || '] China: cambiar el contenedor de la unidad se rechaza nombrando la unidad (modelo y VIN) y la fase', v_actor,
+      format('update public.china_unit_transport set container_number = %L where unit_id = %L', 'F38-OTRO', v_cu1),
+      array['La unidad «LEAK-PROBE F38 unidad 1» (VIN F38CVIN1)', 'LEAK-PROBE F38 China fuera', 'cambiar el contenedor', 'Lo que ya tiene se conserva', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('eb1 [' || v_who || '] China: vaciar el contenedor de la unidad se rechaza', v_actor,
+      format('update public.china_unit_transport set container_number = null where unit_id = %L', v_cu1),
+      array['LEAK-PROBE F38 China fuera', 'vaciar el contenedor', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('eb1 [' || v_who || '] China: poner un contenedor donde no había se rechaza', v_actor,
+      format('update public.china_unit_transport set container_number = %L where unit_id = %L', 'F38-NUEVO', v_cu4),
+      array['La unidad «LEAK-PROBE F38 unidad 4»', 'poner el contenedor']);
+    perform pg_temp.f38_reject('eb1 [' || v_who || '] China: el contenedor ENTERO con una unidad en una fase que no deja se rechaza nombrándola, y no escribe ninguna', v_actor,
+      format('select public.set_china_container_transport(%L, %L::jsonb, %L)', 'F38-CN-MIX', jsonb_build_object('carrier_company_id', v_co2),
+             (select max(updated_at) from public.china_unit_transport where container_number = 'F38-CN-MIX')),
+      array['No se pudo editar el contenedor "F38-CN-MIX"', 'hay 1 unidad', '«LEAK-PROBE F38 unidad 1» (VIN F38CVIN1) en «LEAK-PROBE F38 China fuera»', 'No se cambió ninguna unidad', 'esa unidad']);
+  end loop;
+  select count(*) into v_n from public.china_unit_transport where container_number = 'F38-CN-MIX' and carrier_company_id = v_co1;
+  perform pg_temp.f38_assert('eb1: tras el rechazo del contenedor entero NINGUNA unidad quedó escrita (la de la fase que sí deja, que se procesa después, tampoco)', v_n = 2, 'unidades intactas=' || v_n);
+  select count(*) into v_n from public.audit_logs where action = 'china_container_transport_updated' and target_id in (v_cu1, v_cu2);
+  perform pg_temp.f38_assert('eb1: el contenedor entero rechazado no dejó ninguna fila de auditoría', v_n = 0, 'filas=' || v_n);
+  select count(*) into v_n from public.china_unit_transport where unit_id = v_cu1 and container_number = 'F38-CN-MIX';
+  perform pg_temp.f38_assert('eb1: la unidad conserva su contenedor', v_n = 1, 'filas=' || v_n);
+
+  perform pg_temp.f38_ok('control: en la fase que no deja, la naviera de la unidad y la referencia (booking / BL) se cambian (no son el contenedor)', v_owner,
+    format('update public.china_unit_transport set carrier_company_id = %L, booking_reference = %L where unit_id = %L', v_co2, 'BK-NUEVO', v_cu1));
+  perform pg_temp.f38_ok('control: el mismo contenedor con otro formato de espacios pasa', v_owner,
+    format('update public.china_unit_transport set container_number = %L where unit_id = %L', ' F38-CN-MIX ', v_cu1));
+  perform pg_temp.f38_ok('control: el contenedor entero cuyas unidades están TODAS en fases que dejan se edita', v_owner,
+    format('select public.set_china_container_transport(%L, %L::jsonb, %L)', 'F38-CN-ON', jsonb_build_object('carrier_company_id', v_co2),
+           (select max(updated_at) from public.china_unit_transport where container_number = 'F38-CN-ON')));
+  perform pg_temp.f38_ok('control: la fase que SÍ deja: poner, cambiar y vaciar el contenedor de la unidad pasan', v_owner,
+    format('update public.china_unit_transport set container_number = %L where unit_id = %L; update public.china_unit_transport set container_number = %L where unit_id = %L; update public.china_unit_transport set container_number = null where unit_id = %L', 'F38-CN-ON2', v_cu3, 'F38-CN-ON3', v_cu3, v_cu3));
+  perform pg_temp.f38_ok('control: borrar la unidad (el CASCADE a su transporte) pasa aunque su contenedor esté en una fase que no deja', null,
+    format('delete from public.china_units where id = %L', v_cu5));
+  -- Mover la unidad a la fase que deja y reintentar el contenedor entero (lo que dice el mensaje: «pasá esa unidad a otra fase»).
+  perform pg_temp.f38_ok('control: la unidad pasa de fase por change_china_unit_state (el cambio de fase no es asignar contenedor)', v_owner,
+    format('select public.change_china_unit_state(%L, %L)', v_cu1, v_cs_on));
+  perform pg_temp.f38_ok('control: y ahora el contenedor entero que se rechazaba se edita', v_owner,
+    format('select public.set_china_container_transport(%L, %L::jsonb, %L)', 'F38-CN-MIX', jsonb_build_object('carrier_company_id', v_co2),
+           (select max(updated_at) from public.china_unit_transport where container_number = 'F38-CN-MIX')));
+
+  -- ───────── 1. Repuestos ─────────
+  insert into public.part_states (name, sort_order, is_initial) values ('LEAK-PROBE F38 Repuesto fuera', 9964, true) returning id into v_ps_off;
+  insert into public.part_states (name, sort_order) values ('LEAK-PROBE F38 Repuesto dentro', 9965) returning id into v_ps_on;
+  insert into public.part_state_transitions (from_state_id, to_state_id) values (v_ps_off, v_ps_on);
+  perform pg_temp.f38_assert('valor inicial: una fase nueva de Repuestos nace con la marca encendida',
+    (select allows_container_assignment from public.part_states where id = v_ps_off), 'nació apagada');
+  -- Dos vehículos del sistema, en la fase de USA que SÍ deja: uno con contenedor y otro sin.
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-VW', 'LEAK-PROBE F38 vehículo con contenedor', v_owner, v_us_on) returning id into v_veh_with;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F38-VE', 'LEAK-PROBE F38 vehículo sin contenedor', v_owner, v_us_on) returning id into v_veh_empty;
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, container_number) values (v_veh_with, v_co1, 'F38-VEH-W');
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id) values (v_veh_empty, v_co1);
+  insert into public.part_projects (vehicle_label, client_name, kind, created_by) values ('LEAK-PROBE F38 suelta', 'cliente', 'loose_sale', v_owner) returning id into v_proj_loose;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by) values (v_veh_with, 'LEAK-PROBE F38 con contenedor', 'cliente', v_owner) returning id into v_proj_veh;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by) values (v_veh_empty, 'LEAK-PROBE F38 sin contenedor', 'cliente', v_owner) returning id into v_proj_vempty;
+  -- ia: propio, con contenedor, en «fuera». ib: propio, sin contenedor, en «fuera». ic: propio, con contenedor, en «dentro».
+  -- id: propio con contenedor, en el proyecto del vehículo CON contenedor, en «fuera» (para pasar «Viaja con el vehículo»).
+  -- ie: propio SIN contenedor, en el proyecto del vehículo con contenedor, en «fuera» (poner por viajar con el vehículo).
+  -- if: propio SIN contenedor, en el proyecto del vehículo SIN contenedor, en «fuera» (viajar no cambia nada).
+  -- ig: viaja con el vehículo CON contenedor, en «fuera» (separarlo y el heredado). ih: propio con contenedor, en stock.
+  insert into public.part_items (project_id, description, current_state_id, carrier_company_id, container_number, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F38 ia', v_ps_off, v_co1, 'F38-P-A', v_owner) returning id into v_ia;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F38 ib', v_ps_off, v_owner) returning id into v_ib;
+  insert into public.part_items (project_id, description, current_state_id, container_number, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F38 ic', v_ps_on, 'F38-P-C', v_owner) returning id into v_ic;
+  insert into public.part_items (project_id, description, current_state_id, container_number, created_by)
+  values (v_proj_veh, 'LEAK-PROBE F38 id', v_ps_off, 'F38-P-D', v_owner) returning id into v_id;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_proj_veh, 'LEAK-PROBE F38 ie', v_ps_off, v_owner) returning id into v_ie;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_proj_vempty, 'LEAK-PROBE F38 if', v_ps_off, v_owner) returning id into v_if;
+  insert into public.part_items (project_id, description, current_state_id, transport_follows, created_by)
+  values (v_proj_veh, 'LEAK-PROBE F38 ig', v_ps_off, 'vehicle', v_owner) returning id into v_ig;
+  insert into public.part_items (project_id, description, current_state_id, container_number, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F38 ih', v_ps_off, 'F38-P-H', v_owner) returning id into v_ih;
+  update public.part_items set surplus_at = now(), surplus_note = 'sobrante F38' where id = v_ih;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('parts', v_ps_off, false, null);
+  reset role;
+
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f38_reject('rb1 [' || v_who || '] Repuestos: cambiar el contenedor propio se rechaza nombrando el repuesto, su proyecto y la fase', v_actor,
+      format('update public.part_items set container_number = %L where id = %L', 'F38-OTRO', v_ia),
+      array['El repuesto «LEAK-PROBE F38 ia» (LEAK-PROBE F38 suelta)', 'LEAK-PROBE F38 Repuesto fuera', 'cambiar el contenedor', 'Lo que ya tiene se conserva', 'No se guardó el cambio']);
+    perform pg_temp.f38_reject('rb1 [' || v_who || '] Repuestos: vaciar el contenedor propio se rechaza', v_actor,
+      format('update public.part_items set container_number = null where id = %L', v_ia),
+      array['LEAK-PROBE F38 Repuesto fuera', 'vaciar el contenedor']);
+    perform pg_temp.f38_reject('rb1 [' || v_who || '] Repuestos: poner un contenedor donde no había se rechaza', v_actor,
+      format('update public.part_items set container_number = %L where id = %L', 'F38-NUEVO', v_ib),
+      array['LEAK-PROBE F38 Repuesto fuera', 'poner el contenedor']);
+    perform pg_temp.f38_reject('rb1 [' || v_who || '] Repuestos: pasar «Viaja con el vehículo» CAMBIA el contenedor (el del vehículo reemplaza al propio) y lo gobierna la fase del repuesto', v_actor,
+      format('update public.part_items set transport_follows = %L where id = %L', 'vehicle', v_id),
+      array['El repuesto «LEAK-PROBE F38 id»', 'LEAK-PROBE F38 Repuesto fuera', 'cambiar el contenedor']);
+    perform pg_temp.f38_reject('rb1 [' || v_who || '] Repuestos: pasar «Viaja con el vehículo» PONE el contenedor del vehículo donde el repuesto no tenía', v_actor,
+      format('update public.part_items set transport_follows = %L where id = %L', 'vehicle', v_ie),
+      array['LEAK-PROBE F38 ie', 'poner el contenedor']);
+    perform pg_temp.f38_reject('rb1 [' || v_who || '] Repuestos: el alta de un repuesto con contenedor en la fase que no deja se rechaza', v_actor,
+      format('insert into public.part_items (project_id, description, current_state_id, container_number) values (%L, %L, %L, %L)', v_proj_loose, 'LEAK-PROBE F38 nuevo', v_ps_off, 'F38-ALTA'),
+      array['LEAK-PROBE F38 nuevo', 'poner el contenedor']);
+  end loop;
+  select count(*) into v_n from public.part_items where id = v_ia and container_number = 'F38-P-A';
+  perform pg_temp.f38_assert('rb1: tras los rechazos el repuesto conserva su contenedor', v_n = 1, 'filas=' || v_n);
+  select count(*) into v_n from public.part_items where id = v_id and transport_follows = 'own' and container_number = 'F38-P-D';
+  perform pg_temp.f38_assert('rb1: el que no pudo viajar con el vehículo conserva el transporte propio', v_n = 1, 'filas=' || v_n);
+  select count(*) into v_n from public.part_items where project_id = v_proj_loose and description = 'LEAK-PROBE F38 nuevo';
+  perform pg_temp.f38_assert('rb1: el alta rechazada no dejó el repuesto', v_n = 0, 'filas=' || v_n);
+
+  perform pg_temp.f38_ok('control: en la fase que no deja, la naviera y las notas del repuesto se cambian', v_owner,
+    format('update public.part_items set carrier_company_id = %L, notes = %L where id = %L', v_co2, 'nota F38', v_ia));
+  perform pg_temp.f38_ok('control: reenviar el mismo contenedor pasa', v_owner,
+    format('update public.part_items set container_number = %L where id = %L', ' F38-P-A ', v_ia));
+  perform pg_temp.f38_ok('control: pasar «Viaja con el vehículo» cuando el vehículo tampoco tiene contenedor no cambia nada y pasa', v_owner,
+    format('update public.part_items set transport_follows = %L where id = %L', 'vehicle', v_if));
+  perform pg_temp.f38_ok('control: SEPARAR del vehículo copia su contenedor: el repuesto sigue viendo el mismo y pasa', v_owner,
+    format('update public.part_items set transport_follows = %L where id = %L', 'own', v_ig));
+  select count(*) into v_n from public.part_item_transport where item_id = v_ig and container_number = 'F38-VEH-W' and source = 'own';
+  perform pg_temp.f38_assert('control: el repuesto separado conserva el contenedor que traía (ahora propio)', v_n = 1, 'filas=' || v_n);
+  perform pg_temp.f38_ok('control: el repuesto pasa de fase por change_part_item_state (el cambio de fase no es asignar contenedor)', v_owner,
+    format('select public.change_part_item_state(%L, %L)', v_ib, v_ps_on));
+  perform pg_temp.f38_ok('control: un repuesto EN STOCK está fuera del flujo: su contenedor se cambia aunque su fase no deje', v_owner,
+    format('update public.part_items set container_number = %L where id = %L', 'F38-P-H2', v_ih));
+  perform pg_temp.f38_ok('control: la fase que SÍ deja: poner, cambiar y vaciar el contenedor del repuesto pasan', v_owner,
+    format('update public.part_items set container_number = %L where id = %L; update public.part_items set container_number = %L where id = %L; update public.part_items set container_number = null where id = %L', 'F38-P-C2', v_ic, 'F38-P-C3', v_ic, v_ic));
+
+  -- El transporte HEREDADO que cambia el vehículo no lo frena la fase del repuesto (mismo criterio que H2): ie viaja ahora
+  -- con el vehículo de v_proj_veh... se prueba con un repuesto nuevo que viaja con el vehículo, en la fase que no deja.
+  insert into public.part_items (project_id, description, current_state_id, transport_follows, created_by)
+  values (v_proj_veh, 'LEAK-PROBE F38 heredero', v_ps_on, 'vehicle', v_owner) returning id into v_ig;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('parts', v_ps_on, false, null);
+  reset role;
+  perform pg_temp.f38_ok('control: el vehículo cambia SU contenedor mientras el repuesto que viaja con él está en una fase que no deja: pasa (lo heredado no lo frena la fase del repuesto)', v_owner,
+    format('update public.vehicle_transport set container_number = %L where vehicle_id = %L', 'F38-VEH-W2', v_veh_with));
+  select count(*) into v_n from public.part_item_transport where item_id = v_ig and container_number = 'F38-VEH-W2' and source = 'usa';
+  perform pg_temp.f38_assert('control: y el repuesto ve el contenedor nuevo del vehículo', v_n = 1, 'filas=' || v_n);
+  perform pg_temp.f38_ok('control: el vehículo VACÍA su contenedor y el repuesto que viaja con él (en una fase que no deja) queda sin él: pasa', v_owner,
+    format('update public.vehicle_transport set container_number = null where vehicle_id = %L', v_veh_with));
+
+  -- ───────── 4. La RPC de la marca ─────────
+  select count(*) into v_audit_before from public.audit_logs where action = 'state_updated' and target_id = v_us_on;
+  perform pg_temp.f38_state('RPC: sin la clave de configurar las fases de USA, 42501', v_adv,
+    format('select public.set_phase_container_window(%L, %L, false, null)', 'usa', v_us_on), '42501');
+  perform pg_temp.f38_state('RPC: sin la clave de configurar las fases de China, 42501', v_adv,
+    format('select public.set_phase_container_window(%L, %L, false, null)', 'china', v_cs_on), '42501');
+  perform pg_temp.f38_state('RPC: sin la clave de configurar las fases de Repuestos, 42501', v_adv,
+    format('select public.set_phase_container_window(%L, %L, false, null)', 'parts', v_ps_on), '42501');
+  perform pg_temp.f38_state('RPC: el flujo que no existe, 22023', v_owner,
+    format('select public.set_phase_container_window(%L, %L, false, null)', 'asia', v_us_on), '22023');
+  perform pg_temp.f38_state('RPC: sin decir si se puede o no, 22023', v_owner,
+    format('select public.set_phase_container_window(%L, %L, null, null)', 'usa', v_us_on), '22023');
+  perform pg_temp.f38_state('RPC: una fase que no existe, 23503', v_owner,
+    format('select public.set_phase_container_window(%L, %L, false, null)', 'usa', gen_random_uuid()), '23503');
+  perform pg_temp.f38_state('RPC: un updated_at que ya no es el de la fase da PT409 (nunca 40001)', v_owner,
+    format('select public.set_phase_container_window(%L, %L, false, %L)', 'usa', v_us_on, now() - interval '1 day'), 'PT409');
+  select count(*) into v_n from public.vehicle_states where id = v_us_on and allows_container_assignment;
+  perform pg_temp.f38_assert('RPC: ningún rechazo cambió la fase', v_n = 1, 'filas=' || v_n);
+  perform pg_temp.f38_ok('RPC: el admin enciende y apaga la marca de China', v_admin,
+    format('select public.set_phase_container_window(%L, %L, true, null)', 'china', v_cs_off));
+  perform pg_temp.f38_ok('RPC: con el updated_at que vio la pantalla pasa', v_owner,
+    format('select public.set_phase_container_window(%L, %L, false, %L)', 'usa', v_us_on, (select updated_at from public.vehicle_states where id = v_us_on)));
+  select count(*) into v_n from public.audit_logs
+   where action = 'state_updated' and target_id = v_us_on and target_table = 'vehicle_states'
+     and old_data = jsonb_build_object('name', 'LEAK-PROBE F38 USA dentro', 'allows_container_assignment', true)
+     and new_data = jsonb_build_object('name', 'LEAK-PROBE F38 USA dentro', 'allows_container_assignment', false);
+  perform pg_temp.f38_assert('RPC: el cambio dejó UNA fila state_updated con el nombre de la fase y la marca vieja y la nueva', v_n = 1 and
+    (select count(*) from public.audit_logs where action = 'state_updated' and target_id = v_us_on) = v_audit_before + 1, 'filas=' || v_n);
+  perform pg_temp.f38_ok('RPC: repetir el mismo valor no escribe', v_owner,
+    format('select public.set_phase_container_window(%L, %L, false, null)', 'usa', v_us_on));
+  perform pg_temp.f38_assert('RPC: y no dejó otra fila de bitácora',
+    (select count(*) from public.audit_logs where action = 'state_updated' and target_id = v_us_on) = v_audit_before + 1, 'hay más filas de las esperadas');
+
+  -- El PATCH de la tabla sin la clave no escribe la marca (la RLS la esconde: 0 filas).
+  v_rows := 0;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  update public.vehicle_states set allows_container_assignment = true where id = v_us_off;
+  get diagnostics v_n = row_count;
+  v_rows := v_rows + v_n;
+  update public.china_unit_states set allows_container_assignment = false where id = v_cs_on;
+  get diagnostics v_n = row_count;
+  v_rows := v_rows + v_n;
+  update public.part_states set allows_container_assignment = true where id = v_ps_off;
+  get diagnostics v_n = row_count;
+  v_rows := v_rows + v_n;
+  reset role;
+  perform pg_temp.f38_assert('el PATCH de las tres tablas de fases sin la clave no escribe la marca (0 filas, nada cambió)',
+    v_rows = 0 and (select not allows_container_assignment from public.vehicle_states where id = v_us_off)
+    and (select allows_container_assignment from public.china_unit_states where id = v_cs_on)
+    and (select not allows_container_assignment from public.part_states where id = v_ps_off), 'filas=' || v_rows);
+
+  -- anon no ejecuta ni la RPC ni nada de lo nuevo.
+  perform pg_temp.f38_assert('anon no tiene EXECUTE sobre la RPC ni sobre las funciones de la marca',
+    not has_function_privilege('anon', 'public.set_phase_container_window(text, uuid, boolean, timestamp with time zone)', 'execute')
+    and not has_function_privilege('anon', 'public._container_window_verb(text, text)', 'execute')
+    and not has_function_privilege('anon', 'public._container_window_message(text, text, text[], text)', 'execute')
+    and not has_function_privilege('anon', 'public._part_project_container(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.set_china_container_transport(text, jsonb, timestamp with time zone)', 'execute'),
+    'anon puede ejecutar alguna');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f38_try(uuid, text);
+drop function pg_temp.f38_reject(text, uuid, text, text[]);
+drop function pg_temp.f38_ok(text, uuid, text);
+drop function pg_temp.f38_state(text, uuid, text, text);
+drop function pg_temp.f38_assert(text, boolean, text);

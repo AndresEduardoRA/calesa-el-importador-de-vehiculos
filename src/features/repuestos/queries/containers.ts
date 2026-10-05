@@ -11,6 +11,7 @@ import {
 } from '../lib/containers'
 import { LOOSE_SALE_LABEL, projectKindOf } from '../lib/vehicle-display'
 import { getPartStates } from './part-states'
+import { getPartTransitionsFrom } from './part-transitions'
 import type { ContainerGroup, ContainerItemRow, ContainersData } from '../types'
 
 /** Techo de filas que devuelve la API en una sola respuesta (`max_rows`). */
@@ -59,6 +60,10 @@ export function containerKey(raw: string): string {
  *
  * El nombre del vehículo es el de la **foto** del proyecto (`vehicle_label`): esta
  * pantalla sólo tiene que dejar reconocer a qué vehículo va cada repuesto.
+ *
+ * Una tercera lectura, chica y también acotada, trae lo que el **grafo** del flujo deja hacer
+ * desde las fases en las que están esos repuestos (`getPartTransitionsFrom`): «Marcar llegó» ofrece
+ * sólo esos destinos.
  */
 export async function getContainersData(
   searchParams: FilterSearchParams,
@@ -73,6 +78,7 @@ export async function getContainersData(
     page,
     pageSize: CONTAINERS_PAGE_SIZE,
     states,
+    transitions: [],
     itemsTruncated: false,
   })
   if (stateIds.length === 0) {
@@ -119,6 +125,11 @@ export async function getContainersData(
     )
   }
   const items = itemRows ?? []
+
+  // El grafo, acotado a las fases en las que están los repuestos de la página.
+  const transitions = await getPartTransitionsFrom(
+    items.map((i) => i.current_state_id),
+  )
 
   const stateById = new Map(states.map((s) => [s.id, s]))
   const byKey = new Map<string, ContainerItemRow[]>()
@@ -167,6 +178,7 @@ export async function getContainersData(
     page,
     pageSize: CONTAINERS_PAGE_SIZE,
     states,
+    transitions,
     itemsTruncated: items.length >= API_MAX_ROWS,
   }
 }

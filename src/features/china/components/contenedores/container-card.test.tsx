@@ -60,6 +60,11 @@ const PAGADO = state('s-pagado', 'Pagado', { isInitial: true })
 const EMBARCADO = state('s-emb', 'Embarcado')
 const ENTREGADO = state('s-ent', 'Entregado', { isFinal: true })
 const STATES = [PAGADO, EMBARCADO, ENTREGADO]
+// El grafo de fases (H9): «Marcar llegó» ofrece sólo los destinos que deja.
+const TRANSITIONS = [
+  { fromStateId: 's-pagado', toStateId: 's-emb' },
+  { fromStateId: 's-emb', toStateId: 's-ent' },
+]
 
 const UUID_1 = '11111111-1111-4111-8111-111111111111'
 const UUID_2 = '22222222-2222-4222-8222-222222222222'
@@ -90,6 +95,7 @@ function group(over: Partial<ContainerGroup> = {}): ContainerGroup {
     lastEta: '2026-11-10',
     editableCount: 2,
     lastUpdatedAt: TOKEN,
+    lockedUnits: [],
     units: [
       unit(UUID_1),
       unit(UUID_2, { ordinal: { position: 2, total: 2 }, clientName: 'Luis' }),
@@ -141,6 +147,7 @@ describe('ContainerCard', () => {
         <ContainerCard
           group={over.group ?? group()}
           states={STATES}
+          transitions={TRANSITIONS}
           canAdvance={over.canAdvance ?? true}
           canEdit={over.canEdit ?? true}
           offer={{

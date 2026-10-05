@@ -62,6 +62,7 @@ const states: PedidoState[] = [
     isActive: true,
     isFinal: false,
     isInitial: true,
+    allowsContainerAssignment: true,
   },
   {
     id: 's2',
@@ -70,6 +71,7 @@ const states: PedidoState[] = [
     isActive: true,
     isFinal: false,
     isInitial: false,
+    allowsContainerAssignment: true,
   },
   {
     id: 's3',
@@ -78,6 +80,7 @@ const states: PedidoState[] = [
     isActive: true,
     isFinal: true,
     isInitial: false,
+    allowsContainerAssignment: true,
   },
   {
     id: 's4',
@@ -86,6 +89,7 @@ const states: PedidoState[] = [
     isActive: false,
     isFinal: false,
     isInitial: false,
+    allowsContainerAssignment: true,
   },
 ]
 const transitions: PartTransition[] = [

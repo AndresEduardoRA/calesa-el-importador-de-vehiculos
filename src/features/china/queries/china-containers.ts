@@ -11,7 +11,11 @@ import {
   visibleStateIds,
 } from '../lib/containers'
 import { buildTransport, oneRow, type TransportRow } from '../lib/unit-model'
-import { getChinaStates } from './china-flow'
+import {
+  lockedContainerUnits,
+  type ContainerUnitFacts,
+} from '../lib/container-lock'
+import { getChinaStates, getChinaTransitions } from './china-flow'
 import { readNames, readOrdinals } from './china-units'
 import type {
   ChinaState,
@@ -55,6 +59,13 @@ interface UnitRow {
  *
  * Los nombres de las navieras salen de `china_contact_names` y los de los puertos de `ports`, cada
  * uno acotado a lo que las unidades de la página usan.
+ *
+ * **H9 (la marca «Se puede asignar contenedor» de la fase).** Ninguna lectura de más: el nombre y la
+ * marca de cada fase salen de `getChinaStates()` (que ya se pedía) y la fase de cada unidad, de la
+ * lectura 2. Con eso se arma, por contenedor, qué unidades en curso están en una fase sin
+ * asignación (`lockedUnits`): son las que hacen que `set_china_container_transport` rechace editar el
+ * contenedor entero. El grafo de transiciones (`getChinaTransitions()`, configuración chica y con
+ * cache por request) sale para que «Marcar llegó» ofrezca sólo los destinos que el flujo deja.
  */
 export async function getChinaContainersData(
   searchParams: FilterSearchParams,
@@ -69,6 +80,7 @@ export async function getChinaContainersData(
     page,
     pageSize: CONTAINERS_PAGE_SIZE,
     states,
+    transitions: [],
     unitsTruncated: false,
   })
   if (stateIds.length === 0) {
@@ -115,16 +127,22 @@ export async function getChinaContainersData(
   }
   const units = unitRows ?? []
 
-  const [names, ordinals] = await Promise.all([
+  const [names, ordinals, transitions] = await Promise.all([
     readNames(supabase, units),
     readOrdinals(supabase, units),
+    getChinaTransitions(),
   ])
 
   const stateById = new Map(states.map((s) => [s.id, s]))
   const shownStates = new Set(stateIds)
   const byKey = new Map<
     string,
-    { shown: ContainerUnitRow[]; editable: UnitTransport[] }
+    {
+      shown: ContainerUnitRow[]
+      editable: UnitTransport[]
+      /** Las unidades del contenedor, de todas las fases, con lo que hace falta para H9. */
+      facts: ContainerUnitFacts[]
+    }
   >()
   for (const raw of units) {
     const row = oneRow(raw.china_unit_transport)
@@ -134,7 +152,13 @@ export async function getChinaContainersData(
     }
     const transport = buildTransport(row, names)
     const key = containerKey(container)
-    const bucket = byKey.get(key) ?? { shown: [], editable: [] }
+    const bucket = byKey.get(key) ?? { shown: [], editable: [], facts: [] }
+    bucket.facts.push({
+      id: raw.id,
+      modelLabel: raw.model_label,
+      vin: raw.vin,
+      stateId: raw.current_state_id,
+    })
     if (shownStates.has(raw.current_state_id)) {
       bucket.shown.push({
         id: raw.id,
@@ -164,6 +188,7 @@ export async function getChinaContainersData(
       lastUpdatedAt: g.last_updated_at,
       // NULL (no `0`) cuando quien mira no lee repuestos: la base lo distingue a propósito.
       partCount: g.part_count as number | null,
+      lockedUnits: lockedContainerUnits(bucket?.facts ?? [], stateById),
       units: bucket?.shown ?? [],
       editableTransports: bucket?.editable ?? [],
     }
@@ -175,6 +200,7 @@ export async function getChinaContainersData(
     page,
     pageSize: CONTAINERS_PAGE_SIZE,
     states,
+    transitions,
     unitsTruncated: units.length >= API_MAX_ROWS,
   }
 }

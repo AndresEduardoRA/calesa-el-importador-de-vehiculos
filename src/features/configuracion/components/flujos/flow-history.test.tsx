@@ -87,4 +87,38 @@ describe('FlowHistory — regla de roles (A7)', () => {
     expect(text).toContain('Dueño, Admin, Asesor')
     expect(text).not.toContain('advisor')
   })
+
+  it('H9: el cambio de «Se puede asignar contenedor» (una sola clave) se lee con su nombre, el valor de antes y el de ahora', () => {
+    act(() =>
+      root.render(
+        <FlowHistory
+          rows={[
+            row({
+              action: 'state_updated',
+              target_table: 'china_unit_states',
+              // La RPC audita sólo la marca; la query le pone el nombre de la fase en los dos lados.
+              old_data: {
+                name: 'En puerto',
+                allows_container_assignment: true,
+              },
+              new_data: {
+                name: 'En puerto',
+                allows_container_assignment: false,
+              },
+            }),
+          ]}
+        />,
+      ),
+    )
+    const dt = container.querySelector('dl dt')
+    const values = Array.from(container.querySelectorAll('dl dd span')).map(
+      (el) => el.textContent,
+    )
+    expect(container.textContent).toContain('En puerto')
+    expect(dt?.textContent).toBe('Se puede asignar contenedor')
+    expect(values).toEqual(['sí', 'no'])
+    // Ni la clave cruda ni el nombre de la fase como si fuera un cambio.
+    expect(container.querySelectorAll('dl dt')).toHaveLength(1)
+    expect(container.textContent).not.toContain('allows_container_assignment')
+  })
 })

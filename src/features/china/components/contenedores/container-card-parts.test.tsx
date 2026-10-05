@@ -46,6 +46,7 @@ function group(partCount: number | null | undefined): ContainerGroup {
     editableCount: 1,
     lastUpdatedAt: '2026-10-01T00:00:00Z',
     ...(partCount === undefined ? {} : { partCount }),
+    lockedUnits: [],
     units: [],
     editableTransports: [],
   }
@@ -72,6 +73,7 @@ describe('ContainerCard — repuestos que viajan', () => {
         <ContainerCard
           group={group(partCount)}
           states={STATES}
+          transitions={[]}
           canAdvance={false}
           canEdit={false}
           offer={null}

@@ -66,6 +66,7 @@ import {
   resolveFlowTab,
 } from '@/features/configuracion/lib/flow-access'
 import { setFlowRule } from '@/features/configuracion/actions/flow-settings-actions'
+import { setPhaseContainerWindow } from '@/features/configuracion/actions/phase-container-actions'
 import { previewRequirementImpact } from '@/features/configuracion/actions/requirement-impact-actions'
 import { setFlowTransportOffer } from '@/features/configuracion/actions/flow-transport-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
@@ -226,6 +227,7 @@ async function UsaFlow({
           // de la server action (con el flujo ya aplicado), nunca una closure.
           onPreviewImpact: previewRequirementImpact.bind(null, 'usa'),
           onSetFlowRule: setFlowRule.bind(null, 'usa'),
+          onSetContainerWindow: setPhaseContainerWindow.bind(null, 'usa'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'usa'),
         }}
       />
@@ -294,6 +296,7 @@ async function PartsFlow({
           onRemoveRequirement: removePartRequirement,
           onPreviewImpact: previewRequirementImpact.bind(null, 'parts'),
           onSetFlowRule: setFlowRule.bind(null, 'parts'),
+          onSetContainerWindow: setPhaseContainerWindow.bind(null, 'parts'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'parts'),
         }}
       />
@@ -368,6 +371,7 @@ async function ChinaFlow({
           onRemoveRequirement: removeChinaRequirement,
           onPreviewImpact: previewRequirementImpact.bind(null, 'china'),
           onSetFlowRule: setFlowRule.bind(null, 'china'),
+          onSetContainerWindow: setPhaseContainerWindow.bind(null, 'china'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'china'),
         }}
       />

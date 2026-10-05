@@ -2015,7 +2015,7 @@ requisito, pero no hay nada que abrir.
   contenedor…) lo rechaza la base (`vehicle_transport` lleva un trigger `BEFORE`/`AFTER`),
   y el modal muestra el mensaje entero (`toastError`: un renglón de más no se va en 4 s) y
   se queda abierto; junto a cada campo que la fase pide **y que hoy tiene valor** dice «Lo
-  pide la fase «X»: no se puede dejar vacío.», con `getVehiclePhaseLock()` (los
+  pide la fase «X»: no se puede dejar vacío.», con `getVehiclePhaseGuards()` (los
   `vehicle_state_requirements` de la fase actual: no una copia de la regla) y `phaseLock` hasta
   `VehicleTransportFormModal`. El `DELETE` de la fila también se rechaza. **Fuera de regla (H3)**: un
   vehículo en una fase sin cumplir lo que ésta pide de forma bloqueante (un requisito agregado o vuelto
@@ -2044,6 +2044,30 @@ leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la navie
   (`actions/vehicle-transport-actions.ts`) hace `upsert` por `vehicle_id`
   (fila 1:1, sin distinguir alta/edición) y rechaza una llegada estimada
   anterior a la salida con mensaje legible antes de tocar la base.
+- **La marca de fase «Se puede asignar contenedor» (H9)**: `vehicle_states.allows_container_assignment`
+  (nace encendida en todas las fases) dice en qué fases se puede asignar un contenedor **y** la
+  referencia de embarque (booking / BL) del vehículo; se enciende y apaga por fase desde el
+  inspector de `/configuracion/flujos`. Con la marca **apagada** en la fase actual del vehículo,
+  el trigger `trg_vehicle_transport_container_window` de `vehicle_transport` rechaza (23514, con
+  un mensaje que nombra el vehículo, la fase y lo que se intentó) poner, cambiar o vaciar
+  `container_number` y `booking_reference`, por INSERT, UPDATE, DELETE de la fila y el `upsert`;
+  lo que el vehículo ya tenía se conserva. Naviera, puertos, fechas y notas **no** se gobiernan, y
+  reenviar el mismo valor no es un cambio (el «Guardar» de siempre pasa). **Lo que anticipa la
+  pantalla** —la base sigue siendo quien decide—: `getVehiclePhaseGuards()` lee la marca en la
+  **misma** consulta de la fase que ya trae el nombre y los requisitos de H2 (sin consulta de más) y
+  `getVehicleTransportCard()` la entrega como `containerWindow` (`ContainerWindow` de
+  `@/lib/container-window`, compartido con China y Repuestos; `null` sin fase y, como `phaseLock`,
+  sin `logistics.transport.write`) hasta las dos páginas y `VehicleTransportCardBody`. La tarjeta
+  muestra, bajo las filas «Contenedor» y «Referencia», el aviso `containerWindowHint(fase, true)`
+  sólo a quien puede editar; `VehicleTransportFormModal` deja esos dos campos **`readOnly`** con su
+  valor actual y el aviso una vez debajo (con `aria-describedby`), y el resto del formulario sigue
+  editable —también con el transporte sin cargar: se completan naviera, puertos y fechas con los
+  dos campos vacíos—. **`readOnly`, nunca `disabled`**: un campo deshabilitado no viaja en el
+  `FormData` y `upsertVehicleTransport` convierte lo que falta en `NULL`, o sea vaciaría el
+  contenedor que se quería conservar (un test fija que el `FormData` lleva los dos valores). Si
+  igual llega un rechazo de la base (la fase cambió mientras el modal estaba abierto), el modal lo
+  muestra entero con `toastError` y se queda abierto. Con la marca encendida, o sin
+  `containerWindow`, todo queda como antes.
 
 ## Pendientes conocidos
 

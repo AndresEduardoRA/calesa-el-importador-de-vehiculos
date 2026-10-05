@@ -31,6 +31,7 @@ function state(id: string, sortOrder: number): VehicleState {
     client_label: null,
     client_description: null,
     counts_as_parts_arrival: false,
+    allows_container_assignment: true,
   } as VehicleState
 }
 

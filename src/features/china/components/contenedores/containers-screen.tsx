@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
-import type { ChinaState, ContainerGroup } from '../../types'
+import type { ChinaState, ChinaTransition, ContainerGroup } from '../../types'
 import { MoveResultPanel, type MoveResultView } from '../hoja/move-result-panel'
 import { ContainerCard } from './container-card'
 
@@ -16,12 +16,15 @@ import { ContainerCard } from './container-card'
 export function ContainersScreen({
   groups,
   states,
+  transitions,
   canAdvance,
   canEdit,
   offer,
 }: {
   groups: ContainerGroup[]
   states: ChinaState[]
+  /** El grafo de fases: «Marcar llegó» ofrece sólo los destinos que deja. */
+  transitions: ChinaTransition[]
   /** `china.unit.advance`: «Marcar llegó». */
   canAdvance: boolean
   /** `china.unit.write` y `china.unit.read`: «Editar transporte». */
@@ -47,6 +50,7 @@ export function ContainersScreen({
           key={group.container.toLowerCase()}
           group={group}
           states={states}
+          transitions={transitions}
           canAdvance={canAdvance}
           canEdit={canEdit}
           offer={offer}

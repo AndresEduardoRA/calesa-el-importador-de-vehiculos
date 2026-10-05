@@ -358,6 +358,7 @@ export default async function VehicleDetailPage({
               carrier={transportCard.carrier}
               offer={transportCard.offer}
               phaseLock={transportCard.phaseLock}
+              containerWindow={transportCard.containerWindow}
               canWrite={permissions.canWriteTransport}
               onSave={upsertVehicleTransport.bind(null, id)}
             />

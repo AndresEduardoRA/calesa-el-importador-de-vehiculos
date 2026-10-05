@@ -12,6 +12,7 @@ import type {
   PartDocument,
   ProjectWait,
 } from '../../lib/item-documents'
+import { itemContainerWindow } from '../../lib/item-container-window'
 import { itemPhaseLock, type ItemFieldValue } from '../../lib/item-fields'
 import type {
   ItemActionResult,
@@ -57,6 +58,7 @@ export function ItemDrawer({
   documents,
   documentRequirements,
   blockingFieldKeysByState = {},
+  vehicleContainer = null,
   outOfRule = null,
   waits,
   documentTypes,
@@ -89,6 +91,8 @@ export function ItemDrawer({
   documentRequirements: readonly DocumentRequirement[]
   /** Los datos que cada fase pide como bloqueantes (H2): sin ellos no hay aviso junto a los campos. */
   blockingFieldKeysByState?: Readonly<Record<string, readonly string[]>>
+  /** El contenedor del vehículo (o de la unidad) del proyecto (H9): con él se compara el del repuesto al pasar a «Viaja con el vehículo». */
+  vehicleContainer?: string | null
   /** Lo que le falta a ESTE repuesto para cumplir su fase actual (H3); `null` = la cumple. */
   outOfRule?: EntityOutOfRule | null
   /** Las esperas de las fases al vehículo del proyecto (E2). */
@@ -206,6 +210,8 @@ export function ItemDrawer({
               canEdit={canEdit}
               vehicleLinked={vehicleLinked}
               phaseLock={itemPhaseLock(item, states, blockingFieldKeysByState)}
+              containerWindow={itemContainerWindow(item, states)}
+              vehicleContainer={vehicleContainer}
               onSaveField={onSaveField}
               onSetTravelsWithVehicle={onSetTravelsWithVehicle}
               onInvalid={onInvalid}

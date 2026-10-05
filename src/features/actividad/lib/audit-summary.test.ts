@@ -69,4 +69,14 @@ describe('summarize', () => {
       '—',
     )
   })
+
+  it('H9: la marca «Se puede asignar contenedor» de una fase sale en español', () => {
+    expect(
+      summarize({
+        action: 'state_updated',
+        old_data: { allows_container_assignment: true },
+        new_data: { allows_container_assignment: false },
+      }),
+    ).toBe('Se puede asignar contenedor')
+  })
 })

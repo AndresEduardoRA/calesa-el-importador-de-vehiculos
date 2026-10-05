@@ -8,6 +8,7 @@ import {
   BellRing,
   Car,
   ChevronDown,
+  Container,
   GitBranch,
   Globe,
   Hourglass,
@@ -25,6 +26,7 @@ import {
   PHASE_PRESET_COLORS,
 } from '@/features/configuracion/lib/flow-color'
 import {
+  countNoun,
   FLOW_LABEL,
   FLOW_STRUCTURE,
   nounForms,
@@ -79,6 +81,7 @@ export function FlowInspector({
   outOfRule = null,
   onPreviewImpact,
   onAddWait,
+  onSetContainerWindow,
   onClear,
   onUpdate,
   onSetActive,
@@ -141,6 +144,15 @@ export function FlowInspector({
     candidate: RequirementCandidate,
   ) => Promise<RequirementImpact | null>
   onAddWait?: (stateId: string, waitStateId: string) => void
+  /**
+   * Encender o apagar «Se puede asignar contenedor» en la fase (H9, `set_phase_container_window`),
+   * con el `updated_at` de la fase que se leyó. Sin esto la sección existe pero es de sólo lectura.
+   */
+  onSetContainerWindow?: (
+    stateId: string,
+    allows: boolean,
+    expectedUpdatedAt: string,
+  ) => void
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
   onSetActive: (vm: FlowStateVM, isActive: boolean) => void
@@ -778,6 +790,61 @@ export function FlowInspector({
           )}
         </section>
       )}
+
+      <section className="border-t border-(--color-line) px-4 py-3.5">
+        <h3 className="m-0 mb-2.5 flex items-center gap-1.5 text-[10.5px] font-semibold tracking-[0.1em] text-(--color-ink-faint) uppercase">
+          <Container size={11} /> Contenedor
+        </h3>
+        <p className="m-0 mb-2.5 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+          Fuera de las fases con esto encendido, el contenedor no se pone, no se
+          cambia ni se vacía; lo que {f.un} {caps.noun.one} ya tiene se
+          conserva. Los demás datos de transporte —naviera, puertos y fechas—
+          siguen editándose.
+        </p>
+        {canWrite && onSetContainerWindow ? (
+          <label className="flex items-start gap-2 text-[13px] text-(--color-ink)">
+            <input
+              type="checkbox"
+              checked={state.allows_container_assignment}
+              disabled={busy}
+              onChange={(e) =>
+                onSetContainerWindow(
+                  state.id,
+                  e.target.checked,
+                  state.updated_at,
+                )
+              }
+            />
+            <span>
+              <strong>{caps.containerAssignment.label}</strong>
+              <span className="mt-0.5 block text-[11.5px] leading-relaxed font-normal text-(--color-ink-faint)">
+                En esta fase se puede poner, cambiar o vaciar{' '}
+                {caps.containerAssignment.covers}.
+              </span>
+            </span>
+          </label>
+        ) : (
+          <span
+            className={cn(
+              'badge !text-[10.5px]',
+              state.allows_container_assignment ? '' : 'badge-copper',
+            )}
+          >
+            {state.allows_container_assignment
+              ? 'Se puede asignar contenedor'
+              : 'No se asigna contenedor'}
+          </span>
+        )}
+        {!state.allows_container_assignment && vm.vehicles > 0 && (
+          <p className="m-0 mt-2 text-[11.5px] leading-relaxed text-(--color-ink-faint)">
+            Hay {countNoun(kind, vm.vehicles)} acá ahora: lo que ya{' '}
+            {vm.vehicles === 1 ? 'tiene' : 'tienen'} se conserva, pero mientras{' '}
+            {vm.vehicles === 1 ? 'siga' : 'sigan'} en esta fase no se{' '}
+            {vm.vehicles === 1 ? 'le' : 'les'} puede poner, cambiar ni vaciar el
+            contenedor.
+          </p>
+        )}
+      </section>
 
       {caps.roleRule === 'vehicle' ? (
         <RoleRuleSection

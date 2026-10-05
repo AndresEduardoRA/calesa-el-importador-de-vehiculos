@@ -17,7 +17,9 @@ export const getChinaStates = cache(async (): Promise<ChinaState[]> => {
   const data = await readWithRetry('china_unit_states', () =>
     supabase
       .from('china_unit_states')
-      .select('id, name, color, is_initial, is_final, is_active, sort_order')
+      .select(
+        'id, name, color, is_initial, is_final, is_active, sort_order, allows_container_assignment',
+      )
       .order('sort_order')
       .order('name')
       .order('id'),
@@ -30,6 +32,7 @@ export const getChinaStates = cache(async (): Promise<ChinaState[]> => {
     isFinal: s.is_final,
     isActive: s.is_active,
     sortOrder: s.sort_order,
+    allowsContainerAssignment: s.allows_container_assignment,
   }))
 })
 

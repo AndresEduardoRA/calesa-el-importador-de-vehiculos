@@ -26,6 +26,7 @@ function makeState(overrides: Partial<VehicleState> = {}): VehicleState {
     client_label: null,
     client_description: null,
     counts_as_parts_arrival: false,
+    allows_container_assignment: true,
     created_at: '2026-01-01T00:00:00Z',
     created_by: 'user-1',
     updated_at: '2026-01-01T00:00:00Z',

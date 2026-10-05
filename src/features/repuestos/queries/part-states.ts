@@ -17,7 +17,9 @@ export const getPartStates = cache(async (): Promise<PedidoState[]> => {
   const data = await readWithRetry('part_states', () =>
     supabase
       .from('part_states')
-      .select('id, name, color, is_active, is_final, is_initial')
+      .select(
+        'id, name, color, is_active, is_final, is_initial, allows_container_assignment',
+      )
       .order('sort_order')
       .order('name')
       .order('id'),
@@ -29,5 +31,6 @@ export const getPartStates = cache(async (): Promise<PedidoState[]> => {
     isActive: s.is_active,
     isFinal: s.is_final,
     isInitial: s.is_initial,
+    allowsContainerAssignment: s.allows_container_assignment,
   }))
 })

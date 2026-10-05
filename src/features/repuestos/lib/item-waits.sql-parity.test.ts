@@ -86,6 +86,7 @@ describe('waitsForNextPhases', () => {
       isActive: true,
       isFinal: false,
       isInitial: true,
+      allowsContainerAssignment: true,
     },
     {
       id: 'b',
@@ -94,6 +95,7 @@ describe('waitsForNextPhases', () => {
       isActive: true,
       isFinal: false,
       isInitial: false,
+      allowsContainerAssignment: true,
     },
     {
       id: 'c',
@@ -102,6 +104,7 @@ describe('waitsForNextPhases', () => {
       isActive: false,
       isFinal: false,
       isInitial: false,
+      allowsContainerAssignment: true,
     },
     {
       id: 'd',
@@ -110,6 +113,7 @@ describe('waitsForNextPhases', () => {
       isActive: true,
       isFinal: false,
       isInitial: false,
+      allowsContainerAssignment: true,
     },
   ]
   const transitions: PartTransition[] = [

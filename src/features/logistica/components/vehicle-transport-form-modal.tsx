@@ -1,9 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
+import {
+  containerWindowHintFor,
+  type ContainerWindow,
+} from '@/lib/container-window'
 import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
@@ -35,6 +39,9 @@ function savedPort(
   return (id ? ports.find((p) => p.id === id) : null) ?? null
 }
 
+/** El input de un campo que la fase deja de sólo lectura: se ve, se envía igual, no se edita. */
+const LOCKED_INPUT = 'input cursor-not-allowed opacity-70'
+
 export function VehicleTransportFormModal({
   open,
   onClose,
@@ -43,6 +50,7 @@ export function VehicleTransportFormModal({
   carrier,
   offer,
   phaseLock = null,
+  containerWindow = null,
   action,
 }: {
   open: boolean
@@ -53,9 +61,19 @@ export function VehicleTransportFormModal({
   offer: FlowTransportOptions | null
   /** Lo que la fase actual del vehículo pide y no se puede vaciar (H2). */
   phaseLock?: PhaseLock | null
+  /**
+   * Si la fase actual deja asignar contenedor y referencia (H9). Con la marca apagada esos dos
+   * campos quedan de SÓLO LECTURA —`readOnly`, no `disabled`: un campo deshabilitado no viaja en el
+   * `FormData` y `upsertVehicleTransport` convertiría lo que falta en `NULL`, o sea vaciaría el
+   * contenedor que se quería conservar—.
+   */
+  containerWindow?: ContainerWindow | null
   action: (fd: FormData) => Promise<ActionResult>
 }) {
   const [saving, setSaving] = useState(false)
+  const containerHintId = useId()
+  const containerHint = containerWindowHintFor(containerWindow, true)
+  const containerLocked = containerHint !== undefined
   const originOptions = withSavedOption(
     offer?.originPorts ?? [],
     savedPort(ports, transport?.origin_port_id),
@@ -154,30 +172,52 @@ export function VehicleTransportFormModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
             label="Contenedor"
-            hint={lockHint(
-              'transport.container_number',
-              transport?.container_number,
-            )}
+            hint={
+              containerLocked
+                ? undefined
+                : lockHint(
+                    'transport.container_number',
+                    transport?.container_number,
+                  )
+            }
           >
             <input
               name="container_number"
               defaultValue={transport?.container_number ?? ''}
-              className="input"
+              className={containerLocked ? LOCKED_INPUT : 'input'}
+              {...(containerLocked
+                ? { readOnly: true, 'aria-describedby': containerHintId }
+                : {})}
             />
           </Field>
           <Field
             label="Referencia (booking / BL)"
-            hint={lockHint(
-              'transport.booking_reference',
-              transport?.booking_reference,
-            )}
+            hint={
+              containerLocked
+                ? undefined
+                : lockHint(
+                    'transport.booking_reference',
+                    transport?.booking_reference,
+                  )
+            }
           >
             <input
               name="booking_reference"
               defaultValue={transport?.booking_reference ?? ''}
-              className="input"
+              className={containerLocked ? LOCKED_INPUT : 'input'}
+              {...(containerLocked
+                ? { readOnly: true, 'aria-describedby': containerHintId }
+                : {})}
             />
           </Field>
+          {containerHint && (
+            <p
+              id={containerHintId}
+              className="text-xs text-(--color-ink-faint) sm:col-span-2"
+            >
+              {containerHint}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">

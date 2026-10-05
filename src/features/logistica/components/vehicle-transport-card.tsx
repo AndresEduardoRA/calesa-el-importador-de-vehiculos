@@ -2,10 +2,14 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Pencil, Ship } from 'lucide-react'
+import { Lock, Pencil, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/dates'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
+import {
+  containerWindowHintFor,
+  type ContainerWindow,
+} from '@/lib/container-window'
 import type { PhaseLock } from '@/lib/phase-lock'
 import type { VehicleTransport } from '@/types/database'
 import type { ActionResult } from '../types'
@@ -36,6 +40,8 @@ export interface VehicleTransportCardProps {
   offer: FlowTransportOptions | null
   /** Lo que la fase actual pide y no se puede vaciar (H2); `null` sin nada que avisar. */
   phaseLock?: PhaseLock | null
+  /** Si la fase actual deja asignar contenedor y referencia (H9); `null` sin fase o sin permiso. */
+  containerWindow?: ContainerWindow | null
   canWrite: boolean
   /** Ya atada al vehículo por la página (mismo patrón que `ExpensesPanel`). */
   onSave: (fd: FormData) => Promise<ActionResult>
@@ -54,6 +60,12 @@ export interface VehicleTransportCardProps {
  * `offer` llega `null` precisamente cuando `canWrite` es falso (la página no
  * pide esa RPC si no hace falta), así que el modal sólo se monta cuando sí puede
  * editar. `ports` son TODOS los puertos y sólo nombran lo guardado.
+ *
+ * **La marca de fase «Se puede asignar contenedor» (H9)**: con la fase actual del vehículo en
+ * «no», el contenedor y la referencia (booking / BL) no se ponen, no se cambian ni se vacían
+ * (la base lo rechaza). La tarjeta lo ANTICIPA con un aviso bajo esas dos filas, sólo a quien
+ * puede editar —el único que va a intentar tocarlos—, y el modal las deja de sólo lectura. El
+ * aviso se lee de `containerWindow` (la fila de la fase), no de una copia de la regla.
  */
 export function VehicleTransportCardBody({
   transport,
@@ -61,11 +73,15 @@ export function VehicleTransportCardBody({
   carrier,
   offer,
   phaseLock,
+  containerWindow,
   canWrite,
   onSave,
 }: VehicleTransportCardProps) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
+  const containerHint = canWrite
+    ? containerWindowHintFor(containerWindow, true)
+    : undefined
 
   function closeForm() {
     setEditing(false)
@@ -103,6 +119,12 @@ export function VehicleTransportCardBody({
             label="Referencia (booking / BL)"
             value={transport.booking_reference}
           />
+          {containerHint && (
+            <p className="flex items-start gap-1.5 py-1.5 text-xs text-(--color-ink-faint)">
+              <Lock size={12} className="mt-0.5 shrink-0" />
+              {containerHint}
+            </p>
+          )}
           <Row label="Fecha de salida" value={fmtDate(transport.departed_at)} />
           <Row label="Llegada estimada" value={fmtDate(transport.eta)} />
           {transport.notes && (
@@ -147,6 +169,7 @@ export function VehicleTransportCardBody({
           carrier={carrier}
           offer={offer}
           phaseLock={phaseLock ?? null}
+          containerWindow={containerWindow ?? null}
           action={onSave}
         />
       )}

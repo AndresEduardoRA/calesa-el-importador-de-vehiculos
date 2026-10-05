@@ -1,11 +1,15 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Pencil, Ship } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
 import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
+import {
+  containerWindowHintFor,
+  type ContainerWindow,
+} from '@/lib/container-window'
 import { EmptyState, Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -27,6 +31,9 @@ function Row({ label, value }: { label: string; value: string | null }) {
   )
 }
 
+/** El input de un campo que la fase deja de sólo lectura: se ve, se envía igual, no se edita. */
+const LOCKED_INPUT = 'input cursor-not-allowed opacity-70'
+
 /**
  * El transporte de la unidad, **desplegado** (docs/flujos-por-origen.md §5.3: «la de la unidad China
  * nace desplegada»): naviera, puertos, contenedor, booking/BL y fechas. Es lo que las fases piden
@@ -37,12 +44,21 @@ function Row({ label, value }: { label: string; value: string | null }) {
  * en esta unidad si ya no está en esa oferta: si no se suma a mano, guardar sin tocar el campo lo
  * pisaría a `null` porque el navegador no puede seleccionar un `<option>` que no existe (§5.2). El
  * valor guardado se NOMBRA con lo que resolvió la query (`carrierName`, `originPortName`…).
+ *
+ * **H9: la fase actual decide si el contenedor se puede tocar** (`containerWindow`, de la marca
+ * `allows_container_assignment` de la fase). Con la marca apagada la base rechaza poner, cambiar o
+ * vaciar el contenedor de la unidad, así que el campo queda de SÓLO LECTURA con su valor actual y el
+ * aviso con el nombre de la fase. Es `readOnly` y **no** `disabled` a propósito: un campo
+ * deshabilitado no viaja en el `FormData` y `upsertChinaUnitTransport` convierte lo que falta en
+ * `NULL`, o sea vaciaría justo el contenedor que se quería conservar. Naviera, puertos, fechas,
+ * notas y la referencia (booking / BL) no se gobiernan en China y siguen editables.
  */
 export function UnitTransportCard({
   unitId,
   transport,
   offer,
   phaseLock = null,
+  containerWindow = null,
   canWrite,
 }: {
   unitId: string
@@ -51,12 +67,17 @@ export function UnitTransportCard({
   offer: FlowTransportOptions | null
   /** Lo que la fase actual de la unidad pide y no se puede vaciar (H2); `null` sin nada que avisar. */
   phaseLock?: PhaseLock | null
+  /** Si la fase actual deja asignar contenedor (H9); `null` = no se sabe o sin permiso: no se anticipa nada. */
+  containerWindow?: ContainerWindow | null
   canWrite: boolean
 }) {
   const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [pending, startTransition] = useTransition()
   const filled = hasTransportData(transport)
+  const containerHintId = useId()
+  const containerHint = containerWindowHintFor(containerWindow)
+  const containerLocked = containerHint !== undefined
 
   const originOptions = withSavedOption(
     offer?.originPorts ?? [],
@@ -240,12 +261,19 @@ export function UnitTransportCard({
             <div className="grid gap-3 sm:grid-cols-2">
               <Field
                 label="Contenedor"
-                hint={lockHint('unit.container_number', transport.container)}
+                hint={
+                  containerLocked
+                    ? undefined
+                    : lockHint('unit.container_number', transport.container)
+                }
               >
                 <input
                   name="container_number"
                   defaultValue={transport.container ?? ''}
-                  className="input"
+                  className={containerLocked ? LOCKED_INPUT : 'input'}
+                  {...(containerLocked
+                    ? { readOnly: true, 'aria-describedby': containerHintId }
+                    : {})}
                 />
               </Field>
               <Field
@@ -258,6 +286,14 @@ export function UnitTransportCard({
                   className="input"
                 />
               </Field>
+              {containerHint && (
+                <p
+                  id={containerHintId}
+                  className="text-xs text-(--color-ink-faint) sm:col-span-2"
+                >
+                  {containerHint}
+                </p>
+              )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

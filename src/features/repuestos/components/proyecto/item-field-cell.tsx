@@ -1,5 +1,6 @@
 'use client'
 
+import { Lock } from 'lucide-react'
 import { formatFieldValue } from '../../lib/item-format'
 import { CURRENCY_OPTIONS } from '../../lib/money'
 import type { FieldCellProps } from './cell-props'
@@ -13,19 +14,40 @@ export interface ItemFieldCellProps extends FieldCellProps {
   editable: boolean
   /** Su lugar en la hoja, para que Tab/Enter/flechas sepan adónde ir. */
   nav?: { row: number; col: number }
+  /**
+   * Por qué la celda no se edita cuando NO es un permiso ni un valor heredado: la fase del repuesto
+   * no deja tocarla (H9, el contenedor). Se dibuja junto al valor —un candado con el texto en el
+   * `title` y para el lector de pantalla—. Sólo tiene efecto con `editable = false`.
+   */
+  lockedHint?: string | undefined
 }
 
 /** Un valor sin editar: el mismo texto que la celda, sin botón. */
 function ReadOnlyValue({
   text,
   variant,
+  hint,
 }: {
   text: string | null
   variant: CellVariant
+  hint: string | undefined
 }) {
   return (
-    <span className={READ_ONLY[variant]}>
+    <span
+      className={READ_ONLY[variant]}
+      {...(hint ? { title: hint, 'data-locked': '' } : {})}
+    >
       {text ?? <span className={EMPTY_MARK}>—</span>}
+      {hint && (
+        <>
+          <Lock
+            size={11}
+            aria-hidden="true"
+            className="ml-1 inline align-baseline text-(--color-ink-faint)"
+          />
+          <span className="sr-only">{hint}</span>
+        </>
+      )}
     </span>
   )
 }
@@ -38,7 +60,12 @@ function ReadOnlyValue({
  * El envoltorio `[data-cell]` lleva el campo y, en la hoja, su fila y columna:
  * es lo que el contenedor de la tabla lee para mover el foco.
  */
-export function ItemFieldCell({ editable, nav, ...cell }: ItemFieldCellProps) {
+export function ItemFieldCell({
+  editable,
+  nav,
+  lockedHint,
+  ...cell
+}: ItemFieldCellProps) {
   const { def, value, variant } = cell
   // La moneda tiene dos opciones fijas, no un catálogo: el selector las trae.
   const options = def.kind === 'currency' ? CURRENCY_OPTIONS : cell.options
@@ -48,6 +75,7 @@ export function ItemFieldCell({ editable, nav, ...cell }: ItemFieldCellProps) {
       <ReadOnlyValue
         text={formatFieldValue(def, value, options)}
         variant={variant}
+        hint={lockedHint}
       />
     )
   }

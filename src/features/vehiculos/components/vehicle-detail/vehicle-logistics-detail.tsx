@@ -47,6 +47,7 @@ import {
   VehicleQuickLinks,
 } from '@/features/logistica/components/vehicle-page'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
+import type { ContainerWindow } from '@/lib/container-window'
 import type { PhaseLock } from '@/lib/phase-lock'
 import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
@@ -159,6 +160,7 @@ export function VehicleLogisticsDetail({
   carrier,
   offer,
   phaseLock,
+  containerWindow,
   outOfRule = null,
   canWriteTransport,
   onSaveTransport,
@@ -218,6 +220,8 @@ export function VehicleLogisticsDetail({
   carrier: ContactOption | null
   offer: FlowTransportOptions | null
   phaseLock?: PhaseLock | null
+  /** H9: si la fase actual deja asignar contenedor y referencia (`null` sin fase o sin permiso de editar). */
+  containerWindow?: ContainerWindow | null
   /** H3: lo que le falta para cumplir su fase actual (`null` = la cumple, o quien mira no lo ve). */
   outOfRule?: EntityOutOfRule | null
   canWriteTransport: boolean
@@ -391,6 +395,7 @@ export function VehicleLogisticsDetail({
         carrier={carrier}
         offer={offer}
         phaseLock={phaseLock ?? null}
+        containerWindow={containerWindow ?? null}
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
       />

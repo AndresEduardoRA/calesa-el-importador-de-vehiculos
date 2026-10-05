@@ -71,7 +71,9 @@ repuestos/
 ├── queries/
 │   ├── parts-permissions.ts        # getPartsPermissions (botones) + los deny* de las actions
 │   ├── parts-catalogs.ts           # getPartsCatalogs: los 5 catálogos + referencias por valor (server-only)
-│   ├── part-states.ts              # getPartStates (cache): las fases, para dibujar y para elegir destino
+│   ├── part-states.ts              # getPartStates (cache): las fases, para dibujar y para elegir destino; trae también la marca de contenedor de cada una (H9)
+│   ├── part-transitions.ts         # getPartTransitionsFrom: el grafo (part_state_transitions) desde las fases de los repuestos de la página, para «Marcar llegó» (H9)
+│   ├── project-container.ts        # getProjectVehicleContainer: el contenedor del vehículo/unidad del proyecto, para el aviso de «Viaja con el vehículo» (H9)
 │   ├── pedidos.ts                  # getPedidosData: una página de vehículos con todos sus repuestos (B4a)
 │   ├── pedidos-filter-options.ts   # fases, empresas por propósito (parts_contact_options) y vías
 │   ├── project-detail.ts           # getProjectDetail: proyecto, vehículo, lead visible, repuestos crudos, fases y opciones (B4b)
@@ -95,6 +97,7 @@ repuestos/
 │   ├── part-costs.sql-parity.test.ts  # B7: sin parts.cost.read nada devuelve un costo (barrido), el margen y client_paid, por sonda
 │   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
 │   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas del Excel, en su orden real; `field` apunta al campo editable
+│   ├── item-container-window.ts    # H9: la ventana de contenedor de la fase de un repuesto (itemContainerWindow) y por qué «Viaja con el vehículo» no se puede encender (travelsWithVehicleLockReason) — puro, con tests
 │   ├── item-fields.ts              # ITEM_FIELDS: columna, tipo y opciones de cada campo editable + coerceItemFieldValue (cliente y servidor); INHERITED_TRANSPORT_FIELDS: los seis que un repuesto hereda de su vehículo (T2)
 │   ├── item-transport.ts           # T2: el transporte EFECTIVO de un repuesto (withEffectiveTransport: lo del vehículo si viaja con él) — puro, con tests
 │   ├── port-options.ts             # T1: las opciones de un selector de puerto (la oferta del flujo + lo guardado que salió de ella) — puro
@@ -804,6 +807,29 @@ archivos por encima del tope. No se lo saca de la fase ni se frena nada. Lo eval
   `queries/item-out-of-rule.ts`) y baja por `ProjectWorkspace` al `ItemDrawer`.
 - **La pestaña Repuestos de `/configuracion/flujos`**: el inspector de la fase lista los repuestos con su enlace (`/repuestos/proyectos/[id]?item=…`) y lo que les falta.
 
+## En qué fases se asigna contenedor (H9, migración `20261005120000`)
+
+Un interruptor **por fase** —`part_states.allows_container_assignment`, `true` por defecto; se enciende y se apaga en el inspector de la fase de
+`/configuracion/flujos`— dice en qué fases se puede asignar un contenedor, en los tres flujos. Con la marca apagada, la base rechaza (`23514`, con el repuesto
+—su descripción y su proyecto— y la fase) **poner, cambiar o vaciar el contenedor EFECTIVO** del repuesto (`part_item_transport`: el propio, o el de su
+vehículo o unidad si viaja con él) mientras esté en esa fase; lo que ya tenía se conserva. Lo hace cumplir `trg_part_items_window_container` y la pantalla
+sólo lo **anticipa leyendo la fila de la fase**, no una copia de la regla (`lib/item-container-window.ts`, con `containerWindowHint` de `@/lib/container-window`).
+La marca viaja con las fases (`getPartStates` pide la columna en la misma consulta: `PedidoState.allowsContainerAssignment`).
+
+- **La hoja y el drawer**: con la marca apagada (y el repuesto fuera de stock) la celda «N° contenedor» de la hoja y el campo del drawer quedan **de sólo
+  lectura** con el aviso «En «X» no se asigna contenedor…» (un candado con el texto; el drawer lo dice sobre el campo y manda sobre el de H2). Los demás campos
+  del transporte siguen editables. Si el repuesto **viaja con el vehículo** el contenedor ya es el del vehículo (de sólo lectura) y no lleva este aviso; sin
+  `parts.project.write` tampoco hay nada que explicar.
+- **«Viaja con el vehículo»** (`setPartItemTransportFollows`): lo gobierna la fase **del repuesto**. **Separarlo** (`own`) copia el contenedor del vehículo, el
+  efectivo no cambia: nunca se bloquea. **Pasarlo a `vehicle`** vacía las columnas propias y pasa a ver el del vehículo: el contenedor efectivo cambia si el propio
+  y el del vehículo difieren (recortados; vacío = «ninguno»), y entonces, con la marca apagada, el interruptor queda **deshabilitado con un aviso** que nombra la fase
+  y dice qué contenedor se perdería, se pondría o se cambiaría; si son iguales —incluido «ninguno» y «ninguno»— pasa (`travelsWithVehicleLockReason`). El contenedor del
+  vehículo sale de `getProjectVehicleContainer` (`ProjectDetail.vehicleContainer`): la fila de `vehicle_transport` o `china_unit_transport` por la RLS de quien mira
+  (la RESTRICTIVE de la papelera esconde la de un vehículo borrado, que es lo que la vista trata como «ninguno»).
+- **Lo que no frena la fase del repuesto**: el transporte heredado que cambia el vehículo (otro flujo, otra clave) y un repuesto **en stock** (`surplusAt`: fuera del flujo).
+- **El rechazo se lee entero**: si la configuración cambió después de cargar la pantalla y la base rechaza, `saveField` y `setTravelsWithVehicle` muestran el mensaje con
+  `toastError` (la duración crece con el largo) y el valor vuelve al que tenía.
+
 ## Compras y pagos (B7)
 
 Lo que se **pagó** por los repuestos y lo que **pagó el cliente**: la hoja «compras realizadas» del
@@ -885,6 +911,13 @@ salida y su llegada estimada, y **«Marcar llegó»**, que mueve por lote los qu
   a `confirmContainerArrival`, que usa `change_part_items_state` (la misma RPC del lote de `/repuestos`): cada
   repuesto va en su propio sub-bloque con la fase en que se lo vio (`p_expected_state_ids`), así que **los que
   fallan no frenan a los demás**.
+- **El selector «Pasan a la fase» ofrece sólo lo que el grafo deja** (docs/auditoria-coherencia.md, §1.b): las fases **activas** a las que
+  `part_state_transitions` permite ir desde **alguna** de las fases en las que están los repuestos **marcados** —la unión: un contenedor con repuestos en dos
+  fases ofrece lo que cualquiera de las dos alcanza (`arrivalDestinations` en `lib/containers.ts`, sobre `offeredTargetStates` de `@/lib/phase-targets`)—, y se
+  **recalcula al marcar o desmarcar**; la fase ya elegida que deja de ser alcanzable se descarta. Si ninguna lo es, el selector queda deshabilitado, dice «Desde las
+  fases de estos repuestos el flujo no deja ir a ninguna fase» y «Confirmar llegada» no se habilita. El grafo llega por props desde `getContainersData`
+  (`getPartTransitionsFrom`, acotada con `.in()` a las fases de los repuestos de la página). El filtro es sólo el del **grafo**: roles y requisitos los sigue
+  decidiendo `change_part_items_state`, repuesto por repuesto, y el resultado ítem por ítem no cambia.
 - **El resultado se informa ítem por ítem** (`MoveResultPanel`, el del lote de B4a): qué se movió y por qué no los
   demás —«Transición no permitida…», un requisito, un rol—, y el conflicto **PT409** («alguien lo movió antes que
   vos») por el código, con «Recargar la hoja». Las notas de los que no llegaron se informan aparte y un fallo ahí no
@@ -1240,6 +1273,15 @@ vehículo USA nada cambia**: el golden de B5 da las mismas fechas, y los cuerpos
   transiciones se van; un rol aditivo que solo tiene `flows.parts.write` entra,
   ve sólo la pestaña Repuestos y edita (390 px, sin scroll de lado); un asesor
   sin ninguna de las dos claves recibe 404.
+
+### La marca de contenedor de la fase y «Marcar llegó» (H9)
+
+Vitest, sin base: `lib/item-container-window.test.ts` (la ventana de la fase y la regla (c) del interruptor: propio = vehículo, propio ≠ vehículo, propio vacío o con
+contenedor frente a un vehículo sin él o con él, ambos vacíos, separar, marca encendida y stock), `components/proyecto/items-sheet-container-window.test.tsx`,
+`item-fields-container-window.test.tsx` e `item-drawer-container-window.test.tsx` (la celda y el campo de sólo lectura con el aviso, los demás campos editables, el
+interruptor), `project-workspace-container-window.test.tsx` (el rechazo largo de la base se lee entero desde la hoja y desde el drawer),
+`lib/containers-arrival-destinations.test.ts` y `components/contenedores/container-card.test.tsx` (los destinos de «Marcar llegó»: la unión del grafo, sólo activas,
+el recálculo al desmarcar, el caso sin destinos) y los lectores de `queries/` (`part-states`, `part-transitions`, `project-container`, `containers`).
 
 ### La tarjeta de la ficha (B12)
 

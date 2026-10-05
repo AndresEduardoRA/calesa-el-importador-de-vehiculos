@@ -463,6 +463,20 @@ export const MANIFEST_FUNCTIONS = [
   'vehicle_requirement_impact',
   'china_unit_requirement_impact',
   'part_item_requirement_impact',
+
+  // configuracion/lib/container-window.sql-parity.test.ts: H9 de docs/auditoria-coherencia.md
+  // (migración 20261005120000) — en qué fases se puede asignar un contenedor. Los tres triggers
+  // comparan el contenedor de antes con el de después (el de Repuestos, el EFECTIVO: part_item_transport);
+  // `set_china_container_transport` (C4, ya arriba en su test propio) gana UNA inserción, la
+  // comprobación de la marca; `set_phase_container_window` es la RPC que enciende y apaga la marca.
+  'set_phase_container_window',
+  'set_china_container_transport',
+  'vehicle_container_window',
+  'china_unit_container_window',
+  'part_item_container_window',
+  '_part_project_container',
+  '_container_window_verb',
+  '_container_window_message',
 ] as const
 
 /**
@@ -1201,6 +1215,12 @@ export const MANIFEST_TRIGGERS = [
   'trg_china_units_phase_keep_a',
   'trg_part_items_phase_keep_b',
   'trg_part_items_phase_keep_a',
+  // configuracion/lib/container-window.sql-parity.test.ts (H9): en qué fases se puede asignar un
+  // contenedor. El de part_items tiene que dispararse DESPUÉS de trg_part_items_transport_follows
+  // (T2) —el orden es el alfabético del nombre—: compara con lo que ese trigger deja en NEW.
+  'trg_vehicle_transport_container_window',
+  'trg_china_unit_transport_container_window',
+  'trg_part_items_window_container',
 ] as const
 
 /**

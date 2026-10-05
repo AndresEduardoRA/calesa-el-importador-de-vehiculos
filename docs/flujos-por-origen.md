@@ -494,6 +494,14 @@ repuestos (`part_container_groups`) y de RyF §3.2: «así no se reconstruye un
   unidad.
 - **«Marcar llegó»** es mover por lote las unidades del contenedor
   (`change_china_units_state`, unidad por unidad, como `change_part_items_state`).
+  Desde H9 la hoja ofrece sólo las fases a las que el grafo deja ir desde las de las
+  unidades marcadas; la RPC sigue validando una por una.
+- **La ventana de fases (H9).** Editar el transporte de un contenedor entero se
+  rechaza, nombrando la unidad y su fase, si UNA unidad en curso está en una fase con
+  la marca «Se puede asignar contenedor» apagada (`china_unit_states.allows_container_assignment`):
+  el contenedor entero toca a todas sus unidades. Y en la ficha de una unidad el
+  contenedor no se pone, no se cambia ni se vacía fuera de esas fases
+  (`docs/DECISIONES.md`, «H9 de la auditoría de coherencia»).
 
 **Alternativa descartada: una tabla `china_containers`** (número, naviera,
 puertos, llegada estimada; las unidades apuntan a ella). Ahorraría la edición por
@@ -1028,6 +1036,11 @@ El dato de cada vehículo sigue en su ficha, pero a la vista: la tarjeta
   drawer también lo dice.
 - `authenticated` gana `UPDATE` sobre la columna (los grants de `part_items` son
   por columna desde B3a).
+- **La fase del repuesto gobierna el contenedor efectivo (H9).** Con la marca «Se puede
+  asignar contenedor» apagada en la fase del repuesto, pasar a `vehicle` o separarlo se
+  rechaza cuando CAMBIA el contenedor que el repuesto ve (separarlo copia el del
+  vehículo, así que nunca lo cambia). Lo que cambia el vehículo —el transporte
+  heredado— no lo frena la fase del repuesto.
 
 **El transporte efectivo** es una vista, `part_item_transport`
 (`security_invoker`, como `logistics_vehicles`): por ítem, las seis columnas
