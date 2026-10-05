@@ -54,6 +54,12 @@ import type {
   RoleRuleDraft,
 } from '@/features/configuracion/lib/flow-role-rules'
 import { StateRequirementsSection } from './state-requirements-section'
+import { OutOfRuleSection } from './out-of-rule-section'
+import type { PhaseOutOfRule } from '@/lib/phase-out-of-rule'
+import type {
+  RequirementCandidate,
+  RequirementImpact,
+} from '@/features/configuracion/lib/phase-out-of-rule'
 import type { DocumentType } from '@/types/database'
 
 export function FlowInspector({
@@ -70,6 +76,8 @@ export function FlowInspector({
   documentCatalogHref = null,
   waitOffer = null,
   viewableFlows = [],
+  outOfRule = null,
+  onPreviewImpact,
   onAddWait,
   onClear,
   onUpdate,
@@ -122,6 +130,16 @@ export function FlowInspector({
   waitOffer?: { flow: FlowKind; states: readonly FlowStateRef[] } | null
   /** Los flujos cuya pestaña puede ver quien mira: sólo a ésos se les ofrece el enlace. */
   viewableFlows?: readonly FlowKind[]
+  /** Quiénes están fuera de regla en la fase elegida (H3): la lista que calculó la base, sólo con lo que quien mira ve. */
+  outOfRule?: PhaseOutOfRule | null
+  /**
+   * El «¿cuántos quedarían fuera de regla?» (H3) de un requisito de ESTA fase —existente o por agregar—,
+   * que calcula la base. `null` si no se pudo calcular. Sin esto el inspector no cuenta nada.
+   */
+  onPreviewImpact?: (
+    stateId: string,
+    candidate: RequirementCandidate,
+  ) => Promise<RequirementImpact | null>
   onAddWait?: (stateId: string, waitStateId: string) => void
   onClear: () => void
   onUpdate: (id: string, patch: UpdateStatePatch) => void
@@ -459,6 +477,8 @@ export function FlowInspector({
         </div>
       </section>
 
+      <OutOfRuleSection kind={kind} outOfRule={outOfRule} />
+
       <StateRequirementsSection
         vm={vm}
         kind={kind}
@@ -472,6 +492,12 @@ export function FlowInspector({
         onRemove={onRemoveRequirement}
         onRenameDocumentType={onRenameDocumentType}
         waitOffer={waitOffer}
+        {...(onPreviewImpact
+          ? {
+              onPreviewImpact: (candidate: RequirementCandidate) =>
+                onPreviewImpact(state.id, candidate),
+            }
+          : {})}
         {...(onAddWait
           ? {
               onAddWait: (waitStateId: string) =>

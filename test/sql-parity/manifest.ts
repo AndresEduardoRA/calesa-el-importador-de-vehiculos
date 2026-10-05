@@ -440,6 +440,29 @@ export const MANIFEST_FUNCTIONS = [
   'china_unit_phase_keep_after',
   'part_item_phase_keep_before',
   'part_item_phase_keep_after',
+
+  // configuracion/lib/phase-out-of-rule.sql-parity.test.ts: H3 de docs/auditoria-coherencia.md
+  // (migración 20261005100000) — quiénes están «fuera de regla». El criterio de falta de un
+  // documento (`_doc_requirement_shortfall`) y las tres cuentas por tipo se comparan con el texto de
+  // las tres RPC de cambio de fase (que NO se tocan: ya están arriba); las seis `_x_…_missing` /
+  // `_x_requirement_unmet` llaman a los evaluadores de dato y a las cuentas de H2 de arriba; los seis
+  // lectores son los que llama la pantalla (con el gate de cada tabla que evalúan).
+  '_doc_requirement_shortfall',
+  '_vehicle_doc_matching_count',
+  '_china_unit_doc_matching_count',
+  '_part_item_doc_matching_count',
+  '_vehicle_out_of_rule_missing',
+  '_china_unit_out_of_rule_missing',
+  '_part_item_out_of_rule_missing',
+  '_vehicle_requirement_unmet',
+  '_china_unit_requirement_unmet',
+  '_part_item_requirement_unmet',
+  'vehicle_out_of_rule',
+  'china_unit_out_of_rule',
+  'part_item_out_of_rule',
+  'vehicle_requirement_impact',
+  'china_unit_requirement_impact',
+  'part_item_requirement_impact',
 ] as const
 
 /**
@@ -669,6 +692,11 @@ export const MANIFEST_POLICIES = [
   'china_units: leer desde repuestos',
   'china_unit_transport: leer desde repuestos',
   'china_unit_state_history: leer desde repuestos',
+
+  // configuracion/lib/phase-out-of-rule.sql-parity.test.ts (H3): las políticas de lectura que el lector de
+  // USA repite a mano con can_access_vehicle_logistics (las de China y Repuestos ya están arriba).
+  'vehicle_transport: leer',
+  'vehicle_documents: leer',
 ] as const
 
 /**

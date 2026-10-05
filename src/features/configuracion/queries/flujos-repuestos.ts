@@ -8,6 +8,7 @@ import {
 } from '@/features/configuracion/lib/part-flow-data'
 import type { FlujosData } from './flujos'
 import { getFlowConnectionsData } from './flujos-conexiones'
+import { getOutOfRuleByPhase } from './flujos-out-of-rule'
 import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
 
 /**
@@ -48,6 +49,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
     { data: counts },
     roleGrants,
     connections,
+    outOfRule,
   ] = await Promise.all([
     supabase
       .from('part_states')
@@ -65,6 +67,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
     supabase.rpc('part_flow_counts'),
     getPhaseFlowRoleGrants('parts'),
     getFlowConnectionsData('parts'),
+    getOutOfRuleByPhase(supabase, 'parts'),
   ])
 
   const vehicleCounts: Record<string, number> = {}
@@ -86,6 +89,7 @@ export async function getPartFlowData(): Promise<FlujosData> {
     documentReferenceCounts: {},
     roleGrants,
     connections,
+    outOfRule,
     durations: [],
     staleDefaultDays: 0,
   }

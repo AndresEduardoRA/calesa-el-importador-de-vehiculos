@@ -13,6 +13,7 @@ import { parseAsString, useQueryState } from 'nuqs'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
+import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 import { movePartItem } from '../../actions/item-actions'
 import {
   createPartItem,
@@ -85,6 +86,7 @@ export function ProjectWorkspace({
   documents,
   documentRequirements,
   blockingFieldKeysByState,
+  outOfRuleByItem = {},
   waits,
   documentTypes,
   canEdit,
@@ -103,6 +105,8 @@ export function ProjectWorkspace({
   documents: PartDocument[]
   documentRequirements: DocumentRequirement[]
   blockingFieldKeysByState: Record<string, string[]>
+  /** Los repuestos fuera de regla (H3), con lo que les falta: `{ [itemId]: … }`. */
+  outOfRuleByItem?: Readonly<Record<string, EntityOutOfRule>>
   /** Las esperas de las fases al vehículo de este proyecto (E2): vacío si no aplican. */
   waits: ProjectWait[]
   documentTypes: DocumentTypeOption[]
@@ -424,6 +428,7 @@ export function ProjectWorkspace({
         documents={openItem ? (documentsByItem.get(openItem.id) ?? []) : []}
         documentRequirements={documentRequirements}
         blockingFieldKeysByState={blockingFieldKeysByState}
+        outOfRule={openItem ? (outOfRuleByItem[openItem.id] ?? null) : null}
         waits={waits}
         documentTypes={documentTypes}
         canWriteDocuments={canWriteDocuments}

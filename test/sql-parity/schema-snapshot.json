@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:0d281c7b8ecc898a8300a4db14632fa57a222084b4cdb0b2d9c9b858bcdc03c9",
+  "migrationsDigest": "sha256:e3f4f4564ba8dce2c7c1a79dc1cbbd3888bec69133cb5235b7bc016cb591cc10",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -132,12 +132,19 @@
     "20261004150000_china_stalled_notification_type.sql",
     "20261004160000_china_stalled_units.sql",
     "20261004170000_vehicles_phase_only_by_rpc.sql",
-    "20261004180000_phase_requirements_permanence.sql"
+    "20261004180000_phase_requirements_permanence.sql",
+    "20261005100000_phase_out_of_rule.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
       "src": "\n  SELECT CASE\n    WHEN p_import_source IS DISTINCT FROM 'china'\n      THEN 'no es una venta China (sólo esas crean unidades China)'\n    WHEN p_kind IS DISTINCT FROM 'final'\n      THEN 'todavía es preliminar: las unidades se crean cuando la venta es final'\n    WHEN p_status = 'invalid'\n      THEN 'está invalidada'\n    WHEN p_status IS DISTINCT FROM 'active'\n      THEN 'está reportada'\n    WHEN p_office_vehicle_id IS NOT NULL\n      THEN 'es de una unidad de Oficina (ya tiene un vehículo físico y no viaja desde China)'\n  END\n",
       "args": "p_import_source text, p_kind text, p_status text, p_office_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_china_unit_doc_matching_count": {
+      "src": "\n    select count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (p_allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(p_allowed_mime_types))\n           )\n      from public.china_unit_documents pd\n     where pd.unit_id = p_unit_id\n       and pd.document_type_id = p_document_type_id\n",
+      "args": "p_unit_id uuid, p_document_type_id uuid, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -150,6 +157,12 @@
     "_china_unit_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'unit.vin'               THEN NULLIF(BTRIM(u.vin), '') IS NOT NULL\n      WHEN 'unit.carrier'           THEN t.carrier_company_id IS NOT NULL\n      WHEN 'unit.origin_port'       THEN t.origin_port_id IS NOT NULL\n      WHEN 'unit.destination_port'  THEN t.destination_port_id IS NOT NULL\n      WHEN 'unit.container_number'  THEN NULLIF(BTRIM(t.container_number), '') IS NOT NULL\n      WHEN 'unit.booking_reference' THEN NULLIF(BTRIM(t.booking_reference), '') IS NOT NULL\n      WHEN 'unit.departed_at'       THEN t.departed_at IS NOT NULL\n      WHEN 'unit.eta'               THEN t.eta IS NOT NULL\n      ELSE false\n    END\n    FROM public.china_units u\n    LEFT JOIN public.china_unit_transport t ON t.unit_id = u.id\n    WHERE u.id = p_unit_id\n  ), false)\n",
       "args": "p_unit_id uuid, p_field_key text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_china_unit_out_of_rule_missing": {
+      "src": "\n  select\n    coalesce((\n      select array_agg(cat.label order by cat.label)\n        from public.china_unit_state_requirements req\n        join public._china_unit_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = u.current_state_id\n         and req.is_blocking\n         and req.kind = 'field'\n         and not public._china_unit_field_is_set(u.id, req.field_key)\n    ), '{}'::text[]),\n    coalesce((\n      select array_agg(\n               public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types)\n               order by dc.doc_name)\n        from public._china_unit_doc_requirement_counts(u.id, u.current_state_id) dc\n       where public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types) is not null\n    ), '{}'::text[])\n    from public.china_units u\n   where u.id = p_unit_id\n     and u.current_state_id is not null\n",
+      "args": "p_unit_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -177,9 +190,21 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "_china_unit_requirement_unmet": {
+      "src": "\n  select case p_kind\n    when 'field' then (\n      select cat.label\n        from public._china_unit_state_requirement_fields() cat\n       where cat.field_key = p_field_key\n         and not public._china_unit_field_is_set(p_unit_id, p_field_key)\n    )\n    when 'document' then (\n      select public._doc_requirement_shortfall(\n               dt.name,\n               public._china_unit_doc_matching_count(p_unit_id, dt.id, p_allowed_mime_types),\n               p_min_files, p_max_files, p_allowed_mime_types)\n        from public.china_document_types dt\n       where dt.id = p_document_type_id\n    )\n  end\n",
+      "args": "p_unit_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_china_unit_state_requirement_fields": {
       "src": "\n  VALUES\n    ('unit.vin',               'VIN'),\n    ('unit.carrier',           'Naviera'),\n    ('unit.origin_port',       'Puerto de origen'),\n    ('unit.destination_port',  'Puerto de destino'),\n    ('unit.container_number',  'Contenedor'),\n    ('unit.booking_reference', 'Booking / BL'),\n    ('unit.departed_at',       'Fecha de salida'),\n    ('unit.eta',               'Llegada estimada')\n",
       "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_doc_requirement_shortfall": {
+      "src": "\n  select case\n    when p_n_matching < p_min_files or (p_max_files is not null and p_n_matching > p_max_files)\n      then p_doc_name || case\n             when p_max_files is not null and p_n_matching > p_max_files\n               then format(' (hay %s, máx. %s)', p_n_matching, p_max_files)\n             when p_allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(p_allowed_mime_types, '/'))\n             when p_min_files > 1\n               then format(' (%s de %s)', p_n_matching, p_min_files)\n             else ''\n           end\n  end\n",
+      "args": "p_doc_name text, p_n_matching bigint, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -195,6 +220,12 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "_part_item_doc_matching_count": {
+      "src": "\n    select count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (p_allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(p_allowed_mime_types))\n           )\n      from public.part_item_documents pd\n     where pd.item_id = p_item_id\n       and pd.document_type_id = p_document_type_id\n",
+      "args": "p_item_id uuid, p_document_type_id uuid, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_part_item_doc_requirement_counts": {
       "src": "\n    select req.id, dt.name, req.min_files, req.max_files, req.allowed_mime_types,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           )\n      from public.part_state_requirements req\n      join public.part_document_types dt on dt.id = req.document_type_id\n      left join public.part_item_documents pd\n             on pd.item_id = p_item_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n",
       "args": "p_item_id uuid, p_state_id uuid",
@@ -204,6 +235,12 @@
     "_part_item_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN t.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(t.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN t.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN t.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN t.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN t.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects pr\n         WHERE pr.id = i.project_id AND pr.kind = 'loose_sale')\n        OR EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i LEFT JOIN public.part_item_transport t ON t.item_id = i.id\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_part_item_out_of_rule_missing": {
+      "src": "\n  select\n    coalesce((\n      select array_agg(cat.label order by cat.label)\n        from public.part_state_requirements req\n        join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = i.current_state_id\n         and req.is_blocking\n         and req.kind = 'field'\n         and left(req.field_key, 5) = 'item.'\n         and not public._part_item_field_is_set(i.id, req.field_key)\n    ), '{}'::text[]),\n    coalesce((\n      select array_agg(\n               public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types)\n               order by dc.doc_name)\n        from public._part_item_doc_requirement_counts(i.id, i.current_state_id) dc\n       where public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types) is not null\n    ), '{}'::text[])\n    from public.part_items i\n   where i.id = p_item_id\n     and i.surplus_at is null\n     and i.current_state_id is not null\n",
+      "args": "p_item_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -222,6 +259,12 @@
     "_part_item_reached_state": {
       "src": "\n  SELECT x.status,\n         x.reached_on,\n         CASE WHEN x.status = 'ended' THEN x.current_name END\n    FROM (\n      SELECT CASE\n               WHEN h.first_at IS NOT NULL THEN 'arrived'\n               WHEN i.current_state_id = q.id THEN 'passed'\n               -- Terminó en una fase final sin haber pisado Q: no llegó (un «PERDIDO»).\n               WHEN COALESCE(cs.is_final, false) THEN 'ended'\n               WHEN cs.sort_order > q.sort_order THEN 'passed'\n               ELSE 'pending'\n             END AS status,\n             (h.first_at AT TIME ZONE 'America/La_Paz')::date AS reached_on,\n             cs.name AS current_name\n        FROM public.part_items i\n        JOIN public.part_states q ON q.id = p_state_id\n        LEFT JOIN public.part_states cs ON cs.id = i.current_state_id\n        LEFT JOIN LATERAL (\n          SELECT min(hh.changed_at) AS first_at\n            FROM public.part_item_state_history hh\n           WHERE hh.item_id = i.id AND hh.to_state_id = q.id\n        ) h ON true\n       WHERE i.id = p_item_id\n    ) x\n",
       "args": "p_item_id uuid, p_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_part_item_requirement_unmet": {
+      "src": "\n  select case p_kind\n    when 'field' then (\n      select cat.label\n        from public._part_state_requirement_fields() cat\n       where cat.field_key = p_field_key\n         and left(cat.field_key, 5) = 'item.'\n         and not public._part_item_field_is_set(p_item_id, p_field_key)\n    )\n    when 'document' then (\n      select public._doc_requirement_shortfall(\n               dt.name,\n               public._part_item_doc_matching_count(p_item_id, dt.id, p_allowed_mime_types),\n               p_min_files, p_max_files, p_allowed_mime_types)\n        from public.part_document_types dt\n       where dt.id = p_document_type_id\n    )\n  end\n",
+      "args": "p_item_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -285,6 +328,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "_vehicle_doc_matching_count": {
+      "src": "\n    select count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (p_allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(p_allowed_mime_types))\n           )\n      from public.vehicle_documents vd\n     where vd.vehicle_id = p_vehicle_id\n       and vd.document_type_id = p_document_type_id\n",
+      "args": "p_vehicle_id uuid, p_document_type_id uuid, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_vehicle_doc_requirement_counts": {
       "src": "\n    select req.id, dt.name, req.min_files, req.max_files, req.allowed_mime_types,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           )\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n",
       "args": "p_vehicle_id uuid, p_state_id uuid",
@@ -294,6 +343,12 @@
     "_vehicle_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
       "args": "p_vehicle_id uuid, p_field_key text",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_vehicle_out_of_rule_missing": {
+      "src": "\n  select\n    coalesce((\n      select array_agg(cat.label order by cat.label)\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v.current_state_id\n         and req.is_blocking\n         and req.kind = 'field'\n         and not public._vehicle_field_is_set(v.id, req.field_key)\n    ), '{}'::text[]),\n    coalesce((\n      select array_agg(\n               public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types)\n               order by dc.doc_name)\n        from public._vehicle_doc_requirement_counts(v.id, v.current_state_id) dc\n       where public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types) is not null\n    ), '{}'::text[])\n    from public.vehicles v\n   where v.id = p_vehicle_id\n     and v.deleted_at is null\n     and v.current_state_id is not null\n",
+      "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -324,6 +379,12 @@
     "_vehicle_reached_state": {
       "src": "\n  SELECT x.status,\n         x.reached_on,\n         CASE WHEN x.status = 'ended' THEN x.current_name END\n    FROM (\n      SELECT CASE\n               WHEN h.first_at IS NOT NULL THEN 'arrived'\n               WHEN v.current_state_id = q.id THEN 'passed'\n               -- Terminó en una fase final sin haber pisado Q: no llegó. Va ANTES del\n               -- orden, que sólo decide el «pasó» de las no finales.\n               WHEN COALESCE(cs.is_final, false) THEN 'ended'\n               WHEN cs.sort_order > q.sort_order THEN 'passed'\n               ELSE 'pending'\n             END AS status,\n             (h.first_at AT TIME ZONE 'America/La_Paz')::date AS reached_on,\n             cs.name AS current_name\n        FROM public.vehicles v\n        JOIN public.vehicle_states q ON q.id = p_state_id\n        LEFT JOIN public.vehicle_states cs ON cs.id = v.current_state_id\n        LEFT JOIN LATERAL (\n          SELECT min(hh.changed_at) AS first_at\n            FROM public.vehicle_state_history hh\n           WHERE hh.vehicle_id = v.id AND hh.to_state_id = q.id\n        ) h ON true\n       WHERE v.id = p_vehicle_id AND v.deleted_at IS NULL\n    ) x\n",
       "args": "p_vehicle_id uuid, p_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_vehicle_requirement_unmet": {
+      "src": "\n  select case p_kind\n    when 'field' then (\n      select cat.label\n        from public._vehicle_state_requirement_fields() cat\n       where cat.field_key = p_field_key\n         and not public._vehicle_field_is_set(p_vehicle_id, p_field_key)\n    )\n    when 'document' then (\n      select public._doc_requirement_shortfall(\n               dt.name,\n               public._vehicle_doc_matching_count(p_vehicle_id, dt.id, p_allowed_mime_types),\n               p_min_files, p_max_files, p_allowed_mime_types)\n        from public.document_types dt\n       where dt.id = p_document_type_id\n    )\n  end\n",
+      "args": "p_vehicle_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -495,6 +556,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "china_unit_out_of_rule": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if not public.has_permission('china.unit.read') then\n    return;\n  end if;\n\n  return query\n  with evaluated as (\n    select u.current_state_id as sid, u.id as uid, u.model_label as ulabel, u.vin as uvin,\n           o.missing_fields as mf, o.missing_docs as md\n      from public.china_units u\n     cross join lateral public._china_unit_out_of_rule_missing(u.id) o\n     where u.current_state_id is not null\n       and (p_state_id is null or u.current_state_id = p_state_id)\n       and (p_unit_ids is null or u.id = any (p_unit_ids))\n       and exists (\n         select 1\n           from public.china_unit_state_requirements req\n          where req.state_id = u.current_state_id\n            and req.is_blocking\n            and req.kind in ('field', 'document'))\n       and (cardinality(o.missing_fields) > 0 or cardinality(o.missing_docs) > 0)\n  ), ranked as (\n    select e.*,\n           count(*) over (partition by e.sid) as tot,\n           row_number() over (partition by e.sid order by e.ulabel, e.uvin, e.uid) as rn\n      from evaluated e\n  )\n  select r.sid, r.uid, r.ulabel, r.uvin, r.mf, r.md, r.tot\n    from ranked r\n   where p_limit is null or r.rn <= p_limit\n   order by r.sid, r.rn;\nend;\n",
+      "args": "p_state_id uuid, p_unit_ids uuid[], p_limit integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "china_unit_phase_keep_after": {
       "src": "\ndeclare\n  v_id     uuid;\n  v_key    text;\n  v_before text;\nbegin\n  if pg_trigger_depth() > 1 then\n    return null;\n  end if;\n  v_id     := (to_jsonb(old) ->> tg_argv[0])::uuid;\n  v_key    := 'phase_keep.c_' || replace(v_id::text, '-', '');\n  v_before := current_setting(v_key, true);\n  perform set_config(v_key, '', true);\n  perform public._china_unit_phase_keep_check(v_id, v_before);\n  return null;\nend;\n",
       "args": "",
@@ -504,6 +571,12 @@
     "china_unit_phase_keep_before": {
       "src": "\ndeclare\n  v_id  uuid;\n  v_key text;\nbegin\n  if pg_trigger_depth() = 1 then\n    v_id  := (to_jsonb(old) ->> tg_argv[0])::uuid;\n    v_key := 'phase_keep.c_' || replace(v_id::text, '-', '');\n    perform set_config(v_key,\n      public._phase_keep_merge(current_setting(v_key, true), public._china_unit_phase_kept(v_id)), true);\n  end if;\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
       "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "china_unit_requirement_impact": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if p_kind is distinct from 'field' and p_kind is distinct from 'document' then\n    raise exception 'El requisito tiene que ser de dato o de documento.'\n      using errcode = '22023';\n  end if;\n  if not public.has_permission('china.unit.read') then\n    return query select 0::bigint, 0::bigint;\n    return;\n  end if;\n\n  return query\n  select count(*)::bigint,\n         (count(*) filter (\n            where public._china_unit_requirement_unmet(\n                    u.id, p_kind, p_field_key, p_document_type_id,\n                    p_min_files, p_max_files, p_allowed_mime_types) is not null))::bigint\n    from public.china_units u\n   where u.current_state_id = p_state_id;\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -903,6 +976,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "part_item_out_of_rule": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if not public.has_permission('parts.project.read') then\n    return;\n  end if;\n\n  return query\n  with evaluated as (\n    select i.current_state_id as sid, i.id as iid, i.project_id as pid, i.description as idesc,\n           o.missing_fields as mf, o.missing_docs as md\n      from public.part_items i\n     cross join lateral public._part_item_out_of_rule_missing(i.id) o\n     where i.surplus_at is null\n       and i.current_state_id is not null\n       and (p_state_id is null or i.current_state_id = p_state_id)\n       and (p_item_ids is null or i.id = any (p_item_ids))\n       and exists (\n         select 1\n           from public.part_state_requirements req\n          where req.state_id = i.current_state_id\n            and req.is_blocking\n            and req.kind in ('field', 'document'))\n       and (cardinality(o.missing_fields) > 0 or cardinality(o.missing_docs) > 0)\n  ), ranked as (\n    select e.*,\n           count(*) over (partition by e.sid) as tot,\n           row_number() over (partition by e.sid order by e.idesc, e.iid) as rn\n      from evaluated e\n  )\n  select r.sid, r.iid, r.pid, r.idesc, r.mf, r.md, r.tot\n    from ranked r\n   where p_limit is null or r.rn <= p_limit\n   order by r.sid, r.rn;\nend;\n",
+      "args": "p_state_id uuid, p_item_ids uuid[], p_limit integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "part_item_phase_keep_after": {
       "src": "\ndeclare\n  v_id     uuid;\n  v_key    text;\n  v_before text;\nbegin\n  if pg_trigger_depth() > 1 then\n    return null;\n  end if;\n  v_id     := (to_jsonb(old) ->> tg_argv[0])::uuid;\n  v_key    := 'phase_keep.p_' || replace(v_id::text, '-', '');\n  v_before := current_setting(v_key, true);\n  perform set_config(v_key, '', true);\n  perform public._part_item_phase_keep_check(v_id, v_before);\n  return null;\nend;\n",
       "args": "",
@@ -912,6 +991,12 @@
     "part_item_phase_keep_before": {
       "src": "\ndeclare\n  v_id  uuid;\n  v_key text;\nbegin\n  if pg_trigger_depth() = 1 then\n    v_id  := (to_jsonb(old) ->> tg_argv[0])::uuid;\n    v_key := 'phase_keep.p_' || replace(v_id::text, '-', '');\n    perform set_config(v_key,\n      public._phase_keep_merge(current_setting(v_key, true), public._part_item_phase_kept(v_id)), true);\n  end if;\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
       "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "part_item_requirement_impact": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if p_kind is distinct from 'field' and p_kind is distinct from 'document' then\n    raise exception 'El requisito tiene que ser de dato o de documento.'\n      using errcode = '22023';\n  end if;\n  if not public.has_permission('parts.project.read') then\n    return query select 0::bigint, 0::bigint;\n    return;\n  end if;\n\n  return query\n  select count(*)::bigint,\n         (count(*) filter (\n            where public._part_item_requirement_unmet(\n                    i.id, p_kind, p_field_key, p_document_type_id,\n                    p_min_files, p_max_files, p_allowed_mime_types) is not null))::bigint\n    from public.part_items i\n   where i.current_state_id = p_state_id\n     and i.surplus_at is null;\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1293,6 +1378,12 @@
       "config": [],
       "securityDefiner": false
     },
+    "vehicle_out_of_rule": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n  with visible as materialized (\n    select v.id as vid, v.name as vname, v.lot as vlot, v.current_state_id as sid\n      from public.vehicles v\n     where v.deleted_at is null\n       and v.current_state_id is not null\n       and (p_state_id is null or v.current_state_id = p_state_id)\n       and (p_vehicle_ids is null or v.id = any (p_vehicle_ids))\n       and exists (\n         select 1\n           from public.vehicle_state_requirements req\n          where req.state_id = v.current_state_id\n            and req.is_blocking\n            and req.kind in ('field', 'document'))\n       and public.can_access_vehicle_logistics(v.id)\n  ), evaluated as (\n    select vis.sid, vis.vid, vis.vname, vis.vlot, o.missing_fields as mf, o.missing_docs as md\n      from visible vis\n     cross join lateral public._vehicle_out_of_rule_missing(vis.vid) o\n     where cardinality(o.missing_fields) > 0 or cardinality(o.missing_docs) > 0\n  ), ranked as (\n    select e.*,\n           count(*) over (partition by e.sid) as tot,\n           row_number() over (partition by e.sid order by e.vname, e.vlot, e.vid) as rn\n      from evaluated e\n  )\n  select r.sid, r.vid, r.vname, r.vlot, r.mf, r.md, r.tot\n    from ranked r\n   where p_limit is null or r.rn <= p_limit\n   order by r.sid, r.rn;\nend;\n",
+      "args": "p_state_id uuid, p_vehicle_ids uuid[], p_limit integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "vehicle_phase_keep_after": {
       "src": "\ndeclare\n  v_id     uuid;\n  v_key    text;\n  v_before text;\nbegin\n  if pg_trigger_depth() > 1 then\n    return null;\n  end if;\n  v_id     := (to_jsonb(old) ->> tg_argv[0])::uuid;\n  v_key    := 'phase_keep.v_' || replace(v_id::text, '-', '');\n  v_before := current_setting(v_key, true);\n  perform set_config(v_key, '', true);\n  perform public._vehicle_phase_keep_check(v_id, v_before);\n  return null;\nend;\n",
       "args": "",
@@ -1302,6 +1393,12 @@
     "vehicle_phase_keep_before": {
       "src": "\ndeclare\n  v_id  uuid;\n  v_key text;\nbegin\n  -- Una acción referencial (el CASCADE del vehículo, el SET NULL de una naviera o un puerto)\n  -- corre dentro de otro trigger: no es vaciar desde la propia entidad.\n  if pg_trigger_depth() = 1 then\n    v_id  := (to_jsonb(old) ->> tg_argv[0])::uuid;\n    v_key := 'phase_keep.v_' || replace(v_id::text, '-', '');\n    perform set_config(v_key,\n      public._phase_keep_merge(current_setting(v_key, true), public._vehicle_phase_kept(v_id)), true);\n  end if;\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
       "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_requirement_impact": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if p_kind is distinct from 'field' and p_kind is distinct from 'document' then\n    raise exception 'El requisito tiene que ser de dato o de documento.'\n      using errcode = '22023';\n  end if;\n\n  return query\n  select count(*)::bigint,\n         (count(*) filter (\n            where public._vehicle_requirement_unmet(\n                    v.id, p_kind, p_field_key, p_document_type_id,\n                    p_min_files, p_max_files, p_allowed_mime_types) is not null))::bigint\n    from public.vehicles v\n   where v.current_state_id = p_state_id\n     and v.deleted_at is null\n     and public.can_access_vehicle_logistics(v.id);\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -2357,6 +2454,14 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "vehicle_documents: leer": {
+      "roles": ["authenticated"],
+      "table": "vehicle_documents",
+      "using": "((deleted_at IS NULL) AND (( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "vehicle_documents: vehículo fuera de la papelera": {
       "roles": ["public"],
       "table": "vehicle_documents",
@@ -2436,6 +2541,14 @@
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
+    },
+    "vehicle_transport: leer": {
+      "roles": ["authenticated"],
+      "table": "vehicle_transport",
+      "using": "(( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
     },
     "vehicle_transport: leer desde repuestos": {
       "roles": ["authenticated"],
@@ -4903,6 +5016,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public._vehicle_doc_matching_count": {
+      "tables": ["vehicle_documents"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
     "public._vehicle_doc_requirement_counts": {
       "tables": ["vehicle_documents"],
       "webRelations": [],
@@ -4911,6 +5030,12 @@
     },
     "public._vehicle_field_is_set": {
       "tables": ["vehicle_transport", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public._vehicle_out_of_rule_missing": {
+      "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": false,
       "mentionsDeletedAt": true
@@ -5354,6 +5479,18 @@
       "mentionsDeletedAt": true
     },
     "public.unlink_vehicle_from_lead": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_out_of_rule": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_requirement_impact": {
       "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": true,
@@ -11570,6 +11707,669 @@
       "unitStateAfterBlocked": "Sonda C6 C antes",
       "afterSeparateUnitChanges": "2026-12-24",
       "partMoveStateAfterBlocked": "Sonda C6 P antes"
+    }
+  },
+  "phaseOutOfRuleProbe": {
+    "cases": {
+      "part": {
+        "dato-nulo": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Contenedor",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Contenedor"],
+          "listed": true
+        },
+        "dato-vacio": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Naviera",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Naviera"],
+          "listed": true
+        },
+        "solo-avisa": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "todo-cumplido": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "dato-en-blanco": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Contenedor",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Contenedor"],
+          "listed": true
+        },
+        "sin-requisitos": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "dato-y-documento": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno. Faltan datos obligatorios: Naviera",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": ["Naviera"],
+          "listed": true
+        },
+        "documento-ausente": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-borrado": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-rechazado": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-en-el-tope": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "documento-sin-aprobar": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-sobre-el-tope": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (hay 3, máx. 2)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "dos-documentos-en-orden": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo dos, Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo dos", "Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-bajo-el-minimo": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (1 de 2)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-formato-que-es": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "documento-formato-que-no-es": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (sólo application/pdf)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-sin-formato-cuenta": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        }
+      },
+      "china": {
+        "dato-nulo": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Contenedor",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Contenedor"],
+          "listed": true
+        },
+        "dato-vacio": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Naviera",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Naviera"],
+          "listed": true
+        },
+        "solo-avisa": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "todo-cumplido": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "dato-en-blanco": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Contenedor",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Contenedor"],
+          "listed": true
+        },
+        "sin-requisitos": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "dato-y-documento": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno. Faltan datos obligatorios: Naviera",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": ["Naviera"],
+          "listed": true
+        },
+        "documento-ausente": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-borrado": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-rechazado": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-en-el-tope": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "documento-sin-aprobar": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-sobre-el-tope": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (hay 3, máx. 2)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "dos-documentos-en-orden": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo dos, Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo dos", "Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-bajo-el-minimo": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (1 de 2)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-formato-que-es": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "documento-formato-que-no-es": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (sólo application/pdf)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-sin-formato-cuenta": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        }
+      },
+      "vehicle": {
+        "dato-nulo": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Contenedor",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Contenedor"],
+          "listed": true
+        },
+        "dato-vacio": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Naviera",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Naviera"],
+          "listed": true
+        },
+        "solo-avisa": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "todo-cumplido": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "dato-en-blanco": {
+          "rpc": {
+            "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Contenedor",
+            "sqlstate": "P0001"
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": ["Contenedor"],
+          "listed": true
+        },
+        "sin-requisitos": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "dato-y-documento": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno. Faltan datos obligatorios: Naviera",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": ["Naviera"],
+          "listed": true
+        },
+        "documento-ausente": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-borrado": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-rechazado": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-en-el-tope": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "documento-sin-aprobar": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-sobre-el-tope": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (hay 3, máx. 2)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (hay 3, máx. 2)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "dos-documentos-en-orden": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo dos, Sonda H3 tipo uno",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo dos", "Sonda H3 tipo uno"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-bajo-el-minimo": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (1 de 2)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (1 de 2)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-formato-que-es": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        },
+        "documento-formato-que-no-es": {
+          "rpc": {
+            "message": "Faltan documentos obligatorios para \"Sonda H3 destino\": Sonda H3 tipo uno (sólo application/pdf)",
+            "sqlstate": "P0001"
+          },
+          "docs": ["Sonda H3 tipo uno (sólo application/pdf)"],
+          "agrees": true,
+          "fields": [],
+          "listed": true
+        },
+        "documento-sin-formato-cuenta": {
+          "rpc": {
+            "message": null,
+            "sqlstate": null
+          },
+          "docs": [],
+          "agrees": true,
+          "fields": [],
+          "listed": false
+        }
+      }
+    },
+    "impact": {
+      "part": {
+        "candidatoDato": {
+          "unmet": 2,
+          "checked": 3
+        },
+        "mismaListaDato": 2,
+        "candidatoProject": {
+          "unmet": 0,
+          "checked": 3
+        },
+        "candidatoDocumento": {
+          "unmet": 3,
+          "checked": 3
+        }
+      },
+      "china": {
+        "candidatoDato": {
+          "unmet": 2,
+          "checked": 3
+        },
+        "mismaListaDato": 2,
+        "candidatoDocumento": {
+          "unmet": 3,
+          "checked": 3
+        }
+      },
+      "vehicle": {
+        "candidatoDato": {
+          "unmet": 2,
+          "checked": 3
+        },
+        "mismaListaDato": 2,
+        "candidatoDocumento": {
+          "unmet": 2,
+          "checked": 3
+        },
+        "candidatoDocumentoMin2": {
+          "unmet": 3,
+          "checked": 3
+        },
+        "claveQueNoEsDelCatalogo": {
+          "unmet": 0,
+          "checked": 3
+        },
+        "candidatoDocumentoSoloPdf": {
+          "unmet": 3,
+          "checked": 3
+        }
+      }
+    },
+    "paging": {
+      "porIds": ["Sonda H3 V2", "Sonda H3 V3"],
+      "limite2": [
+        {
+          "name": "Sonda H3 V1",
+          "total": 3
+        },
+        {
+          "name": "Sonda H3 V2",
+          "total": 3
+        }
+      ],
+      "otraFase": 0,
+      "sinLimite": [
+        {
+          "name": "Sonda H3 V1",
+          "total": 3,
+          "fields": ["Naviera"]
+        },
+        {
+          "name": "Sonda H3 V2",
+          "total": 3,
+          "fields": ["Naviera"]
+        },
+        {
+          "name": "Sonda H3 V3",
+          "total": 3,
+          "fields": ["Naviera"]
+        }
+      ]
+    },
+    "exclusions": {
+      "repuesto-en-stock": {
+        "rpc": {
+          "message": "Faltan datos obligatorios para \"Sonda H3 destino\": Naviera",
+          "sqlstate": "P0001"
+        },
+        "listed": false
+      },
+      "vehiculo-con-espera": {
+        "rpc": {
+          "message": "Faltan esperas obligatorias para \"Sonda H3 destino\": Repuestos en «Sonda H3 destino» (llegaron 0 de 1)",
+          "sqlstate": "P0001"
+        },
+        "listed": false
+      },
+      "vehiculo-en-la-papelera": {
+        "rpc": {
+          "message": "Vehículo no encontrado",
+          "sqlstate": "P0001"
+        },
+        "listed": false
+      },
+      "repuesto-project-client-paid": {
+        "rpc": {
+          "message": "Faltan datos obligatorios para \"Sonda H3 destino\": El cliente pagó, Naviera",
+          "sqlstate": "P0001"
+        },
+        "fields": ["Naviera"],
+        "listed": true
+      }
     }
   },
   "chinaStaleProbe": {

@@ -110,6 +110,15 @@ muestra entero (`scraped-vehicle-modal.tsx` ya no lo trunca) y «Desvincular» c
 el cliente sin que la regla se oponga. `docs/DECISIONES.md`, «H2 de la auditoría de
 coherencia».
 
+**Fuera de regla (H3).** Un vehículo que está en una fase sin cumplir lo que ésta pide de forma
+bloqueante —porque se agregó o se volvió bloqueante un requisito con él adentro, se rechazó un
+documento, o se vació un dato de otro flujo— no se frena ni se saca de la fase: la ficha
+`/vehiculos/usa/[id]` (columna lateral, bajo el resumen de subasta) y el detalle logístico
+(`vehicle-logistics-detail.tsx`, junto a la tarjeta de decisión) lo dicen con `PhaseOutOfRuleNotice`
+(«Para cumplir «X» falta Naviera y DUI (0 de 1)»). Lo lee `getVehicleOutOfRule()` de `logistica`
+(`vehicle_out_of_rule`: el mismo evaluador que `change_vehicle_state`, y sólo si quien mira ve el
+vehículo en la logística). `docs/DECISIONES.md`, «H3 de la auditoría de coherencia».
+
 ### Card + drawer del listado
 
 `vehicle-card.tsx` tiene **altura fija** (imagen `object-cover` + bloque de

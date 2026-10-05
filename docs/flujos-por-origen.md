@@ -1121,6 +1121,12 @@ enum y la clave) decidiendo lo mismo hasta que la Fase 6 saque una.
 - **Y lo que la fase pide no se vacía** (H2, 2026-10-04): los requisitos bloqueantes se evalúan al entrar —acá— y,
   mientras la entidad siga en la fase, la base rechaza vaciar el dato o quitar el documento (`docs/DECISIONES.md`,
   «H2 de la auditoría de coherencia»).
+- **Y quien queda afuera de esa regla se lista** (H3, 2026-10-05): un requisito agregado o vuelto bloqueante con gente
+  adentro, un documento rechazado en la revisión y el transporte heredado que vacía otro flujo dejan a una entidad
+  «fuera de regla»: parada en una fase sin cumplir lo que ésta pide de forma bloqueante, con el MISMO evaluador que esta
+  RPC (quien figura es quien la RPC no dejaría entrar a esa fase por requisitos). El inspector de la fase la lista y la
+  ficha dice qué le falta; no se la saca de la fase ni se frena nada (`docs/DECISIONES.md`, «H3 de la auditoría de
+  coherencia»).
 - Se siembra en dueño y admin, que ya están exentos: **la matriz de
   `state_transition` queda idéntica**, porque sus actores sólo tienen su rol de
   sistema. La gana el rol aditivo que el dueño elija («Encargado de logística»),
@@ -1286,6 +1292,7 @@ resto del repo.
 | Mover un vehículo USA con la clave nueva                        | la rama de `change_vehicle_state`                                                                                                                                                                                                                                                                                     | `passesRoleGate`                                                    |
 | Nadie se queda sin `flows.china.write`                          | el guardián, en sus dos lugares                                                                                                                                                                                                                                                                                       | el interruptor deshabilitado (R1)                                   |
 | Lo que la fase actual pide de forma bloqueante no se vacía (H2) | triggers BEFORE/AFTER en `vehicle_transport`, `vehicles` (`vin`, `current_lead_id`), `vehicle_documents`, `china_unit_transport`, `china_units` (`vin`) y `part_items`; en los documentos de China y de Repuestos, la RPC de borrado suave. Mismo evaluador y misma cuenta de documentos que la RPC de cambio de fase | el aviso «Lo pide la fase «X»…» junto al campo (`phaseLockHintFor`) |
+| Quiénes están «fuera de regla» (H3)                             | `vehicle_out_of_rule`, `china_unit_out_of_rule`, `part_item_out_of_rule` y los tres `*_requirement_impact`: `DEFINER` con el gate de cada tabla que evalúan, y el mismo evaluador y la misma falta de documento que la RPC de cambio de fase                                                                          | el bloque «Fuera de regla» y el aviso de la ficha                   |
 
 ---
 

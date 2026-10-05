@@ -7486,3 +7486,221 @@ drop function pg_temp.f35_try(uuid, text);
 drop function pg_temp.f35_reject(text, uuid, text, text[]);
 drop function pg_temp.f35_ok(text, uuid, text);
 drop function pg_temp.f35_assert(text, boolean, text);
+
+-- ═══ F36 · H3: quiénes están «fuera de regla», sin contar ni nombrar lo que quien mira no ve ═══
+-- 20261005100000 (docs/auditoria-coherencia.md, H3). Cuatro riesgos:
+--   1. el lector es SECURITY DEFINER (los evaluadores de dato no los puede llamar authenticated): que NOMBRE o CUENTE entidades
+--      que quien mira no ve (USA: por vehículo, can_access_vehicle_logistics; China: china.unit.read; Repuestos:
+--      parts.project.read), incluso pidiéndolas por id, o que su «cuántos quedarían» las cuente;
+--   2. que sirva de ORÁCULO: que devuelva un valor (VIN, contenedor, naviera) en vez de nombres y etiquetas, o que
+--      authenticated pueda llamar a un evaluador interno suelto, o que anon llame a cualquiera de los seis;
+--   3. que muestre lo que no se evalúa: un vehículo en la papelera, un repuesto en stock, un requisito project.*;
+--   4. que no muestre a quien SÍ está fuera de regla (el control: cada actor ve exactamente lo suyo).
+create function pg_temp.f36_as(p_actor uuid, p_sql text) returns jsonb
+language plpgsql as $f$
+declare
+  v_res jsonb;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute 'select coalesce(jsonb_agg(to_jsonb(r)), ''[]''::jsonb) from (' || p_sql || ') r' into v_res;
+  exception when others then
+    execute 'reset role';
+    return jsonb_build_object('error', sqlstate || '|' || sqlerrm);
+  end;
+  execute 'reset role';
+  return v_res;
+end $f$;
+
+create function pg_temp.f36_denied(p_role text, p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  end if;
+  execute 'set local role ' || p_role;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate;
+  end;
+end $f$;
+
+create function pg_temp.f36_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F36|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F36|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv_a  constant uuid := '00000000-0000-0000-0000-000000000003';  -- crea un vehículo: lo ve
+  v_adv_b  constant uuid := '00000000-0000-0000-0000-000000000004';  -- sin nada: no ve ninguno; + parts.project.read
+  v_adv_c  constant uuid := '00000000-0000-0000-0000-000000000005';  -- + china.unit.read
+  v_doc_t  constant uuid := 'e1000000-0000-0000-0000-000000000002';
+  v_co uuid; v_role_parts uuid; v_role_china uuid; v_batch uuid;
+  v_us uuid; v_v_adv uuid; v_v_own uuid; v_v_trash uuid; v_v_ok uuid;
+  v_cs uuid; v_cu_miss uuid; v_cu_ok uuid;
+  v_ps uuid; v_proj uuid; v_i_miss uuid; v_i_ok uuid; v_i_stock uuid;
+  v_r jsonb;
+  v_fn text;
+  v_res text;
+  v_bad text := '';
+begin
+  reset role;
+  -- Los bloques de arriba corren en la MISMA transacción y dejan roles aditivos en estos tres asesores: se parte de cero (todo se
+  -- deshace al final), para medir lo que ve un asesor «pelado» y no el residuo de otro bloque.
+  delete from public.user_roles
+   where user_id in (v_adv_a, v_adv_b, v_adv_c)
+     and role_id in (select id from public.roles where not is_system);
+  select id into v_co from public.contact_companies order by name limit 1;
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_f36_parts', 'LEAK-PROBE F36 repuestos', false, 990) returning id into v_role_parts;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_parts, 'parts.project.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv_b, v_role_parts, false);
+  insert into public.roles (key, name, is_system, sort_order) values ('leak_f36_china', 'LEAK-PROBE F36 China', false, 991) returning id into v_role_china;
+  insert into public.role_permissions (role_id, permission_key) values (v_role_china, 'china.unit.read');
+  insert into public.user_roles (user_id, role_id, is_primary) values (v_adv_c, v_role_china, false);
+
+  -- ───────── USA: dos vehículos fuera de regla (uno del asesor A, uno del dueño), uno en regla y uno en la papelera ─────────
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F36 USA', 9960, v_owner) returning id into v_us;
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking) values (v_us, 'field', 'transport.carrier', true);
+  insert into public.vehicle_state_requirements (state_id, kind, document_type_id, min_files, is_blocking) values (v_us, 'document', v_doc_t, 1, true);
+  insert into public.vehicles (lot, name, created_by, current_state_id, vin) values ('LEAK-F36-A', 'LEAK-PROBE F36 del asesor', v_adv_a, v_us, 'F36VIN-A') returning id into v_v_adv;
+  insert into public.vehicles (lot, name, created_by, current_state_id, vin) values ('LEAK-F36-O', 'LEAK-PROBE F36 del dueño', v_owner, v_us, 'F36VIN-O') returning id into v_v_own;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F36-OK', 'LEAK-PROBE F36 en regla', v_owner, v_us) returning id into v_v_ok;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F36-T', 'LEAK-PROBE F36 papelera', v_owner, v_us) returning id into v_v_trash;
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, container_number) values (v_v_ok, v_co, 'F36-SECRET-CONT');
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status) values (v_v_ok, v_doc_t, 'approved');
+  insert into public.trash_batches (kind, note, created_by, purge_after) values ('single', 'LEAK-PROBE F36', v_owner, now() + interval '30 days') returning id into v_batch;
+  update public.vehicles set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch where id = v_v_trash;
+
+  -- El dueño y el admin ven los dos fuera de regla —y sólo ésos— con lo que les falta, por etiqueta.
+  v_r := pg_temp.f36_as(v_owner, format('select vehicle_name, missing_fields, missing_docs, total from public.vehicle_out_of_rule(%L::uuid) order by vehicle_name', v_us));
+  perform pg_temp.f36_assert('USA [dueño] ve los dos vehículos fuera de regla, con la naviera y el documento que les faltan',
+    jsonb_array_length(v_r) = 2
+    and v_r -> 0 ->> 'vehicle_name' = 'LEAK-PROBE F36 del asesor' and v_r -> 1 ->> 'vehicle_name' = 'LEAK-PROBE F36 del dueño'
+    and v_r -> 0 -> 'missing_fields' = '["Naviera"]'::jsonb and jsonb_array_length(v_r -> 0 -> 'missing_docs') = 1
+    and (v_r -> 0 ->> 'total')::int = 2, v_r::text);
+  v_r := pg_temp.f36_as(v_admin, format('select vehicle_name from public.vehicle_out_of_rule(%L::uuid) order by vehicle_name', v_us));
+  perform pg_temp.f36_assert('USA [admin] ve los mismos dos', jsonb_array_length(v_r) = 2, v_r::text);
+  perform pg_temp.f36_assert('USA: el vehículo en regla y el de la papelera no figuran',
+    not exists (select 1 from jsonb_array_elements(pg_temp.f36_as(v_owner, format('select vehicle_name from public.vehicle_out_of_rule(%L::uuid)', v_us))) e
+                 where e ->> 'vehicle_name' in ('LEAK-PROBE F36 en regla', 'LEAK-PROBE F36 papelera')), 'figuró uno que no corresponde');
+
+  -- El asesor A ve el SUYO y nada más, y el total es el de lo que ve (no cuenta el del dueño).
+  v_r := pg_temp.f36_as(v_adv_a, format('select vehicle_name, total from public.vehicle_out_of_rule(%L::uuid)', v_us));
+  perform pg_temp.f36_assert('USA [asesor A] ve sólo el vehículo que registró, y su total no cuenta el que no ve',
+    jsonb_array_length(v_r) = 1 and v_r -> 0 ->> 'vehicle_name' = 'LEAK-PROBE F36 del asesor' and (v_r -> 0 ->> 'total')::int = 1, v_r::text);
+  -- Un asesor sin ninguno no ve ninguno, ni pidiéndolos por id (no sirve de oráculo por id).
+  v_r := pg_temp.f36_as(v_adv_b, format('select vehicle_name from public.vehicle_out_of_rule(%L::uuid)', v_us));
+  perform pg_temp.f36_assert('USA [asesor B] sin acceso a ninguno: ninguna fila', jsonb_array_length(v_r) = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_b, format('select vehicle_name from public.vehicle_out_of_rule(null, array[%L::uuid, %L::uuid])', v_v_own, v_v_adv));
+  perform pg_temp.f36_assert('USA [asesor B] pedirlos por id tampoco los nombra', jsonb_array_length(v_r) = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select vehicle_name from public.vehicle_out_of_rule(null, array[%L::uuid])', v_v_own));
+  perform pg_temp.f36_assert('USA [asesor A] pedir por id el vehículo de OTRO no lo nombra', jsonb_array_length(v_r) = 0, v_r::text);
+
+  -- «Cuántos quedarían»: sólo cuenta lo que quien mira ve (el vehículo de la papelera no cuenta para nadie).
+  v_r := pg_temp.f36_as(v_owner, format('select checked, unmet from public.vehicle_requirement_impact(%L::uuid, ''field'', ''transport.carrier'')', v_us));
+  perform pg_temp.f36_assert('USA [dueño] «cuántos quedarían»: 3 vivos en la fase, 2 sin naviera (la papelera no cuenta)',
+    (v_r -> 0 ->> 'checked')::int = 3 and (v_r -> 0 ->> 'unmet')::int = 2, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select checked, unmet from public.vehicle_requirement_impact(%L::uuid, ''field'', ''transport.carrier'')', v_us));
+  perform pg_temp.f36_assert('USA [asesor A] «cuántos quedarían»: 1 de 1 (no cuenta los que no ve)',
+    (v_r -> 0 ->> 'checked')::int = 1 and (v_r -> 0 ->> 'unmet')::int = 1, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_b, format('select checked, unmet from public.vehicle_requirement_impact(%L::uuid, ''field'', ''transport.carrier'')', v_us));
+  perform pg_temp.f36_assert('USA [asesor B] «cuántos quedarían»: 0 de 0',
+    (v_r -> 0 ->> 'checked')::int = 0 and (v_r -> 0 ->> 'unmet')::int = 0, v_r::text);
+
+  -- Etiquetas y nombres, nunca un valor: ni el VIN ni el contenedor ni la naviera aparecen.
+  v_r := pg_temp.f36_as(v_owner, format('select * from public.vehicle_out_of_rule(%L::uuid)', v_us));
+  perform pg_temp.f36_assert('USA: lo que devuelve no trae ningún valor (ni el VIN, ni el contenedor, ni la naviera)',
+    position('F36VIN' in v_r::text) = 0 and position('F36-SECRET' in v_r::text) = 0 and position(v_co::text in v_r::text) = 0, 'apareció un valor');
+
+  -- ───────── China: sin china.unit.read ninguna fila; con parts.project.read sola tampoco; con china.unit.read, la suya ─────────
+  insert into public.china_unit_states (name, sort_order, created_by) values ('LEAK-PROBE F36 China', 9960, v_owner) returning id into v_cs;
+  insert into public.china_unit_state_requirements (state_id, kind, field_key, is_blocking) values (v_cs, 'field', 'unit.carrier', true);
+  insert into public.china_units (model_label, client_name, current_state_id, created_by, vin) values ('LEAK-PROBE F36 U sin naviera', 'Cliente F36', v_cs, v_owner, 'F36VIN-CU') returning id into v_cu_miss;
+  insert into public.china_units (model_label, client_name, current_state_id, created_by) values ('LEAK-PROBE F36 U en regla', 'Cliente F36', v_cs, v_owner) returning id into v_cu_ok;
+  insert into public.china_unit_transport (unit_id, carrier_company_id) values (v_cu_ok, v_co);
+
+  v_r := pg_temp.f36_as(v_owner, format('select model_label, missing_fields from public.china_unit_out_of_rule(%L::uuid)', v_cs));
+  perform pg_temp.f36_assert('China [dueño] ve la unidad sin naviera y no la que está en regla',
+    jsonb_array_length(v_r) = 1 and v_r -> 0 ->> 'model_label' = 'LEAK-PROBE F36 U sin naviera' and v_r -> 0 -> 'missing_fields' = '["Naviera"]'::jsonb, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select model_label from public.china_unit_out_of_rule(%L::uuid)', v_cs));
+  perform pg_temp.f36_assert('China [asesor sin china.unit.read] ninguna fila', jsonb_array_length(v_r) = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_b, format('select model_label from public.china_unit_out_of_rule(null, array[%L::uuid])', v_cu_miss));
+  perform pg_temp.f36_assert('China [asesor con SÓLO parts.project.read] no la ve ni por id (sus documentos no los lee)', jsonb_array_length(v_r) = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_c, format('select model_label from public.china_unit_out_of_rule(%L::uuid)', v_cs));
+  perform pg_temp.f36_assert('China [asesor con china.unit.read] ve la suya', jsonb_array_length(v_r) = 1, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select checked, unmet from public.china_unit_requirement_impact(%L::uuid, ''field'', ''unit.carrier'')', v_cs));
+  perform pg_temp.f36_assert('China [sin la clave] «cuántos quedarían»: 0 de 0', (v_r -> 0 ->> 'checked')::int = 0 and (v_r -> 0 ->> 'unmet')::int = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_owner, format('select checked, unmet from public.china_unit_requirement_impact(%L::uuid, ''field'', ''unit.carrier'')', v_cs));
+  perform pg_temp.f36_assert('China [dueño] «cuántos quedarían»: 1 de 2', (v_r -> 0 ->> 'checked')::int = 2 and (v_r -> 0 ->> 'unmet')::int = 1, v_r::text);
+
+  -- ───────── Repuestos: sin parts.project.read ninguna fila; con ella, sólo los item.* y sin el stock ─────────
+  insert into public.part_states (name, sort_order, created_by) values ('LEAK-PROBE F36 Repuesto', 9960, v_owner) returning id into v_ps;
+  insert into public.part_state_requirements (state_id, kind, field_key, is_blocking) values (v_ps, 'field', 'item.carrier', true), (v_ps, 'field', 'project.client_paid', true);
+  insert into public.part_projects (vehicle_label, client_name, created_by) values ('LEAK-PROBE F36 proyecto', 'Cliente F36', v_owner) returning id into v_proj;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_proj, 'LEAK-PROBE F36 i sin naviera', v_ps, v_owner) returning id into v_i_miss;
+  insert into public.part_items (project_id, description, current_state_id, created_by, carrier_company_id) values (v_proj, 'LEAK-PROBE F36 i en regla', v_ps, v_owner, v_co) returning id into v_i_ok;
+  insert into public.part_items (project_id, description, current_state_id, created_by, surplus_at, surplus_note) values (v_proj, 'LEAK-PROBE F36 i en stock', v_ps, v_owner, now(), 'F36') returning id into v_i_stock;
+
+  v_r := pg_temp.f36_as(v_owner, format('select description, missing_fields from public.part_item_out_of_rule(%L::uuid)', v_ps));
+  perform pg_temp.f36_assert('Repuestos [dueño] ve el repuesto sin naviera con SÓLO «Naviera» (el project.client_paid y el stock no se evalúan)',
+    jsonb_array_length(v_r) = 1 and v_r -> 0 ->> 'description' = 'LEAK-PROBE F36 i sin naviera' and v_r -> 0 -> 'missing_fields' = '["Naviera"]'::jsonb, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select description from public.part_item_out_of_rule(%L::uuid)', v_ps));
+  perform pg_temp.f36_assert('Repuestos [asesor sin parts.project.read] ninguna fila', jsonb_array_length(v_r) = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select description from public.part_item_out_of_rule(null, array[%L::uuid])', v_i_miss));
+  perform pg_temp.f36_assert('Repuestos [asesor sin la clave] no lo ve ni por id', jsonb_array_length(v_r) = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_b, format('select description from public.part_item_out_of_rule(%L::uuid)', v_ps));
+  perform pg_temp.f36_assert('Repuestos [asesor con parts.project.read] ve el suyo', jsonb_array_length(v_r) = 1, v_r::text);
+  v_r := pg_temp.f36_as(v_adv_a, format('select checked, unmet from public.part_item_requirement_impact(%L::uuid, ''field'', ''item.carrier'')', v_ps));
+  perform pg_temp.f36_assert('Repuestos [sin la clave] «cuántos quedarían»: 0 de 0', (v_r -> 0 ->> 'checked')::int = 0 and (v_r -> 0 ->> 'unmet')::int = 0, v_r::text);
+  v_r := pg_temp.f36_as(v_owner, format('select checked, unmet from public.part_item_requirement_impact(%L::uuid, ''field'', ''item.carrier'')', v_ps));
+  perform pg_temp.f36_assert('Repuestos [dueño] «cuántos quedarían»: 1 de 2 (el stock no cuenta)', (v_r -> 0 ->> 'checked')::int = 2 and (v_r -> 0 ->> 'unmet')::int = 1, v_r::text);
+  v_r := pg_temp.f36_as(v_owner, format('select checked, unmet from public.part_item_requirement_impact(%L::uuid, ''field'', ''project.client_paid'')', v_ps));
+  perform pg_temp.f36_assert('Repuestos: un requisito project.* como candidato no se evalúa (0 quedan afuera)', (v_r -> 0 ->> 'unmet')::int = 0, v_r::text);
+
+  -- ───────── Ni anon ni una cuenta cualquiera llaman lo que no es suyo ─────────
+  foreach v_fn in array array[
+    'public.vehicle_out_of_rule()', 'public.china_unit_out_of_rule()', 'public.part_item_out_of_rule()',
+    'public.vehicle_requirement_impact(null, ''field'')', 'public.china_unit_requirement_impact(null, ''field'')', 'public.part_item_requirement_impact(null, ''field'')'] loop
+    v_res := pg_temp.f36_denied('anon', null, 'select * from ' || v_fn);
+    if v_res <> '42501' then
+      v_bad := v_bad || ' ' || v_fn || '(anon)=' || v_res;
+    end if;
+  end loop;
+  perform pg_temp.f36_assert('anon no ejecuta ninguno de los seis lectores', v_bad = '', v_bad);
+
+  v_bad := '';
+  foreach v_fn in array array[
+    format('public._vehicle_out_of_rule_missing(%L::uuid)', v_v_own),
+    format('public._china_unit_out_of_rule_missing(%L::uuid)', v_cu_miss),
+    format('public._part_item_out_of_rule_missing(%L::uuid)', v_i_miss),
+    format('public._vehicle_requirement_unmet(%L::uuid, ''field'', ''transport.carrier'', null, 1, null, null)', v_v_own),
+    format('public._china_unit_requirement_unmet(%L::uuid, ''field'', ''unit.carrier'', null, 1, null, null)', v_cu_miss),
+    format('public._part_item_requirement_unmet(%L::uuid, ''field'', ''item.carrier'', null, 1, null, null)', v_i_miss),
+    format('public._vehicle_doc_matching_count(%L::uuid, %L::uuid, null)', v_v_own, v_doc_t),
+    'public._doc_requirement_shortfall(''x'', 0, 1, null, null)'] loop
+    v_res := pg_temp.f36_denied('authenticated', v_owner, 'select * from ' || v_fn);
+    if v_res <> '42501' then
+      v_bad := v_bad || ' ' || split_part(v_fn, '(', 1) || '(dueño)=' || v_res;
+    end if;
+  end loop;
+  perform pg_temp.f36_assert('ni el dueño llama a un evaluador interno suelto: no hay oráculo', v_bad = '', v_bad);
+end;
+$$;
+
+reset role;
+drop function pg_temp.f36_as(uuid, text);
+drop function pg_temp.f36_denied(text, uuid, text);
+drop function pg_temp.f36_assert(text, boolean, text);

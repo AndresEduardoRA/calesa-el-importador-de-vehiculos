@@ -15,6 +15,7 @@ import type { ChinaUnitsProbeSnapshot } from './china-units-probe'
 import type { ChinaScreensProbeSnapshot } from './china-screens-probe'
 import type { ChinaContainersProbeSnapshot } from './china-containers-probe'
 import type { ChinaPartsProbeSnapshot } from './china-parts-probe'
+import type { PhaseOutOfRuleProbeSnapshot } from './phase-out-of-rule-probe'
 import type { ChinaStaleProbeSnapshot } from './china-stale-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
@@ -248,6 +249,8 @@ export interface SchemaSnapshot {
   chinaContainersProbe: ChinaContainersProbeSnapshot
   /** C6: China y Repuestos (el vínculo, la llegada, las esperas y viajar juntos), por comportamiento. */
   chinaPartsProbe: ChinaPartsProbeSnapshot
+  /** H3: «fuera de regla» contra lo que rechaza la RPC de cambio de fase (los tres flujos), por comportamiento. */
+  phaseOutOfRuleProbe: PhaseOutOfRuleProbeSnapshot
   /** D1: la demora en China (a quién avisa el cron, la ventana de 72 h, el umbral, el parche de la fase), por comportamiento. */
   chinaStaleProbe: ChinaStaleProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
@@ -527,6 +530,11 @@ export function chinaContainersProbe(): ChinaContainersProbeSnapshot {
 /** La sonda de China y Repuestos (C6). */
 export function chinaPartsProbe(): ChinaPartsProbeSnapshot {
   return loadSnapshot().chinaPartsProbe
+}
+
+/** La sonda de «fuera de regla» (H3). */
+export function phaseOutOfRuleProbe(): PhaseOutOfRuleProbeSnapshot {
+  return loadSnapshot().phaseOutOfRuleProbe
 }
 
 /** La sonda de la demora en China (D1). */

@@ -127,6 +127,16 @@ de cambio de fase no se tocó.
   (`unitPhaseLock` en `lib/unit-requirements.ts`, de los mismos `requirements` que ya trae la ficha).
 - **Lo que no se bloquea**: un documento rechazado en la revisión, un requisito agregado con unidades adentro (H3), y el borrado físico/`CASCADE` de la unidad (corren dentro de otro trigger).
 
+## Fuera de regla (H3, migración `20261005100000_phase_out_of_rule.sql`)
+
+Una unidad parada en una fase sin cumplir lo que ésta pide de forma bloqueante —un dato o un documento— está «fuera de regla»: se llega por un
+requisito agregado o vuelto bloqueante con unidades adentro, un documento **rechazado en la revisión** (H2 no lo frena a propósito) o una cantidad
+de archivos por encima del tope. No se la saca de la fase ni se frena nada. La evalúa la base con **el mismo evaluador que `change_china_unit_state`**
+(`china_unit_out_of_rule`; sólo con `china.unit.read`, que es la clave de la unidad, su transporte y sus documentos: `parts.project.read` sola no alcanza).
+
+- **La ficha**: `PhaseOutOfRuleNotice` arriba de «Fase actual» («Para cumplir «X» falta Naviera y el BL (0 de 1)»), de `getUnitOutOfRule()` (`queries/unit-out-of-rule.ts`).
+- **La pestaña China de `/configuracion/flujos`**: el inspector de la fase lista las unidades con su enlace (`/china/unidades/[id]`) y lo que les falta.
+
 ## Acceso: por clave, no por rol
 
 | Clave                  | Qué da                                                                                                                                                                  |

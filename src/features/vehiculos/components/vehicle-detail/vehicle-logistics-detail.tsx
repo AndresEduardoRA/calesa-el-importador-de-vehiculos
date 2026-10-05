@@ -48,6 +48,8 @@ import {
 } from '@/features/logistica/components/vehicle-page'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
 import type { PhaseLock } from '@/lib/phase-lock'
+import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
+import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
 import { DocumentChecklistPanel } from './document-checklist'
 import { DocumentHistoryPanel } from './document-history-panel'
 import { ExpensesPanel } from './expenses-panel'
@@ -157,6 +159,7 @@ export function VehicleLogisticsDetail({
   carrier,
   offer,
   phaseLock,
+  outOfRule = null,
   canWriteTransport,
   onSaveTransport,
   partsCard,
@@ -215,6 +218,8 @@ export function VehicleLogisticsDetail({
   carrier: ContactOption | null
   offer: FlowTransportOptions | null
   phaseLock?: PhaseLock | null
+  /** H3: lo que le falta para cumplir su fase actual (`null` = la cumple, o quien mira no lo ve). */
+  outOfRule?: EntityOutOfRule | null
   canWriteTransport: boolean
   onSaveTransport: (fd: FormData) => Promise<ActionResult>
   /** La tarjeta «Repuestos» (B12), ya montada por la página; `null` sin `parts.project.read`. */
@@ -365,6 +370,9 @@ export function VehicleLogisticsDetail({
       />
 
       <PhaseRail columns={railColumns} />
+
+      {/* H3: lo que la fase ACTUAL pide y este vehículo no tiene — al lado de lo que falta para la siguiente. */}
+      {outOfRule && <PhaseOutOfRuleNotice outOfRule={outOfRule} />}
 
       <DecisionCard
         data={decision}

@@ -1,3 +1,4 @@
+import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 import type { PartsCatalogKey } from './lib/parts-catalogs'
 import type { MoveOutcome } from './lib/batch-move'
 import type { ProjectKind, VehicleDisplay } from './lib/vehicle-display'
@@ -237,6 +238,12 @@ export interface ProjectDetail {
   documentRequirements: DocumentRequirement[]
   /** Los datos que cada fase pide como bloqueantes (H2), por fase: `{ [stateId]: ['item.carrier', …] }`. */
   blockingFieldKeysByState: Record<string, string[]>
+  /**
+   * Los repuestos de este proyecto que están FUERA DE REGLA (H3): parados en una fase sin cumplir lo
+   * que ésta pide de forma bloqueante, con lo que les falta. `{ [itemId]: … }`; uno que cumple no
+   * tiene entrada. Lo calcula la base con el evaluador de `change_part_item_state`.
+   */
+  outOfRuleByItem?: Record<string, EntityOutOfRule>
   /** Las esperas de las fases al vehículo de ESTE proyecto (E2): vacío si no aplican. */
   waits: ProjectWait[]
   /** Los tipos de documento activos, para elegir al subir. */

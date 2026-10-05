@@ -47,6 +47,13 @@ import {
 import type { FlujosData } from '@/features/configuracion/queries/flujos'
 import type { FlujosAuditRow } from '@/features/configuracion/queries/flujos-audit'
 import {
+  candidateOf,
+  impactSentence,
+  type RequirementCandidate,
+  type RequirementImpact,
+} from '@/features/configuracion/lib/phase-out-of-rule'
+import type { RequirementImpactResult } from '@/features/configuracion/actions/requirement-impact-actions'
+import {
   hasAdvisor,
   ownerAdminOnlyWarnings,
   phaseRule,
@@ -144,6 +151,15 @@ export interface FlujosActions {
     input: RequirementShapeInput,
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
+  /**
+   * El «¿cuántos quedarían fuera de regla?» (H3) de un requisito de una fase —existente o por agregar—:
+   * lo calcula la base, con el mismo evaluador que la RPC de cambio de fase, y sólo cuenta lo que quien
+   * mira puede ver. Sin esto la pantalla avisa como antes, sin el número.
+   */
+  onPreviewImpact?: (
+    stateId: string,
+    candidate: RequirementCandidate,
+  ) => Promise<RequirementImpactResult>
   /**
    * Agregar una espera a una fase del otro flujo (`add_*_state_wait`, E3): sólo existe
    * donde el flujo tiene vínculo con otro. Nace en «solo avisa»; para que bloquee se usa
@@ -425,6 +441,21 @@ export function FlujosScreen({
     })
   }
 
+  /**
+   * El «cuántos quedarían fuera de regla» de un requisito, o `null` si no se puede decir (la pantalla
+   * no lo ofrece, o la base no pudo calcularlo): nunca bloquea lo que se está haciendo.
+   */
+  async function previewImpact(
+    stateId: string,
+    candidate: RequirementCandidate,
+  ): Promise<RequirementImpact | null> {
+    if (!actions.onPreviewImpact) {
+      return null
+    }
+    const res = await actions.onPreviewImpact(stateId, candidate)
+    return 'impact' in res ? res.impact : null
+  }
+
   async function handleRemoveRequirement(r: FlowRequirement) {
     const name = requirementName(r)
     const ok = await confirm(
@@ -447,8 +478,15 @@ export function FlujosScreen({
   async function handleSetBlocking(id: string, isBlocking: boolean) {
     if (isBlocking) {
       const req = selected?.requirements.find((r) => r.id === id)
+      // H3: de los que ya están adentro, cuántos no lo cumplen y quedarían fuera de regla (los lista la base).
+      const candidate = req ? candidateOf(req) : null
+      const impact =
+        candidate && selected
+          ? await previewImpact(selected.state.id, candidate)
+          : null
+      const impactText = impact ? impactSentence(kind, impact) : null
       const ok = await confirm(
-        req?.wait
+        (req?.wait
           ? `Al marcarla como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase ${
               kind === 'parts'
                 ? `hasta que su ${FLOW_STRUCTURE[req.wait.flow].noun.one} llegue a «${req.wait.stateName}» de ${FLOW_LABEL[req.wait.flow]}`
@@ -456,7 +494,8 @@ export function FlujosScreen({
             }. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que el otro flujo llegue.`
           : req?.kind === 'field'
             ? `Al marcarlo como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase sin ese dato cargado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue.`
-            : `Al marcarlo como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`,
+            : `Al marcarlo como bloqueante, ${f.ningun} ${caps.noun.one} va a poder entrar a esta fase sin ese documento aprobado. Los que ya están adentro no se tocan, pero los que vienen atrás se frenan hasta que alguien cargue y apruebe el documento de cada uno.`) +
+          (impactText ? ` ${impactText}` : ''),
         { title: 'Hacer que bloquee', confirmLabel: 'Sí, que bloquee' },
       )
       if (!ok) {
@@ -466,8 +505,29 @@ export function FlujosScreen({
     runMutation(() => actions.onSetRequirementBlocking(id, isBlocking))
   }
 
-  /** Cambiar la forma no saca de la fase a los vehículos que ya están adentro — se evalúa sólo al entrar. */
-  function handleEditShape(id: string, input: RequirementShapeInput) {
+  /**
+   * Cambiar la forma no saca de la fase a los que ya están adentro — se evalúa sólo al entrar—, pero de
+   * un requisito que BLOQUEA puede dejar a alguien fuera de regla (pedir más archivos, otro formato, un
+   * tope menor): H3 lo cuenta antes y pide confirmar sólo si alguien quedaría afuera.
+   */
+  async function handleEditShape(id: string, input: RequirementShapeInput) {
+    const req = selected?.requirements.find((r) => r.id === id)
+    if (req?.isBlocking && req.kind === 'document' && selected) {
+      const candidate = candidateOf({ ...req, ...input })
+      const impact = candidate
+        ? await previewImpact(selected.state.id, candidate)
+        : null
+      if (impact && impact.unmet > 0) {
+        const sentence = impactSentence(kind, impact) ?? ''
+        const ok = await confirm(
+          `Con este formato, ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)} ¿Guardar igual?`,
+          { title: 'Cambiar lo que pide', confirmLabel: 'Sí, guardar' },
+        )
+        if (!ok) {
+          return
+        }
+      }
+    }
     runMutation(() => actions.onSetRequirementShape(id, input))
   }
 
@@ -1027,6 +1087,12 @@ export function FlujosScreen({
               documentCatalogHref={documentCatalogHref}
               waitOffer={waitOffer}
               viewableFlows={viewableFlows}
+              outOfRule={
+                selected ? (data.outOfRule?.[selected.state.id] ?? null) : null
+              }
+              {...(actions.onPreviewImpact
+                ? { onPreviewImpact: previewImpact }
+                : {})}
               {...(actions.onAddWait
                 ? {
                     onAddWait: (stateId: string, waitStateId: string) =>

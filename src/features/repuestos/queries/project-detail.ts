@@ -27,6 +27,7 @@ import {
   getProjectWaits,
 } from './item-documents'
 import { getBlockingFieldKeysByState } from './phase-field-locks'
+import { getItemsOutOfRule } from './item-out-of-rule'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
 import type {
@@ -214,7 +215,14 @@ export async function getProjectDetail(
 
   const can = await getEffectivePermissions()
   const canEditTransport = can.has('parts.project.write')
-  const options = await readOptions(supabase, items, canEditTransport)
+  // H3: cuáles de estos repuestos están fuera de regla (acotado a los ids del proyecto), en paralelo con las opciones.
+  const [options, outOfRuleByItem] = await Promise.all([
+    readOptions(supabase, items, canEditTransport),
+    getItemsOutOfRule(
+      supabase,
+      items.map((i) => i.id),
+    ),
+  ])
 
   const leadRow = lead?.data
   return {
@@ -258,6 +266,7 @@ export async function getProjectDetail(
     documents,
     documentRequirements,
     blockingFieldKeysByState,
+    outOfRuleByItem,
     waits,
     documentTypes,
     itemsTruncated: items.length >= API_MAX_ROWS,

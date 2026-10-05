@@ -60,6 +60,8 @@ import {
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
+import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { VehicleTransportCardBody } from '@/features/logistica/components'
@@ -122,10 +124,12 @@ export default async function VehicleDetailPage({
   // necesitando: los requisitos bloqueantes que atenúan destinos en
   // `StateChanger` —que no es un control logístico, también cubre los estados
   // de venta— y la referencia de solo lectura del sidebar.
-  const [logistics, showcase, permissions] = await Promise.all([
+  const [logistics, showcase, permissions, outOfRule] = await Promise.all([
     getVehicleLogisticsReference(id),
     getWebShowcaseSwitches(),
     getLogisticsPermissions(),
+    // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
+    getVehicleOutOfRule(id),
   ])
 
   // Depende de `permissions.canWriteTransport` (la RPC de la oferta de transporte
@@ -316,6 +320,8 @@ export default async function VehicleDetailPage({
             exchangeMode={exchangeMode}
             currentState={currentState}
           />
+
+          {outOfRule && <PhaseOutOfRuleNotice outOfRule={outOfRule} />}
 
           {/* Referencia logística: visible para TODOS los roles — un asesor
               tiene que poder ver en qué anda su vehículo. El enlace al detalle

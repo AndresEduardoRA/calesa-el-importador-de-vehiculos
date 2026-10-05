@@ -467,4 +467,14 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicles'],
     why: 'Sólo lee el nombre y el lote para el mensaje, de un vehículo que _vehicle_phase_kept ya dio por vivo, y vuelve a filtrar deleted_at.',
   },
+  'public.vehicle_out_of_rule': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'H3: los vehículos fuera de regla que quien mira puede ver. Sólo devuelve y evalúa vehículos fuera de la papelera (v.deleted_at is null): uno en la papelera no tiene fase que mantener y no se nombra.',
+  },
+  'public.vehicle_requirement_impact': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'H3: cuenta cuántos vehículos quedarían fuera de regla. Sólo cuenta vehículos fuera de la papelera (v.deleted_at is null): la DEFINER no confía en que la RLS esconda uno borrado.',
+  },
 }

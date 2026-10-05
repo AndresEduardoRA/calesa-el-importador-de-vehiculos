@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
+import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
+import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 import { useConfirm } from '@/components/ui/use-confirm'
 import type {
   DocumentRequirement,
@@ -55,6 +57,7 @@ export function ItemDrawer({
   documents,
   documentRequirements,
   blockingFieldKeysByState = {},
+  outOfRule = null,
   waits,
   documentTypes,
   canWriteDocuments,
@@ -86,6 +89,8 @@ export function ItemDrawer({
   documentRequirements: readonly DocumentRequirement[]
   /** Los datos que cada fase pide como bloqueantes (H2): sin ellos no hay aviso junto a los campos. */
   blockingFieldKeysByState?: Readonly<Record<string, readonly string[]>>
+  /** Lo que le falta a ESTE repuesto para cumplir su fase actual (H3); `null` = la cumple. */
+  outOfRule?: EntityOutOfRule | null
   /** Las esperas de las fases al vehículo del proyecto (E2). */
   waits: readonly ProjectWait[]
   documentTypes: readonly DocumentTypeOption[]
@@ -170,6 +175,8 @@ export function ItemDrawer({
                 onMove={(to, note) => onMove(item.id, to, note)}
               />
             </section>
+
+            {outOfRule && <PhaseOutOfRuleNotice outOfRule={outOfRule} />}
 
             <ItemStockSection
               key={`stock-${item.id}-${item.surplusAt ?? ''}`}

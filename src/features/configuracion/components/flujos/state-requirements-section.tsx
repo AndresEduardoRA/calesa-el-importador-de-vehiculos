@@ -27,6 +27,11 @@ import type {
   AddRequirementInput,
   RequirementShapeInput,
 } from '@/features/configuracion/actions/state-requirement-actions'
+import {
+  impactSentence,
+  type RequirementCandidate,
+  type RequirementImpact,
+} from '@/features/configuracion/lib/phase-out-of-rule'
 import type { DocumentType } from '@/types/database'
 
 const shapeNotice = (noun: string) =>
@@ -221,6 +226,7 @@ export function StateRequirementsSection({
   onRenameDocumentType,
   waitOffer = null,
   onAddWait,
+  onPreviewImpact,
 }: {
   /**
    * El flujo. Decide qué datos se ofrecen (`requirementFields`: las claves
@@ -248,6 +254,14 @@ export function StateRequirementsSection({
    */
   waitOffer?: { flow: FlowKind; states: readonly FlowStateRef[] } | null
   onAddWait?: (waitStateId: string) => void
+  /**
+   * El «¿cuántos quedarían fuera de regla?» (H3) de un requisito que todavía no existe, que calcula la
+   * base con el mismo evaluador que la RPC de cambio de fase. `null` = no se pudo calcular. Sin esto el
+   * formulario de alta no cuenta nada.
+   */
+  onPreviewImpact?: (
+    candidate: RequirementCandidate,
+  ) => Promise<RequirementImpact | null>
 }) {
   const caps = FLOW_STRUCTURE[flowKind]
   const fields = caps.requirementFields
@@ -258,6 +272,39 @@ export function StateRequirementsSection({
   const [waitStateId, setWaitStateId] = useState('')
   const [shape, setShape] = useState<ShapeDraft>(emptyShapeDraft())
   const [formError, setFormError] = useState<string | null>(null)
+  // H3: cuántos quedarían fuera de regla con el candidato del formulario. `key` identifica el candidato
+  // por el que se preguntó: una respuesta que llega tarde, de otro candidato, se descarta.
+  const [impact, setImpact] = useState<{
+    key: string
+    value: RequirementImpact | null
+  } | null>(null)
+
+  function refreshImpact(
+    nextKind: 'document' | 'field' | 'wait',
+    docId: string,
+    field: string,
+    draft: ShapeDraft,
+  ) {
+    const candidate: RequirementCandidate | null =
+      nextKind === 'field' && field
+        ? { kind: 'field', fieldKey: field }
+        : nextKind === 'document' && docId && validateShape(draft) === null
+          ? {
+              kind: 'document',
+              documentTypeId: docId,
+              ...shapeFromDraft(draft),
+            }
+          : null
+    if (!onPreviewImpact || !candidate) {
+      setImpact(null)
+      return
+    }
+    const key = JSON.stringify(candidate)
+    setImpact({ key, value: null })
+    void onPreviewImpact(candidate).then((value) =>
+      setImpact((current) => (current?.key === key ? { key, value } : current)),
+    )
+  }
 
   const usedDocIds = new Set(
     vm.requirements
@@ -319,6 +366,17 @@ export function StateRequirementsSection({
     setShape(emptyShapeDraft())
     setFormError(null)
     setAdding(true)
+    const firstKind = hasDocuments
+      ? 'document'
+      : fieldCandidates.length > 0
+        ? 'field'
+        : 'wait'
+    refreshImpact(
+      firstKind,
+      docCandidates[0]?.id ?? '',
+      fieldCandidates[0]?.fieldKey ?? '',
+      emptyShapeDraft(),
+    )
   }
 
   function submitAdd() {
@@ -426,6 +484,12 @@ export function StateRequirementsSection({
               onChange={(v) => {
                 setKind(v as 'document' | 'field' | 'wait')
                 setFormError(null)
+                refreshImpact(
+                  v as 'document' | 'field' | 'wait',
+                  documentTypeId,
+                  fieldKey,
+                  shape,
+                )
               }}
               ariaLabel="Tipo de requisito"
             />
@@ -441,7 +505,10 @@ export function StateRequirementsSection({
                 <>
                   <select
                     value={documentTypeId}
-                    onChange={(e) => setDocumentTypeId(e.target.value)}
+                    onChange={(e) => {
+                      setDocumentTypeId(e.target.value)
+                      refreshImpact('document', e.target.value, fieldKey, shape)
+                    }}
                     className="select mb-2 w-full text-xs"
                     aria-label="Tipo de documento"
                   >
@@ -454,7 +521,10 @@ export function StateRequirementsSection({
                   <ShapeFields
                     draft={shape}
                     noun={caps.noun.many}
-                    onChange={setShape}
+                    onChange={(next) => {
+                      setShape(next)
+                      refreshImpact('document', documentTypeId, fieldKey, next)
+                    }}
                   />
                 </>
               )}
@@ -487,7 +557,10 @@ export function StateRequirementsSection({
           ) : (
             <select
               value={fieldKey}
-              onChange={(e) => setFieldKey(e.target.value)}
+              onChange={(e) => {
+                setFieldKey(e.target.value)
+                refreshImpact('field', documentTypeId, e.target.value, shape)
+              }}
               className="select mb-2 w-full text-xs"
               aria-label="Dato"
             >
@@ -498,6 +571,18 @@ export function StateRequirementsSection({
               ))}
             </select>
           )}
+
+          {impact?.value &&
+            kind !== 'wait' &&
+            impactSentence(flowKind, impact.value) && (
+              <p
+                data-testid="impact-hint"
+                className="m-0 mb-2 text-[11.5px] leading-snug text-(--color-ink-soft)"
+              >
+                <strong>Si después lo hacés bloquear:</strong>{' '}
+                {impactSentence(flowKind, impact.value)}
+              </p>
+            )}
 
           <p className="m-0 mb-2 text-[11px] leading-snug text-(--color-ink-faint)">
             Entra como <strong>solo avisa</strong>. Para que bloquee la entrada

@@ -793,6 +793,17 @@ bloqueante, o quitar un documento que exige (`delete_part_item_document`, la ún
   (`toastError`); lo mismo al borrar el documento que la fase exige.
 - **Reemplazar un documento** = subir el nuevo, **aprobarlo** y recién ahí borrar el viejo: un archivo «subido» sin aprobar no cuenta.
 
+## Fuera de regla (H3, migración `20261005100000`)
+
+Un repuesto en una fase sin cumplir lo que ésta pide de forma bloqueante está «fuera de regla»: un requisito agregado o vuelto bloqueante con él adentro, un
+documento rechazado en la revisión, **el transporte heredado que vacía otro flujo** (el vehículo del que depende un repuesto que viaja con él) o una cantidad de
+archivos por encima del tope. No se lo saca de la fase ni se frena nada. Lo evalúa la base con **el mismo evaluador que `change_part_item_state`**
+(`part_item_out_of_rule`; sólo con `parts.project.read`) y con las mismas exclusiones que H2: los `project.*` no se evalúan y un repuesto en **stock** no figura.
+
+- **El drawer**: `PhaseOutOfRuleNotice` debajo de la fase («Para cumplir «X» falta Naviera»). `getProjectDetail` trae `outOfRuleByItem` (acotado a los ids del proyecto;
+  `queries/item-out-of-rule.ts`) y baja por `ProjectWorkspace` al `ItemDrawer`.
+- **La pestaña Repuestos de `/configuracion/flujos`**: el inspector de la fase lista los repuestos con su enlace (`/repuestos/proyectos/[id]?item=…`) y lo que les falta.
+
 ## Compras y pagos (B7)
 
 Lo que se **pagó** por los repuestos y lo que **pagó el cliente**: la hoja «compras realizadas» del

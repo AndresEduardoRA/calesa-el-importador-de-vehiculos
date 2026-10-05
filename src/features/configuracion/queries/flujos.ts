@@ -1,9 +1,11 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { FlowConnectionsInput } from '@/features/configuracion/lib/flow-model'
+import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
 import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
 import { STALE_DAYS_FALLBACK } from '@/features/configuracion/lib/stale-policy'
 import { getFlowConnectionsData } from './flujos-conexiones'
+import { getOutOfRuleByPhase } from './flujos-out-of-rule'
 import { getFlowRoleGrants } from './flujos-roles'
 import type {
   DocumentType,
@@ -64,6 +66,12 @@ export interface FlujosData {
    * que nombran las de éste. Ver `getFlowConnectionsData`.
    */
   connections: FlowConnectionsInput
+  /**
+   * Quiénes están «fuera de regla» en cada fase (H3): parados en una fase sin cumplir lo que ésta pide
+   * de forma bloqueante, con el evaluador de la RPC de cambio de fase y sólo lo que quien mira puede
+   * ver. Ausente = no se lee (los tests de pantalla que no lo necesitan); una fase ausente = nadie.
+   */
+  outOfRule?: OutOfRuleByPhase
 }
 
 /**
@@ -99,6 +107,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     { data: documentReferenceRows },
     roleGrants,
     connections,
+    outOfRule,
   ] = await Promise.all([
     supabase
       .from('vehicle_states')
@@ -135,6 +144,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     supabase.rpc('get_document_type_reference_counts'),
     getFlowRoleGrants(),
     getFlowConnectionsData('usa'),
+    getOutOfRuleByPhase(supabase, 'usa'),
   ])
 
   const stateList = states ?? []
@@ -167,6 +177,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     documentReferenceCounts,
     roleGrants,
     connections,
+    outOfRule,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,

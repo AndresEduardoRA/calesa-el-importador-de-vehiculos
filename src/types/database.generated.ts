@@ -9762,6 +9762,14 @@ export type Database = {
         }
         Returns: string
       }
+      _china_unit_doc_matching_count: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_document_type_id: string
+          p_unit_id: string
+        }
+        Returns: number
+      }
       _china_unit_doc_requirement_counts: {
         Args: { p_state_id: string; p_unit_id: string }
         Returns: {
@@ -9776,6 +9784,13 @@ export type Database = {
       _china_unit_field_is_set: {
         Args: { p_field_key: string; p_unit_id: string }
         Returns: boolean
+      }
+      _china_unit_out_of_rule_missing: {
+        Args: { p_unit_id: string }
+        Returns: {
+          missing_docs: string[]
+          missing_fields: string[]
+        }[]
       }
       _china_unit_parts_wait_facts: {
         Args: { p_part_state_id: string; p_unit_id: string }
@@ -9800,12 +9815,34 @@ export type Database = {
           status: string
         }[]
       }
+      _china_unit_requirement_unmet: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_document_type_id: string
+          p_field_key: string
+          p_kind: string
+          p_max_files: number
+          p_min_files: number
+          p_unit_id: string
+        }
+        Returns: string
+      }
       _china_unit_state_requirement_fields: {
         Args: never
         Returns: {
           field_key: string
           label: string
         }[]
+      }
+      _doc_requirement_shortfall: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_doc_name: string
+          p_max_files: number
+          p_min_files: number
+          p_n_matching: number
+        }
+        Returns: string
       }
       _flow_rule_default: {
         Args: { p_flow: string; p_rule: string }
@@ -9814,6 +9851,14 @@ export type Database = {
       _flow_supports: {
         Args: { p_flow: string; p_rule: string }
         Returns: boolean
+      }
+      _part_item_doc_matching_count: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_document_type_id: string
+          p_item_id: string
+        }
+        Returns: number
       }
       _part_item_doc_requirement_counts: {
         Args: { p_item_id: string; p_state_id: string }
@@ -9830,6 +9875,13 @@ export type Database = {
         Args: { p_field_key: string; p_item_id: string }
         Returns: boolean
       }
+      _part_item_out_of_rule_missing: {
+        Args: { p_item_id: string }
+        Returns: {
+          missing_docs: string[]
+          missing_fields: string[]
+        }[]
+      }
       _part_item_phase_keep_check: {
         Args: { p_before: string; p_item_id: string }
         Returns: undefined
@@ -9842,6 +9894,18 @@ export type Database = {
           reached_on: string
           status: string
         }[]
+      }
+      _part_item_requirement_unmet: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_document_type_id: string
+          p_field_key: string
+          p_item_id: string
+          p_kind: string
+          p_max_files: number
+          p_min_files: number
+        }
+        Returns: string
       }
       _part_state_requirement_fields: {
         Args: never
@@ -9907,6 +9971,14 @@ export type Database = {
           quote_id: string
         }[]
       }
+      _vehicle_doc_matching_count: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_document_type_id: string
+          p_vehicle_id: string
+        }
+        Returns: number
+      }
       _vehicle_doc_requirement_counts: {
         Args: { p_state_id: string; p_vehicle_id: string }
         Returns: {
@@ -9921,6 +9993,13 @@ export type Database = {
       _vehicle_field_is_set: {
         Args: { p_field_key: string; p_vehicle_id: string }
         Returns: boolean
+      }
+      _vehicle_out_of_rule_missing: {
+        Args: { p_vehicle_id: string }
+        Returns: {
+          missing_docs: string[]
+          missing_fields: string[]
+        }[]
       }
       _vehicle_parts_wait: {
         Args: { p_part_state_id: string; p_vehicle_id: string }
@@ -9954,6 +10033,18 @@ export type Database = {
           reached_on: string
           status: string
         }[]
+      }
+      _vehicle_requirement_unmet: {
+        Args: {
+          p_allowed_mime_types: string[]
+          p_document_type_id: string
+          p_field_key: string
+          p_kind: string
+          p_max_files: number
+          p_min_files: number
+          p_vehicle_id: string
+        }
+        Returns: string
       }
       _vehicle_state_requirement_fields: {
         Args: never
@@ -10192,6 +10283,33 @@ export type Database = {
           history_count: number
           state_id: string
           unit_count: number
+        }[]
+      }
+      china_unit_out_of_rule: {
+        Args: { p_limit?: number; p_state_id?: string; p_unit_ids?: string[] }
+        Returns: {
+          missing_docs: string[]
+          missing_fields: string[]
+          model_label: string
+          state_id: string
+          total: number
+          unit_id: string
+          vin: string
+        }[]
+      }
+      china_unit_requirement_impact: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_document_type_id?: string
+          p_field_key?: string
+          p_kind: string
+          p_max_files?: number
+          p_min_files?: number
+          p_state_id: string
+        }
+        Returns: {
+          checked: number
+          unmet: number
         }[]
       }
       china_unit_waits: {
@@ -10768,6 +10886,33 @@ export type Database = {
           history_count: number
           item_count: number
           state_id: string
+        }[]
+      }
+      part_item_out_of_rule: {
+        Args: { p_item_ids?: string[]; p_limit?: number; p_state_id?: string }
+        Returns: {
+          description: string
+          item_id: string
+          missing_docs: string[]
+          missing_fields: string[]
+          project_id: string
+          state_id: string
+          total: number
+        }[]
+      }
+      part_item_requirement_impact: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_document_type_id?: string
+          p_field_key?: string
+          p_kind: string
+          p_max_files?: number
+          p_min_files?: number
+          p_state_id: string
+        }
+        Returns: {
+          checked: number
+          unmet: number
         }[]
       }
       part_item_transport: {
@@ -11382,6 +11527,37 @@ export type Database = {
       validate_quote_formula_params: {
         Args: { p_params: Json; p_source: string }
         Returns: string
+      }
+      vehicle_out_of_rule: {
+        Args: {
+          p_limit?: number
+          p_state_id?: string
+          p_vehicle_ids?: string[]
+        }
+        Returns: {
+          lot: string
+          missing_docs: string[]
+          missing_fields: string[]
+          state_id: string
+          total: number
+          vehicle_id: string
+          vehicle_name: string
+        }[]
+      }
+      vehicle_requirement_impact: {
+        Args: {
+          p_allowed_mime_types?: string[]
+          p_document_type_id?: string
+          p_field_key?: string
+          p_kind: string
+          p_max_files?: number
+          p_min_files?: number
+          p_state_id: string
+        }
+        Returns: {
+          checked: number
+          unmet: number
+        }[]
       }
       vehicle_reservation_summary: {
         Args: { p_vehicle_id: string }

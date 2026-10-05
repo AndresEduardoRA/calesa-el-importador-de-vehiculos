@@ -136,6 +136,7 @@ export default async function ProyectoPage({
         documents={detail.documents}
         documentRequirements={detail.documentRequirements}
         blockingFieldKeysByState={detail.blockingFieldKeysByState}
+        outOfRuleByItem={detail.outOfRuleByItem ?? {}}
         waits={detail.waits}
         documentTypes={detail.documentTypes}
         canEdit={permissions.canWriteProject}

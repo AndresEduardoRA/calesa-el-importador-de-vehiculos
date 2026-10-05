@@ -66,6 +66,7 @@ import {
   resolveFlowTab,
 } from '@/features/configuracion/lib/flow-access'
 import { setFlowRule } from '@/features/configuracion/actions/flow-settings-actions'
+import { previewRequirementImpact } from '@/features/configuracion/actions/requirement-impact-actions'
 import { setFlowTransportOffer } from '@/features/configuracion/actions/flow-transport-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
@@ -223,6 +224,7 @@ async function UsaFlow({
           onDeleteDocumentType: deleteDocumentType,
           // `bind` y no una flecha: a un Client Component sólo cruza la referencia
           // de la server action (con el flujo ya aplicado), nunca una closure.
+          onPreviewImpact: previewRequirementImpact.bind(null, 'usa'),
           onSetFlowRule: setFlowRule.bind(null, 'usa'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'usa'),
         }}
@@ -290,6 +292,7 @@ async function PartsFlow({
           onSetRequirementBlocking: setPartRequirementBlocking,
           onSetRequirementShape: setPartRequirementShape,
           onRemoveRequirement: removePartRequirement,
+          onPreviewImpact: previewRequirementImpact.bind(null, 'parts'),
           onSetFlowRule: setFlowRule.bind(null, 'parts'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'parts'),
         }}
@@ -363,6 +366,7 @@ async function ChinaFlow({
           onSetRequirementBlocking: setChinaRequirementBlocking,
           onSetRequirementShape: setChinaRequirementShape,
           onRemoveRequirement: removeChinaRequirement,
+          onPreviewImpact: previewRequirementImpact.bind(null, 'china'),
           onSetFlowRule: setFlowRule.bind(null, 'china'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'china'),
         }}

@@ -14,6 +14,8 @@ import {
 } from '@/features/china/components/ficha'
 import { getChinaPermissions } from '@/features/china/queries/china-permissions'
 import { getChinaUnitDetail } from '@/features/china/queries/china-unit-detail'
+import { getUnitOutOfRule } from '@/features/china/queries/unit-out-of-rule'
+import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
 import { UnitPartsCard } from '@/features/repuestos/components/vehiculo/unit-parts-card'
 import { getUnitPartsCard } from '@/features/repuestos/queries/unit-parts-card'
 import { unitLabel } from '@/features/china/lib/unit-label'
@@ -51,6 +53,8 @@ export default async function UnidadPage({
   }
   // La tarjeta «Repuestos» (C6, §3.1): el proyecto de esta unidad. `null` sin `parts.project.read`.
   const partsCard = await getUnitPartsCard(detail.id)
+  // H3: lo que le falta para cumplir su fase actual (la base lo evalúa con el evaluador de la RPC).
+  const outOfRule = await getUnitOutOfRule(detail.id)
 
   const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
   const current = detail.states.find((s) => s.id === detail.stateId)
@@ -90,6 +94,8 @@ export default async function UnidadPage({
         stateColor={current?.color}
         createdAt={detail.createdAt}
       />
+
+      {outOfRule && <PhaseOutOfRuleNotice outOfRule={outOfRule} />}
 
       <UnitMoveCard
         unitId={detail.id}

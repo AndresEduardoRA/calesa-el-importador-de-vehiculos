@@ -10868,3 +10868,74 @@ El resto del test (armar el requisito desde la pantalla, anticiparlo en la ficha
   sin una línea de diferencia. Regenerado y anotado en el historial de `docs/rbac/README.md`.
 - **e2e: la suite completa, 221 de 221** (20,3 min, una sola corrida, sin reintentos; los 217 de D1/H1 más los 4 de `fases-permanencia.spec.ts`), sobre un `db reset` limpio con kong reiniciado. Nuevo: `e2e/fases-permanencia.spec.ts` (4 tests): el aviso junto al campo y el rechazo legible en la tarjeta «Transporte» de USA, en el drawer del repuesto, en el borrado de un documento y en la hoja de contenedores de China, con la base sin cambios.
   Cambió uno existente (`china-documentos.spec.ts`, paso 7: ver abajo); los demás pasan sin tocarse.
+
+## 2026-10-05 — H3 de la auditoría de coherencia: quiénes están «fuera de regla»
+
+**Problema** (`docs/auditoria-coherencia.md`, H3; sondas a1/a6, ea1/ea6 y ra1/ra6). Después de H2 nadie sale de la regla por su cuenta, pero se sigue llegando a ella por los caminos que el dueño dejó abiertos a propósito: un requisito agregado o vuelto bloqueante con
+gente adentro, un documento rechazado en la revisión y el transporte heredado que vacía otro flujo (el vehículo de un repuesto que viaja con él). Ninguna vista decía **quiénes**: el inspector avisaba «Los que ya están adentro no se tocan» y «Hoy hay N adentro», y nada más.
+Esta entrada es el paso que el dueño llamó «fuera de regla»: se ve, no se corrige.
+
+**Qué es «fuera de regla».** Una entidad parada en una fase que no cumple lo que ésta pide de forma **bloqueante** (un dato o un documento), evaluado **con el mismo evaluador que la RPC de cambio de fase**: quien figura fuera de regla en P es quien `change_vehicle_state`,
+`change_china_unit_state` o `change_part_item_state` no dejaría entrar a P por requisitos. Con las **mismas exclusiones que H2**, que son las que hacen que ese «exactamente» sea verdad: las **esperas** (son de H10), un repuesto **en stock** (`surplus_at`), los requisitos
+**`project.*`** de un repuesto (hechos de otras tablas, no datos del repuesto) y un vehículo **en la papelera**. No se saca a nadie de la fase y no se frena nada.
+
+**Medido, contra la RPC de verdad** (`test/sql-parity/phase-out-of-rule-probe.ts`, corrida por `pnpm gen:sql-snapshot` y fijada por `configuracion/lib/phase-out-of-rule.sql-parity.test.ts`). Por cada flujo y por cada uno de **18 casos** se lee el lector con la entidad parada en P, se la devuelve
+a un origen R y se llama a la RPC hacia P: figura en la lista ⇔ la RPC rechaza, y el mensaje de la RPC es **byte a byte** el que arman las dos listas del lector (`Faltan documentos obligatorios para "P": …. Faltan datos obligatorios: …`). Los 18 casos coinciden en USA, China y Repuestos:
+todo cumplido; un dato vacío, en blanco o nulo; un documento ausente, sin aprobar, **rechazado**, borrado, por debajo del mínimo, **por encima del tope** y en un formato que no es (y uno sin formato, que cuenta); dos documentos en orden; dato y documento a la vez; un requisito que sólo avisa; una fase sin requisitos.
+Aparte, lo que la RPC rechaza y el lector **no** muestra (`exclusions`): el vehículo en la papelera («Vehículo no encontrado»), el repuesto en stock, el `project.client_paid` (la RPC lo nombra, el lector sólo ve el `item.*` de al lado) y una espera bloqueante («Faltan esperas obligatorias»).
+
+### Qué se cambió
+
+`20261005100000_phase_out_of_rule.sql` — aditiva (sin tabla, columna, política ni trigger), una sola transacción, **16 funciones**. Las tres RPC de cambio de fase, los tres evaluadores de dato y la regla de H2 **no se tocan** (un test lo fija):
+
+1. **El criterio de falta de un documento** (`_doc_requirement_shortfall`): el `WHERE` y el `CASE` de las tres RPC —menos de `min_files` **o más de `max_files`**, con el detalle «(1 de 2)», «(sólo application/pdf)», «(hay 3, máx. 2)»—, **textual** (un test compara los textos).
+2. **Por flujo**, tres internas (sin `EXECUTE` para `authenticated`): `_*_doc_matching_count` (la expresión `count(...) filter (...)` del CTE `doc_reqs`, para evaluar un requisito que todavía no existe; textual contra la cuenta de H2 y la RPC), `_*_out_of_rule_missing` (lo que le falta a la entidad: **llama a
+   `_*_field_is_set` y a la cuenta de H2**, no los reescribe) y `_*_requirement_unmet` (¿no cumpliría este requisito, existente o candidato?).
+3. **Los lectores** (`SECURITY DEFINER`, `authenticated`, nunca `anon`): `vehicle_out_of_rule`, `china_unit_out_of_rule` y `part_item_out_of_rule` (por fase o por ids, con `p_limit` **por fase** y `total` de la fase entera) y `vehicle_requirement_impact`, `china_unit_requirement_impact` y
+   `part_item_requirement_impact` («de los que ves en la fase, cuántos NO cumplirían este requisito»).
+4. **La pantalla** (ver abajo): el bloque «Fuera de regla» del inspector, el número en el aviso de volver bloqueante / agregar / cambiar la forma de un requisito, y el aviso de la ficha de cada entidad.
+
+### Decisiones
+
+1. **Se calcula, no se guarda.** No hay lista persistida ni columna «fuera_de_regla»: cada lectura evalúa con lo que hay en ese momento. Una lista guardada se pudre (el dato se carga, el requisito cambia) y sería una segunda fuente.
+2. **Mismo evaluador, no una copia** (lo pidió el dueño). Los datos los decide `_*_field_is_set`, contra el mismo catálogo de claves que la RPC (una clave que ya no está en él no bloquea); los documentos, la cuenta de H2 y `_doc_requirement_shortfall`. La sonda lo mide contra la RPC; los textos, un test.
+3. **El tope cuenta.** La RPC rechaza al que tiene **más** archivos que `max_files`, así que el lector lo lista (con «hay 3, máx. 2» y «sobran archivos, dejá sólo los que pide la fase»). H2 no lo frena al subir un archivo de más (no es «vaciar»): es otra forma de quedar fuera de regla, igual que **cambiarle la forma** a un requisito
+   (más archivos, otro formato, un tope menor). No estaban en la lista del dueño; salen de «mismo evaluador que la RPC» y el aviso previo los cubre.
+4. **Quién lo ve: lo que ve quien mira, y nada más** (lo pidió el dueño: «ni cuenta ni nombra entidades que esa persona no ve, ni sirve de oráculo»). Los lectores son `DEFINER` —los evaluadores de dato no los puede llamar `authenticated`: un `_x_field_is_set` suelto **sí** sería un oráculo—, así que la
+   vista de quien mira se **repite a mano**, con el gate de la tabla de la que sale cada dato: **USA, por vehículo, `can_access_vehicle_logistics`** (es la política de lectura de `vehicle_transport` y de `vehicle_documents`: sin ella no puede leer lo que el evaluador mira, y «le falta el contrato» sería
+   falso o un dato ajeno); **China, `china.unit.read`** (la de `china_units`, su transporte y sus documentos; `parts.project.read` sola lee unidades vinculadas pero **no** sus documentos, así que no alcanza); **Repuestos, `parts.project.read`**. Sin el gate: ninguna fila (el «cuántos quedarían», 0 de 0), **también pidiendo
+   las entidades por id**. Devuelven el nombre que esa persona ya ve y las etiquetas del catálogo, **nunca el valor** de un dato. Un test fija que el gate de cada lector es la política de lectura de las tablas que evalúa (si la política cambia, el lector tiene que decidir) y `pnpm verify:leaks` **F36** lo mide con roles
+   (dueño, admin, un asesor que registró un vehículo, uno sin acceso, y roles aditivos con sólo `parts.project.read` o sólo `china.unit.read`).
+5. **El conteo de «están acá ahora» es otro lector** y sigue como estaba: `china_flow_counts` y `part_flow_counts` devuelven **agregados** con gate «`flows.x.write` o `x.read`» (decisión de C3/B4a: quien sólo configura no lee unidades pero no tiene que ver ceros falsos). Por eso una persona que sólo configura China puede ver «5 unidades están acá» y
+   **ningún nombre** en «Fuera de regla»: el bloque nunca cuenta lo que esa persona no ve. No se tocó ese conteo.
+6. **El inspector** (`OutOfRuleSection`, entre «están acá ahora» y «Qué pide para entrar»): «3 vehículos fuera de regla», un enlace a la ficha de cada uno y `Falta: Naviera, DUI (0 de 1)`, hasta **25 por fase** y «y N más». Una sola llamada por pestaña, con la página (`queries/flujos-out-of-rule.ts`); **un error lanza**, no cae a «nadie» (un cero porque
+   la lectura falló se leería como «todos cumplen»). Sin nadie fuera de regla no se monta; la lista no dice «todos cumplen» porque quien mira puede no verlos a todos.
+7. **El aviso previo cuenta cuántos quedarían** (`*_requirement_impact`, la server action `previewRequirementImpact` con `bind` por flujo, `onPreviewImpact` en `FlujosActions`) en **tres** lugares: el confirm de «Hacer que bloquee» (con la forma guardada del requisito), el formulario de alta («Si después lo hacés bloquear: 3 de los 5 …»,
+   porque el alta nace «sólo avisa» y la pantalla no ofrece darla de alta bloqueante) y el cambio de forma de un documento que **ya bloquea** (confirma sólo si alguien queda afuera; un documento que sólo avisa no pregunta). La frase concuerda en género y número con el flujo («1 de las 5 unidades … no lo cumple»). Sin número —la pantalla no lo ofrece, la
+   base falla, o no hay nadie adentro— el aviso es el de siempre, sin inventar. Una espera no cuenta (H10).
+8. **La ficha dice qué le falta, en el lenguaje de «Para pasar a…»** (`PhaseOutOfRuleNotice`, `src/components/ui`, la comparten las tres): «Fuera de regla en «Embarcado» / Para cumplir «Embarcado» falta Naviera y DUI (0 de 1)», y cómo se arregla cada cosa («falta, cargalo», «falta, subilo y aprobalo en Documentos», «sobran archivos»). Dice que sigue en la fase
+   y se edita con normalidad. USA: `/vehiculos/usa/[id]` (columna lateral) y `/logistica/vehiculo/[id]` (junto a la tarjeta de decisión); China: la ficha de la unidad; Repuestos: el drawer del repuesto. Lo lee la misma RPC (`getVehicleOutOfRule`, `getUnitOutOfRule`, `getItemsOutOfRule` acotado a los ids del proyecto), no una copia en TypeScript.
+9. **Lo sembrado que quede fuera de regla se lista, no se corrige** (la seed no cambia): el seed local trae **21 vehículos USA** sin el documento que su fase exige (en cinco fases), y la pantalla los muestra. Por eso los e2e miran sólo sus propias fases.
+
+### Lo que se vio y no se tocó
+
+- **«Revisar»** (`flow-model.ts`, los chequeos de la pantalla): la auditoría anotaba que no tiene un chequeo de esto. No se pidió —el dueño pidió dos lugares, el inspector y la ficha— y no se agregó. Es un paso posible: «la fase X tiene N entidades fuera de regla».
+- **H4–H15 no se tocaron.** Tampoco la regla de H2 ni las tres RPC de cambio de fase.
+- **El costo del lector** es una pasada por entidad (unas consultas chicas por vehículo, sólo en las fases que tienen algún requisito bloqueante de dato o de documento): con la cardinalidad de hoy no se nota; si el inventario crece al orden de decenas de miles, la lectura eager de la pestaña habrá que mirarla. No se midió a esa escala.
+- **El conteo «están acá ahora»** de China y Repuestos puede contar más que lo que el bloque lista (decisión #5).
+
+### El test existente que cambió
+
+Ninguno. Los tests de pantalla, de `sql-parity` y de e2e existentes pasan sin tocarse (`FlujosData.outOfRule`, `ProjectDetail.outOfRuleByItem` y las props nuevas son **opcionales**). Lo que sí se tocó fuera de un test, y está a la vista: `test/sql-parity/manifest.ts` (las 16 funciones y las dos políticas de lectura de USA que el lector repite),
+`test/sql-parity/trash-readers.ts` (`vehicle_out_of_rule` y `vehicle_requirement_impact` como `filtra`: la clasificación que ese test pide a propósito para toda `DEFINER` nueva que lee vehículos) y `test/sql-parity/build-snapshot.ts`/`catalog.ts` (la sonda nueva).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): la migración 132 y la seed aplicadas sin tocar la seed. `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados y, sobre ese reset limpio, **sin un byte de diferencia**; `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check` limpio sobre lo tocado.
+- **Tests:** `pnpm test` verde (**5304**, +92 sobre los 5212 de H2; el único skip es el generador opt-in del golden de tarjetas). Nuevos: `configuracion/lib/phase-out-of-rule.sql-parity.test.ts` (46: el `WHERE` y el `CASE` de la falta contra las tres RPC, la cuenta por tipo contra la de H2 y la RPC, el tope, el evaluador llamado una sola vez, el gate de cada lector
+  contra la política de lectura, las exclusiones, que no devuelven valores, el ACL y **la conducta contra la RPC de la sonda**), `src/lib/phase-out-of-rule.test.ts`, `configuracion/lib/phase-out-of-rule.test.ts`, `components/ui/phase-out-of-rule-notice.test.tsx` y `configuracion/components/flujos/flujos-screen-fuera-de-regla.test.tsx` (14: el bloque del inspector, el confirm con el número, el alta, el cambio de forma).
+- **Se probó rompiéndolo a propósito:** con el tope contando `>=` la sonda falla en `documento-en-el-tope` en los tres flujos; sin el gate por vehículo del lector de USA, F36 da 4 FAIL (el asesor sin acceso lo ve, también por id).
+- **`pnpm verify:leaks`: 440 OK · 0 FAIL** (los 414 de antes y los 26 de **F36**: lo que ve cada actor, por id, la papelera, el stock y los `project.*`, que no devuelve valores, y que ni `anon` ni nadie llama a un evaluador interno).
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` y `baseline-policies.sql` **idénticos** (sin política, tabla ni clave nuevas); `state_transition` sin una línea de diferencia. Anotado en el historial de `docs/rbac/README.md`.
+- **e2e: la suite completa, 224 de 224** (21,1 min, una sola corrida, sin reintentos; los 221 de H2 más los 3 de `fuera-de-regla.spec.ts`), sobre un `db reset` limpio con kong reiniciado. Después de esa corrida se hizo un cambio de redacción de una línea (la frase del confirm de «cambiar la forma» empieza en minúscula tras «Con este formato,»; tiene su test unitario) y se volvieron a correr los specs `flujos-*` y `fuera-de-regla` sobre el estado final. Nuevo: `e2e/fuera-de-regla.spec.ts` (3 tests): por cada una de las tres causas, aparece y **desaparece** en el inspector y en la ficha —USA: volver bloqueante la naviera desde la pantalla y cargarla;
+  China: rechazar y volver a aprobar el BL; Repuestos: vaciar y volver a cargar la naviera del vehículo desde su ficha—. Ningún test existente cambió.

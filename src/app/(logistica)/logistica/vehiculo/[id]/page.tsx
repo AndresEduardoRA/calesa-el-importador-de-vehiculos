@@ -17,6 +17,7 @@ import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metric
 import { VehiclePartsCard } from '@/features/repuestos/components/vehiculo/vehicle-parts-card'
 import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
@@ -107,11 +108,13 @@ export default async function VehicleLogisticsPage({
   // oferta de transporte (su propia RPC, gateada igual) cuando `canWriteTransport`
   // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
   // de sólo lectura.
-  const [margin, transportCard, partsCard] = await Promise.all([
+  const [margin, transportCard, partsCard, outOfRule] = await Promise.all([
     getVehicleMargin(id, permissions.canReadMargin),
     getVehicleTransportCard(id, permissions.canWriteTransport),
     // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
     getVehiclePartsCard(id),
+    // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
+    getVehicleOutOfRule(id),
   ])
 
   const subtitle = [
@@ -194,6 +197,7 @@ export default async function VehicleLogisticsPage({
         carrier={transportCard.carrier}
         offer={transportCard.offer}
         phaseLock={transportCard.phaseLock}
+        outOfRule={outOfRule}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
         partsCard={

@@ -2017,7 +2017,11 @@ requisito, pero no hay nada que abrir.
   se queda abierto; junto a cada campo que la fase pide **y que hoy tiene valor** dice «Lo
   pide la fase «X»: no se puede dejar vacío.», con `getVehiclePhaseLock()` (los
   `vehicle_state_requirements` de la fase actual: no una copia de la regla) y `phaseLock` hasta
-  `VehicleTransportFormModal`. El `DELETE` de la fila también se rechaza.
+  `VehicleTransportFormModal`. El `DELETE` de la fila también se rechaza. **Fuera de regla (H3)**: un
+  vehículo en una fase sin cumplir lo que ésta pide de forma bloqueante (un requisito agregado o vuelto
+  bloqueante con él adentro, un documento rechazado…) no se frena; ambas fichas muestran qué le falta
+  (`PhaseOutOfRuleNotice`, de `getVehicleOutOfRule()` en `queries/vehicle-out-of-rule.ts`: la base evalúa con el
+  mismo evaluador que `change_vehicle_state` y sólo devuelve el vehículo si `can_access_vehicle_logistics`).
   `getVehicleTransportCard()`
   (`queries/vehicle-transport.ts`) junta la fila, **todos** los puertos (`ports:
 leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la naviera

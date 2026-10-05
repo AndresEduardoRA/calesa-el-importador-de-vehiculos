@@ -267,7 +267,10 @@ en el inspector, como hoy.
 **Cuándo** — se evalúa al **entrar** a la fase. Rechazar un documento después no
 hace retroceder a nadie (igual que hoy). _(Desde H2, 2026-10-04, la base además
 rechaza **vaciar** ese dato o **quitar** ese documento mientras la entidad siga en
-la fase: `docs/DECISIONES.md`, «H2 de la auditoría de coherencia».)_
+la fase: `docs/DECISIONES.md`, «H2 de la auditoría de coherencia». Y desde H3, 2026-10-05, quien
+queda **fuera de regla** —un requisito agregado o vuelto bloqueante con gente adentro, un documento
+rechazado, el transporte heredado que vacía otro flujo— se lista en el inspector de la fase y en su
+ficha: `docs/DECISIONES.md`, «H3 de la auditoría de coherencia».)_
 
 ### 2.3 Catálogo de datos evaluables
 

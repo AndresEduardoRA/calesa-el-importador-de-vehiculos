@@ -76,6 +76,10 @@ import {
   parseChinaContainersProbe,
 } from './china-containers-probe'
 import { chinaPartsProbeSql, parseChinaPartsProbe } from './china-parts-probe'
+import {
+  parsePhaseOutOfRuleProbe,
+  phaseOutOfRuleProbeSql,
+} from './phase-out-of-rule-probe'
 import { chinaStaleProbeSql, parseChinaStaleProbe } from './china-stale-probe'
 import {
   parsePartProjectsProbe,
@@ -629,6 +633,10 @@ export function buildSnapshot(): SchemaSnapshot {
     ),
     // C6 (docs/flujos-por-origen.md §2.3, §3, §5.4): China y Repuestos — el vínculo, la llegada, las esperas y viajar juntos.
     chinaPartsProbe: parseChinaPartsProbe(psql(chinaPartsProbeSql())),
+    // H3 (docs/auditoria-coherencia.md): «fuera de regla» contra lo que rechaza la RPC de cambio de fase, en los tres flujos.
+    phaseOutOfRuleProbe: parsePhaseOutOfRuleProbe(
+      psql(phaseOutOfRuleProbeSql()),
+    ),
     // D1 (docs/flujos-por-origen.md §12): la demora en China — a quién avisa el cron, la ventana de 72 h, el umbral y el parche.
     chinaStaleProbe: parseChinaStaleProbe(psql(chinaStaleProbeSql())),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,

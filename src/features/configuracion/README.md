@@ -73,6 +73,7 @@ configuracion/
 │   ├── flow-transport.ts           # la oferta de transporte de un flujo (T1): tipos, `withSavedOption` (lo guardado que salió de la oferta se re-agrega), `shareBlockedReason` (compartir es de un solo nivel), `flowsThatOffer` — puro, con tests
 │   ├── flow-transport.sql-parity.test.ts  # T1: la oferta contra el catálogo congelado y la sonda (sin oferta, con oferta, compartida, un solo nivel, la puerta, PT409, cascade, ACL)
 │   ├── stale-policy.ts             # el umbral de demora efectivo en UN lugar (F1): effectiveStaleThreshold, espejo de flow_stale_threshold() — 0 = sin alerta; lo usan dashboard y logística
+│   ├── phase-out-of-rule.ts        # H3: el candidato de un requisito (`candidateOf`), la frase de «cuántos quedarían fuera de regla» (`impactSentence`, con género y número del flujo) y los enlaces a cada ficha
 │   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b, más project.vehicle_arrived de B5 y project.client_paid de B7), espejos de las funciones _*_state_requirement_fields()
 │   ├── part-quote-config.ts        # B9: el modelo de la sección «Repuestos» de /configuracion/cotizacion (versión de factores, tramo, caja, PartQuoteConfig), los CHECK de forma repetidos para avisar antes de ir a la base, isQuoteConfigured y el HINT del solape — puro, con tests
 │   ├── part-quote-config.sql-parity.test.ts  # B9: la configuración del cotizador contra el catálogo congelado y la sonda (bordes del tramo, solape con el tramo nombrado, moneda por fila, EXCLUDE de red, sólo-se-agrega, quién lee y escribe, la migración sin valores)
@@ -113,6 +114,7 @@ configuracion/
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-china.ts             # getChinaFlowData (C1, C3): lo mismo para China, con la forma de FlujosData; con los conteos de unidades por fase (`china_flow_counts`, C3) y los tipos de documento de su catálogo propio (`china_document_types`, C5)
 │   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (`parts.item.advance`, `china.unit.advance`: de ahí sale `advanceHolders`)
+│   ├── flujos-out-of-rule.ts       # H3: getOutOfRuleByPhase(supabase, flujo) — quiénes están «fuera de regla» en cada fase (vehicle_out_of_rule / china_unit_out_of_rule / part_item_out_of_rule, 25 por fase), `FlujosData.outOfRule`; un error lanza
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
 │   ├── flow-transport.ts           # T1: getFlowTransportOptions(flujo) (lo que ofrecen HOY los selectores, la RPC; la usan la tarjeta «Transporte» de USA y el drawer del repuesto) y getFlowTransportData (la oferta de cada flujo + entre qué se elige, para el bloque «Transporte»)
@@ -138,6 +140,7 @@ configuracion/
 │   ├── china-unit-state-actions.ts  # C1: la gemela de part-state-actions para China (once RPC *_china_unit_state*), gate flows.china.write — con `addChinaUnitStateWait` (C6: la pantalla ofrece las esperas a una fase de Repuestos)
 │   ├── part-state-actions.ts       # B2b: las gemelas de las dos de arriba para repuestos (mismas firmas, once RPC *_part_state*), gate flows.parts.write — sin roles por transición ni catálogo de documentos
 │   ├── part-quote-config-actions.ts # B9: savePartQuoteSettings (AGREGA una versión, con el redondeo), create/update/deletePartBracket, create/update/deletePartBoxRate y create/update/deletePartBoxSize — escrituras directas por RLS, sin RPC; el solape lo dice la base y su mensaje llega tal cual
+│   ├── requirement-impact-actions.ts # H3: previewRequirementImpact(flujo, fase, candidato) — «¿cuántos quedarían fuera de regla?» (`*_requirement_impact`), sólo lectura; la página la pasa con `bind` por flujo
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
@@ -183,6 +186,7 @@ configuracion/
     │   ├── role-rule-section.tsx    #   «Quién puede mover un vehículo hasta acá»: la regla de la fase + una tarjeta por transición de entrada (A7b)
     │   ├── role-rule-editor.tsx     #   borrador asesor sí/no + roles adicionales, con avisos en vivo y roles no dominados deshabilitados con motivo (repuestos: sin casilla de asesor y con los roles de sistema)
     │   ├── rule-summary.tsx         #   la regla efectiva leída: «Siempre pueden: Dueño y admin» + asesores + roles adicionales
+    │   ├── out-of-rule-section.tsx  #   H3: «Fuera de regla» del inspector — quiénes están en la fase sin cumplir lo que pide, con enlace a su ficha
     │   ├── state-requirements-section.tsx  #   «Qué pide para entrar»: documento (formatos+cantidad) o dato (A6) + renombre del tipo de documento
     │   └── new-state-form.tsx       #   alta de fase, en Modal
     ├── cotizador-repuestos/         # B9: la sección «Repuestos» de /configuracion/cotizacion
@@ -377,11 +381,34 @@ role_permissions`). «Qué pide para entrar» es también **lo que no se vacía 
 `docs/DECISIONES.md`, 2026-10-04): un requisito **bloqueante** de dato o de documento ya no se puede
 dejar vacío ni quitar desde la propia entidad —lo rechaza la base, nombrando la fase y el requisito—,
 y uno que **sólo avisa** no frena. Agregar un requisito (o pasarlo a bloqueante) con gente adentro
-no los saca de la fase (queda «fuera de regla», H3). «Qué pide para entrar» ofrece **documento y dato** (el dato sale de
+no los saca de la fase: queda **«fuera de regla»** y desde H3 (`docs/DECISIONES.md`, 2026-10-05) se ve — ver
+«Fuera de regla» abajo. «Qué pide para entrar» ofrece **documento y dato** (el dato sale de
 `PART_FLOW_FIELDS`, desde B3b; con una lista vacía ofrecería sólo documento, como
 hizo en B2b), y no ofrece renombrar el tipo: el catálogo de documentos de
 repuestos vive en `/repuestos/catalogos` (`parts.catalog.write`), y el botón de
 la pantalla es un enlace allí.
+
+**Fuera de regla (H3, migración `20261005100000`).** Una entidad parada en una fase sin cumplir lo que ésta pide de forma
+bloqueante —un dato o un documento— está «fuera de regla», evaluado con **el mismo evaluador que la RPC de cambio de fase**
+(quien figura en P es quien esa RPC no dejaría entrar a P por requisitos; sin las esperas —H10—, los repuestos en stock, los
+`project.*` y los vehículos en la papelera). Se llega así por un requisito agregado o vuelto bloqueante con gente adentro, un
+documento rechazado en la revisión, el transporte heredado que vacía otro flujo, una cantidad de archivos por encima del tope
+o una forma cambiada. **No se lo saca de la fase ni se frena nada**: se lo muestra, en dos lugares:
+
+- **El inspector de la fase** (`OutOfRuleSection`, entre «están acá ahora» y «Qué pide para entrar»): «3 vehículos fuera de regla», con
+  un enlace a la ficha de cada uno y lo que le falta (`Falta: Naviera, DUI (0 de 1)`), hasta `OUT_OF_RULE_PHASE_LIMIT` (25) por fase y
+  «y N más». Sale de `vehicle_out_of_rule` / `china_unit_out_of_rule` / `part_item_out_of_rule` (`queries/flujos-out-of-rule.ts`, una
+  llamada por pestaña; **un error lanza**, no cae a «nadie»). **Sólo trae lo que quien mira puede ver**: no es el conteo de «están acá
+  ahora» (otro lector, con otro gate), así que puede haber menos nombres que entidades arriba. Sin nadie fuera de regla no se monta.
+- **El aviso al volver bloqueante, agregar o cambiar la forma de un requisito** dice cuántos quedarían fuera de regla (`impactSentence`,
+  `lib/phase-out-of-rule.ts`): el confirm de «Hacer que bloquee» (con la forma guardada del requisito), el formulario de alta («Si
+  después lo hacés bloquear: …», porque el alta nace «sólo avisa») y, en un documento que **ya bloquea**, el cambio de su forma (confirma
+  sólo si alguien queda afuera). El número lo calcula la base (`*_requirement_impact`, la server action `previewRequirementImpact`,
+  `bind` por flujo en la página) para un requisito existente o candidato; sin número —la pantalla no lo ofrece, la base falla, nadie
+  adentro— el aviso es el de siempre. Una espera no cuenta (H10).
+
+La ficha de cada entidad dice lo mismo en su idioma (`PhaseOutOfRuleNotice`, `src/components/ui`): ver `vehiculos`/`logistica`,
+`china` y `repuestos`.
 
 **Las filas de repuestos se adaptan, no se duplican pantallas.**
 `lib/part-flow-data.ts` convierte `part_states`/`part_state_transitions`/

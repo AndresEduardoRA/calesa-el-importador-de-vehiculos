@@ -4746,3 +4746,174 @@ export function chinaUnitBooking(unitId: string): string | null {
     ) || null
   )
 }
+
+// ── H3: «fuera de regla» ────────────────────────────────────────────────────
+
+const H3_PREFIX = 'E2E H3'
+
+export interface FueraDeReglaFixture {
+  /** Causa 1 (USA): una fase que PIDE la naviera sólo como aviso, con un vehículo adentro sin naviera. */
+  usa: {
+    phaseId: string
+    phaseName: string
+    vehicleId: string
+    vehicleName: string
+    lot: string
+  }
+  /** Causa 2 (China): una fase que exige un BL; la unidad lo tiene aprobado. */
+  china: {
+    phaseId: string
+    phaseName: string
+    unitId: string
+    unitLabel: string
+    docTypeName: string
+    filename: string
+  }
+  /** Causa 3 (Repuestos): un repuesto que viaja con su vehículo, en una fase que pide la naviera. */
+  parts: {
+    phaseId: string
+    phaseName: string
+    projectId: string
+    itemId: string
+    itemName: string
+    vehicleId: string
+    vehicleName: string
+  }
+}
+
+/** Todo lo que crea el spec de H3, por el prefijo `E2E H3` (y el lote `E2E-H3-`). */
+export function cleanupFueraDeRegla(): void {
+  psql(`
+    delete from part_item_documents where item_id in (
+      select i.id from part_items i join part_projects p on p.id = i.project_id
+       where p.vehicle_label like '${H3_PREFIX} %');
+    delete from part_items where project_id in (select id from part_projects where vehicle_label like '${H3_PREFIX} %');
+    delete from part_projects where vehicle_label like '${H3_PREFIX} %';
+    delete from part_states where name like '${H3_PREFIX} %';
+    delete from china_unit_documents where unit_id in (select id from china_units where model_label like '${H3_PREFIX} %');
+    delete from china_units where model_label like '${H3_PREFIX} %';
+    delete from china_unit_states where name like '${H3_PREFIX} %';
+    delete from china_document_types where name like '${H3_PREFIX} %';
+    delete from vehicles where lot like 'E2E-H3-%';
+    delete from vehicle_states where name like '${H3_PREFIX} %';
+    delete from contact_companies where name like '${H3_PREFIX} %';
+    delete from audit_logs
+     where old_data::text like '%${H3_PREFIX}%' or new_data::text like '%${H3_PREFIX}%';
+  `)
+}
+
+/**
+ * Las tres situaciones de «fuera de regla» (H3), cada una con sus fases propias: ninguna fase,
+ * vehículo, unidad ni repuesto del seed se toca.
+ *
+ *  USA       una fase con la naviera como requisito que SÓLO AVISA y un vehículo sin naviera adentro: al
+ *            volverlo bloqueante desde la pantalla, el vehículo queda fuera de regla.
+ *  China     una fase que exige un BL y una unidad con el BL aprobado: al rechazarlo en la revisión, queda
+ *            fuera de regla.
+ *  Repuestos un repuesto que viaja con su vehículo (el de «USA libre», que no pide nada) en una fase que
+ *            pide la naviera: al vaciar el transporte del vehículo —otro flujo—, queda fuera de regla.
+ */
+export function createFueraDeReglaFixture(): FueraDeReglaFixture {
+  cleanupFueraDeRegla()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+
+  // USA
+  const usaPhaseName = `${H3_PREFIX} USA ${ts}`
+  const usaPhaseId = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${usaPhaseName}', 9980, '${ownerId}') returning id`)
+  psql(`
+    insert into vehicle_state_requirements (state_id, kind, field_key, is_blocking)
+    values ('${usaPhaseId}', 'field', 'transport.carrier', false)`)
+  const vehicleName = `${H3_PREFIX} Vehículo ${ts}`
+  const lot = `E2E-H3-${ts}`
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('${lot}', '${vehicleName}', '${usaPhaseId}', '${ownerId}') returning id`)
+
+  // China
+  const chinaPhaseName = `${H3_PREFIX} China ${ts}`
+  const chinaPhaseId = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${chinaPhaseName}', 9980, '${ownerId}') returning id`)
+  const docTypeName = `${H3_PREFIX} BL ${ts}`
+  const docTypeId = psql(`
+    insert into china_document_types (name, sort_order, created_by)
+    values ('${docTypeName}', 9980, '${ownerId}') returning id`)
+  psql(`
+    insert into china_unit_state_requirements (state_id, kind, document_type_id, is_blocking, min_files)
+    values ('${chinaPhaseId}', 'document', '${docTypeId}', true, 1)`)
+  const unitLabel = `${H3_PREFIX} Unidad ${ts}`
+  const unitId = psql(`
+    insert into china_units (model_label, client_name, current_state_id, created_by)
+    values ('${unitLabel}', '${H3_PREFIX} Cliente', '${chinaPhaseId}', '${ownerId}') returning id`)
+  const filename = 'bl-h3.pdf'
+  psql(`
+    insert into china_unit_documents
+      (unit_id, document_type_id, status, storage_path, filename, mime_type, size_bytes)
+    values ('${unitId}', '${docTypeId}', 'approved', 'china/${unitId}/h3-${ts}.pdf',
+            '${filename}', 'application/pdf', 1234)`)
+
+  // Repuestos
+  const partPhaseName = `${H3_PREFIX} Repuesto ${ts}`
+  const partPhaseId = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${partPhaseName}', 9980, '#2563eb', '${ownerId}') returning id`)
+  psql(`
+    insert into part_state_requirements (state_id, kind, field_key, is_blocking)
+    values ('${partPhaseId}', 'field', 'item.carrier', true)`)
+  const freePhaseId = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${H3_PREFIX} USA libre ${ts}', 9981, '${ownerId}') returning id`)
+  const carrierId = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${H3_PREFIX} Naviera ${ts}', 'shared', '${ownerId}') returning id`)
+  const partVehicleName = `${H3_PREFIX} Vehículo del repuesto ${ts}`
+  const partVehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-H3-V-${ts}', '${partVehicleName}', '${freePhaseId}', '${ownerId}') returning id`)
+  psql(`
+    insert into vehicle_transport (vehicle_id, carrier_company_id, updated_by)
+    values ('${partVehicleId}', '${carrierId}', '${ownerId}')`)
+  const projectId = psql(`
+    insert into part_projects (vehicle_id, vehicle_label, client_name, created_by)
+    values ('${partVehicleId}', '${H3_PREFIX} Proyecto ${ts}', '${H3_PREFIX} Cliente', '${ownerId}')
+    returning id`)
+  const itemName = `${H3_PREFIX} repuesto ${ts}`
+  const itemId = psql(`
+    insert into part_items (project_id, description, current_state_id, created_by)
+    values ('${projectId}', '${itemName}', '${partPhaseId}', '${ownerId}') returning id`)
+  psql(
+    `update part_items set transport_follows = 'vehicle' where id = '${itemId}'`,
+  )
+
+  return {
+    usa: {
+      phaseId: usaPhaseId,
+      phaseName: usaPhaseName,
+      vehicleId,
+      vehicleName,
+      lot,
+    },
+    china: {
+      phaseId: chinaPhaseId,
+      phaseName: chinaPhaseName,
+      unitId,
+      unitLabel,
+      docTypeName,
+      filename,
+    },
+    parts: {
+      phaseId: partPhaseId,
+      phaseName: partPhaseName,
+      projectId,
+      itemId,
+      itemName,
+      vehicleId: partVehicleId,
+      vehicleName: partVehicleName,
+    },
+  }
+}
