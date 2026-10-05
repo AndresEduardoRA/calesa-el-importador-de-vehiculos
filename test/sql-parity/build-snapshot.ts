@@ -91,6 +91,10 @@ import {
   parseCustomsTaxNoticeProbe,
 } from './customs-tax-notice-probe'
 import {
+  parsePortalEmbarqueProbe,
+  portalEmbarqueProbeSql,
+} from './portal-embarque-probe'
+import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
 } from './part-projects-probe'
@@ -672,6 +676,10 @@ export function buildSnapshot(): SchemaSnapshot {
     // Revocación de la política del 2026-09-23: el aviso de plazo de tributos (sin las DUI pagadas, programado) y lo retirado.
     customsTaxNoticeProbe: parseCustomsTaxNoticeProbe(
       psql(customsTaxNoticeProbeSql()),
+    ),
+    // H19 (docs/auditoria-coherencia.md): el bloque «Embarque» del portal, antes y después, y la regla de llegada.
+    portalEmbarqueProbe: parsePortalEmbarqueProbe(
+      psql(portalEmbarqueProbeSql()),
     ),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el

@@ -65,7 +65,10 @@ import {
   flowTabAccess,
   resolveFlowTab,
 } from '@/features/configuracion/lib/flow-access'
-import { setFlowRule } from '@/features/configuracion/actions/flow-settings-actions'
+import {
+  setFlowClientArrival,
+  setFlowRule,
+} from '@/features/configuracion/actions/flow-settings-actions'
 import { setPhaseContainerWindow } from '@/features/configuracion/actions/phase-container-actions'
 import {
   setDocumentTypePurpose,
@@ -232,6 +235,7 @@ async function UsaFlow({
           // de la server action (con el flujo ya aplicado), nunca una closure.
           onPreviewImpact: previewRequirementImpact.bind(null, 'usa'),
           onSetFlowRule: setFlowRule.bind(null, 'usa'),
+          onSetFlowClientArrival: setFlowClientArrival.bind(null, 'usa'),
           onSetContainerWindow: setPhaseContainerWindow.bind(null, 'usa'),
           onSetFlowTransportOffer: setFlowTransportOffer.bind(null, 'usa'),
           // H8 y H13: la ventana de la declaración y «Se usa como» de los dos catálogos.

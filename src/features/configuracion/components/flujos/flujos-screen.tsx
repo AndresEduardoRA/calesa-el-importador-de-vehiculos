@@ -214,6 +214,14 @@ export interface FlujosActions {
     expectedUpdatedAt: string | null,
   ) => Promise<ActionResult>
   /**
+   * Elegir o vaciar (`null`) la fase de llegada para el cliente (`set_flow_client_arrival`, H19).
+   * Sólo USA. El segundo argumento es el `updated_at` de `flow_settings` que la pantalla leyó.
+   */
+  onSetFlowClientArrival?: (
+    stateId: string | null,
+    expectedUpdatedAt: string | null,
+  ) => Promise<ActionResult>
+  /**
    * Encender o apagar «Se puede asignar contenedor» en una fase (`set_phase_container_window`,
    * H9): en los tres flujos, con el flujo ya aplicado por la página (`bind`). El tercer argumento
    * es el `updated_at` de la FASE que la pantalla leyó, para el conflicto de edición concurrente.
@@ -293,7 +301,15 @@ export function FlujosScreen({
    * encendidas— y el `updated_at` para el bloqueo optimista. Sin esto la pantalla
    * usa las de hoy (`resolveFlowRules`) y no muestra el panel «Ajustes del flujo».
    */
-  settings?: { rules: FlowRules; updatedAt: string | null }
+  settings?: {
+    rules: FlowRules
+    updatedAt: string | null
+    /**
+     * La regla «Para el cliente, el vehículo llegó al entrar a: [fase]» (H19). Ausente = la pantalla
+     * no muestra la fila ni avisa en «Revisar» (los tests que no la miran); sólo USA la usa.
+     */
+    clientArrivalStateId?: string | null
+  }
   /**
    * La oferta de transporte (T1, §5): las listas, con quién comparte cada flujo y
    * entre qué se elige. Sin esto el panel no muestra el bloque «Transporte».
@@ -333,6 +349,9 @@ export function FlujosScreen({
   const caps = FLOW_STRUCTURE[kind]
   const f = nounForms(kind)
   const rules = settings?.rules ?? resolveFlowRules(kind)
+  // H19: la regla de llegada para el cliente sólo existe en USA y sólo si la página la leyó.
+  const clientArrivalStateId =
+    kind === 'usa' ? settings?.clientArrivalStateId : undefined
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [pending, startTransition] = useTransition()
@@ -392,8 +411,17 @@ export function FlujosScreen({
         staleDefaultDays: data.staleDefaultDays,
         connections: data.connections,
         roleGrants: data.roleGrants,
+        ...(clientArrivalStateId !== undefined &&
+        data.shipmentReferenceCount != null
+          ? {
+              clientArrival: {
+                stateId: clientArrivalStateId,
+                vehiclesWithReference: data.shipmentReferenceCount,
+              },
+            }
+          : {}),
       }),
-    [kind, rules, data, deletingId],
+    [kind, rules, data, deletingId, clientArrivalStateId],
   )
 
   const documentCatalog = useMemo(
@@ -934,6 +962,16 @@ export function FlujosScreen({
     )
   }
 
+  /** Elegir o vaciar la fase de llegada para el cliente (H19), desde «Reglas». */
+  function handleSetClientArrival(stateId: string | null) {
+    runMutation(() =>
+      (actions.onSetFlowClientArrival ?? missingAction)(
+        stateId,
+        settings?.updatedAt ?? null,
+      ),
+    )
+  }
+
   // Las fases del otro flujo a las que se puede esperar (E3): sólo las activas (a una
   // jubilada no llega nadie nuevo) y sólo donde la pantalla sabe escribirlas. Repuestos mira a
   // dos flujos (USA y China, C6): se agrupan por flujo, en el orden de las pestañas, y dentro de
@@ -1073,6 +1111,16 @@ export function FlujosScreen({
             onSelectState: setSelectedId,
             onSetArrival: handleSetArrival,
           }}
+          {...(clientArrivalStateId !== undefined
+            ? {
+                clientArrival: {
+                  stateId: clientArrivalStateId,
+                  states: data.states,
+                  canWrite: canWrite && actions.onSetFlowClientArrival != null,
+                  onSet: handleSetClientArrival,
+                },
+              }
+            : {})}
         />
       )}
 

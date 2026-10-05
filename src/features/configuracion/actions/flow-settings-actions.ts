@@ -46,3 +46,30 @@ export async function setFlowRule(
   revalidatePath('/', 'layout')
   return { ok: true }
 }
+
+/**
+ * La regla «Para el cliente, el vehículo llegó al entrar a: [fase]» (H19): elegir la fase o vaciarla
+ * (`null`). `set_flow_client_arrival` decide todo —sólo USA (`22023`), la clave de configurar el flujo
+ * (`42501`), una fase activa (`22023`), `PT409` si la fila cambió— y su mensaje llega tal cual.
+ * Revalida el layout entero por la misma razón que `setFlowRule`.
+ */
+export async function setFlowClientArrival(
+  flow: FlowKind,
+  stateId: string | null,
+  expectedUpdatedAt?: string | null,
+): Promise<FlowSettingsActionResult> {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_flow_client_arrival', {
+    p_flow: flow,
+    // `null` vacía la regla: la RPC lo recibe tal cual (el tipo generado no lo dice).
+    p_state_id: stateId as string,
+    ...(expectedUpdatedAt ? { p_expected_updated_at: expectedUpdatedAt } : {}),
+  })
+  if (error) {
+    return { error: error.message, ...conflictFlag(error) }
+  }
+
+  revalidatePath('/configuracion/flujos')
+  revalidatePath('/', 'layout')
+  return { ok: true }
+}

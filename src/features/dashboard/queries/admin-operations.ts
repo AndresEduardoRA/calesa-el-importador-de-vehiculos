@@ -164,9 +164,9 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
 
   // El universo (hasta VEHICLE_SCAN_LIMIT vehículos en fase de tablero, los
   // más recientemente actualizados primero) y sus hechos ya unidos —estado,
-  // entrada a fase y documentos pendientes/aprobados— resueltos en SQL. El
-  // RPC conserva más columnas históricas, pero esta UI no las proyecta. Ver
-  // el COMMENT de la función para el porqué:
+  // entrada a fase y documentos pendientes/aprobados— resueltos en SQL. Desde
+  // 20261005210000 (H19) no trae embarque ni declaración: leían el embarque
+  // congelado o no tenían lector. Ver el COMMENT de la función para el porqué:
   // reemplaza cinco `.in('vehicle_id', <200 uuids>)` que sobrevivían por poco
   // y por casualidad contra el techo de línea de request de §E.5.
   const { data: factsRaw } = await supabase.rpc(

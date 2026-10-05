@@ -159,6 +159,14 @@ Lo que comparte con owner vive en `OperationsPanel`, no en línea en la vista.
   severidad). La antigüedad **no** tiene ventana temporal: un vehículo trabado
   hace 90 días sigue siendo relevante.
 
+  El universo y sus hechos los resuelve `logistics_admin_operations_facts()`
+  (RPC `INVOKER`): estado, entrada a fase, documentos pendientes y tipos
+  aprobados, y el total en fase. **Desde H19** (`20261005210000`) no trae
+  embarque ni declaración: las seis columnas `shipment_*` leían `shipments`
+  (congelada, por `logistics_vehicles.active_shipment_id`, que también se
+  borró) y las cuatro `declaration_*` no tenían lector; esta query nunca
+  proyectó ninguna de las diez, así que el panel no cambió.
+
   Desde A5a (`docs/repuestos-y-flujos.md` §2, §12) `vehicle_state_requirements`
   admite filas `kind = 'field'` (dato) con `document_type_id` nullable; la
   query de acá filtra `kind = 'document'` al armar `requirementsByState`.

@@ -338,6 +338,20 @@ mañana. Escribe `setFlowRule` → `set_flow_rule` (gate: la clave de configurar
 flujo; `PT409` si la fila cambió; audita `flow_settings_updated`). Un trigger en
 `vehicle_states` rechaza marcar una fase con la regla apagada.
 
+**La llegada para el cliente (H19, `docs/DECISIONES.md` 2026-10-05).** Al final de
+**Reglas**, sólo en USA, una regla que no es un interruptor sino una fase: «Para el
+cliente, el vehículo llegó al entrar a: [fase]» (`flow_settings.client_arrival_state_id`,
+con un `CHECK` que la deja sólo en `usa`). El portal del cliente
+(`web.portal_snapshot`) dice «Llegó a destino el…» con la primera entrada del
+vehículo a esa fase. Una regla y no una marca por fase: la llegada es una sola fase
+por flujo y no hay que impedir dos marcas. Escribe `setFlowClientArrival` →
+`set_flow_client_arrival` (la misma clave, sólo fases activas, `PT409`, idempotente,
+audita `flow_settings_updated` con la fase por nombre, `client_arrival`). Si la fase
+se borra la vacía la FK; si se jubila, `trg_vehicle_states_client_arrival_retired`.
+«Revisar» avisa (`llegada-cliente`, `buildClientArrivalChecks`) cuando está vacía y
+hay vehículos con referencia de embarque (`FlujosData.shipmentReferenceCount`). La
+fila y el aviso sólo aparecen si la página pasa `settings.clientArrivalStateId`.
+
 **El umbral de demora sale de un solo lugar (F1, docs/DECISIONES.md 2026-10-03).**
 `flow_stale_threshold(flujo, propio)` en SQL y su espejo `effectiveStaleThreshold` en
 `lib/stale-policy.ts` devuelven 0 —«sin alerta»— con la regla apagada, y el propio o el

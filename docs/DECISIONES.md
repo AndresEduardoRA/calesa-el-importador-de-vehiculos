@@ -11639,3 +11639,91 @@ de decir «por rol». Lo calcula `describeRoleInFlows` con las mismas claves que
 - **El drawer de una cotización** sigue enlazando a `/logistica/vehiculo/[id]` por rol (dueño y admin): no tiene las claves de quien mira, y abrirlo a otros pediría pasárselas por cada uno de sus seis
   montajes. Para dueño y admin el enlace abre; a un asesor con la clave no se le ofrece (de menos, nunca roto).
 - **H19** (el portal y el Dashboard leen el embarque congelado) sigue abierto.
+
+## 2026-10-05 — H19: el bloque «Embarque» del portal sale del transporte y de una fase; el Dashboard deja de leer el embarque congelado
+
+`docs/auditoria-coherencia.md` H19; migración `20261005210000_portal_embarque_from_transport.sql`.
+`shipments` y `shipment_vehicles` están congeladas desde el paso de Embarques (`20261005140000`) y dos
+lectores fuera de `/logistica` las seguían leyendo: el portal del cliente (`web.portal_snapshot`) y el
+Dashboard del admin (`logistics_admin_operations_facts`). El cliente veía para siempre las fechas del
+momento del congelamiento —un embarque congelado `in_transit` decía «Llegada estimada: …» aunque la fecha
+pasara y el vehículo llegara—, o no veía el bloque si su vehículo entró a un embarque después.
+
+### Las decisiones del dueño
+
+1. **«Llegó» sale de una fase, por una regla del flujo USA** —«Para el cliente, el vehículo llegó al entrar
+   a: [fase]»—, en el bloque «Reglas» de `/configuracion/flujos` (`flow_settings.client_arrival_state_id`,
+   `set_flow_client_arrival`). Se eligió la regla (opción C del plan) sobre una marca por fase (A) y sobre
+   reusar «Cuenta como llegada para repuestos» (B): la llegada es una sola fase por flujo y una regla lo
+   dice sin tener que impedir dos marcas, y repuestos y cliente pueden querer fases distintas. Si la fase se
+   borra (FK `SET NULL`) o se jubila (`trg_vehicle_states_client_arrival_retired`, que audita) la regla
+   queda vacía y el portal se comporta como sin marca. «Revisar» avisa si está vacía y hay vehículos con
+   referencia de embarque. La seed no elige ninguna.
+2. **`passed` y `ended` → sin bloque.** Un vehículo que pasó la fase sin entrar a ella, o que terminó en una
+   fase final sin pisarla, no muestra «Embarque»: el contrato del sitio no puede decir «llegó» sin fecha, y
+   dejar la llegada estimada sola era el mismo dato viejo que se cierra. No se inventa una fecha con la
+   entrada a una fase posterior: rompería la regla de `flujos-por-origen.md` §3.3 («la fecha nunca sale del
+   orden»).
+3. **`logistics_vehicles.active_shipment_id` se borra** (el «resto sin lector» de H12): las dos vistas se
+   recrean como en `20261005190000` y quedan en 17 columnas; ya no heredan los privilegios `Dxtm` de `anon`.
+4. **El Dashboard pierde las diez columnas de embarque y declaración** de `logistics_admin_operations_facts`:
+   las seis `shipment_*` leían la tabla congelada y las cuatro `declaration_*` no tenían lector.
+   `getAdminOperations` nunca proyectó ninguna; el panel no cambió y nada pasó al modelo nuevo.
+
+### El bloque, campo por campo (el contrato no cambia)
+
+Hay bloque si el vehículo tiene referencia de embarque (`booking_reference` no vacía): es «estar en un
+embarque», como antes `shipment_vehicles.removed_at IS NULL`. `zarpe` = `departed_at`, `eta` = `eta`,
+`arribo` = la primera entrada a la fase de la regla en el día de Bolivia (`_vehicle_reached_state`, sólo si
+da `arrived`). `estado` = `arrived` con arribo, si no `in_transit` con zarpe hasta hoy, si no `planned`;
+`closed` ya no sale (el sitio no lee `estado`). Las fechas pasan de `timestamptz` a `date`; el sitio formatea
+en UTC y el texto es el mismo. El portal no ganó ningún campo: lo fija la sonda sobre todo el seed. Detalle
+en `docs/web-publica.md`.
+
+### Despliegue: dos pasos que van juntos
+
+- **Antes de desplegar: correr `scripts/medicion-a3-vehicle-transport.sql` en producción** (ya es el
+  paso 2.2 de `docs/despliegue-repuestos.md`). Producción todavía no tiene `vehicle_transport`: A3 y el
+  congelamiento entran en el mismo despliegue, y el zarpe y la llegada estimada que el portal muestra desde
+  H19 son los que copia el backfill de A3 desde el embarque activo de cada vehículo. Su resultado 2
+  (vehículos con más de un embarque activo) tiene que dar 0; si no, el backfill se queda con el más reciente
+  y el cliente ve las fechas de ése. El backfill **no** copia `arrived_at`: la llegada sale sólo de la regla.
+  (En el plan se habló de ediciones del embarque entre el 1 y el 5 de octubre que no llegaban al
+  transporte: eso pasó sólo en bases locales, donde A3 se aplicó antes del congelamiento; en producción no
+  hay tal ventana.)
+- **Justo después de desplegar: elegir en «Reglas» la fase de llegada para el cliente**
+  (`/configuracion/flujos` → USA → Ajustes del flujo → «Llegada para el cliente»). Hasta entonces la regla
+  está vacía y el portal muestra «Salió el X. Llegada estimada: Y.» donde hoy dice «Llegó a destino el…»
+  (medido sobre todos los leads del seed antes y después del reset). Hasta que alguien la elija, «Revisar»
+  lo avisa en la pantalla de flujos.
+
+### Cómo se mide
+
+- **`test/sql-parity/portal-embarque-probe.ts`** y su test: antes (la subconsulta de `20260912190000` sobre el
+  embarque congelado, evaluada en línea) y después en los tres casos de la auditoría —congelado en tránsito
+  que ya llegó o cuya llegada estimada se editó desde el grupo, sacado del grupo, entrado después con y sin
+  fechas—, más `passed`, `ended` y «sin regla»; la puerta de la regla (clave, sólo USA, fase activa,
+  `PT409`, idempotente, auditoría por nombre) y que jubilar la fase la vacía. Además, del catálogo: el
+  Dashboard no nombra embarque ni declaración, y en `public` sólo `_trash_purge_one` nombra
+  `shipment_vehicles` (un lector nuevo es rojo).
+- **Tests que cambiaron** (aprobados): `trash-readers.ts` (el portal nombra `vehicle_transport` y no
+  `shipment_vehicles`); `flow-rules.sql-parity.test.ts` y dos de `flow-transport.sql-parity.test.ts` (la fila
+  de `flow_settings` suma `client_arrival_state_id: null`); `scripts/verify-chain-scale.ts` §7e (se van los
+  checks `shipment_id` y `declaration_id`: las columnas ya no existen); y F42 de `pnpm verify:leaks` (las dos
+  vistas proyectan 17 columnas, no 18). `rbac-smoke --check` idéntico, `state_transition` incluida.
+
+### Una intermitencia a vigilar (no es de H19)
+
+En la primera corrida completa de la suite e2e de este paso (249 de 250, 25,9 min) falló
+`e2e/vitrina-asesor.spec.ts:70` («un asesor que NO creó el vehículo › publica uno USA y uno China, y el precio
+público se recalcula…»): en `e2e/vitrina-asesor.spec.ts:55` no apareció el toast «Publicado en el sitio» en
+5 s; la captura muestra el interruptor «Publicar en el sitio» marcado y deshabilitado (la acción todavía en
+curso, en el vehículo China) y el test tardó 1,3 min. Corrido solo pasó 9 de 9, y en la segunda corrida
+completa, tras un `db reset` limpio, la suite pasó 250 de 250 y ese test tardó 14,5 s. No se subió ningún
+tiempo de espera ni se lo marcó como intermitente en el código: si vuelve a fallar, mirar por qué la
+publicación de un vehículo China puede quedar pendiente más de 5 s con la suite cargada.
+
+### Una imprecisión de la fila de la auditoría
+
+H19 decía «27 vehículos en 7 embarques congelados». En el seed hay 7 embarques congelados, pero sólo 5
+tienen vehículos: los 2 `planned` están vacíos. Los 27 vehículos están en esos 5.

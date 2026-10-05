@@ -283,6 +283,12 @@ export const MANIFEST_FUNCTIONS = [
   'flow_stale_threshold',
   'set_flow_rule',
   'enforce_vehicle_state_rule_marks',
+  // test/sql-parity/portal-embarque.sql-parity.test.ts (H19): la regla «Para el cliente, el vehículo
+  // llegó al entrar a: [fase]», su única puerta de escritura y el trigger que la vacía al jubilar la
+  // fase; y el Dashboard, que dejó de leer el embarque congelado.
+  'set_flow_client_arrival',
+  'clear_client_arrival_on_retire',
+  'logistics_admin_operations_facts',
   'notify_stalled_logistics_vehicles',
 
   // configuracion/lib/china-stale.sql-parity.test.ts: D1 de docs/flujos-por-origen.md (§12).
@@ -1162,6 +1168,8 @@ export const MANIFEST_COLUMN_INSERT_GRANTS = ['vehicles'] as const
 /** Triggers de `public`, por nombre. */
 export const MANIFEST_TRIGGERS = [
   'trg_leads_lock_created_by',
+  // test/sql-parity/portal-embarque.sql-parity.test.ts (H19)
+  'trg_vehicle_states_client_arrival_retired',
   // vehiculos/lib/vehicle-document-client-visibility.sql-parity.test.ts
   'trg_vehicle_documents_client_visible_guard',
 
@@ -1292,6 +1300,8 @@ export const MANIFEST_TRIGGERS = [
  * hay dos con el mismo nombre en `public`.
  */
 export const MANIFEST_CHECK_CONSTRAINTS = [
+  // test/sql-parity/portal-embarque.sql-parity.test.ts (H19): la regla de llegada sólo en USA.
+  'flow_settings_client_arrival_usa_chk',
   // configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts
   'app_settings_exchange_mode_usa_chk',
   'app_settings_exchange_mode_china_chk',
@@ -1453,6 +1463,9 @@ export const MANIFEST_PROBES = [
   // `public` levanta 40001 a mano — ni por su número ni por su nombre.
   "'40001'",
   'serialization_failure',
+  // H19: quién sigue leyendo el embarque congelado (`shipments`/`shipment_vehicles`, sin escrituras
+  // desde 20261005140000). Un lector nuevo en `public` es rojo hasta que se decide.
+  'shipment_vehicles',
 ] as const
 
 /**

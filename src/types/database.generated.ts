@@ -2146,6 +2146,7 @@ export type Database = {
       }
       flow_settings: {
         Row: {
+          client_arrival_state_id: string | null
           client_portal: boolean
           flow_key: string
           logistics: boolean
@@ -2156,6 +2157,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          client_arrival_state_id?: string | null
           client_portal: boolean
           flow_key: string
           logistics: boolean
@@ -2166,6 +2168,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          client_arrival_state_id?: string | null
           client_portal?: boolean
           flow_key?: string
           logistics?: boolean
@@ -2176,6 +2179,20 @@ export type Database = {
           updated_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: 'flow_settings_client_arrival_state_fkey'
+            columns: ['client_arrival_state_id']
+            isOneToOne: false
+            referencedRelation: 'logistics_state_durations'
+            referencedColumns: ['state_id']
+          },
+          {
+            foreignKeyName: 'flow_settings_client_arrival_state_fkey'
+            columns: ['client_arrival_state_id']
+            isOneToOne: false
+            referencedRelation: 'vehicle_states'
+            referencedColumns: ['id']
+          },
           {
             foreignKeyName: 'flow_settings_updated_by_fkey'
             columns: ['updated_by']
@@ -9493,7 +9510,6 @@ export type Database = {
         Row: {
           active_declaration_aforo: string | null
           active_declaration_id: string | null
-          active_shipment_id: string | null
           created_at: string | null
           created_by: string | null
           current_lead_id: string | null
@@ -9516,13 +9532,6 @@ export type Database = {
             columns: ['active_declaration_id']
             isOneToOne: false
             referencedRelation: 'customs_declarations'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'shipment_vehicles_shipment_id_fkey'
-            columns: ['active_shipment_id']
-            isOneToOne: false
-            referencedRelation: 'shipments'
             referencedColumns: ['id']
           },
           {
@@ -9566,7 +9575,6 @@ export type Database = {
         Row: {
           active_declaration_aforo: string | null
           active_declaration_id: string | null
-          active_shipment_id: string | null
           created_at: string | null
           created_by: string | null
           current_lead_id: string | null
@@ -9589,13 +9597,6 @@ export type Database = {
             columns: ['active_declaration_id']
             isOneToOne: false
             referencedRelation: 'customs_declarations'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'shipment_vehicles_shipment_id_fkey'
-            columns: ['active_shipment_id']
-            isOneToOne: false
-            referencedRelation: 'shipments'
             referencedColumns: ['id']
           },
           {
@@ -10725,19 +10726,9 @@ export type Database = {
           approved_document_type_ids: string[]
           created_at: string
           current_state_id: string
-          declaration_aforo_channel: string
-          declaration_dui_number: string
-          declaration_id: string
-          declaration_tax_due_date: string
           lot: string
           name: string
           pending_docs_count: number
-          shipment_arrived_at: string
-          shipment_departure_at: string
-          shipment_eta: string
-          shipment_id: string
-          shipment_reference: string
-          shipment_status: string
           state_entered_at: string
           total_in_phase: number
           vehicle_id: string
@@ -11493,6 +11484,14 @@ export type Database = {
       }
       set_expense_category_purpose: {
         Args: { p_id: string; p_purpose: string }
+        Returns: undefined
+      }
+      set_flow_client_arrival: {
+        Args: {
+          p_expected_updated_at?: string
+          p_flow: string
+          p_state_id: string
+        }
         Returns: undefined
       }
       set_flow_rule: {

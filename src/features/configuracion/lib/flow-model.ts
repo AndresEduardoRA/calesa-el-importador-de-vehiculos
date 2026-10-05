@@ -467,6 +467,41 @@ export interface BuildFlowModelInput {
    * esto «Revisar» no avisa de quien quedaría frenado por las claves de aduana. Sólo USA.
    */
   roleGrants?: FlowRoleGrants
+  /**
+   * La regla «Para el cliente, el vehículo llegó al entrar a: [fase]» (H19) y cuántos vehículos tienen
+   * referencia de embarque: sin esto «Revisar» no avisa de la regla vacía. Sólo USA.
+   */
+  clientArrival?: ClientArrivalInput
+}
+
+/** La regla de llegada para el cliente, para «Revisar» (H19). */
+export interface ClientArrivalInput {
+  /** La fase elegida; `null` = la regla está vacía. */
+  stateId: string | null
+  /** Vehículos con referencia de embarque: los que el portal muestra con bloque «Embarque». */
+  vehiclesWithReference: number
+}
+
+/**
+ * **La regla de llegada para el cliente, vacía** (H19). Sin fase elegida el portal nunca dice
+ * «Llegó a destino el…»: un vehículo en un embarque muestra su salida y su llegada estimada aunque
+ * ya haya llegado. Se avisa sólo si hay a quién afectar (vehículos con referencia de embarque). La
+ * regla también queda vacía sola cuando su fase se borra o se jubila.
+ */
+export function buildClientArrivalChecks(
+  input: ClientArrivalInput | undefined,
+): FlowCheck[] {
+  if (!input || input.stateId != null || input.vehiclesWithReference === 0) {
+    return []
+  }
+  const n = input.vehiclesWithReference
+  return [
+    {
+      key: 'llegada-cliente',
+      tone: 'rust',
+      label: `Falta la fase de llegada para el cliente: ${countNoun('usa', n)} en un embarque no ${n === 1 ? 'dirá' : 'dirán'} «Llegó a destino»`,
+    },
+  ]
 }
 
 /**
@@ -528,6 +563,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     staleDefaultDays,
     connections: connectionsInput,
     roleGrants,
+    clientArrival,
   } = input
 
   const otherById = new Map(
@@ -683,6 +719,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     checks: [
       ...buildFlowChecks(chain, kind, rules, connections, vms),
       ...(kind === 'usa' ? buildCustomsAccessChecks(vms, roleGrants) : []),
+      ...(kind === 'usa' ? buildClientArrivalChecks(clientArrival) : []),
     ],
     connections,
     chainRows,

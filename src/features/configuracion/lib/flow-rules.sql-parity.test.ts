@@ -155,6 +155,7 @@ describe('set_flow_rule', () => {
       public_showcase: true,
       client_portal: true,
       transport_offer_from: null,
+      client_arrival_state_id: null,
     })
     expect(read.updatedByIsActor).toBe(true)
     expect(read.enabled).toBe(false)

@@ -14,6 +14,11 @@ export interface FlowSettingsData {
    * `null` = el flujo todavía no tiene fila: nadie cambió nada.
    */
   updatedAt: string | null
+  /**
+   * La regla «Para el cliente, el vehículo llegó al entrar a: [fase]» (H19,
+   * `client_arrival_state_id`). `null` = vacía: el portal nunca dice «Llegó». Sólo USA la usa.
+   */
+  clientArrivalStateId: string | null
 }
 
 /**
@@ -28,7 +33,7 @@ export async function getFlowSettings(
   const { data } = await supabase
     .from('flow_settings')
     .select(
-      'logistics, stale_alert, public_showcase, client_portal, updated_at',
+      'logistics, stale_alert, public_showcase, client_portal, client_arrival_state_id, updated_at',
     )
     .eq('flow_key', flow)
     .maybeSingle()
@@ -36,5 +41,6 @@ export async function getFlowSettings(
   return {
     rules: resolveFlowRules(flow, data),
     updatedAt: data?.updated_at ?? null,
+    clientArrivalStateId: data?.client_arrival_state_id ?? null,
   }
 }

@@ -135,6 +135,7 @@ describe('con oferta, sólo ella', () => {
       public_showcase: true,
       client_portal: true,
       transport_offer_from: null,
+      client_arrival_state_id: null,
     })
     expect(read.updatedByIsActor).toBe(true)
     expect([read.ports, read.origin, read.destination, read.carriers]).toEqual([
@@ -170,6 +171,7 @@ describe('con oferta, sólo ella', () => {
         public_showcase: false,
         client_portal: false,
         transport_offer_from: null,
+        client_arrival_state_id: null,
       },
       rulesStillOff: true,
     })

@@ -34,6 +34,7 @@ Migraciones posteriores, fuera de esa tanda inicial:
 | `20260911180000_web_articles_cover_storage.sql`                       | Bucket `web-articles` (portada de guías) + `web.guias` exige `is_public_profile` en el join del autor         |
 | `20260911190000_web_testimonios_alcance_y_bucket.sql`                 | Alcance del consentimiento (ciudad/foto/vehículo) + retiro + bucket `web-testimonials` sin lectura pública    |
 | `20260912190000_portal_snapshot_hides_rejected_documents.sql`         | `web.portal_snapshot` no muestra documentos con `status = 'rejected'`                                         |
+| `20261005210000_portal_embarque_from_transport.sql`                   | El bloque `embarque` del portal sale de `vehicle_transport` y de la fase de llegada para el cliente (H19)     |
 | `20260915120000_web_articles_body_html_category_catalog.sql`          | `body_md` → `body_html`; catálogo `web_article_categories`; `web.guias` gana `categoria`/`categoria_etiqueta` |
 
 ---
@@ -633,6 +634,36 @@ join public.ports` que alimentaban `origen`/`destino` se sacaron de esta
 función por quedar sin uso — la tabla `ports` en sí sigue viva para
 `/configuracion/puertos`, los filtros de logística/vehículos y las FKs de
 `shipments`/`vehicles`, eso no cambió.
+
+**De dónde sale el bloque `embarque`, desde el 2026-10-05** (H19 de
+`docs/auditoria-coherencia.md`, `20261005210000_portal_embarque_from_transport.sql`).
+Hasta ahí era el último embarque activo del vehículo en `shipments`, que quedó
+congelada (`20261005140000`): el cliente veía para siempre las fechas del
+momento del congelamiento, o no veía el bloque si su vehículo entró a un
+embarque después. Ahora sale del transporte del vehículo y de una fase, con
+**el mismo contrato** (`estado`, `zarpe`, `eta`, `arribo`; el sitio no cambió):
+
+| Campo        | De dónde sale                                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ¿Hay bloque? | El vehículo está en un embarque: `vehicle_transport.booking_reference` no vacía. Sacarlo del grupo (vaciar la referencia) saca el bloque, como antes `shipment_vehicles.removed_at`. |
+| `zarpe`      | `vehicle_transport.departed_at`                                                                                                                                                      |
+| `eta`        | `vehicle_transport.eta` (lo que se edita con «Editar transporte» del grupo llega al cliente)                                                                                         |
+| `arribo`     | La **primera** entrada del vehículo a la fase de llegada para el cliente, en el día de Bolivia (`_vehicle_reached_state`, la regla de `flujos-por-origen.md` §3.3)                   |
+| `estado`     | `arrived` con arribo; si no, `in_transit` con zarpe hasta hoy; si no, `planned`. `closed` ya no sale. El sitio no lo lee                                                             |
+
+Las fechas pasan de `timestamptz` a `date` (`"2026-08-20"`): el sitio las
+formatea con `timeZone: 'UTC'`, así que el texto es el mismo.
+
+**La fase de llegada es una regla del flujo USA**, en `/configuracion/flujos` →
+Ajustes del flujo → Reglas → «Llegada para el cliente» (`flow_settings.client_arrival_state_id`,
+`set_flow_client_arrival`). Sin regla —o con su fase borrada o jubilada, que la
+vacían solas— el portal nunca dice «Llegó a destino»: muestra salida y llegada
+estimada; «Revisar» lo avisa si hay vehículos con referencia de embarque. Un
+vehículo que **pasó** la fase sin entrar a ella, o que **terminó** en una fase
+final sin pisarla, no muestra bloque: el contrato no puede decir «llegó» sin
+fecha y la llegada estimada sola sería vieja; la fase y la línea de tiempo lo
+cuentan. El portal no ganó ningún campo: lo fija
+`test/sql-parity/portal-embarque.sql-parity.test.ts` sobre todo el seed.
 
 Los documentos salen con nombre, tipo y fecha — **nunca** `url` ni
 `storage_path`. Los buckets `vehicle-files` y `quote-files` son privados y el

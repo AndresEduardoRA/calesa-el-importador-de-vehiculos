@@ -35,6 +35,8 @@ const FIELD_LABEL: Record<string, string> = {
   logistics: 'Participación en logística',
   public_showcase: 'Vitrina del sitio',
   client_portal: 'Portal del cliente',
+  // La regla «Para el cliente, el vehículo llegó al entrar a…» (H19, `set_flow_client_arrival`): la fase, por nombre.
+  client_arrival: 'Llegada para el cliente',
   // La oferta de transporte de un flujo (`flow_transport_offer_updated`): las tres
   // listas van por nombre, y `share_from` es el flujo del que toma la oferta.
   share_from: 'Oferta compartida con',

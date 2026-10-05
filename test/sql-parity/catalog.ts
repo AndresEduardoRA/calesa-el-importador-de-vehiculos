@@ -19,6 +19,7 @@ import type { PhaseOutOfRuleProbeSnapshot } from './phase-out-of-rule-probe'
 import type { PartsWaitLiftProbeSnapshot } from './parts-wait-lift-probe'
 import type { ChinaStaleProbeSnapshot } from './china-stale-probe'
 import type { CustomsTaxNoticeProbeSnapshot } from './customs-tax-notice-probe'
+import type { PortalEmbarqueProbeSnapshot } from './portal-embarque-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
@@ -261,6 +262,7 @@ export interface SchemaSnapshot {
   chinaStaleProbe: ChinaStaleProbeSnapshot
   /** El aviso de plazo de tributos (`notify_customs_tax_due`) y lo retirado con la política del 2026-09-23, por comportamiento. */
   customsTaxNoticeProbe: CustomsTaxNoticeProbeSnapshot
+  portalEmbarqueProbe: PortalEmbarqueProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
@@ -567,6 +569,10 @@ export function chinaStaleProbe(): ChinaStaleProbeSnapshot {
 /** La sonda del aviso de plazo de tributos (revocación de la política del 2026-09-23). */
 export function customsTaxNoticeProbe(): CustomsTaxNoticeProbeSnapshot {
   return loadSnapshot().customsTaxNoticeProbe
+}
+
+export function portalEmbarqueProbe(): PortalEmbarqueProbeSnapshot {
+  return loadSnapshot().portalEmbarqueProbe
 }
 
 /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */

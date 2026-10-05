@@ -9409,10 +9409,10 @@ begin
     pg_temp.f42_count(v_adv, 'select 1 from public.logistics_vehicles_scoped where shipment_reference = ''LEAK-PROBE F42 REF-B''') = 0
     and pg_temp.f42_count(v_adv, 'select 1 from public.logistics_vehicles where shipment_reference = ''LEAK-PROBE F42 REF-B''') = 0,
     'vio la ajena');
-  perform pg_temp.f42_assert('las dos vistas siguen proyectando las mismas columnas (18)',
-    (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'logistics_vehicles') = 18
-    and (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'logistics_vehicles_scoped') = 18,
-    'no son 18');
+  perform pg_temp.f42_assert('las dos vistas siguen proyectando las mismas columnas (17: active_shipment_id se borró en H19)',
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'logistics_vehicles') = 17
+    and (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'logistics_vehicles_scoped') = 17,
+    'no son 17');
   perform pg_temp.f42_assert('anon no lee ninguna de las dos vistas',
     not has_table_privilege('anon', 'public.logistics_vehicles', 'select')
     and not has_table_privilege('anon', 'public.logistics_vehicles_scoped', 'select'),

@@ -79,6 +79,12 @@ export interface FlujosData {
    * ausente = no se ofrece.
    */
   expenseCategories?: ExpenseCategory[]
+  /**
+   * Vehículos con referencia de embarque (`logistics_vehicles.shipment_reference`, ya recortada), los
+   * que el portal muestra con bloque «Embarque» (H19). Lo lee «Revisar» para avisar cuando la regla
+   * «Para el cliente, el vehículo llegó al entrar a…» está vacía. Sólo USA; ausente = no se avisa.
+   */
+  shipmentReferenceCount?: number
 }
 
 /**
@@ -115,6 +121,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     roleGrants,
     connections,
     outOfRule,
+    { count: shipmentReferenceCount },
   ] = await Promise.all([
     supabase
       .from('vehicle_states')
@@ -152,6 +159,12 @@ export async function getFlujosData(): Promise<FlujosData> {
     getFlowRoleGrants(),
     getFlowConnectionsData('usa'),
     getOutOfRuleByPhase(supabase, 'usa'),
+    // Head-only: sólo el número. La RLS acota a lo que ve quien mira y esconde la papelera.
+    supabase
+      .from('logistics_vehicles')
+      .select('id', { count: 'exact', head: true })
+      .not('shipment_reference', 'is', null)
+      .is('deleted_at', null),
   ])
   const expenseCategories = await readWithRetry('expense_categories', () =>
     supabase
@@ -194,6 +207,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     connections,
     outOfRule,
     expenseCategories: expenseCategories ?? [],
+    shipmentReferenceCount: shipmentReferenceCount ?? 0,
     durations: (durations ?? []).map((d) => ({
       stateId: d.state_id as string,
       avgDays: d.avg_days as number | null,

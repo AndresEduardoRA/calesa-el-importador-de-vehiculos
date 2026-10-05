@@ -148,13 +148,15 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
   },
   'web.portal_snapshot': {
     kind: 'filtra',
+    // H19 (20261005210000): el bloque «Embarque» lee `vehicle_transport`, no `shipment_vehicles`
+    // (congelada).
     tables: [
       'customs_declaration_vehicles',
-      'shipment_vehicles',
       'vehicle_documents',
       'vehicle_follow_ups',
       'vehicle_payments',
       'vehicle_state_history',
+      'vehicle_transport',
       'vehicles',
     ],
     why: 'Portal del cliente: el vehículo con deleted_at IS NULL, y los hijos cuelgan de ese vehículo.',

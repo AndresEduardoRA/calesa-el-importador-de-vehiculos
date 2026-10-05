@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:3afbaf2321324362590ee7afb9caef21f4959340c469b1ee48f20310b0694321",
+  "migrationsDigest": "sha256:3a13402797d3d67425947f4f01f6a55c6a46f4963af1eb3112eaba3a8b7fb817",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -143,7 +143,8 @@
     "20261005170000_flow_wait_lifted_log_action.sql",
     "20261005180000_flow_waits_lifted_from_other_flow.sql",
     "20261005190000_logistics_revoke_hiding_policy.sql",
-    "20261005200000_logistics_section_by_key.sql"
+    "20261005200000_logistics_section_by_key.sql",
+    "20261005210000_portal_embarque_from_transport.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -692,6 +693,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "clear_client_arrival_on_retire": {
+      "src": "\nbegin\n  if old.is_active and not new.is_active then\n    with cleared as (\n      update public.flow_settings\n         set client_arrival_state_id = null,\n             updated_by = auth.uid()\n       where client_arrival_state_id = new.id\n      returning flow_key\n    )\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n    select 'flow_settings_updated', auth.uid(), 'flow_settings', null,\n           jsonb_build_object('flow', c.flow_key, 'client_arrival', new.name),\n           jsonb_build_object('flow', c.flow_key, 'client_arrival', null)\n      from cleared c;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "create_chat_task": {
       "src": "\ndeclare\n  v_me uuid := auth.uid();\n  v_assignee uuid;\n  v_task_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.is_chat_member(p_conversation_id) then\n    raise exception 'No sos miembro de esta conversación.';\n  end if;\n\n  if p_title is null or btrim(p_title) = '' then\n    raise exception 'La tarea necesita un título.';\n  end if;\n\n  v_assignee := coalesce(p_assignee_id, v_me);\n\n  if v_assignee <> v_me and not exists (\n    select 1 from public.chat_conversation_members cm\n     where cm.conversation_id = p_conversation_id\n       and cm.member_id = v_assignee\n  ) then\n    raise exception 'El responsable tiene que ser miembro de esta conversación.';\n  end if;\n\n  insert into public.tasks (title, description, due_at, assignee_id, created_by)\n  values (btrim(p_title), p_description, p_due_at, v_assignee, v_me)\n  returning id into v_task_id;\n\n  insert into public.chat_messages (conversation_id, sender_id, kind, task_id)\n  values (p_conversation_id, v_me, 'task', v_task_id);\n\n  return v_task_id;\nend;\n",
       "args": "p_conversation_id uuid, p_title text, p_description text, p_due_at timestamp with time zone, p_assignee_id uuid",
@@ -1040,6 +1047,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "logistics_admin_operations_facts": {
+      "src": "\n  with board as (\n    -- `is_logistics_phase ∧ is_active ∧ ¬is_final`: las fases de tablero,\n    -- espejo textual de isBoardPhaseState() (lib/board-phases.ts) y del mismo\n    -- CTE `board` que ya usan logistics_chain_summary(), logistics_inbox_facts()\n    -- y logistics_document_task_facts().\n    select vs.id\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  total as (\n    select count(*)::bigint as n\n      from public.logistics_vehicles lv\n     where lv.deleted_at is null\n       and lv.current_state_id in (select id from board)\n  ),\n  -- El universo: hasta `p_scan_limit` vehículos en fase de tablero, los más\n  -- recientemente actualizados primero, con desempate por id.\n  scan as (\n    select lv.id, lv.lot, lv.name, lv.current_state_id, lv.created_at,\n           lv.state_entered_at, lv.pending_docs_count, v.updated_at\n      from public.logistics_vehicles lv\n      join public.vehicles v on v.id = lv.id\n     where lv.deleted_at is null\n       and lv.current_state_id in (select id from board)\n     order by v.updated_at desc, lv.id\n     limit greatest(p_scan_limit, 0)\n  ),\n  approved as (\n    -- Tipos de documento con ALGÚN documento aprobado y no borrado — mismo\n    -- predicado que lib/document-progress.ts. Acotado al universo ya resuelto\n    -- por `scan`, no a una lista de ids que viaja desde TypeScript.\n    select vd.vehicle_id, array_agg(distinct vd.document_type_id) as document_type_ids\n      from public.vehicle_documents vd\n      join scan s on s.id = vd.vehicle_id\n     where vd.status = 'approved' and vd.deleted_at is null\n     group by vd.vehicle_id\n  )\n  select\n    s.id, s.lot, s.name, s.current_state_id, s.created_at,\n    s.state_entered_at, s.pending_docs_count,\n    coalesce(a.document_type_ids, '{}'),\n    t.n\n  from scan s\n  left join approved a on a.vehicle_id = s.id\n  cross join total t\n  order by s.updated_at desc, s.id;\n",
+      "args": "p_scan_limit integer",
+      "config": [],
+      "securityDefiner": false
+    },
     "logistics_chain_summary": {
       "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(\n             p_scoped, p_q, p_min_days, p_shipment_id,\n             p_declaration_id, p_aforo, p_pending_docs_only, p_state_ids) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz: la fase de tablero alcanzable con el menor\n    -- sort_order mayor al actual. Espeja lib/next-phase.ts. `to_id` NULL = fin\n    -- de la cadena (o sin transición hacia adelante configurada), que NO es lo\n    -- mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  reqs as (\n    -- El catálogo completo, bloqueantes y no: «lo esperado» es el checklist\n    -- entero, igual que computeDocumentProgress, que a propósito no filtra por\n    -- is_blocking. Acotado a fases de tablero, que es lo que cubre el\n    -- `stateSortOrder` que esa función recibe.\n    -- document_type_id is not null (A5a, docs/repuestos-y-flujos.md §2.6):\n    -- un requisito `kind = 'field'` no es un documento esperado — contarlo acá\n    -- inflaría expected_docs con algo que nunca se aprueba por esta vía.\n    select r.id, r.document_type_id, b.sort_order\n      from public.vehicle_state_requirements r\n      join board b on b.id = r.state_id\n     where r.document_type_id is not null\n  ),\n  approved as (\n    -- «Aprobado» = existe ALGÚN documento aprobado y no borrado de ese tipo.\n    -- Predicado único del progreso documental (lib/document-progress.ts) y el\n    -- mismo que valida change_vehicle_state(). Una re-subida encima de un\n    -- aprobado no des-aprueba lo ya revisado.\n    -- ⚠ Qué documentos entran acá lo decide la RLS de vehicle_documents, o sea\n    -- `has_permission('logistics.read.all') OR can_access_vehicle_logistics()`,\n    -- porque estas funciones son SECURITY INVOKER. Para un asesor ese conjunto\n    -- NO es idéntico al de logistics_vehicles_scoped: la vista tiene la rama\n    -- `created_by = auth.uid()` y can_access_vehicle_logistics() no (§E.3 del\n    -- rediseño). Un vehículo que el asesor registró pero cuyo lead no le\n    -- pertenece quedaría dentro de sus filas y fuera de sus documentos, y\n    -- contaría 0 aprobados. Hoy es inalcanzable —el layout de (logistica) no\n    -- deja entrar a ningún asesor— y unificar los dos conjuntos es una\n    -- decisión de proyecto, no un parche acá; queda medido en\n    -- scripts/verify-chain-scale.ts.\n    select vd.vehicle_id, vd.document_type_id\n      from public.vehicle_documents vd\n     where vd.status = 'approved'\n       and vd.deleted_at is null\n       and vd.vehicle_id in (select v.vehicle_id from veh v)\n     group by vd.vehicle_id, vd.document_type_id\n  ),\n  cover as (\n    -- Un requisito de la etapa S cuenta para el vehículo V si\n    -- `S.sort_order <= sort_order del estado actual de V`. Se cuenta POR FILA\n    -- de requisito y no por tipo distinto: dos filas del mismo document_type\n    -- en fases distintas suman dos, exactamente como el `for` de\n    -- computeDocumentProgress. El `join board` deja afuera a los vehículos en\n    -- estado jubilado, que dan 0/0 a propósito (la UI lo pinta «—»).\n    select v.vehicle_id as cover_vehicle_id,\n           count(rq.id)        as expected,\n           count(a.vehicle_id) as approved\n      from veh v\n      join board bs on bs.id = v.vehicle_state_id\n      left join reqs rq on rq.sort_order <= bs.sort_order\n      left join approved a\n             on a.vehicle_id = v.vehicle_id\n            and a.document_type_id = rq.document_type_id\n     group by v.vehicle_id\n  ),\n  blocked as (\n    -- «Bloqueado» = no puede avanzar al destino del camino feliz porque le\n    -- falta un requisito BLOQUEANTE de ESE destino. Es el mismo orden de\n    -- validación que change_vehicle_state() y el mismo criterio que\n    -- computeTransitionBlock(), así que el conteo del encabezado de grupo y el\n    -- motivo que muestra cada fila son el mismo número. A5b: se evalúa tanto\n    -- un documento (existencia, no cantidad/formato) como un dato\n    -- (_vehicle_field_is_set()).\n    select v.vehicle_id as blocked_vehicle_id\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id\n     where np.to_id is not null\n       and (\n         exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.document_type_id is not null\n              and not exists (\n                select 1\n                  from public.vehicle_documents vd\n                 where vd.vehicle_id = v.vehicle_id\n                   and vd.document_type_id = r.document_type_id\n                   and vd.status = 'approved'\n                   and vd.deleted_at is null))\n         or exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.kind = 'field'\n              and not public._vehicle_field_is_set(v.vehicle_id, r.field_key))\n         -- E2 (docs/flujos-por-origen.md §3.2, §3.4): una espera bloqueante a repuestos sin\n         -- cumplir también bloquea. La cuenta es la de _vehicle_parts_wait (con el gate de\n         -- quien mira, sólo números); una espera que no aplica no devuelve fila.\n         or exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.kind = 'wait'\n              and exists (\n                select 1\n                  from public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n                 where w.applies and w.pending > 0))\n       )\n  )\n  select\n    g.group_state_id                     as state_id,\n    count(*)::bigint                     as vehicle_count,\n    count(bl.blocked_vehicle_id)::bigint as blocked_count,\n    coalesce(sum(c.expected), 0)::bigint as expected_docs,\n    coalesce(sum(c.approved), 0)::bigint as approved_docs\n  from (\n    select v.vehicle_id,\n           case when exists (select 1 from board b where b.id = v.vehicle_state_id)\n                then v.vehicle_state_id\n           end as group_state_id\n      from veh v\n  ) g\n  left join cover   c  on c.cover_vehicle_id    = g.vehicle_id\n  left join blocked bl on bl.blocked_vehicle_id = g.vehicle_id\n  group by g.group_state_id;\n",
       "args": "p_scoped boolean, p_q text, p_min_days integer, p_shipment_id text, p_declaration_id text, p_aforo text[], p_pending_docs_only boolean, p_state_ids uuid[]",
@@ -1331,6 +1344,12 @@
     "set_expense_category_purpose": {
       "src": "\ndeclare\n  v_old   record;\n  v_other text;\n  v_new   text := nullif(btrim(coalesce(p_purpose, '')), '');\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.catalog.write') then\n    raise exception 'No tenés permiso para editar el catálogo de gastos.' using errcode = '42501';\n  end if;\n  if v_new is not null and v_new not in ('customs_taxes') then\n    raise exception 'El propósito «%» no existe.', v_new using errcode = '22023';\n  end if;\n\n  select * into v_old from public.expense_categories where id = p_id for update;\n  if not found then\n    raise exception 'La categoría de gasto % no existe.', p_id using errcode = '23503';\n  end if;\n  if v_old.purpose_key is not distinct from v_new then\n    return;\n  end if;\n\n  if v_new is not null then\n    select c.name into v_other from public.expense_categories c\n     where c.purpose_key = v_new and c.id <> p_id;\n    if found then\n      raise exception '«%» ya se usa como Tributos aduaneros. Desmarcala primero.', v_other\n        using errcode = '23505';\n    end if;\n  end if;\n\n  update public.expense_categories\n     set purpose_key = v_new, updated_by = auth.uid()\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('expense_category_updated', auth.uid(), 'expense_categories', p_id,\n     jsonb_build_object('name', v_old.name, 'purpose_key', v_old.purpose_key),\n     jsonb_build_object('name', v_old.name, 'purpose_key', v_new));\nend;\n",
       "args": "p_id uuid, p_purpose text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_flow_client_arrival": {
+      "src": "\ndeclare\n  v_flow_label text;\n  v_state      public.vehicle_states;\n  v_row        public.flow_settings;\n  v_found      boolean;\n  v_old_id     uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if p_flow is null or p_flow not in ('usa', 'china', 'parts') then\n    raise exception 'El flujo «%» no existe.', coalesce(p_flow, 'null')\n      using errcode = '22023';\n  end if;\n  v_flow_label := case p_flow when 'usa' then 'USA' when 'parts' then 'Repuestos' else 'China' end;\n\n  if p_flow <> 'usa' then\n    raise exception 'Todavía no se puede elegir la llegada para el cliente en el flujo de %: el portal del cliente lee sólo vehículos de USA.', v_flow_label\n      using errcode = '22023';\n  end if;\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar el flujo de %.', v_flow_label\n      using errcode = '42501';\n  end if;\n\n  if p_state_id is not null then\n    -- FOR SHARE: quien jubila la fase espera a que esto cierre, y su trigger ve la regla ya escrita.\n    select * into v_state from public.vehicle_states where id = p_state_id for share;\n    if not found or not v_state.is_active then\n      raise exception 'Esa fase ya no existe o está jubilada. Recargá la pantalla para ver cómo quedó.'\n        using errcode = '22023';\n    end if;\n  end if;\n\n  select * into v_row from public.flow_settings where flow_key = p_flow for update;\n  v_found := found;\n\n  if p_expected_updated_at is not null\n     and (not v_found or v_row.updated_at is distinct from p_expected_updated_at) then\n    raise exception 'Las reglas del flujo de % cambiaron en otra pestaña o por otra persona mientras las mirabas. Recargá la pantalla para ver cómo quedaron.', v_flow_label\n      using errcode = 'PT409';\n  end if;\n\n  v_old_id := case when v_found then v_row.client_arrival_state_id else null end;\n  if v_old_id is not distinct from p_state_id then\n    return;  -- idempotente: nada cambia, nada se escribe ni se audita\n  end if;\n\n  -- La primera fila del flujo nace con los valores vigentes de sus reglas, como en set_flow_rule.\n  insert into public.flow_settings\n    (flow_key, logistics, stale_alert, public_showcase, client_portal,\n     client_arrival_state_id, updated_by, updated_at)\n  values\n    (p_flow,\n     public._flow_rule_default(p_flow, 'logistics'),\n     public._flow_rule_default(p_flow, 'stale_alert'),\n     public._flow_rule_default(p_flow, 'public_showcase'),\n     public._flow_rule_default(p_flow, 'client_portal'),\n     p_state_id, auth.uid(), now())\n  on conflict (flow_key) do update\n     set client_arrival_state_id = excluded.client_arrival_state_id,\n         updated_by              = excluded.updated_by,\n         updated_at              = now();\n\n  -- Por NOMBRE: se lee años después y un nombre dice más que un uuid.\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('flow_settings_updated', auth.uid(), 'flow_settings', null,\n          jsonb_build_object('flow', p_flow,\n            'client_arrival', (select s.name from public.vehicle_states s where s.id = v_old_id)),\n          jsonb_build_object('flow', p_flow, 'client_arrival', v_state.name));\nend;\n",
+      "args": "p_flow text, p_state_id uuid, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -3438,6 +3457,13 @@
       "enabled": true,
       "execFunction": "enforce_vehicle_state_role_grant_not_system"
     },
+    "trg_vehicle_states_client_arrival_retired": {
+      "table": "vehicle_states",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "clear_client_arrival_on_retire"
+    },
     "trg_vehicle_states_rule_marks": {
       "table": "vehicle_states",
       "events": ["INSERT", "UPDATE"],
@@ -3580,6 +3606,10 @@
     "contact_categories_purpose_key_chk": {
       "table": "contact_categories",
       "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
+    },
+    "flow_settings_client_arrival_usa_chk": {
+      "table": "flow_settings",
+      "definition": "CHECK (client_arrival_state_id IS NULL OR flow_key = 'usa'::text)"
     },
     "part_box_sizes_currency_chk": {
       "table": "part_box_sizes",
@@ -3738,7 +3768,8 @@
       "notify_customs_tax_due"
     ],
     "purpose_key = 'customs_taxes'": ["_customs_tax_category_id"],
-    "serialization_failure": []
+    "serialization_failure": [],
+    "shipment_vehicles": ["_trash_purge_one"]
   },
   "viewColumnUsage": {
     "vehiculos": [
@@ -6042,11 +6073,11 @@
     "web.portal_snapshot": {
       "tables": [
         "customs_declaration_vehicles",
-        "shipment_vehicles",
         "vehicle_documents",
         "vehicle_follow_ups",
         "vehicle_payments",
         "vehicle_state_history",
+        "vehicle_transport",
         "vehicles"
       ],
       "webRelations": [],
@@ -13709,6 +13740,188 @@
       "overdue": 3,
       "partial": 3
     }
+  },
+  "portalEmbarqueProbe": {
+    "rule": {
+      "acl": {
+        "anon": false,
+        "authenticated": true
+      },
+      "china": {
+        "read": null,
+        "message": "Todavía no se puede elegir la llegada para el cliente en el flujo de China: el portal del cliente lee sólo vehículos de USA.",
+        "sqlstate": "22023"
+      },
+      "retire": {
+        "audited": true,
+        "cleared": true
+      },
+      "setAudit": {
+        "action": "flow_settings_updated",
+        "oldEmpty": true,
+        "newNamesPhase": true
+      },
+      "idempotent": {
+        "read": {
+          "newAudits": 0
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorNoKey": {
+        "read": null,
+        "message": "No tenés permiso para configurar el flujo de USA.",
+        "sqlstate": "42501"
+      },
+      "missingState": {
+        "read": null,
+        "message": "Esa fase ya no existe o está jubilada. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "22023"
+      },
+      "retiredState": {
+        "read": null,
+        "message": "Esa fase ya no existe o está jubilada. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "22023"
+      },
+      "staleExpected": {
+        "read": null,
+        "message": "Las reglas del flujo de USA cambiaron en otra pestaña o por otra persona mientras las mirabas. Recargá la pantalla para ver cómo quedaron.",
+        "sqlstate": "PT409"
+      }
+    },
+    "cases": {
+      "ended": {
+        "after": null,
+        "before": null,
+        "afterNoRule": {
+          "eta": -2,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        }
+      },
+      "passed": {
+        "after": null,
+        "before": null,
+        "afterNoRule": {
+          "eta": -2,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        }
+      },
+      "enteredAfter": {
+        "after": {
+          "eta": 30,
+          "frase": "salio_eta",
+          "zarpe": 3,
+          "arribo": null,
+          "estado": "planned"
+        },
+        "before": null,
+        "afterNoRule": {
+          "eta": 30,
+          "frase": "salio_eta",
+          "zarpe": 3,
+          "arribo": null,
+          "estado": "planned"
+        }
+      },
+      "frozenEdited": {
+        "after": {
+          "eta": 5,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        },
+        "before": {
+          "eta": -2,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        },
+        "afterNoRule": {
+          "eta": 5,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        }
+      },
+      "frozenArrived": {
+        "after": {
+          "eta": -2,
+          "frase": "llego",
+          "zarpe": -20,
+          "arribo": -3,
+          "estado": "arrived"
+        },
+        "before": {
+          "eta": -2,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        },
+        "afterNoRule": {
+          "eta": -2,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        }
+      },
+      "enteredNoDates": {
+        "after": {
+          "eta": null,
+          "frase": "preparacion",
+          "zarpe": null,
+          "arribo": null,
+          "estado": "planned"
+        },
+        "before": null,
+        "afterNoRule": {
+          "eta": null,
+          "frase": "preparacion",
+          "zarpe": null,
+          "arribo": null,
+          "estado": "planned"
+        }
+      },
+      "removedFromGroup": {
+        "after": null,
+        "before": {
+          "eta": -2,
+          "frase": "salio_eta",
+          "zarpe": -20,
+          "arribo": null,
+          "estado": "in_transit"
+        },
+        "afterNoRule": null
+      }
+    },
+    "vehicleKeys": [
+      "aduana",
+      "anio",
+      "color",
+      "documentos",
+      "embarque",
+      "fase",
+      "id",
+      "imagenes",
+      "linea_tiempo",
+      "lote",
+      "notas",
+      "pagos",
+      "titulo",
+      "ubicacion",
+      "vin_parcial"
+    ],
+    "embarqueKeys": ["arribo", "estado", "eta", "zarpe"]
   },
   "partProjectsProbe": {
     "keys": [
@@ -22021,7 +22234,8 @@
             "stale_alert": false,
             "client_portal": true,
             "public_showcase": true,
-            "transport_offer_from": null
+            "transport_offer_from": null,
+            "client_arrival_state_id": null
           },
           "audit": {
             "new": {
@@ -23560,7 +23774,8 @@
             "stale_alert": false,
             "client_portal": false,
             "public_showcase": false,
-            "transport_offer_from": "usa"
+            "transport_offer_from": "usa",
+            "client_arrival_state_id": null
           },
           "audit": {
             "new": {
@@ -23597,7 +23812,8 @@
             "stale_alert": true,
             "client_portal": true,
             "public_showcase": true,
-            "transport_offer_from": null
+            "transport_offer_from": null,
+            "client_arrival_state_id": null
           },
           "audit": {
             "new": {
@@ -23692,7 +23908,8 @@
             "stale_alert": false,
             "client_portal": false,
             "public_showcase": false,
-            "transport_offer_from": null
+            "transport_offer_from": null,
+            "client_arrival_state_id": null
           },
           "rulesStillOff": true
         },

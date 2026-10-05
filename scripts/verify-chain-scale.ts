@@ -204,11 +204,6 @@ interface AdminOpsFactRow {
   state_entered_at: string
   pending_docs_count: number
   approved_document_type_ids: string[]
-  shipment_id: string | null
-  shipment_reference: string | null
-  shipment_status: string | null
-  declaration_id: string | null
-  declaration_dui_number: string | null
   total_in_phase: number
 }
 
@@ -711,8 +706,6 @@ async function main() {
   const sampleVehicleId = psql(`
     select v.id from public.vehicles v
      join public.vehicle_states vs on vs.id = v.current_state_id
-     join public.shipment_vehicles sv
-       on sv.vehicle_id = v.id and sv.removed_at is null
     where vs.is_logistics_phase and vs.is_active and not vs.is_final
       and exists (
         select 1 from public.vehicle_documents vd
@@ -726,28 +719,15 @@ async function main() {
       (select count(*) from public.vehicle_documents vd
         where vd.vehicle_id = v.id and vd.status = 'uploaded' and vd.deleted_at is null) as pending_docs_count,
       (select count(distinct vd.document_type_id) from public.vehicle_documents vd
-        where vd.vehicle_id = v.id and vd.status = 'approved' and vd.deleted_at is null) as approved_types_count,
-      sv.shipment_id::text as shipment_id,
-      coalesce(cv.declaration_id::text, '') as declaration_id
+        where vd.vehicle_id = v.id and vd.status = 'approved' and vd.deleted_at is null) as approved_types_count
     from public.vehicles v
     left join lateral (
       select hh.changed_at from public.vehicle_state_history hh
        where hh.vehicle_id = v.id and hh.to_state_id = v.current_state_id
        order by hh.changed_at desc limit 1) h on true
-    left join lateral (
-      select ssv.shipment_id from public.shipment_vehicles ssv
-       where ssv.vehicle_id = v.id and ssv.removed_at is null limit 1) sv on true
-    left join lateral (
-      select ccv.declaration_id from public.customs_declaration_vehicles ccv
-       where ccv.vehicle_id = v.id and ccv.removed_at is null limit 1) cv on true
     where v.id = '${sampleVehicleId}'::uuid;`)
-  const [
-    oracleStateEnteredAt,
-    oraclePendingDocs,
-    oracleApprovedTypesCount,
-    oracleShipmentId,
-    oracleDeclarationId,
-  ] = oracle.split('|')
+  const [oracleStateEnteredAt, oraclePendingDocs, oracleApprovedTypesCount] =
+    oracle.split('|')
   const { rows: sampleRows } = await adminOperationsFacts(
     await signIn('owner@importadora.bo'),
     200,
@@ -778,16 +758,6 @@ async function main() {
       oracleApprovedTypesCount,
     'la cantidad de tipos de documento aprobados coincide',
     `RPC=${sampleRow?.approved_document_type_ids.length} oráculo=${oracleApprovedTypesCount}`,
-  )
-  check(
-    sampleRow?.shipment_id === oracleShipmentId,
-    'shipment_id (embarque activo) coincide',
-    `RPC=${sampleRow?.shipment_id} oráculo=${oracleShipmentId}`,
-  )
-  check(
-    (sampleRow?.declaration_id ?? '') === oracleDeclarationId,
-    'declaration_id (declaración activa) coincide',
-    `RPC=${sampleRow?.declaration_id} oráculo=${oracleDeclarationId}`,
   )
 
   console.log()

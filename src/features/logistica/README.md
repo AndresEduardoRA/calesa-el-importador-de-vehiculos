@@ -41,7 +41,10 @@ los modelos nuevos. Hoy:
 
 Lo que la política protegía sigue valiendo: una UI nueva trabaja a nivel de vehículo y de la referencia de
 transporte, no de `shipments` (congelada): el único lector que queda de esa tabla en `src/` es la
-traducción de una URL vieja (`?embarque=<id>` → su referencia, `legacyShipmentHref`).
+traducción de una URL vieja (`?embarque=<id>` → su referencia, `legacyShipmentHref`). En la base, desde
+H19 (`20261005210000`), sólo `_trash_purge_one` nombra `shipment_vehicles` (borra las filas del vehículo
+al purgarlo); el portal del cliente y el Dashboard dejaron de leerla, y
+`test/sql-parity/portal-embarque.sql-parity.test.ts` falla si aparece otro lector.
 
 **Embarques, desde el 2026-10-05** (paso de Embarques de
 `docs/auditoria-coherencia.md`, H4–H7): `/logistica/embarques` dejó de ser la
@@ -52,9 +55,10 @@ se borran).
 
 ### «Pertenece a», el filtro por referencia y el menú (2026-10-05)
 
-- **`logistics_vehicles` / `logistics_vehicles_scoped`** ganan `shipment_reference` (18 columnas las dos):
-  `vehicle_transport.booking_reference` recortada, NULL si está en blanco. `active_shipment_id` **no se
-  quitó** y es un resto sin lector: nada de `src/` la lee (`docs/DECISIONES.md`).
+- **`logistics_vehicles` / `logistics_vehicles_scoped`** ganan `shipment_reference`:
+  `vehicle_transport.booking_reference` recortada, NULL si está en blanco. `active_shipment_id` (de
+  `shipment_vehicles`, congelada) se quitó en H19 (`20261005210000`): las dos vistas quedan en **17
+  columnas**, las mismas en las dos.
 - **`?embarque=` filtra por la referencia** (sin distinguir mayúsculas ni espacios; `none` = sin
   referencia). El argumento de la RPC (`p_shipment_id` de `logistics_chain_scope`, y por tanto de
   `logistics_chain_summary` y `logistics_document_coverage`) **conserva su nombre aunque ahora recibe una
