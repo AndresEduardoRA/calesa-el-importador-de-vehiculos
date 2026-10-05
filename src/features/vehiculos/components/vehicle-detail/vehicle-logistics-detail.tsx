@@ -20,6 +20,7 @@ import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
 import { buildDecisionCard } from '@/features/logistica/lib/decision-card'
 import { isAdvanceTargetReachable } from '@/features/logistica/lib/advance-panel'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
+import type { TaxDueLabel } from '@/features/logistica/lib/tax-payment'
 import {
   bitacoraTileSummary,
   documentsTileSummary,
@@ -40,6 +41,7 @@ import type { PortOption } from '@/features/logistica/queries/vehicle-transport'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
 import {
+  BelongsToCard,
   DecisionCard,
   PhaseRail,
   RetiredPhaseNotice,
@@ -97,8 +99,9 @@ import { MarginCard } from './margin-card'
  * **`#gastos-panel` y `#relaciones` ahora abren su cajón** en vez de hacer
  * scroll a un nodo que antes existía siempre — `VehicleDrawerGrid` escucha
  * esos dos hashes (los mismos strings de siempre, no se renombraron) y los
- * traduce a *Plata* / *Relaciones*. Este último muestra únicamente la ficha
- * comercial, cliente y cotizaciones; las agrupaciones operativas se retiraron.
+ * traduce a *Plata* / *Relaciones*. Este último muestra la ficha comercial,
+ * cliente y cotizaciones; el embarque y la declaración van aparte, en la
+ * tarjeta `BelongsToCard` («Pertenece a»), debajo del transporte.
  *
  * **`VehicleQuickLinks` perdió sus atajos "Gastos" y "La cadena"** — ver su
  * propio comentario: a 1440×900 con los cuatro cajones, la fila de 4
@@ -151,6 +154,9 @@ export function VehicleLogisticsDetail({
   contactCompanies,
   canWriteDocuments,
   canWriteExpenses,
+  shipmentReference,
+  activeCustomsDeclaration,
+  customsTaxDue,
   margin,
   relationsAnchor,
   relations,
@@ -209,6 +215,13 @@ export function VehicleLogisticsDetail({
   contactCompanies: { id: string; name: string }[]
   canWriteDocuments: boolean
   canWriteExpenses: boolean
+  /** La referencia de embarque de su transporte (el grupo al que pertenece),
+   *  o `null` si no tiene. */
+  shipmentReference: string | null
+  activeCustomsDeclaration: { id: string; duiNumber: string | null } | null
+  /** Plazo de tributos de esa declaración, ya redactado por `taxDueLabel()` en
+   *  el servidor. `null` cuando no hay declaración activa. */
+  customsTaxDue: TaxDueLabel | null
   /** `null` si `canReadMargin` es falso o la función no devolvió datos. */
   margin: VehicleMargin | null
   /** Id del ancla de la sección Relaciones, para la fila `Cliente`. */
@@ -406,6 +419,12 @@ export function VehicleLogisticsDetail({
         containerWindow={containerWindow ?? null}
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
+      />
+
+      <BelongsToCard
+        shipmentReference={shipmentReference}
+        activeCustomsDeclaration={activeCustomsDeclaration}
+        customsTaxDue={customsTaxDue}
       />
 
       {partsCard}

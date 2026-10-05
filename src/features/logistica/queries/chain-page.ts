@@ -13,7 +13,7 @@ import {
   type ChainGroup,
   type ChainRibbonPhase,
 } from '../lib/chain-groups'
-import { parseLogisticsFilters } from '../lib/logistics-filters'
+import { resolveLogisticsFilters } from './shipment-groups'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export interface ChainScreenData {
@@ -45,7 +45,7 @@ export async function getChainScreenData(
   searchParams: FilterSearchParams,
   page: number,
 ): Promise<ChainScreenData> {
-  const filters = parseLogisticsFilters(searchParams)
+  const filters = await resolveLogisticsFilters(searchParams)
   const q = searchParams.q
 
   const [list, summary, states, durations, stalePolicy] = await Promise.all([

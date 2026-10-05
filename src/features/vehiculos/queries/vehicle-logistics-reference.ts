@@ -7,12 +7,19 @@ import {
   getVehicleWaitFacts,
 } from '@/features/logistica/queries/vehicle-field-facts'
 import { unmetWaitLabels } from '@/features/logistica/lib/vehicle-waits'
+import {
+  getVehicleBelongsTo,
+  type VehicleBelongsTo,
+} from '@/features/logistica/queries/vehicle-belongs-to'
 
 export interface VehicleLogisticsReferenceData {
   /** false = RLS no dejó ver nada de este vehículo (no es "de este asesor"). */
   hasAccess: boolean
   /** Documentos con status = 'uploaded', esperando aprobar o rechazar. */
   pendingReviewCount: number
+  /** Su embarque (el grupo de su referencia) y su declaración activa, si
+   *  tiene: las filas «Embarque» y «Declaración» de la sección Logística. */
+  belongsTo: VehicleBelongsTo
   /** stateId -> lo que falta para entrar (solo requisitos bloqueantes): documentos, datos y,
    *  desde E2, esperas a repuestos. */
   missingRequirementsByState: Record<string, string[]>
@@ -21,6 +28,7 @@ export interface VehicleLogisticsReferenceData {
 const EMPTY: VehicleLogisticsReferenceData = {
   hasAccess: false,
   pendingReviewCount: 0,
+  belongsTo: { shipment: null, declaration: null },
   missingRequirementsByState: {},
 }
 
@@ -60,6 +68,7 @@ export async function getVehicleLogisticsReference(
     { data: fieldRequirements },
     fieldFactsByVehicle,
     waitFactsByVehicle,
+    belongsTo,
   ] = await Promise.all([
     supabase
       .from('vehicle_documents')
@@ -78,6 +87,7 @@ export async function getVehicleLogisticsReference(
       .eq('kind', 'field'),
     getVehicleFieldFacts(supabase, [vehicleId]),
     getVehicleWaitFacts(supabase, [vehicleId]),
+    getVehicleBelongsTo(vehicleId),
   ])
 
   const docs = documents ?? []
@@ -134,6 +144,7 @@ export async function getVehicleLogisticsReference(
   return {
     hasAccess: true,
     pendingReviewCount: docs.filter((d) => d.status === 'uploaded').length,
+    belongsTo,
     missingRequirementsByState,
   }
 }

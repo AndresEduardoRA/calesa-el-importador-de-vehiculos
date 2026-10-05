@@ -28,9 +28,10 @@ import {
   DECLARACION_NONE,
   EMBARQUE_NONE,
   LOGISTICS_FILTER_PARAMS,
-  parseLogisticsFilters,
   resolveBoardStates,
+  shipmentRefPattern,
 } from '../lib/logistics-filters'
+import { resolveLogisticsFilters } from './shipment-groups'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const LOGISTICS_LIST_PAGE_SIZE = 20
@@ -45,7 +46,10 @@ export interface LogisticsVehicleRow {
   currentStateId: string
   daysInState: number
   pendingDocsCount: number
-  activeShipmentId: string | null
+  /** La referencia del embarque (`vehicle_transport.booking_reference`
+   *  recortada) = la clave del grupo de `/logistica/embarques`; `null` si no
+   *  tiene. */
+  shipmentReference: string | null
   activeDeclarationId: string | null
   activeDeclarationAforo: string | null
   advisorName: string | null
@@ -53,6 +57,10 @@ export interface LogisticsVehicleRow {
   /** `sort_order` de la fase actual. `null` para una fase jubilada que ya no
    *  está en el catálogo del tablero. Solo se usa para agrupar. */
   stateSortOrder?: number | null
+  /** Número de DUI de `activeDeclarationId`, ya resuelto — la columna
+   *  «Pertenece a». `null` = la declaración no tiene número (o no se ve).
+   *  Solo en modo `chain`. */
+  activeDeclarationNumber?: string | null
   /** Destino del camino feliz, ya resuelto. `null` = fin de la cadena o sin
    *  transición hacia adelante — que NO es lo mismo que estar bloqueado. */
   nextState?: { id: string; name: string } | null
@@ -74,6 +82,8 @@ export interface LogisticsVehiclesListOptions {
    *    eso el «Cargar 20 más» duplica o saltea filas empatadas —, ignorando
    *    `?orden=` a propósito: agrupar por fase y ordenar por lote son cosas
    *    incompatibles;
+   *  · resuelve el número de DUI de «Pertenece a» con una query acotada a las
+   *    declaraciones de la página;
    *  · resuelve el destino siguiente y su motivo de bloqueo. Va acá y no en el
    *    llamador porque los documentos aprobados de la página ya están traídos
    *    unas líneas más arriba: pedirlos de nuevo sería una segunda lectura de
@@ -118,7 +128,7 @@ export async function getLogisticsVehiclesList(
   const isChain = mode === 'chain'
   const supabase = await createClient()
   const profile = await requireProfile()
-  const filters = parseLogisticsFilters(searchParams)
+  const filters = await resolveLogisticsFilters(searchParams)
   const q = searchParams[LOGISTICS_FILTER_PARAMS.search]
   const sort = searchParams[LOGISTICS_FILTER_PARAMS.sort]
 
@@ -158,7 +168,7 @@ export async function getLogisticsVehiclesList(
   let query = supabase
     .from(relation)
     .select(
-      'id, lot, name, vin, current_state_id, current_lead_id, created_at, state_entered_at, state_sort_order, state_is_active, pending_docs_count, active_shipment_id, active_declaration_id, active_declaration_aforo',
+      'id, lot, name, vin, current_state_id, current_lead_id, created_at, state_entered_at, state_sort_order, state_is_active, pending_docs_count, shipment_reference, active_declaration_id, active_declaration_aforo',
       { count: 'exact' },
     )
     .is('deleted_at', null)
@@ -178,10 +188,15 @@ export async function getLogisticsVehiclesList(
     ).toISOString()
     query = query.lte('state_entered_at', cutoff)
   }
-  if (filters.shipmentId === EMBARQUE_NONE) {
-    query = query.is('active_shipment_id', null)
-  } else if (filters.shipmentId) {
-    query = query.eq('active_shipment_id', filters.shipmentId)
+  if (filters.shipmentRef === EMBARQUE_NONE) {
+    query = query.is('shipment_reference', null)
+  } else if (filters.shipmentRef) {
+    // La vista ya recorta la referencia: `ILIKE` con el valor escapado es una
+    // igualdad sin distinguir mayúsculas, como el grupo y como la RPC.
+    query = query.ilike(
+      'shipment_reference',
+      shipmentRefPattern(filters.shipmentRef),
+    )
   }
   if (filters.declarationId === DECLARACION_NONE) {
     query = query.is('active_declaration_id', null)
@@ -287,11 +302,25 @@ export async function getLogisticsVehiclesList(
   // cantidad de vehículos, se trae completo), pero `vehicle_documents` sí es
   // por vehículo, así que va acotado a `vehicleIds` (≤20, ya paginado).
   const vehicleIds = rows.map((r) => r.id)
+  // «Pertenece a» (La cadena): el número de DUI de las declaraciones de ESTA
+  // página — un `.in()` acotado a sus ids (≤20), nunca al universo, igual que el
+  // asesor y los documentos. La referencia del embarque no pide nada: ya viene
+  // en la fila de la vista.
+  const declarationIds = isChain
+    ? [
+        ...new Set(
+          rows.flatMap((r) =>
+            r.active_declaration_id ? [r.active_declaration_id] : [],
+          ),
+        ),
+      ]
+    : []
   const [
     { data: requirementsRaw },
     { data: approvedDocs },
     fieldFactsByVehicle,
     waitFactsByVehicle,
+    { data: declarationsRaw },
   ] = await Promise.all([
     supabase
       .from('vehicle_state_requirements')
@@ -306,7 +335,21 @@ export async function getLogisticsVehiclesList(
     getVehicleFieldFacts(supabase, vehicleIds),
     // E2: las esperas a repuestos de ESTA página (los mismos ids), con el gate de quien mira.
     getVehicleWaitFacts(supabase, vehicleIds),
+    declarationIds.length > 0
+      ? supabase
+          .from('customs_declarations')
+          .select('id, dui_number')
+          .in('id', declarationIds)
+      : Promise.resolve({
+          data: [] as { id: string; dui_number: string | null }[],
+        }),
   ])
+  const duiNumberById = new Map<string, string>()
+  for (const d of declarationsRaw ?? []) {
+    if (d.dui_number?.trim()) {
+      duiNumberById.set(d.id, d.dui_number.trim())
+    }
+  }
 
   // Destino siguiente + motivo de bloqueo: dos queries acotadas a los ≤24 ids
   // de fase, las mismas que usa el tablero. `computeTransitionBlock` espeja el
@@ -383,7 +426,7 @@ export async function getLogisticsVehiclesList(
       (now - new Date(r.state_entered_at ?? now).getTime()) / MS_PER_DAY,
     ),
     pendingDocsCount: r.pending_docs_count ?? 0,
-    activeShipmentId: r.active_shipment_id,
+    shipmentReference: r.shipment_reference,
     activeDeclarationId: r.active_declaration_id,
     activeDeclarationAforo: r.active_declaration_aforo,
     advisorName: r.current_lead_id
@@ -401,6 +444,13 @@ export async function getLogisticsVehiclesList(
       currentSortOrder: stateSortOrder.get(r.current_state_id) ?? null,
     }),
     stateSortOrder: r.state_sort_order,
+    ...(isChain
+      ? {
+          activeDeclarationNumber: r.active_declaration_id
+            ? (duiNumberById.get(r.active_declaration_id) ?? null)
+            : null,
+        }
+      : {}),
     ...nextFor(
       r.current_state_id,
       approvedFactsByVehicle.get(r.id) ?? [],

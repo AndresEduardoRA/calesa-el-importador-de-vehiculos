@@ -58,6 +58,13 @@ export interface PreviewRow {
 export interface TrashPartsProbeSnapshot {
   /** La vista previa del owner, por vehículo de la sonda. */
   preview: Record<string, PreviewRow>
+  /**
+   * Los códigos de advertencia de tres vehículos que separan la condición de «en un embarque»
+   * (20261005190000): `emb_final` (referencia, fase final), `emb_frozen` (shipment_vehicles
+   * activo, sin referencia) y `emb_blank` (referencia en blanco). Fuera de `preview` para no
+   * mover el golden `trash-parts.pre-b11.json`.
+   */
+  embarque: Record<string, string[]>
   /** Los motivos de siempre, sin repuestos: lo que NO tiene que cambiar. */
   unchanged: {
     /** El asesor, con los demás motivos y con un vehículo limpio. */
@@ -238,6 +245,7 @@ declare
   v_adv       uuid;
   v_adv2      uuid;
   v_state     uuid;
+  v_final_state uuid;
   v_pre_state uuid;
   v_lead      uuid;
   v_ps_init   uuid;
@@ -287,6 +295,7 @@ begin
   end if;
 
   select id into v_state from public.vehicle_states where is_initial limit 1;
+  select id into v_final_state from public.vehicle_states where is_final and is_active order by sort_order limit 1;
   select id into v_pre_state from public.vehicle_states
    where not is_logistics_phase order by sort_order asc limit 1;
   if v_state is null or v_pre_state is null then
@@ -382,10 +391,30 @@ begin
   insert into public.vehicle_reservations (vehicle_id, lead_id, advisor_id, status, created_by)
   values ((v_veh ->> 'w_res')::uuid, v_lead, v_owner, 'confirmed', v_owner);
 
+  -- «En un embarque» (desde 20261005190000): referencia de embarque en vehicle_transport y
+  -- vehículo en curso. Hasta entonces era una fila de shipment_vehicles, congelada en el paso de
+  -- Embarques; el código y el texto de la advertencia (embarque_activo) no cambiaron.
+  insert into public.vehicle_transport (vehicle_id, booking_reference)
+  values ((v_veh ->> 'w_ship')::uuid, 'SONDAB11' || v_tag);
+
+  -- Los tres casos que la condición nueva separa, FUERA de preview (el golden no se regenera):
+  --   emb_final   referencia, pero el vehículo está en una fase final → no está «en curso»
+  --   emb_frozen  una fila de shipment_vehicles activa y SIN referencia → ya no cuenta (el caso del
+  --               aviso «para siempre» de un vehículo que estaba en un embarque al congelarse)
+  --   emb_blank   referencia en blanco → no es una referencia
   insert into public.shipments (reference, status, eta)
-  values ('SONDAB11' || v_tag, 'planned', now() + interval '1 day') returning id into v_ship;
+  values ('SONDAB11F' || v_tag, 'planned', now() + interval '1 day') returning id into v_ship;
+  foreach v_key in array array['emb_final', 'emb_frozen', 'emb_blank'] loop
+    insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+    values ('SONDAB11' || v_tag || v_key, 'Sonda B11 ' || v_key, 'Sonda', 'B11', v_adv, v_adv,
+            case when v_key = 'emb_final' then v_final_state else v_state end);
+  end loop;
+  insert into public.vehicle_transport (vehicle_id, booking_reference)
+  select v.id, 'SONDAB11E' || v_tag from public.vehicles v where v.name = 'Sonda B11 emb_final';
+  insert into public.vehicle_transport (vehicle_id, booking_reference)
+  select v.id, '   ' from public.vehicles v where v.name = 'Sonda B11 emb_blank';
   insert into public.shipment_vehicles (shipment_id, vehicle_id)
-  values (v_ship, (v_veh ->> 'w_ship')::uuid);
+  select v_ship, v.id from public.vehicles v where v.name = 'Sonda B11 emb_frozen';
 
   insert into public.customs_declarations (dui_number, tax_due_date)
   values ('SONDAB11' || v_tag, current_date) returning id into v_decl;
@@ -578,6 +607,10 @@ begin
 
   v_out := jsonb_build_object(
     'preview', v_pv,
+    'embarque', (select coalesce(jsonb_object_agg(k, (
+                    select coalesce(jsonb_agg(w ->> 'code' order by w ->> 'code'), '[]'::jsonb)
+                      from jsonb_array_elements(pg_temp.pv_row(v_owner, k) -> 'warnings') w)), '{}'::jsonb)
+                   from unnest(array['emb_final', 'emb_frozen', 'emb_blank']) k),
     'unchanged', jsonb_build_object(
       'advisor', v_un_adv,
       'admin', v_un_adm,

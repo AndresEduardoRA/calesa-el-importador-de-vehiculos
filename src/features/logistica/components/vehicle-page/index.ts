@@ -1,3 +1,4 @@
+export { BelongsToCard } from './belongs-to-card'
 export { DecisionCard } from './decision-card'
 export { PhaseRail } from './phase-rail'
 export { RetiredPhaseNotice } from './retired-phase-notice'

@@ -505,8 +505,8 @@ repuestos (`part_container_groups`) y de RyF §3.2: «así no se reconstruye un
 
 **Alternativa descartada: una tabla `china_containers`** (número, naviera,
 puertos, llegada estimada; las unidades apuntan a ella). Ahorraría la edición por
-lote, pero es el `shipments` que la política del 2026-09-23 acaba de sacar de la
-interfaz (`logistica/README.md:18-33`): una agrupación con su propio ciclo de
+lote, pero es el `shipments` que la política del 2026-09-23 acababa de sacar de la
+interfaz (`logistica/README.md`, hoy revocada; ver la nota de §5.5): una agrupación con su propio ciclo de
 vida, sus «agrupaciones fantasma» y su limpieza. La pantalla igual trabaja por
 contenedor; la base guarda el transporte de cada unidad.
 
@@ -1104,9 +1104,15 @@ cierto.
 
 ### 5.5 Lo que no se hace
 
-Ninguna pantalla nueva lee, nombra ni enlaza `shipments` ni
-`customs_declarations` (política 2026-09-23). El cotizador no se toca: sus rutas
-de transporte (`transport_routes`) no son puertos ni son de un flujo.
+Ninguna pantalla nueva lee `shipments` (la entidad **congelada** desde el paso de Embarques) ni
+la tabla `shipment_vehicles`: lo que se ve de un embarque sale de `vehicle_transport`, agrupado por
+la referencia. **La política del 2026-09-23 —que además prohibía nombrar o enlazar embarques y
+declaraciones— se revocó el 2026-10-05** (`docs/DECISIONES.md`, «Se revoca la política del
+2026-09-23»): el menú de Logística, la columna «Pertenece a» de La cadena, sus filtros, las dos
+fichas y «¿Dónde está?» ya enlazan a `/logistica/embarques` y `/logistica/declaraciones`.
+Bandeja, Medición, Dashboard, el explicador del flujo y Contactos siguen sin proyectarlos, por
+decisión del dueño y por ahora. El cotizador no se toca: sus rutas de transporte
+(`transport_routes`) no son puertos ni son de un flujo.
 
 ---
 

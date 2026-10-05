@@ -117,7 +117,8 @@ en cada una. La query cuenta encargados, gastos, fichas de transporte de
 vehículo y, desde B3b, **repuestos** (`part_items`, por las cinco FK de empresa:
 proveedor, bodega EEUU, transportista, naviera y taller: todas `ON DELETE SET
 NULL`); `Dónde aparece` muestra gastos, transporte y repuestos porque embarques
-y declaraciones están ocultos de toda la UI. El conteo de repuestos lo hace la
+y declaraciones no se proyectan acá «por ahora» (decisión del dueño del 2026-10-05, que
+revocó la política de UI del 2026-09-23 para el resto de la aplicación). El conteo de repuestos lo hace la
 RLS de `part_items`: quien no tenga `parts.project.read` ve 0 (el borrado nunca
 se frena, sólo se avisa) — el mismo límite que `vehicle_transport` con
 `logistics.read.all`. Suma también `partQuotes`: las **cotizaciones de

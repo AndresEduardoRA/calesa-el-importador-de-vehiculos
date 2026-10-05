@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:99641c0655b33f7b859d248769072a63306502e86afef4d4a57f8a82f3f38d99",
+  "migrationsDigest": "sha256:309915d67204034fa4b118b96e38e3d2b24d3b5c1949cf59dc715924c066ec68",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -141,7 +141,8 @@
     "20261005150000_expense_category_log_action.sql",
     "20261005160000_customs_declaration_by_phase.sql",
     "20261005170000_flow_wait_lifted_log_action.sql",
-    "20261005180000_flow_waits_lifted_from_other_flow.sql"
+    "20261005180000_flow_waits_lifted_from_other_flow.sql",
+    "20261005190000_logistics_revoke_hiding_policy.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -1057,7 +1058,7 @@
       "securityDefiner": false
     },
     "logistics_inbox_facts": {
-      "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(p_scoped) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz. Es EL MISMO CTE que logistics_chain_summary(),\n    -- que a su vez espeja lib/next-phase.ts (`nextBoardPhase`): la fase de\n    -- tablero alcanzable con el menor sort_order mayor al actual, desempatada\n    -- por id. G6 comparte esta resolución con G4, no la forkea.\n    -- `to_id` NULL = fin de la cadena, que NO es lo mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  tax as (\n    -- El estado de pago de cada declaración visible, TAL CUAL lo decide G8.\n    -- SECURITY INVOKER en las dos puntas, así que la RLS de\n    -- customs_declaration_vehicles y vehicle_expenses recorta sola: el asesor\n    -- ve SU denominador, con la misma definición que recorta sus filas.\n    select s.declaration_id, s.status\n      from public.logistics_customs_tax_status() s\n  ),\n  missing as (\n    -- Los requisitos BLOQUEANTES del destino que no tienen un documento\n    -- aprobado y no borrado. `r.is_blocking` es lo que garantiza que los 5\n    -- requisitos que sembró G3 —todos is_blocking = false— no puedan mandar a\n    -- nadie al grupo de bloqueados: no llegan hasta acá.\n    -- Mismo criterio y mismo orden de validación que change_vehicle_state() y\n    -- que computeTransitionBlock(), así que el conteo del encabezado y el\n    -- motivo que muestra la fila son el mismo hecho.\n    select v.vehicle_id as mv_id,\n           array_agg(dt.name order by dt.name) as docs\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking\n      join public.document_types dt on dt.id = r.document_type_id\n     where not exists (\n             select 1\n               from public.vehicle_documents vd\n              where vd.vehicle_id = v.vehicle_id\n                and vd.document_type_id = r.document_type_id\n                and vd.status = 'approved'\n                and vd.deleted_at is null)\n     group by v.vehicle_id\n  ),\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las esperas bloqueantes del destino a\n  -- repuestos, no cumplidas. La cuenta es la de _vehicle_parts_wait (gate de quien mira, sólo\n  -- números) y la etiqueta la de _parts_wait_label; una espera que no aplica no devuelve fila.\n  missing_waits as (\n    select v.vehicle_id as mv_id,\n           array_agg(public._parts_wait_label(ps.name, w.total, w.arrived, w.ended) order by ps.name) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'wait'\n      join public.part_states ps on ps.id = r.wait_part_state_id\n     cross join lateral public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n     where w.applies and w.pending > 0\n     group by v.vehicle_id\n  ),\n  -- A5b: requisitos de dato bloqueantes del destino, no satisfechos. El\n  -- `missing` de arriba ya deja afuera una fila `kind = 'field'` por su\n  -- INNER JOIN a document_types (document_type_id NULL nunca matchea) —\n  -- este CTE es el complemento que SÍ la evalúa.\n  missing_fields as (\n    select v.vehicle_id as mv_id,\n           array_agg(cat.label order by cat.label) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'field'\n      join public._vehicle_state_requirement_fields() cat on cat.field_key = r.field_key\n     where not public._vehicle_field_is_set(v.vehicle_id, r.field_key)\n     group by v.vehicle_id\n  )\n  select\n    lv.id,\n    lv.lot,\n    lv.name,\n    lv.current_state_id,\n    vs.name,\n    vs.color,\n    lv.state_entered_at,\n    (b.id is not null)                                      as in_chain,\n    (np.to_id is not null)                                  as has_next,\n    np.to_id,\n    nb.name,\n    coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])\n                                                          || coalesce(mw.labels, '{}'::text[])\n                                                             as missing_blocking_docs,\n    (cardinality(coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])) > 0)\n    or cardinality(coalesce(mw.labels, '{}'::text[])) > 0\n                                                             as is_blocked,\n    -- «Vencido en aduana»: vencido o venciendo hoy, Y TODAVÍA SIN PAGAR.\n    --\n    -- La condición de «pagada» NO se escribe acá: sale del `case` de\n    -- logistics_customs_tax_status(), que es su único lugar en el proyecto\n    -- (G8). Repetir el predicado sería la segunda definición que esa función\n    -- existe para evitar, y es exactamente lo que producía el bug: la Bandeja\n    -- metía en «Vencido en aduana» una DUI que /logistica/declaraciones pinta\n    -- «Pagado el …» y que el badge de la sidebar ya no contaba.\n    --\n    -- El `<= p_today` se CONSERVA y es a propósito distinto del `< p_today` de\n    -- logistics_customs_overdue_count(): el badge cuenta vencidas, la Bandeja\n    -- incluye además las que vencen hoy —todavía se puede hacer algo—.\n    --\n    -- coalesce(..., 'sin-pago') no es defensa cosmética: si una declaración no\n    -- llegara a la función de arriba, el vehículo tiene que seguir apareciendo.\n    -- Una DUI nunca se marca pagada por ausencia de dato.\n    (cd.tax_due_date is not null\n     and cd.tax_due_date <= p_today\n     and coalesce(t.status, 'sin-pago') <> 'pagado')        as customs_overdue,\n    cd.id,\n    cd.dui_number,\n    cd.tax_due_date,\n    -- «Embarque por cerrar»: sin arribo confirmado y con la ETA ya dentro del\n    -- plazo de aviso. Es el predicado de la rama `eta` de\n    -- getUpcomingDeadlines() (`.is('arrived_at', null)` + la ventana\n    -- logistics_eta_warn_days de app_settings), resuelto por VEHÍCULO en vez de\n    -- por embarque, y sin su ventana hacia atrás de 30 días: recortar el pasado\n    -- escondería justamente los embarques que más tarde llevan.\n    -- La ETA se lleva al calendario de Bolivia antes de comparar, igual que\n    -- boliviaDateKey() en TypeScript.\n    (sh.id is not null\n     and sh.arrived_at is null\n     and sh.eta is not null\n     and (sh.eta at time zone 'America/La_Paz')::date <= p_today + p_eta_warn_days)\n                                                            as shipment_pending,\n    sh.id,\n    sh.reference,\n    sh.eta\n  from veh v\n  join public.logistics_vehicles lv on lv.id = v.vehicle_id\n  join public.vehicle_states vs     on vs.id = lv.current_state_id\n  left join board b                 on b.id = lv.current_state_id\n  left join next_phase np           on np.from_id = lv.current_state_id\n  left join public.vehicle_states nb on nb.id = np.to_id\n  left join missing m                on m.mv_id = lv.id\n  left join missing_fields mf        on mf.mv_id = lv.id\n  left join missing_waits mw         on mw.mv_id = lv.id\n  left join public.customs_declarations cd on cd.id = lv.active_declaration_id\n  left join tax t                          on t.declaration_id = cd.id\n  left join public.shipments sh            on sh.id = lv.active_shipment_id;\n",
+      "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(p_scoped) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz. Es EL MISMO CTE que logistics_chain_summary(),\n    -- que a su vez espeja lib/next-phase.ts (`nextBoardPhase`): la fase de\n    -- tablero alcanzable con el menor sort_order mayor al actual, desempatada\n    -- por id. G6 comparte esta resolución con G4, no la forkea.\n    -- `to_id` NULL = fin de la cadena, que NO es lo mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  missing as (\n    -- Los requisitos BLOQUEANTES del destino que no tienen un documento\n    -- aprobado y no borrado. `r.is_blocking` es lo que garantiza que los 5\n    -- requisitos que sembró G3 —todos is_blocking = false— no puedan mandar a\n    -- nadie al grupo de bloqueados: no llegan hasta acá.\n    -- Mismo criterio y mismo orden de validación que change_vehicle_state() y\n    -- que computeTransitionBlock(), así que el conteo del encabezado y el\n    -- motivo que muestra la fila son el mismo hecho.\n    select v.vehicle_id as mv_id,\n           array_agg(dt.name order by dt.name) as docs\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking\n      join public.document_types dt on dt.id = r.document_type_id\n     where not exists (\n             select 1\n               from public.vehicle_documents vd\n              where vd.vehicle_id = v.vehicle_id\n                and vd.document_type_id = r.document_type_id\n                and vd.status = 'approved'\n                and vd.deleted_at is null)\n     group by v.vehicle_id\n  ),\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las esperas bloqueantes del destino a\n  -- repuestos, no cumplidas. La cuenta es la de _vehicle_parts_wait (gate de quien mira, sólo\n  -- números) y la etiqueta la de _parts_wait_label; una espera que no aplica no devuelve fila.\n  missing_waits as (\n    select v.vehicle_id as mv_id,\n           array_agg(public._parts_wait_label(ps.name, w.total, w.arrived, w.ended) order by ps.name) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'wait'\n      join public.part_states ps on ps.id = r.wait_part_state_id\n     cross join lateral public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n     where w.applies and w.pending > 0\n     group by v.vehicle_id\n  ),\n  -- A5b: requisitos de dato bloqueantes del destino, no satisfechos. El\n  -- `missing` de arriba ya deja afuera una fila `kind = 'field'` por su\n  -- INNER JOIN a document_types (document_type_id NULL nunca matchea) —\n  -- este CTE es el complemento que SÍ la evalúa.\n  missing_fields as (\n    select v.vehicle_id as mv_id,\n           array_agg(cat.label order by cat.label) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'field'\n      join public._vehicle_state_requirement_fields() cat on cat.field_key = r.field_key\n     where not public._vehicle_field_is_set(v.vehicle_id, r.field_key)\n     group by v.vehicle_id\n  )\n  select\n    lv.id,\n    lv.lot,\n    lv.name,\n    lv.current_state_id,\n    vs.name,\n    vs.color,\n    lv.state_entered_at,\n    (b.id is not null)                                      as in_chain,\n    (np.to_id is not null)                                  as has_next,\n    np.to_id,\n    nb.name,\n    coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])\n                                                          || coalesce(mw.labels, '{}'::text[])\n                                                             as missing_blocking_docs,\n    (cardinality(coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])) > 0)\n    or cardinality(coalesce(mw.labels, '{}'::text[])) > 0\n                                                             as is_blocked\n  from veh v\n  join public.logistics_vehicles lv on lv.id = v.vehicle_id\n  join public.vehicle_states vs     on vs.id = lv.current_state_id\n  left join board b                 on b.id = lv.current_state_id\n  left join next_phase np           on np.from_id = lv.current_state_id\n  left join public.vehicle_states nb on nb.id = np.to_id\n  left join missing m                on m.mv_id = lv.id\n  left join missing_fields mf        on mf.mv_id = lv.id\n  left join missing_waits mw         on mw.mv_id = lv.id;\n",
       "args": "p_scoped boolean, p_today date, p_eta_warn_days integer",
       "config": [],
       "securityDefiner": false
@@ -3733,7 +3734,7 @@
     "logistics_customs_tax_status": [
       "_vehicle_customs_truth",
       "logistics_customs_overdue_count",
-      "logistics_inbox_facts"
+      "notify_customs_tax_due"
     ],
     "purpose_key = 'customs_taxes'": ["_customs_tax_category_id"],
     "serialization_failure": []
@@ -5401,9 +5402,9 @@
         "office_vehicles",
         "quote_invoices",
         "quotes",
-        "shipment_vehicles",
         "vehicle_payments",
         "vehicle_reservations",
+        "vehicle_transport",
         "vehicles"
       ],
       "webRelations": [],
@@ -5676,7 +5677,7 @@
       "mentionsDeletedAt": true
     },
     "public.logistics_chain_scope": {
-      "tables": ["vehicles"],
+      "tables": ["vehicle_transport", "vehicles"],
       "webRelations": [],
       "securityDefiner": false,
       "mentionsDeletedAt": true
@@ -5711,11 +5712,7 @@
       "mentionsDeletedAt": true
     },
     "public.logistics_inbox_facts": {
-      "tables": [
-        "customs_declaration_vehicles",
-        "vehicle_documents",
-        "vehicle_expenses"
-      ],
+      "tables": ["vehicle_documents"],
       "webRelations": [],
       "securityDefiner": false,
       "mentionsDeletedAt": true
@@ -5746,12 +5743,6 @@
     },
     "public.notify_reservation_win": {
       "tables": ["vehicle_reservations", "vehicles"],
-      "webRelations": [],
-      "securityDefiner": true,
-      "mentionsDeletedAt": true
-    },
-    "public.notify_shipment_eta_due": {
-      "tables": ["shipment_vehicles", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -5902,7 +5893,6 @@
         "customs_declaration_vehicles",
         "office_vehicles",
         "quotes",
-        "shipment_vehicles",
         "vehicle_documents",
         "vehicle_expenses",
         "vehicle_follow_ups",
@@ -5910,6 +5900,7 @@
         "vehicle_payments",
         "vehicle_reservations",
         "vehicle_state_history",
+        "vehicle_transport",
         "vehicles"
       ],
       "webRelations": [],
@@ -6778,17 +6769,6 @@
           "mixedCount": 1,
           "onlyTrashedNotified": false
         }
-      },
-      "shipmentEtaDue": {
-        "withoutUser": true,
-        "before": {
-          "mixedCount": 2,
-          "onlyTrashedNotified": true
-        },
-        "after": {
-          "mixedCount": 1,
-          "onlyTrashedNotified": false
-        }
       }
     },
     "writers": {
@@ -6872,6 +6852,11 @@
         "u6": true,
         "u7": true,
         "u8b": true
+      },
+      "u7Controls": {
+        "finalPhaseStillCandidate": true,
+        "frozenOnlyStillCandidate": true,
+        "blankReferenceStillCandidate": true
       },
       "baselineIncluded": true
     },
@@ -13653,6 +13638,48 @@
       "umbral propio 5 días": ["a_adv", "a_x", "admin", "otro_admin", "owner"]
     },
     "ruleOffAgain": 0
+  },
+  "customsTaxNoticeProbe": {
+    "acl": {
+      "anon": false,
+      "serviceRole": true,
+      "authenticated": false
+    },
+    "cron": {
+      "taxJobCommand": "SELECT public.notify_customs_tax_due();",
+      "taxJobScheduled": true
+    },
+    "shape": {
+      "types": ["customs_tax_due"],
+      "refTables": ["customs_declarations"],
+      "todayTitle": "Los tributos vencen hoy",
+      "unpaidTitle": "Tributos por vencer",
+      "overdueTitle": "Plazo de tributos VENCIDO"
+    },
+    "retired": {
+      "shipmentEtaJobScheduled": false,
+      "shipmentEtaEnumValueKept": true,
+      "shipmentEtaFunctionExists": false
+    },
+    "notified": {
+      "far": 0,
+      "paid": 0,
+      "today": 3,
+      "tooold": 0,
+      "unpaid": 3,
+      "overdue": 3,
+      "partial": 3
+    },
+    "recipients": 3,
+    "afterSecondRun": {
+      "far": 0,
+      "paid": 0,
+      "today": 3,
+      "tooold": 0,
+      "unpaid": 3,
+      "overdue": 3,
+      "partial": 3
+    }
   },
   "partProjectsProbe": {
     "keys": [
@@ -21693,6 +21720,11 @@
         "blockers": [],
         "warnings": []
       }
+    },
+    "embarque": {
+      "emb_blank": [],
+      "emb_final": [],
+      "emb_frozen": []
     },
     "structure": {
       "trashVolatility": "v",

@@ -36,8 +36,8 @@ function parsePage(raw: string | undefined): number {
  * hay una entidad «embarque» con sus propios datos. `shipments` quedó congelada.
  *
  * Por defecto se ven los embarques con algún vehículo en una fase que **no** es final; con
- * `?terminados=1` vuelven los terminados y con `?fase=` se mira una fase puntual. La ruta sigue sin
- * entrada en la navegación (política del 2026-09-23): mostrarla es el paso de la revocación.
+ * `?terminados=1` vuelven los terminados y con `?fase=` se mira una fase puntual. Desde el 2026-10-05
+ * tiene entrada en el menú de Logística (revocación de la política del 2026-09-23).
  */
 export default async function EmbarquesPage({
   searchParams,

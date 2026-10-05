@@ -18,6 +18,7 @@ import type { ChinaPartsProbeSnapshot } from './china-parts-probe'
 import type { PhaseOutOfRuleProbeSnapshot } from './phase-out-of-rule-probe'
 import type { PartsWaitLiftProbeSnapshot } from './parts-wait-lift-probe'
 import type { ChinaStaleProbeSnapshot } from './china-stale-probe'
+import type { CustomsTaxNoticeProbeSnapshot } from './customs-tax-notice-probe'
 import type { PartProjectsProbeSnapshot } from './part-projects-probe'
 import type { PartItemStateProbeSnapshot } from './part-item-state-probe'
 import type { PartVehicleArrivalProbeSnapshot } from './part-vehicle-arrival-probe'
@@ -258,6 +259,8 @@ export interface SchemaSnapshot {
   partsWaitLiftProbe: PartsWaitLiftProbeSnapshot
   /** D1: la demora en China (a quién avisa el cron, la ventana de 72 h, el umbral, el parche de la fase), por comportamiento. */
   chinaStaleProbe: ChinaStaleProbeSnapshot
+  /** El aviso de plazo de tributos (`notify_customs_tax_due`) y lo retirado con la política del 2026-09-23, por comportamiento. */
+  customsTaxNoticeProbe: CustomsTaxNoticeProbeSnapshot
   /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */
   partProjectsProbe: PartProjectsProbeSnapshot
   /** B3b: el cambio de fase de un repuesto, por comportamiento. */
@@ -559,6 +562,11 @@ export function partsWaitLiftProbe(): PartsWaitLiftProbeSnapshot {
 /** La sonda de la demora en China (D1). */
 export function chinaStaleProbe(): ChinaStaleProbeSnapshot {
   return loadSnapshot().chinaStaleProbe
+}
+
+/** La sonda del aviso de plazo de tributos (revocación de la política del 2026-09-23). */
+export function customsTaxNoticeProbe(): CustomsTaxNoticeProbeSnapshot {
+  return loadSnapshot().customsTaxNoticeProbe
 }
 
 /** B3a: proyectos, ítems, historial y notas de repuestos, por comportamiento. */

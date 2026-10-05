@@ -19,7 +19,9 @@ import {
  * vacuidad. Es una regla con bordes, fácil de reescribir mal y fácil de
  * reescribir *casi* bien.
  *
- * Ya pasó dos veces. `logistics_inbox_facts()` calculaba «vencido en aduana»
+ * Ya pasó dos veces (y una tercera estuvo a punto: el aviso de plazo de tributos,
+ * `notify_customs_tax_due`, no miraba el pago hasta 20261005190000).
+ * `logistics_inbox_facts()` calculaba «vencido en aduana»
  * SOLO por fecha, así que la Bandeja del día pedía trabajo por una DUI que
  * `/logistica/declaraciones` mostraba `Pagado el …`; y `getUpcomingDeadlines`
  * (la tarjeta «Vencimientos próximos» de Medición) tenía el mismo bug en otra
@@ -132,14 +134,18 @@ describe('SQL: la regla vive en una sola función, y las demás la delegan', () 
     )
   })
 
-  it('logistics_inbox_facts y logistics_customs_overdue_count la DELEGAN', () => {
+  it('notify_customs_tax_due y logistics_customs_overdue_count la DELEGAN', () => {
     // El assert que habría cazado la deriva de G8: hasta G11
-    // logistics_inbox_facts no la llamaba, decidía «vencido» sólo por fecha.
-    // Se exige que estén las dos, no que sean las únicas: un consumidor nuevo
-    // que delega es una mejora, no una regresión.
+    // logistics_inbox_facts no la llamaba, decidía «vencido» sólo por fecha. Desde
+    // 20261005190000 esa función ya no calcula «vencido en aduana» (la Bandeja dejó de
+    // leerlo), y el lugar donde esa deriva volvería a doler es el aviso de plazo de
+    // tributos: hasta entonces no miraba el pago e insistía por una DUI ya pagada.
+    // Se exige que estén las dos, no que sean las únicas: un consumidor nuevo que
+    // delega es una mejora, no una regresión.
     const callers = functionsMentioning('logistics_customs_tax_status')
-    expect(callers).toContain('logistics_inbox_facts')
+    expect(callers).toContain('notify_customs_tax_due')
     expect(callers).toContain('logistics_customs_overdue_count')
+    expect(callers).not.toContain('logistics_inbox_facts')
   })
 
   it('el CASE sigue siendo un «para todos», con el guard del conjunto vacío primero', () => {

@@ -13,7 +13,7 @@ notificaciones/
 ├── types.ts                          # ActionResult
 ├── actions.ts                        # markRead, markAllRead, confirmWebContact, linkWebContactToLead (RPC + revalidatePath)
 ├── lib/
-│   ├── notification-visibility.ts    # política común: oculta avisos de embarques/declaraciones
+│   ├── notification-visibility.ts    # política común: oculta el legado (shipment_eta_due, ref_table shipments)
 │   └── notification-href.ts          # refHref(): a dónde lleva una notificación del listado, según su ref_table
 ├── queries/
 │   ├── notifications-list.ts         # getNotificationsList (server-only, paginado)
@@ -48,13 +48,15 @@ browser, mismo patrón que `cotizaciones/queries/quote-comments.client.ts`).
 `markAll`/`markOne` llaman a las server actions de `actions.ts` y solo
 actualizan el estado local si el RPC fue bien.
 
-**Agrupaciones ocultas en la UI**: la página, el fetch de la campanita y los
+**Legado oculto en la UI**: la página, el fetch de la campanita y los
 inserts de Realtime aplican la misma política de
-`lib/notification-visibility.ts`. Se excluyen los tipos
-`shipment_eta_due`/`customs_tax_due` y cualquier fila cuyo `ref_table` sea
-`shipments`/`customs_declarations`. Las filas históricas pueden permanecer en
-la base. El webhook de Web Push aplica el mismo helper antes de buscar
-suscripciones, por lo que tampoco reaparecen como avisos del sistema.
+`lib/notification-visibility.ts`. Se excluye el tipo `shipment_eta_due` (el aviso de llegada
+estimada de embarque, retirado el 2026-10-05: su función y su cron se borraron, pero Postgres no quita un valor de un
+enum y las filas viejas siguen en la base) y cualquier fila cuyo `ref_table` sea `shipments`
+(la entidad congelada). El aviso de plazo de tributos (`customs_tax_due`, `ref_table`
+`customs_declarations`) **vuelve a verse** con la revocación de la política del 2026-09-23 y
+abre la declaración (`refHref` y los dos service workers). El webhook de Web Push aplica el mismo
+helper antes de buscar suscripciones.
 
 **Página** (`/notificaciones`): `getNotificationsList(from, to)`
 (`queries/notifications-list.ts`) trae la página actual + el total.
@@ -168,8 +170,8 @@ hay confusión posible entre ambos.
 - **Nuevo tipo de notificación**: el enum vive en BD
   (`Enums<'notification_type'>` vía `@/types/database`); en la feature solo
   hay que asegurarse de que `notificationTypeLabel` (en `@/lib/utils`,
-  compartido) tenga la entrada correspondiente. Si proyecta una agrupación
-  oculta, también debe agregarse a `notification-visibility.ts`.
+  compartido) tenga la entrada correspondiente. Si proyecta algo que no debe verse (legado
+  o una agrupación que se oculte), también debe agregarse a `notification-visibility.ts`.
 - **Nuevo destino de `ref_table`**: `refHref()` en `lib/notification-href.ts` **y** la rama de `notificationclick` en **los dos**
   service workers (`public/sw.js` y `src/app/api/sw/route.ts`); `src/app/api/sw/service-workers.test.ts` ejecuta los dos y fija el
   destino de cada `ref_table` (hoy `china_units` → `/china/unidades/[id]`, `leads`, `events`). La diferencia que ya tienen para

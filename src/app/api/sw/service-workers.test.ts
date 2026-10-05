@@ -109,6 +109,17 @@ describe.each([
     expect(opened.openWindow).toBe('/notificaciones')
   })
 
+  it('el aviso de plazo de tributos abre /logistica/declaraciones/[id], y sin id cae a /notificaciones', async () => {
+    const script = await load()
+    expect(
+      (await click(script, { ref_table: 'customs_declarations', ref_id: 'D1' }))
+        .openWindow,
+    ).toBe('/logistica/declaraciones/D1')
+    expect(
+      (await click(script, { ref_table: 'customs_declarations' })).openWindow,
+    ).toBe('/notificaciones')
+  })
+
   it('lo que ya apuntaba a otro lado sigue igual: leads, agenda y un destino desconocido', async () => {
     const script = await load()
     expect(

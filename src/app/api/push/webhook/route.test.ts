@@ -15,6 +15,8 @@ vi.mock('@/lib/supabase/admin', () => ({
 }))
 
 import { NextRequest } from 'next/server'
+import webpush from 'web-push'
+import { createAdminClient } from '@/lib/supabase/admin'
 import * as routeModule from './route'
 
 const { POST } = routeModule
@@ -50,7 +52,7 @@ describe('POST /api/push/webhook', () => {
     expect(res.status).toBe(200)
   })
 
-  it('no envía push de embarques o declaraciones ocultas', async () => {
+  it('no envía push del aviso retirado de llegada estimada de embarque (legado)', async () => {
     process.env.PUSH_WEBHOOK_SECRET = 'el-secreto-correcto'
     const res = await POST(
       postRequest(
@@ -67,6 +69,42 @@ describe('POST /api/push/webhook', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })
+  })
+
+  it('sí envía push del aviso de plazo de tributos', async () => {
+    process.env.PUSH_WEBHOOK_SECRET = 'el-secreto-correcto'
+    const eq = vi
+      .fn()
+      .mockResolvedValue({ data: [{ endpoint: 'e', p256dh: 'p', auth: 'a' }] })
+    const select = vi.fn().mockReturnValue({ eq })
+    const from = vi.fn().mockReturnValue({ select })
+    vi.mocked(createAdminClient).mockReturnValue({ from } as never)
+    vi.mocked(webpush.sendNotification).mockClear()
+
+    const res = await POST(
+      postRequest(
+        { 'x-push-secret': 'el-secreto-correcto' },
+        {
+          record: {
+            recipient_id: 'user-1',
+            type: 'customs_tax_due',
+            title: 'Tributos por vencer',
+            ref_table: 'customs_declarations',
+            ref_id: 'decl-1',
+          },
+        },
+      ),
+    )
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, sent: 1, failed: 0 })
+    expect(from).toHaveBeenCalledWith('push_subscriptions')
+    const sentPayload = vi.mocked(webpush.sendNotification).mock.calls[0]?.[1]
+    expect(JSON.parse(String(sentPayload))).toMatchObject({
+      type: 'customs_tax_due',
+      ref_table: 'customs_declarations',
+      ref_id: 'decl-1',
+    })
   })
 
   it('rechaza la request cuando el secreto no coincide', async () => {

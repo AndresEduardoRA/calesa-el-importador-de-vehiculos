@@ -16,8 +16,7 @@ export async function fetchRecentNotifications(
     .from('notifications')
     .select('*')
     .eq('recipient_id', userId)
-    .neq('type', HIDDEN_NOTIFICATION_TYPES[0])
-    .neq('type', HIDDEN_NOTIFICATION_TYPES[1])
+    .not('type', 'in', `(${HIDDEN_NOTIFICATION_TYPES.join(',')})`)
     .or(
       `ref_table.is.null,ref_table.not.in.(${HIDDEN_NOTIFICATION_REF_TABLES.join(',')})`,
     )

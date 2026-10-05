@@ -324,8 +324,9 @@ tras el rediseño de admin: sin punto de montaje, y con él el CRUD de
   `getBoardPhaseStates` (`queries/board-states.ts`) y `computeTransitionBlock`
   (`lib/state-transition.ts`) — la definición de "fase del tablero" y la de
   "qué bloquea una transición" siguen teniendo un solo dueño. Los CTA navegan
-  solo a `/logistica` o a la ficha del vehículo; las agrupaciones están ocultas
-  por política de UI.
+  solo a `/logistica` o a la ficha del vehículo; embarques y declaraciones siguen
+  sin proyectarse acá «por ahora» (decisión del dueño del 2026-10-05, que revocó la
+  política de UI del 2026-09-23 para el resto de la aplicación).
 - **`configuracion`**: ya no es dependencia de esta feature. `DollarInputs` y su
   acción (`updateDollarRates`) los consume ahora el topbar, no el panel. La prop
   `scale` que se le había agregado para el hero del dashboard quedó sin uso en

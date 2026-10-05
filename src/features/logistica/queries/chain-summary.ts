@@ -60,7 +60,10 @@ export async function getChainSummary(
     p_scoped: scoped,
     ...(q ? { p_q: q } : {}),
     ...(filters.minDays != null ? { p_min_days: filters.minDays } : {}),
-    ...(filters.shipmentId ? { p_shipment_id: filters.shipmentId } : {}),
+    // `p_shipment_id` conserva su nombre pero ahora recibe la REFERENCIA del
+    // embarque (o 'none'), no un id: la RPC la compara sin distinguir
+    // mayúsculas ni espacios.
+    ...(filters.shipmentRef ? { p_shipment_id: filters.shipmentRef } : {}),
     ...(filters.declarationId
       ? { p_declaration_id: filters.declarationId }
       : {}),

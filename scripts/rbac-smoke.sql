@@ -866,7 +866,7 @@ begin
       ('process_ended_auctions',            'trabajo de pg_cron'),
       ('notify_auctions_ending_soon',       'trabajo de pg_cron'),
       ('notify_customs_tax_due',            'trabajo de pg_cron'),
-      ('notify_shipment_eta_due',           'trabajo de pg_cron'),
+      -- 20261005190000: notify_shipment_eta_due se borró (el aviso de llegada estimada de embarque se retiró).
       ('notify_stalled_logistics_vehicles', 'trabajo de pg_cron'),
       -- B1 (docs/repuestos-y-flujos.md §6.6): los dos helpers de las RPC de
       -- catálogos de repuestos. Sólo los llaman ellas; si un autenticado pudiera

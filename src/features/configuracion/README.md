@@ -849,8 +849,8 @@ no borra a ciegas: sin `force`, cuenta cuántos `shipments`,
 `vehicle_transport`, `part_items` (desde B3b: sus puertos de origen y destino) y
 `vehicles` referencian el puerto (las FK son `ON DELETE SET NULL`) y, si hay
 alguno, devuelve `{ needsConfirmation, operations, transport, partItems,
-vehicles }` sin tocar la fila. El nombre `operations` evita exponer la sección
-oculta de embarques en la UI, aunque la comprobación interna siga usando su FK.
+vehicles }` sin tocar la fila. El nombre `operations` se conserva (lo escribió la política del
+2026-09-23, revocada el 2026-10-05; renombrarlo cambia el contrato de la action), aunque la comprobación interna siga usando su FK.
 `partItems` lo cuenta la RLS de `part_items`: sin `parts.project.read` ve 0. `PuertosScreen` usa
 esa respuesta para reabrir el mismo modal de borrado con el conteo genérico,
 un atajo a `togglePortAvailability` ("Deshabilitar en

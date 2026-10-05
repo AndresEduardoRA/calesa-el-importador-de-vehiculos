@@ -45,6 +45,16 @@ export interface TrashBulkCandidatesCriteriaResult {
   /** Por criterio (u1..u8 / c1..c6 / o1..o6): true si, al romper SÓLO ese
    * criterio, el candidato quedó afuera (el comportamiento correcto). */
   criteria: Record<string, boolean>
+  /**
+   * Sólo USA. Tres vehículos que NO tienen huella logística según U7 desde 20261005190000 y por
+   * eso SIGUEN siendo candidatos: una fila de `shipment_vehicles` (congelada) sin referencia, una
+   * referencia en blanco y una referencia con el vehículo en una fase final.
+   */
+  u7Controls?: {
+    frozenOnlyStillCandidate: boolean
+    blankReferenceStillCandidate: boolean
+    finalPhaseStillCandidate: boolean
+  }
 }
 
 export interface TrashBulkCandidatesTruncation {
@@ -99,6 +109,9 @@ begin
   if p_break = 'u1' then v_auction := null; end if;
   if p_break = 'u2' then v_created := now() - interval '5 days'; end if;
   if p_break = 'u3' then v_state := p_log_state; end if;
+  if p_break = 'u7final' then
+    select id into v_state from public.vehicle_states where is_final and is_active order by sort_order limit 1;
+  end if;
   if p_break = 'u8' then v_scraped := now() - interval '2 days'; end if;
 
   insert into public.vehicles
@@ -126,9 +139,25 @@ begin
     insert into public.quotes (created_by, import_source, kind, status, vehicle_id, title)
     values (p_owner, 'usa', 'final', 'active', v_id, 'SondaBulkQuote' || p_tag);
   end if;
+  -- U7: «en un embarque» (desde 20261005190000) = referencia de embarque en vehicle_transport y
+  -- vehículo en curso. Tres CONTROLES que no son criterios y SIGUEN siendo candidatos:
+  --   u7frozen  una fila de shipment_vehicles activa SIN referencia (la tabla quedó congelada)
+  --   u7blank   referencia en blanco
+  --   u7final   referencia, pero el vehículo está en una fase final (no está en curso)
   if p_break = 'u7' then
+    insert into public.vehicle_transport (vehicle_id, booking_reference)
+    values (v_id, 'SONDABULK' || p_tag);
+  end if;
+  if p_break = 'u7frozen' then
     insert into public.shipment_vehicles (shipment_id, vehicle_id, added_by)
     select id, v_id, p_owner from public.shipments limit 1;
+  end if;
+  if p_break = 'u7blank' then
+    insert into public.vehicle_transport (vehicle_id, booking_reference) values (v_id, '   ');
+  end if;
+  if p_break = 'u7final' then
+    insert into public.vehicle_transport (vehicle_id, booking_reference)
+    values (v_id, 'SONDABULK' || p_tag);
   end if;
   if p_break = 'u8b' then
     insert into public.vehicle_follow_ups
@@ -286,7 +315,7 @@ begin
   v_ids := '{}'::jsonb;
   v_id := pg_temp.mk_usa(v_tag, null, v_owner, v_pre_state, v_log_state, v_lead);
   v_ids := v_ids || jsonb_build_object('baseline', v_id);
-  foreach v_break in array array['u1','u2','u3','u4','u5','u6','u7','u8b']
+  foreach v_break in array array['u1','u2','u3','u4','u5','u6','u7','u8b','u7frozen','u7blank','u7final']
   loop
     v_id := pg_temp.mk_usa(v_tag, v_break, v_owner, v_pre_state, v_log_state, v_lead);
     v_ids := v_ids || jsonb_build_object(v_break, v_id);
@@ -310,7 +339,17 @@ begin
     'baselineIncluded', exists (
       select 1 from jsonb_array_elements(v_res->'candidates') c
        where (c->>'id')::uuid = (v_ids->>'baseline')::uuid),
-    'criteria', v_criteria));
+    'criteria', v_criteria,
+    'u7Controls', jsonb_build_object(
+      'frozenOnlyStillCandidate', exists (
+        select 1 from jsonb_array_elements(v_res->'candidates') c
+         where (c->>'id')::uuid = (v_ids->>'u7frozen')::uuid),
+      'blankReferenceStillCandidate', exists (
+        select 1 from jsonb_array_elements(v_res->'candidates') c
+         where (c->>'id')::uuid = (v_ids->>'u7blank')::uuid),
+      'finalPhaseStillCandidate', exists (
+        select 1 from jsonb_array_elements(v_res->'candidates') c
+         where (c->>'id')::uuid = (v_ids->>'u7final')::uuid))));
   v_out := v_out || jsonb_build_object('nullAuctionExcluded', (v_criteria->>'u1')::boolean);
 
   -- =====================================================================

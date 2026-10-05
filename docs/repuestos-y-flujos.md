@@ -93,8 +93,8 @@ Las cinco preguntas que este diseño tenía que contestar:
   específica»), pero la pantalla no dice cuáles la definen.
 - `shipments` une naviera y puertos (`remote_schema.sql:10427`), no tiene
   columna de contenedor, y la política del 2026-09-23
-  (`src/features/logistica/README.md:18`) prohíbe volver a proyectarlo en
-  cualquier UI. Cada vehículo tiene a lo sumo un embarque activo
+  (`src/features/logistica/README.md`, **revocada el 2026-10-05**) prohibía volver a
+  proyectarlo en cualquier UI. Cada vehículo tiene a lo sumo un embarque activo
   (`shipment_vehicles_active_vehicle_uq`, `:13104`).
 - `contact_categories` no tiene `key` (sólo `name` único) y tanto categorías
   como empresas son de admin/owner por rol (`:14709`, `:14716-14730`,
@@ -454,9 +454,11 @@ que ya la referencian siguen mostrando su nombre por `parts_contact_names`.
 
 ### 3.5 Lo que no se hace
 
-Ninguna pantalla nueva lee, nombra ni enlaza `shipments`,
+Ninguna pantalla de Repuestos lee, nombra ni enlaza `shipments`,
 `customs_declarations` ni sus rutas. La única lectura de `shipments` es el
-backfill único de §3.1, dentro de la migración.
+backfill único de §3.1, dentro de la migración. (La política del 2026-09-23 que lo
+exigía para toda la aplicación se revocó el 2026-10-05; esta sección sigue valiendo para
+Repuestos porque el transporte del repuesto sale de `vehicle_transport`.)
 
 ---
 
@@ -982,8 +984,10 @@ El alta de proyecto es un modal desde `/repuestos`: vehículo del inventario
 | Subida de documentos del vehículo                 | Muestra formatos y cantidad que pide la próxima fase.                                                                                                             |
 | Nav principal (`src/lib/layout/nav.ts`)           | Ítem «Repuestos» con `permission: 'parts.project.read'`: el primer uso real de ese campo.                                                                         |
 
-**Ninguna pantalla nueva menciona, filtra ni enlaza embarques o
-declaraciones** (política 2026-09-23).
+**Ninguna pantalla de Repuestos menciona, filtra ni enlaza embarques o
+declaraciones.** (La política del 2026-09-23 que lo exigía para toda la aplicación se
+revocó el 2026-10-05: el menú de Logística y las fichas vuelven a enlazarlos; Repuestos
+no los necesita y sigue sin tocarlos.)
 
 ---
 

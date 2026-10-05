@@ -129,6 +129,30 @@ describe('B11 — lo que no cambió', () => {
   })
 })
 
+describe('«En un embarque» = referencia en vehicle_transport y vehículo en curso (20261005190000)', () => {
+  it('con referencia y en curso hay aviso (embarque_activo, el mismo código y texto de siempre)', () => {
+    const wShip = probe.preview['w_ship']
+    expect(wShip?.warnings.map((w) => w['code'])).toEqual(['embarque_activo'])
+    expect(wShip?.warnings[0]?.['message']).toBe(
+      'Este vehículo está en un embarque activo.',
+    )
+  })
+
+  it('una referencia con el vehículo en una fase final NO está en curso: sin aviso', () => {
+    expect(probe.embarque['emb_final']).toEqual([])
+  })
+
+  it('una fila activa de la tabla congelada de embarques, sin referencia, ya no cuenta: sin aviso', () => {
+    // El caso que motivó el cambio: un vehículo que estaba en un embarque al congelarse
+    // llevaba el aviso para siempre.
+    expect(probe.embarque['emb_frozen']).toEqual([])
+  })
+
+  it('una referencia en blanco no es una referencia: sin aviso', () => {
+    expect(probe.embarque['emb_blank']).toEqual([])
+  })
+})
+
 describe('B11 — cuándo hay aviso', () => {
   it('con ítems en fases no finales y fuera de stock hay aviso; con todos finales o en stock, no', () => {
     const { warning } = probe.parts

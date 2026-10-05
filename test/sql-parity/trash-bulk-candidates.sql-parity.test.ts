@@ -30,7 +30,7 @@ describe('§9.1 USA — cumplir todos los criterios menos uno excluye', () => {
     u4: 'U4 — tiene un cliente vinculado',
     u5: 'U5 — tiene un pago vivo',
     u6: 'U6 — tiene una cotización final',
-    u7: 'U7 — tiene huella logística (embarque)',
+    u7: 'U7 — tiene huella logística (referencia de embarque, en curso)',
     u8b: 'U8 — tiene un seguimiento reciente',
   }
   for (const [code, label] of Object.entries(CASES)) {
@@ -38,6 +38,17 @@ describe('§9.1 USA — cumplir todos los criterios menos uno excluye', () => {
       expect(probe.usa.criteria[code], code).toBe(true)
     })
   }
+
+  it('U7 cuenta la referencia de vehicle_transport con el vehículo en curso, no la tabla congelada de embarques (20261005190000)', () => {
+    // Lo que NO es huella y por eso SIGUE siendo candidato: una fila activa de la tabla
+    // congelada sin referencia, una referencia en blanco y una referencia con el vehículo
+    // en una fase final.
+    expect(probe.usa.u7Controls).toEqual({
+      frozenOnlyStillCandidate: true,
+      blankReferenceStillCandidate: true,
+      finalPhaseStillCandidate: true,
+    })
+  })
 
   it('auction_end_at NULL nunca es candidato, aunque todo lo demás encaje (el miedo concreto del diseño)', () => {
     expect(probe.nullAuctionExcluded).toBe(true)

@@ -77,6 +77,9 @@ function NavItem({
   // `null` = la cifra no existe todavía (la construyen G6 / G9). Se omite el
   // badge entero; un `0` diría «no hay nada que hacer», que es distinto.
   const urgent = item.urgent === true && value != null && value > 0
+  // Un ítem `urgent` cuenta cosas vencidas: sin ninguna, no lleva número (un
+  // `0` en «Declaraciones» sería ruido). Los demás sí muestran su `0`.
+  const showBadge = value != null && !(item.urgent === true && value === 0)
 
   return (
     <li>
@@ -90,7 +93,7 @@ function NavItem({
         <span className="min-w-0 flex-1 truncate text-[13px]">
           {item.label}
         </span>
-        {value != null ? (
+        {showBadge ? (
           <NavBadge value={value} variant={variant} urgent={urgent} />
         ) : null}
       </Link>

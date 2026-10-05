@@ -368,6 +368,17 @@ async function main() {
 
     // ── 4. Paridad TS↔SQL ──────────────────────────────────────────────────
     console.log('\n4. Paridad TS↔SQL del predicado de filtros:')
+    // `p_shipment_id` recibe una REFERENCIA de embarque desde 20261005190000 (no un id de
+    // `shipments`): se toma una que exista de verdad en la cadena, en otro caso la comparación
+    // sería 0 == 0 y no compararía nada.
+    const sampleShipmentRef = psql(`
+      select shipment_reference from public.logistics_vehicles
+       where shipment_reference is not null and deleted_at is null
+       order by shipment_reference limit 1`)
+    check(
+      sampleShipmentRef !== '',
+      'hay una referencia de embarque en la seed para ejercer el filtro',
+    )
     const combos: {
       name: string
       rpc: Record<string, unknown>
@@ -389,7 +400,14 @@ async function main() {
       {
         name: 'sin embarque',
         rpc: { p_shipment_id: 'none' },
-        rest: '&active_shipment_id=is.null',
+        rest: '&shipment_reference=is.null',
+      },
+      // Sin distinguir mayúsculas ni espacios: el RPC recibe la referencia en minúsculas y con
+      // espacios; PostgREST la compara con `ilike` (sin comodines: la referencia es literal).
+      {
+        name: 'embarque por referencia',
+        rpc: { p_shipment_id: ` ${sampleShipmentRef.toLowerCase()} ` },
+        rest: `&shipment_reference=ilike.${encodeURIComponent(sampleShipmentRef.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_'))}`,
       },
       {
         name: 'aforo verde',

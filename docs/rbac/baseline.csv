@@ -2974,7 +2974,6 @@ internal_rpc,authenticated,notify_auction_ended,execute_priv,revoked,-,-,-,fan-o
 internal_rpc,authenticated,notify_auctions_ending_soon,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_customs_tax_due,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_duplicate_lead_attempt,execute_priv,revoked,-,-,-,ayudante de create_lead/update_lead_phone; p_caller por parametro = suplantable
-internal_rpc,authenticated,notify_shipment_eta_due,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_stalled_logistics_vehicles,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_vehicle_state_change,execute_priv,revoked,-,-,-,fan-out de notificaciones
 internal_rpc,authenticated,process_ended_auctions,execute_priv,revoked,-,-,-,trabajo de pg_cron

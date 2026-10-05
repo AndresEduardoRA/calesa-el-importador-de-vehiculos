@@ -5,7 +5,8 @@ import type { NotificationRow } from '@/types/database'
  * cuando no trae referencia o apunta a algo sin pantalla propia: se muestra sin enlace en vez de
  * mandar a un destino inventado.
  *
- * El aviso de demora de una unidad China (`china_units`, D1) abre su ficha. Los dos service workers
+ * El aviso de demora de una unidad China (`china_units`, D1) abre su ficha; el de plazo de tributos
+ * (`customs_declarations`) abre la declaración. Los dos service workers
  * (`public/sw.js` y `/api/sw`) resuelven el mismo destino al hacer clic en el aviso del navegador:
  * lo fija `src/app/api/sw/service-workers.test.ts`.
  *
@@ -28,6 +29,9 @@ export function refHref(
   }
   if (n.ref_table === 'china_units') {
     return `/china/unidades/${n.ref_id}`
+  }
+  if (n.ref_table === 'customs_declarations') {
+    return `/logistica/declaraciones/${n.ref_id}`
   }
   return null
 }

@@ -79,17 +79,14 @@ describe('Hijos — un padre en la papelera se lleva a sus hijos', () => {
 })
 
 describe('Hijos — los notificadores de cron, sin usuario', () => {
-  it.each([
-    ['notify_customs_tax_due', 'customsTaxDue'],
-    ['notify_shipment_eta_due', 'shipmentEtaDue'],
-  ] as const)('%s corrió sin auth.uid(), como desde pg_cron', (_fn, key) => {
-    expect(probe.cron[key].withoutUser).toBe(true)
-  })
+  it.each([['notify_customs_tax_due', 'customsTaxDue']] as const)(
+    '%s corrió sin auth.uid(), como desde pg_cron',
+    (_fn, key) => {
+      expect(probe.cron[key].withoutUser).toBe(true)
+    },
+  )
 
-  it.each([
-    ['notify_customs_tax_due', 'customsTaxDue'],
-    ['notify_shipment_eta_due', 'shipmentEtaDue'],
-  ] as const)(
+  it.each([['notify_customs_tax_due', 'customsTaxDue']] as const)(
     '%s: antes de la papelera cuenta los dos vehículos y notifica al solitario (control positivo)',
     (_fn, key) => {
       expect(probe.cron[key].before).toEqual({
@@ -99,10 +96,7 @@ describe('Hijos — los notificadores de cron, sin usuario', () => {
     },
   )
 
-  it.each([
-    ['notify_customs_tax_due', 'customsTaxDue'],
-    ['notify_shipment_eta_due', 'shipmentEtaDue'],
-  ] as const)(
+  it.each([['notify_customs_tax_due', 'customsTaxDue']] as const)(
     '%s: después cuenta sólo el vivo, y no notifica lo que sólo ampara vehículos de la papelera',
     (_fn, key) => {
       expect(probe.cron[key].after).toEqual({

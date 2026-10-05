@@ -11444,3 +11444,116 @@ Se buscó qué cosa del vehículo o de la unidad apaga la espera de un repuesto.
 - **e2e:** `e2e/espera-destrabada.spec.ts` (7): la confirmación de cerrar con la lista y el «0 de 2», cancelar no cierra, confirmar cierra y la ficha explica «No aplica: el proyecto de repuestos se cerró el … por …»; el diálogo de siempre cuando el
   repuesto ya llegó; la unidad China; pasar a stock de a uno (el primero sin preguntar, el último con confirmación); D7; y la papelera (la frase en la confirmación, la fila y la nota del proyecto). **La suite completa, 242 de 242** (22,0 min, una sola corrida limpia, sin reintentos; los 235 de antes más `e2e/espera-destrabada.spec.ts`, y el test de setup), sobre un `db reset` limpio con kong reiniciado. **Una primera corrida dio 241 de 242**: falló el
   test existente `flujos-esperas-toleradas.spec.ts` (ver la «Decisión 4»), y se corrigió el panel, no el test; la segunda es la que vale.
+
+## 2026-10-05 — Se revoca la política del 2026-09-23: embarques y declaraciones vuelven a verse (H12, H14)
+
+**Qué se decide.** La política «Embarques y Declaraciones no son secciones visibles de la aplicación» (2026-09-23) queda **revocada**. Los dos modelos nuevos —embarques como vista sobre el
+transporte (paso de Embarques, 2026-10-05) y declaraciones atadas a las fases y a los requisitos (paso de Nacionalización, 2026-10-05)— ya son coherentes con la configuración, así que lo que
+se escondió mientras no lo eran vuelve. Es el último paso de la auditoría de coherencia (`docs/auditoria-coherencia.md`, §3, H12 y H14, ambos **cerrados**).
+
+**Esa política nunca tuvo entrada en este archivo.** Vivía sólo en `src/features/logistica/README.md` (líneas 18–33 entonces) y salió entera en un commit, `015e6cab` (2026-09-23, 76 archivos,
++579 −2193, sin migraciones). `DECISIONES.md` salta del 2026-09-21 al 2026-10-01. Esta entrada es, a la vez, la revocación y el único lugar donde la política queda anotada.
+
+### Las decisiones del dueño de hoy
+
+- **Vuelven**: el menú de Logística, los enlaces de ida y vuelta y «Pertenece a».
+- **No por ahora**: Bandeja, Medición, Dashboard, el explicador del flujo y Contactos. Siguen sin proyectar embarques ni declaraciones, pero ya no por una política: por decisión del dueño, y «por ahora».
+  Sus README lo dicen así.
+- **Vuelve el aviso de plazo de tributos** (`customs_tax_due`), sin el filtro de `notification-visibility` en las tres vías (campanita, listado y push).
+- **Se borra el aviso de llegada estimada de embarque** (`shipment_eta_due`).
+- **Logística se abrirá por clave en el paso siguiente.** En éste la sección sigue por rol (`(logistica)/layout.tsx`), las RPC de cambio de fase no se tocan y `state_transition` queda idéntica.
+- **Los destinatarios del aviso de tributos —dueño y admin, por rol— se revisan en el paso que abre Logística por clave.** Hoy `notify_customs_tax_due` manda a `profiles.role in ('admin','owner')`,
+  activos y no bloqueados; cuando la sección entre por clave, quién recibe el aviso tiene que salir de la misma clave y no del rol. Queda anotado acá y en el README de logística («Alertas»).
+
+### Qué volvió, y cómo
+
+- **El menú** (`LogisticsSidebar` y el cajón móvil): un grupo «Se agrupan en» con «Embarques» (la vista del paso de Embarques) y «Declaraciones», que lleva «N vencidas» —en rojo— sólo si hay
+  (`getOverdueDeclarationsCount`, la misma definición de «pagada»).
+- **Los enlaces de ida y vuelta**: la ficha de logística tiene otra vez la tarjeta «Pertenece a» (el grupo de embarque por referencia y la declaración activa con su plazo), la ficha `/vehiculos/usa/[id]`
+  las filas «Embarque» y «Declaración», y «¿Dónde está?» la fila «Pertenece a». Desde la hoja del grupo y desde la declaración se vuelve a la ficha del vehículo.
+- **La cadena**: la columna «Pertenece a» y los filtros «Embarque», «Declaración» y «Canal de aforo» como controles. «Declaración» es un control nuevo: antes de `015e6cab` sólo existía el parámetro.
+- **El aviso de tributos** (`20261005190000`): se programa por migración (`cron.schedule` hace upsert por nombre, así que da igual si en producción el job seguía programado) a las 12:40 UTC.
+
+### Decisión 1 — `p_shipment_id` recibe una referencia, y no se renombra
+
+`?embarque=` filtra por la **referencia** de embarque (`vehicle_transport.booking_reference`, sin distinguir mayúsculas ni espacios), que es la clave del grupo. El argumento de la RPC se sigue llamando
+`p_shipment_id`: **renombrarlo cambia la firma** de `logistics_chain_scope` y de las dos que se lo pasan (`logistics_chain_summary` y `logistics_document_coverage`), y con ella los tipos generados, las
+llamadas de TypeScript y las pruebas que fijan esa firma, a cambio de un nombre. El costo es un nombre que miente; se paga con tres cosas: el `COMMENT` de `logistics_chain_scope` lo dice en la primera
+línea de lo que cambió, el comentario de la función lo repite junto al predicado, y esta entrada. Ya no se castea a uuid.
+
+Para eso las dos vistas, `logistics_vehicles` y `logistics_vehicles_scoped`, ganan **una columna al final**, `shipment_reference` (18 en vez de 17: las dos tienen que proyectar siempre las mismas). Una URL
+vieja con el id de un embarque (`?embarque=<uuid>`) se traduce a su referencia leyendo `shipments.reference` —la tabla congelada se sigue leyendo para esto, y sólo para esto— o se ignora si ese embarque no
+existe; la traducción vive en el servidor, en un solo punto, porque `parseLogisticsFilters` es puro.
+
+**`logistics_vehicles.active_shipment_id` queda como resto sin lector.** Sigue saliendo de `shipment_vehicles` (congelada) y, después de este cambio, **ningún archivo de `src/` lo lee** (ni el `select`
+ni los `.eq`/`.is` de la lista, las carpetas y Medición, ni el campo del tipo de fila; verificado con `grep`). Estrictamente no es «nadie»: la une con `shipments` `logistics_admin_operations_facts` (SQL),
+pero Dashboard sólo lee de esa función `document_type_id` y sus otros campos, y **ninguna columna `shipment_*` de ella tiene lector en `src/`**; el script `verify:chain-scale` ejercita la función. No se
+borra la columna, por lo pedido: borrarla cambia las dos vistas y obliga a decidir qué hace esa función.
+
+### Decisión 2 — «Fuera su tipo» no se pudo cumplir: el valor del enum se conserva
+
+El pedido era borrar la función del aviso de llegada estimada, su cron y **su tipo**. Lo último no se puede: `shipment_eta_due` es un valor del enum `notification_type`, y Postgres no quita un valor de un
+enum sin recrear el tipo y reescribir la columna de la tabla que más crece del proyecto; además la seed (`07_actividad.sql`) inserta una fila de ese tipo y la seed no cambia, y el pedido mismo exige que las
+notificaciones viejas de ese tipo «sigan sin mostrarse», o sea que existan. Se borró `notify_shipment_eta_due()` y se desprogramó su job (por nombre y por comando: en producción no se sabe si estaba
+programado ni con qué nombre); el valor, su etiqueta (`notificationTypeLabel`, exhaustivo por diseño) y el filtro por tipo quedan como legado. `app_settings.logistics_eta_warn_days` y el argumento
+`p_eta_warn_days` de la Bandeja quedan sin uso (cambiar esa firma es otro paso). Las filas que apuntan a `shipments` también se siguen ocultando; las que apuntan a `customs_declarations` ya no.
+
+### Decisión 3 — El aviso de tributos no miraba el pago, y ahora sí
+
+El cuerpo vigente de `notify_customs_tax_due` (20260918130000) no miraba si la DUI estaba pagada: habría insistido todos los días por una ya pagada. Leer «la misma definición de “pagada” que el paso 6»
+es un **cambio de comportamiento**, no un cambio de lector: la función salta las declaraciones que `logistics_customs_tax_status()` da por `pagado`, con un `coalesce` a `sin-pago` (una DUI nunca se da por
+pagada por ausencia de dato). El aviso abre la declaración: `refHref` y los dos service workers resuelven `customs_declarations` a `/logistica/declaraciones/[id]` (antes ese `ref_table` no tenía destino).
+
+### Decisión 4 — Los restos de H12
+
+- **Columnas de `logistics_inbox_facts` sin lector, fuera**: `customs_overdue`, `customs_declaration_id`, `customs_dui_number`, `customs_tax_due_date`, `shipment_pending`, `shipment_id`, `shipment_reference` y
+  `shipment_eta`. Cambia el tipo de retorno, así que son `DROP` + `CREATE`, y arrastran a `logistics_inbox_summary` (de cinco hechos a tres) y a `logistics_inbox_rows`. **Las firmas de entrada no cambian**
+  (incluido `p_eta_warn_days`, que ya nadie usa). El badge y la Bandeja no cambian: leían sólo `in_chain`, `has_next` e `is_blocked`.
+- **La papelera deja de leer `shipment_vehicles` para decir «en un embarque»**: `_trash_preview` (la advertencia `embarque_activo`) y `trash_bulk_candidates` (U7). «En un embarque» pasa a ser **tener
+  referencia de embarque en `vehicle_transport` y estar en curso** (fase no final). El código y el texto de la advertencia no cambiaron. Se medía en dos puntos que podían moverse —el golden
+  `trash-parts.pre-b11.json` y `emptyOnFreshSeed` de la sonda de candidatos— y **no se movió ninguno**, aunque 27 de los 70 vehículos de la seed ya traen referencia.
+- **No se tocó**: `_trash_purge_one` (cuenta las filas que el `CASCADE` borra al purgar: no dice «en un embarque») ni `web.portal_snapshot` (el portal público).
+- **H14**: ningún 308 cae en una ruta oculta, porque no hay ruta oculta; los destinos de los cinco 308 existen y los mide `e2e/menu-embarques-declaraciones.spec.ts`.
+
+### Lo que se vio y no se tocó
+
+- **`logistics_admin_operations_facts` (Dashboard) todavía une `shipments` por `active_shipment_id`** y `web.portal_snapshot` lee `shipment_vehicles`: dos lectores de la entidad congelada que la revocación
+  no alcanza (Dashboard sigue sin proyectar embarques «por ahora»; el portal público es otra superficie).
+- **`logistics.shipment.write` sigue nombrada en la matriz de Roles** y ya no controla ninguna escritura (H11, pendiente: quitarla toca cuatro listas de `rbac-smoke`).
+- **`public/sw.js` resuelve un aviso de `vehicles` a `/vehiculos/<id>`** y `src/app/api/sw/route.ts` a `/vehiculos/usa/<id>`: el service worker de desarrollo y el de producción difieren en ese destino desde antes de
+  esta entrada. `service-workers.test.ts` no lo mide (sólo mide `china_units` y los casos nuevos).
+- **`CLAUDE.md` ya no cita `getVehicleActiveShipment`** como ejemplo de lo que `vehiculos` consume de `logistica` (el hueco que anotó la auditoría estaba corregido).
+
+### Los tests y controles existentes que cambiaron
+
+- `logistica/lib/logistics-ui-visibility.test.ts`: de «el menú **no** tiene Embarques ni Declaraciones y el panel de filtros es exactamente fase/antigüedad/documentos» a lo contrario (el menú los tiene, con el
+  badge de vencidas; el panel suma Embarque, Declaración y Canal de aforo).
+- `notificaciones/lib/notification-visibility.test.ts`: `customs_tax_due`/`customs_declarations` pasa de oculto a **visible**; `shipment_eta_due` y lo que apunta a `shipments` siguen ocultos (legado).
+- `app/api/push/webhook/route.test.ts`: el caso de `shipment_eta_due` pasa sin tocar; sólo cambió el nombre, y se sumó el caso del push de tributos.
+- `test/sql-parity/trash-readers.ts` (la Red 2): `_trash_preview` y `trash_bulk_candidates` cambian `shipment_vehicles` por `vehicle_transport`; se borra la entrada `notify_shipment_eta_due`.
+- `trash-parts-probe.ts` y `trash-bulk-candidates-probe.ts` (y sus tests): `w_ship` y `u7` se fabrican con la referencia en `vehicle_transport`; assert y golden intactos. Controles nuevos: referencia con el vehículo
+  en una fase final, referencia en blanco y una fila congelada sin referencia **no** son «en un embarque».
+- `trash-children-probe.ts` (y su test): un solo notificador de cron (tributos) en vez de dos; la categoría de gasto del fixture ya no puede ser la marcada de tributos (la DUI se daría por pagada).
+- `logistica/lib/customs-tax-paid.sql-parity.test.ts`: quien delega «pagada» deja de ser `logistics_inbox_facts` y pasa a ser `notify_customs_tax_due` (y `logistics_customs_overdue_count`).
+- `scripts/verify-inbox-partition.ts` (oráculo de tres hechos; se retira la regresión 5b), `scripts/verify-chain-scale.ts` (el filtro por referencia) y `scripts/rbac-smoke.sql` (la fila de la función borrada;
+  `baseline.csv` una línea menos, con su fila en el historial de `docs/rbac/README.md`).
+- `logistica/lib/chain-groups.test.ts`: el fixture cambia `activeShipmentId` por `shipmentReference`, sin cambiar lo que mide.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), kong reiniciado: la migración `20261005190000` aplicada (el job `logistics-customs-tax-due` queda programado, `notify_shipment_eta_due`
+  borrada, `logistics_vehicles` con 18 columnas). `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados; `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings.
+- **Lo que podía obligar a parar no se movió**: el golden `trash-parts.pre-b11.json` y `emptyOnFreshSeed` de la sonda de candidatos pasan sin tocarse (27 de los 70 vehículos de la seed ya traen referencia de embarque).
+- **Tests:** `pnpm test` verde (**5859**; el único skip es el generador opt-in del golden de tarjetas). Nuevos: `logistica/lib/customs-tax-notice.sql-parity.test.ts` (12, sobre la sonda
+  `test/sql-parity/customs-tax-notice-probe.ts`: **el aviso inserta y se ve** —sin pagar, vencida hace poco, parcial y venciendo hoy avisan a cada destinatario; pagada, lejana y vencida hace más de 30 días no;
+  una segunda corrida no duplica; el texto; `ref_table` pasa `isNotificationVisible` y `refHref` abre la declaración—, y lo retirado: la función ya no existe, ningún job la llama, el valor del enum se conserva, la ACL),
+  `logistics-filters.test.ts`, `belongs-to.test.ts`, `legacy-shipment-param.test.ts`, y los casos nuevos de `notification-href`, `service-workers` y el push de tributos.
+- **`pnpm verify:leaks`: 734 OK · 0 FAIL** (los 713 de antes, los 21 de **F42**). F42 mide: que `shipment_reference` no le muestra a un asesor la referencia de un vehículo que no ve; que el filtro por
+  referencia no es un oráculo (el asesor que pide la de un vehículo ajeno cuenta cero, el dueño la encuentra sin distinguir mayúsculas ni espacios, un uuid viejo no rompe nada); que el aviso de tributos llega a
+  dueño y admin y a ningún asesor, no avisa por una DUI pagada y nadie lo ejecuta por la API; que lo retirado no queda; y la advertencia `embarque_activo` de la papelera.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: **una línea menos** en `baseline.csv` (`notify_shipment_eta_due`, la función borrada), con su fila y su sección en el historial de
+  `docs/rbac/README.md`; `baseline-policies.sql` idéntico; **`state_transition` idéntica**; cero residuo de filas. `verify:inbox` y `verify:chain-scale` en verde (el primero con el oráculo de tres hechos, el
+  segundo con el filtro por referencia).
+- **e2e:** `e2e/menu-embarques-declaraciones.spec.ts` (6): el menú tiene «Embarques» y «Declaraciones»; **menú → una declaración → un vehículo → de vuelta a la declaración por la fila «Declaración» de la ficha, y lo
+  mismo con un embarque**; «Pertenece a» de la ficha de logística lleva a los dos destinos; La cadena trae la columna y filtra por la referencia (en minúsculas); los 308 de compatibilidad llegan a una ruta que existe (H14).
+  **La suite completa, 248 de 248** (23,0 min, una sola corrida limpia, sin reintentos; los 242 de antes más los 6 nuevos), sobre un `db reset` limpio con kong reiniciado.

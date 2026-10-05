@@ -6,7 +6,9 @@ import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import {
   AFORO_NONE,
+  EMBARQUE_NONE,
   resolveBoardStates,
+  shipmentRefPattern,
   type LogisticsFilters,
 } from '../lib/logistics-filters'
 import { getBoardPhaseStates } from './board-states'
@@ -74,8 +76,8 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
  *
  * G11 le sacó los parámetros `groupColumn`/`groupValue`: existían para el
  * segundo nivel del explorador (`?por=embarque|dui`), que se retiró junto con
- * el tablero — ese agrupado dejó de ser un nivel de navegación y ya no se
- * proyecta en La cadena.
+ * el tablero — ese agrupado dejó de ser un nivel de navegación y es hoy la
+ * columna «Pertenece a» de La cadena (§A.4).
  */
 async function countLogisticsVehicles(
   supabase: SupabaseServerClient,
@@ -116,8 +118,13 @@ async function countLogisticsVehicles(
     ).toISOString()
     query = query.lte('state_entered_at', cutoff)
   }
-  if (filters.shipmentId) {
-    query = query.eq('active_shipment_id', filters.shipmentId)
+  if (filters.shipmentRef === EMBARQUE_NONE) {
+    query = query.is('shipment_reference', null)
+  } else if (filters.shipmentRef) {
+    query = query.ilike(
+      'shipment_reference',
+      shipmentRefPattern(filters.shipmentRef),
+    )
   }
   if (filters.declarationId) {
     query = query.eq('active_declaration_id', filters.declarationId)

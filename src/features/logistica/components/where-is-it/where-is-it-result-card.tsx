@@ -1,13 +1,15 @@
 import Link from 'next/link'
-import { ArrowRight, Lock } from 'lucide-react'
+import { ArrowRight, FileStack, Lock, Ship } from 'lucide-react'
 import { Card, StatePill } from '@/components/ui/ui'
 import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
+import { fmtDate } from '@/lib/dates'
+import { belongsToLinks } from '../../lib/belongs-to'
 import { formatDaysInState } from '../../lib/days-in-state'
 import type { WhereIsItAnswer } from '../../queries/where-is-it'
 
 /**
  * La respuesta de «¿Dónde está?»: dónde está el vehículo, desde cuándo, a qué
- * fase se encuentra y qué lo frena.
+ * embarque o DUI pertenece y qué lo frena.
  *
  * **Alcance acotado de §B.3, declarado.** El prototipo pone además un párrafo
  * armado para copiar y pegarle al cliente, su botón `Copiar` y el recorrido
@@ -18,11 +20,16 @@ import type { WhereIsItAnswer } from '../../queries/where-is-it'
  * que alguien abre esta pantalla.
  *
  * Nada de lo que se muestra acá es un cálculo nuevo: la fase, los días, el
- * motivo de bloqueo viene ya resuelto de la misma query
+ * «pertenece a» y el motivo de bloqueo vienen ya resueltos de la misma query
  * que alimenta La cadena, así que las dos pantallas no pueden contradecirse.
  */
 export function WhereIsItResultCard({ answer }: { answer: WhereIsItAnswer }) {
-  const { vehicle, phase } = answer
+  const { vehicle, phase, eta } = answer
+  const belongsTo = belongsToLinks({
+    shipmentReference: vehicle.shipmentReference,
+    declarationId: vehicle.activeDeclarationId,
+    declarationNumber: vehicle.activeDeclarationNumber,
+  })
 
   return (
     <Card className="overflow-hidden">
@@ -42,6 +49,44 @@ export function WhereIsItResultCard({ answer }: { answer: WhereIsItAnswer }) {
               {formatDaysInState(vehicle.daysInState).toLowerCase()}
             </span>
           </div>
+        </Row>
+
+        <Row label="Pertenece a">
+          {belongsTo.shipment || belongsTo.declaration ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              {belongsTo.shipment ? (
+                <span className="tabular inline-flex items-center gap-1.5 text-sm">
+                  <Ship size={14} className="text-(--color-copper)" />
+                  <Link
+                    href={belongsTo.shipment.href}
+                    className="font-medium text-(--color-copper-ink) hover:underline"
+                  >
+                    {belongsTo.shipment.label}
+                  </Link>
+                  {eta ? (
+                    <span className="text-(--color-ink-faint)">
+                      · llega el {fmtDate(eta)}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
+              {belongsTo.declaration ? (
+                <span className="tabular inline-flex items-center gap-1.5 text-sm">
+                  <FileStack size={14} className="text-(--color-copper)" />
+                  <Link
+                    href={belongsTo.declaration.href}
+                    className="font-medium text-(--color-copper-ink) hover:underline"
+                  >
+                    {belongsTo.declaration.label}
+                  </Link>
+                </span>
+              ) : null}
+            </div>
+          ) : (
+            <span className="text-sm text-(--color-ink-faint)">
+              Todavía no está en ningún embarque ni declaración.
+            </span>
+          )}
         </Row>
 
         <Row label="Documentación">

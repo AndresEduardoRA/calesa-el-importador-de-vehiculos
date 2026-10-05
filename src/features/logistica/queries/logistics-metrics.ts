@@ -5,7 +5,12 @@ import { requireProfile } from '@/features/auth/lib/auth'
 import { getPerspective } from '@/lib/layout/perspective'
 import { normalizeSearch } from '@/lib/utils'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
-import { AFORO_NONE, type LogisticsFilters } from '../lib/logistics-filters'
+import {
+  AFORO_NONE,
+  EMBARQUE_NONE,
+  shipmentRefPattern,
+  type LogisticsFilters,
+} from '../lib/logistics-filters'
 import {
   effectiveStaleThreshold,
   STALE_DAYS_FALLBACK,
@@ -199,8 +204,13 @@ async function countPanelVehicles(
     ).toISOString()
     query = query.lte('state_entered_at', cutoff)
   }
-  if (filters.shipmentId) {
-    query = query.eq('active_shipment_id', filters.shipmentId)
+  if (filters.shipmentRef === EMBARQUE_NONE) {
+    query = query.is('shipment_reference', null)
+  } else if (filters.shipmentRef) {
+    query = query.ilike(
+      'shipment_reference',
+      shipmentRefPattern(filters.shipmentRef),
+    )
   }
   if (filters.declarationId) {
     query = query.eq('active_declaration_id', filters.declarationId)
@@ -422,7 +432,9 @@ export async function getDocumentCoverage(
     p_state_ids: visible.map((s) => s.id),
     ...(q ? { p_q: q } : {}),
     ...(filters.minDays != null ? { p_min_days: filters.minDays } : {}),
-    ...(filters.shipmentId ? { p_shipment_id: filters.shipmentId } : {}),
+    // `p_shipment_id` conserva su nombre pero ahora recibe la REFERENCIA del
+    // embarque (o 'none'), no un id.
+    ...(filters.shipmentRef ? { p_shipment_id: filters.shipmentRef } : {}),
     ...(filters.declarationId
       ? { p_declaration_id: filters.declarationId }
       : {}),

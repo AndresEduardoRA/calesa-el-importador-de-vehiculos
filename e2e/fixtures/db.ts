@@ -5230,6 +5230,46 @@ export function legacyShipmentWithReference(): {
   return { id, reference }
 }
 
+// ── Revocación de la política del 2026-09-23: el menú, «Pertenece a» y los enlaces de ida y vuelta ──
+
+export interface SeededShipmentLink {
+  reference: string
+  vehicleId: string
+  vehicleName: string
+}
+
+export interface SeededDeclarationLink {
+  id: string
+  duiNumber: string
+  vehicleId: string
+  vehicleName: string
+}
+
+/** Un embarque de la seed (referencia en `vehicle_transport`) con un vehículo vivo y en curso en la cadena. Sólo lee. */
+export function seededShipmentLink(): SeededShipmentLink {
+  const [reference = '', vehicleId = '', vehicleName = ''] = psql(`
+    select vt.booking_reference || '|' || v.id || '|' || v.name
+      from vehicle_transport vt
+      join vehicles v on v.id = vt.vehicle_id and v.deleted_at is null
+      join vehicle_states s on s.id = v.current_state_id and s.is_logistics_phase and not s.is_final
+     where nullif(btrim(vt.booking_reference), '') is not null
+     order by vt.booking_reference, v.name limit 1`).split('|')
+  return { reference, vehicleId, vehicleName }
+}
+
+/** Una declaración de la seed con número y un vehículo vivo, en curso (fase no final), activo en ella. Sólo lee. */
+export function seededDeclarationLink(): SeededDeclarationLink {
+  const [id = '', duiNumber = '', vehicleId = '', vehicleName = ''] = psql(`
+    select d.id || '|' || d.dui_number || '|' || v.id || '|' || v.name
+      from customs_declarations d
+      join customs_declaration_vehicles cdv on cdv.declaration_id = d.id and cdv.removed_at is null
+      join vehicles v on v.id = cdv.vehicle_id and v.deleted_at is null
+      join vehicle_states s on s.id = v.current_state_id and not s.is_final
+     where nullif(btrim(d.dui_number), '') is not null
+     order by d.dui_number, v.name limit 1`).split('|')
+  return { id, duiNumber, vehicleId, vehicleName }
+}
+
 // ── Paso de Nacionalización (H8, H13) ─────────────────────────────────────────────────────────────
 
 export interface CustomsKeyFixture {

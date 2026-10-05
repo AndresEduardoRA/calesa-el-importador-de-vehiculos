@@ -66,8 +66,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true }) // nada que hacer
   }
 
-  // Las agrupaciones se conservan para mantenimiento directo, pero no deben
-  // reaparecer por fuera de la app como una notificación del sistema.
+  // Lo retirado (el aviso de llegada estimada de embarque, y lo que apunta a la
+  // entidad congelada `shipments`) no debe reaparecer por fuera de la app como
+  // una notificación del sistema. El aviso de plazo de tributos sí sale.
   if (
     !isNotificationVisible({
       type: String(notification.type ?? ''),

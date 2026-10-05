@@ -9,13 +9,11 @@ import {
   DocumentCoverageCard,
   ThroughputCard,
 } from '@/features/logistica/components/panel'
-import {
-  buildLogisticsFilterGroups,
-  parseLogisticsFilters,
-} from '@/features/logistica/lib/logistics-filters'
+import { buildLogisticsFilterGroups } from '@/features/logistica/lib/logistics-filters'
 import { effectiveStaleThreshold } from '@/features/configuracion/lib/stale-policy'
 import { bottleneckStateId } from '@/features/logistica/lib/phase-bottleneck'
-import { getLogisticsFilterOptions } from '@/features/logistica/queries/logistics-filter-options'
+import { getBoardPhaseStates } from '@/features/logistica/queries/board-states'
+import { resolveLogisticsFilters } from '@/features/logistica/queries/shipment-groups'
 import { getLogisticsPhaseFolders } from '@/features/logistica/queries/logistics-folders'
 import { getDailyInboxCounts } from '@/features/logistica/queries/daily-inbox'
 import {
@@ -49,28 +47,21 @@ export default async function MedicionPage({
   searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
-  const filters = parseLogisticsFilters(sp)
+  const filters = await resolveLogisticsFilters(sp)
 
   // El gate owner/admin lo hace `src/app/(logistica)/layout.tsx` para todo el
   // route group, y cada query lo repite por su cuenta. Acá no se chequea nada:
   // un asesor —real o simulado— nunca llega a renderizar esta página.
-  const [
-    filterOptions,
-    stalled,
-    folders,
-    durations,
-    coverage,
-    throughput,
-    inbox,
-  ] = await Promise.all([
-    getLogisticsFilterOptions(),
-    getStalledCount(filters, sp.q),
-    getLogisticsPhaseFolders(filters, sp.q),
-    getAvgDaysByPhase(),
-    getDocumentCoverage(filters, sp.q),
-    getThroughputByMonth(filters),
-    getDailyInboxCounts(),
-  ])
+  const [phases, stalled, folders, durations, coverage, throughput, inbox] =
+    await Promise.all([
+      getBoardPhaseStates(),
+      getStalledCount(filters, sp.q),
+      getLogisticsPhaseFolders(filters, sp.q),
+      getAvgDaysByPhase(),
+      getDocumentCoverage(filters, sp.q),
+      getThroughputByMonth(filters),
+      getDailyInboxCounts(),
+    ])
 
   // `getAvgDaysByPhase()` es de F6 y no recibe filtros: devuelve las 12 fases
   // siempre. El recorte por fase se hace acá, sobre 12 filas en memoria —
@@ -83,7 +74,7 @@ export default async function MedicionPage({
   // ¿Hay algún filtro que las tarjetas agregadas no puedan honrar?
   const hasVehicleScopedFilter =
     filters.minDays != null ||
-    filters.shipmentId != null ||
+    filters.shipmentRef != null ||
     filters.declarationId != null ||
     filters.aforo.length > 0 ||
     filters.pendingDocsOnly != null ||
@@ -166,7 +157,7 @@ export default async function MedicionPage({
       <FilterShell
         storageKey="logistica"
         searchPlaceholder="Buscar por lote, nombre o VIN…"
-        groups={buildLogisticsFilterGroups(filterOptions)}
+        groups={buildLogisticsFilterGroups({ phases, groupings: false })}
       >
         <div className="space-y-4">
           {/* "Margen en riesgo" queda afuera a propósito — no hay ninguna

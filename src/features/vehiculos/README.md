@@ -249,11 +249,12 @@ criterio que el resto de `getVehicleDetailData`.
   que `expense_date`, es un `DateTimePicker mode="date"` no controlado —
   `defaultValue={parseDateOnly(boliviaToday())}` porque este formulario solo
   crea (no hay `payment` existente que precargar).
-- **Relaciones** — la ficha logística conserva cliente y cotizaciones, pero no
-  consulta ni muestra embarque o declaración activos. El cajón que antes se
-  llamaba `Viaja con` pasó a llamarse `Relaciones`; la tarjeta `Pertenece a` y
-  los enlaces a agrupaciones se retiraron por la política de visibilidad de
-  Logística del 2026-09-23.
+- **Relaciones** — la ficha logística conserva cliente y cotizaciones. El cajón que antes se
+  llamaba `Viaja con` pasó a llamarse `Relaciones`. La tarjeta `Pertenece a` y los enlaces
+  al embarque y a la declaración se retiraron por la política de visibilidad de Logística
+  del 2026-09-23 y **volvieron el 2026-10-05**, cuando se revocó (ver «Pertenece a» en el README de `logistica`). La ficha
+  `/vehiculos/usa/[id]` (grupo «Logística») tiene otra vez las filas «Embarque» y «Declaración», que son enlace
+  sólo si quien mira puede abrir Logística (`canOpenLogistics`).
 
 ### Margen real
 

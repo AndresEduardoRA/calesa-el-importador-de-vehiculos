@@ -50,7 +50,7 @@ function row(id: string, stateId: string): LogisticsVehicleRow {
     currentStateId: stateId,
     daysInState: 1,
     pendingDocsCount: 0,
-    activeShipmentId: null,
+    shipmentReference: null,
     activeDeclarationId: null,
     activeDeclarationAforo: null,
     advisorName: null,

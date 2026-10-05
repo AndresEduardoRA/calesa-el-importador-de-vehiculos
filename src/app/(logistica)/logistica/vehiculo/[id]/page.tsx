@@ -18,6 +18,10 @@ import { VehiclePartsCard } from '@/features/repuestos/components/vehiculo/vehic
 import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
 import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
+import {
+  getDeclarationTaxDueLabel,
+  getVehicleBelongsTo,
+} from '@/features/logistica/queries/vehicle-belongs-to'
 import { getVehicleWaitEntries } from '@/features/logistica/queries/vehicle-wait-status'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
@@ -30,10 +34,11 @@ const RELATIONS_ANCHOR = 'relaciones'
 export const dynamic = 'force-dynamic'
 
 /**
- * Detalle logístico de un vehículo: timeline, margen real, documentos y
- * gastos. Es la mudanza de la tab "Logística" que vivía en
- * `/vehiculos/{id}` — mismos componentes, mismas queries, mismas actions: solo
- * cambió de casa. La ficha comercial queda con una referencia de solo lectura.
+ * Detalle logístico de un vehículo: timeline, embarque/DUI a los que
+ * pertenece, margen real, documentos y gastos. Es la mudanza de la tab
+ * "Logística" que vivía en `/vehiculos/{id}` — mismos componentes, mismas
+ * queries, mismas actions: solo cambió de casa. La ficha comercial queda con
+ * una referencia de solo lectura.
  *
  * Vive en el group `(logistica)`, así que hereda su chrome reducido y —lo
  * importante— su `requireProfile()`: el gate de `src/proxy.ts` se salta con un
@@ -109,7 +114,7 @@ export default async function VehicleLogisticsPage({
   // oferta de transporte (su propia RPC, gateada igual) cuando `canWriteTransport`
   // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
   // de sólo lectura.
-  const [margin, transportCard, partsCard, outOfRule, waitEntries] =
+  const [margin, transportCard, partsCard, outOfRule, waitEntries, belongsTo] =
     await Promise.all([
       getVehicleMargin(id, permissions.canReadMargin),
       getVehicleTransportCard(id, permissions.canWriteTransport),
@@ -119,7 +124,21 @@ export default async function VehicleLogisticsPage({
       getVehicleOutOfRule(id),
       // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `vehicle_wait_status`.
       getVehicleWaitEntries(id),
+      // «Pertenece a»: su grupo de embarque (por la referencia de su transporte)
+      // y su declaración activa. Dos lecturas por `vehicle_id`, con la RLS.
+      getVehicleBelongsTo(id),
     ])
+
+  // El plazo de tributos de la declaración que ampara al vehículo, para la fila
+  // «Declaración de aduana» de `Pertenece a`. Sale de `taxDueLabel()`, la MISMA
+  // función que redacta la columna de `/logistica/declaraciones`: así las dos
+  // superficies no pueden contar distinto, y —a diferencia del `TaxDueBadge`
+  // viejo, que era solo por fecha— esta mira el pago y no pinta vencida una DUI
+  // ya pagada. Depende de la declaración que acaba de resolverse, por eso va
+  // después del `Promise.all`.
+  const customsTaxDue = belongsTo.declaration
+    ? await getDeclarationTaxDueLabel(belongsTo.declaration)
+    : null
 
   const subtitle = [
     vehicle.year != null ? String(vehicle.year) : null,
@@ -185,6 +204,9 @@ export default async function VehicleLogisticsPage({
         contactCompanies={logistics.contactCompanies}
         canWriteDocuments={permissions.canWriteDocuments}
         canWriteExpenses={permissions.canWriteExpenses}
+        shipmentReference={belongsTo.shipment?.reference ?? null}
+        activeCustomsDeclaration={belongsTo.declaration}
+        customsTaxDue={customsTaxDue}
         margin={margin}
         relationsAnchor={RELATIONS_ANCHOR}
         relations={

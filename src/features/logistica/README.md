@@ -8,38 +8,70 @@ permisos compartida y **La cadena** (vehículos agrupados por la fase donde
 están parados, para detectar qué está trabado — reemplazó al tablero kanban en
 G11). Los **embarques** —desde el paso de Embarques (2026-10-05), una vista
 sobre el transporte de cada vehículo, ver «Embarques»— y las **declaraciones
-aduaneras** siguen sin formar parte de la UI descubrible de la aplicación (ver
-la política siguiente).
+aduaneras** tienen entrada en el menú desde el 2026-10-05 (ver la política
+siguiente, revocada).
 Lo que es _por vehículo_ (documentos, gastos, timeline, margen real) sigue
 viviendo en `features/vehiculos` — ver su README, secciones "Tab Logística" y
 "Margen real". Las **alertas** del módulo son SQL puro (ver sección propia más
 abajo): no tienen código en esta carpeta. El reporte consolidado de márgenes
 entre vehículos es la única fase que queda sin construir.
 
-### Política de visibilidad de embarques y declaraciones (2026-09-23)
+### Se revocó la política de visibilidad de embarques y declaraciones (2026-10-05)
 
-`/logistica/embarques`, `/logistica/embarques/[id]`,
-`/logistica/declaraciones` y `/logistica/declaraciones/[id]` se conservan para
-mantenimiento de datos históricos y para poder eliminar agrupaciones
-fantasma. También permanecen sus actions, queries, tablas, permisos y
-redirects de compatibilidad. **No son secciones visibles de la aplicación**:
-no deben aparecer en navegación, explicadores, filtros, Bandeja, La cadena,
-¿Dónde está?, fichas de vehículo, Medición, Dashboard, Contactos,
-Configuración ni Notificaciones.
+Hasta el 2026-10-05 regía acá una política del 2026-09-23: `/logistica/embarques` y
+`/logistica/declaraciones` «no son secciones visibles de la aplicación» y no podían aparecer en la
+navegación, los explicadores, los filtros, la Bandeja, La cadena, ¿Dónde está?, las fichas, Medición,
+Dashboard, Contactos, Configuración ni Notificaciones. **Quedó revocada** (`docs/DECISIONES.md`,
+«Se revoca la política del 2026-09-23»; esa política nunca tuvo entrada ahí: sólo vivía en este
+archivo). Embarques (paso de Embarques) y declaraciones (paso de Nacionalización) ya son coherentes con
+los modelos nuevos. Hoy:
 
-Esta separación es deliberada: mantener una ruta directa no autoriza a crear
-un enlace hacia ella. Cualquier UI nueva debe trabajar a nivel de vehículo y
-no volver a proyectar embarques/declaraciones, sus alertas ni sus
-notificaciones. Las únicas referencias visuales permitidas viven dentro de
-las propias rutas directas de mantenimiento.
+- **Vuelven**: el menú (grupo «Se agrupan en»: «Embarques» y «Declaraciones», que lleva «N vencidas» si
+  hay); los enlaces de ida y vuelta (la tarjeta «Pertenece a» de la ficha de logística, las filas
+  «Embarque» y «Declaración» de la ficha `/vehiculos/usa/[id]` y «¿Dónde está?» llevan al embarque y a la
+  declaración, y desde la hoja de cada uno se vuelve a la ficha del vehículo); en La cadena, la columna
+  «Pertenece a» y los filtros «Embarque» (por referencia), «Declaración» y «Canal de aforo»; y el aviso de
+  plazo de tributos (ver «Alertas»).
+- **No vuelven, por ahora** (decisión del dueño, no una política): Bandeja, Medición, Dashboard, el
+  explicador del flujo y Contactos. No proyectan embarques ni declaraciones, ni sus controles
+  (Medición no ofrece los filtros nuevos, aunque los parámetros de URL se siguen aplicando).
+- **Se borró** el aviso de llegada estimada de embarque (`shipment_eta_due`); el valor del enum se conserva.
+- **Logística se abrirá por clave en el paso siguiente.** Hasta entonces la sección sigue por rol
+  (`(logistica)/layout.tsx`), y los destinatarios del aviso de tributos —dueño y admin, por rol— se
+  revisan en ese paso.
+
+Lo que la política protegía sigue valiendo: una UI nueva trabaja a nivel de vehículo y de la referencia de
+transporte, no de `shipments` (congelada): el único lector que queda de esa tabla en `src/` es la
+traducción de una URL vieja (`?embarque=<id>` → su referencia, `legacyShipmentHref`).
 
 **Embarques, desde el 2026-10-05** (paso de Embarques de
 `docs/auditoria-coherencia.md`, H4–H7): `/logistica/embarques` dejó de ser la
 entidad `shipments` y es una vista sobre `vehicle_transport` agrupada por la
 referencia de embarque (sección «Embarques»). `shipments` y `shipment_vehicles`
 quedaron **congeladas** (sin escrituras desde la app ni por la API; los datos no
-se borran). La ruta sigue **sin entrada en la navegación**: mostrarla es el paso
-de la revocación de esta política, no éste.
+se borran).
+
+### «Pertenece a», el filtro por referencia y el menú (2026-10-05)
+
+- **`logistics_vehicles` / `logistics_vehicles_scoped`** ganan `shipment_reference` (18 columnas las dos):
+  `vehicle_transport.booking_reference` recortada, NULL si está en blanco. `active_shipment_id` **no se
+  quitó** y es un resto sin lector: nada de `src/` la lee (`docs/DECISIONES.md`).
+- **`?embarque=` filtra por la referencia** (sin distinguir mayúsculas ni espacios; `none` = sin
+  referencia). El argumento de la RPC (`p_shipment_id` de `logistics_chain_scope`, y por tanto de
+  `logistics_chain_summary` y `logistics_document_coverage`) **conserva su nombre aunque ahora recibe una
+  referencia**: renombrarlo cambia la firma. En TypeScript el campo es `LogisticsFilters.shipmentRef`. Una URL
+  vieja con un uuid de embarque se traduce a su referencia (`shipments.reference`) o se ignora:
+  `resolveLogisticsFilters` (`queries/shipment-groups.ts`) es el único punto del servidor por donde pasan
+  las páginas que parsean filtros (`parseLogisticsFilters` sigue puro).
+- **La columna «Pertenece a» de La cadena** (`chain-table.tsx`): la referencia (enlace al grupo) y/o el
+  número de DUI (enlace a la declaración); el número sale de una segunda consulta acotada a los ids de la
+  página ya paginada.
+- **`lib/belongs-to.ts`** arma los enlaces (`belongsToLinks`) para La cadena, ¿Dónde está? y las dos fichas;
+  **`queries/vehicle-belongs-to.ts`** lee el grupo (de `vehicle_transport`) y la declaración activa de un
+  vehículo; **`components/vehicle-page/belongs-to-card.tsx`** es la tarjeta de la ficha de logística.
+- **El menú** (`lib/logistics-nav.ts`): tres grupos, «Trabajo», «Se agrupan en» y «Respaldo»;
+  `getLogisticsNavBadges()` suma `customsOverdue` (`getOverdueDeclarationsCount()`), `null` si el conteo falla.
+  `e2e/menu-embarques-declaraciones.spec.ts` mide el recorrido de ida y vuelta.
 
 ## Estructura de carpetas
 
@@ -80,6 +112,7 @@ logistica/
 │   ├── shipment-group-vehicles.client.ts # searchShipmentGroupVehicles (fases con «Se puede asignar
 │   │                             #   contenedor») + fetchVehicleShipmentReference (avisar «pasa de X a Y»)
 │   ├── shipment-group-documents.client.ts # uploadShipmentGroupDocument (envoltorio de uploadCommonDocument)
+│   ├── vehicle-belongs-to.ts    #   getVehicleBelongsTo/getVehicleShipmentGroup/getDeclarationTaxDueLabel — «Pertenece a» (2026-10-05)
 │   ├── vehicle-wait-status.ts   #   getVehicleWaitEntries — el panel de esperas a Repuestos de la ficha (H10); ver «Panel de esperas»
 │   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
 │   ├── customs-tax-status.ts    #   getDeclaration(s)TaxStatus/getOverdueDeclarationsCount — el estado
@@ -185,25 +218,26 @@ Grupo propio **`(logistica)`**, no `(dashboard)`: `layout.tsx` no monta
 perspectiva **efectiva** (real ∩ simulada, ver abajo) sea `admin`/`owner`: un
 asesor no ve esta sección ni siquiera simulando otro rol.
 
-Desde **G0** el chrome es una **sidebar propia de dos grupos** con los cinco
-destinos visibles (`LogisticsSidebar`, más `LogisticsMobileNav` por
+Desde **G0** el chrome es una **sidebar propia**; desde la revocación de la política del
+2026-09-23 (2026-10-05) son **tres grupos** y siete destinos visibles (`LogisticsSidebar`, más `LogisticsMobileNav` por
 debajo de `lg`), montada en el layout. Antes cada página montaba su propia fila
 de pestañas (`LogisticaSubNav`), que G11 borró.
 
-| Grupo        | Destinos                                   |
-| ------------ | ------------------------------------------ |
-| **Trabajo**  | Bandeja del día · La cadena · ¿Dónde está? |
-| **Respaldo** | Archivos · Medición                        |
+| Grupo             | Destinos                                   |
+| ----------------- | ------------------------------------------ |
+| **Trabajo**       | Bandeja del día · La cadena · ¿Dónde está? |
+| **Se agrupan en** | Embarques · Declaraciones («N vencidas»)   |
+| **Respaldo**      | Archivos · Medición                        |
 
 ```
 (logistica)/layout.tsx                                          gate + sidebar + chrome mínimo
 (logistica)/logistica/page.tsx                                  Bandeja del día
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
-(logistica)/logistica/embarques/page.tsx                         la hoja de embarques (grupos por referencia); sin enlaces entrantes
+(logistica)/logistica/embarques/page.tsx                         la hoja de embarques (grupos por referencia); en el menú
 (logistica)/logistica/embarques/grupo/page.tsx                   un embarque: ?ref=<referencia> (un BL puede llevar /)
 (logistica)/logistica/embarques/[id]/page.tsx                    308: un id viejo de shipments → el grupo de su referencia (o la hoja)
-(logistica)/logistica/declaraciones/page.tsx                     mantenimiento directo; sin enlaces entrantes
+(logistica)/logistica/declaraciones/page.tsx                     la hoja de declaraciones; en el menú
 (logistica)/logistica/declaraciones/[id]/page.tsx                mantenimiento directo; permite borrar
 (logistica)/logistica/medicion/page.tsx                          panel de métricas
 (logistica)/logistica/vehiculo/[id]/page.tsx                     detalle completo de un vehículo — sin ítem de nav, es detalle
@@ -254,7 +288,8 @@ Tres cosas de `LogisticsSidebar` que no son cosméticas:
 
 **Los badges** salen de `getLogisticsNavBadges()`, envuelto en `React.cache()`
 porque el layout corre en cada página de la sección. Solo calcula Bandeja, La
-cadena y Archivos; no consulta ni muestra conteos de agrupaciones ocultas.
+cadena y Archivos, más —desde 2026-10-05— `customsOverdue`, las declaraciones vencidas y sin pagar que
+lleva «Declaraciones» (`null`, no `0`, si el conteo falla; un cero no se pinta). «Embarques» va sin número.
 
 **El badge de la Bandeja es la partición misma**: sale de `getDailyInboxCounts()`
 y es la suma de sus dos grupos visibles, o sea literalmente el mismo número
@@ -784,8 +819,8 @@ la regla visible necesita. Las filas siempre representan vehículos.
 `AdvanceButton` es **el único componente de la pantalla con una action**. Sin
 `canWriteDocuments`, el grupo bloqueado se sigue viendo —es diagnóstico— y su
 botón de carga no se renderiza. La antigua guía de arranque y la tarjeta de
-vencimientos se retiraron porque introducían accesos o referencias a las
-agrupaciones ocultas.
+vencimientos se retiraron con la política del 2026-09-23 (revocada el 2026-10-05) y **no vuelven por
+ahora**: la Bandeja no proyecta embarques ni declaraciones, por decisión del dueño.
 
 ## La cadena (`/logistica/cadena`)
 
@@ -1029,7 +1064,8 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 > **Una vista sobre el transporte, no una entidad** (paso de Embarques de
 > `docs/auditoria-coherencia.md`, H4–H7, 2026-10-05; `docs/DECISIONES.md`, «El paso de
-> Embarques»). La ruta sigue sin entrada en la navegación (política del 2026-09-23).
+> Embarques»). Desde el 2026-10-05 la ruta tiene entrada en el menú (revocación de la política del
+> 2026-09-23; ver «Se revocó la política de visibilidad» arriba).
 
 **Un embarque es el grupo de vehículos USA con la misma referencia de embarque**
 (`vehicle_transport.booking_reference`, agrupada sin distinguir mayúsculas ni espacios:
@@ -1173,7 +1209,8 @@ borrado, 5 columnas), y `declaraciones/[id]/page.tsx` → `CustomsDetailClient`,
 
 ✅ **`?open=` es un 308, y el drawer ya no existe (G11).** Todos sus antiguos
 productores externos (`Dashboard`, Medición, ficha del vehículo y Bandeja) se
-retiraron en la política de visibilidad de 2026-09-23. El redirect permanece
+retiraron en la política de visibilidad de 2026-09-23 (revocada el 2026-10-05; Dashboard,
+Medición y Bandeja siguen sin proyectarlas, por ahora). El redirect permanece
 solo para URLs históricas; `CustomsDrawer`, `CustomsOpenDrawer` y
 `queries/customs-detail.client.ts` siguen eliminados.
 
@@ -1529,8 +1566,9 @@ para cerrar`). Nació como copia deliberada del riel de 4 pasos del embarque
 ## Medición (`/logistica/medicion`)
 
 Es la superficie agregada del módulo: tres KPIs y cinco tarjetas de lectura,
-sin ninguna acción de escritura. La tarjeta de vencimientos fue retirada para
-no proyectar ni enlazar declaraciones o embarques ocultos.
+sin ninguna acción de escritura. La tarjeta de vencimientos se retiró con la política del 2026-09-23
+y **no vuelve por ahora** (decisión del dueño del 2026-10-05): Medición no proyecta ni enlaza embarques ni
+declaraciones, ni ofrece sus filtros.
 
 ### Sin librería de gráficos
 
@@ -1628,11 +1666,26 @@ de push. Lo único que toca el front es `notificationTypeLabel`
 | Alerta                | Disparador                            | Destinatario | Ventana anti-spam | Umbral                                                                                                                                         |
 | --------------------- | ------------------------------------- | ------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `expense_over_budget` | trigger en `vehicle_expenses` (I/U)   | admin, owner | 24 h              | —(compara contra venta o cotización)                                                                                                           |
-| `customs_tax_due`     | cron diario 08:00 Bolivia (12:00 UTC) | admin, owner | 24 h              | `app_settings.logistics_tax_due_warn_days` (2)                                                                                                 |
-| `shipment_eta_due`    | cron diario 08:10 Bolivia             | admin, owner | 24 h              | `app_settings.logistics_eta_warn_days` (3)                                                                                                     |
+| `customs_tax_due`     | cron diario 08:40 Bolivia (12:40 UTC) | admin, owner | 24 h              | `app_settings.logistics_tax_due_warn_days` (2)                                                                                                 |
 | `vehicle_stalled`     | cron diario 08:20 Bolivia             | admin, owner | 72 h              | `flow_stale_threshold('usa', stale_after_days)`: el propio, si NULL `logistics_stale_days_default` (15), y 0 —sin alerta— con la regla apagada |
 
-### Por qué estas cuatro y no más
+**`shipment_eta_due` se retiró el 2026-10-05** (`20261005190000`): se borró `notify_shipment_eta_due()`,
+se desprogramó su job (`logistics-shipment-eta`, si existía) y la alerta no se reemplaza —la llegada
+estimada vive ahora en `vehicle_transport.eta` y no avisa—. El valor `shipment_eta_due` del enum
+`notification_type` **se conserva**: Postgres no quita un valor de un enum y las notificaciones
+viejas siguen en la tabla; se siguen sin mostrar (`notification-visibility.ts`). La columna
+`app_settings.logistics_eta_warn_days` quedó sin uso y también se conserva.
+
+**`customs_tax_due` volvió a verse el 2026-10-05**: la política del 2026-09-23 la filtraba al leer
+(`notification-visibility.ts`) y desde entonces nadie la programaba —las migraciones del squash no
+traen el `cron.schedule`—; `20261005190000` lo programa (`cron.schedule` hace upsert por nombre) y
+le suma lo que le faltaba: **no avisa por una DUI ya pagada**, y «pagada» se le pregunta a
+`logistics_customs_tax_status()`, la única definición del proyecto (la sonda
+`test/sql-parity/customs-tax-notice-probe.ts` lo fija: sin pagar, vencida hace poco, parcial y
+venciendo hoy avisan; pagada, lejana y vencida hace más de 30 días no). El aviso abre la declaración
+(`/logistica/declaraciones/[id]`).
+
+### Por qué estas tres y no más
 
 - **`expense_over_budget`** es la de mayor costo evitado: avisa en el momento
   en que alguien todavía puede actuar (frenar el gasto, renegociar, ajustar
@@ -1646,9 +1699,6 @@ de push. Lo único que toca el front es `notificationTypeLabel`
   multa, almacenaje y la aceptación misma de la DUI.
 - **`vehicle_stalled`**: la señal operativa del módulo — dónde se frenó la
   operación, sin que nadie tenga que mirar el tablero.
-- **`shipment_eta_due`**: anticipa almacenaje en destino. Cuando la ETA ya
-  pasó y el embarque sigue sin marcarse arribado, cambia de tono: o el barco
-  se demoró o el dato está podrido, y las dos cosas hay que mirarlas.
 
 **Descartada: "documento bloqueante faltante".** Se consideró y
 no se implementó, por tres razones. (a) La UI ya lo muestra en los tres
@@ -1669,7 +1719,8 @@ cuando no es admin/owner.
 
 ### Destinatarios: por qué ningún asesor
 
-Las cuatro van solo a admin/owner. Ninguna es accionable por quien vende:
+Las tres van solo a admin/owner —**por rol**: `profiles.role in ('admin','owner')`, activos y no
+bloqueados; se revisa en el paso que abre Logística por clave—. Ninguna es accionable por quien vende:
 pagar tributos, coordinar un retiro, destrabar un vehículo y cortar un gasto
 son responsabilidades operativas o financieras. Y el costo/margen es dato
 sensible — `logistics.margin.read` es admin/owner, así que mandarle
@@ -1678,14 +1729,14 @@ ficha del vehículo le oculta.
 
 ### Anti-spam
 
-Obligatorio en las cuatro, con el patrón de `notify_auctions_ending_soon()`:
+Obligatorio en las tres, con el patrón de `notify_auctions_ending_soon()`:
 antes de insertar se verifica que no exista ya una notificación con el mismo
 `(recipient_id, type, ref_id)` dentro de la ventana. Las ventanas difieren
 porque las alertas difieren: 24 h donde el hecho cambia de un día al otro
 (una ETA se mueve, un plazo se acerca), y **72 h para `vehicle_stalled`**,
 que es el caso más peligroso — un vehículo trabado está por definición sin
 cambios, así que recordarlo a diario es ruido puro y enterraría a las otras
-tres. Recordar que `notifications` dispara push: una alerta ruidosa acá no es
+dos. Recordar que `notifications` dispara push: una alerta ruidosa acá no es
 una molestia en pantalla, es un teléfono sonando.
 
 El caso que el diseño ya marcaba como riesgoso —notificar en **cada** gasto
@@ -1700,7 +1751,7 @@ escanee la tabla que más crece del proyecto.
 ### Umbrales: dónde viven y por qué
 
 Ningún número está hardcodeado, con **una excepción deliberada**. Los
-globales (anticipación de tributos y de ETA, default de "trabado") van en
+globales (anticipación de tributos, default de "trabado"; la de ETA quedó sin uso) van en
 `app_settings`, que ya es la configuración global singleton del proyecto. El
 de "trabado" además admite override **por estado** en
 `vehicle_states.stale_after_days`, porque el diseño lo pide "configurable por
@@ -1928,8 +1979,9 @@ Cuando una acción de Repuestos destraba al vehículo, la bitácora de auditorí
   vehículo; 1:1 con `vehicles`, clave `logistics.transport.write`) es la
   tabla nueva de A3 (`docs/repuestos-y-flujos.md` §3.1): reemplaza, para la
   tarjeta de vehículo y para repuestos, la lectura de
-  `shipments`/`shipment_vehicles` que la política del 2026-09-23 prohíbe
-  proyectar en pantallas nuevas. Backfillada una vez desde el embarque activo
+  `shipments`/`shipment_vehicles` (congeladas; la política del 2026-09-23 que
+  prohibía proyectarlas se revocó el 2026-10-05, pero las pantallas nuevas
+  siguen leyendo el transporte, no la entidad). Backfillada una vez desde el embarque activo
   de cada vehículo; después de esa migración la verdad es esta tabla, no
   `shipments`. **Desde el paso de Embarques es también la fuente de los
   embarques**: un embarque es el grupo de vehículos con la misma

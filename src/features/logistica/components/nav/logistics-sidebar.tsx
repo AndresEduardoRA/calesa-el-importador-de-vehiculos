@@ -4,7 +4,7 @@ import { LogisticsNavList } from './logistics-nav-list'
 import type { LogisticsNavBadges } from '../../queries/nav-badges'
 
 /**
- * La sidebar de logística: dos grupos, cinco destinos visibles.
+ * La sidebar de logística: tres grupos, siete destinos (§D/G0).
  *
  * Reemplaza a `LogisticaSubNav`, la fila de pestañas que montaba cada página
  * por su cuenta. El cambio no es solo de forma: con siete destinos y dos
@@ -25,8 +25,9 @@ import type { LogisticsNavBadges } from '../../queries/nav-badges'
  *
  * Escritorio solamente (`lg:`); abajo de eso navega `LogisticsMobileNav`.
  *
- * Conserva los 240 px del `Sidebar` del panel para que entrar y salir de la
- * sección no mueva el contenido de lugar.
+ * 240 px y no los 216 del prototipo: con «Declaraciones» y su «N vencidas» al
+ * lado, 216 corta la etiqueta. Es además el ancho del `Sidebar` del panel, así
+ * que entrar y salir de la sección no mueve el contenido de lugar.
  */
 export function LogisticsSidebar({ badges }: { badges: LogisticsNavBadges }) {
   return (

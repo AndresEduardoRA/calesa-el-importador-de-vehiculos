@@ -87,6 +87,10 @@ import {
 } from './parts-wait-lift-probe'
 import { chinaStaleProbeSql, parseChinaStaleProbe } from './china-stale-probe'
 import {
+  customsTaxNoticeProbeSql,
+  parseCustomsTaxNoticeProbe,
+} from './customs-tax-notice-probe'
+import {
   parsePartProjectsProbe,
   partProjectsProbeSql,
 } from './part-projects-probe'
@@ -665,6 +669,10 @@ export function buildSnapshot(): SchemaSnapshot {
     partsWaitLiftProbe: parsePartsWaitLiftProbe(psql(partsWaitLiftProbeSql())),
     // D1 (docs/flujos-por-origen.md §12): la demora en China — a quién avisa el cron, la ventana de 72 h, el umbral y el parche.
     chinaStaleProbe: parseChinaStaleProbe(psql(chinaStaleProbeSql())),
+    // Revocación de la política del 2026-09-23: el aviso de plazo de tributos (sin las DUI pagadas, programado) y lo retirado.
+    customsTaxNoticeProbe: parseCustomsTaxNoticeProbe(
+      psql(customsTaxNoticeProbeSql()),
+    ),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
     // vehículo en la papelera.

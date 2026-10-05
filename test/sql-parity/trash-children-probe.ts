@@ -86,7 +86,6 @@ export interface TrashChildrenProbeSnapshot {
   rolesCompared: string[]
   cron: {
     customsTaxDue: TrashCronProbe
-    shipmentEtaDue: TrashCronProbe
   }
   writers: Record<TrashChildWriter, TrashWriterProbe>
 }
@@ -137,7 +136,6 @@ declare
   v_decl     uuid;
   v_decl_lonely uuid;
   v_ship     uuid;
-  v_ship_lonely uuid;
   v_side     text;
   v_phase    text;
   v_child    record;
@@ -152,7 +150,7 @@ declare
   v_t        boolean;
   v_compared boolean;
   v_obs      jsonb := '{}'::jsonb;  -- fase → hijo → { live, trashed }
-  v_cron     jsonb := '{}'::jsonb;  -- fase → { customsTaxDue, shipmentEtaDue }
+  v_cron     jsonb := '{}'::jsonb;  -- fase → { customsTaxDue }
   v_nouser   boolean;
   v_diff     jsonb := '{}'::jsonb;
   v_writers  jsonb := '{}'::jsonb;
@@ -164,7 +162,10 @@ begin
   select id into v_admin from public.profiles
    where role = 'admin' and is_active and not is_blocked order by created_at limit 1;
   select id into v_lead from public.leads where deleted_at is null order by created_at limit 1;
-  select id into v_category from public.expense_categories order by id limit 1;
+  -- Una categoría que NO sea la de tributos: el aviso de plazo salta las DUI pagadas
+  -- (logistics_customs_tax_status), y un gasto de tributos en estos vehículos las daría por pagadas.
+  select id into v_category from public.expense_categories
+   where purpose_key is distinct from 'customs_taxes' order by id limit 1;
   select id into v_doctype from public.document_types order by id limit 1;
   select id into v_state from public.vehicle_states order by is_initial desc, sort_order limit 1;
   if v_owner is null or v_admin is null or v_lead is null or v_category is null
@@ -186,7 +187,7 @@ begin
 
   -- ── Fixtures ────────────────────────────────────────────────────────────
   -- live: se queda vivo. trashed: va a la papelera. lonely: va a la papelera
-  -- y es el único vehículo de su DUI y de su embarque (notificadores de cron).
+  -- y es el único vehículo de su DUI (notificador de cron de tributos).
   foreach v_side in array array['live', 'trashed', 'lonely'] loop
     insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
     values ('SONDAH' || v_tag || v_side, 'SondaHijos' || v_tag || v_side, 'Sonda', 'Hijos',
@@ -210,12 +211,8 @@ begin
   values ('SONDAH' || v_tag || 'sola', current_date) returning id into v_decl_lonely;
   insert into public.shipments (reference, status, eta)
   values ('SONDAH' || v_tag || 'mixto', 'planned', now() + interval '1 day') returning id into v_ship;
-  insert into public.shipments (reference, status, eta)
-  values ('SONDAH' || v_tag || 'solo', 'planned', now() + interval '1 day') returning id into v_ship_lonely;
   insert into public.customs_declaration_vehicles (declaration_id, vehicle_id)
   values (v_decl_lonely, (v_vehicle->>'lonely')::uuid);
-  insert into public.shipment_vehicles (shipment_id, vehicle_id)
-  values (v_ship_lonely, (v_vehicle->>'lonely')::uuid);
 
   -- Una fila de cada hijo bajo cada padre. Un hijo nuevo en TRASH_FOREIGN_KEYS
   -- sin su INSERT acá sale «no se ve antes» y el test pide agregarlo.
@@ -296,10 +293,9 @@ begin
     -- La ventana de 24 h de cada uno se vacía entre fases borrando lo que la
     -- fase anterior notificó sobre los fixtures.
     delete from public.notifications
-     where ref_id in (v_decl, v_decl_lonely, v_ship, v_ship_lonely);
+     where ref_id in (v_decl, v_decl_lonely);
     v_nouser := auth.uid() is null;
     perform public.notify_customs_tax_due();
-    perform public.notify_shipment_eta_due();
     v_cron := v_cron || jsonb_build_object(v_phase, jsonb_build_object(
       'withoutUser', v_nouser,
       'customsTaxDue', jsonb_build_object(
@@ -308,14 +304,7 @@ begin
                         where n.type = 'customs_tax_due' and n.ref_id = v_decl
                         order by n.created_at limit 1),
         'onlyTrashedNotified', exists (select 1 from public.notifications n
-                                        where n.type = 'customs_tax_due' and n.ref_id = v_decl_lonely)),
-      'shipmentEtaDue', jsonb_build_object(
-        'mixedCount', (select substring(n.body from 'Consolida ([0-9]+) veh')::int
-                         from public.notifications n
-                        where n.type = 'shipment_eta_due' and n.ref_id = v_ship
-                        order by n.created_at limit 1),
-        'onlyTrashedNotified', exists (select 1 from public.notifications n
-                                        where n.type = 'shipment_eta_due' and n.ref_id = v_ship_lonely))));
+                                        where n.type = 'customs_tax_due' and n.ref_id = v_decl_lonely))));
   end loop;
 
   -- ── El diferencial: cada usuario, con y sin las RESTRICTIVE de padre ────
@@ -420,7 +409,6 @@ rollback;
 interface RawCronPhase {
   withoutUser: boolean
   customsTaxDue: TrashCronRun
-  shipmentEtaDue: TrashCronRun
 }
 
 interface RawChildrenProbe {
@@ -442,7 +430,7 @@ function sortKeys<T>(obj: Record<string, T>): Record<string, T> {
 
 function cronProbe(
   raw: RawChildrenProbe['cron'],
-  key: 'customsTaxDue' | 'shipmentEtaDue',
+  key: 'customsTaxDue',
 ): TrashCronProbe {
   return {
     withoutUser: raw.before.withoutUser && raw.after.withoutUser,
@@ -477,7 +465,6 @@ export function parseTrashChildrenProbe(
     rolesCompared: [...raw.rolesCompared].sort(),
     cron: {
       customsTaxDue: cronProbe(raw.cron, 'customsTaxDue'),
-      shipmentEtaDue: cronProbe(raw.cron, 'shipmentEtaDue'),
     },
     writers: sortKeys(raw.writers),
   }

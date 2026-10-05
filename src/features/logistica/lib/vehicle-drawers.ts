@@ -106,8 +106,9 @@ export function plataTileSummary({
 }
 
 /**
- * *Relaciones* — acceso a la ficha comercial, cliente y cotizaciones sin
- * exponer las agrupaciones operativas ocultas.
+ * *Relaciones* — acceso a la ficha comercial, cliente y cotizaciones. El
+ * embarque y la declaración no van en este cajón: tienen su tarjeta propia,
+ * `BelongsToCard` («Pertenece a»).
  */
 export function relationsTileSummary(): DrawerTileSummary {
   return {

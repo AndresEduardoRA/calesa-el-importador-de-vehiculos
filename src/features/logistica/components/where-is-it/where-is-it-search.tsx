@@ -18,8 +18,7 @@ const DEBOUNCE_MS = 350
  * No usa `FilterShell` a propósito: acá no hay filtros que combinar. Hay una
  * pregunta y una respuesta, y el prototipo la dibuja como una sola barra ancha
  * y enfocada. Montar el panel de filtros sugeriría que se puede acotar la
- * búsqueda por fase u otras agrupaciones, que es justo lo que esta pantalla
- * NO pide.
+ * búsqueda por fase o por embarque, que es justo lo que esta pantalla NO pide.
  */
 export function WhereIsItSearch() {
   const [q, setQ] = useQueryState(

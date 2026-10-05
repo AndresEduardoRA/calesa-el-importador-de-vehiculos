@@ -9296,3 +9296,203 @@ drop function pg_temp.f41_count(uuid, text);
 drop function pg_temp.f41_reject(text, uuid, text, text, text[]);
 drop function pg_temp.f41_ok(text, uuid, text);
 drop function pg_temp.f41_assert(text, boolean, text);
+
+-- ═══ F42 · Se revoca la política de visibilidad del 2026-09-23: embarques y declaraciones vuelven a verse ═══
+-- 20261005190000 (docs/DECISIONES.md, 2026-10-05; docs/auditoria-coherencia.md §3, H12). Lo que vuelve a la interfaz no
+-- puede abrir una puerta nueva. Riesgos que se miden por la API, con los actores reales del seed:
+--   1. `shipment_reference` (columna nueva de logistics_vehicles y logistics_vehicles_scoped) NO le muestra a un asesor la
+--      referencia de embarque de un vehículo que no ve: manda la RLS de vehicle_transport, como el resto de la vista;
+--   2. el filtro por referencia de La cadena (p_shipment_id) no es un oráculo: un asesor que pide la referencia de un vehículo
+--      ajeno cuenta cero, el dueño sí la encuentra (control positivo), no distingue mayúsculas ni espacios, y un uuid viejo
+--      de embarque no rompe nada (ya no se castea);
+--   3. el aviso de plazo de tributos llega SÓLO a dueño y admin (por rol), nunca a un asesor, y no avisa por una DUI ya pagada;
+--      nadie lo ejecuta por la API (ni anon ni authenticated);
+--   4. lo retirado no queda: notify_shipment_eta_due no existe, ningún job de pg_cron la llama, y la Bandeja ya no devuelve las
+--      ocho columnas de aduana y embarque (ni las ve anon);
+--   5. la papelera dice «en un embarque» con la referencia y el vehículo en curso (la ACL de _trash_preview no cambia: la fija
+--      trash-parts.sql-parity.test.ts).
+create function pg_temp.f42_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate || '|' || sqlerrm;
+  end;
+end $f$;
+
+-- Cuántas filas devuelve un select para ese actor (-1 si falla).
+create function pg_temp.f42_count(p_actor uuid, p_sql text) returns bigint
+language plpgsql as $f$
+declare
+  v_n bigint;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('select count(*) from (%s) t', p_sql) into v_n;
+  exception when others then
+    v_n := -1;
+  end;
+  execute 'reset role';
+  return v_n;
+end $f$;
+
+create function pg_temp.f42_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F42|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F42|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_adv2   constant uuid := '00000000-0000-0000-0000-000000000004';
+  v_phase  uuid;
+  v_final  uuid;
+  v_veh_a  uuid;  -- del asesor 1, con referencia
+  v_veh_b  uuid;  -- del asesor 2, con referencia
+  v_veh_f  uuid;  -- del asesor 1, referencia, en una fase final
+  v_decl   uuid;
+  v_decl_paid uuid;
+  v_veh_p  uuid;
+  v_cat    uuid;
+  v_n      bigint;
+  v_cols   text[];
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  select id into v_phase from public.vehicle_states where is_logistics_phase and is_active and not is_final order by sort_order limit 1;
+  select id into v_final from public.vehicle_states where is_final and is_active order by sort_order limit 1;
+  select id into v_cat from public.expense_categories where purpose_key = 'customs_taxes';
+  perform pg_temp.f42_assert('fixture: la seed trae una fase de la cadena, una final y la categoría marcada de tributos',
+    v_phase is not null and v_final is not null and v_cat is not null, 'falta alguna');
+
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F42-A', 'LEAK-PROBE F42 A', v_adv, v_phase) returning id into v_veh_a;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F42-B', 'LEAK-PROBE F42 B', v_adv2, v_phase) returning id into v_veh_b;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F42-F', 'LEAK-PROBE F42 F', v_adv, v_final) returning id into v_veh_f;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F42-P', 'LEAK-PROBE F42 P', v_adv, v_phase) returning id into v_veh_p;
+  insert into public.vehicle_transport (vehicle_id, booking_reference) values (v_veh_a, 'LEAK-PROBE F42 REF-A');
+  insert into public.vehicle_transport (vehicle_id, booking_reference) values (v_veh_b, 'LEAK-PROBE F42 REF-B');
+  insert into public.vehicle_transport (vehicle_id, booking_reference) values (v_veh_f, 'LEAK-PROBE F42 REF-F');
+
+  -- Dos DUI que vencen hoy: una sin pagar (amparando al vehículo A) y otra pagada (amparando a P).
+  insert into public.customs_declarations (dui_number, tax_due_date) values ('LEAK-F42-DUI', current_date) returning id into v_decl;
+  insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (v_decl, v_veh_a);
+  insert into public.customs_declarations (dui_number, tax_due_date) values ('LEAK-F42-PAGADA', current_date) returning id into v_decl_paid;
+  insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (v_decl_paid, v_veh_p);
+  insert into public.vehicle_expenses (vehicle_id, expense_category_id, kind, currency, amount) values (v_veh_p, v_cat, 'internal', 'usd', 1);
+
+  -- ───────── 1. shipment_reference: manda la RLS ─────────
+  perform pg_temp.f42_assert('control positivo: el dueño ve la referencia de los dos vehículos en logistics_vehicles',
+    pg_temp.f42_count(v_owner, 'select 1 from public.logistics_vehicles where shipment_reference in (''LEAK-PROBE F42 REF-A'', ''LEAK-PROBE F42 REF-B'')') = 2,
+    'no vio las dos');
+  perform pg_temp.f42_assert('el asesor 1 ve la referencia del vehículo que registró (vista con ámbito)',
+    pg_temp.f42_count(v_adv, 'select 1 from public.logistics_vehicles_scoped where shipment_reference = ''LEAK-PROBE F42 REF-A''') = 1,
+    'no vio la suya');
+  perform pg_temp.f42_assert('el asesor 1 NO ve la referencia del vehículo del asesor 2, ni por la vista con ámbito ni por la completa',
+    pg_temp.f42_count(v_adv, 'select 1 from public.logistics_vehicles_scoped where shipment_reference = ''LEAK-PROBE F42 REF-B''') = 0
+    and pg_temp.f42_count(v_adv, 'select 1 from public.logistics_vehicles where shipment_reference = ''LEAK-PROBE F42 REF-B''') = 0,
+    'vio la ajena');
+  perform pg_temp.f42_assert('las dos vistas siguen proyectando las mismas columnas (18)',
+    (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'logistics_vehicles') = 18
+    and (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'logistics_vehicles_scoped') = 18,
+    'no son 18');
+  perform pg_temp.f42_assert('anon no lee ninguna de las dos vistas',
+    not has_table_privilege('anon', 'public.logistics_vehicles', 'select')
+    and not has_table_privilege('anon', 'public.logistics_vehicles_scoped', 'select'),
+    'anon lee alguna');
+
+  -- ───────── 2. p_shipment_id recibe una referencia: no es un oráculo ─────────
+  perform pg_temp.f42_assert('control positivo: el dueño encuentra el vehículo por la referencia, sin distinguir mayúsculas ni espacios',
+    pg_temp.f42_count(v_owner, 'select * from public.logistics_chain_summary(p_scoped => false, p_shipment_id => ''  leak-probe f42 ref-b '') where state_id is not null and vehicle_count > 0') >= 1,
+    'no lo encontró');
+  perform pg_temp.f42_assert('el asesor 1, pidiendo la referencia de un vehículo ajeno, cuenta cero (no es un oráculo)',
+    coalesce((select sum(s.vehicle_count) from (select * from public.logistics_chain_summary(p_scoped => true, p_shipment_id => 'LEAK-PROBE F42 REF-B')) s), 0) = 0
+    or pg_temp.f42_count(v_adv, 'select * from public.logistics_chain_summary(p_scoped => true, p_shipment_id => ''LEAK-PROBE F42 REF-B'') where vehicle_count > 0') = 0,
+    'contó el ajeno');
+  perform pg_temp.f42_assert('un uuid de embarque viejo no rompe el filtro: ya no se castea, es una referencia que nadie tiene',
+    pg_temp.f42_count(v_owner, 'select * from public.logistics_chain_summary(p_scoped => false, p_shipment_id => ''11111111-1111-1111-1111-111111111111'') where vehicle_count > 0') = 0,
+    'falló o devolvió filas');
+  perform pg_temp.f42_assert('«none» = sin referencia sigue andando',
+    pg_temp.f42_count(v_owner, 'select * from public.logistics_chain_summary(p_scoped => false, p_shipment_id => ''none'') where vehicle_count > 0') >= 1,
+    'no devolvió nada');
+
+  -- ───────── 3. El aviso de plazo de tributos ─────────
+  perform set_config('request.jwt.claims', '', true);
+  perform public.notify_customs_tax_due();
+  perform pg_temp.f42_assert('el aviso de tributos llega a dueño y admin por la DUI sin pagar',
+    (select count(*) from public.notifications n where n.type = 'customs_tax_due' and n.ref_id = v_decl and n.recipient_id in (v_owner, v_admin)) = 2,
+    'no llegó a los dos');
+  perform pg_temp.f42_assert('… y a ningún asesor: ni los que registraron los vehículos de la DUI',
+    not exists (select 1 from public.notifications n where n.type = 'customs_tax_due' and n.ref_id in (v_decl, v_decl_paid) and n.recipient_id in (v_adv, v_adv2)),
+    'le llegó a un asesor');
+  perform pg_temp.f42_assert('no avisa por una DUI ya pagada (la definición es la de logistics_customs_tax_status)',
+    not exists (select 1 from public.notifications n where n.type = 'customs_tax_due' and n.ref_id = v_decl_paid),
+    'avisó por la pagada');
+  perform pg_temp.f42_assert('un asesor no lee el aviso de otro: su campanita no trae ninguno de estos',
+    pg_temp.f42_count(v_adv, format('select 1 from public.notifications where ref_id = %L', v_decl)) = 0,
+    'lo vio');
+  perform pg_temp.f42_assert('nadie ejecuta notify_customs_tax_due por la API: ni anon ni authenticated',
+    not has_function_privilege('anon', 'public.notify_customs_tax_due()', 'execute')
+    and not has_function_privilege('authenticated', 'public.notify_customs_tax_due()', 'execute')
+    and left(pg_temp.f42_try(v_adv, 'select public.notify_customs_tax_due()'), 6) = '42501|',
+    'se pudo ejecutar');
+
+  -- ───────── 4. Lo retirado ─────────
+  perform pg_temp.f42_assert('notify_shipment_eta_due ya no existe',
+    to_regprocedure('public.notify_shipment_eta_due()') is null, 'existe');
+  perform pg_temp.f42_assert('ningún job de pg_cron llama a notify_shipment_eta_due, y el de tributos está programado',
+    not exists (select 1 from cron.job where command ilike '%notify_shipment_eta_due%')
+    and exists (select 1 from cron.job where jobname = 'logistics-customs-tax-due'),
+    'job de más o de menos');
+  select array_agg(a) into v_cols from (
+    select unnest(p.proargnames) a from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('logistics_inbox_facts', 'logistics_inbox_summary', 'logistics_inbox_rows')
+  ) c where a ~ '^(customs_|shipment_)';
+  perform pg_temp.f42_assert('la Bandeja ya no devuelve las columnas de aduana y embarque',
+    v_cols is null, 'columnas: ' || coalesce(array_to_string(v_cols, ', '), ''));
+  perform pg_temp.f42_assert('anon no ejecuta ninguna de las funciones que se redefinieron o recrearon',
+    not has_function_privilege('anon', 'public.logistics_inbox_facts(boolean, date, integer)', 'execute')
+    and not has_function_privilege('anon', 'public.logistics_inbox_summary(boolean, date, integer)', 'execute')
+    and not has_function_privilege('anon', 'public.logistics_inbox_rows(boolean, date, integer, integer)', 'execute')
+    and not has_function_privilege('anon', 'public.logistics_chain_scope(boolean, text, integer, text, text, text[], boolean, uuid[])', 'execute')
+    and not has_function_privilege('anon', 'public.trash_bulk_candidates(text)', 'execute')
+    and not has_function_privilege('anon', 'public._trash_preview(jsonb)', 'execute'),
+    'anon ejecuta alguna');
+
+  -- ───────── 5. La papelera: «en un embarque» = referencia + en curso ─────────
+  perform pg_temp.f42_assert('la vista previa del dueño avisa «embarque activo» del vehículo con referencia en curso',
+    exists (select 1 from jsonb_array_elements(
+              (select (r -> 'warnings') from (
+                 select (public._trash_preview(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh_a))) -> 'roots' -> 0) r) t)) w
+             where w ->> 'code' = 'embarque_activo'),
+    'no avisó');
+  perform pg_temp.f42_assert('… y no avisa del que tiene la referencia pero está en una fase final',
+    not exists (select 1 from jsonb_array_elements(
+              (select (r -> 'warnings') from (
+                 select (public._trash_preview(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh_f))) -> 'roots' -> 0) r) t)) w
+             where w ->> 'code' = 'embarque_activo'),
+    'avisó de uno que no está en curso');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f42_try(uuid, text);
+drop function pg_temp.f42_count(uuid, text);
+drop function pg_temp.f42_assert(text, boolean, text);

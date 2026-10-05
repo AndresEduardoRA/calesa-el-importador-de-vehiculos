@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { getChainStates } from './board-states'
+import { getVehicleShipmentGroup } from './vehicle-belongs-to'
 import {
   getLogisticsVehiclesList,
   type LogisticsVehicleRow,
@@ -10,6 +11,8 @@ import type { VehicleState } from '@/types/database'
 export interface WhereIsItAnswer {
   vehicle: LogisticsVehicleRow
   phase: VehicleState | null
+  /** Llegada estimada de su embarque (`vehicle_transport.eta`), si la tiene. */
+  eta: string | null
 }
 
 export interface WhereIsItData {
@@ -30,12 +33,15 @@ const MAX_MATCHES = 8
  *
  * **No agrega ninguna query nueva**, que es lo que §B.3 anticipaba. La búsqueda
  * es `getLogisticsVehiclesList` en modo `chain` —ya busca por `name`/`lot`/`vin`
- * y ya trae fase, días y el motivo de bloqueo redactado por
- * `computeTransitionBlock`—, y el modo `chain` suma las fases jubiladas, que
- * acá importan: un vehículo varado en un estado viejo es justo el que alguien
- * viene a buscar.
+ * y ya trae fase, días, «pertenece a» (la referencia del embarque y el número
+ * de DUI) y el motivo de bloqueo redactado por `computeTransitionBlock`—, y el
+ * modo `chain` suma las fases jubiladas, que acá importan: un vehículo varado
+ * en un estado viejo es justo el que alguien viene a buscar.
  *
- * Sin término de búsqueda no consulta nada.
+ * Lo único que se pide aparte es la **ETA**, y va acotada a ESE vehículo (su
+ * fila de `vehicle_transport`), solo cuando hay un único resultado y ese
+ * resultado tiene referencia de embarque. Sin término de búsqueda no consulta
+ * nada.
  */
 export async function getWhereIsIt(
   q: string | undefined,
@@ -59,7 +65,12 @@ export async function getWhereIsIt(
   }
 
   const vehicle = matches[0]!
-  const states = await getChainStates()
+  const [states, shipment] = await Promise.all([
+    getChainStates(),
+    vehicle.shipmentReference
+      ? getVehicleShipmentGroup(vehicle.id)
+      : Promise.resolve(null),
+  ])
 
   return {
     matches,
@@ -67,6 +78,7 @@ export async function getWhereIsIt(
     answer: {
       vehicle,
       phase: states.find((s) => s.id === vehicle.currentStateId) ?? null,
+      eta: shipment?.eta ?? null,
     },
     hasAnyAccessibleVehicle,
   }

@@ -69,6 +69,8 @@ self.addEventListener('notificationclick', (event) => {
     url = `/leads/${ref_id}`
   } else if (ref_table === 'events') {
     url = '/agenda'
+  } else if (ref_table === 'customs_declarations' && ref_id) {
+    url = `/logistica/declaraciones/${ref_id}`
   } else if (ref_table === 'china_units' && ref_id) {
     url = `/china/unidades/${ref_id}`
   }

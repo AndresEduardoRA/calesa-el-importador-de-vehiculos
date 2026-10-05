@@ -5,6 +5,12 @@ import { createClient } from '@/lib/supabase/server'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import {
+  isLegacyShipmentId,
+  parseLogisticsFilters,
+  resolveShipmentRef,
+  type LogisticsFilters,
+} from '../lib/logistics-filters'
+import {
   SHIPMENT_GROUPS_PAGE_SIZE,
   lockedGroupVehicles,
   parseShipmentGroupFilters,
@@ -424,11 +430,7 @@ export async function getVehicleTransitionsFrom(
 export async function getLegacyShipmentReference(
   shipmentId: string,
 ): Promise<string | null> {
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      shipmentId,
-    )
-  ) {
+  if (!isLegacyShipmentId(shipmentId)) {
     return null
   }
   const supabase = await createClient()
@@ -449,4 +451,46 @@ export async function getLegacyShipmentReference(
 export async function legacyShipmentHref(shipmentId: string): Promise<string> {
   const reference = await getLegacyShipmentReference(shipmentId)
   return reference ? shipmentGroupHref(reference) : '/logistica/embarques'
+}
+
+const legacyReferenceOf = cache(getLegacyShipmentReference)
+
+/**
+ * El valor de `?embarque=` listo para filtrar: una URL vieja con el id de un
+ * embarque de la entidad congelada (`?embarque=<uuid>`: un marcador, un enlace,
+ * la memoria de filtros) se TRADUCE a la referencia de ese embarque
+ * (`shipments.reference`, que sigue leyéndose sólo para esto), y si el id no
+ * existe, no tiene referencia o quien mira no lo ve, se IGNORA (`null`). Lo que
+ * no es un uuid pasa tal cual. La decisión es `resolveShipmentRef()` (pura).
+ *
+ * Cacheada por request: una pantalla trae La cadena, el resumen y la lista, y
+ * las tres preguntan por el mismo valor.
+ */
+export async function resolveLegacyShipmentParam(
+  param: string | null,
+): Promise<string | null> {
+  if (param == null || !isLegacyShipmentId(param)) {
+    return param
+  }
+  return resolveShipmentRef(param, await legacyReferenceOf(param.trim()))
+}
+
+/**
+ * `parseLogisticsFilters()` + la traducción del `?embarque=` viejo: el ÚNICO
+ * punto del servidor por el que pasan los filtros de logística (La cadena y su
+ * «Cargar más», la lista de la que cuelgan «¿Dónde está?» y las carpetas de
+ * archivos, y Medición). `parseLogisticsFilters` queda puro y sincrónico; acá
+ * es donde se le agrega la única lectura que necesita.
+ */
+export async function resolveLogisticsFilters(
+  searchParams: FilterSearchParams,
+): Promise<LogisticsFilters> {
+  const filters = parseLogisticsFilters(searchParams)
+  if (!isLegacyShipmentId(filters.shipmentRef)) {
+    return filters
+  }
+  return {
+    ...filters,
+    shipmentRef: await resolveLegacyShipmentParam(filters.shipmentRef),
+  }
 }

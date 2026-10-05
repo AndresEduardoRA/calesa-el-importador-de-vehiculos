@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { FileStack, Ship } from 'lucide-react'
 import { DocumentsProgressMeter } from '@/components/ui/documents-progress-meter'
 import {
   Table,
@@ -14,6 +15,7 @@ import {
 import { VisitedDot, visitedTitleClass } from '@/components/ui/visited'
 import { useVisitedSnapshot } from '@/lib/visited-store'
 import { AdvanceCell } from './advance-cell'
+import { belongsToLinks } from '../../lib/belongs-to'
 import { daysBarRatio, daysTone, type ChainGroup } from '../../lib/chain-groups'
 import { ChainGroupHeader } from './chain-group-header'
 
@@ -24,8 +26,8 @@ const DAYS_BAR: Record<ReturnType<typeof daysTone>, string> = {
 }
 
 /**
- * La tabla de La cadena: cuatro columnas —`Vehículo · En la fase · Documentos ·
- * Siguiente`— con encabezados de grupo por fase.
+ * La tabla de La cadena: cinco columnas —`Vehículo · En la fase · Documentos ·
+ * Pertenece a · Siguiente`— con encabezados de grupo por fase.
  *
  * **No usa `DataTable`**: ese primitivo mapea filas planas y no puede
  * intercalar una fila de encabezado de grupo. Se arma sobre `Table`/`TableRow`
@@ -36,7 +38,9 @@ const DAYS_BAR: Record<ReturnType<typeof daysTone>, string> = {
  * es el nombre del vehículo, y va a `/logistica/vehiculo/[id]` — que es donde
  * vive `StateChanger`, o sea la salida para todo lo que no es el camino feliz
  * (retroceder, saltar, cancelar; «En patio» tiene 6 salidas). Un `onClick` en
- * toda la fila competiría con el botón `Avanzar` de la última columna.
+ * toda la fila competiría con el botón `Avanzar` de la última columna. Lo
+ * mismo vale para «Pertenece a»: sus dos enlaces (el grupo de embarque y la
+ * declaración) son lo único clicable de esa celda.
  */
 export function ChainTable({
   groups,
@@ -69,6 +73,9 @@ export function ChainTable({
             <TableHead className="w-44 text-[10.5px] tracking-[0.08em] uppercase">
               Documentos
             </TableHead>
+            <TableHead className="text-[10.5px] tracking-[0.08em] uppercase">
+              Pertenece a
+            </TableHead>
             <TableHead className="w-44 text-right text-[10.5px] tracking-[0.08em] uppercase">
               Siguiente
             </TableHead>
@@ -84,6 +91,11 @@ export function ChainTable({
               )
               const tone = daysTone(ratio)
               const isVisited = visited.at('vehicle', row.id) != null
+              const belongsTo = belongsToLinks({
+                shipmentReference: row.shipmentReference,
+                declarationId: row.activeDeclarationId,
+                declarationNumber: row.activeDeclarationNumber,
+              })
               return (
                 <TableRow key={row.id}>
                   <TableCell truncate>
@@ -129,6 +141,43 @@ export function ChainTable({
                       approved={row.docsProgress.approved}
                       expected={row.docsProgress.expected}
                     />
+                  </TableCell>
+
+                  <TableCell truncate>
+                    {belongsTo.shipment || belongsTo.declaration ? (
+                      <div className="space-y-0.5">
+                        {belongsTo.shipment ? (
+                          <Link
+                            href={belongsTo.shipment.href}
+                            title={`Embarque ${belongsTo.shipment.label}`}
+                            className="flex items-center gap-1.5 text-xs text-(--color-copper-ink) hover:underline"
+                          >
+                            <Ship size={12} className="shrink-0" aria-hidden />
+                            <span className="tabular truncate">
+                              {belongsTo.shipment.label}
+                            </span>
+                          </Link>
+                        ) : null}
+                        {belongsTo.declaration ? (
+                          <Link
+                            href={belongsTo.declaration.href}
+                            title={`Declaración ${belongsTo.declaration.label}`}
+                            className="flex items-center gap-1.5 text-xs text-(--color-copper-ink) hover:underline"
+                          >
+                            <FileStack
+                              size={12}
+                              className="shrink-0"
+                              aria-hidden
+                            />
+                            <span className="tabular truncate">
+                              {belongsTo.declaration.label}
+                            </span>
+                          </Link>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-(--color-ink-faint)">—</span>
+                    )}
                   </TableCell>
 
                   <TableCell className="text-right">

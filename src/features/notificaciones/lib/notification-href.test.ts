@@ -15,6 +15,9 @@ describe('refHref', () => {
     )
     expect(refHref({ ref_table: 'leads', ref_id: 'l-1' })).toBe('/leads/l-1')
     expect(refHref({ ref_table: 'events', ref_id: 'e-1' })).toBe('/agenda')
+    expect(refHref({ ref_table: 'customs_declarations', ref_id: 'd-1' })).toBe(
+      '/logistica/declaraciones/d-1',
+    )
   })
 
   it('sin tabla, sin id o con una tabla sin pantalla: null', () => {

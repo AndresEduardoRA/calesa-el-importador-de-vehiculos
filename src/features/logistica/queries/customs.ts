@@ -304,7 +304,7 @@ export async function getShipmentVehiclesCustomsSummary(
 
 /**
  * La declaración activa (si hay) que ampara un vehículo — para mostrarla con
- * link en la ficha del vehículo (hoy sin llamadores: H12).
+ * link en las fichas y en «¿Dónde está?» (`getVehicleBelongsTo`).
  * RLS de `customs_declaration_vehicles`
  * (`can_access_vehicle_logistics(vehicle_id)`) ya resuelve el alcance.
  */

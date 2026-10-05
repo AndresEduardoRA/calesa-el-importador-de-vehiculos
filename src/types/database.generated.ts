@@ -9503,6 +9503,7 @@ export type Database = {
           lot: string | null
           name: string | null
           pending_docs_count: number | null
+          shipment_reference: string | null
           state_entered_at: string | null
           state_is_active: boolean | null
           state_sort_order: number | null
@@ -9575,6 +9576,7 @@ export type Database = {
           lot: string | null
           name: string | null
           pending_docs_count: number | null
+          shipment_reference: string | null
           state_entered_at: string | null
           state_is_active: boolean | null
           state_sort_order: number | null
@@ -10853,10 +10855,6 @@ export type Database = {
       logistics_inbox_facts: {
         Args: { p_eta_warn_days?: number; p_scoped?: boolean; p_today?: string }
         Returns: {
-          customs_declaration_id: string
-          customs_dui_number: string
-          customs_overdue: boolean
-          customs_tax_due_date: string
           has_next: boolean
           in_chain: boolean
           is_blocked: boolean
@@ -10865,10 +10863,6 @@ export type Database = {
           name: string
           next_state_id: string
           next_state_name: string
-          shipment_eta: string
-          shipment_id: string
-          shipment_pending: boolean
-          shipment_reference: string
           state_color: string
           state_entered_at: string
           state_id: string
@@ -10884,10 +10878,6 @@ export type Database = {
           p_today?: string
         }
         Returns: {
-          customs_declaration_id: string
-          customs_dui_number: string
-          customs_overdue: boolean
-          customs_tax_due_date: string
           has_next: boolean
           in_chain: boolean
           is_blocked: boolean
@@ -10896,10 +10886,6 @@ export type Database = {
           name: string
           next_state_id: string
           next_state_name: string
-          shipment_eta: string
-          shipment_id: string
-          shipment_pending: boolean
-          shipment_reference: string
           state_color: string
           state_entered_at: string
           state_id: string
@@ -10910,11 +10896,9 @@ export type Database = {
       logistics_inbox_summary: {
         Args: { p_eta_warn_days?: number; p_scoped?: boolean; p_today?: string }
         Returns: {
-          customs_overdue: boolean
           has_next: boolean
           in_chain: boolean
           is_blocked: boolean
-          shipment_pending: boolean
           vehicle_count: number
         }[]
       }
@@ -10978,7 +10962,6 @@ export type Database = {
         Args: { p_note?: string; p_reservation_id: string }
         Returns: undefined
       }
-      notify_shipment_eta_due: { Args: never; Returns: undefined }
       notify_stalled_china_units: { Args: never; Returns: undefined }
       notify_stalled_logistics_vehicles: { Args: never; Returns: undefined }
       notify_vehicle_state_change: {
