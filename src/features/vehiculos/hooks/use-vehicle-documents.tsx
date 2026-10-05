@@ -75,7 +75,8 @@ export function useVehicleDocuments(
         placeholder: 'Ej: DUI ilegible',
         confirmLabel: 'Rechazar',
       })
-      if (reason == null) {
+      // Cancelar (`null`) y enviar vacío (`''`) no rechazan: el motivo se pide.
+      if (!reason) {
         return
       }
       notes = reason

@@ -111,7 +111,14 @@ export function PersonDrawer({
     const blocking = !user.is_blocked
     let reason: string | null = null
     if (blocking) {
-      reason = await promptText('Motivo del bloqueo (opcional):')
+      // `null` = canceló: no se bloquea. El motivo sigue siendo opcional («Bloquear sin motivo»).
+      const typed = await promptText('Motivo del bloqueo (opcional):', {
+        skipLabel: 'Bloquear sin motivo',
+      })
+      if (typed == null) {
+        return
+      }
+      reason = typed || null
     } else if (!(await confirm('¿Desbloquear a este usuario?'))) {
       return
     }

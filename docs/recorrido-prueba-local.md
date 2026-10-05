@@ -426,7 +426,8 @@ Como dueño (el admin no puede abrir Roles):
    `/configuracion/flujos`, pestaña «USA», clic en «Arribado a puerto Chile» → «Quién
    puede mover un vehículo hasta acá». En la base de prueba **todas las transiciones
    tienen lista propia** (dicen «Lista propia»), así que la «Regla de la fase» no manda
-   en ninguna: hay que darlo en la transición. En «Transiciones de entrada», «Desde
+   en ninguna —la pantalla lo dice bajo la regla: «Hoy no manda en ninguna entrada»—:
+   hay que darlo en la transición. En «Transiciones de entrada», «Desde
    Embarcado (naviera)» → «Editar» → «Roles adicionales»: marcá «Encargado de
    logística» → «Guardar regla de la transición».
 

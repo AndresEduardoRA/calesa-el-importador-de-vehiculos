@@ -173,9 +173,15 @@ export function BulkStateChangeModal({
     if (eligible.length === 0) {
       return
     }
+    // `null` = canceló la ventana de la nota: no se mueve nada. La nota sigue siendo
+    // opcional: «Mover sin nota» (o enviar vacío) devuelve `''`.
     const note = await promptText(
       `Nota para el cambio de estado de estos ${eligible.length} vehículo(s) (opcional):`,
+      { skipLabel: 'Mover sin nota' },
     )
+    if (note == null) {
+      return
+    }
     setLoading(true)
     const rows = await onApply(
       eligible.map((r) => ({
@@ -187,7 +193,7 @@ export function BulkStateChangeModal({
         fromStateId: r.fromStateId,
       })),
       targetStateId,
-      note,
+      note || null,
     )
     setLoading(false)
     setResults(rows)

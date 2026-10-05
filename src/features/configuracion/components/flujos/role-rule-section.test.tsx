@@ -290,4 +290,29 @@ describe('RoleRuleSection', () => {
       roleIds: ['r-ok'],
     })
   })
+
+  it('con todas las entradas con lista propia, la regla de la fase dice cuántas son, que no les aplica y dónde se editan', () => {
+    render({ transitionRoles: ['owner', 'admin'] })
+    const text = container.textContent ?? ''
+    expect(text).toContain('Hoy no manda en ninguna entrada')
+    expect(text).toContain('la única transición de entrada tiene lista propia')
+    expect(text).toContain('esta regla no le aplica')
+    expect(text).toContain('«Transiciones de entrada», más abajo')
+  })
+
+  it('al editar la regla de la fase avisa de las transiciones con lista propia, a las que no aplica', () => {
+    render({ transitionRoles: ['owner', 'admin'] })
+    act(() => button('Editar').click())
+    expect(container.textContent).toContain(
+      'Una transición de entrada tiene lista propia y esta regla no le aplica: se editan una por una, más abajo.',
+    )
+  })
+
+  it('si ninguna transición tiene lista propia no hay aviso de listas propias', () => {
+    render({ transitionRoles: null })
+    expect(container.textContent).not.toContain('lista propia y esta regla no')
+    expect(container.textContent).not.toContain('Para cambiar quién mueve')
+    act(() => button('Editar').click())
+    expect(container.textContent).not.toContain('se editan una por una')
+  })
 })

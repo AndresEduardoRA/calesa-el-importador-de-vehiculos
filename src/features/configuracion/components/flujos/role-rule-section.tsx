@@ -28,7 +28,8 @@ type Incoming = FlowStateVM['incoming'][number]
  * lista propia o la de la fase), qué roles adicionales tiene concedidos, y se
  * dice siempre que dueño y admin pueden. La casilla vieja «Los asesores
  * también pueden» de la fase no tenía efecto en las transiciones con lista
- * propia —que son todas las sembradas—; ahora dice cuántas entradas gobierna.
+ * propia —que son todas las sembradas—; ahora dice cuántas entradas gobierna,
+ * cuántas tienen lista propia (y no la miran) y dónde se editan esas.
  *
  * El padre debe montarlo con `key={fase}`: el editor abierto no se arrastra
  * de una fase a otra.
@@ -111,19 +112,29 @@ export function RoleRuleSection({
               </strong>
               : {joinNames(followers.map((e) => `«${e.label}»`))}.
               {own.length > 0 &&
-                ` ${own.length === 1 ? 'La otra tiene' : `Las otras ${own.length} tienen`} lista propia y no la mira${own.length === 1 ? '' : 'n'}.`}
+                ` ${own.length === 1 ? 'La otra tiene' : `Las otras ${own.length} tienen`} lista propia y esta regla no ${own.length === 1 ? 'le aplica' : 'les aplica'}.`}
             </>
           ) : entries.length > 0 ? (
             <>
-              Hoy no manda en ninguna entrada: todas las transiciones de entrada
-              tienen lista propia. Cambiarla no afecta a nadie hasta que alguna
-              vuelva a «usar la regla de la fase».
+              Hoy no manda en ninguna entrada:{' '}
+              <strong className="text-(--color-ink)">
+                {entries.length === 1
+                  ? 'la única transición de entrada tiene'
+                  : `las ${entries.length} transiciones de entrada tienen`}{' '}
+                lista propia
+              </strong>{' '}
+              y esta regla no{' '}
+              {entries.length === 1 ? 'le aplica' : 'les aplica'}. Cambiarla no
+              afecta a nadie hasta que alguna vuelva a «usar la regla de la
+              fase».
             </>
           ) : (
             <>
               Esta fase no tiene entradas: no se llega a ella desde ningún lado.
             </>
           )}
+          {own.length > 0 &&
+            ' Para cambiar quién mueve en las que tienen lista propia, editá cada una en «Transiciones de entrada», más abajo.'}
         </p>
         {editing === 'phase' && (
           <div className="mt-2.5">
@@ -141,6 +152,11 @@ export function RoleRuleSection({
                   draft,
                 })
               }
+              {...(own.length > 0
+                ? {
+                    hint: `${own.length === 1 ? 'Una transición de entrada tiene' : `${own.length} transiciones de entrada tienen`} lista propia y esta regla no ${own.length === 1 ? 'le aplica' : 'les aplica'}: se editan una por una, más abajo.`,
+                  }
+                : {})}
               saveLabel="Guardar regla de la fase"
               onSave={onSavePhase}
               onCancel={() => setEditing(null)}

@@ -4,7 +4,7 @@ Datos de prueba para desarrollo local. **No corren en producción**: `supabase d
 reset` los aplica sólo contra la base local, después de las migraciones.
 
 ```bash
-pnpm supabase db reset   # migraciones + los 9 seeds, en orden
+supabase db reset   # migraciones + los 9 seeds, en orden
 ```
 
 Usuarios: `owner@`, `admin@`, `admin2@`, `asesor1@` … `asesor5@` y `bloqueado@`,
@@ -98,7 +98,7 @@ de cada `supabase db reset`: el reset vacía `storage.objects` igual que
 trunca las tablas, así que el objeto no sobrevive un reset por sí solo.
 
 ```bash
-pnpm supabase db reset
+supabase db reset
 pnpm seed:storage
 ```
 

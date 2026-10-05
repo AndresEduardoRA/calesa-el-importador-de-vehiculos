@@ -1201,7 +1201,8 @@ Flujo de 3 pasos, nunca ejecuta parcialmente sin avisar:
 2. El usuario ve cuántos pueden avanzar y cuántos no (con motivo por
    vehículo) y decide: avanzar solo con los elegibles, o cancelar.
 3. **Apply** (`applyShipmentGroupTransition`): una nota opcional para todo el
-   lote (`usePrompt`, una sola vez), y una llamada a `change_vehicle_state()`
+   lote (`usePrompt`, una sola vez; «Mover sin nota» la omite y «Cancelar» no
+   mueve nada), y una llamada a `change_vehicle_state()`
    por vehículo elegible — el rechazo del servidor sigue siendo la fuente de
    verdad aunque el preview haya dicho que sí (pudo cambiar algo entre
    medio). El resultado se reporta vehículo por vehículo, nunca un "listo"

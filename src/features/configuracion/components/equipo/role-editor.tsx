@@ -101,7 +101,7 @@ export function RoleEditor({
   // de `canManageRoles` (sin eso ya no se ve ninguna edición de roles
   // adicionales): lo que falta acá es la otra mitad, crear el rol en sí.
   const createReason = !canCreateRoles
-    ? 'Necesitás el permiso "Administrar roles" (rbac.role.write).'
+    ? 'Necesitás el permiso "Crear y editar roles" (rbac.role.write).'
     : null
 
   async function run(fn: () => Promise<EquipoActionResult>) {

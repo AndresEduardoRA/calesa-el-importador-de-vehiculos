@@ -86,8 +86,19 @@ export function useConfirm() {
 
 interface PromptOptions extends Omit<ConfirmOptions, 'details'> {
   placeholder?: string
+  /**
+   * Para un texto **opcional**: agrega un botón que sigue adelante sin texto (resuelve `''`).
+   * «Cancelar» y cerrar la ventana nunca siguen adelante: resuelven `null`.
+   */
+  skipLabel?: string
 }
 
+/**
+ * `promptText` resuelve `null` si la persona cancela o cierra la ventana (la acción que
+ * preguntaba **no** debe seguir), y un string —vacío si no escribió nada— si confirma.
+ * Un texto opcional vacío es `''`, no `null`: confundirlos hizo que «Cancelar» moviera el
+ * vehículo igual.
+ */
 export function usePrompt() {
   const [request, setRequest] = useState<{
     message: string
@@ -119,7 +130,7 @@ export function usePrompt() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          settle(value.trim() || null)
+          settle(value.trim())
         }}
       >
         <p className="text-sm">{request.message}</p>
@@ -139,6 +150,15 @@ export function usePrompt() {
           >
             {request.options?.cancelLabel ?? 'Cancelar'}
           </button>
+          {request.options?.skipLabel && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => settle('')}
+            >
+              {request.options.skipLabel}
+            </button>
+          )}
           <button type="submit" className="btn btn-copper btn-sm">
             {request.options?.confirmLabel ?? 'Confirmar'}
           </button>

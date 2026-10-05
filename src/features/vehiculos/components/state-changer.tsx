@@ -40,12 +40,18 @@ export function StateChanger({
   const { promptText, dialog } = usePrompt()
 
   async function pick(target: VehicleState) {
-    setPending(target.id)
     setError(null)
+    // `null` = canceló la ventana de la nota: no se mueve nada. La nota sigue siendo
+    // opcional: «Mover sin nota» (o enviar vacío) devuelve `''`.
     const note = await promptText(
       `Nota para el cambio a "${target.name}" (opcional):`,
+      { skipLabel: 'Mover sin nota' },
     )
-    const res = await onChange(target.id, note)
+    if (note == null) {
+      return
+    }
+    setPending(target.id)
+    const res = await onChange(target.id, note || null)
     setPending(null)
     if (res.error) {
       setError(res.error)

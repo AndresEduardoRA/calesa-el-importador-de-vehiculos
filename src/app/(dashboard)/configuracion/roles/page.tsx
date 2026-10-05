@@ -51,7 +51,7 @@ export default async function RolesPage() {
 
       <PageHeader
         title="Roles y permisos"
-        subtitle="Un rol es un conjunto de permisos. Se crean, se les marcan capacidades y se le asignan a las personas desde Usuarios — sin tocar la base de datos."
+        subtitle="Un rol es un conjunto de permisos. Se crean, se les marcan capacidades y se le asignan a las personas desde Equipo — sin tocar la base de datos."
       />
 
       <RolesAdmin

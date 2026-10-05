@@ -85,7 +85,7 @@ export const ROLE_WRITE_KEY = 'rbac.role.write'
 export const USER_ROLE_WRITE_KEY = 'rbac.user_role.write'
 
 const NO_WRITE =
-  'Necesitás el permiso "Administrar roles" (rbac.role.write) para editar esto.'
+  'Necesitás el permiso "Crear y editar roles" (rbac.role.write) para editar esto.'
 
 /** Por qué NO se puede marcar/desmarcar un permiso — o `null` si sí se puede. */
 export function permissionDisabledReason({
@@ -170,7 +170,7 @@ export function roleDeleteDisabledReason(
     return NO_WRITE
   }
   if (role.isSystem) {
-    return 'Los roles de sistema no se borran: hay funciones de notificación que nombran su clave literalmente y dejarían de avisar en silencio. Sí se les puede cambiar el nombre visible, el color y el orden.'
+    return 'Los roles de sistema no se borran: hay funciones de notificación que nombran su clave literalmente y dejarían de avisar en silencio. Sí se les puede cambiar el nombre visible y el orden.'
   }
   if (!role.isDominated) {
     return `No podés borrar "${role.name}": incluye permisos que vos no tenés (regla de dominancia).`

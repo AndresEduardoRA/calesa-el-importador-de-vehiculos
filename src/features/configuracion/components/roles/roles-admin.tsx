@@ -235,7 +235,7 @@ export function RolesAdmin({
                 ? {}
                 : {
                     title:
-                      'Necesitás el permiso "Administrar roles" (rbac.role.write).',
+                      'Necesitás el permiso "Crear y editar roles" (rbac.role.write).',
                   })}
               className="btn btn-secondary btn-sm disabled:opacity-40"
             >

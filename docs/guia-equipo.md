@@ -131,6 +131,9 @@ trae marcada.
   («Desde …») puede tener su propia lista, que manda sobre la de la fase: si la
   transición dice «Lista propia», el rol se da ahí («Editar» → «Roles adicionales» →
   «Guardar regla de la transición»), no en la regla de la fase.
+  La pantalla lo avisa bajo la «Regla de la fase»: dice cuántas transiciones de entrada
+  tienen lista propia, que esa regla no les aplica y que se editan una por una en
+  «Transiciones de entrada». En la base de prueba son todas.
 - **China y Repuestos**, sección «Quién puede mover una unidad hasta acá» o «Quién
   puede mover un repuesto hasta acá» → «Roles que pueden mover». Sin roles elegidos,
   mueve cualquiera que tenga el permiso de mover. **Acá no hay excepción para dueño ni
@@ -370,10 +373,10 @@ motivo de cada bloqueado. «Avanzar con N vehículo(s)» mueve solo a los que pu
 bloqueados se quedan en su fase. Después pide una nota opcional: si la dejás vacía se
 guarda «Llegó en el embarque …».
 
-> **Ojo con la nota.** En «Marcar llegó», «Avanzar en lote» y «Cambiar estado», el
-> «Cancelar» de la ventana de la nota **no cancela el movimiento**: solo lo hace sin
-> nota. Si querés arrepentirte, hacelo antes, en la vista previa o en la lista de
-> fases.
+> **La nota es opcional, el movimiento no.** En «Marcar llegó», «Avanzar en lote» y
+> «Cambiar estado», antes de mover se abre la ventana de la nota con «Confirmar» y
+> «Mover sin nota». «Cancelar» (o cerrar la ventana) **no mueve nada**: el vehículo
+> se queda donde estaba.
 
 En el mismo embarque están «Prorratear flete» (reparte un gasto de flete entre los
 vehículos), «Documento común» (sube un archivo una vez y lo registra en todos) y

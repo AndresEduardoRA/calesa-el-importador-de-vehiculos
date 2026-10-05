@@ -11784,3 +11784,34 @@ Salía por rol (`isAdminOrOwner`). Ahora sale por la clave **efectiva** de la se
 - `pnpm typecheck`, `pnpm run lint` y `pnpm build` en **0 errores y 0 warnings**; `prettier` aplicado a lo tocado.
 - Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): `pnpm gen:types` y `pnpm gen:sql-snapshot` **sin un byte de diferencia**; `rbac-smoke --check`: `baseline.csv` y `baseline-policies.sql` **idénticos**; `pnpm verify:leaks`: **786 OK · 0 FAIL**; `test/sql-parity` 431 verdes. `state_transition` idéntica (no hay migración).
 - **e2e:** **la suite completa, 250 de 250** (24,3 min, una sola corrida, sin reintentos), sobre un `db reset` limpio con kong reiniciado. No se agregó un spec e2e: cada arreglo tiene su test de pantalla y los e2e existentes —entre ellos `fuera-de-regla`, `flujos-*`, `contenedor-ventana` y `logistica-por-clave`, que recorren las pantallas tocadas— pasan sin cambiar.
+
+## 2026-10-05 — Cancelar la ventana de la nota no mueve nada; textos que se contradecían
+
+Arreglos de pantalla que halló la guía del equipo (`docs/guia-equipo.md`, f013d363). Sin migración: ninguna regla de la base cambia, `state_transition` queda idéntica.
+
+### 1. «Cancelar» en una ventana de texto opcional
+
+`usePrompt().promptText` resolvía `null` tanto al cancelar como al enviar vacío, y los llamadores leían `null` como «sin nota»: «Cancelar» en «Cambiar estado» (`StateChanger`), en «Marcar llegó» y «Avanzar en lote» (`BulkStateChangeModal`) movía el vehículo igual. Lo mismo en `person-drawer`: cancelar el «Motivo del bloqueo (opcional)» bloqueaba a la persona.
+
+**Lo que se eligió:** `promptText` distingue los dos casos. **`null` = canceló o cerró la ventana** (quien preguntaba no sigue); **`''` = confirmó sin escribir**. El texto sigue siendo opcional por otro camino: la opción `skipLabel` agrega un botón que sigue sin texto («Mover sin nota», «Bloquear sin motivo»). Los llamadores mandan `note || null` a la base, así que lo que llega a las RPC no cambió (la nota vacía de «Marcar llegó» sigue cayendo en «Llegó en el embarque …»).
+
+**Se revisó el mismo patrón en el resto:** los otros `usePrompt` (`use-vehicle-documents`, «Motivo del rechazo») ya cancelaban; ahí un motivo vacío sigue sin rechazar (conserva su comportamiento). Los `useConfirm` devuelven booleano y todos lo comprueban; los paneles de llegada de China y Repuestos tienen su campo de nota en línea y su «Cancelar» sólo cierra.
+
+### 2. La regla de la fase y las transiciones con lista propia
+
+La pantalla ya decía qué entradas gobierna la regla de la fase; no decía, cuando ninguna, **cuántas** tenían lista propia ni **dónde** se editan (las 45 transiciones USA de la seed la tienen). Ahora, bajo «Regla de la fase» y en el editor de esa regla: cuántas transiciones de entrada tienen lista propia, que la regla no les aplica y que se editan una por una en «Transiciones de entrada».
+
+### 3. Textos que se contradecían
+
+- El subtítulo de Roles decía «desde Usuarios»; la pantalla es «Equipo».
+- `rbac.role.write` es **«Crear y editar roles»** en la matriz (la fuente: `permissions.name`) y «Administrar roles» en tres avisos: se usa el de la matriz.
+- El motivo por el que un rol de sistema no se borra ofrecía cambiar el color, que el formulario no permite en esos roles (`SYSTEM_COLOR_REASON`): ahora dice «el nombre visible y el orden».
+- `supabase/seed/README.md` decía `pnpm supabase db reset`; ahora `supabase db reset`, la CLI instalada, como `CLAUDE.md`.
+
+### Tests
+
+#1 `use-prompt.test.tsx` + `state-changer.test.tsx` + `bulk-state-change-modal.test.tsx` (cancelar no llama a la RPC / a `onApply`; «Mover sin nota» manda `null`); #2 tres casos nuevos en `role-rule-section.test.tsx`; #3 y #4 `textos-coherentes.test.ts`; #5 `test/docs/guias-coherentes.test.ts` (los rótulos que cita la guía existen en `src/`). Ningún test existente cambió.
+
+### Verificación
+
+`pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0/0; `pnpm test` verde (5962). Sobre `supabase db reset` limpio con la CLI instalada (2.109.1): `gen:types` y `gen:sql-snapshot` sin diferencias, `rbac-smoke --check` idéntico a la baseline, `verify:leaks` 786 OK · 0 FAIL. **e2e:** la primera corrida completa dio 8 fallos, todos de este cambio: el botón de la nota se había renombrado a «Mover» y los specs existentes hacen clic en «Confirmar»; se devolvió el rótulo por defecto (sólo se agrega «Mover sin nota») en vez de tocar los specs. Segunda corrida completa: 249 de 250; el que falló (`vitrina-asesor.spec.ts:267`, papelera + «Publicar en el sitio», sin relación con estos archivos) pasa aislado (9 de 9) — no se repitió la suite entera.
