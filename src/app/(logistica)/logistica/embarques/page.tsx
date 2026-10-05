@@ -1,291 +1,132 @@
-import Link from 'next/link'
-import { permanentRedirect } from 'next/navigation'
-import { Search, Ship } from 'lucide-react'
-import { PageHeader, EmptyState } from '@/components/ui/ui'
-import { FilterBar } from '@/components/ui/filter-bar'
+import { permanentRedirect, redirect } from 'next/navigation'
+import { Ship } from 'lucide-react'
+import { EmptyState, PageHeader } from '@/components/ui/ui'
+import { FilterShell } from '@/components/ui/filters'
+import { PaginationBar } from '@/components/ui/pagination'
 import {
-  NewShipmentButton,
-  ShipmentsListClient,
-} from '@/features/logistica/components'
+  NewShipmentGroupButton,
+  ShipmentGroupCard,
+  ShipmentGroupsFilteredEmpty,
+} from '@/features/logistica/components/shipment-group'
+import {
+  buildShipmentGroupFilterGroups,
+  hasShipmentGroupFilters,
+  parseShipmentGroupFilters,
+} from '@/features/logistica/lib/shipment-groups'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import {
-  getShipmentFormCatalogs,
-  getShipmentsListData,
-  getShipmentStatusCounts,
-  SHIPMENTS_PAGE_SIZE,
-  type ShipmentStatusCounts,
-} from '@/features/logistica/queries/shipments'
-import { getLogisticsCatalogs } from '@/features/logistica/queries/catalogs'
-import { SHIPMENT_STATUS_LABEL } from '@/features/logistica/lib/shipment-status'
-import type { ShipmentStatus } from '@/features/logistica/types'
+  getShipmentGroupsData,
+  legacyShipmentHref,
+} from '@/features/logistica/queries/shipment-groups'
+import type { FilterSearchParams } from '@/lib/filter-params'
 
 export const dynamic = 'force-dynamic'
 
+/** `?page=` → entero ≥ 1; cualquier basura cae a la primera página. */
+function parsePage(raw: string | undefined): number {
+  const n = Number.parseInt(raw ?? '', 10)
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 100_000) : 1
+}
+
 /**
- * La lista **se conserva**: el prototipo no la
- * dibuja, pero la nav le pone badge y el estado actual muestra 7 tarjetas —
- * era un hueco del prototipo, no una decisión de retirarla. Lo que cambió en
- * G7 es que la tarjeta **navega** a `/logistica/embarques/<id>` en vez de
- * abrir un drawer.
+ * «Embarques»: los vehículos USA agrupados por su referencia de embarque (booking / BL), con su
+ * naviera, sus puertos y su llegada estimada. Desde el paso de Embarques
+ * (docs/auditoria-coherencia.md, H4–H7) es una **vista sobre el transporte** de cada vehículo
+ * (`vehicle_transport`), como `/china/contenedores` (C4) y `/repuestos/contenedores` (B8): no
+ * hay una entidad «embarque» con sus propios datos. `shipments` quedó congelada.
  *
- * Por eso esta página ya no carga `getBoardPhaseStates()`: existía solo para
- * alimentar el selector de fase del modal de lote, que ahora vive en la
- * página del embarque.
- *
- * **Paginada desde G11** (§E.5, deuda que quedó de G7). El cursor es `?n=`, el
- * mismo mecanismo que Declaraciones: un `<Link>` de servidor que sube el
- * límite, no un fetch de cliente — son decenas de tarjetas, no hace falta el
- * aparato de La cadena.
+ * Por defecto se ven los embarques con algún vehículo en una fase que **no** es final; con
+ * `?terminados=1` vuelven los terminados y con `?fase=` se mira una fase puntual. La ruta sigue sin
+ * entrada en la navegación (política del 2026-09-23): mostrarla es el paso de la revocación.
  */
 export default async function EmbarquesPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string
-    status?: string
-    open?: string
-    n?: string
-  }>
+  searchParams: Promise<FilterSearchParams>
 }) {
   const sp = await searchParams
 
-  // Redirect 308 del deep link viejo. Sus productores externos ya no existen,
-  // pero el param sigue vivo en pestañas abiertas y marcadores históricos. Se
-  // compara contra el param CRUDO y antes de
-  // renderizar nada, igual que `redirectedChainHref` en `logistica/page.tsx`.
-  if (sp.open) {
-    permanentRedirect(`/logistica/embarques/${sp.open}`)
+  // El deep link viejo `?open=<id de shipments>`: va al grupo de su referencia, o se queda acá.
+  if (sp['open']) {
+    permanentRedirect(await legacyShipmentHref(sp['open']))
   }
 
-  const permissions = await getLogisticsPermissions()
-  const limit = Math.max(
-    SHIPMENTS_PAGE_SIZE,
-    Number(sp.n) || SHIPMENTS_PAGE_SIZE,
-  )
-
-  const [page, statusCounts, catalogs, formCatalogs] = await Promise.all([
-    getShipmentsListData({ q: sp.q, status: sp.status, limit }),
-    getShipmentStatusCounts(),
-    getLogisticsCatalogs(),
-    // Puertos/navieras del form solo importan si se puede escribir — para un
-    // asesor `getShipmentFormCatalogs` igual devolvería datos reales (ports es
-    // de lectura abierta), pero el form ni se monta, así que no se desperdicia.
-    permissions.canWriteShipments
-      ? getShipmentFormCatalogs()
-      : Promise.resolve({ ports: [] }),
+  const page = parsePage(sp['page'])
+  const filters = parseShipmentGroupFilters(sp)
+  const [permissions, data] = await Promise.all([
+    getLogisticsPermissions(),
+    getShipmentGroupsData(sp, page),
   ])
 
-  const remaining = page.total - page.items.length
-  const nextHref = buildMoreHref(sp, limit + SHIPMENTS_PAGE_SIZE)
+  // Una página más allá del final: vuelve a la primera en vez de un vacío engañoso.
+  if (page > 1 && data.groups.length === 0 && data.total === 0) {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(sp)) {
+      if (value && key !== 'page') {
+        params.set(key, value)
+      }
+    }
+    const qs = params.toString()
+    redirect(qs ? `/logistica/embarques?${qs}` : '/logistica/embarques')
+  }
 
   return (
-    <section className="section mx-auto w-full max-w-295 space-y-6">
+    <section className="section mx-auto w-full max-w-295 min-w-0 space-y-6">
       <PageHeader
         title="Embarques"
-        subtitle={`${page.total} ${page.total === 1 ? 'embarque' : 'embarques'}`}
+        subtitle="Los vehículos que comparten una referencia de embarque, con su naviera, sus puertos y su llegada estimada."
         action={
-          permissions.canWriteShipments ? (
-            <NewShipmentButton
-              ports={formCatalogs.ports}
-              contactCompanies={catalogs.contactCompanies}
+          permissions.canWriteTransport ? <NewShipmentGroupButton /> : undefined
+        }
+      />
+
+      <FilterShell
+        storageKey="logistica-embarques"
+        searchPlaceholder="Buscar por referencia (booking / BL)…"
+        groups={buildShipmentGroupFilterGroups(
+          data.states.map((s) => ({
+            value: s.id,
+            label: s.isActive ? s.name : `${s.name} (jubilada)`,
+            ...(s.color ? { color: s.color } : {}),
+          })),
+        )}
+      >
+        {data.groups.length === 0 ? (
+          hasShipmentGroupFilters(filters) ? (
+            <ShipmentGroupsFilteredEmpty />
+          ) : (
+            <EmptyState
+              icon={<Ship size={32} />}
+              title="No hay embarques en curso"
+              description="Un embarque aparece acá cuando un vehículo tiene una referencia de embarque (booking / BL) y todavía no terminó su recorrido. La referencia se carga en el transporte del vehículo, o con «Nuevo embarque»."
             />
-          ) : undefined
-        }
-      />
-
-      <StatusTiles counts={statusCounts} q={sp.q} active={sp.status} />
-
-      <FilterBar placeholder="Buscar por referencia (booking / BL)…" />
-
-      {page.items.length === 0 ? (
-        <EmbarquesEmptyState
-          hasAnyShipmentEver={
-            statusCounts.planned +
-              statusCounts.in_transit +
-              statusCounts.arrived +
-              statusCounts.closed >
-            0
-          }
-          hasPorts={formCatalogs.ports.length > 0}
-          hasCarriers={catalogs.contactCompanies.length > 0}
-          canWriteShipments={permissions.canWriteShipments}
-        />
-      ) : (
-        <>
-          <ShipmentsListClient
-            list={page.items}
-            canDelete={permissions.canWriteShipments}
-          />
-          {remaining > 0 && (
-            <div className="flex justify-center">
-              <Link href={nextHref} className="btn btn-secondary btn-sm">
-                Ver {Math.min(remaining, SHIPMENTS_PAGE_SIZE)} más
-              </Link>
+          )
+        ) : (
+          <>
+            {data.truncated && (
+              <p
+                role="status"
+                className="m-0 rounded-lg border border-(--color-line) bg-(--color-paper-soft) px-3 py-2 text-[12.5px] text-(--color-ink-soft)"
+              >
+                Esta página trae más vehículos de los que se pueden mostrar de
+                una vez: afiná los filtros para ver el resto.
+              </p>
+            )}
+            <div className="grid gap-2.5">
+              {data.groups.map((g) => (
+                <ShipmentGroupCard key={g.reference} group={g} />
+              ))}
             </div>
-          )}
-        </>
-      )}
+            <PaginationBar
+              page={data.page}
+              pageSize={data.pageSize}
+              total={data.total}
+              searchParams={sp}
+              basePath="/logistica/embarques"
+            />
+          </>
+        )}
+      </FilterShell>
     </section>
-  )
-}
-
-/**
- * Dos vacíos distintos, y la diferencia importa: sin ningún embarque cargado
- * nunca la sugerencia es de SETUP (puertos/navieras, si faltan) o de crear el
- * primero; con embarques que existen pero el filtro no deja ninguno, la
- * sugerencia es de FILTRO. Mezclarlos —"Ajustá los filtros o creá un nuevo
- * embarque" siempre— es justo el bug que esta función reemplaza.
- */
-function EmbarquesEmptyState({
-  hasAnyShipmentEver,
-  hasPorts,
-  hasCarriers,
-  canWriteShipments,
-}: {
-  hasAnyShipmentEver: boolean
-  hasPorts: boolean
-  hasCarriers: boolean
-  canWriteShipments: boolean
-}) {
-  if (hasAnyShipmentEver) {
-    return (
-      <EmptyState
-        icon={<Search size={32} />}
-        title="Ningún embarque coincide con el filtro"
-        description="Probá con otra referencia, o quitá el filtro de estado."
-      />
-    )
-  }
-
-  if (!canWriteShipments) {
-    return (
-      <EmptyState
-        icon={<Ship size={32} />}
-        title="Sin embarques todavía"
-        description="Todavía no se registró ningún embarque."
-      />
-    )
-  }
-
-  if (!hasPorts || !hasCarriers) {
-    const missing = [
-      !hasPorts ? 'puertos' : null,
-      !hasCarriers ? 'navieras' : null,
-    ].filter(Boolean)
-    return (
-      <EmptyState
-        icon={<Ship size={32} />}
-        title="Sin embarques todavía"
-        description={`Antes de crear el primero, cargá ${missing.join(' y ')}.`}
-        action={
-          <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
-            {!hasPorts && (
-              <Link
-                href="/configuracion/puertos"
-                className="text-sm font-medium text-(--color-copper-ink) hover:underline"
-              >
-                Administrar puertos
-              </Link>
-            )}
-            {!hasCarriers && (
-              <Link
-                href="/configuracion/contactos"
-                className="text-sm font-medium text-(--color-copper-ink) hover:underline"
-              >
-                Administrar navieras
-              </Link>
-            )}
-          </div>
-        }
-      />
-    )
-  }
-
-  return (
-    <EmptyState
-      icon={<Ship size={32} />}
-      title="Sin embarques todavía"
-      description="Creá el primero con «Nuevo embarque», arriba."
-    />
-  )
-}
-
-/** El «Ver N más» conserva los filtros y solo sube `n`. `open` no viaja: es un
- *  deep link viejo que esta página redirige antes de llegar acá. */
-function buildMoreHref(
-  sp: { q?: string; status?: string },
-  next: number,
-): string {
-  const params = new URLSearchParams()
-  if (sp.q) {
-    params.set('q', sp.q)
-  }
-  if (sp.status) {
-    params.set('status', sp.status)
-  }
-  params.set('n', String(next))
-  return `/logistica/embarques?${params.toString()}`
-}
-
-const STATUS_TILES: ShipmentStatus[] = [
-  'planned',
-  'in_transit',
-  'arrived',
-  'closed',
-]
-
-/**
- * Las cuatro tiles de `docs/rediseno/logistica.dc.html` — el mismo filtro
- * `?status=` que ya resolvía `FilterBar`, pero como el atajo de un clic que
- * dibuja el prototipo. Son links de servidor, no estado de cliente: togglear
- * una tile reemplaza a `FilterBar` como forma de fijar el estado, así que acá
- * no se repite ese control (`extraFilters` de la lista de arriba se sacó a
- * propósito).
- */
-function StatusTiles({
-  counts,
-  q,
-  active,
-}: {
-  counts: ShipmentStatusCounts
-  q: string | undefined
-  active: string | undefined
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      {STATUS_TILES.map((status) => {
-        const isActive = active === status
-        const params = new URLSearchParams()
-        if (q) {
-          params.set('q', q)
-        }
-        if (!isActive) {
-          params.set('status', status)
-        }
-        const qs = params.toString()
-        return (
-          <Link
-            key={status}
-            href={qs ? `/logistica/embarques?${qs}` : '/logistica/embarques'}
-            className="rounded-xl border px-3.5 py-3 text-left transition-colors"
-            style={{
-              borderColor: isActive
-                ? 'var(--color-copper)'
-                : 'var(--color-line)',
-              background: isActive
-                ? 'var(--color-copper-soft)'
-                : 'var(--color-surface)',
-            }}
-          >
-            <span className="tabular block text-xl font-semibold text-(--color-ink)">
-              {counts[status]}
-            </span>
-            <span className="mt-1 block text-xs text-(--color-ink-faint)">
-              {SHIPMENT_STATUS_LABEL[status]}
-            </span>
-          </Link>
-        )
-      })}
-    </div>
   )
 }

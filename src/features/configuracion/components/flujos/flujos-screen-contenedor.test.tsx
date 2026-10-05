@@ -160,7 +160,8 @@ describe('FlujosScreen — «Se puede asignar contenedor» (H9)', () => {
 
   it.each([
     ['usa', 'booking / BL', 'del vehículo'],
-    ['china', null, 'de la unidad'],
+    // China: la referencia también, desde el paso de Embarques (decisión del dueño posterior a H9).
+    ['china', 'booking / BL', 'de la unidad'],
     ['parts', 'Viaja con el vehículo', 'del repuesto'],
   ] as const)(
     '%s: el inspector tiene la sección «Contenedor», encendida de entrada, con lo que gobierna',

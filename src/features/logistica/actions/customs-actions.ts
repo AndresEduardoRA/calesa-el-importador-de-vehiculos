@@ -22,8 +22,8 @@ import type {
 /**
  * La lista **y** la página de la declaración. Desde G8 el detalle es una ruta
  * propia (`/logistica/declaraciones/<id>`), así que revalidar solo la lista
- * deja la página que el usuario está mirando con datos viejos. Espejo de
- * `revalidateShipment` en `shipments-actions.ts`.
+ * deja la página que el usuario está mirando con datos viejos. Espejo de lo
+ * el que tenía el embarque antes de ser una vista sobre el transporte.
  *
  * Sin id —`removeVehicleFromCustomsDeclaration` solo recibe el de la fila
  * puente— se revalida el segmento entero con `'layout'`, que alcanza también
@@ -38,7 +38,7 @@ function revalidateCustoms(declarationId: string | null): void {
   revalidatePath(`/logistica/declaraciones/${declarationId}`)
 }
 
-// Duplicados deliberadamente de shipments-actions.ts / vehiculos/actions/*.ts:
+// Duplicados deliberadamente de vehiculos/actions/*.ts:
 // un archivo 'use server' solo puede exportar funciones async, así que estos
 // helpers de parseo no se pueden compartir importándolos desde ahí.
 function s(v: FormDataEntryValue | null): string | null {
@@ -296,7 +296,7 @@ interface AllocationFields {
  * almacenaje en recinto) distribuido entre los vehículos activos de la
  * declaración: una fila de `vehicle_expenses` por vehículo, monto
  * INDIVIDUAL por vehículo (sin default de reparto equitativo — a diferencia
- * de `prorateShipmentFreight`, acá no hay un reparto "justo" por defecto: GA,
+ * de `prorateShipmentGroupFreight`, acá no hay un reparto "justo" por defecto: GA,
  * IVA e ICE se calculan por vehículo según su CIF, cilindrada y antigüedad,
  * no en partes iguales; ver README). La nota deja explícito que vino de esta
  * pantalla, para que se entienda el origen al mirar la ficha del vehículo.
@@ -554,7 +554,7 @@ export async function previewCustomsTransition(
  * para todo el lote, no una por vehículo.
  *
  * **La guarda de concurrencia** vive en `queries/bulk-transition`
- * (`concurrencyConflict`), la misma que usa `applyShipmentTransition` — no una
+ * (`concurrencyConflict`), la misma que usa el lote del embarque (`shipment-group-actions`) — no una
  * segunda. Hasta G8 esta action recibía `fromStateId` y ni lo miraba, así que
  * dos pestañas sobre el mismo vehículo podían moverlo hacia atrás en silencio
  * cuando la arista inversa existe en el grafo.

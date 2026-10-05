@@ -483,6 +483,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_transport', 'vehicles'],
     why: 'Sólo lee el nombre, el lote y la fase de un vehículo VIVO (v.deleted_at is null) para decidir y nombrar el rechazo: uno en la papelera no tiene fase que gobierne, no se rechaza ni se nombra. Del transporte sólo pregunta si la fila ya existe (un upsert dispara el BEFORE INSERT), y no devuelve nada de ella.',
   },
+  'public.set_vehicle_shipment_transport': {
+    kind: 'filtra',
+    tables: ['vehicle_transport', 'vehicles'],
+    why: 'El transporte de un embarque (paso de Embarques, H5/H7): sólo bloquea, cuenta, nombra y escribe vehículos VIVOS (v.deleted_at is null en las cuatro lecturas del grupo). Uno en la papelera no es del embarque: no se escribe, no traba la edición por H9 ni cuenta para el PT409. Devuelve sólo cuántos escribió.',
+  },
   'public._part_project_container': {
     kind: 'filtra',
     tables: ['vehicle_transport', 'vehicles'],

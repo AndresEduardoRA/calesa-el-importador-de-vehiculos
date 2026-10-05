@@ -19,7 +19,7 @@ interface NextAction {
  * operador qué hacer ahora con esta DUI, y **cumple el verbo** que la fila de
  * la tabla anuncia. La tabla es la promesa; esto es el botón.
  *
- * Mismo restyle que `shipment-page/next-action-card.tsx`: pasó de tarjeta
+ * Mismo restyle que tenía la tarjeta del embarque (antes del paso de Embarques): pasó de tarjeta
  * angosta en la columna derecha a banner arriba de la grilla, calcando el
  * peso visual que le da el prototipo a "Cerrar la declaración". La lógica de
  * `resolveNextAction` no se tocó, solo el layout.

@@ -22,7 +22,7 @@ export interface CustomsVehicleReadiness extends EntityVehicleReadiness {
  * pagó de tributos por vehículo.
  *
  * **Esto no adivina nada, a diferencia del flete.** El flete de un embarque no
- * tiene FK y `getShipmentVehiclesReadiness` lo tiene que reconocer por el
+ * tiene FK y `getShipmentGroupReadiness` lo tiene que reconocer por el
  * prefijo de la nota; los tributos tienen `expense_category_id`, así que el
  * filtro es una FK y no una heurística de texto. `deleted_at is null` va
  * explícito: un gasto borrado suave no pagó nada.

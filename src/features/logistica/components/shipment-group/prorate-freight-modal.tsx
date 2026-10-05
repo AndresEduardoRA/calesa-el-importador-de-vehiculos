@@ -8,7 +8,7 @@ import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { boliviaToday, parseDateOnly, serializeDateOnly } from '@/lib/dates'
-import { prorateShipmentFreight } from '../../actions/shipments-actions'
+import { prorateShipmentGroupFreight } from '../../actions/shipment-group-actions'
 import type { EntityVehicleRow } from '../../types'
 import type { ExpenseCategory } from '@/types/database'
 
@@ -22,19 +22,22 @@ function splitEqually(totalCents: number, n: number): number[] {
   )
 }
 
+/**
+ * «Prorratear flete» de un embarque: un gasto de flete por cada vehículo, con la nota que lo ata
+ * al embarque por su referencia (`freightNote`). Se mudó del detalle de la entidad vieja al del
+ * grupo sin cambiar su forma.
+ */
 export function ProrateFreightModal({
   open,
   onClose,
-  shipmentId,
-  shipmentReference,
+  reference,
   vehicles,
   expenseCategories,
   contactCompanies,
 }: {
   open: boolean
   onClose: () => void
-  shipmentId: string
-  shipmentReference: string | null
+  reference: string
   vehicles: EntityVehicleRow[]
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
@@ -95,9 +98,8 @@ export function ProrateFreightModal({
       vehicleId: v.vehicleId,
       amount: Number(amounts[v.vehicleId] ?? 0),
     }))
-    const res = await prorateShipmentFreight(
-      shipmentId,
-      shipmentReference,
+    const res = await prorateShipmentGroupFreight(
+      reference,
       {
         expenseCategoryId,
         contactCompanyId,
@@ -125,7 +127,7 @@ export function ProrateFreightModal({
       <div className="space-y-3">
         <p className="text-sm text-(--color-ink-soft)">
           Genera un gasto de flete por cada uno de los {vehicles.length}{' '}
-          vehículo(s) activos del embarque.
+          vehículo(s) del embarque.
         </p>
 
         <Field label="Categoría *">

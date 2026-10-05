@@ -254,13 +254,13 @@ export interface ShipmentCustomsSummary {
 
 /**
  * Para los vehículos de UN embarque: en qué declaraciones (si alguna) ya
- * están amparados. Es el dato que `shipment-page/customs-summary-card.tsx`
+ * están amparados. Es el dato que `shipment-group/customs-summary-card.tsx`
  * necesita para "Sigue en aduana" — el mismo prompt anterior lo dejó afuera
  * por depender de `customs_declaration_vehicles`, que es justo lo que esta
  * función consulta.
  *
  * **Acotado a los vehículos de un solo embarque** (conjunto chico y cerrado),
- * mismo criterio de escala que `getShipmentVehiclesReadiness`.
+ * mismo criterio de escala que `getShipmentGroupReadiness`.
  */
 export async function getShipmentVehiclesCustomsSummary(
   vehicleIds: string[],
@@ -302,8 +302,8 @@ export async function getShipmentVehiclesCustomsSummary(
 
 /**
  * La declaración activa (si hay) que ampara un vehículo — para mostrarla con
- * link en la ficha del vehículo, mismo criterio que
- * `getVehicleActiveShipment`. RLS de `customs_declaration_vehicles`
+ * link en la ficha del vehículo (hoy sin llamadores: H12).
+ * RLS de `customs_declaration_vehicles`
  * (`can_access_vehicle_logistics(vehicle_id)`) ya resuelve el alcance.
  */
 export async function getVehicleActiveCustomsDeclaration(

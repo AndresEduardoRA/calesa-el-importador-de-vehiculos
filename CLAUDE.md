@@ -99,7 +99,7 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
 - **Lo que una feature expone a propósito para que otras importen**:
   utilidades de `lib/` sin estado y funciones puntuales de `queries/` (ej.
   `logistica/lib/stepper-status`, `logistica/lib/document-progress`,
-  `logistica/queries/shipments#getVehicleActiveShipment` — todas
+  `logistica/queries/vehicle-field-facts` — todas
   consumidas desde `vehiculos`). Esa dirección es la real y no se invierte
   copiando o reimportando desde el otro lado: si dos features necesitan la
   misma constante de validación, se define una vez del lado que la expone a

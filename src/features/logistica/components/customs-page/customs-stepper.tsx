@@ -5,7 +5,7 @@ import type { CustomsStep } from '../../lib/customs-journey'
 /**
  * El riel de 4 pasos de `Declaración · detalle`
  * (`docs/rediseno/logistica.dc.html`). Mismo vocabulario visual que
- * `shipment-page/shipment-stepper.tsx` (los tres tonos pine/copper/línea),
+ * el stepper que tenía el embarque antes del paso de Embarques (los tres tonos pine/copper/línea),
  * pero **deliberadamente no es el mismo archivo**: el prompt de embarques
  * quedó cerrado, así que esto no lo toca ni lo generaliza — es una copia
  * chica y a propósito, no una que se olvidó de extraer.

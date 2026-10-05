@@ -1,13 +1,12 @@
 import { permanentRedirect } from 'next/navigation'
+import { legacyShipmentHref } from '@/features/logistica/queries/shipment-groups'
 
 /**
- * Hoja de nivel 3 (fase × embarque), retirada en G11 (§A.1). La reemplaza la
- * **página del embarque**, que G7 construyó y que muestra sus vehículos con
- * selección múltiple y avance en lote — más de lo que esta hoja hacía.
+ * Hoja de nivel 3 (fase × embarque), retirada en G11 (§A.1). Desde el paso de Embarques un
+ * embarque es el grupo de vehículos con la misma referencia: el enlace viejo lleva al grupo de la
+ * referencia de ese embarque (o a la hoja si no tiene), sin pasar por `/logistica/embarques/[id]`.
  *
- * La fase de la ruta se pierde a propósito: la página del embarque lista todos
- * sus vehículos, no los de una fase. Recortarla por `?fase=` daría un
- * subconjunto que esa pantalla no sabe explicar.
+ * La fase de la ruta se pierde a propósito: la página del embarque lista todos sus vehículos.
  */
 export default async function FaseEmbarqueRedirectPage({
   params,
@@ -15,5 +14,5 @@ export default async function FaseEmbarqueRedirectPage({
   params: Promise<{ stateId: string; shipmentId: string }>
 }) {
   const { shipmentId } = await params
-  permanentRedirect(`/logistica/embarques/${shipmentId}`)
+  permanentRedirect(await legacyShipmentHref(shipmentId))
 }

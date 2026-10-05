@@ -22,7 +22,7 @@ import type { AforoChannel } from '../types'
  * `globals.css:210-211` deja escrito por qué (`#f79009` mide 2.31:1 sobre
  * `--color-surface`, debajo del piso de 3:1 de marca). `Amarillo` va a
  * copper, que además es lo que el código ya hacía. Mismo criterio que fijó
- * G7 en `shipment-page/next-action-card.tsx`.
+ * G7 en la tarjeta del embarque (retirada en el paso de Embarques).
  */
 export const AFORO_LABEL: Record<AforoChannel, string> = {
   green: 'Verde',

@@ -6,9 +6,10 @@ Parte transversal del módulo de logística (documentos, gastos, estados
 granulares de importación creado en sesiones anteriores): la fachada de
 permisos compartida y **La cadena** (vehículos agrupados por la fase donde
 están parados, para detectar qué está trabado — reemplazó al tablero kanban en
-G11). El código de **embarques** y **declaraciones aduaneras** sigue existiendo
-como superficie directa de mantenimiento, pero ya no forma parte de la UI
-descubrible de la aplicación (ver la política siguiente).
+G11). Los **embarques** —desde el paso de Embarques (2026-10-05), una vista
+sobre el transporte de cada vehículo, ver «Embarques»— y las **declaraciones
+aduaneras** siguen sin formar parte de la UI descubrible de la aplicación (ver
+la política siguiente).
 Lo que es _por vehículo_ (documentos, gastos, timeline, margen real) sigue
 viviendo en `features/vehiculos` — ver su README, secciones "Tab Logística" y
 "Margen real". Las **alertas** del módulo son SQL puro (ver sección propia más
@@ -31,6 +32,14 @@ un enlace hacia ella. Cualquier UI nueva debe trabajar a nivel de vehículo y
 no volver a proyectar embarques/declaraciones, sus alertas ni sus
 notificaciones. Las únicas referencias visuales permitidas viven dentro de
 las propias rutas directas de mantenimiento.
+
+**Embarques, desde el 2026-10-05** (paso de Embarques de
+`docs/auditoria-coherencia.md`, H4–H7): `/logistica/embarques` dejó de ser la
+entidad `shipments` y es una vista sobre `vehicle_transport` agrupada por la
+referencia de embarque (sección «Embarques»). `shipments` y `shipment_vehicles`
+quedaron **congeladas** (sin escrituras desde la app ni por la API; los datos no
+se borran). La ruta sigue **sin entrada en la navegación**: mostrarla es el paso
+de la revocación de esta política, no éste.
 
 ## Estructura de carpetas
 
@@ -64,10 +73,13 @@ logistica/
 │   ├── flow-explainer.client.ts #   fetchFlowExplainerData — catálogo completo (estados/transiciones/
 │   │                             #   requisitos/tipos de documento) para el drawer de info, on-demand
 │   ├── common-document-upload.client.ts # uploadCommonDocument — compartida por embarques y nacionalización
-│   ├── shipments.ts             #   getShipmentsListData (paginada desde G11)/getShipmentDetail/
-│   │                             #   getShipmentFormCatalogs/getVehicleActiveShipment
-│   ├── shipment-vehicles.client.ts  #  fetchActiveShipmentVehicleIds (exclusión del buscador al asignar)
-│   ├── shipment-documents.client.ts #  uploadShipmentDocument (envoltorio delgado de uploadCommonDocument)
+│   ├── shipment-groups.ts       #   getShipmentGroupsData (la hoja, sobre vehicle_shipment_groups)/
+│   │                             #   getShipmentGroupDetail/getVehicleTransitionsFrom/getActiveVehicleStates/
+│   │                             #   legacyShipmentHref (enlaces viejos a un id de shipments → su grupo)
+│   ├── shipment-group-readiness.ts  #  getShipmentGroupReadiness — la «Nota» y el flete de cada vehículo
+│   ├── shipment-group-vehicles.client.ts # searchShipmentGroupVehicles (fases con «Se puede asignar
+│   │                             #   contenedor») + fetchVehicleShipmentReference (avisar «pasa de X a Y»)
+│   ├── shipment-group-documents.client.ts # uploadShipmentGroupDocument (envoltorio de uploadCommonDocument)
 │   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
 │   ├── customs-tax-status.ts    #   getDeclaration(s)TaxStatus/getOverdueDeclarationsCount — el estado
 │   │                             #   de pago derivado (G8), la ÚNICA definición de «DUI pagada»
@@ -75,8 +87,9 @@ logistica/
 │   └── customs-documents.client.ts  #  uploadCustomsDocument (envoltorio delgado de uploadCommonDocument)
 ├── actions/
 │   ├── actions.ts               #   changeVehicleStatePhase (Avanzar de la Bandeja y de La cadena)
-│   ├── shipments-actions.ts     #   create/updateShipment, add/removeVehicleFromShipment,
-│   │                             #   deleteShipments, prorateShipmentFreight, preview/applyShipmentTransition
+│   ├── shipment-group-actions.ts #  setVehicleShipmentReference (meter/sacar), saveShipmentGroupTransport,
+│   │                             #   prorateShipmentGroupFreight, preview/applyShipmentGroupTransition,
+│   │                             #   applyShipmentGroupArrival («Marcar llegó»)
 │   └── customs-actions.ts       #   create/updateCustomsDeclaration, add/removeVehicleFromCustomsDeclaration,
 │                                 #   deleteCustomsDeclarations, allocateCustomsExpense, preview/applyCustomsTransition
 ├── hooks/
@@ -96,14 +109,13 @@ logistica/
 │   │                             #   buildLogisticsFilterGroups — compartido por cadena, medición y carpetas
 │   ├── tax-payment.ts           #   taxDueLabel/customsRowAction + TAX_DUE_TONE_CLASS — cómo se redacta
 │   │                             #   y se pinta el plazo dentro de la tabla directa
-│   ├── shipment-status.ts       #   SHIPMENT_STATUS_LABEL/shipmentStatusBadgeClass/shipmentProgress —
-│   │                             #   única fuente del estado de un embarque (lista, detalle, tiles)
-│   ├── shipment-journey.ts      #   deriveShipmentSteps — los 4 pasos del embarque (no confundir con
-│   │                             #   deriveLogisticsSteps: acá no hay `VehicleState`, hay `status`+fechas)
-│   ├── shipment-card-hint.ts    #   shipmentCardHint — el "qué falta/cta" de la card de la lista
-│   ├── customs-journey.ts       #   deriveCustomsSteps — los 4 pasos de la declaración. Copia
-│   │                             #   deliberada de shipment-journey.ts, no una generalización
-│   │                             #   (Embarques quedó cerrado) — ver docs/DECISIONES.md#2026-09-09
+│   ├── shipment-groups.ts       #   la hoja de embarques: filtros, clave del grupo (lower(btrim(ref))),
+│   │                             #   la traba de H9 (lockedGroupVehicles/groupLockNotice), la nota del
+│   │                             #   flete y la de «Marcar llegó» — puro
+│   ├── shipment-group-transport.ts # el cambio de «Editar transporte» (sólo lo tocado; «Varía») — puro
+│   ├── customs-journey.ts       #   deriveCustomsSteps — los 4 pasos de la declaración. Nació como copia
+│   │                             #   del riel del embarque (retirado en el paso de Embarques)
+│   │                             #   — ver docs/DECISIONES.md#2026-09-09
 │   ├── stepper-status.ts        #   deriveLogisticsSteps — fuente única del flujo por pasos
 │   ├── flow-explainer-model.ts  #   buildFlowExplainerModel — agrupa el catálogo en 4 tramos
 │   │                             #   (antes/cadena/después/jubiladas) para el drawer de info; puro
@@ -145,11 +157,11 @@ logistica/
     ├── panel/                    #   primitivas (StatTile, BarChart, LineChart, Meter, PanelCard, viz-tone) +
     │                             #   las 5 tarjetas (Stalled/PhaseCount/PhaseDuration/DocumentCoverage/
     │                             #   Throughput) — ver sección de abajo
-    ├── shipment-card.tsx · shipments-list-client.tsx · shipment-form-modal.tsx · new-shipment-button.tsx
-    ├── shipment-page/            #   shipment-detail-client (dueño de selección y modales),
-    │                             #   shipment-data-card, next-action-card (banner), prorate-freight-modal,
-    │                             #   shipment-stepper (riel de 4 pasos, sobre lib/shipment-journey.ts),
-    │                             #   customs-summary-card ("Sigue en aduana", rediseño 2/2)
+    ├── shipment-group/           #   shipment-group-detail-client (dueño de selección y modales),
+    │                             #   group-transport-modal («Editar transporte»), group-transport-card,
+    │                             #   shipment-group-card (la tarjeta de la hoja), new-shipment-group-button,
+    │                             #   prorate-freight-modal, customs-summary-card ("Sigue en aduana"),
+    │                             #   shipment-groups-filtered-empty
     ├── customs-table.tsx · customs-form-modal.tsx · new-customs-button.tsx
     ├── customs-page/             #   customs-detail-client (dueño de selección y modales),
     │                             #   customs-data-card, next-action-card (banner), allocate-expense-modal,
@@ -159,7 +171,7 @@ logistica/
     │                             #   `customs-card.tsx` ya no se renderiza; sigue en el árbol solo
     │                             #   porque exporta TaxDueBadge, que consume el drawer del vehículo
     ├── shared/                   #   BulkStateChangeModal, CommonDocumentModal, EntityVehiclesPanel —
-    │                             #   usados por shipment-page/ Y customs-page/, ver sección de abajo
+    │                             #   usados por shipment-group/ Y customs-page/, ver sección de abajo
     │                             #   + entity-vehicles-selection (useEntitySelection, la selección múltiple)
     │                             #   + VehiclePhaseLine — fase + días, que consumen leads y cotizaciones
     └── index.ts
@@ -187,8 +199,9 @@ de pestañas (`LogisticaSubNav`), que G11 borró.
 (logistica)/logistica/page.tsx                                  Bandeja del día
 (logistica)/logistica/cadena/page.tsx                            La cadena (vehículos agrupados por fase)
 (logistica)/logistica/donde-esta/page.tsx                        ¿Dónde está? (búsqueda + respuesta)
-(logistica)/logistica/embarques/page.tsx                         mantenimiento directo; sin enlaces entrantes
-(logistica)/logistica/embarques/[id]/page.tsx                    mantenimiento directo; permite borrar
+(logistica)/logistica/embarques/page.tsx                         la hoja de embarques (grupos por referencia); sin enlaces entrantes
+(logistica)/logistica/embarques/grupo/page.tsx                   un embarque: ?ref=<referencia> (un BL puede llevar /)
+(logistica)/logistica/embarques/[id]/page.tsx                    308: un id viejo de shipments → el grupo de su referencia (o la hoja)
 (logistica)/logistica/declaraciones/page.tsx                     mantenimiento directo; sin enlaces entrantes
 (logistica)/logistica/declaraciones/[id]/page.tsx                mantenimiento directo; permite borrar
 (logistica)/logistica/medicion/page.tsx                          panel de métricas
@@ -209,11 +222,11 @@ porque tuvieron enlaces emitidos o notificaciones históricas:
 /logistica?vista=tablero               308 → /logistica/cadena          (única entrada del tablero)
 /logistica?vista=lista | ?q=<lote>     308 → /logistica/cadena[?…]      (G0)
 /logistica/fase/[stateId]              308 → /logistica/cadena?fase=…   (?por= se descarta)
-/logistica/fase/…/embarque/[id]        308 → /logistica/embarques/[id]
+/logistica/fase/…/embarque/[id]        308 → el grupo de la referencia de ese embarque (o la hoja)
 /logistica/fase/…/dui/[id]             308 → /logistica/declaraciones/[id]
 /logistica/panel                       308 → /logistica/medicion        (G0)
 /logistica/nacionalizacion             308 → /logistica/declaraciones   (G0, preserva la query)
-/logistica/embarques?open=<id>         308 → /logistica/embarques/[id]  (G7)
+/logistica/embarques?open=<id>         308 → el grupo de la referencia de ese embarque (o la hoja)
 /logistica/declaraciones?open=<id>     308 → /logistica/declaraciones/[id]
 api/logistica/board-column             404 — su único llamante era el propio tablero
 ```
@@ -934,7 +947,7 @@ con soft-removal (`shipment_vehicles`/`customs_declaration_vehicles`, mismo
 índice único parcial "activo en una sola entidad a la vez"), sobre el que se
 hacen las mismas tres operaciones masivas. Al construir la UI de
 nacionalización se evaluó honestamente el solapamiento contra copiar
-`shipment-drawer/` (hoy `shipment-page/`) y renombrar, y se decidió **extraer lo genuinamente
+`shipment-drawer/` (después `shipment-page/`; desde el paso de Embarques, `shipment-group/`) y renombrar, y se decidió **extraer lo genuinamente
 idéntico, no todo**:
 
 **Extraído a `components/shared/` (mecánica 100% idéntica, cero diferencia de
@@ -968,7 +981,7 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 **Deliberadamente NO extraído (duplicado con justificación):**
 
-- **Prorratear flete (`shipment-page/prorate-freight-modal.tsx`) vs.
+- **Prorratear flete (`shipment-group/prorate-freight-modal.tsx`) vs.
   cargar tributos (`customs-drawer/allocate-expense-modal.tsx`)**. Mismo
   esqueleto visual (lista de vehículos + monto editable + suma vs. total),
   pero el **default de reparto difiere a propósito** y es la parte que
@@ -1013,170 +1026,72 @@ barra de embarques como `toolbar`, y `bulk-state-change-modal.tsx`/
 
 ## Embarques
 
-> **Ruta directa de mantenimiento.** Esta sección conserva el comportamiento
-> interno para limpiar datos históricos, incluido el borrado, pero ninguna UI
-> externa debe enlazarla ni resumir sus datos.
+> **Una vista sobre el transporte, no una entidad** (paso de Embarques de
+> `docs/auditoria-coherencia.md`, H4–H7, 2026-10-05; `docs/DECISIONES.md`, «El paso de
+> Embarques»). La ruta sigue sin entrada en la navegación (política del 2026-09-23).
 
-`src/app/(logistica)/logistica/embarques/page.tsx` → `getShipmentsListData` →
-`ShipmentsListClient` (grid de `ShipmentCard`). **La lista se conserva**
-—el prototipo no la dibuja, pero era un hueco del prototipo, no una decisión
-de retirarla—; lo que cambió en G7 es que la tarjeta es un
-`Link` a `/logistica/embarques/[id]` en vez de abrir un drawer.
+**Un embarque es el grupo de vehículos USA con la misma referencia de embarque**
+(`vehicle_transport.booking_reference`, agrupada sin distinguir mayúsculas ni espacios:
+`lower(btrim(…))`, en SQL y en `lib/shipment-groups#shipmentGroupKey`). No hay fila propia:
+un embarque nace cuando un vehículo recibe la referencia y desaparece cuando ninguno la
+tiene. Es la decisión del dueño (#1 de «Las tres respuestas del dueño…»): una sola fuente de
+naviera, puertos y fechas —el transporte de cada vehículo—, como `/china/contenedores` (C4) y
+`/repuestos/contenedores` (B8). **La clave es la referencia y no el contenedor**: producción no
+tiene contenedores USA (A3 los dejó vacíos al copiar el embarque) y un número de contenedor se
+reusa en cada viaje (C4); un booking / BL nombra un viaje. El contenedor se ve por vehículo,
+dentro del grupo.
 
-El detalle es una **página** (`embarques/[id]/page.tsx` → `ShipmentDetailClient`),
-no un drawer: `getShipmentDetail` corre en el servidor, así que el detalle ya
-no se pide desde el browser al abrir. El drawer de embarque y su
-`fetchShipmentDetail` se retiraron en el mismo commit, con el redirect 308 de
-`?open=<id>`, que sigue vivo en `embarques/page.tsx` para los enlaces ya
-emitidos.
+**`shipments` y `shipment_vehicles` quedaron congeladas** (`20261005140000`): sin `INSERT`,
+`UPDATE`, `DELETE` ni `TRUNCATE` para `authenticated` ni `service_role`, sin sus seis políticas
+de escritura, y con los datos intactos. Sólo se las **lee** para llevar un enlace viejo
+(`/logistica/embarques/<id>`, el 308 de `/logistica/fase/…/embarque/<id>`, `?open=<id>`) al
+grupo de la referencia de ese embarque (`legacyShipmentHref`), o a la hoja si no tiene. A3 copió
+`shipments.reference` a `booking_reference` al desplegar, así que el embarque de antes y el grupo
+de ahora se encuentran por la referencia. Lo que todavía las lee sin pasar por acá (la papelera,
+la alerta `shipment_eta_due`, los filtros `?embarque=`) está anotado en H11/H12 de la auditoría.
 
-La página es un grid de dos columnas: a la izquierda `EntityVehiclesPanel` con
-la tabla de vehículos (checkbox · vehículo · fase · nota · flete) y las tres
-operaciones masivas; a la derecha `NextActionCard` (`Siguiente acción`, con
-`Marcar arribo real`) y `ShipmentDataCard` (`Datos del embarque`, con `Editar`).
-La columna **Nota** la calcula `getShipmentVehiclesReadiness`, que compone
-`nextBoardPhase` + `computeTransitionBlock` igual que `nextFor()` en
-`logistics-vehicles-list.ts`: así el motivo que muestra la fila es el mismo que
-devolvería el servidor si se intentara avanzar.
+### La hoja (`/logistica/embarques`)
 
-**Borrado definitivo, desde lista y detalle.** `ShipmentsListClient` deja
-seleccionar uno o varios embarques de la página visible y
-`ShipmentDataCard` ofrece la baja individual. Las dos superficies llaman a
-`deleteShipments`, con confirmación explícita. El `DELETE` sobre `shipments`
-se apoya en el `ON DELETE CASCADE` existente de `shipment_vehicles`: desaparece
-la entidad, se eliminan sus vínculos activos e históricos y los vehículos
-quedan disponibles para otro embarque, sin una fila fantasma ni relaciones
-derivadas. Los `vehicle_expenses`/`vehicle_documents` generados desde
-operaciones masivas **se conservan** porque pertenecen al vehículo y son
-evidencia contable/documental, no hijos del embarque. La action revalida los
-árboles potencialmente afectados aunque la relación ya no se proyecte en
-otras pantallas.
+Gemela de `/china/contenedores`: `vehicle_shipment_groups` (RPC `INVOKER`, la RLS de
+`vehicle_transport` y `vehicles` manda) devuelve una fila por referencia, **paginada por grupo**,
+con los vehículos de las fases que se miran; una segunda lectura acotada a esas referencias trae
+el transporte de cada vehículo para nombrar navieras y puertos (`getShipmentGroupsData`). Por
+defecto se ven los embarques con algún vehículo en una fase **no final**; `?terminados=1` los
+devuelve y `?fase=` mira una fase puntual (`FilterShell`, estado en la URL). «Nuevo embarque»
+pide la referencia y el primer vehículo: es la misma escritura que «Agregar vehículo».
 
-**El vacío de la lista distingue "sin embarques todavía" de "ninguno bajo este
-filtro".** `statusCounts` y `catalogs.contactCompanies` ya se piden sin filtrar
-en cada render de esta página, así que `EmbarquesEmptyState` los reusa para
-saber si hubo alguna vez un embarque, sin agregar ninguna query: si nunca hubo
-uno y faltan puertos o navieras, señala cuál con un link a
-`/configuracion/puertos`/`/configuracion/contactos` (sólo si
-`canWriteShipments` — a quien no puede crear un embarque no le sirve saber qué
-le falta para crear uno). El mismo hint —"Sin puertos/navieras cargados",
-con el link— aparece dentro de `ShipmentFormModal` cuando el select
-correspondiente viene vacío; el modal no necesita un prop de permisos nuevo
-porque sólo se monta para quien ya puede escribir (`NewShipmentButton` y el
-`Editar` de `ShipmentDataCard` están gateados aguas arriba).
+### La página de un embarque (`/logistica/embarques/grupo?ref=…`)
 
-**`canManageVehicles` son dos reglas, no una**. _Asignar o quitar_
-vehículos solo tiene sentido mientras el barco no zarpó (`status === 'planned'`);
-_avanzar de fase_ es justamente lo que se hace con un embarque en tránsito. La
-página los separa en `canManageComposition` y `canBulkAdvance`.
+La referencia va como parámetro y no como segmento (un BL puede llevar `/`). Si quien mira no ve
+ningún vehículo con esa referencia, vuelve a la hoja. «En curso» = fase no final: son los que
+«Editar transporte» escribe y «Marcar llegó» mueve; un vehículo terminado se ve pero no se toca
+desde el grupo (una referencia se puede reusar o corregir, y reescribir un viaje ya entregado
+cambiaría su historia, el mismo criterio que C4).
 
-**Principio no negociable, y por qué no hubo que tocar SQL**: el embarque es
-una superficie de operación masiva, no dueño de datos. `shipments` no tiene
-columna de flete ni de tipo (contenedor/RoRo) — se verificó la migración y el
-diseño, ninguno de los dos las contempla, así que la card/el form solo
-muestran lo que existe (referencia, naviera, puertos, ETD/ETA, estado). Cada
-operación masiva **escribe filas a nivel vehículo**, nunca al embarque:
+| Operación         | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agregar / sacar   | `setVehicleShipmentReference`: escribe o vacía **sólo** la referencia (H4). Lo gobierna el trigger de H9 (`trg_vehicle_transport_container_window`: en una fase sin «Se puede asignar contenedor» no se pone, no se cambia ni se vacía) y lo protege el de H2. El buscador ofrece sólo fases con la marca encendida, activas y no finales. Si el vehículo está en otro embarque, la pantalla avisa «pasa de X a Y» antes.                                                                                                                                                                                                                                                                          |
+| Editar transporte | `set_vehicle_shipment_transport` (gemela de `set_china_container_transport`): naviera, puertos, salida y llegada estimada de **todos** los vehículos en curso, todo o nada (H5). El modal ofrece la oferta del flujo USA (`flow_transport_options('usa')`, H7). Rechaza el cambio entero si un vehículo en curso está en una fase sin la marca (H9) o si vacía lo que la fase de alguno pide (H2, por los triggers de `vehicle_transport`); `PT409` si el grupo cambió; quien edita tiene que ver todos los vehículos en curso. Una fila de auditoría `vehicle_shipment_transport_updated` por vehículo. La referencia (es la clave) y el contenedor (es de cada vehículo) no se editan por grupo. |
+| Marcar llegó      | `applyShipmentGroupArrival`: el lote de fase con sólo las fases a las que el grafo (`vehicle_state_transitions`) deja ir desde las de los vehículos en curso (la unión, `offeredTargetStates`), por `change_vehicle_state()` vehículo por vehículo (H6). La nota por defecto es «Llegó en el embarque X, <fecha>».                                                                                                                                                                                                                                                                                                                                                                                 |
+| Prorratear flete  | `prorateShipmentGroupFreight`: N filas en `vehicle_expenses`, firmadas «Prorrateo de flete del embarque <ref> (…)» —el mismo formato de antes, así que los prorrateos viejos se siguen reconociendo por la referencia—. Relee que cada vehículo siga en el grupo.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Documento común   | 1 objeto en Storage bajo `shipments/ref/<referencia saneada>/…` + N filas en `vehicle_documents` (la política de logística de `vehicle-files` cubre todo lo que no empieza con `parts/` ni `china/`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Avanzar en lote   | `BulkStateChangeModal` con las fases de la cadena, sobre la selección o todo el grupo.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
-| Operación            | Qué genera                                                                                                                                                                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prorratear flete     | N filas en `vehicle_expenses` (una por vehículo activo, `kind='external'`), monto editable por vehículo, nota con "Prorrateo de flete del embarque X" — `vehicle_expenses` no tiene columna para asociar un gasto a un embarque, así que la nota es el único rastro |
-| Documento común      | 1 objeto en Storage + N filas en `vehicle_documents` (una por vehículo activo) apuntando al mismo `storage_path`                                                                                                                                                    |
-| Cambiar fase en lote | N llamadas a `change_vehicle_state()`, una por vehículo elegible                                                                                                                                                                                                    |
+La columna **Nota** la calcula `getShipmentGroupReadiness` sobre `getEntityVehiclesReadiness`
+(el mismo evaluador que La cadena), más el flete del embarque. La traba de H9 se **anticipa** en
+la página (`lockedGroupVehicles` / `groupLockNotice` sobre la marca de cada fase): «Editar
+transporte» queda deshabilitado nombrando los vehículos; quien decide es la base.
 
-Consecuencia: **este prompt no requirió ningún cambio de SQL.** La única
-extensión de código NO propia de esta feature fue un prop opcional
-(`excludeIds`) agregado a `VehicleCombobox` (`vehiculos`), aditivo y
-retrocompatible.
-
-### Asignación de vehículos
-
-Un vehículo activo en un embarque no puede estar en otro a la vez — ya lo
-garantiza el índice único parcial `shipment_vehicles_active_vehicle_uq
-(vehicle_id) WHERE removed_at IS NULL` (migración de embarques). La UI lo
-previene además: `fetchActiveShipmentVehicleIds()` trae los ids ya asignados
-en cualquier embarque activo y `VehicleCombobox` los excluye de los
-resultados de búsqueda (`excludeIds`, prop nueva y opcional). Si igual se
-cuela una carrera, `addVehicleToShipment` traduce la violación de la
-constraint (`error.code === '23505'`) a un mensaje legible.
-
-**Regla de quitar/agregar vehículos**: solo mientras el embarque está
-`planned`. Una vez `in_transit`/`arrived`/`closed` el contenedor ya salió: no
-tiene sentido físico agregar un auto a un barco que ya partió, ni
-desvincular uno que va físicamente adentro (eso falsearía el historial en
-vez de corregir un error de carga). La regla está atada a `status`, no a
-`departure_at` (puede estar vacío aunque el estado se haya avanzado a mano).
-
-El selector de asignación es un botón que abre un `Drawer` con la lista desde
-el primer momento, más búsqueda por nombre/lote. En embarques y declaraciones
-usa `searchLogisticsVehicles`: sólo ofrece vehículos cuya fase actual cumple
-`is_logistics_phase && is_active && !is_final`; no mezcla inventario todavía en
-subasta, reservado o entregado. `excludeIds` sigue quitando los ya ligados a
-otra entidad activa y la constraint/action continúan siendo la garantía real
-ante carreras.
-
-### Prorratear flete
-
-Modal con monto total + moneda + tipo de cambio (si no es USD) + categoría +
-proveedor, reparto **equitativo por defecto** (`splitEqually`, el resto del
-redondeo lo absorbe el último vehículo) con montos editables por vehículo.
-El botón de confirmar queda deshabilitado si la suma editada no coincide con
-el total (tolerancia de un centavo) — validado en el cliente Y de nuevo en
-`prorateShipmentFreight` (`targetTotal`), por si el cliente miente.
-
-### Documento común
-
-Sube el archivo **una vez** (mismos límites de tipo/tamaño que
-`vehicle-documents.client.ts`, duplicados a propósito — ver Dependencias) y
-crea una fila de `vehicle_documents` por vehículo activo, todas con el mismo
-`storage_path`. Ruta propia `shipments/{id}/...` en vez de `{vehicleId}/...`:
-la RLS de `storage.objects` para `vehicle-files` no depende de la carpeta de un
-vehículo (solo de `bucket_id` + `has_permission('logistics.document.write')` y,
-desde B6 de repuestos, de que el nombre **no** empiece con `parts/`), así que no
-hace falta fingir que el archivo es de un vehículo en particular.
-
-> **`parts/` ya no es de logística (B6 de repuestos, `20261002290000`).** El bucket
-> `vehicle-files` lo comparten los documentos de logística y los de repuestos; los
-> objetos de repuestos viven bajo `parts/` y las tres políticas de logística
-> (`vehicle_files_{insert,update,delete}_logistics`) quedaron acotadas a «no
-> `parts/`». Todo lo que logística hacía fuera de ese prefijo se sigue haciendo con
-> los mismos roles (medido: 105 celdas de la matriz de `part-storage-probe`
-> idénticas antes y después). Una ruta de logística nunca empieza con `parts/`: son
-> `{vehicleId}/…` o `shipments/{id}/…`.
-
-**✅ RESUELTO en `20260801120001`** (era el riesgo de referencias compartidas
-que esta sección reportaba sin arreglar). El borrado de documentos pasó a ser
-**suave** y **el objeto de Storage ya nunca se borra**:
-
-- `vehicle_documents` tiene `deleted_at`/`deleted_by`; la política de lectura
-  filtra los borrados, igual que `vehicle_expenses`.
-- `deleteVehicleDocument` hace `UPDATE ... SET deleted_at`, no `DELETE`, y no
-  llama a `storage.remove()`.
-- `change_vehicle_state()` dejó de aceptar un documento borrado como evidencia
-  de un requisito bloqueante. Esto **no** salía gratis de la RLS: la función es
-  `SECURITY DEFINER` y adentro la RLS no se aplica, así que sin el filtro
-  explícito en su `NOT EXISTS` un documento borrado habría seguido habilitando
-  transiciones, invisible en la UI y sin error.
-
-De las tres opciones que esta sección planteaba se tomó la (a) sin su segunda
-mitad: se soft-deletea la fila **pero no se borra el objeto ni siquiera cuando
-no queda ninguna fila viva apuntándolo**. Contar referencias antes de borrar
-resolvería el bug pero deja el sistema a una condición de carrera de destruir
-un archivo compartido; no borrar nunca lo elimina como clase entera de
-problema, y Storage es barato. Limpiar huérfanos queda como tarea de
-**mantenimiento** (un job que cruce `storage.objects` contra
-`vehicle_documents`), nunca como parte del flujo de borrado del usuario.
-
-Sigue valiendo la advertencia inversa: el botón "Eliminar" de `DocumentsPanel`
-borra la fila **de ese vehículo**, no el documento del embarque. Para sacar un
-documento común de todos los vehículos hay que borrarlo en cada ficha — no hay
-acción masiva de borrado (a diferencia de la de subida).
+**Documento común, lo que sigue valiendo.** El borrado de documentos es **suave** y el objeto de
+Storage nunca se borra (`20260801120001`): el botón «Eliminar» de una ficha borra la fila **de
+ese vehículo**, no el documento del embarque; no hay borrado masivo.
 
 ### Cambio de fase en lote
 
 Opera sobre **la selección**, no sobre "todos los activos". `useEntitySelection`
 (en `shared/`, entidad-agnóstico, lo hereda Declaraciones) mantiene el `Set` de
 ids y **deriva la selección efectiva intersectando con las filas actuales**: sin
-eso, un vehículo quitado del embarque seguiría contando en «3 seleccionados» sin
+eso, un vehículo sacado del embarque seguiría contando en «3 seleccionados» sin
 fila que lo muestre, y lo mismo pasaría tras un `router.refresh()`. El pie no se
 renderiza con selección vacía, y se limpia tras un avance exitoso.
 
@@ -1188,14 +1103,14 @@ que preguntarla.
 
 Flujo de 3 pasos, nunca ejecuta parcialmente sin avisar:
 
-1. **Preview** (`previewShipmentTransition`, sin mutar nada): para cada
+1. **Preview** (`previewShipmentGroupTransition`, sin mutar nada): para cada
    vehículo, `computeTransitionBlock` (compartido con La cadena, ver
    `lib/state-transition.ts`) dice si puede pasar a la fase elegida y por
    qué no si no puede. La fase de origen se **relee de la BD**, no se toma del
    insumo del cliente, que puede tener minutos.
 2. El usuario ve cuántos pueden avanzar y cuántos no (con motivo por
    vehículo) y decide: avanzar solo con los elegibles, o cancelar.
-3. **Apply** (`applyShipmentTransition`): una nota opcional para todo el
+3. **Apply** (`applyShipmentGroupTransition`): una nota opcional para todo el
    lote (`usePrompt`, una sola vez), y una llamada a `change_vehicle_state()`
    por vehículo elegible — el rechazo del servidor sigue siendo la fuente de
    verdad aunque el preview haya dicho que sí (pudo cambiar algo entre
@@ -1210,7 +1125,7 @@ cada fila mientras se selecciona, y en el preview («2 pueden avanzar, 2 no» +
 «Los 2 bloqueados no se tocan: se quedan en su fase, con lo que les falta»).
 
 ⚠ **Los requisitos `is_blocking = false` no pueden rechazar a nadie en el lote.**
-Tanto el preview como `getShipmentVehiclesReadiness` filtran
+Tanto el preview como `getShipmentGroupReadiness` filtran
 `.eq('is_blocking', true)`, así que los 5 requisitos que sembró G3 —todos no
 bloqueantes— cuentan para el medidor documental y para nada más. Es la
 asimetría de fondo: bloqueante es precondición para **entrar** a una
@@ -1222,7 +1137,7 @@ contra el que el llamante creía. Si otra pestaña ya lo movió, el segundo inte
 falla con «Transición no permitida entre esos estados» —cierto pero
 indescifrable— o, cuando la arista inversa existe en el grafo (que no es una
 línea: «En patio» tiene 6 salidas), **acepta y lo mueve hacia atrás en
-silencio**. Por eso `applyShipmentTransition` arrastra el `fromStateId` que vio
+silencio**. Por eso `applyShipmentGroupTransition` arrastra el `fromStateId` que vio
 el preview y lo reverifica contra la BD antes de llamar al RPC:
 `Otro usuario ya lo movió a «X». No se tocó.` Es una comprobación de UI, no un
 candado —entre el `select` y el `rpc` sigue habiendo una ventana—, y cierra el
@@ -1232,55 +1147,17 @@ Las fases ofrecidas como destino son las mismas `getBoardPhaseStates()` del
 la cadena logística — un embarque solo tiene sentido moviendo
 vehículos a través de esas fases, no de las de venta.
 
-### Vista del asesor
+Las fases ofrecidas en «Avanzar en lote» son las de la cadena logística
+(`getBoardPhaseStates()`); las de «Marcar llegó», las activas a las que el grafo deja ir.
 
-La RLS de `shipments` (ver migración de embarques) ya resuelve el alcance:
-`EXISTS (... can_access_vehicle_logistics(sv.vehicle_id) ...) OR
-get_my_role() IN ('admin','owner')`, así que `getShipmentsListData` no
-repite ningún filtro de alcance — a diferencia de `getLogisticsVehiclesList`,
-que sí tiene que elegir relación (`logistics_vehicles` vs. `_scoped`) porque
-lee `vehicles`, una tabla sin ese mismo recorte en su propia RLS. Un asesor no
-tiene los 3 botones de operación
-masiva ni "Editar"/"Agregar vehículo" (todo detrás de `canWriteShipments`,
-que ya intersecta con la perspectiva).
+### Permisos
 
-**Límite heredado, no nuevo**: `contact_companies` (naviera) está gateada a
-admin/owner por su propia RLS desde antes de este prompt — un asesor viendo
-el resumen de un embarque con naviera asignada ve el campo en blanco (`—`),
-mismo comportamiento ya documentado para `vehicle_expenses.contact_company_name`
-en la ficha del vehículo.
-
-### Rediseño visual (1/2 del rediseño de logística, `docs/rediseno/logistica.dc.html`)
-
-Restyle sobre los tokens de `docs/rediseno/TOKENS.md`, sin tocar `actions/` ni
-el modal de alta. Aditivo en datos — ver `docs/DECISIONES.md#2026-09-09` para
-qué pidió el mockup que no se construyó y por qué:
-
-- **Tiles de estado** (`getShipmentStatusCounts()`) — los cuatro conteos por
-  `status` sobre TODO el alcance, no la página; son el filtro `?status=` como
-  atajo de un clic, así que `FilterBar` ya no repite ese control acá.
-- **`lib/shipment-status.ts`** — la única fuente de la etiqueta, la píldora
-  (`badge badge-copper`/`badge-pine`) y el avance de barra por `status`.
-  Reemplaza tres copias sueltas (`shipment-card.tsx`, `shipment-data-card.tsx`
-  y un cuarto lugar nuevo, el badge del título del detalle).
-- **`lib/shipment-card-hint.ts`** — el "qué falta / cta" de cada card de la
-  lista. No agrega los `readyCount`/`blockedCount` por vehículo (eso sigue
-  siendo del detalle): cae a `status` + `vehicleCount` + `eta`, más barato y
-  sin inventar un motivo que la card no puede probar.
-- **`shipment-page/shipment-stepper.tsx` + `lib/shipment-journey.ts`** — el
-  riel de 4 pasos del detalle (`Planificado → Zarpó → Arribó → Cerrado`).
-  Deliberadamente **no** es `LogisticsStepper`/`deriveLogisticsSteps`: esos
-  trabajan sobre las 12 fases de `vehicle_states`, y un embarque no tiene fase
-  — tiene `status` + tres fechas. El cuarto paso se llama `Cerrado`, no
-  "Nacionalización" como en el prototipo: ese nombre cruza contra
-  declaraciones, y esta mitad del rediseño no toca `customs*`.
-- **`NextActionCard` pasó de tarjeta lateral a banner de ancho completo**
-  arriba de la grilla — misma `resolveNextAction`, sólo el layout cambió — y
-  ganó un botón ("Marcar los N listos") que abre el mismo
-  `BulkStateChangeModal` de siempre cuando hay vehículos listos para avanzar.
-  La columna derecha del detalle quedó con una sola tarjeta (`Datos del
-embarque`); "Sigue en aduana" del prototipo no se construyó (mismo motivo
-  que el paso 4 del stepper).
+La sección entra por rol (`(logistica)/layout.tsx`). En la página, agregar, sacar, editar el
+transporte, «Marcar llegó» y el lote piden `logistics.transport.write` (`canWriteTransport`);
+el prorrateo, `logistics.expense.write`; el documento común, `logistics.document.write`. La base
+vuelve a decidir cada cosa (RLS de `vehicle_transport`, la RPC, `change_vehicle_state`).
+`logistics.shipment.write` **ya no controla ninguna escritura** (las tablas están congeladas) y
+sigue nombrada en Roles: anotado en H11.
 
 ## Declaraciones (nacionalización)
 
@@ -1586,9 +1463,10 @@ su test de paridad:
   filtros — ver `docs/DECISIONES.md#2026-09-09` para por qué.
 - **`lib/customs-journey.ts` + `customs-page/customs-stepper.tsx`** — el riel
   de 4 pasos del detalle (`Armada → DUI aceptada → Tributos pagados → Lista
-para cerrar`). Copia deliberada de `shipment-journey.ts`/
-  `shipment-stepper.tsx` de Embarques, no una generalización: esos dos
-  archivos quedaron cerrados en la mitad anterior.
+para cerrar`). Nació como copia deliberada del riel de 4 pasos del embarque
+  (`shipment-journey.ts`/`shipment-stepper.tsx`), no como una generalización;
+  esos dos se retiraron en el paso de Embarques (un grupo por referencia no
+  tiene `status`), y éste sigue.
 - **`CustomsNextActionCard` pasó de tarjeta lateral a banner de ancho
   completo**, mismo restyle que `NextActionCard` de Embarques — la lógica de
   `resolveNextAction` no se tocó.
@@ -1980,9 +1858,9 @@ requisito, pero no hay nada que abrir.
 - Consumida por `vehiculos`: `getLogisticsPermissions` se movió acá porque es
   la pieza compartida entre la ficha de vehículo y el tablero — `vehiculos`
   la importa desde `@/features/logistica/queries/logistics-permissions`.
-  La ficha ya no importa `getVehicleActiveShipment` ni
-  `getVehicleActiveCustomsDeclaration`: esas relaciones no se muestran fuera
-  de las rutas directas. El margen real
+  La ficha no importa `getVehicleActiveCustomsDeclaration` (sin llamadores,
+  H12) y `getVehicleActiveShipment` se borró en el paso de Embarques: esas
+  relaciones no se muestran fuera de las rutas directas. El margen real
   (`get_vehicle_margin()`) vive del lado de `vehiculos`
   (`queries/vehicle-margin.ts`), no acá: es un dato _del vehículo_, no de
   ninguna entidad de agrupación — ver README de `vehiculos`.
@@ -1993,7 +1871,9 @@ requisito, pero no hay nada que abrir.
   `shipments`/`shipment_vehicles` que la política del 2026-09-23 prohíbe
   proyectar en pantallas nuevas. Backfillada una vez desde el embarque activo
   de cada vehículo; después de esa migración la verdad es esta tabla, no
-  `shipments`.
+  `shipments`. **Desde el paso de Embarques es también la fuente de los
+  embarques**: un embarque es el grupo de vehículos con la misma
+  `booking_reference` (sección «Embarques»), y `shipments` quedó congelada.
   **Una segunda puerta de lectura, aditiva (B5, `docs/repuestos-y-flujos.md` §8):** la
   política `vehicle_transport: leer desde repuestos` deja leer la fila a quien tiene
   `parts.project.read` **si un proyecto de repuestos vincula ese vehículo** (la llegada
@@ -2138,13 +2018,15 @@ quedan anotados para quien decida atacarlos:
 - **Borrado seguro de documento común de embarque/declaración**: ver el
   aviso de riesgo en "Documento común" (sección Embarques) — pendiente de
   decisión, no de implementación (las tres opciones ya están descritas).
-- **Nuevo campo de `shipments`/`customs_declarations`** (ej. costo de flete
+- **Nuevo dato de un embarque**: no hay dónde —`shipments` está congelada y un
+  embarque es un grupo por referencia—. Un dato del viaje va en
+  `vehicle_transport` (y entonces se edita por grupo agregándolo a
+  `set_vehicle_shipment_transport` y a `SHIPMENT_GROUP_TRANSPORT_FIELDS`).
+- **Nuevo campo de `customs_declarations`** (ej. costo de flete
   propio, si el negocio decide que sí quiere guardarlo ahí): columna en BD →
-  `pnpm gen:types` → `ShipmentDetail`/`CustomsDeclarationDetail` en
-  `types.ts` → `queries/shipments.ts`/`queries/customs.ts` +
-  su `*-detail.client.ts` (mismos campos en ambos) →
-  `ShipmentFormModal`/`CustomsDeclarationFormModal` + `ResumenTab` de cada
-  drawer. Pensarlo dos veces primero: es exactamente el tipo de campo que el
+  `pnpm gen:types` → `CustomsDeclarationDetail` en
+  `types.ts` → `queries/customs.ts` +
+  `CustomsDeclarationFormModal`. Pensarlo dos veces primero: es exactamente el tipo de campo que el
   principio "la entidad no es dueña de datos" de esta sesión desaconseja.
 - **Tercera entidad de operación masiva** (si aparece una): candidata
   directa a `components/shared/` desde el día uno — ya hay dos consumidores

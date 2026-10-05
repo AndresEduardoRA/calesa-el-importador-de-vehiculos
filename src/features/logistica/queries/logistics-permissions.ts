@@ -34,7 +34,6 @@ export async function getLogisticsPermissions(): Promise<LogisticsPermissions> {
   return {
     canWriteDocuments: can.has('logistics.document.write'),
     canWriteExpenses: can.has('logistics.expense.write'),
-    canWriteShipments: can.has('logistics.shipment.write'),
     canWriteCustoms: can.has('logistics.customs.write'),
     canWriteCatalog: can.has('logistics.catalog.write'),
     canReadMargin: can.has('logistics.margin.read'),

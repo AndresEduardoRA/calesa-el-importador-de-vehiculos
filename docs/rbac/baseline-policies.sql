@@ -2177,28 +2177,6 @@ CREATE POLICY "share_templates: leer"
   TO authenticated
   USING (((visibility = 'shared'::text) OR (owner_id = auth.uid())));
 
-CREATE POLICY "shipment_vehicles: editar"
-  ON public.shipment_vehicles
-  AS PERMISSIVE
-  FOR UPDATE
-  TO authenticated
-  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
-
-CREATE POLICY "shipment_vehicles: eliminar"
-  ON public.shipment_vehicles
-  AS PERMISSIVE
-  FOR DELETE
-  TO authenticated
-  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
-
-CREATE POLICY "shipment_vehicles: insertar"
-  ON public.shipment_vehicles
-  AS PERMISSIVE
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
-
 CREATE POLICY "shipment_vehicles: leer"
   ON public.shipment_vehicles
   AS PERMISSIVE
@@ -2214,28 +2192,6 @@ CREATE POLICY "shipment_vehicles: vehículo fuera de la papelera"
   USING ((EXISTS ( SELECT 1
    FROM vehicles v
   WHERE ((v.id = shipment_vehicles.vehicle_id) AND (v.deleted_at IS NULL)))));
-
-CREATE POLICY "shipments: editar"
-  ON public.shipments
-  AS PERMISSIVE
-  FOR UPDATE
-  TO authenticated
-  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission))
-  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
-
-CREATE POLICY "shipments: eliminar"
-  ON public.shipments
-  AS PERMISSIVE
-  FOR DELETE
-  TO authenticated
-  USING (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
-
-CREATE POLICY "shipments: insertar"
-  ON public.shipments
-  AS PERMISSIVE
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (( SELECT has_permission('logistics.shipment.write'::text) AS has_permission));
 
 CREATE POLICY "shipments: leer"
   ON public.shipments

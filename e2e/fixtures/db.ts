@@ -5063,3 +5063,169 @@ export function setPhaseContainerWindowBehindTheApp(
     `update ${table} set allows_container_assignment = ${allows} where id = '${stateId}'`,
   )
 }
+
+// ── Paso de Embarques: el embarque es un grupo por referencia ──────────────
+
+const EMB_PREFIX = 'E2E EMB'
+
+export interface EmbarqueGrupoFixture {
+  reference: string
+  /** Fase con «Se puede asignar contenedor» encendida, de donde sale el embarque. */
+  fromPhaseId: string
+  fromPhaseName: string
+  /** La única fase a la que el grafo deja ir desde la de arriba. */
+  toPhaseId: string
+  toPhaseName: string
+  /** Una fase activa a la que el grafo NO deja ir: «Marcar llegó» no la ofrece. */
+  otherPhaseName: string
+  /** Los dos vehículos que nacen en el embarque. */
+  members: { id: string; name: string; lot: string }[]
+  /** El vehículo que el test mete desde la pantalla (sin referencia todavía). */
+  outsider: { id: string; name: string; lot: string }
+  /** Puerto de destino al que el test cambia el embarque entero (uno disponible, distinto del de la fixture). */
+  newDestination: { id: string; name: string }
+}
+
+/** Todo lo que crea la fixture de embarques, por el prefijo `E2E EMB` (y el lote `E2E-EMB-`). */
+export function cleanupEmbarqueGrupo(): void {
+  psql(`
+    delete from audit_logs
+     where action::text = 'vehicle_shipment_transport_updated'
+       and target_id in (select id from vehicles where lot like 'E2E-EMB-%');
+    delete from vehicles where lot like 'E2E-EMB-%';
+    delete from vehicle_state_transitions
+     where from_state_id in (select id from vehicle_states where name like '${EMB_PREFIX} %')
+        or to_state_id in (select id from vehicle_states where name like '${EMB_PREFIX} %');
+    delete from vehicle_states where name like '${EMB_PREFIX} %';
+  `)
+}
+
+/**
+ * Un embarque PROPIO: dos vehículos parados en una fase propia («Embarcado»), con la misma referencia y
+ * el mismo transporte, más un tercero en esa fase sin referencia. El grafo deja ir de «Embarcado» sólo
+ * a «Arribado»; hay una tercera fase activa («Otra») a la que no deja ir. Aislado del seed: ninguna fase
+ * ni vehículo de la semilla se toca.
+ */
+export function createEmbarqueGrupo(): EmbarqueGrupoFixture {
+  cleanupEmbarqueGrupo()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const fromPhaseName = `${EMB_PREFIX} Embarcado ${ts}`
+  const toPhaseName = `${EMB_PREFIX} Arribado ${ts}`
+  const otherPhaseName = `${EMB_PREFIX} Otra ${ts}`
+  const fromPhaseId = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${fromPhaseName}', 9990, '${ownerId}') returning id`)
+  const toPhaseId = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${toPhaseName}', 9991, '${ownerId}') returning id`)
+  psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${otherPhaseName}', 9992, '${ownerId}')`)
+  psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${fromPhaseId}', '${toPhaseId}', '${ownerId}')`)
+
+  const [originPort, firstDestination, newDestination] = psql(`
+    select id || '|' || name from ports where is_available order by name limit 3`)
+    .split('\n')
+    .map((row) => {
+      const [id = '', name = ''] = row.split('|')
+      return { id, name }
+    })
+  const carrierId = psql(
+    `select id from contact_companies order by name limit 1`,
+  )
+  const reference = `E2E-EMB-REF-${ts}`
+
+  const vehicle = (tag: string) => {
+    const lot = `E2E-EMB-${tag}-${ts}`
+    const name = `${EMB_PREFIX} Vehículo ${tag} ${ts}`
+    const id = psql(`
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${lot}', '${name}', '${fromPhaseId}', '${ownerId}')
+      returning id`)
+    return { id, name, lot }
+  }
+  const members = [vehicle('A'), vehicle('B')]
+  const outsider = vehicle('C')
+  for (const [i, m] of members.entries()) {
+    psql(`
+      insert into vehicle_transport
+        (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, booking_reference, updated_by)
+      values ('${m.id}', '${carrierId}', '${originPort?.id}', '${firstDestination?.id}', 'E2EEMB${i}-${ts}', '${reference}', '${ownerId}')`)
+  }
+  return {
+    reference,
+    fromPhaseId,
+    fromPhaseName,
+    toPhaseId,
+    toPhaseName,
+    otherPhaseName,
+    members,
+    outsider,
+    newDestination: newDestination ?? { id: '', name: '' },
+  }
+}
+
+/** La referencia de embarque de un vehículo, o `null`. */
+export function vehicleShipmentReferenceOf(vehicleId: string): string | null {
+  return (
+    psql(
+      `select coalesce(booking_reference, '') from vehicle_transport where vehicle_id = '${vehicleId}'`,
+    ) || null
+  )
+}
+
+/** Puerto de destino, contenedor y fase de cada vehículo, como los guarda la base. */
+export function embarqueVehicleFacts(vehicleId: string): {
+  destinationPortId: string | null
+  container: string | null
+  stateId: string | null
+} {
+  const out = psql(`
+    select coalesce(t.destination_port_id::text, '') || '|' || coalesce(t.container_number, '') || '|' || coalesce(v.current_state_id::text, '')
+      from vehicles v left join vehicle_transport t on t.vehicle_id = v.id
+     where v.id = '${vehicleId}'`)
+  const [destination = '', container = '', state = ''] = out.split('|')
+  return {
+    destinationPortId: destination || null,
+    container: container || null,
+    stateId: state || null,
+  }
+}
+
+/** La última nota de historial de fase de un vehículo. */
+export function lastStateHistoryNote(vehicleId: string): string | null {
+  return (
+    psql(`
+      select coalesce(note, '') from vehicle_state_history
+       where vehicle_id = '${vehicleId}' order by changed_at desc limit 1`) ||
+    null
+  )
+}
+
+/** Cuántas filas de auditoría dejó «Editar transporte» del embarque en estos vehículos. */
+export function shipmentTransportAuditCount(vehicleIds: string[]): number {
+  return Number(
+    psql(`
+      select count(*) from audit_logs
+       where action::text = 'vehicle_shipment_transport_updated'
+         and target_id in (${vehicleIds.map((id) => `'${id}'`).join(',')})`),
+  )
+}
+
+/** El id de un embarque congelado de la seed que tenga referencia (para el enlace viejo). */
+export function legacyShipmentWithReference(): {
+  id: string
+  reference: string
+} {
+  const [id = '', reference = ''] = psql(`
+    select s.id || '|' || s.reference from shipments s
+     where s.reference is not null
+       and exists (select 1 from shipment_vehicles sv where sv.shipment_id = s.id and sv.removed_at is null)
+     order by s.reference limit 1`).split('|')
+  return { id, reference }
+}

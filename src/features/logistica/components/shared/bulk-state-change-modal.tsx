@@ -46,6 +46,8 @@ export function BulkStateChangeModal({
   presetToStateId,
   scopeLabel = 'activos',
   warning,
+  title = 'Cambiar fase en lote',
+  noStatesMessage,
 }: {
   open: boolean
   onClose: () => void
@@ -75,6 +77,11 @@ export function BulkStateChangeModal({
    *  `change_vehicle_state()` deja pasar el lote igual (§C.4). Fabricar acá un
    *  bloqueo que la BD no tiene sería mentir sobre lo que va a ocurrir. */
   warning?: string | undefined
+  /** El título del modal. «Marcar llegó» del embarque usa el mismo lote. */
+  title?: string
+  /** Lo que se dice cuando `states` llega vacío (ej. el grafo no deja ir a
+   *  ninguna fase desde las de estos vehículos). Sin él, el selector vacío. */
+  noStatesMessage?: string
 }) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('select')
@@ -199,7 +206,7 @@ export function BulkStateChangeModal({
     states.find((s) => s.id === targetStateId)?.name ?? null
 
   return (
-    <Modal open={open} onClose={handleClose} title="Cambiar fase en lote">
+    <Modal open={open} onClose={handleClose} title={title}>
       {dialog}
       <div className="space-y-3">
         {effectiveStep === 'select' && (
@@ -208,6 +215,14 @@ export function BulkStateChangeModal({
               Se valida primero, sin mover nada, contra los {vehicles.length}{' '}
               vehículo(s) {scopeLabel}.
             </p>
+            {states.length === 0 && noStatesMessage && (
+              <p
+                role="status"
+                className="rounded-lg border border-(--color-line) bg-(--color-paper-soft) px-2.5 py-2 text-xs text-(--color-ink-soft)"
+              >
+                {noStatesMessage}
+              </p>
+            )}
             <Field label="Fase destino *">
               <select
                 value={toStateId}

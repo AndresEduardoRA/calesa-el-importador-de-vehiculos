@@ -477,6 +477,13 @@ export const MANIFEST_FUNCTIONS = [
   '_part_project_container',
   '_container_window_verb',
   '_container_window_message',
+
+  // logistica/lib/shipment-groups.sql-parity.test.ts: el paso de Embarques (H4–H7 de
+  // docs/auditoria-coherencia.md, migración 20261005140000). Un embarque es una VISTA sobre
+  // vehicle_transport agrupada por booking_reference; su transporte se edita todo o nada con la
+  // gemela de set_china_container_transport.
+  'vehicle_shipment_groups',
+  'set_vehicle_shipment_transport',
 ] as const
 
 /**
@@ -782,6 +789,12 @@ export const MANIFEST_TABLE_POLICIES = [
   // con otro nombre las abriría.
   'part_quotes',
   'part_quote_lines',
+  // Paso de Embarques (logistica/lib/shipment-groups.sql-parity.test.ts): shipments y
+  // shipment_vehicles quedaron CONGELADAS — sólo sus políticas de lectura (y la RESTRICTIVE de la
+  // papelera de shipment_vehicles). Una política de escritura nueva, con cualquier nombre, las
+  // reabriría.
+  'shipments',
+  'shipment_vehicles',
 ] as const
 
 /**

@@ -1,0 +1,24 @@
+-- =============================================================================
+-- 20261005130000 — Valor de log_action de la edición del transporte de un embarque USA
+-- -----------------------------------------------------------------------------
+-- Paso de Embarques de docs/auditoria-coherencia.md (H4–H7). La migración 20261005140000 crea
+-- set_vehicle_shipment_transport, que audita en la misma transacción que escribe:
+--
+--   vehicle_shipment_transport_updated   se cambió el transporte (naviera, puertos o fechas) de
+--                                        todos los vehículos en curso de un embarque USA (los que
+--                                        comparten la referencia de embarque): UNA fila por
+--                                        vehículo que cambió, con target_table =
+--                                        'vehicle_transport' y target_id = el vehículo
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se puede USAR en la
+-- misma transacción que lo agrega (55P04), y la CLI aplica cada archivo en una (misma razón que
+-- 20261004110000, la gemela de China).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión Enums<'log_action'>, y
+-- ACTION_LABEL/ACTION_TONE (Record exhaustivos) no compilan hasta que se agregue su etiqueta
+-- — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'vehicle_shipment_transport_updated';

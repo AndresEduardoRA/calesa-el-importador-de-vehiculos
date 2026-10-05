@@ -100,7 +100,8 @@ export interface FlowStructure {
    * La marca de fase «Se puede asignar contenedor» (H9, `allows_container_assignment`): existe en
    * los tres flujos y gobierna lo que acá se dice. `fieldKeys` son los datos de «Qué pide para
    * entrar» que esa marca hace inalcanzables si ninguna fase del camino la tiene encendida (los
-   * lee «Revisar»; en USA incluye la referencia de embarque porque la misma marca la gobierna).
+   * lee «Revisar»; en USA y China incluye la referencia de embarque porque la misma marca la
+   * gobierna).
    * `label` es el texto de la casilla del inspector y `covers` lo que se puede poner, cambiar o
    * vaciar en una fase con la marca encendida, ya con el dueño del dato.
    */
@@ -137,10 +138,14 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     documentCatalog: 'page',
     documentCatalogLabel: 'Tipos de documento de China',
     noun: { one: 'unidad', many: 'unidades', feminine: true },
+    // La referencia (booking / BL) la gobierna la misma marca desde el paso de Embarques
+    // (decisión del dueño posterior a H9), como en USA.
     containerAssignment: {
-      fieldKeys: ['unit.container_number'],
-      label: 'Se puede asignar contenedor',
-      covers: 'el contenedor de la unidad',
+      fieldKeys: ['unit.container_number', 'unit.booking_reference'],
+      label:
+        'Se puede asignar contenedor y la referencia de embarque (booking / BL)',
+      covers:
+        'el contenedor y la referencia de embarque (booking / BL) de la unidad',
     },
   },
   parts: {

@@ -3,7 +3,6 @@ import type { DeclarationTaxStatus } from './lib/tax-payment'
 export interface LogisticsPermissions {
   canWriteDocuments: boolean
   canWriteExpenses: boolean
-  canWriteShipments: boolean
   /** Declaraciones aduaneras (DUI): alta/edición, asignar/quitar vehículos,
    *  operaciones masivas. */
   canWriteCustoms: boolean
@@ -31,7 +30,8 @@ export type ActionResult = { ok?: boolean; error?: string }
  *  declaración aduanera). Forma común consumida por `components/shared/`
  *  (`EntityVehiclesPanel`, `BulkStateChangeModal`, `CommonDocumentModal`). */
 export interface EntityVehicleRow {
-  /** id de la fila puente (`shipment_vehicles.id` / `customs_declaration_vehicles.id`). */
+  /** id de la fila puente (`customs_declaration_vehicles.id`); en un embarque, que no tiene
+   *  fila puente (es un grupo por referencia), el id del vehículo. */
   entityVehicleId: string
   vehicleId: string
   lot: string
@@ -72,7 +72,7 @@ export interface BulkTransitionPreviewRow {
   currentStateName: string | null
   /** La fase en la que el preview vio al vehículo, **releída de la BD**, no la
    *  que mandó el cliente. Viaja hasta el apply para detectar que otra pestaña
-   *  lo movió en el medio; ver `applyShipmentTransition`. */
+   *  lo movió en el medio; ver `concurrencyConflict` en `queries/bulk-transition`. */
   fromStateId: string | null
   blocked: boolean
   reason: string | null
@@ -87,54 +87,91 @@ export interface BulkTransitionResultRow {
   error: string | null
 }
 
-// ── Embarques ────────────────────────────────────────────────────────────
+// ── Embarques (grupos por referencia sobre `vehicle_transport`) ───────────
+//
+// Un embarque NO es una fila propia: es el grupo de vehículos USA con la misma
+// referencia de embarque (`vehicle_transport.booking_reference`, sin distinguir
+// mayúsculas ni espacios). Paso de Embarques de docs/auditoria-coherencia.md
+// (H4–H7). `shipments` y `shipment_vehicles` quedaron congeladas.
 
-export type ShipmentStatus = 'planned' | 'in_transit' | 'arrived' | 'closed'
-
-export interface ShipmentListItem {
-  id: string
-  reference: string | null
-  status: ShipmentStatus
+/** El transporte de UN vehículo del grupo, con los nombres resueltos. */
+export interface ShipmentGroupTransport {
+  carrierId: string | null
   carrierName: string | null
-  originPortName: string | null
-  destinationPortName: string | null
-  eta: string | null
-  vehicleCount: number
-}
-
-/** Una página de embarques + el total del filtro, para el subtítulo y el
- *  «Ver 20 más». Espejo de `CustomsDeclarationsPage`, que es de donde G11 copió
- *  el patrón al paginar esta lista (§E.5). */
-export interface ShipmentsPage {
-  items: ShipmentListItem[]
-  total: number
-}
-
-export interface ShipmentDetail {
-  id: string
-  reference: string | null
-  carrierCompanyId: string | null
   originPortId: string | null
-  destinationPortId: string | null
-  /** Los tres nombres resueltos. El drawer los sacaba del `ShipmentListItem`
-   *  porque siempre se abría desde la lista; la página no tiene esa lista
-   *  detrás, así que el detalle los trae. */
-  carrierName: string | null
   originPortName: string | null
+  destinationPortId: string | null
   destinationPortName: string | null
-  status: ShipmentStatus
-  createdAt: string
-  departureAt: string | null
+  departedAt: string | null
   eta: string | null
-  arrivedAt: string | null
-  notes: string | null
-  vehicles: EntityVehicleRow[]
 }
 
-/** Puertos para el form de alta/edición (solo se cargan si canWriteShipments). */
-export interface ShipmentFormCatalogs {
-  ports: { id: string; name: string }[]
+/** Un vehículo del grupo: la fila de la tabla más lo que el grupo necesita. */
+export interface ShipmentGroupVehicle extends EntityVehicleRow {
+  /** El contenedor es de cada vehículo: se ve por fila, no se edita por grupo. */
+  containerNumber: string | null
+  /** Fase final = terminado: no cuenta para editar el transporte ni para «Marcar llegó». */
+  isFinal: boolean
+  transport: ShipmentGroupTransport
 }
+
+/** Un vehículo en curso del grupo que está en una fase sin «Se puede asignar contenedor» (H9). */
+export interface ShipmentGroupLockedVehicle {
+  id: string
+  name: string
+  lot: string
+  phaseName: string
+}
+
+/** Una tarjeta de la hoja de embarques. */
+export interface ShipmentGroupSummary {
+  /** La referencia tal como se escribe (recortada). */
+  reference: string
+  /** Vehículos en las fases que se miran. */
+  vehicleCount: number
+  firstDeparted: string | null
+  lastDeparted: string | null
+  firstEta: string | null
+  lastEta: string | null
+  /** Vehículos en curso: los que una edición del transporte escribe. */
+  editableCount: number
+  /** Las navieras y los puertos distintos de los vehículos que se ven. */
+  carrierNames: string[]
+  originPortNames: string[]
+  destinationPortNames: string[]
+}
+
+export interface ShipmentGroupsData {
+  groups: ShipmentGroupSummary[]
+  total: number
+  page: number
+  pageSize: number
+  states: VehicleStateOption[]
+  /** La segunda lectura llegó al techo de filas: hay vehículos que no se muestran. */
+  truncated: boolean
+}
+
+/** Una fase, como la necesitan la hoja y el detalle de un embarque. */
+export interface VehicleStateOption {
+  id: string
+  name: string
+  color: string | null
+  isActive: boolean
+  isFinal: boolean
+}
+
+export interface ShipmentGroupDetail {
+  reference: string
+  /** Todos los vehículos que la persona ve con esa referencia, de cualquier fase. */
+  vehicles: ShipmentGroupVehicle[]
+  editableCount: number
+  /** La clave del `PT409` de `set_vehicle_shipment_transport` (el mayor `updated_at` en curso). */
+  lastUpdatedAt: string | null
+  lockedVehicles: ShipmentGroupLockedVehicle[]
+}
+
+export type SaveShipmentGroupTransportResult =
+  { ok: true; written: number } | { error: string; conflict?: boolean }
 
 // ── Nacionalización (declaraciones aduaneras) ───────────────────────────────
 
@@ -175,8 +212,7 @@ export interface CustomsDeclarationDetail {
   brokerCompanyId: string | null
   /** Resuelto por el detalle desde G8. El drawer lo sacaba del
    *  `CustomsDeclarationListItem` porque siempre se abría desde la lista; la
-   *  página no tiene esa lista detrás. Mismo motivo que los tres nombres de
-   *  `ShipmentDetail`. */
+   *  página no tiene esa lista detrás. */
   brokerName: string | null
   customsWarehouse: string | null
   notes: string | null

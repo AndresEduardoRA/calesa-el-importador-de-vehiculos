@@ -90,7 +90,7 @@ import { MarginCard } from './margin-card'
  * `VehicleDrawerGrid`, el contenedor, y los números de la carátula
  * (`lib/vehicle-drawers.ts`, puro, con test), no el contenido. `LogisticsStepper`
  * no se modificó: sigue siendo el mismo componente que comparten
- * `flow-explainer` y `shipment-stepper`.
+ * `flow-explainer` y el stepper del embarque (retirado en el paso de Embarques).
  *
  * **`#gastos-panel` y `#relaciones` ahora abren su cajón** en vez de hacer
  * scroll a un nodo que antes existía siempre — `VehicleDrawerGrid` escucha

@@ -26,8 +26,9 @@ import { UnitTransportCard } from './unit-transport-card'
  * apagado, la base rechaza poner, cambiar o vaciar el contenedor. La ficha lo ANTICIPA: el campo
  * queda de sólo lectura con su valor actual y el aviso con el nombre de la fase, y —lo que
  * importa— el `FormData` que se envía lo lleva, porque `upsertChinaUnitTransport` convierte lo que
- * falta en `NULL` y vaciaría el contenedor que se quería conservar. Naviera, puertos, fechas, notas
- * y la referencia (booking / BL) no se gobiernan en China y siguen editables.
+ * falta en `NULL` y vaciaría el contenedor que se quería conservar. Desde el paso de Embarques la
+ * referencia (booking / BL) la gobierna la misma marca, como en USA: queda de sólo lectura con el
+ * mismo aviso. Naviera, puertos, fechas y notas siguen editables.
  */
 
 const OFFER: FlowTransportOptions = {
@@ -50,7 +51,8 @@ const TRANSPORT: UnitTransport = {
 
 const LOCKED = { phaseName: 'Pagado', allowed: false }
 const OPEN = { phaseName: 'Embarcado', allowed: true }
-const HINT = containerWindowHint('Pagado')
+// El aviso nombra el contenedor y la referencia, como en USA (paso de Embarques).
+const HINT = containerWindowHint('Pagado', true)
 
 describe('UnitTransportCard — la fase no deja asignar contenedor (H9)', () => {
   let host: HTMLDivElement
@@ -162,11 +164,12 @@ describe('UnitTransportCard — la fase no deja asignar contenedor (H9)', () => 
     expect(toast.success).toHaveBeenCalledWith('Transporte actualizado')
   })
 
-  it('naviera, puertos, referencia, fechas y notas siguen editables', () => {
+  it('la referencia queda de sólo lectura con el mismo aviso; naviera, puertos, fechas y notas siguen editables', () => {
     render({ containerWindow: LOCKED })
-    expect(input('booking_reference').readOnly).toBe(false)
-    expect(input('booking_reference').hasAttribute('aria-describedby')).toBe(
-      false,
+    expect(input('booking_reference').readOnly).toBe(true)
+    expect(input('booking_reference').disabled).toBe(false)
+    expect(input('booking_reference').getAttribute('aria-describedby')).toBe(
+      input('container_number').getAttribute('aria-describedby'),
     )
     for (const name of [
       'carrier_company_id',

@@ -11441,6 +11441,14 @@ export type Database = {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
       }
+      set_vehicle_shipment_transport: {
+        Args: {
+          p_expected_updated_at: string
+          p_patch: Json
+          p_reference: string
+        }
+        Returns: number
+      }
       set_vehicle_showcase: {
         Args: { p_id: string; p_origin: string; p_patch: Json }
         Returns: undefined
@@ -11597,6 +11605,26 @@ export type Database = {
       vehicle_reservation_summary: {
         Args: { p_vehicle_id: string }
         Returns: Json
+      }
+      vehicle_shipment_groups: {
+        Args: {
+          p_limit: number
+          p_offset: number
+          p_pattern: string
+          p_state_ids: string[]
+        }
+        Returns: {
+          editable_count: number
+          first_departed: string
+          first_eta: string
+          last_departed: string
+          last_eta: string
+          last_updated_at: string
+          reference: string
+          refs: string[]
+          total_count: number
+          vehicle_count: number
+        }[]
       }
       vehicle_transport_contact_name: {
         Args: { p_vehicle_id: string }
@@ -11759,6 +11787,7 @@ export type Database = {
         | 'china_quote_units_set'
         | 'china_unit_state_changed'
         | 'china_container_transport_updated'
+        | 'vehicle_shipment_transport_updated'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -12038,6 +12067,7 @@ export const Constants = {
         'china_quote_units_set',
         'china_unit_state_changed',
         'china_container_transport_updated',
+        'vehicle_shipment_transport_updated',
       ],
       notification_type: [
         'auction_ended',

@@ -11078,7 +11078,7 @@ las tres RPC de «editar una fase» (ver la decisión 2); `state_transition` que
 7. **Fuera de la regla, a propósito:** un repuesto **en stock** (`surplus_at`: está fuera del flujo, como en H2); un vehículo **en la papelera** o **sin fase** (no hay marca que leer); las acciones referenciales (`pg_trigger_depth() > 1`: el `CASCADE` de borrar el vehículo o la unidad, el `SET NULL` de un puerto) y la purga; el cambio de fase (entrar a una fase no es asignar). Borrar el repuesto tampoco
    es «vaciar su contenedor», así que el trigger de `part_items` no mira `DELETE`.
 8. **El orden de los triggers de `part_items` importa.** Postgres dispara los `BEFORE` por orden alfabético; `trg_part_items_window_container` se llama así para ir **después** de `trg_part_items_transport_follows` (T2), que completa `NEW` al separar o cambiar de proyecto. Un test fija que es el último `BEFORE` de la tabla.
-9. **La referencia (booking / BL) de China no se gobierna.** El dueño nombró «la referencia de embarque» en USA; China tiene la misma columna (`china_unit_transport.booking_reference`, mismo rótulo en la pantalla) y el pedido no la nombra. Sumarla es una línea del trigger y de la comprobación de la RPC; queda anotada.
+9. **La referencia (booking / BL) de China no se gobierna.** El dueño nombró «la referencia de embarque» en USA; China tiene la misma columna (`china_unit_transport.booking_reference`, mismo rótulo en la pantalla) y el pedido no la nombra. Sumarla es una línea del trigger y de la comprobación de la RPC; queda anotada. _Superada el 2026-10-05: el dueño pidió gobernarla en el paso de Embarques (entrada «El paso de Embarques»); sólo hizo falta el trigger, porque `set_china_container_transport` ya rechaza el contenedor entero con una unidad trabada._
 10. **El mensaje nombra la fase y dice cómo salir.** «El vehículo «X» (lote N) está en «Fase», una fase donde no se asigna contenedor: no se puede cambiar el contenedor. Lo que ya tiene se conserva. No se guardó el cambio. Pasalo a una fase donde se pueda, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).» Es el mismo en los tres flujos;
     la unidad se nombra con modelo y VIN, como en C4, y el repuesto con su descripción y su proyecto.
 11. **Sin excepción por rol.** Ni el dueño ni el admin pueden asignar el contenedor fuera de la ventana: lo que pueden es cambiar la marca.
@@ -11127,3 +11127,106 @@ de su fixture sí deja, y pasan sin tocarse.
 - **`pnpm verify:leaks`: 552 OK · 0 FAIL** (los 457 de antes y los 95 de **F38**). Se probó **rompiéndolo a propósito**, dentro de una transacción: sin el trigger de USA fallan 22, sin el de China 11, sin el de Repuestos 15, y con el de Repuestos renombrado para que se dispare antes de `trg_part_items_transport_follows` fallan 2 (el orden importa).
 - **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` y `baseline-policies.sql` **idénticos** (sin política ni clave nuevas); `state_transition` sin una línea de diferencia. Anotado en el historial de `docs/rbac/README.md`.
 - **e2e:** **la suite completa, 231 de 231** (22,5 min, una sola corrida limpia, sin reintentos; los 224 de H15 más los 7 de `contenedor-ventana.spec.ts`), sobre un `db reset` limpio con kong reiniciado. Nuevo: `e2e/contenedor-ventana.spec.ts` —el interruptor se apaga y se enciende **desde el inspector de la fase** y el efecto se ve en la ficha: USA (contenedor y referencia de sólo lectura con el aviso, «Guardar» otra cosa los conserva, y encendido se editan), China (la hoja traba el contenedor entero nombrando las unidades y la ficha deja el contenedor de sólo lectura; «Marcar llegó» ofrece sólo las fases del grafo) y Repuestos (el drawer, y «Marcar llegó»), más los dos casos con la pantalla vieja, donde la base rechaza y el mensaje se lee entero—. La primera corrida completa dio 228 de 231: los 3 que fallaron eran errores de mi propio spec (`uncheck()` sobre un checkbox controlado por el servidor, y un selector ambiguo de «Editar»), no de la pantalla; se corrigieron, el spec dio 8 de 8 y se repitió la suite entera. Ningún e2e existente cambió.
+
+## 2026-10-05 — El paso de Embarques: `/logistica/embarques` es una vista sobre el transporte (H4, H5, H6, H7)
+
+**Problema** (`docs/auditoria-coherencia.md`, H4–H7; sondas a3, b1, b2, b4, b5, b6). `/logistica/embarques` era la entidad `shipments`: una segunda fuente de naviera, puertos y fechas
+que no se hablaba con `vehicle_transport` (H5), que metía vehículos sin mirar la fase (H4, y la base no miraba ni el `status`), cuyo «Marcar arribado» no movía a nadie (H6) y cuyo
+formulario ofrecía todos los puertos y todas las empresas (H7). La decisión del dueño (#1 de «Las tres respuestas del dueño…»): **dejar de ser la entidad y pasar a ser una vista
+sobre `vehicle_transport`**, como `/china/contenedores` (C4) y `/repuestos/contenedores` (B8). Datos de producción, consultados por el dueño el 2026-10-05: 1 embarque, «arrived», con
+referencia y 1 vehículo; ninguna referencia repetida; `shipments` no tiene contenedor y A3 copió `reference` a `booking_reference` al desplegar.
+
+### Qué se cambió
+
+1. `20261005130000_vehicle_shipment_log_action.sql` — el valor `vehicle_shipment_transport_updated` de `log_action`, solo en su archivo (55P04, como la gemela de China).
+2. `20261005140000_shipment_groups_over_transport.sql`, una transacción:
+   - **`vehicle_shipment_groups(p_state_ids, p_pattern, p_limit, p_offset)`** (`INVOKER`): una fila por referencia de embarque, paginada por grupo; gemela de `china_container_groups`.
+   - **`set_vehicle_shipment_transport(p_reference, p_patch, p_expected_updated_at)`** (`DEFINER`): naviera, puertos y fechas de todos los vehículos en curso del grupo, todo o nada;
+     gemela de `set_china_container_transport` con H9 desde el nacimiento. Clasificada en `test/sql-parity/trash-readers.ts` (lee `vehicles`; filtra la papelera).
+   - **`shipments` y `shipment_vehicles` congeladas**: `REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER` a `authenticated` y `service_role`, y `DROP POLICY` de sus seis
+     políticas de escritura. La lectura y la RESTRICTIVE de la papelera siguen; los datos no se borran.
+   - **China**: `china_unit_container_window()` gobierna también `booking_reference` (abajo, decisión 9).
+3. La app: `src/features/logistica` pierde la entidad —`shipments-actions.ts`, `queries/shipments.ts`, el riel de 4 pasos (`shipment-journey`, `shipment-stepper`), la pista de la
+   tarjeta (`shipment-card-hint`), `shipment-status`, el formulario y el botón de alta, la tarjeta y la lista, `shipment-page/`, `fetchActiveShipmentVehicleIds`,
+   `getVehicleActiveShipment`, `canWriteShipments` y el tipo `'shipment'` de visitados— y gana `lib/shipment-groups`, `lib/shipment-group-transport`, `queries/shipment-groups`,
+   `queries/shipment-group-readiness`, `queries/shipment-group-*.client`, `actions/shipment-group-actions` y `components/shipment-group/`. Rutas: la hoja en `/logistica/embarques`, el
+   grupo en `/logistica/embarques/grupo?ref=…`, y `/logistica/embarques/[id]` (con el 308 de `/logistica/fase/…/embarque/[id]` y `?open=`) llevando al grupo de la referencia del
+   embarque viejo, o a la hoja. **La navegación no se tocó.**
+
+### Decisiones
+
+1. **La clave del grupo es la referencia de embarque, no el contenedor.** `lower(btrim(vehicle_transport.booking_reference))`, igual en SQL y en TS. Producción no tiene contenedores USA
+   (A3 los dejó vacíos al copiar el embarque), así que con el contenedor como clave su único embarque no agruparía; y un número de contenedor se reusa en cada viaje (C4), mientras un
+   booking / BL nombra un viaje. El contenedor se ve por vehículo dentro del grupo. Un embarque nace cuando un vehículo recibe la referencia y desaparece cuando ninguno la tiene: no hay
+   «embarque planificado vacío» (los dos `planned` sin vehículos de la seed no aparecen).
+2. **«En curso» = fase no final y fuera de la papelera**, el criterio de C4: «Editar transporte» y «Marcar llegó» tocan sólo esos. Un vehículo terminado se ve en el grupo pero no se toca:
+   reescribir un viaje ya entregado cambiaría su historia en silencio.
+3. **Meter un vehículo copia SÓLO la referencia** (la decisión del dueño). Si su naviera o sus fechas difieren del resto, la página las muestra como «Varía» y «Editar transporte» las
+   unifica. Sacar es vaciar la referencia de la fila que existe (no se crea una fila vacía). Las dos son escrituras directas de `vehicle_transport`: no hizo falta una RPC, porque las
+   reglas ya viven en sus triggers —H9 rechaza poner, cambiar o vaciar la referencia fuera de la ventana y H2 protege lo que la fase pide—. Pasar de un embarque a otro es cambiar la
+   referencia: la pantalla lo avisa antes («pasa de X a Y»).
+4. **El buscador de «Agregar vehículo» ofrece fases con la marca encendida, activas y no finales.** Lo de «no final» lo agregó este paso: un vehículo terminado no recibiría ni la
+   edición del transporte ni «Marcar llegó». La base decide igual.
+5. **«Editar transporte» no cambia la referencia ni el contenedor** (22023): la referencia es la clave del grupo (renombrarla lo partiría o lo fusionaría) y el contenedor es de cada
+   vehículo. Es el espejo de C4, donde el contenedor es la clave y la referencia viaja en el parche.
+6. **H9 traba el embarque entero aunque el cambio no toque la referencia**, como C4 (su decisión 4): editar el grupo toca a todos sus vehículos en curso, y el dueño pidió rechazar
+   nombrando al que está fuera de la ventana, sin escribir ninguno. Va después del `PT409`.
+7. **H2 lo hacen cumplir los triggers de `vehicle_transport`**, no una copia en la RPC: cada `UPDATE` los dispara, y el primero que rechaza deshace la transacción entera (ningún vehículo
+   queda escrito ni auditado; lo mide F39).
+8. **Quien escribe también tiene que ver, por vehículo.** En USA la lectura del transporte es por vehículo (`can_access_vehicle_logistics`), así que la RPC rechaza (42501) si un
+   vehículo en curso del grupo no lo ve quien edita. En China el candado era una clave (`china.unit.read`) porque la lectura es de flujo entero.
+9. **En China la referencia (booking / BL) también la gobierna la marca de H9** —decisión del dueño posterior a H9, que la había dejado afuera (su decisión 9)—. Bastó el trigger: la ficha
+   la deja de sólo lectura con el mismo aviso y «Revisar» cuenta `unit.booking_reference`.
+10. **«Marcar llegó» es el lote de fase con los destinos que deja el grafo** (`offeredTargetStates` sobre `vehicle_state_transitions` desde las fases de los vehículos en curso) y la nota
+    «Llegó en el embarque X, <fecha>» si no se escribe otra. `change_vehicle_state` no se tocó: `state_transition` idéntica.
+11. **El prorrateo sigue firmando la nota con el formato de antes** («Prorrateo de flete del embarque <ref> (…)»): los prorrateos de antes del paso firmaban con la referencia de
+    `shipments`, que A3 copió a `booking_reference`, así que la columna de flete los sigue reconociendo. El reconocimiento pasó a ser **exacto** (`«X-1»` ya no se queda con el flete de
+    `«X-12»`). El documento común va bajo `shipments/ref/<referencia saneada>/…`, que la política de logística de `vehicle-files` ya cubre.
+12. **Congelar con `REVOKE` y `DROP POLICY`, sin trigger de bloqueo.** Un trigger también frenaría a `postgres`: la seed (que no se toca) y las acciones de las FK (el `CASCADE` al purgar un
+    vehículo, el `SET NULL` de un puerto o una empresa). **Antes de revocar a `service_role` se confirmó** que ningún código del servidor, script, función edge ni cron escribe esas tablas
+    con esa clave: las únicas escrituras eran las acciones de la app (como `authenticated`) y la seed, las migraciones y las sondas (como `postgres`).
+13. **Los enlaces viejos leen `shipments`, no la proyectan.** `legacyShipmentHref` lee la referencia del embarque congelado para llegar al grupo equivalente; ninguna pantalla muestra
+    datos de `shipments`.
+
+### Los embarques de la seed
+
+La seed (`05_logistica_ops.sql`) corre después del backfill de A3 y **repite el mismo `INSERT … DISTINCT ON`**, así que sus embarques sí llegan a `vehicle_transport`: 5 grupos
+(`MSCU-2026-0431`, `-0468`, `-0512`, `HLCU-2026-1120`, `-1188`). Los dos `planned` sin vehículos (`MSCU-2026-0530`, `-0545`) no aparecen. La seed no se tocó.
+
+### Lo que se vio y no se tocó (anotado en la auditoría)
+
+- **H12**: la papelera sigue leyendo `shipment_vehicles` congelada —el aviso «Este vehículo está en un embarque activo» de `trash_preview` y la exclusión de candidatos automáticos (U7) de
+  `trash_bulk_candidates`—: un vehículo que estaba en un embarque al congelarse lleva ese aviso para siempre. Moverlo a `booking_reference` cambia `trash-parts` y
+  `trash-bulk-candidates` de `test/sql-parity`. También la alerta `shipment_eta_due`, los filtros `?embarque=` y las columnas `shipment_*` de la bandeja.
+- **H11**: la clave `logistics.shipment.write` ya no controla ninguna escritura y sigue en la matriz de Roles («Gestionar embarques»); quitarla toca cuatro listas de `rbac-smoke`.
+- **H8** (la declaración) y la navegación.
+
+### Los tests existentes que cambiaron (con visto bueno)
+
+- **Borrados, con el código que cubrían**: `logistica/actions/shipments-actions.test.ts` (fechas a medianoche de Bolivia en `shipments`, el borrado en lote),
+  `logistica/lib/shipment-card-hint.test.ts` (la pista por `status`) y `logistica/lib/shipment-journey.test.ts` (el riel de 4 pasos). Su objeto desapareció.
+- **Cambiados por la referencia de China**: `configuracion/lib/container-window.sql-parity.test.ts` («China: el contenedor Y la referencia…», antes «SÓLO el contenedor»),
+  `china/components/ficha/unit-transport-card.test.tsx` (la referencia de sólo lectura con el mismo aviso; también su constante `HINT`, que ahora nombra la referencia),
+  `configuracion/lib/flow-model-contenedor.test.ts` (en China la referencia cuenta para «Revisar»), `configuracion/components/flujos/flujos-screen-contenedor.test.tsx` (la fila de China
+  del inspector dice `booking / BL`; **no estaba en la lista del plan**, cae en «los de China» del visto bueno), `e2e/contenedor-ventana.spec.ts` (el test de China guarda las notas en vez
+  de la referencia, y mira la referencia de sólo lectura) y el control de F38 de `verify:leaks` (la naviera de la unidad pasa, la referencia se rechaza).
+- **La baseline de `rbac-smoke`** (abajo).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): las migraciones 135 y 136 y la seed aplicadas sin tocar la seed. `pnpm gen:types` y `pnpm gen:sql-snapshot`
+  regenerados; `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings.
+- **Tests:** `pnpm test` verde (**5585**; el único skip es el generador opt-in del golden de tarjetas). Nuevos: `logistica/lib/shipment-groups.sql-parity.test.ts` (la hoja `INVOKER`, la
+  RPC: gate, claves, las cuatro lecturas del grupo vivo y en curso, el candado de «ver», `PT409`, H9 antes de escribir, H2 por los triggers, la auditoría; las tablas congeladas con
+  sólo políticas de lectura; el trigger de China), `shipment-groups.test.ts`, `shipment-group-transport.test.ts`, `shipment-group-actions.test.ts` y
+  `shipment-group-detail-client.test.tsx`.
+- **`pnpm verify:leaks`: 607 OK · 0 FAIL** (los 552 de antes, +1 por el control de F38 partido en dos, y **F39**). Se probó **rompiéndolo a propósito**, dentro de una transacción: con el
+  `INSERT` de `shipments` reabierto (grant + política) fallan 6; sin la comprobación de H9 en la RPC, 4; con los triggers de H2 de `vehicle_transport` apagados, 4.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: 24 líneas de `rls_sweep` (escrituras de las dos tablas para los cuatro actores autenticados → `no_grant`) y
+  `policies_public` 362 → 356; 6 políticas menos en `baseline-policies.sql`; `state_transition` y `state_catalog` sin una línea de diferencia. Baseline nueva con su fila en el historial
+  de `docs/rbac/README.md`.
+- **e2e:** **la suite completa, 235 de 235** (22,4 min, una sola corrida limpia, sin reintentos; los 231 de H9 más los 4 de `embarques-grupo.spec.ts`), sobre un `db reset` limpio con kong
+  reiniciado. Nuevo: `e2e/embarques-grupo.spec.ts` —meter un vehículo desde el buscador carga su referencia; «Editar transporte» cambia el puerto de destino de los dos vehículos en curso
+  (dos filas de auditoría, el contenedor intacto) y, con la fase sin la marca, la página traba la edición nombrándolos; «Marcar llegó» ofrece sólo la fase a la que el grafo deja ir (no la
+  otra activa), mueve a los dos por `change_vehicle_state` y deja «Llegó en el embarque X, <fecha>» en el historial; y un enlace viejo a `/logistica/embarques/<id>` llega al grupo de la
+  referencia de ese embarque (un id inexistente, a la hoja)—.

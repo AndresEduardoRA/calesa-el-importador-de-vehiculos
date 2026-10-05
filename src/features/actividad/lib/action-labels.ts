@@ -61,6 +61,7 @@ export const ACTION_LABEL: Record<LogAction, string> = {
   china_unit_state_changed: 'Fase de la unidad China cambiada',
   china_container_transport_updated:
     'Transporte de un contenedor China actualizado',
+  vehicle_shipment_transport_updated: 'Transporte de un embarque actualizado',
   event_created: 'Evento creado',
   event_updated: 'Evento actualizado',
   event_deleted: 'Evento eliminado',
@@ -156,6 +157,7 @@ export const ACTION_TONE: Record<LogAction, ActionTone> = {
   china_quote_units_set: 'update',
   china_unit_state_changed: 'update',
   china_container_transport_updated: 'update',
+  vehicle_shipment_transport_updated: 'update',
   event_created: 'create',
   event_updated: 'update',
   event_deleted: 'delete',

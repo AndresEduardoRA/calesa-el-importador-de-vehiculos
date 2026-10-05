@@ -142,9 +142,10 @@ de archivos por encima del tope. No se la saca de la fase ni se frena nada. La e
 Cada fase del flujo China tiene un interruptor, `china_unit_states.allows_container_assignment` (nace encendido), que dice si en ella se puede asignar contenedor. La
 base lo hace cumplir de dos maneras, las dos con `23514` y un mensaje que nombra la unidad (modelo y VIN) y la fase:
 
-- **Una unidad**: el trigger `trg_china_unit_transport_container_window` rechaza poner, cambiar o vaciar `china_unit_transport.container_number` (INSERT, UPDATE, DELETE y el
-  upsert) mientras la unidad está en una fase con la marca apagada. Naviera, puertos, fechas, notas y la referencia (booking / BL) **no** se gobiernan en China. Reenviar el
-  mismo contenedor no es un cambio (el formulario completo con el mismo contenedor pasa).
+- **Una unidad**: el trigger `trg_china_unit_transport_container_window` rechaza poner, cambiar o vaciar `china_unit_transport.container_number` **y, desde el paso de
+  Embarques (`20261005140000`, decisión del dueño posterior a H9), `booking_reference`** (INSERT, UPDATE, DELETE y el upsert) mientras la unidad está en una fase con la
+  marca apagada; la ficha deja los dos campos de sólo lectura con el mismo aviso, y «Revisar» cuenta `unit.booking_reference` como cuenta el contenedor. Naviera, puertos,
+  fechas y notas **no** se gobiernan. Reenviar el mismo contenedor o la misma referencia no es un cambio (el formulario completo con lo mismo pasa).
 - **El contenedor entero**: `set_china_container_transport` rechaza —después del `PT409` y antes de escribir— si **una** unidad **en curso** (fase no final) del contenedor está
   en una fase con la marca apagada («No se pudo editar el contenedor "X": hay 1 unidad en una fase donde no se asigna contenedor («Modelo» (VIN …) en «Fase»)… No se cambió
   ninguna unidad…»). Las unidades en fase final no cuentan.

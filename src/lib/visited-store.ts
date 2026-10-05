@@ -28,7 +28,6 @@ export type VisitedKind =
   | 'catalog-office'
   | 'catalog-china'
   | 'event'
-  | 'shipment'
   | 'customs'
 
 export interface VisitedSnapshot {

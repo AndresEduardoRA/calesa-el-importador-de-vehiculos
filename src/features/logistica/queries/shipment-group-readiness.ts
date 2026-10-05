@@ -5,12 +5,10 @@ import {
   getEntityVehiclesReadiness,
   type EntityVehicleReadiness,
 } from './entity-vehicle-readiness'
+import { FREIGHT_NOTE_PREFIX, isGroupFreightNote } from '../lib/shipment-groups'
 import type { VehicleState } from '@/types/database'
 
-/** El prefijo con el que `prorateShipmentFreight` firma la nota del gasto. */
-const FREIGHT_NOTE_PREFIX = 'Prorrateo de flete del embarque '
-
-export interface ShipmentVehicleReadiness extends EntityVehicleReadiness {
+export interface ShipmentGroupVehicleReadiness extends EntityVehicleReadiness {
   /** Flete prorrateado de ESTE embarque, en la moneda del gasto. `null` si
    *  todavía no se prorrateó. */
   freight: { amount: number; currency: string } | null
@@ -19,15 +17,14 @@ export interface ShipmentVehicleReadiness extends EntityVehicleReadiness {
 /**
  * La readiness de los vehículos de un embarque: lo compartido con
  * declaraciones sale de `getEntityVehiclesReadiness()`; acá se le suma el
- * flete, que es lo único propio de esta entidad.
+ * flete, que es lo único propio del embarque.
  */
-export async function getShipmentVehiclesReadiness(
-  shipmentId: string,
-  shipmentReference: string | null,
+export async function getShipmentGroupReadiness(
+  reference: string,
   vehicles: { vehicleId: string; currentStateId: string | null }[],
   boardStates: VehicleState[],
-): Promise<Map<string, ShipmentVehicleReadiness>> {
-  const out = new Map<string, ShipmentVehicleReadiness>()
+): Promise<Map<string, ShipmentGroupVehicleReadiness>> {
+  const out = new Map<string, ShipmentGroupVehicleReadiness>()
   if (vehicles.length === 0) {
     return out
   }
@@ -37,15 +34,12 @@ export async function getShipmentVehiclesReadiness(
 
   const [readiness, { data: expenses }] = await Promise.all([
     getEntityVehiclesReadiness(vehicles, boardStates),
-    // `vehicle_expenses` NO tiene `shipment_id`: el único rastro del embarque
-    // es el texto de la nota que escribe `prorateShipmentFreight`. Se filtra
-    // por ese prefijo y se desempata en TS contra `reference ?? id`, que es
-    // lo que esa action interpola. Es una heurística, no una FK — si el
-    // embarque se renombró después de prorratear, la columna cae a «—», que
-    // es preferible a atribuirle el flete de otro.
-    //
-    // ⚠ No copiar este patrón: los tributos de una declaración SÍ tienen una
-    // FK real (`expense_category_id`), así que su lectura no adivina nada.
+    // `vehicle_expenses` NO tiene una columna que lo ate al embarque: el único
+    // rastro es el texto de la nota que escribe el prorrateo
+    // (`freightNote`). Se filtra por el prefijo y se desempata en TS contra la
+    // referencia exacta (`isGroupFreightNote`). Los prorrateos de antes del
+    // paso de Embarques firmaban con la referencia de `shipments`, que A3 copió
+    // a `booking_reference`: se reconocen igual. Es una heurística, no una FK.
     supabase
       .from('vehicle_expenses')
       .select('vehicle_id, amount, currency, notes')
@@ -58,9 +52,8 @@ export async function getShipmentVehiclesReadiness(
     string,
     { amount: number; currency: string }
   >()
-  const mine = `${FREIGHT_NOTE_PREFIX}${shipmentReference ?? shipmentId}`
   for (const e of expenses ?? []) {
-    if (e.notes == null || !e.notes.startsWith(mine)) {
+    if (!isGroupFreightNote(e.notes, reference)) {
       continue
     }
     const prev = freightByVehicle.get(e.vehicle_id)
@@ -83,5 +76,3 @@ export async function getShipmentVehiclesReadiness(
 
   return out
 }
-
-export type { EntityVehicleReadiness }

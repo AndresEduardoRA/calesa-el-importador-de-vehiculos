@@ -225,9 +225,14 @@ test.describe('China: del interruptor de la fase a la hoja de contenedores y a l
     await expect(page.locator(`[id="${hintId}"]`)).toContainText(
       `En «${fx.names.init}» no se asigna contenedor`,
     )
+    // Desde el paso de Embarques la referencia (booking / BL) también la gobierna la marca: de sólo
+    // lectura con el mismo aviso. Guardar otra cosa (las notas) conserva las dos.
+    const booking = page.locator('input[name="booking_reference"]')
+    await expect(booking).toHaveAttribute('readonly', '')
+    expect(await booking.getAttribute('aria-describedby')).toBe(hintId)
     const before = chinaUnitContainerOf(fx.units.a)
     expect(before).toBe(fx.containers.main)
-    await page.locator('input[name="booking_reference"]').fill('BK-H9-NUEVO')
+    await page.locator('textarea[name="notes"]').fill('nota E2E H9 China')
     await page.getByRole('button', { name: 'Guardar', exact: true }).click()
     await expect(page.getByText('Transporte actualizado')).toBeVisible()
     expect(chinaUnitContainerOf(fx.units.a)).toBe(before)

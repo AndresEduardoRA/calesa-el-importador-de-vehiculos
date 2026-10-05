@@ -435,7 +435,9 @@ describe('H9 · «Revisar»: el contenedor que ninguna fase del camino deja asig
     expect(check(model)?.label).toContain('«Booking / BL»')
   })
 
-  it('en China sólo cuenta el contenedor de la unidad, no la referencia', () => {
+  // Desde el paso de Embarques la misma marca gobierna también la referencia de China (decisión del
+  // dueño posterior a H9), así que un requisito de referencia es tan inalcanzable como el contenedor.
+  it('en China cuentan el contenedor y la referencia de la unidad, porque la misma marca los gobierna', () => {
     const states = [
       makeState({
         id: 'a',
@@ -471,7 +473,7 @@ describe('H9 · «Revisar»: el contenedor que ninguna fase del camino deja asig
           ],
         }),
       ),
-    ).toBeUndefined()
+    ).toBeDefined()
     // La clave de USA no es una clave de China.
     expect(
       check(build({ ...base, requirements: [field('r1', 'b')] })),

@@ -25,7 +25,8 @@ import {
  *     dispararse DESPUÉS de `trg_part_items_transport_follows` (T2): compara con lo que ése deja en
  *     `NEW` al pasar o quitar «Viaja con el vehículo».
  *  3. **Qué gobierna cada flujo, y qué no.** USA: contenedor y referencia (booking / BL); China:
- *     sólo el contenedor; Repuestos: el contenedor EFECTIVO. Un upsert sobre una fila existente lo
+ *     contenedor y referencia desde el paso de Embarques (`20261005140000`, decisión del dueño
+ *     posterior a H9; antes sólo el contenedor); Repuestos: el contenedor EFECTIVO. Un upsert sobre una fila existente lo
  *     decide el BEFORE UPDATE, no el BEFORE INSERT. Las acciones referenciales
  *     (`pg_trigger_depth() > 1`) y un repuesto en stock no se rechazan.
  *  4. **`_part_project_container` es el JOIN de la vista `part_item_transport`**, el que decide qué
@@ -166,10 +167,15 @@ describe('qué gobierna cada flujo', () => {
     )
   })
 
-  it('China: SÓLO el contenedor; la referencia (booking / BL) no se gobierna', () => {
+  // H9 dejó la referencia de China afuera (su decisión 9); el paso de Embarques la sumó por decisión
+  // del dueño (`20261005140000`): la misma marca gobierna las dos, con el verbo de cada cambio.
+  it('China: el contenedor Y la referencia (booking / BL), con el verbo de cada cambio', () => {
     const { src } = sqlFunction('china_unit_container_window')
     expect(src).toContain('container_number')
-    expect(src).not.toMatch(/booking/)
+    expect(src).toContain('booking_reference')
+    expect(src).toContain("' el contenedor'")
+    expect(src).toContain("' la referencia (booking / BL)'")
+    // Naviera, puertos, fechas y notas no se miran.
     expect(src).not.toMatch(
       /carrier_company_id|origin_port_id|destination_port_id|departed_at|\beta\b|notes/,
     )

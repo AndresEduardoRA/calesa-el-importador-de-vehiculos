@@ -45,13 +45,14 @@ const LOCKED_INPUT = 'input cursor-not-allowed opacity-70'
  * pisaría a `null` porque el navegador no puede seleccionar un `<option>` que no existe (§5.2). El
  * valor guardado se NOMBRA con lo que resolvió la query (`carrierName`, `originPortName`…).
  *
- * **H9: la fase actual decide si el contenedor se puede tocar** (`containerWindow`, de la marca
- * `allows_container_assignment` de la fase). Con la marca apagada la base rechaza poner, cambiar o
- * vaciar el contenedor de la unidad, así que el campo queda de SÓLO LECTURA con su valor actual y el
- * aviso con el nombre de la fase. Es `readOnly` y **no** `disabled` a propósito: un campo
- * deshabilitado no viaja en el `FormData` y `upsertChinaUnitTransport` convierte lo que falta en
- * `NULL`, o sea vaciaría justo el contenedor que se quería conservar. Naviera, puertos, fechas,
- * notas y la referencia (booking / BL) no se gobiernan en China y siguen editables.
+ * **H9: la fase actual decide si el contenedor y la referencia se pueden tocar** (`containerWindow`,
+ * de la marca `allows_container_assignment` de la fase; la referencia desde el paso de Embarques,
+ * como en USA). Con la marca apagada la base rechaza poner, cambiar o vaciar el contenedor o la
+ * referencia (booking / BL) de la unidad, así que los dos campos quedan de SÓLO LECTURA con su valor
+ * actual y el aviso con el nombre de la fase. Es `readOnly` y **no** `disabled` a propósito: un
+ * campo deshabilitado no viaja en el `FormData` y `upsertChinaUnitTransport` convierte lo que falta
+ * en `NULL`, o sea vaciaría justo lo que se quería conservar. Naviera, puertos, fechas y notas no se
+ * gobiernan y siguen editables.
  */
 export function UnitTransportCard({
   unitId,
@@ -76,7 +77,9 @@ export function UnitTransportCard({
   const [pending, startTransition] = useTransition()
   const filled = hasTransportData(transport)
   const containerHintId = useId()
-  const containerHint = containerWindowHintFor(containerWindow)
+  // La referencia (booking / BL) también la gobierna la marca desde el paso de Embarques (decisión
+  // del dueño posterior a H9): el aviso nombra las dos, como en USA.
+  const containerHint = containerWindowHintFor(containerWindow, true)
   const containerLocked = containerHint !== undefined
 
   const originOptions = withSavedOption(
@@ -278,12 +281,19 @@ export function UnitTransportCard({
               </Field>
               <Field
                 label="Referencia (booking / BL)"
-                hint={lockHint('unit.booking_reference', transport.booking)}
+                hint={
+                  containerLocked
+                    ? undefined
+                    : lockHint('unit.booking_reference', transport.booking)
+                }
               >
                 <input
                   name="booking_reference"
                   defaultValue={transport.booking ?? ''}
-                  className="input"
+                  className={containerLocked ? LOCKED_INPUT : 'input'}
+                  {...(containerLocked
+                    ? { readOnly: true, 'aria-describedby': containerHintId }
+                    : {})}
                 />
               </Field>
               {containerHint && (

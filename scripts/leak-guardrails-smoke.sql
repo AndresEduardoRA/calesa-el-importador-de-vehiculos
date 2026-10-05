@@ -7963,7 +7963,7 @@ drop function pg_temp.f37_assert(text, boolean, text);
 --      entidad cuya fase tiene la marca apagada, en los tres flujos y por cada camino (UPDATE, upsert, DELETE de la fila, el
 --      contenedor entero de China, «Viaja con el vehículo» en Repuestos);
 --   2. que la regla frene lo que NO tiene que frenar: lo mismo de siempre (un upsert con el mismo contenedor), lo que no es el
---      contenedor (naviera, notas, la referencia de China), el transporte HEREDADO que cambia el vehículo, un repuesto en stock,
+--      contenedor (naviera, notas), el transporte HEREDADO que cambia el vehículo, un repuesto en stock,
 --      el cambio de fase, el CASCADE, y todo lo de las fases con la marca encendida;
 --   3. que rechazar escriba algo a medias (el contenedor entero de China: ninguna unidad queda escrita);
 --   4. quién enciende y apaga la marca (set_phase_container_window: la clave de configurar las fases de cada flujo, PT409, sin
@@ -8233,8 +8233,13 @@ begin
   select count(*) into v_n from public.china_unit_transport where unit_id = v_cu1 and container_number = 'F38-CN-MIX';
   perform pg_temp.f38_assert('eb1: la unidad conserva su contenedor', v_n = 1, 'filas=' || v_n);
 
-  perform pg_temp.f38_ok('control: en la fase que no deja, la naviera de la unidad y la referencia (booking / BL) se cambian (no son el contenedor)', v_owner,
-    format('update public.china_unit_transport set carrier_company_id = %L, booking_reference = %L where unit_id = %L', v_co2, 'BK-NUEVO', v_cu1));
+  perform pg_temp.f38_ok('control: en la fase que no deja, la naviera de la unidad se cambia (no es el contenedor)', v_owner,
+    format('update public.china_unit_transport set carrier_company_id = %L where unit_id = %L', v_co2, v_cu1));
+  -- Paso de Embarques (20261005140000, decisión del dueño posterior a H9): en China la referencia (booking / BL) también la
+  -- gobierna la marca, como en USA. Antes este control la dejaba pasar.
+  perform pg_temp.f38_reject('eb1 China: en la fase que no deja, cambiar la referencia (booking / BL) de la unidad se rechaza', v_owner,
+    format('update public.china_unit_transport set booking_reference = %L where unit_id = %L', 'BK-NUEVO', v_cu1),
+    array['La unidad «LEAK-PROBE F38 unidad 1» (VIN F38CVIN1)', 'LEAK-PROBE F38 China fuera', 'cambiar la referencia (booking / BL)', 'No se guardó el cambio']);
   perform pg_temp.f38_ok('control: el mismo contenedor con otro formato de espacios pasa', v_owner,
     format('update public.china_unit_transport set container_number = %L where unit_id = %L', ' F38-CN-MIX ', v_cu1));
   perform pg_temp.f38_ok('control: el contenedor entero cuyas unidades están TODAS en fases que dejan se edita', v_owner,
@@ -8422,3 +8427,274 @@ drop function pg_temp.f38_reject(text, uuid, text, text[]);
 drop function pg_temp.f38_ok(text, uuid, text);
 drop function pg_temp.f38_state(text, uuid, text, text);
 drop function pg_temp.f38_assert(text, boolean, text);
+
+-- ═══ F39 · Paso de Embarques: el embarque es una vista sobre el transporte (H4, H5, H6, H7) ═══
+-- 20261005140000 (docs/auditoria-coherencia.md, H4–H7; sondas b1, b2, b4, b5, a3). Un embarque es el grupo de vehículos USA con la
+-- misma referencia de embarque (vehicle_transport.booking_reference); shipments y shipment_vehicles quedaron CONGELADAS. Riesgos:
+--   1. b1 / b2: que se escriba shipments o shipment_vehicles por la API (como el dueño, el admin, el asesor o con la clave de
+--      servicio): INSERT, UPDATE y DELETE se rechazan (42501) y los datos no cambian; la lectura sigue;
+--   2. H4: que se meta (o se saque) un vehículo de un embarque fuera de las fases con «Se puede asignar contenedor»;
+--   3. editar el embarque entero (set_vehicle_shipment_transport) saltándose H9 (un vehículo en curso en una fase sin la marca) o
+--      H2 (vaciar lo que la fase de uno pide de forma bloqueante): el cambio entero se rechaza y NINGÚN vehículo queda escrito ni
+--      auditado;
+--   4. la RPC: su gate (logistics.transport.write), PT409 con la clave vieja, 22023 con la referencia o el contenedor en el cambio,
+--      y que el camino bueno escriba sólo los vehículos en curso del grupo (no el terminado ni el de la papelera), con una fila de
+--      auditoría por vehículo;
+--   5. anon no ejecuta ninguna de las dos funciones nuevas.
+create function pg_temp.f39_try(p_actor uuid, p_sql text, p_role text default 'authenticated') returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"%s"}', p_actor, p_role), true);
+  end if;
+  if p_role is not null then
+    execute format('set local role %I', p_role);
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate || '|' || sqlerrm;
+  end;
+end $f$;
+
+-- Rechazo con un SQLSTATE puntual y, si se piden, las piezas del mensaje.
+create function pg_temp.f39_reject(p_label text, p_actor uuid, p_sql text, p_sqlstate text, p_needles text[] default '{}', p_role text default 'authenticated') returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f39_try(p_actor, p_sql, p_role);
+  v_miss text;
+begin
+  select string_agg(n, ' / ') into v_miss from unnest(p_needles) n where position(n in coalesce(v_res, '')) = 0;
+  if left(v_res, length(p_sqlstate) + 1) = p_sqlstate || '|' and v_miss is null then
+    raise notice 'LEAK|PASS|F39|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F39|% — esperaba %, respuesta: % (faltó: %)', p_label, p_sqlstate, v_res, coalesce(v_miss, '—');
+  end if;
+end $f$;
+
+create function pg_temp.f39_ok(p_label text, p_actor uuid, p_sql text) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f39_try(p_actor, p_sql);
+begin
+  if v_res = 'ok' then
+    raise notice 'LEAK|PASS|F39|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F39|% — respuesta: %', p_label, v_res;
+  end if;
+end $f$;
+
+create function pg_temp.f39_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F39|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F39|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_actors uuid[] := array[v_owner, v_admin, v_adv];
+  v_actor  uuid;
+  v_who    text;
+  v_co1 uuid; v_co2 uuid;
+  v_s_on uuid; v_s_off uuid; v_s_req uuid; v_s_end uuid;
+  v_va uuid; v_vb uuid; v_vc uuid; v_vd uuid; v_ve uuid; v_vf uuid; v_vx uuid; v_vy uuid; v_vz uuid; v_vdone uuid; v_vtrash uuid;
+  v_ship uuid; v_sv uuid; v_veh uuid;
+  v_ships bigint; v_svs bigint;
+  v_n bigint;
+  v_key timestamptz;
+  v_res text;
+begin
+  reset role;
+  select id into v_co1 from public.contact_companies order by name limit 1;
+  select id into v_co2 from public.contact_companies order by name offset 1 limit 1;
+  select id, (select sv.id from public.shipment_vehicles sv where sv.shipment_id = s.id limit 1),
+         (select sv.vehicle_id from public.shipment_vehicles sv where sv.shipment_id = s.id limit 1)
+    into v_ship, v_sv, v_veh
+    from public.shipments s
+   where exists (select 1 from public.shipment_vehicles sv where sv.shipment_id = s.id)
+   order by s.id limit 1;
+  select count(*) into v_ships from public.shipments;
+  select count(*) into v_svs from public.shipment_vehicles;
+  perform pg_temp.f39_assert('fixture: la seed trae embarques congelados con vehículos para intentar escribirlos', v_ship is not null and v_sv is not null,
+    'no hay shipments con shipment_vehicles en la seed');
+
+  -- ───────── 1. shipments y shipment_vehicles: congeladas ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case v_actor when v_owner then 'dueño' when v_admin then 'admin' else 'asesor' end;
+    perform pg_temp.f39_reject('b1 [' || v_who || '] INSERT en shipments se rechaza', v_actor,
+      'insert into public.shipments (reference) values (''F39-NUEVO'')', '42501');
+    perform pg_temp.f39_reject('b1 [' || v_who || '] UPDATE de shipments se rechaza', v_actor,
+      format('update public.shipments set notes = %L where id = %L', 'F39', v_ship), '42501');
+    perform pg_temp.f39_reject('b1 [' || v_who || '] DELETE de shipments se rechaza', v_actor,
+      format('delete from public.shipments where id = %L', v_ship), '42501');
+    perform pg_temp.f39_reject('b2 [' || v_who || '] INSERT en shipment_vehicles se rechaza', v_actor,
+      format('insert into public.shipment_vehicles (shipment_id, vehicle_id) values (%L, %L)', v_ship, v_veh), '42501');
+    perform pg_temp.f39_reject('b2 [' || v_who || '] UPDATE de shipment_vehicles (sacar un vehículo) se rechaza', v_actor,
+      format('update public.shipment_vehicles set removed_at = now() where id = %L', v_sv), '42501');
+    perform pg_temp.f39_reject('b2 [' || v_who || '] DELETE de shipment_vehicles se rechaza', v_actor,
+      format('delete from public.shipment_vehicles where id = %L', v_sv), '42501');
+  end loop;
+  perform pg_temp.f39_reject('b1 [clave de servicio] INSERT en shipments se rechaza', null,
+    'insert into public.shipments (reference) values (''F39-SERVICIO'')', '42501', '{}', 'service_role');
+  perform pg_temp.f39_reject('b1 [clave de servicio] DELETE de shipments se rechaza', null,
+    format('delete from public.shipments where id = %L', v_ship), '42501', '{}', 'service_role');
+  perform pg_temp.f39_reject('b2 [clave de servicio] UPDATE de shipment_vehicles se rechaza', null,
+    format('update public.shipment_vehicles set removed_at = now() where id = %L', v_sv), '42501', '{}', 'service_role');
+  perform pg_temp.f39_assert('los datos no se borran ni cambian: mismas filas en las dos tablas',
+    (select count(*) from public.shipments) = v_ships and (select count(*) from public.shipment_vehicles) = v_svs
+    and (select removed_at is null from public.shipment_vehicles where id = v_sv), 'cambió alguna fila');
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select count(*) into v_n from public.shipments;
+  reset role;
+  perform pg_temp.f39_assert('la lectura sigue: el dueño ve los embarques congelados (para llegar al grupo desde un enlace viejo)', v_n = v_ships, 've ' || v_n);
+  perform pg_temp.f39_assert('ninguna política de escritura quedó en las dos tablas',
+    not exists (select 1 from pg_policies where schemaname = 'public' and tablename in ('shipments', 'shipment_vehicles')
+                  and cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')), 'hay alguna');
+
+  -- ───────── Fixtures (como postgres) ─────────
+  -- Cuatro fases: «dentro» (marca encendida), «fuera» (apagada), «pide naviera» (encendida, con la naviera bloqueante: H2) y una final.
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F39 dentro', 9970, v_owner) returning id into v_s_on;
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F39 fuera', 9971, v_owner) returning id into v_s_off;
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F39 pide naviera', 9972, v_owner) returning id into v_s_req;
+  insert into public.vehicle_states (name, sort_order, created_by, is_final) values ('LEAK-PROBE F39 terminado', 9973, v_owner, true) returning id into v_s_end;
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking) values (v_s_req, 'field', 'transport.carrier', true);
+  -- G1: dos en «dentro», más uno terminado y uno en la papelera con la misma referencia (no son del grupo en curso).
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-A', 'LEAK-PROBE F39 vehículo A', v_owner, v_s_on) returning id into v_va;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-B', 'LEAK-PROBE F39 vehículo B', v_owner, v_s_on) returning id into v_vb;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-K', 'LEAK-PROBE F39 vehículo terminado', v_owner, v_s_end) returning id into v_vdone;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-T', 'LEAK-PROBE F39 vehículo papelera', v_owner, v_s_on) returning id into v_vtrash;
+  -- G2: uno en «dentro» y otro en «fuera» (H9).
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-C', 'LEAK-PROBE F39 vehículo C', v_owner, v_s_on) returning id into v_vc;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-D', 'LEAK-PROBE F39 vehículo D', v_owner, v_s_on) returning id into v_vd;
+  -- G3: uno en «pide naviera» y otro en «dentro» (H2).
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-E', 'LEAK-PROBE F39 vehículo E', v_owner, v_s_req) returning id into v_ve;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-F', 'LEAK-PROBE F39 vehículo F', v_owner, v_s_on) returning id into v_vf;
+  -- Meter y sacar: x en «fuera» sin referencia, y en «dentro» sin referencia, z en «fuera» con su propio embarque (G4).
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-X', 'LEAK-PROBE F39 vehículo X', v_owner, v_s_on) returning id into v_vx;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-Y', 'LEAK-PROBE F39 vehículo Y', v_owner, v_s_on) returning id into v_vy;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F39-Z', 'LEAK-PROBE F39 vehículo Z', v_owner, v_s_on) returning id into v_vz;
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, container_number, booking_reference) values
+    (v_va, v_co1, 'F39-CNT-A', 'F39-G1'), (v_vb, v_co1, 'F39-CNT-B', ' f39-g1 '),
+    (v_vdone, v_co1, null, 'F39-G1'), (v_vtrash, v_co1, null, 'F39-G1'),
+    (v_vc, v_co1, null, 'F39-G2'), (v_vd, v_co1, null, 'F39-G2'),
+    (v_ve, v_co1, null, 'F39-G3'), (v_vf, v_co1, null, 'F39-G3'),
+    (v_vz, v_co1, null, 'F39-G4');
+  -- A la papelera como la manda la RPC (el par deleted_at / trash_batch_id lo exige un CHECK).
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.trash_vehicles(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_vtrash)), 'single', 'F39', true, null);
+  reset role;
+  -- D y X pasan a «fuera» (la fase no cambia el transporte) y la marca se apaga con la RPC, como el dueño.
+  update public.vehicles set current_state_id = v_s_off where id in (v_vd, v_vx, v_vz);
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.set_phase_container_window('usa', v_s_off, false, null);
+  reset role;
+
+  -- ───────── 2. H4: meter y sacar un vehículo es su referencia, y la gobierna la marca ─────────
+  foreach v_actor in array array[v_owner, v_admin] loop
+    v_who := case v_actor when v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f39_reject('H4 [' || v_who || '] meter un vehículo en una fase sin la marca (upsert de la referencia) se rechaza nombrándolo', v_actor,
+      format('insert into public.vehicle_transport (vehicle_id, booking_reference) values (%L, %L) on conflict (vehicle_id) do update set booking_reference = excluded.booking_reference', v_vx, 'F39-G1'),
+      '23514', array['El vehículo «LEAK-PROBE F39 vehículo X» (lote LEAK-F39-X)', 'LEAK-PROBE F39 fuera', 'poner la referencia (booking / BL)']);
+    perform pg_temp.f39_reject('H4 [' || v_who || '] sacar un vehículo de un embarque en una fase sin la marca se rechaza', v_actor,
+      format('update public.vehicle_transport set booking_reference = null where vehicle_id = %L', v_vz),
+      '23514', array['LEAK-PROBE F39 fuera', 'vaciar la referencia (booking / BL)']);
+    perform pg_temp.f39_reject('H4 [' || v_who || '] pasarlo a otro embarque en una fase sin la marca se rechaza', v_actor,
+      format('update public.vehicle_transport set booking_reference = %L where vehicle_id = %L', 'F39-G2', v_vz),
+      '23514', array['cambiar la referencia (booking / BL)']);
+  end loop;
+  perform pg_temp.f39_reject('H4 [asesor] sin logistics.transport.write no mete a nadie en un embarque', v_adv,
+    format('insert into public.vehicle_transport (vehicle_id, booking_reference) values (%L, %L)', v_vy, 'F39-G1'), '42501');
+  perform pg_temp.f39_ok('control: en una fase con la marca, meter un vehículo (sólo su referencia) pasa', v_owner,
+    format('insert into public.vehicle_transport (vehicle_id, booking_reference) values (%L, %L) on conflict (vehicle_id) do update set booking_reference = excluded.booking_reference', v_vy, 'F39-G1'));
+  perform pg_temp.f39_ok('control: y sacarlo también', v_owner,
+    format('update public.vehicle_transport set booking_reference = null where vehicle_id = %L', v_vy));
+
+  -- ───────── 3 y 4. Editar el embarque entero ─────────
+  -- H9: G2 tiene un vehículo en curso en «fuera».
+  select max(vt.updated_at) into v_key from public.vehicle_transport vt where vt.vehicle_id in (v_vc, v_vd);
+  foreach v_actor in array array[v_owner, v_admin] loop
+    v_who := case v_actor when v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f39_reject('H9 [' || v_who || '] editar el embarque con un vehículo en una fase sin la marca se rechaza nombrándolo', v_actor,
+      format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G2', jsonb_build_object('carrier_company_id', v_co2), v_key),
+      '23514', array['No se pudo editar el embarque "F39-G2"', 'hay 1 vehículo', '«LEAK-PROBE F39 vehículo D» (lote LEAK-F39-D) en «LEAK-PROBE F39 fuera»', 'No se cambió ningún vehículo']);
+  end loop;
+  perform pg_temp.f39_assert('H9: tras el rechazo NINGÚN vehículo de G2 quedó escrito (tampoco el de la fase que sí deja)',
+    (select count(*) from public.vehicle_transport where vehicle_id in (v_vc, v_vd) and carrier_company_id = v_co1) = 2, 'se escribió alguno');
+
+  -- H2: G3 tiene un vehículo en una fase que pide la naviera; vaciarla se rechaza entero.
+  select max(vt.updated_at) into v_key from public.vehicle_transport vt where vt.vehicle_id in (v_ve, v_vf);
+  foreach v_actor in array array[v_owner, v_admin] loop
+    v_who := case v_actor when v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f39_reject('H2 [' || v_who || '] vaciar la naviera del embarque con un vehículo en una fase que la pide se rechaza', v_actor,
+      format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G3', jsonb_build_object('carrier_company_id', null), v_key),
+      '23514', array['LEAK-PROBE F39 pide naviera', 'Naviera', 'No se guardó el cambio']);
+  end loop;
+  perform pg_temp.f39_assert('H2: tras el rechazo NINGÚN vehículo de G3 quedó escrito (tampoco el que no la pide)',
+    (select count(*) from public.vehicle_transport where vehicle_id in (v_ve, v_vf) and carrier_company_id = v_co1) = 2, 'se escribió alguno');
+  perform pg_temp.f39_assert('H9 y H2: los rechazos no dejaron filas de auditoría',
+    (select count(*) from public.audit_logs where action = 'vehicle_shipment_transport_updated' and target_id in (v_vc, v_vd, v_ve, v_vf)) = 0, 'hay filas');
+  perform pg_temp.f39_ok('control: cambiar la naviera de G3 por otra (no vaciarla) pasa', v_owner,
+    format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G3', jsonb_build_object('carrier_company_id', v_co2), v_key));
+
+  -- La RPC: gate, forma del cambio, PT409.
+  select max(vt.updated_at) into v_key from public.vehicle_transport vt where vt.vehicle_id in (v_va, v_vb);
+  perform pg_temp.f39_reject('RPC [asesor] sin logistics.transport.write: 42501', v_adv,
+    format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G1', jsonb_build_object('eta', '2026-12-01'), v_key), '42501');
+  perform pg_temp.f39_reject('RPC: la referencia no se cambia por embarque (es la clave del grupo): 22023', v_owner,
+    format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G1', jsonb_build_object('booking_reference', 'OTRA'), v_key), '22023');
+  perform pg_temp.f39_reject('RPC: el contenedor no se cambia por embarque (es de cada vehículo): 22023', v_owner,
+    format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G1', jsonb_build_object('container_number', 'OTRO'), v_key), '22023');
+  perform pg_temp.f39_reject('RPC: con la clave de un estado viejo, PT409 (nunca 40001)', v_owner,
+    format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G1', jsonb_build_object('eta', '2026-12-01'), v_key - interval '1 second'), 'PT409');
+  perform pg_temp.f39_reject('RPC: fechas al revés en un vehículo: 23514 sin escribir ninguno', v_owner,
+    format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G1', jsonb_build_object('departed_at', '2026-12-10', 'eta', '2026-12-01'), v_key), '23514',
+    array['La llegada estimada no puede ser anterior a la salida', 'No se cambió ningún vehículo']);
+
+  -- El camino bueno: G1 (referencia escrita con espacios y minúsculas en un vehículo) escribe sus DOS en curso.
+  v_res := pg_temp.f39_try(v_owner, format('select public.set_vehicle_shipment_transport(%L, %L::jsonb, %L)', 'F39-G1',
+    jsonb_build_object('carrier_company_id', v_co2, 'eta', '2026-12-01'), v_key));
+  perform pg_temp.f39_assert('camino bueno: el embarque entero se edita', v_res = 'ok', v_res);
+  perform pg_temp.f39_assert('camino bueno: escribe los dos vehículos en curso (sin distinguir mayúsculas ni espacios en la referencia)',
+    (select count(*) from public.vehicle_transport where vehicle_id in (v_va, v_vb) and carrier_company_id = v_co2 and eta = '2026-12-01') = 2, 'no los dos');
+  perform pg_temp.f39_assert('camino bueno: no toca el terminado ni el de la papelera, aunque tengan la misma referencia',
+    (select count(*) from public.vehicle_transport where vehicle_id in (v_vdone, v_vtrash) and carrier_company_id = v_co1 and eta is null) = 2, 'tocó alguno');
+  perform pg_temp.f39_assert('camino bueno: el contenedor de cada vehículo se conserva',
+    (select count(*) from public.vehicle_transport where (vehicle_id, container_number) in ((v_va, 'F39-CNT-A'), (v_vb, 'F39-CNT-B'))) = 2, 'cambió');
+  perform pg_temp.f39_assert('camino bueno: una fila de auditoría por vehículo escrito, con la referencia y lo que cambió',
+    (select count(*) from public.audit_logs where action = 'vehicle_shipment_transport_updated' and target_table = 'vehicle_transport'
+       and target_id in (v_va, v_vb) and new_data ? 'carrier' and new_data ? 'eta' and old_data ? 'booking_reference') = 2, 'no son dos');
+
+  -- La hoja: el grupo se lee como el dueño, con la referencia agrupada y sin la papelera.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  select vehicle_count into v_n
+    from public.vehicle_shipment_groups(array[v_s_on, v_s_off, v_s_end]::uuid[], '%F39-G1%', 10, 0);
+  reset role;
+  perform pg_temp.f39_assert('la hoja: F39-G1 junta las escrituras de la referencia (con espacios y minúsculas) y deja afuera el de la papelera (3 vehículos)', v_n = 3, 'vehículos=' || coalesce(v_n::text, 'ninguno'));
+
+  -- ───────── 5. anon ─────────
+  perform pg_temp.f39_assert('anon no ejecuta ninguna de las dos funciones nuevas',
+    not has_function_privilege('anon', 'public.set_vehicle_shipment_transport(text, jsonb, timestamp with time zone)', 'execute')
+    and not has_function_privilege('anon', 'public.vehicle_shipment_groups(uuid[], text, integer, integer)', 'execute'),
+    'anon puede ejecutar alguna');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f39_try(uuid, text, text);
+drop function pg_temp.f39_reject(text, uuid, text, text, text[], text);
+drop function pg_temp.f39_ok(text, uuid, text);
+drop function pg_temp.f39_assert(text, boolean, text);

@@ -10,6 +10,7 @@ import {
   type VehiclePick,
 } from '@/features/vehiculos/components/subs/vehicle-combobox'
 import { searchLogisticsVehicles } from '../../queries/logistics-vehicle-search.client'
+import type { VehicleSearchPage } from '@/features/vehiculos/types'
 import type { ActionResult, EntityVehicleRow } from '../../types'
 import type { EntitySelection } from './entity-vehicles-selection'
 
@@ -20,6 +21,8 @@ export interface EntityVehicleRowMeta {
   noteTone?: 'pine' | 'rust' | 'muted'
   /** Columna derecha, ya formateada (ej. `$800`). */
   trailing?: string
+  /** Un dato más bajo el lote (ej. `Contenedor MSKU1234567`). */
+  detail?: string
 }
 
 /**
@@ -55,6 +58,10 @@ export function EntityVehiclesPanel({
   rowMeta,
   selection,
   selectionAction,
+  search = searchLogisticsVehicles,
+  excludedIds,
+  addPlaceholder = 'Buscar vehículo para asignar…',
+  addHint,
 }: {
   vehicles: EntityVehicleRow[]
   canWrite: boolean
@@ -66,8 +73,9 @@ export function EntityVehiclesPanel({
   onAddVehicle: (vehicleId: string) => Promise<ActionResult>
   onRemoveVehicle: (entityVehicleId: string) => Promise<ActionResult>
   /** ⚠ Referencia estable (import de módulo, no arrow inline): va en el dep
-   *  array del efecto de abajo. */
-  fetchExcludedIds: () => Promise<Set<string>>
+   *  array del efecto de abajo. Ausente = no hay índice de «activo a la vez»
+   *  que consultar (un embarque: pasar de uno a otro es cambiar la referencia). */
+  fetchExcludedIds?: () => Promise<Set<string>>
   emptyMessage: string
   excludeHint: string
   confirmRemoveMessage: (row: EntityVehicleRow) => string
@@ -83,6 +91,14 @@ export function EntityVehiclesPanel({
   /** El CTA del pie. Lo arma el llamante: es el único texto que depende de la
    *  entidad y de la fase destino. */
   selectionAction?: React.ReactNode
+  /** El buscador del combobox. Por defecto, las fases de la cadena logística. */
+  search?: (query: string, offset: number) => Promise<VehicleSearchPage>
+  /** Ids que nunca se ofrecen (ej. los que ya están en la entidad), además de
+   *  los de `fetchExcludedIds`. */
+  excludedIds?: ReadonlySet<string>
+  addPlaceholder?: string
+  /** Una línea fija bajo el buscador (qué vehículos ofrece y por qué). */
+  addHint?: string
 }) {
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [picked, setPicked] = useState<VehiclePick>(null)
@@ -91,11 +107,16 @@ export function EntityVehiclesPanel({
   const { confirm, dialog } = useConfirm()
 
   useEffect(() => {
-    if (!canManageVehicles) {
+    if (!canManageVehicles || !fetchExcludedIds) {
       return
     }
     fetchExcludedIds().then(setExcluded)
   }, [canManageVehicles, fetchExcludedIds, vehicles.length])
+
+  const comboExcluded =
+    excludedIds && excludedIds.size > 0
+      ? new Set([...excluded, ...excludedIds])
+      : excluded
 
   async function handleAdd(v: VehiclePick) {
     if (!v) {
@@ -209,6 +230,7 @@ export function EntityVehiclesPanel({
                   </span>
                   <span className="tabular block truncate text-[11.5px] text-(--color-ink-faint)">
                     {row.lot}
+                    {meta?.detail ? ` · ${meta.detail}` : ''}
                   </span>
                 </Link>
 
@@ -280,9 +302,9 @@ export function EntityVehiclesPanel({
             <VehicleCombobox
               value={picked}
               onChange={handleAdd}
-              placeholder="Buscar vehículo para asignar…"
-              excludeIds={excluded}
-              search={searchLogisticsVehicles}
+              placeholder={addPlaceholder}
+              excludeIds={comboExcluded}
+              search={search}
             />
             {adding && (
               <Loader2
@@ -291,6 +313,9 @@ export function EntityVehiclesPanel({
               />
             )}
           </div>
+          {addHint && (
+            <p className="mt-1 text-xs text-(--color-ink-faint)">{addHint}</p>
+          )}
           {excluded.size > 0 && (
             <p className="mt-1 text-xs text-(--color-ink-faint)">
               {excludeHint}

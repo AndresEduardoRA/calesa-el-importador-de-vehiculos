@@ -38,7 +38,7 @@ export interface EntityVehicleReadiness {
  * el preview del lote va a validar.
  *
  * **Es entidad-agnóstico a propósito.** Hasta G7 esto vivía dentro de
- * `shipment-vehicle-readiness.ts` mezclado con el flete; G8 necesitaba lo
+ * `shipment-group-readiness.ts` (entonces del embarque) mezclado con el flete; G8 necesitaba lo
  * mismo para declaraciones, y copiarlo habría dejado dos versiones de la
  * misma nota. Lo que cambia por entidad —flete prorrateado, tributos
  * imputados— lo resuelve cada llamante y lo agrega como columna suya.
