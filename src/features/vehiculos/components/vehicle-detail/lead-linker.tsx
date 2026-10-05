@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Link2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
 import { Modal } from '@/components/ui/modal'
 import { useConfirm } from '@/components/ui/use-confirm'
 import type { LeadSafe } from '@/types/database'
@@ -48,7 +49,7 @@ export function LeadLinker({
     const res = await onUnlink(null)
     setBusy(false)
     if (res.error) {
-      toast.error(res.error)
+      toastError(res.error)
       return
     }
     toast.success('Cliente desvinculado')

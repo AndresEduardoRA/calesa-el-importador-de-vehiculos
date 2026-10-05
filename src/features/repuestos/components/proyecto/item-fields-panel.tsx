@@ -1,8 +1,11 @@
 'use client'
 
 import { useId } from 'react'
+import { Lock } from 'lucide-react'
+import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
 import {
   ITEM_FIELD_GROUPS,
+  ITEM_REQUIREMENT_KEYS,
   isInheritedTransportField,
   itemField,
   type ItemFieldValue,
@@ -30,6 +33,7 @@ export function ItemFieldsPanel({
   options,
   canEdit,
   vehicleLinked,
+  phaseLock = null,
   onSaveField,
   onSetTravelsWithVehicle,
   onInvalid,
@@ -39,6 +43,8 @@ export function ItemFieldsPanel({
   canEdit: boolean
   /** El proyecto tiene un vehículo del sistema con el que viajar (no uno externo ni una venta suelta). */
   vehicleLinked: boolean
+  /** Lo que la fase actual del repuesto pide y no se puede vaciar (H2); `null` sin nada que avisar. */
+  phaseLock?: PhaseLock | null
   onSaveField: (itemId: string, key: string, value: ItemFieldValue) => void
   onSetTravelsWithVehicle: (itemId: string, travels: boolean) => void
   onInvalid: (message: string) => void
@@ -68,6 +74,16 @@ export function ItemFieldsPanel({
                 return null
               }
               const labelId = `${baseId}-${key}`
+              // El aviso sale de los requisitos de la fase: sólo de un campo que hoy tiene valor.
+              const requirementKey = ITEM_REQUIREMENT_KEYS[key]
+              const lockHint =
+                requirementKey == null
+                  ? undefined
+                  : phaseLockHintFor(
+                      phaseLock,
+                      requirementKey,
+                      String(item.values[key] ?? '').trim() !== '',
+                    )
               return (
                 <div
                   key={key}
@@ -85,6 +101,12 @@ export function ItemFieldsPanel({
                   >
                     {def.label}
                   </div>
+                  {lockHint && (
+                    <p className="mb-1 flex items-center gap-1 text-[11px] text-(--color-ink-faint)">
+                      <Lock size={11} aria-hidden="true" />
+                      {lockHint}
+                    </p>
+                  )}
                   <ItemFieldCell
                     def={def}
                     value={item.values[key]}

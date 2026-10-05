@@ -9762,6 +9762,17 @@ export type Database = {
         }
         Returns: string
       }
+      _china_unit_doc_requirement_counts: {
+        Args: { p_state_id: string; p_unit_id: string }
+        Returns: {
+          allowed_mime_types: string[]
+          doc_name: string
+          max_files: number
+          min_files: number
+          n_matching: number
+          requirement_id: string
+        }[]
+      }
       _china_unit_field_is_set: {
         Args: { p_field_key: string; p_unit_id: string }
         Returns: boolean
@@ -9776,6 +9787,11 @@ export type Database = {
           total: number
         }[]
       }
+      _china_unit_phase_keep_check: {
+        Args: { p_before: string; p_unit_id: string }
+        Returns: undefined
+      }
+      _china_unit_phase_kept: { Args: { p_unit_id: string }; Returns: Json }
       _china_unit_reached_state: {
         Args: { p_state_id: string; p_unit_id: string }
         Returns: {
@@ -9799,10 +9815,26 @@ export type Database = {
         Args: { p_flow: string; p_rule: string }
         Returns: boolean
       }
+      _part_item_doc_requirement_counts: {
+        Args: { p_item_id: string; p_state_id: string }
+        Returns: {
+          allowed_mime_types: string[]
+          doc_name: string
+          max_files: number
+          min_files: number
+          n_matching: number
+          requirement_id: string
+        }[]
+      }
       _part_item_field_is_set: {
         Args: { p_field_key: string; p_item_id: string }
         Returns: boolean
       }
+      _part_item_phase_keep_check: {
+        Args: { p_before: string; p_item_id: string }
+        Returns: undefined
+      }
+      _part_item_phase_kept: { Args: { p_item_id: string }; Returns: Json }
       _part_item_reached_state: {
         Args: { p_item_id: string; p_state_id: string }
         Returns: {
@@ -9832,6 +9864,24 @@ export type Database = {
         }
         Returns: string
       }
+      _phase_keep_lost: {
+        Args: { p_after: Json; p_before: string }
+        Returns: string[]
+      }
+      _phase_keep_merge: {
+        Args: { p_now: Json; p_pending: string }
+        Returns: string
+      }
+      _phase_keep_message: {
+        Args: {
+          p_docs: string[]
+          p_entity: string
+          p_fields: string[]
+          p_kind: string
+          p_phase: string
+        }
+        Returns: string
+      }
       _project_china_wait: {
         Args: { p_china_state_id: string; p_project_id: string }
         Returns: {
@@ -9855,6 +9905,17 @@ export type Database = {
         Args: { p_roots: Json }
         Returns: {
           quote_id: string
+        }[]
+      }
+      _vehicle_doc_requirement_counts: {
+        Args: { p_state_id: string; p_vehicle_id: string }
+        Returns: {
+          allowed_mime_types: string[]
+          doc_name: string
+          max_files: number
+          min_files: number
+          n_matching: number
+          requirement_id: string
         }[]
       }
       _vehicle_field_is_set: {
@@ -9881,6 +9942,11 @@ export type Database = {
           total: number
         }[]
       }
+      _vehicle_phase_keep_check: {
+        Args: { p_before: string; p_vehicle_id: string }
+        Returns: undefined
+      }
+      _vehicle_phase_kept: { Args: { p_vehicle_id: string }; Returns: Json }
       _vehicle_reached_state: {
         Args: { p_state_id: string; p_vehicle_id: string }
         Returns: {

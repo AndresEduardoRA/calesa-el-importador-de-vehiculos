@@ -113,6 +113,20 @@ flujos que compartir el de USA, y quien configura China puede no tener `logistic
   aprueba nada** (el UPDATE necesita ver la fila); quien sólo tiene `flows.china.write` configura las fases pero no ve los tipos para elegirlos. Es el criterio de B6 y de
   Repuestos. `verify:leaks` F31 mide la matriz con roles aditivos de una clave.
 
+## Lo que la fase pide no se vacía (H2, migración `20261004180000_phase_requirements_permanence.sql`)
+
+Mientras una unidad está en una fase, la base rechaza (`23514`, con el modelo y el VIN de la unidad, la fase y el requisito) dejar vacío un dato que esa fase pide como
+bloqueante —un `UPDATE` de `china_unit_transport` o del VIN— o quitar un documento que exige (`delete_china_unit_document` mide antes y después: es la **única puerta** del borrado suave).
+Cambiar el valor sigue permitido y lo que «sólo avisa» no frena. El evaluador es el de `change_china_unit_state` (`_china_unit_field_is_set` y la cuenta de documentos, textual); la RPC
+de cambio de fase no se tocó.
+
+- **La hoja de contenedores**: si **una** unidad del contenedor queda sin un dato que su fase pide, `set_china_container_transport` se rechaza entera nombrando esa unidad y **ninguna** queda
+  escrita (la transacción se deshace). El modal lo avisa en general («si la fase de alguna unidad pide un dato, el cambio entero se rechaza y dice cuál unidad lo pide») y muestra el mensaje con `toastError`;
+  no avisa por unidad porque no carga la fase de cada una.
+- **La ficha**: junto a cada campo de la tarjeta «Transporte» y al VIN de «Datos de la unidad» que la fase pide **y que hoy tiene valor** dice «Lo pide la fase «X»: no se puede dejar vacío.»
+  (`unitPhaseLock` en `lib/unit-requirements.ts`, de los mismos `requirements` que ya trae la ficha).
+- **Lo que no se bloquea**: un documento rechazado en la revisión, un requisito agregado con unidades adentro (H3), y el borrado físico/`CASCADE` de la unidad (corren dentro de otro trigger).
+
 ## Acceso: por clave, no por rol
 
 | Clave                  | Qué da                                                                                                                                                                  |

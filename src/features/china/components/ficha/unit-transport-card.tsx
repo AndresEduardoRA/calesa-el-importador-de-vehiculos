@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Pencil, Ship } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
+import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
 import { EmptyState, Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -40,12 +42,15 @@ export function UnitTransportCard({
   unitId,
   transport,
   offer,
+  phaseLock = null,
   canWrite,
 }: {
   unitId: string
   transport: UnitTransport
   /** La oferta del flujo China para los selectores; `null` sin permiso de editar. */
   offer: FlowTransportOptions | null
+  /** Lo que la fase actual de la unidad pide y no se puede vaciar (H2); `null` sin nada que avisar. */
+  phaseLock?: PhaseLock | null
   canWrite: boolean
 }) {
   const router = useRouter()
@@ -78,11 +83,15 @@ export function UnitTransportCard({
       : null,
   )
 
+  // El aviso sale de los requisitos de la fase (`phaseLock`): sólo de un campo que hoy tiene valor.
+  const lockHint = (key: string, value: string | null) =>
+    phaseLockHintFor(phaseLock, key, Boolean(value?.trim()))
+
   function submit(fd: FormData) {
     startTransition(async () => {
       const res = await upsertChinaUnitTransport(unitId, fd)
       if ('error' in res) {
-        toast.error(res.error)
+        toastError(res.error)
         return
       }
       toast.success('Transporte actualizado')
@@ -164,9 +173,14 @@ export function UnitTransportCard({
             <Field
               label="Naviera"
               hint={
-                offer && !offer.hasMarkedCategory
-                  ? 'Marcá qué categoría son las navieras en Contactos.'
-                  : undefined
+                [
+                  offer && !offer.hasMarkedCategory
+                    ? 'Marcá qué categoría son las navieras en Contactos.'
+                    : undefined,
+                  lockHint('unit.carrier', transport.carrierId),
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
               }
             >
               <select
@@ -184,7 +198,10 @@ export function UnitTransportCard({
             </Field>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Puerto de origen">
+              <Field
+                label="Puerto de origen"
+                hint={lockHint('unit.origin_port', transport.originPortId)}
+              >
                 <select
                   name="origin_port_id"
                   defaultValue={transport.originPortId ?? ''}
@@ -198,7 +215,13 @@ export function UnitTransportCard({
                   ))}
                 </select>
               </Field>
-              <Field label="Puerto de destino">
+              <Field
+                label="Puerto de destino"
+                hint={lockHint(
+                  'unit.destination_port',
+                  transport.destinationPortId,
+                )}
+              >
                 <select
                   name="destination_port_id"
                   defaultValue={transport.destinationPortId ?? ''}
@@ -215,14 +238,20 @@ export function UnitTransportCard({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Contenedor">
+              <Field
+                label="Contenedor"
+                hint={lockHint('unit.container_number', transport.container)}
+              >
                 <input
                   name="container_number"
                   defaultValue={transport.container ?? ''}
                   className="input"
                 />
               </Field>
-              <Field label="Referencia (booking / BL)">
+              <Field
+                label="Referencia (booking / BL)"
+                hint={lockHint('unit.booking_reference', transport.booking)}
+              >
                 <input
                   name="booking_reference"
                   defaultValue={transport.booking ?? ''}
@@ -232,14 +261,20 @@ export function UnitTransportCard({
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Fecha de salida">
+              <Field
+                label="Fecha de salida"
+                hint={lockHint('unit.departed_at', transport.departedAt)}
+              >
                 <DateTimePicker
                   mode="date"
                   name="departed_at"
                   defaultValue={parseDateOnly(transport.departedAt)}
                 />
               </Field>
-              <Field label="Llegada estimada">
+              <Field
+                label="Llegada estimada"
+                hint={lockHint('unit.eta', transport.eta)}
+              >
                 <DateTimePicker
                   mode="date"
                   name="eta"

@@ -4657,3 +4657,92 @@ export function chinaFirstDocumentId(unitId: string): string | null {
      where unit_id = '${unitId}' and deleted_at is null order by created_at limit 1`)
   return out || null
 }
+
+// ── H2: lo que la fase actual pide no se vacía ───────────────────────────────
+
+/**
+ * Un requisito bloqueante de DATO en una fase de cualquiera de los tres flujos, puesto como el
+ * dueño lo pondría desde `/configuracion/flujos` (la fila directa: la RPC de configuración no es
+ * lo que se prueba). Las fases de estas fixtures son propias y se borran con ellas: el requisito
+ * cae en cascada.
+ */
+export function addBlockingFieldRequirement(
+  flow: 'usa' | 'china' | 'parts',
+  stateId: string,
+  fieldKey: string,
+): void {
+  const table = {
+    usa: 'vehicle_state_requirements',
+    china: 'china_unit_state_requirements',
+    parts: 'part_state_requirements',
+  }[flow]
+  psql(`
+    insert into ${table} (state_id, kind, field_key, is_blocking)
+    values ('${stateId}', 'field', '${fieldKey}', true)`)
+}
+
+export interface PermanenciaUsaFixture {
+  vehicleId: string
+  phaseName: string
+  carrierName: string
+}
+
+const H2_PREFIX = 'E2E H2'
+
+export function cleanupPermanenciaUsa(): void {
+  psql(`
+    delete from vehicles where lot like 'E2E-H2-%';
+    delete from vehicle_states where name like '${H2_PREFIX} %';
+    delete from contact_companies where name like '${H2_PREFIX} %';
+  `)
+}
+
+/**
+ * Un vehículo USA parado en una fase PROPIA que pide la naviera como requisito bloqueante, con su
+ * transporte cargado (naviera y puertos). Aislado del seed: ninguna fase ni vehículo de la
+ * semilla se toca.
+ */
+export function createPermanenciaUsaFixture(): PermanenciaUsaFixture {
+  cleanupPermanenciaUsa()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const phaseName = `${H2_PREFIX} Embarcado ${ts}`
+  const phaseId = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${phaseName}', 9970, '${ownerId}') returning id`)
+  addBlockingFieldRequirement('usa', phaseId, 'transport.carrier')
+  const carrierName = `${H2_PREFIX} Naviera ${ts}`
+  const carrierId = psql(`
+    insert into contact_companies (name, visibility, owner_id)
+    values ('${carrierName}', 'shared', '${ownerId}') returning id`)
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-H2-${ts}', '${H2_PREFIX} Vehículo ${ts}', '${phaseId}', '${ownerId}')
+    returning id`)
+  psql(`
+    insert into vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, updated_by)
+    values ('${vehicleId}', '${carrierId}',
+            (select id from ports where name = 'Port of Houston'),
+            (select id from ports where name = 'Port of Savannah'), '${ownerId}')`)
+  return { vehicleId, phaseName, carrierName }
+}
+
+/** El tracking de un repuesto, o `null`. */
+export function partItemTracking(itemId: string): string | null {
+  return (
+    psql(
+      `select coalesce(tracking_number, '') from part_items where id = '${itemId}'`,
+    ) || null
+  )
+}
+
+/** La fase en que está una unidad China, por nombre. */
+export function chinaUnitBooking(unitId: string): string | null {
+  return (
+    psql(
+      `select coalesce(booking_reference, '') from china_unit_transport where unit_id = '${unitId}'`,
+    ) || null
+  )
+}

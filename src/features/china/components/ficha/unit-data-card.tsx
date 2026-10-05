@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
+import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { saveChinaUnitData } from '../../actions/unit-actions'
@@ -29,6 +31,7 @@ export function UnitDataCard({
   clientName,
   clientPhone,
   notes,
+  phaseLock = null,
   canWrite,
 }: {
   unitId: string
@@ -36,6 +39,8 @@ export function UnitDataCard({
   clientName: string
   clientPhone: string | null
   notes: string | null
+  /** Lo que la fase actual de la unidad pide y no se puede vaciar (H2); `null` sin nada que avisar. */
+  phaseLock?: PhaseLock | null
   canWrite: boolean
 }) {
   const router = useRouter()
@@ -51,7 +56,7 @@ export function UnitDataCard({
         notes: (fd.get('notes') as string | null) ?? null,
       })
       if ('error' in res) {
-        toast.error(res.error)
+        toastError(res.error)
         return
       }
       toast.success('Datos actualizados')
@@ -94,7 +99,14 @@ export function UnitDataCard({
           title="Datos de la unidad"
         >
           <form action={submit} className="space-y-3">
-            <Field label="VIN">
+            <Field
+              label="VIN"
+              hint={phaseLockHintFor(
+                phaseLock,
+                'unit.vin',
+                Boolean(vin?.trim()),
+              )}
+            >
               <input name="vin" defaultValue={vin ?? ''} className="input" />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">

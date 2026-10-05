@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation'
 import { parseAsString, useQueryState } from 'nuqs'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
 import { movePartItem } from '../../actions/item-actions'
 import {
   createPartItem,
@@ -83,6 +84,7 @@ export function ProjectWorkspace({
   options,
   documents,
   documentRequirements,
+  blockingFieldKeysByState,
   waits,
   documentTypes,
   canEdit,
@@ -100,6 +102,7 @@ export function ProjectWorkspace({
   options: ItemOptions
   documents: PartDocument[]
   documentRequirements: DocumentRequirement[]
+  blockingFieldKeysByState: Record<string, string[]>
   /** Las esperas de las fases al vehículo de este proyecto (E2): vacío si no aplican. */
   waits: ProjectWait[]
   documentTypes: DocumentTypeOption[]
@@ -224,7 +227,7 @@ export function ProjectWorkspace({
       patchItem({ itemId, key: key as ItemFieldKey, value })
       const result = await updatePartItemField({ itemId, field: key, value })
       if (result.error) {
-        toast.error(result.error)
+        toastError(result.error)
         return
       }
       refresh()
@@ -243,7 +246,7 @@ export function ProjectWorkspace({
         follows: travels ? 'vehicle' : 'own',
       })
       if (result.error) {
-        toast.error(result.error)
+        toastError(result.error)
         return
       }
       refresh()
@@ -420,6 +423,7 @@ export function ProjectWorkspace({
         vehicleLinked={vehicleLinked}
         documents={openItem ? (documentsByItem.get(openItem.id) ?? []) : []}
         documentRequirements={documentRequirements}
+        blockingFieldKeysByState={blockingFieldKeysByState}
         waits={waits}
         documentTypes={documentTypes}
         canWriteDocuments={canWriteDocuments}

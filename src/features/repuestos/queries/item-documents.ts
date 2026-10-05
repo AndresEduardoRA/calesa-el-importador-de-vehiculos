@@ -12,7 +12,7 @@ import {
   type ProjectWaitRow,
 } from '../lib/item-documents'
 
-type Supabase = Awaited<ReturnType<typeof createClient>>
+export type Supabase = Awaited<ReturnType<typeof createClient>>
 
 /** Techo de filas que devuelve la API en una sola respuesta (`max_rows`). */
 const API_MAX_ROWS = 1000

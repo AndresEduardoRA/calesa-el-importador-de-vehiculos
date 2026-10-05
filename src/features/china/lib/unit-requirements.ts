@@ -14,6 +14,7 @@ import {
   formatRequirementCaption,
   requirementProgress,
 } from '@/features/repuestos/lib/item-documents'
+import type { PhaseLock } from '@/lib/phase-lock'
 import type { ChinaRequirement, UnitTransport, ChinaUnitWait } from '../types'
 import type { ChinaDocument } from './unit-documents'
 
@@ -155,4 +156,27 @@ export function describeMissing(
     return null
   }
   return `Falta: ${missing.map((m) => (m.detail ? `${m.label} (${m.detail})` : m.label)).join(', ')}`
+}
+
+/**
+ * H2: los datos que la fase ACTUAL de la unidad pide como bloqueantes y por lo tanto no se pueden
+ * vaciar mientras siga en ella. Sale de los mismos requisitos que ya usa la ficha para anticipar
+ * el movimiento (`requirements`), no de una copia de la regla: el rechazo lo decide la base
+ * (trigger `trg_china_unit_transport_phase_keep_*`) y esto sólo adelanta su aviso junto al campo.
+ * `null` si la fase no pide ningún dato bloqueante.
+ */
+export function unitPhaseLock(
+  stateId: string,
+  states: readonly { id: string; name: string }[],
+  requirements: readonly ChinaRequirement[],
+): PhaseLock | null {
+  const phase = states.find((s) => s.id === stateId)
+  const fieldKeys = requirements.flatMap((r) =>
+    r.stateId === stateId && r.kind === 'field' && r.isBlocking && r.fieldKey
+      ? [r.fieldKey]
+      : [],
+  )
+  return phase && fieldKeys.length > 0
+    ? { phaseName: phase.name, fieldKeys }
+    : null
 }

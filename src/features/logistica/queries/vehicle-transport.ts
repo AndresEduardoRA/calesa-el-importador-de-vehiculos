@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
 import { getFlowTransportOptions } from '@/features/configuracion/queries/flow-transport'
+import type { PhaseLock } from '@/lib/phase-lock'
 import type { VehicleTransport } from '@/types/database'
 
 export interface PortOption {
@@ -26,6 +27,9 @@ export interface VehicleTransportCardData {
    * se pide (y sólo tiene sentido mostrar) con `logistics.transport.write`.
    */
   offer: FlowTransportOptions | null
+  /** Los datos que la fase ACTUAL del vehículo pide como bloqueantes y por lo tanto no se pueden
+   *  vaciar mientras siga en ella (H2). `null` sin fase o sin datos pedidos. */
+  phaseLock: PhaseLock | null
 }
 
 /** La fila 1:1 de `vehicle_transport`, o `null` si no se cargó todavía o la
@@ -61,6 +65,45 @@ async function getVehicleTransportCarrier(
 }
 
 /**
+ * Los datos que la fase ACTUAL del vehículo pide como bloqueantes (H2): salen de las filas de
+ * `vehicle_state_requirements` de esa fase, no de una copia de la regla. El rechazo lo decide la
+ * base (trigger `trg_*_phase_keep_*`); esto sólo deja avisar junto al campo antes de guardar.
+ */
+export async function getVehiclePhaseLock(
+  vehicleId: string,
+): Promise<PhaseLock | null> {
+  const supabase = await createClient()
+  const { data: vehicle } = await supabase
+    .from('vehicles')
+    .select('current_state_id')
+    .eq('id', vehicleId)
+    .maybeSingle()
+  const stateId = vehicle?.current_state_id
+  if (!stateId) {
+    return null
+  }
+  const [{ data: state }, { data: requirements }] = await Promise.all([
+    supabase
+      .from('vehicle_states')
+      .select('name')
+      .eq('id', stateId)
+      .maybeSingle(),
+    supabase
+      .from('vehicle_state_requirements')
+      .select('field_key')
+      .eq('state_id', stateId)
+      .eq('kind', 'field')
+      .eq('is_blocking', true),
+  ])
+  const fieldKeys = (requirements ?? []).flatMap((r) =>
+    r.field_key ? [r.field_key] : [],
+  )
+  return state && fieldKeys.length > 0
+    ? { phaseName: state.name, fieldKeys }
+    : null
+}
+
+/**
  * Todo lo que necesita la tarjeta «Transporte», en una sola llamada desde
  * cada página (`/logistica/vehiculo/[id]`, `/vehiculos/usa/[id]`) — evita
  * duplicar la composición de `transport` + `ports` + la naviera guardada + la
@@ -74,12 +117,14 @@ export async function getVehicleTransportCard(
   vehicleId: string,
   canWriteTransport: boolean,
 ): Promise<VehicleTransportCardData> {
-  const [transport, ports, carrier, offer] = await Promise.all([
+  const [transport, ports, carrier, offer, phaseLock] = await Promise.all([
     getVehicleTransport(vehicleId),
     getPortOptions(),
     getVehicleTransportCarrier(vehicleId),
     canWriteTransport ? getFlowTransportOptions('usa') : Promise.resolve(null),
+    // Sólo quien puede editar el transporte necesita el aviso.
+    canWriteTransport ? getVehiclePhaseLock(vehicleId) : Promise.resolve(null),
   ])
 
-  return { transport, ports, carrier, offer }
+  return { transport, ports, carrier, offer, phaseLock }
 }

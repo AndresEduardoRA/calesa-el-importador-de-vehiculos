@@ -373,7 +373,11 @@ reglas; los roles son **sólo por fase y sin exención** (§4.3):
 con los roles de sistema) y avisa **«nadie puede mover hasta acá»** cuando una
 fase queda restringida a roles que ninguna persona con `parts.item.advance`
 tiene (`lib/part-role-rules.ts`, con `advanceHolders` que sale de `user_roles ⋈
-role_permissions`). «Qué pide para entrar» ofrece **documento y dato** (el dato sale de
+role_permissions`). «Qué pide para entrar» es también **lo que no se vacía mientras la entidad siga en la fase** (H2,
+`docs/DECISIONES.md`, 2026-10-04): un requisito **bloqueante** de dato o de documento ya no se puede
+dejar vacío ni quitar desde la propia entidad —lo rechaza la base, nombrando la fase y el requisito—,
+y uno que **sólo avisa** no frena. Agregar un requisito (o pasarlo a bloqueante) con gente adentro
+no los saca de la fase (queda «fuera de regla», H3). «Qué pide para entrar» ofrece **documento y dato** (el dato sale de
 `PART_FLOW_FIELDS`, desde B3b; con una lista vacía ofrecería sólo documento, como
 hizo en B2b), y no ofrece renombrar el tipo: el catálogo de documentos de
 repuestos vive en `/repuestos/catalogos` (`parts.catalog.write`), y el botón de

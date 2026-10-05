@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -137,7 +138,7 @@ function TransportForm({
         expectedUpdatedAt: group.lastUpdatedAt as string,
       })
       if ('error' in res) {
-        toast.error(res.error)
+        toastError(res.error)
         if (res.conflict) {
           // Alguien lo cambió: lo que se ve ya no es lo que hay. Se cierra y se vuelve a leer.
           onClose()
@@ -166,7 +167,9 @@ function TransportForm({
           ? '1 unidad'
           : `las ${group.editableCount} unidades`}{' '}
         en curso. Sólo se guarda lo que toques; donde las unidades difieren, el
-        campo dice «Varía» y se queda como está.
+        campo dice «Varía» y se queda como está. Si la fase de alguna unidad
+        pide un dato, no se puede dejarlo vacío: el cambio entero se rechaza y
+        dice cuál unidad lo pide.
       </p>
 
       <Field

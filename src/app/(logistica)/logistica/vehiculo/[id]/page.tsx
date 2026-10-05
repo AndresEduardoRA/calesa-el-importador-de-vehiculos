@@ -193,6 +193,7 @@ export default async function VehicleLogisticsPage({
         ports={transportCard.ports}
         carrier={transportCard.carrier}
         offer={transportCard.offer}
+        phaseLock={transportCard.phaseLock}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
         partsCard={

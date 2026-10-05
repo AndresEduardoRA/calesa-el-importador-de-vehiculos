@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
+import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -40,6 +42,7 @@ export function VehicleTransportFormModal({
   ports,
   carrier,
   offer,
+  phaseLock = null,
   action,
 }: {
   open: boolean
@@ -48,6 +51,8 @@ export function VehicleTransportFormModal({
   ports: PortOption[]
   carrier: ContactOption | null
   offer: FlowTransportOptions | null
+  /** Lo que la fase actual del vehículo pide y no se puede vaciar (H2). */
+  phaseLock?: PhaseLock | null
   action: (fd: FormData) => Promise<ActionResult>
 }) {
   const [saving, setSaving] = useState(false)
@@ -60,13 +65,16 @@ export function VehicleTransportFormModal({
     savedPort(ports, transport?.destination_port_id),
   )
   const carrierOptions = withSavedOption(offer?.carriers ?? [], carrier)
+  // El aviso sale de los requisitos de la fase (`phaseLock`): sólo de un campo que hoy tiene valor.
+  const lockHint = (key: string, value: string | null | undefined) =>
+    phaseLockHintFor(phaseLock, key, Boolean(value?.trim()))
 
   async function submit(fd: FormData) {
     setSaving(true)
     const res = await action(fd)
     setSaving(false)
     if (res.error) {
-      toast.error(res.error)
+      toastError(res.error)
       return
     }
     toast.success('Transporte actualizado')
@@ -79,9 +87,14 @@ export function VehicleTransportFormModal({
         <Field
           label="Naviera"
           hint={
-            offer && !offer.hasMarkedCategory
-              ? 'Marcá qué categoría son las navieras en Contactos.'
-              : undefined
+            [
+              offer && !offer.hasMarkedCategory
+                ? 'Marcá qué categoría son las navieras en Contactos.'
+                : undefined,
+              lockHint('transport.carrier', transport?.carrier_company_id),
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
           }
         >
           <select
@@ -99,7 +112,10 @@ export function VehicleTransportFormModal({
         </Field>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Puerto de origen">
+          <Field
+            label="Puerto de origen"
+            hint={lockHint('transport.origin_port', transport?.origin_port_id)}
+          >
             <select
               name="origin_port_id"
               defaultValue={transport?.origin_port_id ?? ''}
@@ -113,7 +129,13 @@ export function VehicleTransportFormModal({
               ))}
             </select>
           </Field>
-          <Field label="Puerto de destino">
+          <Field
+            label="Puerto de destino"
+            hint={lockHint(
+              'transport.destination_port',
+              transport?.destination_port_id,
+            )}
+          >
             <select
               name="destination_port_id"
               defaultValue={transport?.destination_port_id ?? ''}
@@ -130,14 +152,26 @@ export function VehicleTransportFormModal({
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Contenedor">
+          <Field
+            label="Contenedor"
+            hint={lockHint(
+              'transport.container_number',
+              transport?.container_number,
+            )}
+          >
             <input
               name="container_number"
               defaultValue={transport?.container_number ?? ''}
               className="input"
             />
           </Field>
-          <Field label="Referencia (booking / BL)">
+          <Field
+            label="Referencia (booking / BL)"
+            hint={lockHint(
+              'transport.booking_reference',
+              transport?.booking_reference,
+            )}
+          >
             <input
               name="booking_reference"
               defaultValue={transport?.booking_reference ?? ''}
@@ -147,14 +181,20 @@ export function VehicleTransportFormModal({
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Fecha de salida">
+          <Field
+            label="Fecha de salida"
+            hint={lockHint('transport.departed_at', transport?.departed_at)}
+          >
             <DateTimePicker
               mode="date"
               name="departed_at"
               defaultValue={parseDateOnly(transport?.departed_at ?? null)}
             />
           </Field>
-          <Field label="Llegada estimada">
+          <Field
+            label="Llegada estimada"
+            hint={lockHint('transport.eta', transport?.eta)}
+          >
             <DateTimePicker
               mode="date"
               name="eta"

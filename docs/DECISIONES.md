@@ -10714,3 +10714,157 @@ Ningún escritor de `src/` manda `current_state_id` —ni siquiera con el mismo 
 - Tras la suite: `supabase db reset` limpio, `rbac-smoke --check` (`baseline.csv` y `baseline-policies.sql` idénticos), y `pnpm gen:types` y
   `pnpm gen:sql-snapshot` **no cambian ni un byte** (md5 de `database.generated.ts`, `schema-snapshot.json`, `baseline.csv` y `baseline-policies.sql` iguales a los de antes de
   la suite); `verify:leaks` otra vez 343/0.
+
+## 2026-10-04 — Las tres respuestas del dueño a la auditoría de coherencia
+
+La auditoría de coherencia (`docs/auditoria-coherencia.md`, 2026-10-04) dejó abiertas tres preguntas que sólo el dueño podía contestar. Las contestó el mismo día. Esta entrada **anota lo que contestó**, para que nadie construya contra
+una de ellas sin saberlo; sólo la segunda se construye en el mismo commit que la anota (H2, entrada de abajo). Lo que va bajo «Qué ata» es lectura de quien lo escribió, no palabras del dueño.
+
+### 1. Embarques pasa a ser una vista sobre el transporte, como C4 y B8
+
+`/logistica/embarques` (y su detalle) dejan de ser una entidad con sus propios datos de naviera, puertos y fechas para ser una **vista sobre el transporte**, como `/china/contenedores` (C4) y `/repuestos/contenedores` (B8): un grupo es
+lo que comparten los vehículos que tienen el mismo dato de transporte, no una fila propia.
+
+- **Qué ata.** Es el precedente que la auditoría cita en §2.4 para cada pantalla oculta («`/china/contenedores` (C4) y `/repuestos/contenedores` (B8) son **vistas sobre el transporte**, no entidades»). Cierra la discusión de H5 (dos fuentes de
+  naviera, puertos y fechas: `shipments` y `vehicle_transport`): la fuente es `vehicle_transport`. **Nada nuevo debería escribir naviera, puertos ni fechas en `shipments`** mientras esto no se construya.
+- **Qué NO se hizo.** Nada: ni H4, ni H5, ni H6, ni H7 se tocan en este commit. Es un paso propio. Cuál de las opciones de §2.4 (L-A, D-A…) lo materializa y qué pasa con lo que sólo vive en `shipments` (el prorrateo de flete, el documento
+  común, `status` y `arrived_at`, la alerta `shipment_eta_due`) lo decide quien lo construya.
+
+### 2. La permanencia: lo que la fase pide de forma bloqueante no se vacía desde la propia entidad
+
+Es H2. En los tres flujos, mientras un vehículo, una unidad o un repuesto está en una fase, la base rechaza —con un mensaje que nombra la fase y el requisito— dejar vacío un dato que esa fase pide, o dejar por debajo de lo pedido un documento
+que exige. Cambiar el valor sigue permitido; lo que «sólo avisa» no frena. **No se bloquea, porque queda «fuera de regla» (H3, el paso siguiente):** un documento rechazado en la revisión, un requisito agregado o vuelto bloqueante con gente
+adentro, y el transporte heredado que vacía otro flujo (el vehículo de un repuesto que viaja con él). Las esperas tampoco: son de H10. Se construye en `20261004180000` (entrada de abajo).
+
+### 3. Un interruptor por fase para asignar contenedor o embarque, en los tres flujos
+
+Cada fase de cada flujo (USA, China y Repuestos) llevará un interruptor que diga si **en esa fase se puede asignar contenedor o embarque**. Es la respuesta a «hoy falta dónde **decirla**» de la auditoría (§1.b: «ningún flujo tiene, por fase, un
+dato "acá se puede asignar contenedor" o "acá se puede estar en un embarque"»).
+
+- **Qué ata.** Cierra la forma de H4 (`addVehicleToShipment` no mira la fase) y de H9 (el contenedor es texto libre y no mira la fase en ningún flujo): una vez que la fase lo diga, la base tiene qué hacer cumplir. Es una regla por fase y por
+  flujo, de la familia de las reglas de F1 (`docs/flujos-por-origen.md` §4): encendida o apagada desde `/configuracion/flujos`, con su soporte por flujo.
+- **Qué NO se hizo.** Nada: no existe el interruptor, ni su columna, ni su regla en la base. Es un paso propio.
+
+## 2026-10-04 — H2 de la auditoría de coherencia: lo que la fase actual pide de forma bloqueante no se vacía
+
+**Problema** (`docs/auditoria-coherencia.md`, H2; sondas a5, ea5, ra5 y x2). Un requisito era una **puerta de entrada**, no una condición de permanencia: `change_vehicle_state`, `change_china_unit_state` y `change_part_item_state` lo
+evalúan sólo al **entrar** a la fase («rechazar un documento o vaciar un dato después no hace retroceder a nadie», comentario del cuerpo vigente), así que el dato se vaciaba después —un `UPDATE` a `NULL`, el `DELETE` de la fila de
+transporte, un VIN en blanco, el contenedor entero de China, un documento borrado— y la entidad seguía en la fase y avanzaba. La decisión del dueño (entrada de arriba, #2): lo que la fase actual pide de forma bloqueante no se puede vaciar
+desde la propia entidad.
+
+**Medido, antes y después, con la misma sonda** (el arnés del anexo de la auditoría, dentro de `BEGIN … ROLLBACK`, como el dueño y como el admin; ahora es la sección F35 de `pnpm verify:leaks`):
+
+| Camino                                                                                                   | Antes                     | Después                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a5 · USA: `UPDATE vehicle_transport SET carrier_company_id = NULL` (lo que hace «Editar» en blanco)      | PASA                      | `23514` «El vehículo «…» (lote …) está en «Embarcado (naviera)», que pide el dato Naviera: no se puede dejar vacío…»                                                                                                                                                                                    |
+| a5 · USA: `DELETE` de la fila de transporte, el upsert con la naviera en blanco, el VIN en `NULL`/blanco | PASA                      | `23514`, los cuatro                                                                                                                                                                                                                                                                                     |
+| ea5 · China: `UPDATE china_unit_transport SET destination_port_id = NULL` desde la ficha                 | PASA                      | `23514` nombrando la unidad (modelo y VIN), la fase y el dato                                                                                                                                                                                                                                           |
+| ea5 · China: `set_china_container_transport` con `destination_port_id: null` en el contenedor entero     | PASA                      | `23514` nombrando la unidad que la fase obliga; **ninguna** unidad queda escrita                                                                                                                                                                                                                        |
+| ra5 · Repuestos: vaciar el contenedor, la naviera o el proveedor propios del repuesto                    | PASA                      | `23514` nombrando el repuesto, la fase y los datos                                                                                                                                                                                                                                                      |
+| ra5 · Repuestos: pasar «Viaja con el vehículo» cuando el vehículo no tiene el dato                       | PASA (transporte missing) | `23514`: es el propio repuesto el que lo vacía                                                                                                                                                                                                                                                          |
+| x2 · borrar un documento que la fase exige (los tres flujos, por la RPC)                                 | PASA (0 documentos)       | `23514` «…que exige el documento DUI (quedaría en 0 de 1)…»                                                                                                                                                                                                                                             |
+| x2 · USA: borrado físico, cambio de tipo, o los dos documentos de un solo `UPDATE`                       | PASA                      | `23514`                                                                                                                                                                                                                                                                                                 |
+| **Lo que NO se rechaza** (controles de la misma sonda)                                                   | —                         | pasa: cambiar el valor, un requisito que sólo avisa, un dato que la fase no pide, un documento rechazado en la revisión, lo que ya estaba fuera de regla, el transporte heredado que vacía el vehículo, un repuesto en stock, el cambio de fase, la papelera, el `CASCADE` y el `SET NULL` de un puerto |
+
+### Qué se cambió
+
+`20261004180000_phase_requirements_permanence.sql` — aditiva (sin tabla, columna ni política nuevas), una sola transacción. **Las tres RPC de cambio de fase no se tocan** y los tres evaluadores de dato tampoco (un test lo fija):
+
+1. **Un snapshot por flujo de «lo que la fase actual pide y hoy se cumple»** (`_vehicle_phase_kept`, `_china_unit_phase_kept`, `_part_item_phase_kept`): los requisitos bloqueantes de la fase actual —de dato, con **el mismo evaluador** que usa la RPC
+   (`_vehicle_field_is_set`, `_china_unit_field_is_set`, `_part_item_field_is_set`: se llaman, no se reescriben—; y de documento, con la cuenta de la RPC— que se cumplen ahora.
+2. **La cuenta de documentos es el CTE `doc_reqs` de la RPC, línea por línea** (`_vehicle_doc_requirement_counts`, `_china_unit_doc_requirement_counts`, `_part_item_doc_requirement_counts`). Como las RPC de cambio de fase no se pueden tocar para que la llamen, **la
+   igualdad se fija con un test** que compara el texto de las dos (`configuracion/lib/phase-permanence.sql-parity.test.ts`; probado cambiando un `status = 'approved'` en una: falla).
+3. **Triggers BEFORE/AFTER** que guardan el snapshot antes de la escritura (en una variable local a la transacción) y lo comparan después: si algo que se cumplía dejó de cumplirse, `23514` con el mensaje. Sobre `vehicle_transport` (`UPDATE` y
+   `DELETE`), `vehicles` (sólo `vin` y `current_lead_id`: `UPDATE OF` + `WHEN`), `vehicle_documents` (`UPDATE` de lo que baja la cuenta y `DELETE`), `china_unit_transport`, `china_units` (sólo `vin`) y `part_items`.
+4. **Los documentos de China y de Repuestos van por la RPC de borrado suave**, no por trigger: `delete_china_unit_document` y `delete_part_item_document` miden antes del `UPDATE` y comprueban después, con la misma comprobación que los triggers. Ver la decisión 5.
+5. **Un mensaje único** (`_phase_keep_message`): «El vehículo «X» (lote N) está en «Fase», que pide el dato Naviera: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.»
+   Con documentos: «…que exige el documento DUI (quedaría en 0 de 1): no se puede quitar… Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.» La unidad de China se nombra como en `set_china_container_transport` (C4): modelo y VIN.
+
+### Decisiones
+
+1. **Se rechaza lo que se cumplía y deja de cumplirse, no «lo que está vacío».** Una entidad que ya estaba fuera de regla —un requisito agregado o vuelto bloqueante con gente adentro (H3), un dato que nunca tuvo— se sigue editando: sólo se compara el
+   antes con el después. Es lo que mantiene la regla segura en producción, donde hoy hay vehículos en fases sin los datos que piden.
+2. **Mismo evaluador, no una copia** (lo pidió el dueño: «no pueden diferir»). Los datos los decide el evaluador de la RPC; los documentos, su cuenta con el texto de la RPC. La única diferencia, a propósito, es el piso: el trigger sólo mira que el
+   requisito siga llegando a `min_files`. El tope (`max_files`) lo hace cumplir la RPC al entrar; subir un archivo de más no es «vaciar».
+3. **El `status` de un documento no dispara nada.** Un documento rechazado en la revisión, o devuelto a «subido», queda fuera de regla (H3): la revisión es otro proceso y el dueño lo dejó afuera. Sí dispara el borrado suave, el borrado físico (USA), el
+   cambio de tipo y de formato, y mover el archivo a otra entidad.
+4. **Reemplazar un documento = subir el nuevo, aprobarlo, y recién ahí borrar el viejo.** Un archivo «subido» sin aprobar no cuenta (es la cuenta de la RPC), así que borrar el viejo antes de aprobar el nuevo se rechaza, con el mensaje que lo dice («Subí el
+   reemplazo y aprobalo antes de borrar este»). Es una consecuencia de usar la cuenta de la RPC y no una cuenta propia; si el dueño quiere que «subido» cuente para la permanencia, es otra regla.
+5. **Documentos de China y de Repuestos por la RPC y no por trigger.** Para esas dos tablas la RPC de borrado suave es la **única puerta**: el cliente sólo escribe `notes` y `status` (sin `GRANT` de `deleted_at`, `document_type_id` ni `mime_type`) y no hay
+   política de `DELETE` (sus propios comentarios lo dicen: «Única puerta»). Un trigger sobre esas tablas no cubriría nada que la RPC no cubra, y sus tests de estructura (`china-documents.sql-parity.test.ts` y `part-item-documents.sql-parity.test.ts`) fijan la lista
+   **exacta** de triggers de la tabla: agregarle dos los pone en rojo, y el criterio era que ningún test existente cambiara. Un test nuevo falla si alguien le da al cliente otra forma de bajar la cuenta (un `GRANT` de esas columnas, o una política de `DELETE`),
+   y obliga a decidir entonces. `vehicle_documents` sí lleva trigger: su política de `DELETE` existe y el cliente puede cambiarle el tipo.
+6. **Quedan afuera las escrituras que no son «desde la propia entidad».** Un `ON DELETE SET NULL` de una naviera o un puerto y el `CASCADE` de la purga o de la unidad corren **dentro de otro trigger** (`pg_trigger_depth() > 1`): ni el `BEFORE` ni el `AFTER`
+   los miran. Sin esa guarda, borrar un puerto en uso por un vehículo de una fase que lo pide se rechazaría con un mensaje sobre un vehículo (se midió: la sonda lo detecta). Y una entidad en la papelera o ya borrada no tiene fase que mantener (el snapshot da
+   `NULL`): la papelera le corta el cliente, la purga le borra el transporte y la regla no se opone.
+7. **Cambiar de fase no es vaciar.** Si la fase cambió entre el antes y el después no hay nada que comparar: entrar a una fase es de la RPC. (`change_part_item_state` y `change_china_unit_state` hacen `UPDATE` de la fila y dispararían el trigger de `part_items`
+   y de `china_units`.)
+8. **Un repuesto en stock (`surplus_at`) está fuera del flujo** —como lo trata la espera, que se apaga al pasarlo a stock—: no tiene fase que mantener. Sin esto, sacar un repuesto del stock a una venta suelta (que le cambia el proyecto y con él el transporte heredado)
+   se rechazaría.
+9. **Los requisitos `project.*` de un repuesto no se evalúan** (`project.vehicle_arrived` y `project.client_paid`): no son datos del repuesto sino hechos de otras tablas (la llegada del vehículo, los pagos del cliente). Los `item.*` sí, todos. Un test fija que los campos
+   del drawer sean exactamente las claves `item.*` del catálogo, para que una clave nueva obligue a decidir su campo.
+10. **El transporte heredado que vacía otro flujo no se bloquea** (lo pidió el dueño): vaciar el transporte **del vehículo** del que depende un repuesto que viaja con él se evalúa contra la fase **del vehículo**; el repuesto queda «fuera de regla»
+    (`part_item_transport.source` = `usa` con la naviera en `NULL`) y se sigue editando. Lo que sí se rechaza es que el propio repuesto lo vacíe: pasar «Viaja con el vehículo» cuando el vehículo no tiene el dato (el caso que pidió el dueño).
+11. **Sin excepción por rol.** Ni el dueño ni el admin pueden vaciar lo que la fase pide: es la decisión («la base rechaza»). Para sacarlo hay que mover la entidad de fase primero.
+12. **En la pantalla, el rechazo se lee entero y el aviso sale de los requisitos de la fase.** Todos los puntos donde se vacía muestran el mensaje de la base tal cual (`toastError`: la duración crece con el largo, hasta 15 s, porque 4 s no alcanzan para dos renglones; un
+    mensaje corto se muestra igual que antes). Y junto al campo que la fase pide **y que hoy tiene valor** sale «Lo pide la fase «X»: no se puede dejar vacío.» —en la tarjeta «Transporte» de USA y de China, en los datos de la unidad (VIN) y en el drawer del
+    repuesto—, calculado con las **filas de requisitos de la fase actual** (`vehicle_state_requirements`, `china_unit_state_requirements` en lo que la ficha ya traía, `part_state_requirements` por una lectura nueva), no con una copia. La hoja de contenedores de
+    China no avisa por unidad (no carga las fases de todas): dice en general que si la fase de alguna unidad pide un dato el cambio entero se rechaza nombrando la unidad.
+
+**Lo que la auditoría decía y el pedido contradecía (resuelto, anotado).** La auditoría describe ra5 como «se borra el transporte del vehículo (`logistics.transport.write`) → PASA, el repuesto sigue en su fase con transporte `missing`», es decir, **exactamente** el
+transporte heredado que el pedido manda **no** bloquear. Se resolvió así: ra5 se rehízo en dos mitades en F35 —**ra5 propio** (el repuesto vacía lo suyo, o pasa «Viaja con el vehículo» sin dato en el vehículo: ahora rechaza) y **ra5 heredado** (el vehículo vacía
+su transporte: sigue pasando y deja al repuesto fuera de regla, como pidió el dueño)—. Con esa lectura las dos instrucciones se cumplen. Si el dueño quería que el heredado también frene, es otra regla y toca otra tabla (la del vehículo, ya cubierta por a5 cuando el
+vehículo está en una fase que pide el dato).
+
+### Inventario de lo que escribe lo que la regla mira (src, SQL, seed y fixtures)
+
+| Escritor                                                                                                                                                                                                                                                         | Pasa por la regla?                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `upsertVehicleTransport` (tarjeta «Transporte» USA), `upsertChinaUnitTransport`, `saveChinaContainerTransport` (RPC), `updatePartItemField`, `setPartItemTransportFollows`, `saveChinaUnitData` (VIN), la edición del vehículo (VIN), `unlink_vehicle_from_lead` | **Sí**: el trigger de su tabla. Todas devuelven `error.message` tal cual                                                                                 |
+| `delete_vehicle_document`, `delete_china_unit_document`, `delete_part_item_document`                                                                                                                                                                             | **Sí**: el trigger de `vehicle_documents`, y en China y Repuestos la comprobación de la RPC                                                              |
+| `change_vehicle_state`, `change_china_unit_state(s)`, `change_part_item_state(s)`, `process_ended_auctions`                                                                                                                                                      | No: cambian de fase (la regla compara dentro de la misma fase)                                                                                           |
+| `trash_vehicles`, `trash_restore`, `_trash_purge_one`, el `CASCADE` de `delete_china_unit` y de `vehicles`                                                                                                                                                       | No: el vehículo no está vivo, o corre dentro de otro trigger                                                                                             |
+| `mark_part_item_surplus`, `move_part_item_to_project`                                                                                                                                                                                                            | No: un repuesto en stock está fuera del flujo (y el segundo lo saca de ahí)                                                                              |
+| `ON DELETE SET NULL` de contactos y puertos hacia el transporte                                                                                                                                                                                                  | No: corren dentro de otro trigger                                                                                                                        |
+| La seed, `e2e/fixtures/db.ts` (cada limpieza) y las sondas que posicionan como `postgres`                                                                                                                                                                        | No cambian: sólo insertan, borran por `CASCADE` o borran documentos de China y de Repuestos (sin trigger). La seed corre entera tras `supabase db reset` |
+
+### Lo que se vio y no se tocó
+
+- **H3–H15 no se tocaron.** H3 es el paso siguiente: la lista «fuera de regla» (quiénes están en una fase sin cumplir lo que pide) **no se construyó**; esta regla sólo hace que nadie salga de la regla por su cuenta.
+- **El `rls_sweep` de `rbac-smoke` ya no puede borrar todos los documentos de vehículos.** Su `DELETE FROM vehicle_documents` (como dueño y como admin) ahora da `23514` porque la seed tiene vehículos en fases que exigen documentos: son las **dos únicas líneas** que cambiaron
+  en `baseline.csv` (`state_transition` sin una línea de diferencia, `baseline-policies.sql` idéntico). Es la consecuencia directa de la regla, no un hueco: se regeneró y está en el historial de `docs/rbac/README.md`.
+- **El aviso previo no está en la hoja de contenedores de China ni en el borrado de documentos.** En la hoja porque no carga la fase de cada unidad (dice en general que la regla existe y el rechazo nombra la unidad); en el borrado porque el diálogo de confirmación no
+  conoce los requisitos, y el rechazo —con el nombre del documento y la cuenta— es legible.
+- **`scraped-vehicle-modal` (el alta/edición del vehículo) mostraba el error truncado a una línea** (`truncate`): con este mensaje se habría cortado. Se le sacó el `truncate` y se le puso `role="alert"`; es el único cambio de esa pantalla.
+- **Los toasts duran 4 s** (`<Toaster>` sin opciones): por eso `toastError`. No se cambió el valor global.
+- **Una columna nueva que lee un evaluador de dato:** `part_items` no lleva lista `UPDATE OF` (se decide por el resultado del evaluador); `vehicles` y `china_units` sí, y un test compara la lista con las columnas que el evaluador lee de esas tablas.
+
+### El test existente que cambió
+
+`e2e/china-documentos.spec.ts`, el test «BL (sólo PDF)…», paso 7. Mueve la unidad a una fase que exige un PDF aprobado y **después borra ese único PDF** esperando que se borre («Borrar es suave…»). Es exactamente lo que el dueño decidió prohibir: con H2 la base lo
+rechaza («quedaría en 0 de 1»). Ningún diseño lo evita —no es un efecto colateral sino la regla—, así que el test afirmaba lo contrario de la decisión y había que cambiarlo, no la regla. **Qué cambió, sin tocar el fixture:**
+
+1. **Paso 7, el rechazo:** «Borrar sample.pdf» con la unidad **en** la fase que exige el BL: el mensaje de la base se lee en pantalla (el documento, la fase, «quedaría en 0 de 1») y el documento sigue ahí, aprobado, vivo y con su objeto.
+2. **Paso 8, salir de la regla:** la unidad se mueve por la pantalla a la fase final del fixture (`boat → end` está en el grafo y `end` no pide el BL), así que no hizo falta pasar el requisito a «sólo avisa».
+3. **Paso 9, el borrado suave:** recién ahí se borra, con las aserciones de siempre, tal cual: la fila queda con `deleted: true`, el **objeto** de Storage queda y `storage_object_refcount` lo cuenta.
+
+El resto del test (armar el requisito desde la pantalla, anticiparlo en la ficha, rechazar una imagen, subir sin revisar, aprobar, mover, abrir el archivo) no se tocó.
+
+**Reemplazar un documento exigido obliga a aprobar el nuevo antes de borrar el viejo** (decisión 4): un archivo «subido» sin aprobar no cuenta, así que subir el nuevo y borrar el viejo de inmediato se rechaza; el camino es subir, aprobar y recién entonces borrar. Lo mide la sonda F35
+(«reemplazar subiendo el nuevo SIN aprobarlo… se rechaza» y «con el nuevo ya aprobado, borrar el viejo pasa») y lo dice el propio mensaje («Subí el reemplazo y aprobalo antes de borrar este»).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): la migración 131 y la seed aplicadas sin tocar la seed. `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados (el delta del snapshot es lo agregado y el digest);
+  `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `prettier --check` limpio sobre lo tocado.
+- **Tests:** `pnpm test` verde (**5212**, +66 sobre los 5146 de H1; el único skip es el generador opt-in del golden de tarjetas). **Ningún test unitario ni de `sql-parity` existente cambió** (sí uno e2e: ver «El test existente que cambió»). Nuevos: `configuracion/lib/phase-permanence.sql-parity.test.ts` (37: la cuenta de documentos
+  textual contra las tres RPC —probado cambiando un `status` en una—, el evaluador llamado una sola vez, los triggers y sus eventos, que `status` no dispara, las listas `UPDATE OF`, que el DELETE sin trigger es el que la API no puede hacer, la
+  puerta única de los documentos de China y Repuestos, y que todo esté cerrado a `anon`), `src/lib/phase-lock.test.ts`, `src/lib/toast-error.test.ts`, `china/lib/unit-phase-lock.test.ts`, `repuestos/lib/item-phase-lock.test.ts` (con la paridad de claves
+  contra el catálogo) y `logistica/components/vehicle-transport-phase-lock.test.tsx`. `test/sql-parity/manifest.ts` suma las funciones y los triggers, y `trash-readers.ts` clasifica `_vehicle_phase_kept` y `_vehicle_phase_keep_check` como `filtra` (la
+  clasificación que ese test pide a propósito para toda `DEFINER` nueva que lee vehículos).
+- **`pnpm verify:leaks`: 414 OK · 0 FAIL** (los 343 de antes y los 71 de F35: a5, ea5, ra5 y x2 para el dueño y el admin, más los controles de lo que no tiene que frenar). Se probó **rompiéndolo a propósito**: sin los triggers de USA 27 fallan, sin el de
+  `china_unit_transport` 5, sin el de `part_items` 8, con el merge de snapshots sin unión 3, y con la guarda de profundidad quitada el `SET NULL` de un puerto en uso se rechaza (lo detecta).
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline-policies.sql` idéntico y `baseline.csv` con **dos líneas** distintas (el barrido `DELETE FROM vehicle_documents` del dueño y del admin, ver «Lo que se vio»); `state_transition`
+  sin una línea de diferencia. Regenerado y anotado en el historial de `docs/rbac/README.md`.
+- **e2e: la suite completa, 221 de 221** (20,3 min, una sola corrida, sin reintentos; los 217 de D1/H1 más los 4 de `fases-permanencia.spec.ts`), sobre un `db reset` limpio con kong reiniciado. Nuevo: `e2e/fases-permanencia.spec.ts` (4 tests): el aviso junto al campo y el rechazo legible en la tarjeta «Transporte» de USA, en el drawer del repuesto, en el borrado de un documento y en la hoja de contenedores de China, con la base sin cambios.
+  Cambió uno existente (`china-documentos.spec.ts`, paso 7: ver abajo); los demás pasan sin tocarse.

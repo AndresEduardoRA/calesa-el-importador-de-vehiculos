@@ -412,6 +412,34 @@ export const MANIFEST_FUNCTIONS = [
   '_china_unit_reached_state',
   '_project_china_wait',
   'enforce_part_project_china_unit',
+
+  // configuracion/lib/phase-permanence.sql-parity.test.ts: H2 de docs/auditoria-coherencia.md
+  // (migración 20261004180000) — lo que la fase ACTUAL pide de forma bloqueante no se puede vaciar
+  // desde la propia entidad. Las tres cuentas de documentos son el CTE `doc_reqs` de las tres RPC
+  // de cambio de fase, igual (change_vehicle_state, change_china_unit_state y change_part_item_state
+  // ya están arriba y NO se tocan); los tres snapshots llaman a los evaluadores de dato que ya están
+  // arriba (_vehicle_field_is_set, _china_unit_field_is_set y _part_item_field_is_set); los seis
+  // triggers comparan antes y después con ellos. Los documentos de China y de Repuestos no llevan
+  // trigger: su única puerta es la RPC de borrado suave (delete_china_unit_document y
+  // delete_part_item_document, ya arriba), que llama a la misma comprobación.
+  '_vehicle_doc_requirement_counts',
+  '_china_unit_doc_requirement_counts',
+  '_part_item_doc_requirement_counts',
+  '_vehicle_phase_kept',
+  '_china_unit_phase_kept',
+  '_part_item_phase_kept',
+  '_phase_keep_merge',
+  '_phase_keep_lost',
+  '_phase_keep_message',
+  '_vehicle_phase_keep_check',
+  '_china_unit_phase_keep_check',
+  '_part_item_phase_keep_check',
+  'vehicle_phase_keep_before',
+  'vehicle_phase_keep_after',
+  'china_unit_phase_keep_before',
+  'china_unit_phase_keep_after',
+  'part_item_phase_keep_before',
+  'part_item_phase_keep_after',
 ] as const
 
 /**
@@ -1117,6 +1145,25 @@ export const MANIFEST_TRIGGERS = [
   // china/lib/china-parts.sql-parity.test.ts (C6, §3.1, §3.6): vincular una unidad a un proyecto
   // exige poder VERLA y una unidad tiene un solo proyecto.
   'trg_part_projects_china_unit',
+  // configuracion/lib/phase-permanence.sql-parity.test.ts (H2): los pares BEFORE/AFTER que hacen
+  // cumplir «lo que la fase pide no se vacía». Cada tabla de la que sale un dato que una fase
+  // puede pedir, y vehicle_documents (la única tabla de documentos con DELETE y con columnas de
+  // conteo escribibles por la API); no se disparan por `status` (un documento rechazado queda
+  // fuera de regla, H3).
+  'trg_vehicle_transport_phase_keep_b',
+  'trg_vehicle_transport_phase_keep_a',
+  'trg_vehicles_phase_keep_b',
+  'trg_vehicles_phase_keep_a',
+  'trg_vehicle_documents_phase_keep_b',
+  'trg_vehicle_documents_phase_keep_a',
+  'trg_vehicle_documents_phase_keep_del_b',
+  'trg_vehicle_documents_phase_keep_del_a',
+  'trg_china_unit_transport_phase_keep_b',
+  'trg_china_unit_transport_phase_keep_a',
+  'trg_china_units_phase_keep_b',
+  'trg_china_units_phase_keep_a',
+  'trg_part_items_phase_keep_b',
+  'trg_part_items_phase_keep_a',
 ] as const
 
 /**

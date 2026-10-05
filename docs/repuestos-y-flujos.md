@@ -264,8 +264,10 @@ es nula y, si es texto, no está en blanco. Una FK cuya fila apuntada se borró
 **No bloqueante** — no frena: sigue siendo aviso en el progreso de documentos y
 en el inspector, como hoy.
 
-**Cuándo** — sólo al **entrar** a la fase. Rechazar un documento o vaciar un
-dato después no hace retroceder a nadie (igual que hoy).
+**Cuándo** — se evalúa al **entrar** a la fase. Rechazar un documento después no
+hace retroceder a nadie (igual que hoy). _(Desde H2, 2026-10-04, la base además
+rechaza **vaciar** ese dato o **quitar** ese documento mientras la entidad siga en
+la fase: `docs/DECISIONES.md`, «H2 de la auditoría de coherencia».)_
 
 ### 2.3 Catálogo de datos evaluables
 

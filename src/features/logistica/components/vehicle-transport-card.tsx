@@ -6,6 +6,7 @@ import { Pencil, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/dates'
 import type { ContactOption } from '@/features/contactos/lib/contact-category-purpose'
+import type { PhaseLock } from '@/lib/phase-lock'
 import type { VehicleTransport } from '@/types/database'
 import type { ActionResult } from '../types'
 import type { FlowTransportOptions } from '@/features/configuracion/lib/flow-transport'
@@ -33,6 +34,8 @@ export interface VehicleTransportCardProps {
   carrier: ContactOption | null
   /** La oferta del flujo USA para los selectores; `null` sin permiso de editar. */
   offer: FlowTransportOptions | null
+  /** Lo que la fase actual pide y no se puede vaciar (H2); `null` sin nada que avisar. */
+  phaseLock?: PhaseLock | null
   canWrite: boolean
   /** Ya atada al vehículo por la página (mismo patrón que `ExpensesPanel`). */
   onSave: (fd: FormData) => Promise<ActionResult>
@@ -57,6 +60,7 @@ export function VehicleTransportCardBody({
   ports,
   carrier,
   offer,
+  phaseLock,
   canWrite,
   onSave,
 }: VehicleTransportCardProps) {
@@ -142,6 +146,7 @@ export function VehicleTransportCardBody({
           ports={ports}
           carrier={carrier}
           offer={offer}
+          phaseLock={phaseLock ?? null}
           action={onSave}
         />
       )}

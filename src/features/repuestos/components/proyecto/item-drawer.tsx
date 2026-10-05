@@ -10,7 +10,7 @@ import type {
   PartDocument,
   ProjectWait,
 } from '../../lib/item-documents'
-import type { ItemFieldValue } from '../../lib/item-fields'
+import { itemPhaseLock, type ItemFieldValue } from '../../lib/item-fields'
 import type {
   ItemActionResult,
   ItemOptions,
@@ -54,6 +54,7 @@ export function ItemDrawer({
   vehicleLinked,
   documents,
   documentRequirements,
+  blockingFieldKeysByState = {},
   waits,
   documentTypes,
   canWriteDocuments,
@@ -83,6 +84,8 @@ export function ItemDrawer({
   /** Los archivos de ESTE repuesto. */
   documents: readonly PartDocument[]
   documentRequirements: readonly DocumentRequirement[]
+  /** Los datos que cada fase pide como bloqueantes (H2): sin ellos no hay aviso junto a los campos. */
+  blockingFieldKeysByState?: Readonly<Record<string, readonly string[]>>
   /** Las esperas de las fases al vehículo del proyecto (E2). */
   waits: readonly ProjectWait[]
   documentTypes: readonly DocumentTypeOption[]
@@ -195,6 +198,7 @@ export function ItemDrawer({
               options={options}
               canEdit={canEdit}
               vehicleLinked={vehicleLinked}
+              phaseLock={itemPhaseLock(item, states, blockingFieldKeysByState)}
               onSaveField={onSaveField}
               onSetTravelsWithVehicle={onSetTravelsWithVehicle}
               onInvalid={onInvalid}

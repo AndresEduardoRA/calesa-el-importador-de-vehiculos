@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:7d2f3b9e3bff81a74b9b78a615ba1f4bec01e426d5572b4cafd0dd1037617228",
+  "migrationsDigest": "sha256:0d281c7b8ecc898a8300a4db14632fa57a222084b4cdb0b2d9c9b858bcdc03c9",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -131,12 +131,19 @@
     "20261004140000_china_parts.sql",
     "20261004150000_china_stalled_notification_type.sql",
     "20261004160000_china_stalled_units.sql",
-    "20261004170000_vehicles_phase_only_by_rpc.sql"
+    "20261004170000_vehicles_phase_only_by_rpc.sql",
+    "20261004180000_phase_requirements_permanence.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
       "src": "\n  SELECT CASE\n    WHEN p_import_source IS DISTINCT FROM 'china'\n      THEN 'no es una venta China (sólo esas crean unidades China)'\n    WHEN p_kind IS DISTINCT FROM 'final'\n      THEN 'todavía es preliminar: las unidades se crean cuando la venta es final'\n    WHEN p_status = 'invalid'\n      THEN 'está invalidada'\n    WHEN p_status IS DISTINCT FROM 'active'\n      THEN 'está reportada'\n    WHEN p_office_vehicle_id IS NOT NULL\n      THEN 'es de una unidad de Oficina (ya tiene un vehículo físico y no viaja desde China)'\n  END\n",
       "args": "p_import_source text, p_kind text, p_status text, p_office_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_china_unit_doc_requirement_counts": {
+      "src": "\n    select req.id, dt.name, req.min_files, req.max_files, req.allowed_mime_types,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           )\n      from public.china_unit_state_requirements req\n      join public.china_document_types dt on dt.id = req.document_type_id\n      left join public.china_unit_documents pd\n             on pd.unit_id = p_unit_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n",
+      "args": "p_unit_id uuid, p_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -149,6 +156,18 @@
     "_china_unit_parts_wait_facts": {
       "src": "\n  WITH s AS (\n    SELECT r.status\n      FROM public.part_projects p\n      JOIN public.part_items i ON i.project_id = p.id AND i.surplus_at IS NULL\n      CROSS JOIN LATERAL public._part_item_reached_state(i.id, p_part_state_id) r\n     WHERE p.china_unit_id = p_unit_id\n       AND p.closed_at IS NULL\n  )\n  SELECT count(*) > 0,\n         count(*)::integer,\n         (count(*) FILTER (WHERE s.status IN ('arrived', 'passed')))::integer,\n         (count(*) FILTER (WHERE s.status = 'ended'))::integer,\n         (count(*) FILTER (WHERE s.status = 'pending'))::integer\n    FROM s\n",
       "args": "p_unit_id uuid, p_part_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "_china_unit_phase_keep_check": {
+      "src": "\ndeclare\n  v_after  jsonb;\n  v_lost   uuid[];\n  v_state  uuid;\n  v_fields text[];\n  v_docs   text[];\nbegin\n  v_after := public._china_unit_phase_kept(p_unit_id);\n  v_lost  := public._phase_keep_lost(p_before, v_after);\n  if v_lost is null or cardinality(v_lost) = 0 then\n    return;\n  end if;\n\n  v_state := (v_after ->> 'state')::uuid;\n  select coalesce(array_agg(cat.label order by cat.label), '{}') into v_fields\n    from public.china_unit_state_requirements req\n    join public._china_unit_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.id = any (v_lost) and req.kind = 'field';\n  select coalesce(array_agg(dc.doc_name || format(' (quedaría en %s de %s)', dc.n_matching, dc.min_files)\n                            order by dc.doc_name), '{}') into v_docs\n    from public._china_unit_doc_requirement_counts(p_unit_id, v_state) dc\n   where dc.requirement_id = any (v_lost);\n\n  -- La unidad se nombra como en set_china_container_transport (C4): modelo y VIN.\n  raise exception '%', public._phase_keep_message(\n    'china_unit',\n    (select format('«%s»%s', u.model_label,\n                   case when u.vin is null then '' else ' (VIN ' || u.vin || ')' end)\n       from public.china_units u where u.id = p_unit_id),\n    (select s.name from public.china_unit_states s where s.id = v_state),\n    v_fields, v_docs)\n    using errcode = '23514';\nend;\n",
+      "args": "p_unit_id uuid, p_before text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "_china_unit_phase_kept": {
+      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select u.current_state_id into v_state\n    from public.china_units u\n   where u.id = p_unit_id;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.china_unit_state_requirements req\n        join public._china_unit_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and public._china_unit_field_is_set(p_unit_id, req.field_key)\n      union all\n      select dc.requirement_id\n        from public._china_unit_doc_requirement_counts(p_unit_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
+      "args": "p_unit_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -176,11 +195,29 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "_part_item_doc_requirement_counts": {
+      "src": "\n    select req.id, dt.name, req.min_files, req.max_files, req.allowed_mime_types,\n           count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(req.allowed_mime_types))\n           )\n      from public.part_state_requirements req\n      join public.part_document_types dt on dt.id = req.document_type_id\n      left join public.part_item_documents pd\n             on pd.item_id = p_item_id\n            and pd.document_type_id = req.document_type_id\n     where req.state_id = p_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n",
+      "args": "p_item_id uuid, p_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_part_item_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'item.supplier'            THEN i.supplier_company_id IS NOT NULL\n      WHEN 'item.courier'             THEN i.courier_company_id IS NOT NULL\n      WHEN 'item.carrier'             THEN t.carrier_company_id IS NOT NULL\n      WHEN 'item.workshop'            THEN i.workshop_company_id IS NOT NULL\n      WHEN 'item.us_warehouse'        THEN i.us_warehouse_company_id IS NOT NULL\n      WHEN 'item.tracking_number'     THEN NULLIF(BTRIM(i.tracking_number), '') IS NOT NULL\n      WHEN 'item.container_number'    THEN NULLIF(BTRIM(t.container_number), '') IS NOT NULL\n      WHEN 'item.transport_mode'      THEN i.transport_mode_id IS NOT NULL\n      WHEN 'item.origin_port'         THEN t.origin_port_id IS NOT NULL\n      WHEN 'item.destination_port'    THEN t.destination_port_id IS NOT NULL\n      WHEN 'item.departed_at'         THEN t.departed_at IS NOT NULL\n      WHEN 'item.eta'                 THEN t.eta IS NOT NULL\n      WHEN 'item.workshop_arrived_at' THEN i.workshop_arrived_at IS NOT NULL\n      WHEN 'item.price'               THEN i.price IS NOT NULL\n      WHEN 'project.vehicle_arrived'  THEN EXISTS (\n        SELECT 1\n          FROM public.part_projects pr\n         WHERE pr.id = i.project_id AND pr.kind = 'loose_sale')\n        OR EXISTS (\n        SELECT 1\n          FROM public.part_projects_vehicle_status(ARRAY[i.project_id]) s\n         WHERE s.status IN ('arrived', 'passed'))\n      WHEN 'project.client_paid'      THEN EXISTS (\n        SELECT 1 FROM public.part_project_payments pp WHERE pp.project_id = i.project_id)\n      ELSE false\n    END\n    FROM public.part_items i LEFT JOIN public.part_item_transport t ON t.item_id = i.id\n    WHERE i.id = p_item_id\n  ), false)\n",
       "args": "p_item_id uuid, p_field_key text",
       "config": ["search_path=public"],
       "securityDefiner": false
+    },
+    "_part_item_phase_keep_check": {
+      "src": "\ndeclare\n  v_after  jsonb;\n  v_lost   uuid[];\n  v_state  uuid;\n  v_fields text[];\n  v_docs   text[];\nbegin\n  v_after := public._part_item_phase_kept(p_item_id);\n  v_lost  := public._phase_keep_lost(p_before, v_after);\n  if v_lost is null or cardinality(v_lost) = 0 then\n    return;\n  end if;\n\n  v_state := (v_after ->> 'state')::uuid;\n  select coalesce(array_agg(cat.label order by cat.label), '{}') into v_fields\n    from public.part_state_requirements req\n    join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.id = any (v_lost) and req.kind = 'field';\n  select coalesce(array_agg(dc.doc_name || format(' (quedaría en %s de %s)', dc.n_matching, dc.min_files)\n                            order by dc.doc_name), '{}') into v_docs\n    from public._part_item_doc_requirement_counts(p_item_id, v_state) dc\n   where dc.requirement_id = any (v_lost);\n\n  raise exception '%', public._phase_keep_message(\n    'part_item',\n    (select format('«%s» (%s)', i.description, p.vehicle_label)\n       from public.part_items i join public.part_projects p on p.id = i.project_id\n      where i.id = p_item_id),\n    (select s.name from public.part_states s where s.id = v_state),\n    v_fields, v_docs)\n    using errcode = '23514';\nend;\n",
+      "args": "p_item_id uuid, p_before text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "_part_item_phase_kept": {
+      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select i.current_state_id into v_state\n    from public.part_items i\n   where i.id = p_item_id and i.surplus_at is null;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.part_state_requirements req\n        join public._part_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and left(req.field_key, 5) = 'item.'\n         and public._part_item_field_is_set(p_item_id, req.field_key)\n      union all\n      select dc.requirement_id\n        from public._part_item_doc_requirement_counts(p_item_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
+      "args": "p_item_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "_part_item_reached_state": {
       "src": "\n  SELECT x.status,\n         x.reached_on,\n         CASE WHEN x.status = 'ended' THEN x.current_name END\n    FROM (\n      SELECT CASE\n               WHEN h.first_at IS NOT NULL THEN 'arrived'\n               WHEN i.current_state_id = q.id THEN 'passed'\n               -- Terminó en una fase final sin haber pisado Q: no llegó (un «PERDIDO»).\n               WHEN COALESCE(cs.is_final, false) THEN 'ended'\n               WHEN cs.sort_order > q.sort_order THEN 'passed'\n               ELSE 'pending'\n             END AS status,\n             (h.first_at AT TIME ZONE 'America/La_Paz')::date AS reached_on,\n             cs.name AS current_name\n        FROM public.part_items i\n        JOIN public.part_states q ON q.id = p_state_id\n        LEFT JOIN public.part_states cs ON cs.id = i.current_state_id\n        LEFT JOIN LATERAL (\n          SELECT min(hh.changed_at) AS first_at\n            FROM public.part_item_state_history hh\n           WHERE hh.item_id = i.id AND hh.to_state_id = q.id\n        ) h ON true\n       WHERE i.id = p_item_id\n    ) x\n",
@@ -212,6 +249,24 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "_phase_keep_lost": {
+      "src": "\ndeclare\n  v_before jsonb;\nbegin\n  if p_before is null or p_before in ('', '-') or p_after is null then\n    return null;\n  end if;\n  v_before := p_before::jsonb;\n  if (v_before -> 'state') is distinct from (p_after -> 'state') then\n    return null;\n  end if;\n  return array(\n    select e::uuid from jsonb_array_elements_text(v_before -> 'kept') e\n    except\n    select e::uuid from jsonb_array_elements_text(p_after -> 'kept') e\n  );\nend;\n",
+      "args": "p_before text, p_after jsonb",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_phase_keep_merge": {
+      "src": "\ndeclare\n  v_pending jsonb;\nbegin\n  if p_now is null then\n    return coalesce(nullif(p_pending, ''), '-');\n  end if;\n  if p_pending is null or p_pending in ('', '-') then\n    return p_now::text;\n  end if;\n  v_pending := p_pending::jsonb;\n  if (v_pending -> 'state') is distinct from (p_now -> 'state') then\n    return p_now::text;\n  end if;\n  return jsonb_build_object(\n    'state', p_now -> 'state',\n    'kept', (\n      select coalesce(jsonb_agg(distinct u.e), '[]'::jsonb)\n        from (\n          select jsonb_array_elements(v_pending -> 'kept') as e\n          union\n          select jsonb_array_elements(p_now -> 'kept')\n        ) u\n    )\n  )::text;\nend;\n",
+      "args": "p_pending text, p_now jsonb",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_phase_keep_message": {
+      "src": "\ndeclare\n  v_noun   text := case p_kind when 'vehicle' then 'El vehículo' when 'china_unit' then 'La unidad' else 'El repuesto' end;\n  v_move   text := case p_kind when 'vehicle' then 'el vehículo' when 'china_unit' then 'la unidad' else 'el repuesto' end;\n  v_has_f  boolean := coalesce(cardinality(p_fields), 0) > 0;\n  v_has_d  boolean := coalesce(cardinality(p_docs), 0) > 0;\n  v_asks   text;\n  v_verb   text;\n  v_advice text;\nbegin\n  v_asks := concat_ws(' y ',\n    case when v_has_f then 'pide '\n           || case when cardinality(p_fields) = 1 then 'el dato ' else 'los datos ' end\n           || array_to_string(p_fields, ', ') end,\n    case when v_has_d then 'exige '\n           || case when cardinality(p_docs) = 1 then 'el documento ' else 'los documentos ' end\n           || array_to_string(p_docs, ', ') end);\n  v_verb := case\n    when v_has_f and v_has_d then 'dejar vacío ni quitar'\n    when v_has_d then 'quitar'\n    else 'dejar vacío'\n  end;\n  v_advice := concat_ws(' ',\n    case when v_has_f then 'Cargá otro valor, o mové ' || v_move || ' de fase antes.' end,\n    case when v_has_d then 'Subí el reemplazo y aprobalo antes de borrar este, o mové ' || v_move || ' de fase.' end);\n  return format('%s %s está en «%s», que %s: no se puede %s mientras siga en esa fase. No se guardó el cambio. %s',\n                v_noun, p_entity, p_phase, v_asks, v_verb, v_advice);\nend;\n",
+      "args": "p_kind text, p_entity text, p_phase text, p_fields text[], p_docs text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_project_china_wait": {
       "src": "\n  SELECT r.status, r.ended_in\n    FROM public.part_projects p\n   CROSS JOIN LATERAL public._china_unit_reached_state(p.china_unit_id, p_china_state_id) r\n   WHERE p.id = p_project_id\n     AND p.china_unit_id IS NOT NULL\n",
       "args": "p_project_id uuid, p_china_state_id uuid",
@@ -230,6 +285,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "_vehicle_doc_requirement_counts": {
+      "src": "\n    select req.id, dt.name, req.min_files, req.max_files, req.allowed_mime_types,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           )\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n",
+      "args": "p_vehicle_id uuid, p_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_vehicle_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
       "args": "p_vehicle_id uuid, p_field_key text",
@@ -245,6 +306,18 @@
     "_vehicle_parts_wait_facts": {
       "src": "\n  WITH s AS (\n    SELECT r.status\n      FROM public.part_projects p\n      JOIN public.part_items i ON i.project_id = p.id AND i.surplus_at IS NULL\n      CROSS JOIN LATERAL public._part_item_reached_state(i.id, p_part_state_id) r\n     WHERE p.vehicle_id = p_vehicle_id\n       AND p.closed_at IS NULL\n  )\n  SELECT count(*) > 0,\n         count(*)::integer,\n         (count(*) FILTER (WHERE s.status IN ('arrived', 'passed')))::integer,\n         (count(*) FILTER (WHERE s.status = 'ended'))::integer,\n         (count(*) FILTER (WHERE s.status = 'pending'))::integer\n    FROM s\n",
       "args": "p_vehicle_id uuid, p_part_state_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "_vehicle_phase_keep_check": {
+      "src": "\ndeclare\n  v_after  jsonb;\n  v_lost   uuid[];\n  v_state  uuid;\n  v_fields text[];\n  v_docs   text[];\nbegin\n  v_after := public._vehicle_phase_kept(p_vehicle_id);\n  v_lost  := public._phase_keep_lost(p_before, v_after);\n  if v_lost is null or cardinality(v_lost) = 0 then\n    return;\n  end if;\n\n  v_state := (v_after ->> 'state')::uuid;\n  select coalesce(array_agg(cat.label order by cat.label), '{}') into v_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.id = any (v_lost) and req.kind = 'field';\n  select coalesce(array_agg(dc.doc_name || format(' (quedaría en %s de %s)', dc.n_matching, dc.min_files)\n                            order by dc.doc_name), '{}') into v_docs\n    from public._vehicle_doc_requirement_counts(p_vehicle_id, v_state) dc\n   where dc.requirement_id = any (v_lost);\n\n  raise exception '%', public._phase_keep_message(\n    'vehicle',\n    (select format('«%s» (lote %s)', v.name, v.lot) from public.vehicles v\n      where v.id = p_vehicle_id and v.deleted_at is null),\n    (select s.name from public.vehicle_states s where s.id = v_state),\n    v_fields, v_docs)\n    using errcode = '23514';\nend;\n",
+      "args": "p_vehicle_id uuid, p_before text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "_vehicle_phase_kept": {
+      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select v.current_state_id into v_state\n    from public.vehicles v\n   where v.id = p_vehicle_id and v.deleted_at is null;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and public._vehicle_field_is_set(p_vehicle_id, req.field_key)\n      union all\n      select dc.requirement_id\n        from public._vehicle_doc_requirement_counts(p_vehicle_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
+      "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -422,6 +495,18 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "china_unit_phase_keep_after": {
+      "src": "\ndeclare\n  v_id     uuid;\n  v_key    text;\n  v_before text;\nbegin\n  if pg_trigger_depth() > 1 then\n    return null;\n  end if;\n  v_id     := (to_jsonb(old) ->> tg_argv[0])::uuid;\n  v_key    := 'phase_keep.c_' || replace(v_id::text, '-', '');\n  v_before := current_setting(v_key, true);\n  perform set_config(v_key, '', true);\n  perform public._china_unit_phase_keep_check(v_id, v_before);\n  return null;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "china_unit_phase_keep_before": {
+      "src": "\ndeclare\n  v_id  uuid;\n  v_key text;\nbegin\n  if pg_trigger_depth() = 1 then\n    v_id  := (to_jsonb(old) ->> tg_argv[0])::uuid;\n    v_key := 'phase_keep.c_' || replace(v_id::text, '-', '');\n    perform set_config(v_key,\n      public._phase_keep_merge(current_setting(v_key, true), public._china_unit_phase_kept(v_id)), true);\n  end if;\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "china_unit_waits": {
       "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.china_units u\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND f.applies\n     AND public.has_permission('china.unit.read')\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_china_unit_state): los lectores de TypeScript lo conservan.\n   ORDER BY u.id, r.state_id, ps.name, r.id\n",
       "args": "p_unit_ids uuid[]",
@@ -501,7 +586,7 @@
       "securityDefiner": true
     },
     "delete_china_unit_document": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.document.write') then\n    raise exception 'No tenés permiso para gestionar documentos de unidades China.'\n      using errcode = '42501';\n  end if;\n\n  update public.china_unit_documents\n     set deleted_at = now(), deleted_by = auth.uid()\n   where id = p_document_id and deleted_at is null;\n\n  if not found then\n    raise exception 'El documento % no existe: puede que ya lo hayan borrado.', p_document_id\n      using errcode = '23503';\n  end if;\nend;\n",
+      "src": "\ndeclare\n  v_unit   uuid;\n  v_before text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.document.write') then\n    raise exception 'No tenés permiso para gestionar documentos de unidades China.'\n      using errcode = '42501';\n  end if;\n\n  -- H2: lo que la fase de la unidad exige se mide antes y después, con el evaluador de la RPC de\n  -- cambio de fase (_china_unit_doc_requirement_counts). Un documento inexistente no tiene unidad:\n  -- el snapshot es '-' y el `not found` de abajo da el mensaje de siempre.\n  select d.unit_id into v_unit\n    from public.china_unit_documents d\n   where d.id = p_document_id and d.deleted_at is null;\n  v_before := coalesce(public._china_unit_phase_kept(v_unit)::text, '-');\n\n  update public.china_unit_documents\n     set deleted_at = now(), deleted_by = auth.uid()\n   where id = p_document_id and deleted_at is null;\n\n  if not found then\n    raise exception 'El documento % no existe: puede que ya lo hayan borrado.', p_document_id\n      using errcode = '23503';\n  end if;\n\n  perform public._china_unit_phase_keep_check(v_unit, v_before);\nend;\n",
       "args": "p_document_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -525,7 +610,7 @@
       "securityDefiner": true
     },
     "delete_part_item_document": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.document.write') then\n    raise exception 'No tenés permiso para gestionar documentos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  update public.part_item_documents\n     set deleted_at = now(), deleted_by = auth.uid()\n   where id = p_document_id and deleted_at is null;\n\n  if not found then\n    raise exception 'El documento % no existe: puede que ya lo hayan borrado.', p_document_id\n      using errcode = '23503';\n  end if;\nend;\n",
+      "src": "\ndeclare\n  v_item   uuid;\n  v_before text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.document.write') then\n    raise exception 'No tenés permiso para gestionar documentos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- H2: lo que la fase del repuesto exige se mide antes y después, con el evaluador de la RPC de\n  -- cambio de fase (_part_item_doc_requirement_counts).\n  select d.item_id into v_item\n    from public.part_item_documents d\n   where d.id = p_document_id and d.deleted_at is null;\n  v_before := coalesce(public._part_item_phase_kept(v_item)::text, '-');\n\n  update public.part_item_documents\n     set deleted_at = now(), deleted_by = auth.uid()\n   where id = p_document_id and deleted_at is null;\n\n  if not found then\n    raise exception 'El documento % no existe: puede que ya lo hayan borrado.', p_document_id\n      using errcode = '23503';\n  end if;\n\n  perform public._part_item_phase_keep_check(v_item, v_before);\nend;\n",
       "args": "p_document_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -814,6 +899,18 @@
     },
     "part_flow_counts": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (public.has_permission('flows.parts.write')\n          or public.has_permission('parts.project.read')) then\n    raise exception 'No tenés permiso para ver el flujo de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select s.id,\n           (select count(*) from public.part_items i\n             where i.current_state_id = s.id),\n           (select count(distinct h.item_id) from public.part_item_state_history h\n             where h.from_state_id = s.id or h.to_state_id = s.id)\n      from public.part_states s;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "part_item_phase_keep_after": {
+      "src": "\ndeclare\n  v_id     uuid;\n  v_key    text;\n  v_before text;\nbegin\n  if pg_trigger_depth() > 1 then\n    return null;\n  end if;\n  v_id     := (to_jsonb(old) ->> tg_argv[0])::uuid;\n  v_key    := 'phase_keep.p_' || replace(v_id::text, '-', '');\n  v_before := current_setting(v_key, true);\n  perform set_config(v_key, '', true);\n  perform public._part_item_phase_keep_check(v_id, v_before);\n  return null;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "part_item_phase_keep_before": {
+      "src": "\ndeclare\n  v_id  uuid;\n  v_key text;\nbegin\n  if pg_trigger_depth() = 1 then\n    v_id  := (to_jsonb(old) ->> tg_argv[0])::uuid;\n    v_key := 'phase_keep.p_' || replace(v_id::text, '-', '');\n    perform set_config(v_key,\n      public._phase_keep_merge(current_setting(v_key, true), public._part_item_phase_kept(v_id)), true);\n  end if;\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1195,6 +1292,18 @@
       "args": "p_source text, p_definition jsonb",
       "config": [],
       "securityDefiner": false
+    },
+    "vehicle_phase_keep_after": {
+      "src": "\ndeclare\n  v_id     uuid;\n  v_key    text;\n  v_before text;\nbegin\n  if pg_trigger_depth() > 1 then\n    return null;\n  end if;\n  v_id     := (to_jsonb(old) ->> tg_argv[0])::uuid;\n  v_key    := 'phase_keep.v_' || replace(v_id::text, '-', '');\n  v_before := current_setting(v_key, true);\n  perform set_config(v_key, '', true);\n  perform public._vehicle_phase_keep_check(v_id, v_before);\n  return null;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_phase_keep_before": {
+      "src": "\ndeclare\n  v_id  uuid;\n  v_key text;\nbegin\n  -- Una acción referencial (el CASCADE del vehículo, el SET NULL de una naviera o un puerto)\n  -- corre dentro de otro trigger: no es vaciar desde la propia entidad.\n  if pg_trigger_depth() = 1 then\n    v_id  := (to_jsonb(old) ->> tg_argv[0])::uuid;\n    v_key := 'phase_keep.v_' || replace(v_id::text, '-', '');\n    perform set_config(v_key,\n      public._phase_keep_merge(current_setting(v_key, true), public._vehicle_phase_kept(v_id)), true);\n  end if;\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "vehicle_transport_contact_name": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not (\n    public.has_permission('logistics.read.all')\n    or public.can_access_vehicle_logistics(p_vehicle_id)\n  ) then\n    return;\n  end if;\n\n  return query\n    select c.id, c.name\n      from public.vehicle_transport vt\n      join public.vehicles v on v.id = vt.vehicle_id\n      join public.contact_companies c on c.id = vt.carrier_company_id\n     where vt.vehicle_id = p_vehicle_id\n       and v.deleted_at is null;\nend;\n",
@@ -2560,12 +2669,40 @@
       "enabled": true,
       "execFunction": "enforce_china_unit_state_requirement_shape"
     },
+    "trg_china_unit_transport_phase_keep_a": {
+      "table": "china_unit_transport",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "china_unit_phase_keep_after"
+    },
+    "trg_china_unit_transport_phase_keep_b": {
+      "table": "china_unit_transport",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "china_unit_phase_keep_before"
+    },
     "trg_china_units_lead_visible": {
       "table": "china_units",
       "events": ["INSERT", "UPDATE"],
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_china_unit_lead_visible"
+    },
+    "trg_china_units_phase_keep_a": {
+      "table": "china_units",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "china_unit_phase_keep_after"
+    },
+    "trg_china_units_phase_keep_b": {
+      "table": "china_units",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "china_unit_phase_keep_before"
     },
     "trg_china_units_quote_cap": {
       "table": "china_units",
@@ -2629,6 +2766,20 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_part_item_note_author"
+    },
+    "trg_part_items_phase_keep_a": {
+      "table": "part_items",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "part_item_phase_keep_after"
+    },
+    "trg_part_items_phase_keep_b": {
+      "table": "part_items",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "part_item_phase_keep_before"
     },
     "trg_part_items_transport_follows": {
       "table": "part_items",
@@ -2763,6 +2914,34 @@
       "enabled": true,
       "execFunction": "enforce_vehicle_document_client_visible"
     },
+    "trg_vehicle_documents_phase_keep_a": {
+      "table": "vehicle_documents",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_after"
+    },
+    "trg_vehicle_documents_phase_keep_b": {
+      "table": "vehicle_documents",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_before"
+    },
+    "trg_vehicle_documents_phase_keep_del_a": {
+      "table": "vehicle_documents",
+      "events": ["DELETE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_after"
+    },
+    "trg_vehicle_documents_phase_keep_del_b": {
+      "table": "vehicle_documents",
+      "events": ["DELETE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_before"
+    },
     "trg_vehicle_state_allowed_roles_not_system": {
       "table": "vehicle_state_allowed_roles",
       "events": ["INSERT", "UPDATE"],
@@ -2790,6 +2969,34 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "enforce_vehicle_state_rule_marks"
+    },
+    "trg_vehicle_transport_phase_keep_a": {
+      "table": "vehicle_transport",
+      "events": ["DELETE", "UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_after"
+    },
+    "trg_vehicle_transport_phase_keep_b": {
+      "table": "vehicle_transport",
+      "events": ["DELETE", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_before"
+    },
+    "trg_vehicles_phase_keep_a": {
+      "table": "vehicles",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_after"
+    },
+    "trg_vehicles_phase_keep_b": {
+      "table": "vehicles",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_before"
     },
     "trg_vehicles_revalidate": {
       "table": "vehicles",
@@ -4696,10 +4903,28 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public._vehicle_doc_requirement_counts": {
+      "tables": ["vehicle_documents"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
     "public._vehicle_field_is_set": {
       "tables": ["vehicle_transport", "vehicles"],
       "webRelations": [],
       "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public._vehicle_phase_keep_check": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public._vehicle_phase_kept": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
       "mentionsDeletedAt": true
     },
     "public._vehicle_reached_state": {

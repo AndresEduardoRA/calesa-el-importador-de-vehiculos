@@ -26,6 +26,7 @@ import {
   getProjectDocuments,
   getProjectWaits,
 } from './item-documents'
+import { getBlockingFieldKeysByState } from './phase-field-locks'
 import { getPartStates } from './part-states'
 import { getVehicleArrivals } from './vehicle-arrival'
 import type {
@@ -164,6 +165,7 @@ export async function getProjectDetail(
     documentTypes,
     waits,
     unit,
+    blockingFieldKeysByState,
   ] = await Promise.all([
     readItems(supabase, id),
     readEffectiveTransport(supabase, id),
@@ -199,6 +201,8 @@ export async function getProjectDetail(
     project.china_unit_id
       ? getUnitForProject(supabase, project.china_unit_id)
       : Promise.resolve(null),
+    // H2: los datos que cada fase pide como bloqueantes, para avisar junto al campo del drawer.
+    getBlockingFieldKeysByState(supabase),
   ])
 
   // T2 (§5.4): lo que viaja con su vehículo trae el transporte del vehículo en vez del
@@ -253,6 +257,7 @@ export async function getProjectDetail(
     options,
     documents,
     documentRequirements,
+    blockingFieldKeysByState,
     waits,
     documentTypes,
     itemsTruncated: items.length >= API_MAX_ROWS,

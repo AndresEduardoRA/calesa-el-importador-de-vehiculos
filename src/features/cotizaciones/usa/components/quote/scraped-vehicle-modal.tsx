@@ -613,7 +613,9 @@ export function ScrapedVehicleModal({
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-(--color-line) p-4">
             <div className="min-w-0">
               {error && (
-                <p className="truncate text-sm text-(--color-rust)">{error}</p>
+                <p role="alert" className="text-sm text-(--color-rust-ink)">
+                  {error}
+                </p>
               )}
             </div>
             <div className="flex gap-2">

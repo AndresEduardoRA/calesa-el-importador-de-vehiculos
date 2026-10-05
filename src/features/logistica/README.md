@@ -2010,7 +2010,15 @@ requisito, pero no hay nada que abrir.
   `card`: envolverlo dos veces hubiera duplicado el título). `canWrite`
   (`logistics.transport.write`, ya en `getLogisticsPermissions()`) es la
   única bifurcación: sin ella, sólo lectura, sin botón «Editar» ni
-  «Completar transporte». `getVehicleTransportCard()`
+  «Completar transporte». **Lo que la fase actual pide no se vacía (H2)**: guardar en
+  blanco un dato que la fase del vehículo pide como bloqueante (la naviera, un puerto, el
+  contenedor…) lo rechaza la base (`vehicle_transport` lleva un trigger `BEFORE`/`AFTER`),
+  y el modal muestra el mensaje entero (`toastError`: un renglón de más no se va en 4 s) y
+  se queda abierto; junto a cada campo que la fase pide **y que hoy tiene valor** dice «Lo
+  pide la fase «X»: no se puede dejar vacío.», con `getVehiclePhaseLock()` (los
+  `vehicle_state_requirements` de la fase actual: no una copia de la regla) y `phaseLock` hasta
+  `VehicleTransportFormModal`. El `DELETE` de la fila también se rechaza.
+  `getVehicleTransportCard()`
   (`queries/vehicle-transport.ts`) junta la fila, **todos** los puertos (`ports:
 leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la naviera
   guardada (`vehicle_transport_contact_name`: lectura, mismo gate que la policy de la

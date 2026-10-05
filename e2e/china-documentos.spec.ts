@@ -30,7 +30,8 @@ import { loginAs } from './fixtures/login'
  *    pantalla de configuración; la ficha lo anticipa; una imagen no se sube; un PDF subido sin revisar
  *    sigue bloqueando (y la base dice por qué); aprobado, la unidad se mueve. El archivo está de verdad
  *    en Storage bajo `china/{unidad}/`, la base sabe quién lo subió, y borrarlo es suave (el objeto queda
- *    y el refcount lo cuenta).
+ *    y el refcount lo cuenta) — pero sólo con la unidad FUERA de la fase que lo exige: mientras siga
+ *    en ella la base lo rechaza (H2, `docs/DECISIONES.md`, 2026-10-04).
  *  - UN ROL con sólo `china.unit.read`: ve los documentos y abre el archivo, sin ningún control; la
  *    página de tipos de documento es un 404.
  *  - **STORAGE por la API real, con cada rol**: subir, bajar y borrar un documento de USA da lo de
@@ -369,7 +370,35 @@ test('«BL (sólo PDF)»: se pide desde la configuración y bloquea la unidad ha
   expect(download.status()).toBe(200)
   expect((await download.body()).subarray(0, 4).toString()).toBe('%PDF')
 
-  // ── 7. Borrar es suave: la fila queda con quién la borró, el OBJETO queda y el refcount lo cuenta ─
+  // ── 7. Con la unidad EN la fase que exige el BL, borrarlo se rechaza (H2) ──────────────────────
+  // Lo que la fase pide de forma bloqueante no se puede quitar desde la propia unidad: la base dice
+  // qué documento, en qué fase y cuánto quedaría, y el archivo sigue ahí. (Este paso borraba el PDF
+  // con la unidad ya en la fase que lo exige; H2, docs/DECISIONES.md, 2026-10-04, lo prohíbe.)
+  await page.reload()
+  await documents(page)
+    .getByRole('button', { name: 'Borrar sample.pdf' })
+    .click()
+  await page.getByRole('button', { name: 'Borrar', exact: true }).click()
+  const rejection = page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'No se guardó el cambio' })
+  await expect(rejection).toBeVisible()
+  await expect(rejection).toContainText(fx.names.boat)
+  await expect(rejection).toContainText(fx.names.typeBl)
+  await expect(rejection).toContainText('quedaría en 0 de 1')
+  await expect(documents(page).locator('[data-document-id]')).toHaveCount(1)
+  expect(chinaDocumentsOf(fx.unitId)[0]).toMatchObject({
+    status: 'approved',
+    deleted: false,
+    objectExists: true,
+  })
+
+  // ── 8. Sacar la unidad de la regla: pasa a la fase final, que no pide el BL ────────────────────
+  await page.getByLabel('Avanzar a').selectOption({ label: fx.names.end })
+  await page.getByRole('button', { name: 'Mover', exact: true }).click()
+  await expect.poll(() => chinaUnitStateName(fx.unitId)).toBe(fx.names.end)
+
+  // ── 9. Ya fuera de la fase que lo exige, borrar es suave: la fila queda con quién la borró, el OBJETO queda y el refcount lo cuenta ─
   await page.reload()
   await documents(page)
     .getByRole('button', { name: 'Borrar sample.pdf' })

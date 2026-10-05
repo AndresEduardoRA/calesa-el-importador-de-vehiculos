@@ -456,4 +456,15 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     ],
     why: 'Los criterios de §9 necesitan ver las raíces VIVAS (no las esconde ningún filtro: son justamente lo que se evalúa para proponerlas) y llama a _trash_preview sobre lo que matcheó para descartar cualquier bloqueo o advertencia de §7, sin opción de forzarlo.',
   },
+  // ── H2 (docs/auditoria-coherencia.md): lo que la fase de un vehículo pide no se vacía ─────────────
+  'public._vehicle_phase_kept': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Un vehículo en la papelera (o borrado) no tiene fase que mantener: devuelve NULL y el trigger no compara nada. Es lo que deja que la papelera le corte el cliente y la purga le borre el transporte sin que la regla se oponga.',
+  },
+  'public._vehicle_phase_keep_check': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Sólo lee el nombre y el lote para el mensaje, de un vehículo que _vehicle_phase_kept ya dio por vivo, y vuelve a filtrar deleted_at.',
+  },
 }

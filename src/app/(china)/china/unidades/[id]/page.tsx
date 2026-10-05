@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
 import { UnitDocumentsCard } from '@/features/china/components/ficha/documentos'
 import { documentRequirementsOf } from '@/features/china/lib/unit-documents'
+import { unitPhaseLock } from '@/features/china/lib/unit-requirements'
 import {
   UnitDataCard,
   UnitDeleteButton,
@@ -53,6 +54,12 @@ export default async function UnidadPage({
 
   const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
   const current = detail.states.find((s) => s.id === detail.stateId)
+  // H2: lo que la fase actual pide y no se puede vaciar, de los mismos requisitos de la ficha.
+  const phaseLock = unitPhaseLock(
+    detail.stateId,
+    detail.states,
+    detail.requirements,
+  )
   // Borrar sólo se ofrece mientras el historial es el de su alta, la unidad no tiene documentos y
   // no tiene proyecto de repuestos (la base lo vuelve a exigir, también por los borrados suave de los
   // documentos, que esta lista no ve, y por un proyecto que quien mira no lea).
@@ -123,6 +130,7 @@ export default async function UnidadPage({
           unitId={detail.id}
           transport={detail.transport}
           offer={detail.transportOffer}
+          phaseLock={phaseLock}
           canWrite={permissions.canWrite}
         />
         <UnitDataCard
@@ -131,6 +139,7 @@ export default async function UnidadPage({
           clientName={detail.clientName}
           clientPhone={detail.clientPhone}
           notes={detail.notes}
+          phaseLock={phaseLock}
           canWrite={permissions.canWrite}
         />
       </div>

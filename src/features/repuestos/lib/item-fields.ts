@@ -16,6 +16,7 @@
  * Puro y sin React.
  */
 
+import type { PhaseLock } from '@/lib/phase-lock'
 import { PART_CURRENCIES } from './money'
 
 export type ItemFieldKind =
@@ -437,4 +438,43 @@ export function coerceItemFieldValue(
       return { ok: true, value: id }
     }
   }
+}
+
+/**
+ * La clave de requisito (`item.*`, el catálogo `PART_FLOW_FIELDS`) de cada campo del drawer que una
+ * fase puede pedir. Los `project.*` no figuran: no son datos del repuesto. Un test fija que sean
+ * exactamente las claves `item.*` del catálogo.
+ */
+export const ITEM_REQUIREMENT_KEYS: Partial<Record<ItemFieldKey, string>> = {
+  supplier: 'item.supplier',
+  courier: 'item.courier',
+  carrier: 'item.carrier',
+  workshop: 'item.workshop',
+  usWarehouse: 'item.us_warehouse',
+  tracking: 'item.tracking_number',
+  container: 'item.container_number',
+  mode: 'item.transport_mode',
+  originPort: 'item.origin_port',
+  destinationPort: 'item.destination_port',
+  departedAt: 'item.departed_at',
+  eta: 'item.eta',
+  workshopArrivedAt: 'item.workshop_arrived_at',
+  price: 'item.price',
+}
+
+/**
+ * H2: lo que la fase ACTUAL del repuesto pide como bloqueante y no se puede vaciar mientras siga
+ * en ella. Sale de los requisitos de la fase (`blockingFieldKeysByState`), no de una copia. Un
+ * repuesto en stock (`surplusAt`) está fuera del flujo y no tiene fase que mantener: `null`.
+ */
+export function itemPhaseLock(
+  item: { stateId: string; surplusAt: string | null },
+  states: readonly { id: string; name: string }[],
+  blockingFieldKeysByState: Readonly<Record<string, readonly string[]>>,
+): PhaseLock | null {
+  const phase = states.find((s) => s.id === item.stateId)
+  const fieldKeys = blockingFieldKeysByState[item.stateId] ?? []
+  return item.surplusAt == null && phase && fieldKeys.length > 0
+    ? { phaseName: phase.name, fieldKeys }
+    : null
 }

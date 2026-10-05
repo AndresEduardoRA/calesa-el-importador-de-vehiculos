@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
 import {
   deleteVehicleDocument,
@@ -109,7 +110,7 @@ export function useVehicleDocuments(
     const res = await deleteVehicleDocument(id)
     setDeletingId(null)
     if (res.error) {
-      toast.error(res.error)
+      toastError(res.error)
       return
     }
     toast.success('Documento eliminado')

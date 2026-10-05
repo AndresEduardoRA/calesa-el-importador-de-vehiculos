@@ -7128,3 +7128,361 @@ end;
 $$;
 
 reset role;
+
+-- ═══ F35 · H2: lo que la fase actual pide de forma bloqueante no se puede vaciar desde la propia entidad ═══
+-- 20261004180000 (docs/auditoria-coherencia.md, H2; sondas a5, ea5, ra5 y x2). Cuatro riesgos:
+--   1. a5 / ea5 / ra5 («borrar después»): que un dato que la fase ACTUAL pide como bloqueante se pueda vaciar —un UPDATE a
+--      NULL, el DELETE de la fila de transporte, un VIN en blanco, «Viaja con el vehículo» sin dato en el vehículo, el contenedor
+--      entero de China— sin que la base lo rechace nombrando la fase y el requisito;
+--   2. x2: que un documento que la fase exige se pueda dejar por debajo de lo pedido (borrado suave, borrado físico,
+--      cambio de tipo, o los DOS de un solo UPDATE);
+--   3. que la regla frene lo que NO tiene que frenar: cambiar un valor, un requisito que sólo avisa, lo que ya estaba fuera de
+--      regla, un documento rechazado en la revisión, el transporte heredado que vacía otro flujo, un repuesto en stock, los
+--      requisitos project.*, y las escrituras de la base misma (el cambio de fase, el CASCADE, el SET NULL, la papelera);
+--   4. que rechazar escriba algo a medias (el contenedor de China: ninguna unidad queda escrita).
+-- Cada caso se mide como el dueño y como el admin (los rechazos) y como el dueño (lo que debe pasar).
+create function pg_temp.f35_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  -- p_actor NULL: se corre como postgres, sin RLS (para medir el trigger solo, donde la RLS se adelantaría).
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate || '|' || sqlerrm;
+  end;
+end $f$;
+
+-- Rechazo: 23514 y el mensaje trae TODAS las piezas (entidad, fase, requisito, «No se guardó»).
+create function pg_temp.f35_reject(p_label text, p_actor uuid, p_sql text, p_needles text[]) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f35_try(p_actor, p_sql);
+  v_miss text;
+begin
+  select string_agg(n, ' / ') into v_miss from unnest(p_needles) n where position(n in coalesce(v_res, '')) = 0;
+  if left(v_res, 6) = '23514|' and v_miss is null and position('No se guardó el cambio' in v_res) > 0 then
+    raise notice 'LEAK|PASS|F35|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F35|% — respuesta: % (faltó: %)', p_label, v_res, coalesce(v_miss, '—');
+  end if;
+end $f$;
+
+create function pg_temp.f35_ok(p_label text, p_actor uuid, p_sql text) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f35_try(p_actor, p_sql);
+begin
+  if v_res = 'ok' then
+    raise notice 'LEAK|PASS|F35|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F35|% — respuesta: %', p_label, v_res;
+  end if;
+end $f$;
+
+create function pg_temp.f35_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F35|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F35|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_actors uuid[] := array[v_owner, v_admin];
+  v_actor  uuid;
+  v_who    text;
+  v_co1 uuid; v_co2 uuid;
+  v_p1 uuid; v_p2 uuid; v_p3 uuid; v_pscratch uuid;
+  -- USA
+  v_us1 uuid; v_us2 uuid; v_veh uuid; v_veh_free uuid; v_veh_empty uuid; v_veh_lead uuid; v_lead uuid;
+  v_doc_t constant uuid := 'e1000000-0000-0000-0000-000000000002';
+  v_vd1 uuid; v_vd2 uuid; v_vd_new uuid;
+  -- China
+  v_cs1 uuid; v_cs2 uuid; v_cdt uuid; v_cu1 uuid; v_cu2 uuid; v_cdoc uuid;
+  v_cu2_id constant uuid := 'f3500000-0000-4000-8000-000000000001';
+  v_cu1_id constant uuid := 'f3500000-0000-4000-8000-000000000002';
+  -- Repuestos
+  v_ps1 uuid; v_ps2 uuid; v_pdt uuid; v_proj_free uuid; v_proj_empty uuid; v_proj_loose uuid;
+  v_i1 uuid; v_i2 uuid; v_i3 uuid; v_i4 uuid; v_i5 uuid; v_i6 uuid; v_pdoc uuid;
+  v_n bigint;
+begin
+  reset role;
+  select id into v_co1 from public.contact_companies order by name limit 1;
+  select id into v_co2 from public.contact_companies order by name offset 1 limit 1;
+  select id into v_p1 from public.ports order by name limit 1;
+  select id into v_p2 from public.ports order by name offset 1 limit 1;
+  select id into v_p3 from public.ports order by name offset 2 limit 1;
+  insert into public.ports (name, latitude, longitude, created_by) values ('LEAK-PROBE F35 puerto', 0, 0, v_owner) returning id into v_pscratch;
+
+  -- ───────── Fixture USA (como postgres) ─────────
+  -- «pide»: exige naviera, puertos de origen y destino, VIN, cliente vinculado y un Bill of Lading (min 2: los dos de un solo UPDATE);
+  -- además la llegada estimada, que SÓLO AVISA. «libre»: ningún requisito.
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F35 USA pide', 9950, v_owner) returning id into v_us1;
+  insert into public.vehicle_states (name, sort_order, created_by) values ('LEAK-PROBE F35 USA libre', 9951, v_owner) returning id into v_us2;
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking)
+  select v_us1, 'field', k, true from unnest(array['transport.carrier', 'transport.origin_port', 'transport.destination_port',
+                                                   'vehicle.vin', 'vehicle.current_lead']) k;
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking) values (v_us1, 'field', 'transport.eta', false);
+  insert into public.vehicle_state_requirements (state_id, kind, document_type_id, min_files, is_blocking) values (v_us1, 'document', v_doc_t, 2, true);
+  insert into public.leads (full_name, primary_phone, created_by) values ('LEAK-PROBE F35 lead', '70000035', v_owner) returning id into v_lead;
+
+  insert into public.vehicles (lot, name, created_by, current_state_id, vin, current_lead_id)
+  values ('LEAK-F35-USA', 'LEAK-PROBE F35 vehículo', v_owner, v_us1, 'F35VIN0001', v_lead) returning id into v_veh;
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, eta)
+  values (v_veh, v_co1, v_p1, v_p2, 'LEAK-F35-USA', current_date + 30);
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_veh, v_doc_t, 'approved', v_veh || '/f35-a.pdf', 'a.pdf', 'application/pdf') returning id into v_vd1;
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_veh, v_doc_t, 'approved', v_veh || '/f35-b.pdf', 'b.pdf', 'application/pdf') returning id into v_vd2;
+
+  -- Un vehículo SIN requisitos, con transporte (del que viaja un repuesto), y uno con transporte vacío.
+  insert into public.vehicles (lot, name, created_by, current_state_id, vin)
+  values ('LEAK-F35-FREE', 'LEAK-PROBE F35 libre', v_owner, v_us2, 'F35VIN0002') returning id into v_veh_free;
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number)
+  values (v_veh_free, v_co2, v_p2, v_p3, 'LEAK-F35-FREE');
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F35-EMPTY', 'LEAK-PROBE F35 sin transporte', v_owner, v_us2) returning id into v_veh_empty;
+  insert into public.vehicle_transport (vehicle_id) values (v_veh_empty);
+
+  -- ───────── a5 (USA): «borrar después» ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f35_reject('a5 [' || v_who || '] vaciar la naviera (UPDATE a NULL) se rechaza nombrando el vehículo, la fase y «Naviera»', v_actor,
+      format('update public.vehicle_transport set carrier_company_id = null where vehicle_id = %L', v_veh),
+      array['LEAK-PROBE F35 vehículo', 'LEAK-PROBE F35 USA pide', 'el dato Naviera']);
+    perform pg_temp.f35_reject('a5 [' || v_who || '] vaciar dos datos a la vez nombra los dos', v_actor,
+      format('update public.vehicle_transport set origin_port_id = null, destination_port_id = null where vehicle_id = %L', v_veh),
+      array['LEAK-PROBE F35 USA pide', 'los datos Puerto de destino, Puerto de origen']);
+    perform pg_temp.f35_reject('a5 [' || v_who || '] el DELETE de la fila de transporte se rechaza', v_actor,
+      format('delete from public.vehicle_transport where vehicle_id = %L', v_veh),
+      array['LEAK-PROBE F35 USA pide', 'Naviera']);
+    perform pg_temp.f35_reject('a5 [' || v_who || '] lo que hace «Editar» (upsert con la naviera en blanco) se rechaza', v_actor,
+      format('insert into public.vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id) values (%L, null, %L, %L) on conflict (vehicle_id) do update set carrier_company_id = excluded.carrier_company_id, origin_port_id = excluded.origin_port_id, destination_port_id = excluded.destination_port_id', v_veh, v_p1, v_p2),
+      array['LEAK-PROBE F35 USA pide', 'Naviera']);
+    perform pg_temp.f35_reject('a5 [' || v_who || '] el VIN de un vehículo (NULL, o en blanco) no se vacía', v_actor,
+      format('update public.vehicles set vin = null where id = %L', v_veh), array['VIN', 'LEAK-PROBE F35 USA pide']);
+    perform pg_temp.f35_reject('a5 [' || v_who || '] un VIN de sólo espacios es vacío para el evaluador: se rechaza', v_actor,
+      format('update public.vehicles set vin = %L where id = %L', '   ', v_veh), array['VIN']);
+  end loop;
+  select count(*) into v_n from public.vehicle_transport where vehicle_id = v_veh and carrier_company_id = v_co1 and origin_port_id = v_p1 and destination_port_id = v_p2;
+  perform pg_temp.f35_assert('a5: tras los rechazos el transporte del vehículo está intacto', v_n = 1, 'filas intactas=' || v_n);
+  select count(*) into v_n from public.vehicles where id = v_veh and vin = 'F35VIN0001';
+  perform pg_temp.f35_assert('a5: tras los rechazos el VIN está intacto', v_n = 1, 'filas=' || v_n);
+
+  -- Lo que SÍ pasa (control: la regla no es un candado ciego).
+  perform pg_temp.f35_ok('control: cambiar la naviera, un puerto y el VIN por OTRO valor pasa (cambiar no es vaciar)', v_owner,
+    format('update public.vehicle_transport set carrier_company_id = %L, origin_port_id = %L where vehicle_id = %L; update public.vehicles set vin = %L where id = %L',
+           v_co2, v_p3, v_veh, 'F35VIN0001B', v_veh));
+  perform pg_temp.f35_ok('control: la llegada estimada, que SÓLO AVISA, se vacía', v_owner,
+    format('update public.vehicle_transport set eta = null where vehicle_id = %L', v_veh));
+  perform pg_temp.f35_ok('control: un dato que la fase no pide (contenedor) se vacía', v_owner,
+    format('update public.vehicle_transport set container_number = null where vehicle_id = %L', v_veh));
+  perform pg_temp.f35_ok('control: guardar el mismo transporte con otras notas (formulario completo) pasa', v_owner,
+    format('insert into public.vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, notes) values (%L, %L, %L, %L, %L) on conflict (vehicle_id) do update set carrier_company_id = excluded.carrier_company_id, origin_port_id = excluded.origin_port_id, destination_port_id = excluded.destination_port_id, notes = excluded.notes', v_veh, v_co2, v_p3, v_p2, 'n'));
+
+  -- ───────── x2 (USA): los documentos ─────────
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f35_reject('x2 [' || v_who || '] borrar UNO de los dos documentos (pide 2) por la RPC se rechaza: documento, fase y cuenta', v_actor,
+      format('select public.delete_vehicle_document(%L)', v_vd1),
+      array['LEAK-PROBE F35 USA pide', 'el documento Bill of Lading (quedaría en 1 de 2)']);
+    perform pg_temp.f35_reject('x2 [' || v_who || '] el DELETE físico se rechaza', v_actor,
+      format('delete from public.vehicle_documents where id = %L', v_vd1), array['Bill of Lading']);
+    perform pg_temp.f35_reject('x2 [' || v_who || '] reclasificar el documento a otro tipo se rechaza', v_actor,
+      format('update public.vehicle_documents set document_type_id = %L where id = %L', 'e1000000-0000-0000-0000-000000000001', v_vd1), array['Bill of Lading']);
+  end loop;
+  -- El borrado suave sólo existe por la RPC (la RLS esconde la fila borrada del propio UPDATE): el UPDATE directo y el de VARIAS filas
+  -- de la misma entidad se miden como postgres, donde el trigger aplica igual.
+  perform pg_temp.f35_reject('x2: el UPDATE directo de deleted_at (como postgres) se rechaza', null,
+    format('update public.vehicle_documents set deleted_at = now() where id = %L', v_vd1), array['Bill of Lading']);
+  perform pg_temp.f35_reject('x2: borrar LOS DOS de un solo UPDATE se rechaza (el segundo BEFORE ya ve el primero aplicado: los snapshots se unen)', null,
+    format('update public.vehicle_documents set deleted_at = now() where vehicle_id = %L', v_veh), array['quedaría en 0 de 2']);
+  select count(*) into v_n from public.vehicle_documents where vehicle_id = v_veh and deleted_at is null and status = 'approved';
+  perform pg_temp.f35_assert('x2: tras los rechazos los dos documentos siguen vivos y aprobados', v_n = 2, 'vivos=' || v_n);
+
+  perform pg_temp.f35_ok('control: un documento RECHAZADO en la revisión pasa (queda fuera de regla, H3)', v_owner,
+    format('update public.vehicle_documents set status = %L where id = %L', 'rejected', v_vd1));
+  perform pg_temp.f35_ok('control: ya fuera de regla (1 de 2), borrar el que queda NO vuelve a frenar: sólo se mira lo que se cumplía', v_owner,
+    format('select public.delete_vehicle_document(%L)', v_vd2));
+  -- Reemplazo: se vuelve a la regla (2 documentos aprobados), se sube el nuevo, se aprueba y recién ahí se borra el viejo.
+  update public.vehicle_documents set deleted_at = null, status = 'approved' where id in (v_vd1, v_vd2);
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_veh, v_doc_t, 'uploaded', v_veh || '/f35-c.pdf', 'c.pdf', 'application/pdf') returning id into v_vd_new;
+  perform pg_temp.f35_reject('x2: reemplazar subiendo el nuevo SIN aprobarlo y borrando el viejo se rechaza (el nuevo no cuenta hasta aprobarse)', v_owner,
+    format('select public.delete_vehicle_document(%L); ', v_vd1) , array['Bill of Lading']);
+  update public.vehicle_documents set status = 'approved' where id = v_vd_new;
+  perform pg_temp.f35_ok('x2: con el nuevo ya aprobado, borrar el viejo pasa (reemplazar)', v_owner,
+    format('select public.delete_vehicle_document(%L)', v_vd1));
+
+  -- ───────── El vehículo en la papelera, el CASCADE y el SET NULL de un puerto ─────────
+  perform pg_temp.f35_ok('control: mandar a la papelera un vehículo en una fase que pide cliente vinculado (la RPC desvincula el lead) pasa', v_owner,
+    format('select public.trash_vehicles(%L::jsonb, %L, %L, true, null)',
+           jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh))::text, 'single', 'sonda F35'));
+  select count(*) into v_n from public.vehicles where id = v_veh and deleted_at is not null and current_lead_id is null;
+  perform pg_temp.f35_assert('control: el vehículo quedó en la papelera, sin lead, y su transporte sigue ahí', v_n = 1
+    and exists (select 1 from public.vehicle_transport where vehicle_id = v_veh), 'filas=' || v_n);
+  delete from public.vehicle_transport where vehicle_id = v_veh;  -- postgres, vehículo en la papelera: no rechaza
+  perform pg_temp.f35_assert('control: la limpieza como postgres de un vehículo en la papelera no se rechaza', not exists (select 1 from public.vehicle_transport where vehicle_id = v_veh), 'quedó la fila');
+
+  insert into public.vehicles (lot, name, created_by, current_state_id, vin, current_lead_id)
+  values ('LEAK-F35-CASC', 'LEAK-PROBE F35 cascada', v_owner, v_us1, 'F35VIN0003', v_lead) returning id into v_veh_lead;
+  insert into public.vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id) values (v_veh_lead, v_co1, v_pscratch, v_p2);
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_veh_lead, v_doc_t, 'approved', v_veh_lead || '/f35.pdf', 'a.pdf', 'application/pdf');
+  begin
+    delete from public.ports where id = v_pscratch;
+    perform pg_temp.f35_assert('control: borrar un puerto en uso (ON DELETE SET NULL) pasa aunque la fase lo pida: no es «vaciar desde la propia entidad»',
+      exists (select 1 from public.vehicle_transport where vehicle_id = v_veh_lead and origin_port_id is null), 'origin_port_id no quedó NULL');
+  exception when others then
+    raise notice 'LEAK|FAIL|F35|borrar un puerto en uso se rechazó: % %', sqlstate, sqlerrm;
+  end;
+  begin
+    delete from public.vehicles where id = v_veh_lead;
+    select count(*) into v_n from public.vehicle_transport where vehicle_id = v_veh_lead;
+    perform pg_temp.f35_assert('control: borrar un vehículo en una fase que lo pide arrastra su transporte y sus documentos (el CASCADE no se rechaza)', v_n = 0
+      and not exists (select 1 from public.vehicle_documents where vehicle_id = v_veh_lead), 'quedaron filas');
+  exception when others then
+    raise notice 'LEAK|FAIL|F35|el CASCADE de un vehículo se rechazó: % %', sqlstate, sqlerrm;
+  end;
+
+  -- ───────── ea5 (China) ─────────
+  insert into public.china_unit_states (name, sort_order, is_initial) values ('LEAK-PROBE F35 China pide', 9952, true) returning id into v_cs1;
+  insert into public.china_unit_states (name, sort_order) values ('LEAK-PROBE F35 China libre', 9953) returning id into v_cs2;
+  insert into public.china_unit_state_transitions (from_state_id, to_state_id) values (v_cs1, v_cs2);
+  insert into public.china_unit_state_requirements (state_id, kind, field_key, is_blocking)
+  select v_cs1, 'field', k, true from unnest(array['unit.vin', 'unit.carrier', 'unit.destination_port']) k;
+  insert into public.china_document_types (name) values ('LEAK-PROBE F35 factura') returning id into v_cdt;
+  insert into public.china_unit_state_requirements (state_id, kind, document_type_id, min_files, is_blocking) values (v_cs1, 'document', v_cdt, 1, true);
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu1_id, 'LEAK-PROBE F35 unidad pide', 'cliente', v_cs1, 'F35CVIN1') returning id into v_cu1;
+  insert into public.china_units (id, model_label, client_name, current_state_id, vin) values (v_cu2_id, 'LEAK-PROBE F35 unidad libre', 'cliente', v_cs2, 'F35CVIN2') returning id into v_cu2;
+  insert into public.china_unit_transport (unit_id, container_number, carrier_company_id, origin_port_id, destination_port_id)
+  values (v_cu1, 'LEAK-F35-CONT', v_co1, v_p1, v_p2), (v_cu2, 'LEAK-F35-CONT', v_co1, v_p1, v_p2);
+  insert into public.china_unit_documents (unit_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_cu1, v_cdt, 'approved', 'china/' || v_cu1 || '/f35.pdf', 'f.pdf', 'application/pdf') returning id into v_cdoc;
+
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f35_reject('ea5 [' || v_who || '] vaciar el puerto de destino desde la ficha se rechaza nombrando la unidad (modelo y VIN), la fase y el dato', v_actor,
+      format('update public.china_unit_transport set destination_port_id = null where unit_id = %L', v_cu1),
+      array['«LEAK-PROBE F35 unidad pide» (VIN F35CVIN1)', 'LEAK-PROBE F35 China pide', 'el dato Puerto de destino']);
+    perform pg_temp.f35_reject('ea5 [' || v_who || '] el VIN de la unidad no se vacía', v_actor,
+      format('update public.china_units set vin = null where id = %L', v_cu1), array['VIN', 'LEAK-PROBE F35 China pide']);
+    perform pg_temp.f35_reject('ea5 [' || v_who || '] el contenedor entero con un campo en null se rechaza nombrando la unidad que la fase obliga', v_actor,
+      format('select public.set_china_container_transport(%L, %L::jsonb, %L)', 'LEAK-F35-CONT', '{"destination_port_id": null}',
+             (select max(updated_at) from public.china_unit_transport where container_number = 'LEAK-F35-CONT')),
+      array['«LEAK-PROBE F35 unidad pide»', 'Puerto de destino']);
+    perform pg_temp.f35_reject('x2 China [' || v_who || '] borrar el único documento que la fase exige se rechaza', v_actor,
+      format('select public.delete_china_unit_document(%L)', v_cdoc), array['el documento LEAK-PROBE F35 factura (quedaría en 0 de 1)', 'LEAK-PROBE F35 China pide']);
+  end loop;
+  select count(*) into v_n from public.china_unit_transport where container_number = 'LEAK-F35-CONT' and destination_port_id = v_p2;
+  perform pg_temp.f35_assert('ea5: tras el rechazo del contenedor NINGUNA unidad quedó escrita (la libre, que se procesa primero, también conserva el destino)', v_n = 2, 'unidades con destino intacto=' || v_n);
+  perform pg_temp.f35_ok('control: cambiar el puerto de destino por otro pasa (cambiar no es vaciar)', v_owner,
+    format('update public.china_unit_transport set destination_port_id = %L where unit_id = %L', v_p3, v_cu1));
+  perform pg_temp.f35_ok('control: el contenedor entero cambia de naviera sin vaciar nada', v_owner,
+    format('select public.set_china_container_transport(%L, %L::jsonb, %L)', 'LEAK-F35-CONT', jsonb_build_object('carrier_company_id', v_co2),
+           (select max(updated_at) from public.china_unit_transport where container_number = 'LEAK-F35-CONT')));
+  perform pg_temp.f35_ok('control: vaciar un dato que la fase NO pide (booking) en el contenedor entero pasa', v_owner,
+    format('select public.set_china_container_transport(%L, %L::jsonb, %L)', 'LEAK-F35-CONT', '{"booking_reference": null}',
+           (select max(updated_at) from public.china_unit_transport where container_number = 'LEAK-F35-CONT')));
+  perform pg_temp.f35_ok('control: la unidad pasa de fase por change_china_unit_state (el cambio de fase no es «vaciar»)', v_owner,
+    format('select public.change_china_unit_state(%L, %L)', v_cu1, v_cs2));
+  perform pg_temp.f35_ok('control: ya en la fase libre, vaciar el destino pasa', v_owner,
+    format('update public.china_unit_transport set destination_port_id = null where unit_id = %L', v_cu1));
+
+  -- ───────── ra5 (Repuestos) ─────────
+  insert into public.part_states (name, sort_order, is_initial) values ('LEAK-PROBE F35 Repuesto pide', 9954, true) returning id into v_ps1;
+  insert into public.part_states (name, sort_order) values ('LEAK-PROBE F35 Repuesto libre', 9955) returning id into v_ps2;
+  insert into public.part_state_transitions (from_state_id, to_state_id) values (v_ps1, v_ps2);
+  insert into public.part_state_requirements (state_id, kind, field_key, is_blocking)
+  select v_ps1, 'field', k, true from unnest(array['item.carrier', 'item.container_number', 'item.supplier', 'project.client_paid']) k;
+  insert into public.part_document_types (name) values ('LEAK-PROBE F35 comprobante') returning id into v_pdt;
+  insert into public.part_state_requirements (state_id, kind, document_type_id, min_files, is_blocking) values (v_ps1, 'document', v_pdt, 1, true);
+
+  insert into public.part_projects (vehicle_label, client_name, kind, created_by) values ('LEAK-PROBE F35 suelta', 'cliente', 'loose_sale', v_owner) returning id into v_proj_loose;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by) values (v_veh_free, 'LEAK-PROBE F35 con vehículo', 'cliente', v_owner) returning id into v_proj_free;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by) values (v_veh_empty, 'LEAK-PROBE F35 vehículo vacío', 'cliente', v_owner) returning id into v_proj_empty;
+
+  -- i1: transporte propio, completo. i2: viaja con el vehículo (que tiene el dato). i3: propio, en el proyecto del vehículo SIN transporte.
+  -- i4: propio, en el proyecto del vehículo CON transporte. i5 y i6: propios, para stock y para el cambio de fase.
+  insert into public.part_items (project_id, description, current_state_id, supplier_company_id, carrier_company_id, origin_port_id, destination_port_id, container_number, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F35 i1', v_ps1, v_co1, v_co1, v_p1, v_p2, 'F35-C1', v_owner) returning id into v_i1;
+  insert into public.part_items (project_id, description, current_state_id, supplier_company_id, transport_follows, created_by)
+  values (v_proj_free, 'LEAK-PROBE F35 i2', v_ps1, v_co1, 'vehicle', v_owner) returning id into v_i2;
+  insert into public.part_items (project_id, description, current_state_id, supplier_company_id, carrier_company_id, origin_port_id, destination_port_id, container_number, created_by)
+  values (v_proj_empty, 'LEAK-PROBE F35 i3', v_ps1, v_co1, v_co1, v_p1, v_p2, 'F35-C3', v_owner) returning id into v_i3;
+  insert into public.part_items (project_id, description, current_state_id, supplier_company_id, carrier_company_id, origin_port_id, destination_port_id, container_number, created_by)
+  values (v_proj_free, 'LEAK-PROBE F35 i4', v_ps1, v_co1, v_co1, v_p1, v_p2, 'F35-C4', v_owner) returning id into v_i4;
+  insert into public.part_items (project_id, description, current_state_id, supplier_company_id, carrier_company_id, origin_port_id, destination_port_id, container_number, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F35 i5', v_ps1, v_co1, v_co1, v_p1, v_p2, 'F35-C5', v_owner) returning id into v_i5;
+  insert into public.part_items (project_id, description, current_state_id, supplier_company_id, carrier_company_id, origin_port_id, destination_port_id, container_number, created_by)
+  values (v_proj_loose, 'LEAK-PROBE F35 i6', v_ps1, v_co1, v_co1, v_p1, v_p2, 'F35-C6', v_owner) returning id into v_i6;
+  insert into public.part_item_documents (item_id, document_type_id, status, storage_path, filename, mime_type)
+  values (v_i1, v_pdt, 'approved', 'parts/x/' || v_i1 || '/f35.pdf', 'p.pdf', 'application/pdf') returning id into v_pdoc;
+
+  foreach v_actor in array v_actors loop
+    v_who := case when v_actor = v_owner then 'dueño' else 'admin' end;
+    perform pg_temp.f35_reject('ra5 [' || v_who || '] vaciar el contenedor propio del repuesto se rechaza nombrando el repuesto, la fase y «Contenedor»', v_actor,
+      format('update public.part_items set container_number = null where id = %L', v_i1),
+      array['LEAK-PROBE F35 i1', 'LEAK-PROBE F35 Repuesto pide', 'el dato Contenedor']);
+    perform pg_temp.f35_reject('ra5 [' || v_who || '] vaciar la naviera y el proveedor a la vez nombra los dos', v_actor,
+      format('update public.part_items set carrier_company_id = null, supplier_company_id = null where id = %L', v_i1),
+      array['los datos Naviera, Proveedor']);
+    perform pg_temp.f35_reject('ra5 [' || v_who || '] pasar «Viaja con el vehículo» cuando el vehículo NO tiene el dato (es el propio repuesto el que lo vacía) se rechaza', v_actor,
+      format('update public.part_items set transport_follows = %L where id = %L', 'vehicle', v_i3),
+      array['LEAK-PROBE F35 i3', 'Naviera']);
+    perform pg_temp.f35_reject('x2 Repuestos [' || v_who || '] borrar el comprobante que la fase exige se rechaza', v_actor,
+      format('select public.delete_part_item_document(%L)', v_pdoc),
+      array['el documento LEAK-PROBE F35 comprobante (quedaría en 0 de 1)', 'LEAK-PROBE F35 Repuesto pide']);
+  end loop;
+  select count(*) into v_n from public.part_items where id = v_i1 and container_number = 'F35-C1' and carrier_company_id = v_co1 and supplier_company_id = v_co1;
+  perform pg_temp.f35_assert('ra5: tras los rechazos el repuesto está intacto', v_n = 1, 'filas=' || v_n);
+  select count(*) into v_n from public.part_items where id = v_i3 and transport_follows = 'own' and container_number = 'F35-C3';
+  perform pg_temp.f35_assert('ra5: el repuesto que no pudo viajar con el vehículo conserva su transporte propio', v_n = 1, 'filas=' || v_n);
+
+  perform pg_temp.f35_ok('control: cambiar el contenedor y el proveedor por otros pasa', v_owner,
+    format('update public.part_items set container_number = %L, supplier_company_id = %L where id = %L', 'F35-C1B', v_co2, v_i1));
+  perform pg_temp.f35_ok('control: pasar «Viaja con el vehículo» cuando el vehículo SÍ tiene el dato pasa', v_owner,
+    format('update public.part_items set transport_follows = %L where id = %L', 'vehicle', v_i4));
+  perform pg_temp.f35_ok('control: un repuesto que no pide la descripción ni la nota la edita sin tocar la regla', v_owner,
+    format('update public.part_items set notes = %L where id = %L', 'n', v_i1));
+  perform pg_temp.f35_ok('control: el requisito project.client_paid (un hecho del proyecto, no un dato del repuesto) no frena la edición del repuesto', v_owner,
+    format('update public.part_items set quantity = 2 where id = %L', v_i1));
+  perform pg_temp.f35_ok('control: el repuesto pasa de fase por change_part_item_state con el dato y el comprobante en regla (el cambio de fase no es «vaciar»)', v_owner,
+    format('select public.change_part_item_state(%L, %L)', v_i6, v_ps2));
+
+  -- El transporte HEREDADO que vacía otro flujo no se bloquea: el vehículo (sin requisitos) pierde su naviera y el repuesto que viaja
+  -- con él (i2, en una fase que la pide) se queda sin ella. Es H3.
+  perform pg_temp.f35_ok('ra5 (heredado): vaciar el transporte DEL VEHÍCULO, del que depende el repuesto que viaja con él, pasa (queda fuera de regla, H3)', v_owner,
+    format('update public.vehicle_transport set carrier_company_id = null where vehicle_id = %L', v_veh_free));
+  select count(*) into v_n from public.part_item_transport where item_id = v_i2 and source = 'usa' and carrier_company_id is null;
+  perform pg_temp.f35_assert('ra5 (heredado): el repuesto sigue en su fase, ahora con la naviera sin dato', v_n = 1
+    and exists (select 1 from public.part_items where id = v_i2 and current_state_id = v_ps1), 'filas=' || v_n);
+  perform pg_temp.f35_ok('control: y ya fuera de regla el repuesto se sigue editando (sólo se mira lo que se cumplía)', v_owner,
+    format('update public.part_items set notes = %L where id = %L', 'sigue editable', v_i2));
+
+  -- Un repuesto EN STOCK está fuera del flujo.
+  perform pg_temp.f35_ok('control: pasar un repuesto a stock pasa', v_owner, format('select public.mark_part_item_surplus(%L, %L)', v_i5, 'sobrante F35'));
+  perform pg_temp.f35_ok('control: en stock sus datos se vacían (fuera del flujo, como lo trata la espera)', v_owner,
+    format('update public.part_items set carrier_company_id = null, container_number = null where id = %L', v_i5));
+
+  perform pg_temp.f35_assert('la base no guardó nada: ningún snapshot pendiente quedó en la sesión',
+    coalesce(nullif(current_setting('phase_keep.v_' || replace(v_veh::text, '-', ''), true), ''), '-') = '-', 'quedó un snapshot pendiente');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f35_try(uuid, text);
+drop function pg_temp.f35_reject(text, uuid, text, text[]);
+drop function pg_temp.f35_ok(text, uuid, text);
+drop function pg_temp.f35_assert(text, boolean, text);

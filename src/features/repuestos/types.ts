@@ -235,6 +235,8 @@ export interface ProjectDetail {
   documents: PartDocument[]
   /** Los requisitos de documento de todas las fases (la configuración es chica y abierta). */
   documentRequirements: DocumentRequirement[]
+  /** Los datos que cada fase pide como bloqueantes (H2), por fase: `{ [stateId]: ['item.carrier', …] }`. */
+  blockingFieldKeysByState: Record<string, string[]>
   /** Las esperas de las fases al vehículo de ESTE proyecto (E2): vacío si no aplican. */
   waits: ProjectWait[]
   /** Los tipos de documento activos, para elegir al subir. */

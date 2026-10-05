@@ -98,6 +98,18 @@ no tiene `UPDATE` sobre esa columna y el `INSERT` sólo entra con
 `current_state_id IS NULL`—. Quien mande esa columna por PostgREST recibe `42501`,
 aunque sea con el mismo valor.
 
+**Lo que la fase pide no se vacía (H2).** Mientras un vehículo está en una fase, la
+base rechaza (`23514`, con un mensaje que nombra el vehículo, la fase y el requisito)
+dejar vacío un dato que esa fase pide como bloqueante —el **VIN** y el **cliente
+vinculado** (`unlink_vehicle_from_lead`) son de esta feature; el transporte, de
+`logistica`— o dejar un documento por debajo de lo que exige (`delete_vehicle_document`,
+o un `UPDATE`/`DELETE` directo de `vehicle_documents`). La edición del vehículo
+(`updateVehicleFromForm`) y el desvincular devuelven ese mensaje tal cual; la edición lo
+muestra entero (`scraped-vehicle-modal.tsx` ya no lo trunca) y «Desvincular» con
+`toastError`. Un vehículo en la papelera no tiene fase que mantener: la papelera le corta
+el cliente sin que la regla se oponga. `docs/DECISIONES.md`, «H2 de la auditoría de
+coherencia».
+
 ### Card + drawer del listado
 
 `vehicle-card.tsx` tiene **altura fija** (imagen `object-cover` + bloque de

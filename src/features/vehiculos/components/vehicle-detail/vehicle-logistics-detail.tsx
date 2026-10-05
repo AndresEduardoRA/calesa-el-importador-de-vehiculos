@@ -47,6 +47,7 @@ import {
   VehicleQuickLinks,
 } from '@/features/logistica/components/vehicle-page'
 import { VehicleStateHistoryCard } from '@/features/vehiculos/components/vehicle-detail-sections/vehicle-state-history-card'
+import type { PhaseLock } from '@/lib/phase-lock'
 import { DocumentChecklistPanel } from './document-checklist'
 import { DocumentHistoryPanel } from './document-history-panel'
 import { ExpensesPanel } from './expenses-panel'
@@ -155,6 +156,7 @@ export function VehicleLogisticsDetail({
   ports,
   carrier,
   offer,
+  phaseLock,
   canWriteTransport,
   onSaveTransport,
   partsCard,
@@ -212,6 +214,7 @@ export function VehicleLogisticsDetail({
   ports: PortOption[]
   carrier: ContactOption | null
   offer: FlowTransportOptions | null
+  phaseLock?: PhaseLock | null
   canWriteTransport: boolean
   onSaveTransport: (fd: FormData) => Promise<ActionResult>
   /** La tarjeta «Repuestos» (B12), ya montada por la página; `null` sin `parts.project.read`. */
@@ -379,6 +382,7 @@ export function VehicleLogisticsDetail({
         ports={ports}
         carrier={carrier}
         offer={offer}
+        phaseLock={phaseLock ?? null}
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
       />

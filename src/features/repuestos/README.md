@@ -778,6 +778,21 @@ para "X": Factura (1 de 2), Fotos (sólo application/pdf), DUI (hay 3, máx. 2)`
   la base va a exigir; por eso `part-item-documents.sql-parity.test.ts` le pasa **los mismos
   casos que la sonda** y exige el mismo veredicto.
 
+## Lo que la fase pide no se vacía (H2, migración `20261004180000`)
+
+Mientras un repuesto está en una fase, la base rechaza (`23514`, con el repuesto —su descripción y su proyecto—, la fase y el requisito) dejar vacío un dato **`item.*`** que esa fase pide como
+bloqueante, o quitar un documento que exige (`delete_part_item_document`, la única puerta del borrado suave). Cambiar el valor sigue permitido. El evaluador es el de `change_part_item_state`
+(`_part_item_field_is_set` y la cuenta de documentos, textual).
+
+- **«Viaja con el vehículo»** (T2): pasarlo cuando el vehículo no tiene el dato que la fase pide **se rechaza** —es el propio repuesto el que lo vacía—. Lo contrario no: que **el vehículo** vacíe su
+  transporte (otro flujo, otra clave) deja al repuesto que viaja con él fuera de regla y no se bloquea (H3).
+- **No se evalúa**: los `project.*` (`project.vehicle_arrived` y `project.client_paid` son hechos de otras tablas, no datos del repuesto), un repuesto **en stock** (`surplus_at`: fuera del flujo) y un documento
+  rechazado en la revisión.
+- **El drawer**: junto al campo que la fase pide **y que hoy tiene valor** dice «Lo pide la fase «X»: no se puede dejar vacío.» (`itemPhaseLock` en `lib/item-fields.ts`, con los datos bloqueantes por fase de
+  `getBlockingFieldKeysByState`; `ITEM_REQUIREMENT_KEYS` mapea cada campo a su clave `item.*` y un test fija que sean exactamente las del catálogo). Al vaciarlo el valor vuelve y el mensaje se muestra entero
+  (`toastError`); lo mismo al borrar el documento que la fase exige.
+- **Reemplazar un documento** = subir el nuevo, **aprobarlo** y recién ahí borrar el viejo: un archivo «subido» sin aprobar no cuenta.
+
 ## Compras y pagos (B7)
 
 Lo que se **pagó** por los repuestos y lo que **pagó el cliente**: la hoja «compras realizadas» del

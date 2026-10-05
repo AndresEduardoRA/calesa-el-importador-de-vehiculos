@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { acceptForMimeTypes } from '@/features/configuracion/lib/document-mime-groups'
 import {
@@ -206,7 +207,7 @@ export function ItemDocumentsPanel({
     const result = await deletePartDocument(doc.id)
     setBusyId(null)
     if (result.error) {
-      toast.error(result.error)
+      toastError(result.error)
       return
     }
     toast.success('Documento borrado.')
