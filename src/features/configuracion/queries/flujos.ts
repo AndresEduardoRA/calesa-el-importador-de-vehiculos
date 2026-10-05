@@ -2,11 +2,17 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { FlowConnectionsInput } from '@/features/configuracion/lib/flow-model'
-import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
+import type {
+  OutOfRuleByPhase,
+  OutOfRuleVisibility,
+} from '@/lib/phase-out-of-rule'
 import type { FlowRoleGrants } from '@/features/configuracion/lib/flow-role-rules'
 import { STALE_DAYS_FALLBACK } from '@/features/configuracion/lib/stale-policy'
 import { getFlowConnectionsData } from './flujos-conexiones'
-import { getOutOfRuleByPhase } from './flujos-out-of-rule'
+import {
+  getOutOfRuleByPhase,
+  getOutOfRuleVisibility,
+} from './flujos-out-of-rule'
 import { getFlowRoleGrants } from './flujos-roles'
 import type {
   DocumentType,
@@ -74,6 +80,8 @@ export interface FlujosData {
    * ver. Ausente = no se lee (los tests de pantalla que no lo necesitan); una fase ausente = nadie.
    */
   outOfRule?: OutOfRuleByPhase
+  /** Cuánto de cada fase ve quien mira (`all` por defecto): para que «Fuera de regla» diga cuando no ve a todos. */
+  outOfRuleVisibility?: OutOfRuleVisibility
   /**
    * Las categorías de gasto (H13), para «Se usa como»: cuál son los tributos aduaneros. Sólo USA;
    * ausente = no se ofrece.
@@ -121,6 +129,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     roleGrants,
     connections,
     outOfRule,
+    outOfRuleVisibility,
     { count: shipmentReferenceCount },
   ] = await Promise.all([
     supabase
@@ -159,6 +168,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     getFlowRoleGrants(),
     getFlowConnectionsData('usa'),
     getOutOfRuleByPhase(supabase, 'usa'),
+    getOutOfRuleVisibility('usa'),
     // Head-only: sólo el número. La RLS acota a lo que ve quien mira y esconde la papelera.
     supabase
       .from('logistics_vehicles')
@@ -206,6 +216,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     roleGrants,
     connections,
     outOfRule,
+    outOfRuleVisibility,
     expenseCategories: expenseCategories ?? [],
     shipmentReferenceCount: shipmentReferenceCount ?? 0,
     durations: (durations ?? []).map((d) => ({

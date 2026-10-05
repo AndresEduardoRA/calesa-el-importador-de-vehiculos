@@ -6,6 +6,7 @@ import {
   Info,
   Check,
   Ship,
+  TriangleAlert,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { FlowCheck } from '@/features/configuracion/lib/flow-model'
@@ -37,7 +38,14 @@ const ICON: Record<string, typeof Ban> = {
  * escritos a mano: resuelven el modo oscuro y el contraste de texto por su
  * cuenta.
  */
-export function FlowChecks({ checks }: { checks: FlowCheck[] }) {
+export function FlowChecks({
+  checks,
+  onOpenPhase,
+}: {
+  checks: FlowCheck[]
+  /** Abre una fase en el inspector: las líneas que apuntan a una fase (`stateId`) la ofrecen como enlace. */
+  onOpenPhase?: (stateId: string) => void
+}) {
   if (checks.length === 0) {
     return null
   }
@@ -51,7 +59,28 @@ export function FlowChecks({ checks }: { checks: FlowCheck[] }) {
         const Icon =
           c.key === 'sin-salida' && c.tone === 'pine'
             ? Check
-            : (ICON[c.key] ?? Info)
+            : c.stateId != null
+              ? TriangleAlert
+              : (ICON[c.key] ?? Info)
+        const stateId = c.stateId
+        if (stateId != null && onOpenPhase) {
+          return (
+            <button
+              key={c.key}
+              type="button"
+              data-testid="check-phase"
+              onClick={() => onOpenPhase(stateId)}
+              title="Abrir la fase en el inspector"
+              className={cn(
+                TONE_CLASS[c.tone],
+                'cursor-pointer gap-1.5 underline-offset-2 hover:underline',
+              )}
+            >
+              <Icon size={11} className="flex-none" />
+              {c.label}
+            </button>
+          )
+        }
         return (
           <span key={c.key} className={cn(TONE_CLASS[c.tone], 'gap-1.5')}>
             <Icon size={11} className="flex-none" />

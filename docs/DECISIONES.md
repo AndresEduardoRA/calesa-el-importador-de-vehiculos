@@ -11727,3 +11727,60 @@ publicación de un vehículo China puede quedar pendiente más de 5 s con la sui
 
 H19 decía «27 vehículos en 7 embarques congelados». En el seed hay 7 embarques congelados, pero sólo 5
 tienen vehículos: los 2 `planned` están vacíos. Los 27 vehículos están en esos 5.
+
+## 2026-10-05 — Los seis arreglos de pantalla que H3–H19 dejaron anotados
+
+**Qué se hace.** Seis pendientes que los pasos de la auditoría de coherencia dejaron escritos «sin arreglar» (`H3`, `H9`, la revocación del 2026-09-23 y `H11`), todos de **pantalla**. Criterio común (el del dueño): **ningún control trabado sin decir por qué, y ningún conteo que contradiga a la lista de al lado.** Restricciones cumplidas: ninguna regla de la base cambia (ni una migración, ni una política, ni una función), `state_transition` idéntica, la seed no cambia, **ninguna aserción de un test existente cambió** (el único archivo de test existente tocado es `service-workers.test.ts`: se agregó el caso `vehicles` y se reescribió su comentario de cabecera, que decía justamente que ese caso no se fijaba; 3 líneas de comentario reemplazadas, ninguna aserción).
+
+### Lo que el documento decía y el código no
+
+- **#6 (Embarques): «Editar transporte» no queda _trabado_.** DECISIONES (H11) dice que «queda trabado si no ve a todos». En el código el botón **estaba habilitado** y la base rechazaba **al guardar** (`set_vehicle_shipment_transport`, 42501, con un mensaje que sí explica: «tiene N que no podés ver, y editarlo entero los tocaría»). O sea: la causa se decía, pero tarde. El arreglo pedido es el mismo —que la pantalla lo diga antes— y la elección de abajo no depende de la diferencia, así que se siguió y queda anotada.
+- **#1 (Inspector): «Fuera de regla» no está _vacío_, no se monta.** `OutOfRuleSection` devuelve `null` sin nadie fuera de regla. Para decir lo pedido hubo que montarlo vacío cuando quien mira no ve a todos.
+- Los dos service workers y el enlace del drawer de cotización estaban tal como el documento los describe (el de desarrollo abría `/vehiculos/{id}`, una ruta que **no existe**).
+
+### 1. Inspector: «N están acá» junto a un «Fuera de regla» que no dice que no ve
+
+El bloque sólo trae lo que quien mira ve; sin él, «5 unidades están acá» y nada debajo se leía como «las 5 cumplen». Ahora, si **no ve a todos los de la fase**, el bloque se monta aunque no haya a quién nombrar y lo dice (`outOfRuleUnseenNote`): sin la clave de leer el flujo, «Hay 5 unidades acá que no ves con tus permisos: esta lista no puede decir si cumplen…» (el 5 es **el mismo** de «están acá»); en USA, donde el gate es por vehículo, «puede haber más vehículos acá que no ves», **sin número**. No nombra ni cuenta de más.
+**De dónde sale «no ve a todos»** (`getOutOfRuleVisibility`): del **mismo gate que el lector de la base**, con las claves reales —USA `logistics.read.all` (sin ella, «algo»), China `china.unit.read`, Repuestos `parts.project.read` (sin la clave, «nada»)—, **no de comparar conteos**: comparar «están acá» con «veo» sería un oráculo de cuántos hay de más. Contra eso: en USA un asesor que de verdad ve todos los de una fase igual lee «puede haber más» (dice «puede», no afirma).
+
+### 2. «Revisar»: una línea por fase con entidades fuera de regla
+
+`buildOutOfRuleChecks`: «“Embarcado”: 3 unidades fuera de regla», en rojo, una por fase (activas, finales y jubiladas: una entidad puede estar parada en cualquiera), y la línea **abre esa fase en el inspector** (`FlowCheck.stateId`; `FlowChecks` la dibuja como botón cuando hay quien abra la fase). **Sale de la misma lista que el inspector**, así que la cantidad es la de su título (un test lo compara con `outOfRuleHeadline`). **No hay un «todo bien» verde**: quien mira puede no ver a todos, y un verde diría «todos cumplen» (el mismo criterio que #1).
+
+### 3. «Avanzar» no sabía de «Se puede asignar contenedor»
+
+Si la fase siguiente pide el contenedor (o la referencia de embarque) y falta, y la fase actual tiene la marca apagada, la persona quedaba con el botón deshabilitado y el dato faltante a la vista, sin saber que **la causa era la fase actual** ni quién la cambia. Ahora la tarjeta lo explica (`containerAdvanceNotice`, `src/lib/container-window.ts`, el mismo texto en los tres flujos): la causa, las dos salidas —encender «Se puede asignar contenedor» en la fase actual (Configuración → Flujos) o pasarlo antes por una fase donde sí se asigne— y **quién puede encenderla**: el dueño, un admin o quien tenga un rol con permiso de configurar el flujo (la clave de cada pestaña; dueño y admin la tienen por su rol).
+Dónde: USA, «Para continuar» de `/logistica/vehiculo/[id]` (`decisionContainerNotice`, con `missingContainerStateIds`, una lista **estructurada** de las fases cuyo contenedor o referencia falta, aparte de las etiquetas ya redactadas); China, `UnitMoveCard` al elegir la fase; Repuestos, `ItemMoveForm` en el drawer (que no lista los requisitos de la fase destino: éste es el único adelanto que da, y sólo para esta causa). La marca se lee de **la fase actual**, no de la ventana de la tarjeta de transporte (que es `null` sin permiso de editarlo): la causa vale para cualquiera que mire. Es un adelanto: quien decide sigue siendo la base.
+
+### 4. Los dos service workers, al mismo destino
+
+`public/sw.js` abría `/vehiculos/<id>` y `/api/sw`, `/vehiculos/usa/<id>`. Va el correcto, el de `refHref`: `/vehiculos/usa/<id>` (la otra no es una ruta). `service-workers.test.ts` ahora fija el caso `vehicles` en las dos fuentes **y contra `refHref`**. Cierra la entrada de `docs/PLAN.md`. No se hizo lo «mejor aún» de esa entrada (una sola función de destinos para las tres): sigue siendo un cambio de más.
+
+### 5. Drawer de cotización: el enlace a Logística por las claves de quien mira
+
+Salía por rol (`isAdminOrOwner`). Ahora sale por la clave **efectiva** de la sección (`logistics.section.read`, como el layout) **y** el vehículo al alcance (`can_access_vehicle_logistics`, que decide la base), como la ficha `/vehiculos/usa/[id]`. **Por qué una ruta** (`GET /api/logistica/vehicle-access?id=`, `queries/vehicle-link-access.ts`, hook `useCanOpenVehicleLogistics`) y no pasar las claves: el drawer se monta en seis pantallas y la entrada anterior ya descartaba pasárselas a cada una; y el lint prohíbe resolver permisos desde el navegador. Mientras la respuesta no llega, o si falla, **no enlaza** (de menos, nunca roto) — el mismo criterio que la entrada de H11. Un test existente no se tocó: ninguno ejercitaba el `ResumenTab` de cotizaciones.
+
+### 6. Embarques: una fila fuera de alcance traba «Editar transporte» — se deja la fila y se dice por qué
+
+**Lo que se eligió: la pantalla NO esconde la fila y explica por qué no se puede editar el grupo.** Motivos, contra lo que H11 decidió:
+
+- La base **le deja leer** esa fila a un rol con `parts.project.read` a propósito (T2: un repuesto viaja con su vehículo, y quien lo gestiona tiene que saber dónde está). H11 lo dejó anotado como «lo que la base le deja leer» y que sus filas enlazan a `/vehiculos/usa/[id]`, que abre. Esconderla desde la pantalla sería inventar una segunda regla de lectura encima de la de la base.
+- **Esconderla no destraba nada**: `set_vehicle_shipment_transport` exige ver **todos** los vehículos en curso del grupo, así que con la fila escondida el botón seguiría trabado y, peor, **sin ninguna fila visible que lo explique**.
+- **Esconderla rompe el criterio común**: la tarjeta del embarque dice «N vehículos» y la lista de al lado mostraría menos (conteo que contradice a la lista).
+- No contradice «dentro del alcance» de H11: esa frase habla de la sección en modo lectura **de lo que la RLS devuelve**; el recorte por alcance lo hace la base, no la pantalla.
+  Qué hace: el botón queda deshabilitado y un aviso nombra los vehículos en curso fuera de alcance (hasta tres, «y N más») y qué hacer (`groupScopeNotice`; lo calcula `outOfScopeInCourse`: los ids del grupo —conjunto cerrado y chico— contra `logistics_vehicles_scoped`, o ninguno con `logistics.read.all`). **Los vehículos que ni se ven** no están entre las filas y la pantalla no los puede contar (la RPC que los cuenta es `DEFINER` y no se agrega una función): de ésos habla el mensaje de la base al guardar, que ya los explicaba. `outOfScopeVehicles` es **opcional** en `ShipmentGroupDetail` (como H3 con `outOfRule`): ninguna fixture existente cambió.
+
+### Lo que se vio y no se tocó
+
+- **`FlujosData.outOfRule` y «están acá» siguen siendo dos lectores con dos gates** (como en H3): la nota de #1 lo dice, no lo unifica.
+- **«Revisar» cuenta lo que quien mira ve**: la línea de una fase dice «3» aunque pueda haber más que no ve; el inspector de esa fase lo aclara (#1). No se agregó un aviso a la propia línea.
+- **El mensaje de #3 nombra «quién» por rol y clave en general**, no por quién es la persona que mira (la tarjeta no recibe las claves, igual que el drawer de #5): no dice «podés encenderlo vos».
+- **`.claude/settings.json`** tenía cambios sin commitear **antes** de este trabajo (hooks `Stop` y `Notification`): no son de este paso y no se incluyeron en el commit.
+
+### Verificación
+
+- **Tests:** `pnpm test` verde (**5932**, 405 archivos; el único skip es el generador opt-in del golden de tarjetas). Nuevos, **uno por arreglo o más**: #1 `phase-out-of-rule-unseen.test.ts` + `out-of-rule-section.test.tsx`; #2 `flow-model-fuera-de-regla.test.ts` + `flow-checks.test.tsx`; #3 `container-advance-notice.test.ts` + `unit-move-card-container.test.tsx` + `item-move-form-container.test.tsx` + `decision-card-container.test.tsx` + `decision-container-notice.test.ts`; #4 dos casos en `service-workers.test.ts` (×2 fuentes); #5 `vehicle-link-access.test.ts` + `route.test.ts` + `resumen-tab-logistics-link.test.tsx`; #6 `shipment-group-scope-notice.test.ts` + `shipment-group-out-of-scope.test.ts` + `shipment-group-out-of-scope.test.tsx`.
+- **Se probó rompiéndolo a propósito:** con `public/sw.js` otra vez en `/vehiculos/${ref_id}` fallan los dos casos de `vehicles` de esa fuente; sin la condición `scopeNotice != null` del botón falla el test de «Editar transporte».
+- `pnpm typecheck`, `pnpm run lint` y `pnpm build` en **0 errores y 0 warnings**; `prettier` aplicado a lo tocado.
+- Sobre `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): `pnpm gen:types` y `pnpm gen:sql-snapshot` **sin un byte de diferencia**; `rbac-smoke --check`: `baseline.csv` y `baseline-policies.sql` **idénticos**; `pnpm verify:leaks`: **786 OK · 0 FAIL**; `test/sql-parity` 431 verdes. `state_transition` idéntica (no hay migración).
+- **e2e:** **la suite completa, 250 de 250** (24,3 min, una sola corrida, sin reintentos), sobre un `db reset` limpio con kong reiniciado. No se agregó un spec e2e: cada arreglo tiene su test de pantalla y los e2e existentes —entre ellos `fuera-de-regla`, `flujos-*`, `contenedor-ventana` y `logistica-por-clave`, que recorren las pantallas tocadas— pasan sin cambiar.

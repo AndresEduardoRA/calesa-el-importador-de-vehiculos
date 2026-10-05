@@ -6,10 +6,16 @@ import { Check, CircleAlert, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { StatePill } from '@/components/ui/ui'
 import { CHINA_FLOW_FIELDS } from '@/features/configuracion/lib/flow-fields'
+import { FLOW_STRUCTURE } from '@/features/configuracion/lib/flow-model'
+import {
+  containerAdvanceNotice,
+  type ContainerWindow,
+} from '@/lib/container-window'
 import { moveChinaUnit } from '../../actions/unit-actions'
 import {
   blockingMissing,
   checkEntering,
+  isUnitFieldSet,
   type UnitFacts,
 } from '../../lib/unit-requirements'
 import type { ChinaDocument } from '../../lib/unit-documents'
@@ -46,6 +52,7 @@ export function UnitMoveCard({
   waits,
   facts,
   documents = [],
+  containerWindow = null,
   canAdvance,
 }: {
   unitId: string
@@ -57,6 +64,8 @@ export function UnitMoveCard({
   facts: UnitFacts
   /** Los archivos vivos de la unidad (C5): lo que cuenta un requisito de documento. */
   documents?: readonly ChinaDocument[]
+  /** H9: si la fase actual deja asignar contenedor (`null` = sin fase que mirar). */
+  containerWindow?: ContainerWindow | null
   canAdvance: boolean
 }) {
   const router = useRouter()
@@ -96,6 +105,28 @@ export function UnitMoveCard({
     [to, requirements, facts, waits, documents],
   )
   const missing = blockingMissing(checks)
+
+  // H9: la fase elegida pide el contenedor (o la referencia) y todavía falta, pero la actual no deja
+  // asignarlo: sin esto el «Mover» queda deshabilitado y la persona no sabe por qué no puede cargarlo.
+  const target = reachable.find((s) => s.id === to)
+  const containerNotice = target
+    ? containerAdvanceNotice({
+        flow: 'china',
+        window: containerWindow,
+        targetName: target.name,
+        targetNeedsContainer: requirements.some(
+          (r) =>
+            r.stateId === to &&
+            r.kind === 'field' &&
+            r.isBlocking &&
+            r.fieldKey != null &&
+            FLOW_STRUCTURE.china.containerAssignment.fieldKeys.includes(
+              r.fieldKey,
+            ) &&
+            !isUnitFieldSet(r.fieldKey, facts),
+        ),
+      })
+    : null
 
   function submit() {
     if (!to || !current || pending) {
@@ -237,6 +268,16 @@ export function UnitMoveCard({
                 </ul>
               )}
             </div>
+          )}
+
+          {containerNotice && (
+            <p
+              role="status"
+              data-testid="container-advance-notice"
+              className="m-0 rounded-md border border-(--color-line) bg-(--color-paper-soft) px-3 py-2 text-[12.5px] leading-relaxed text-(--color-ink-soft)"
+            >
+              {containerNotice}
+            </p>
           )}
 
           <div>

@@ -115,6 +115,7 @@ export default async function UnidadPage({
         waits={detail.waits}
         facts={{ vin: detail.vin, transport: detail.transport }}
         documents={detail.documents}
+        containerWindow={containerWindow}
         canAdvance={permissions.canAdvance}
       />
 

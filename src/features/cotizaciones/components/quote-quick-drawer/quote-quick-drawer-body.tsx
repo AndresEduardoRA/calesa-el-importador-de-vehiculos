@@ -312,7 +312,6 @@ export function QuoteQuickDrawerBody({
           exchangeLabels={exchangeLabels}
           live={live}
           vehicleId={quote.vehicle?.id ?? null}
-          canOpenLogistics={isAdminOrOwner}
           perUnitLabel={
             chinaOn ? perUnitLabel(chinaUnits.data?.declared ?? 1) : null
           }

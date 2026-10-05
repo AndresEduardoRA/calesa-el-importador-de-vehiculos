@@ -64,7 +64,7 @@ self.addEventListener('notificationclick', (event) => {
   let url = '/notificaciones'
 
   if (ref_table === 'vehicles' && ref_id) {
-    url = `/vehiculos/${ref_id}`
+    url = `/vehiculos/usa/${ref_id}`
   } else if (ref_table === 'leads' && ref_id) {
     url = `/leads/${ref_id}`
   } else if (ref_table === 'events') {

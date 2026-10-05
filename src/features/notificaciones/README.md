@@ -174,8 +174,8 @@ hay confusión posible entre ambos.
   o una agrupación que se oculte), también debe agregarse a `notification-visibility.ts`.
 - **Nuevo destino de `ref_table`**: `refHref()` en `lib/notification-href.ts` **y** la rama de `notificationclick` en **los dos**
   service workers (`public/sw.js` y `src/app/api/sw/route.ts`); `src/app/api/sw/service-workers.test.ts` ejecuta los dos y fija el
-  destino de cada `ref_table` (hoy `china_units` → `/china/unidades/[id]`, `leads`, `events`). La diferencia que ya tienen para
-  `vehicles` es una deuda anotada en `docs/PLAN.md`.
+  destino de cada `ref_table` (`china_units` → `/china/unidades/[id]`, `customs_declarations`, `leads`, `events` y `vehicles` →
+  `/vehiculos/usa/[id]`, el mismo que `refHref`: `public/sw.js` abría `/vehiculos/[id]`, una ruta que no existe, hasta 2026-10-05).
 - **Cambiar el límite de la campanita**: `BELL_LIMIT` en
   `queries/notifications.client.ts` (usado tanto por el fetch inicial como
   por el recorte al recibir un insert en tiempo real).

@@ -44,3 +44,45 @@ export function isContainerLocked(
 ): boolean {
   return window != null && !window.allowed
 }
+
+/** Los tres flujos que gobierna la marca. Es `FlowKind` de configuración, sin importar la feature. */
+export type ContainerWindowFlow = 'usa' | 'china' | 'parts'
+
+/** Quién enciende la marca de una fase, por flujo: la clave de configurar ese flujo (dueño y admin la tienen por su rol). */
+const WHO_CAN_TURN_ON: Record<ContainerWindowFlow, string> = {
+  usa: 'el dueño, un admin o quien tenga un rol con permiso para configurar el flujo de USA',
+  china:
+    'el dueño, un admin o quien tenga un rol con permiso para configurar el flujo China',
+  parts:
+    'el dueño, un admin o quien tenga un rol con permiso para configurar el flujo de Repuestos',
+}
+
+/**
+ * El aviso de la tarjeta «Avanzar» cuando la fase SIGUIENTE pide el contenedor (o, en USA y China, la
+ * referencia de embarque) y todavía no está cargado, pero la fase ACTUAL no deja asignarlo
+ * (`allows_container_assignment` apagada): sin este aviso la persona queda trabada, con el botón
+ * deshabilitado y el dato faltante a la vista, sin saber que la fase actual es la que no deja
+ * cargarlo ni quién puede cambiarlo (H9, «Avanzar de la ficha no sabe de la marca»).
+ *
+ * Dice la causa, las dos salidas —encender la marca en la fase actual, o pasar a una fase donde sí se
+ * asigne— y quién puede encenderla. `null` si no hay nada que decir: la fase actual deja asignar, o
+ * la siguiente no lo pide, o ya está cargado. Es un adelanto de pantalla: quien decide es la base.
+ */
+export function containerAdvanceNotice({
+  flow,
+  window,
+  targetName,
+  targetNeedsContainer,
+}: {
+  flow: ContainerWindowFlow
+  /** La fase actual de la entidad (`allowed` = la marca). */
+  window: ContainerWindow | null | undefined
+  targetName: string
+  /** ¿La fase siguiente pide el contenedor (o la referencia) y todavía no está cargado? */
+  targetNeedsContainer: boolean
+}): string | null {
+  if (!targetNeedsContainer || !isContainerLocked(window) || !window) {
+    return null
+  }
+  return `«${targetName}» pide el contenedor para entrar, pero en «${window.phaseName}» no se asigna contenedor: no se puede cargar mientras siga en esa fase. Se destraba encendiendo «Se puede asignar contenedor» en «${window.phaseName}» (Configuración → Flujos), y puede hacerlo ${WHO_CAN_TURN_ON[flow]}; o pasándolo antes por una fase donde sí se asigne.`
+}

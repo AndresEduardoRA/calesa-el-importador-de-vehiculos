@@ -58,7 +58,10 @@ import type {
 } from '@/features/configuracion/lib/flow-role-rules'
 import { StateRequirementsSection } from './state-requirements-section'
 import { OutOfRuleSection } from './out-of-rule-section'
-import type { PhaseOutOfRule } from '@/lib/phase-out-of-rule'
+import type {
+  OutOfRuleVisibility,
+  PhaseOutOfRule,
+} from '@/lib/phase-out-of-rule'
 import type {
   RequirementCandidate,
   RequirementImpact,
@@ -80,6 +83,7 @@ export function FlowInspector({
   waitOffer = null,
   viewableFlows = [],
   outOfRule = null,
+  outOfRuleVisibility = 'all',
   onPreviewImpact,
   onAddWait,
   onSetContainerWindow,
@@ -137,6 +141,8 @@ export function FlowInspector({
   viewableFlows?: readonly FlowKind[]
   /** Quiénes están fuera de regla en la fase elegida (H3): la lista que calculó la base, sólo con lo que quien mira ve. */
   outOfRule?: PhaseOutOfRule | null
+  /** Cuánto de la fase ve quien mira (H3): si no ve a todos, «Fuera de regla» lo dice. Sin esto, todo. */
+  outOfRuleVisibility?: OutOfRuleVisibility
   /**
    * El «¿cuántos quedarían fuera de regla?» (H3) de un requisito de ESTA fase —existente o por agregar—,
    * que calcula la base. `null` si no se pudo calcular. Sin esto el inspector no cuenta nada.
@@ -500,7 +506,12 @@ export function FlowInspector({
         </div>
       </section>
 
-      <OutOfRuleSection kind={kind} outOfRule={outOfRule} />
+      <OutOfRuleSection
+        kind={kind}
+        outOfRule={outOfRule}
+        visibility={outOfRuleVisibility}
+        present={vm.vehicles}
+      />
 
       <StateRequirementsSection
         vm={vm}

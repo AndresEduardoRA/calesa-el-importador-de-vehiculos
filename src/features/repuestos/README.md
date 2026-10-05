@@ -99,7 +99,7 @@ repuestos/
 │   ├── part-costs.sql-parity.test.ts  # B7: sin parts.cost.read nada devuelve un costo (barrido), el margen y client_paid, por sonda
 │   ├── pedidos-filters.ts          # params de la URL, esquema del panel y condiciones de la query (puro)
 │   ├── pedidos-columns.ts          # PEDIDOS_COLUMNS: las columnas del Excel, en su orden real; `field` apunta al campo editable
-│   ├── item-container-window.ts    # H9: la ventana de contenedor de la fase de un repuesto (itemContainerWindow) y por qué «Viaja con el vehículo» no se puede encender (travelsWithVehicleLockReason) — puro, con tests
+│   ├── item-container-window.ts    # (el aviso de `ItemMoveForm` —la fase siguiente pide el contenedor y la actual no deja asignarlo— lo arma `ItemDrawer` con `containerAdvanceNotice` de `@/lib/container-window`) H9: la ventana de contenedor de la fase de un repuesto (itemContainerWindow) y por qué «Viaja con el vehículo» no se puede encender (travelsWithVehicleLockReason) — puro, con tests
 │   ├── item-fields.ts              # ITEM_FIELDS: columna, tipo y opciones de cada campo editable + coerceItemFieldValue (cliente y servidor); INHERITED_TRANSPORT_FIELDS: los seis que un repuesto hereda de su vehículo (T2)
 │   ├── item-transport.ts           # T2: el transporte EFECTIVO de un repuesto (withEffectiveTransport: lo del vehículo si viaja con él) — puro, con tests
 │   ├── port-options.ts             # T1: las opciones de un selector de puerto (la oferta del flujo + lo guardado que salió de ella) — puro

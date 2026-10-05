@@ -5,6 +5,7 @@ import { AccordionSection } from '@/components/ui/accordion-section'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { StatusSemaphore } from '@/features/cotizaciones/list/components/status-semaphore'
 import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle-phase-line'
+import { useCanOpenVehicleLogistics } from '@/features/logistica/hooks/use-can-open-vehicle-logistics'
 import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
@@ -31,7 +32,6 @@ export function ResumenTab({
   exchangeLabels,
   live,
   vehicleId,
-  canOpenLogistics,
   perUnitLabel = null,
   chinaUnits = null,
 }: {
@@ -46,9 +46,6 @@ export function ResumenTab({
   live: boolean
   /** Vehículo vinculado, si la cotización tiene uno. */
   vehicleId: string | null
-  /** Solo admin/dueño pueden abrir `/logistica/vehiculo/[id]`; para el resto la
-   *  fase se muestra igual, sin enlace. */
-  canOpenLogistics: boolean
   /**
    * «por unidad × 3»: una venta China de varias unidades. **El monto es por unidad** (decisión #9 de
    * docs/flujos-por-origen.md §14): la cotización calcula el precio de UN modelo y la cantidad no
@@ -63,6 +60,9 @@ export function ResumenTab({
   // reabre tal cual — con los filtros y la página del listado intactos.
   const returnTo = useCurrentReturnTo()
   const phases = useVehiclePhases([vehicleId])
+  // El enlace a la ficha logística sale por las CLAVES de quien mira (la sección, H11, y el
+  // vehículo a su alcance), no por su rol: quien no puede abrirla ve la fase igual, sin enlace.
+  const canOpenLogistics = useCanOpenVehicleLogistics(vehicleId)
   const phase = vehicleId ? phases.get(vehicleId) : undefined
   const suffix = perUnitLabel ? ` · ${perUnitLabel}` : ''
 

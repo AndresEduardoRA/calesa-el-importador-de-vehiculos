@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Trash2 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
+import { containerAdvanceNotice } from '@/lib/container-window'
 import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 import { useConfirm } from '@/components/ui/use-confirm'
 import type {
@@ -12,7 +13,10 @@ import type {
   PartDocument,
   ProjectWait,
 } from '../../lib/item-documents'
-import { itemContainerWindow } from '../../lib/item-container-window'
+import {
+  itemContainerWindow,
+  normalizeContainer,
+} from '../../lib/item-container-window'
 import { itemPhaseLock, type ItemFieldValue } from '../../lib/item-fields'
 import type {
   ItemActionResult,
@@ -176,6 +180,21 @@ export function ItemDrawer({
                 current={current}
                 reachable={reachable}
                 canAdvance={canAdvance}
+                containerNoticeFor={(toId) => {
+                  const target = reachable.find((s) => s.id === toId)
+                  return target
+                    ? containerAdvanceNotice({
+                        flow: 'parts',
+                        window: itemContainerWindow(item, states),
+                        targetName: target.name,
+                        targetNeedsContainer:
+                          (blockingFieldKeysByState[toId] ?? []).includes(
+                            'item.container_number',
+                          ) &&
+                          normalizeContainer(item.values.container) == null,
+                      })
+                    : null
+                }}
                 onMove={(to, note) => onMove(item.id, to, note)}
               />
             </section>

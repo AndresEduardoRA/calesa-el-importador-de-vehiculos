@@ -16,7 +16,8 @@ import type { VehiclePhase } from '@/features/logistica/queries/vehicle-phase.cl
  * cruzadas del proyecto.
  *
  * `href` es opcional: solo se enlaza al detalle logístico donde el usuario
- * puede entrar (el drawer de cotización, bajo perspectiva admin/dueño). Sin él
+ * puede entrar (el drawer de cotización, por las claves de quien mira: la
+ * sección de logística y el vehículo a su alcance). Sin él
  * la línea sigue siendo útil, solo que no navega.
  */
 export function VehiclePhaseLine({

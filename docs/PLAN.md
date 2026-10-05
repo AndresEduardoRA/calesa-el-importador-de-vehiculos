@@ -797,13 +797,15 @@ CHECK` es solo `created_by = auth.uid()` + no bloqueado, así que por
   la causa es la extensión, sería tapar en todas las pantallas un canario que
   hoy no miente. _(sin verificar)_
 
-## `notificaciones` — los dos service workers no coinciden en el destino de `vehicles` · **abierta (2026-10-04)**
+## `notificaciones` — los dos service workers no coinciden en el destino de `vehicles` · **cerrada (2026-10-05)**
 
 El service worker existe en dos fuentes: `public/sw.js` (desarrollo) y `src/app/api/sw/route.ts` (producción, por el rewrite de
 `next.config.ts`). Al hacer clic en el aviso del navegador de un vehículo, el de producción abre `/vehiculos/usa/{id}` (que existe) y
 el de desarrollo abre `/vehiculos/{id}`, una ruta que **no existe** (`src/app/(dashboard)/vehiculos/` sólo tiene `usa/[id]`, `china`,
 `oficina` y `papelera`): en desarrollo ese clic da 404. La lista de notificaciones (`notificaciones/lib/notification-href.ts`) usa
 `/vehiculos/usa/{id}`, como producción.
+
+**Cerrada el 2026-10-05**: `public/sw.js` abre `/vehiculos/usa/{id}` como `route.ts` y `refHref`, y `service-workers.test.ts` fija el caso `vehicles` en las dos fuentes (con el destino de `refHref`). Lo de abajo es el relato de cómo estaba.
 
 **Por qué quedó sin tocar.** Lo vio D1 al agregar el destino de la unidad China (`/china/unidades/[id]`) a las dos fuentes, y D1 prometió
 que la alerta de USA no cambia. **Qué falta (S):** alinear la rama `vehicles` de `public/sw.js` con la de `route.ts` y ampliar

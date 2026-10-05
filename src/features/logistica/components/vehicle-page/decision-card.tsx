@@ -32,6 +32,7 @@ export function DecisionCard({
   vehicleId,
   documents,
   canWriteDocuments,
+  containerNotice = null,
   onChangeState,
 }: {
   data: DecisionCardData<VehicleDocumentRequirement>
@@ -44,6 +45,11 @@ export function DecisionCard({
   /** Documentos del vehículo, `created_at desc`. */
   documents: VehicleDocumentRow[]
   canWriteDocuments: boolean
+  /**
+   * H9: por qué la persona queda trabada cuando la fase siguiente pide el contenedor y la actual no
+   * deja asignarlo (`containerAdvanceNotice`). `null` = nada que decir.
+   */
+  containerNotice?: string | null
   onChangeState: (
     toStateId: string,
     note: string | null,
@@ -174,6 +180,16 @@ export function DecisionCard({
             </div>
           ))}
         </div>
+      )}
+
+      {containerNotice && (
+        <p
+          role="status"
+          data-testid="container-advance-notice"
+          className="m-0 rounded-lg border border-(--color-line) bg-(--color-paper-soft) px-3.5 py-2 text-[12.5px] leading-relaxed text-(--color-ink-soft)"
+        >
+          {containerNotice}
+        </p>
       )}
 
       <div className="flex items-center gap-2.5 border-t border-(--color-line) pt-2.5">

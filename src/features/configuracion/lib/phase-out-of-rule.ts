@@ -7,7 +7,9 @@
  * respuesta.
  */
 
+import type { OutOfRuleVisibility } from '@/lib/phase-out-of-rule'
 import {
+  countNoun,
   FLOW_STRUCTURE,
   nounForms,
   type FlowKind,
@@ -84,6 +86,30 @@ export const OUT_OF_RULE_CONSEQUENCE =
 export function outOfRuleHeadline(kind: FlowKind, total: number): string {
   const { one, many } = FLOW_STRUCTURE[kind].noun
   return `${total} ${total === 1 ? one : many} fuera de regla`
+}
+
+/**
+ * Lo que «Fuera de regla» dice cuando quien mira NO ve a todos los de la fase: que la lista no cubre
+ * lo que no ve, para que una lista vacía no se lea como «todos cumplen». Sin nombrarlos ni contarlos
+ * más allá de lo que «están acá» ya cuenta (`present`):
+ *  · `none` (no tiene la clave de leer el flujo): «Hay N X acá que no ves con tus permisos…» — el N es
+ *    el de «están acá», la misma cifra que la franja de arriba;
+ *  · `some` (USA, ve los suyos): sin número, «puede haber» otros.
+ * `null` con `all`, o si no hay nadie en la fase (no hay a quién no ver).
+ */
+export function outOfRuleUnseenNote(
+  kind: FlowKind,
+  visibility: OutOfRuleVisibility,
+  present: number,
+): string | null {
+  if (visibility === 'all' || present <= 0) {
+    return null
+  }
+  const { many } = FLOW_STRUCTURE[kind].noun
+  if (visibility === 'none') {
+    return `Hay ${countNoun(kind, present)} acá que no ves con tus permisos: esta lista no puede decir si cumplen lo que pide la fase.`
+  }
+  return `Esta lista sólo incluye lo que ves con tus permisos: puede haber más ${many} acá que no ves y que no figuran.`
 }
 
 /** Cómo se nombra una entidad en el enlace del inspector. */

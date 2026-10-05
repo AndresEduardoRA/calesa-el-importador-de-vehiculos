@@ -411,6 +411,7 @@ export function FlujosScreen({
         staleDefaultDays: data.staleDefaultDays,
         connections: data.connections,
         roleGrants: data.roleGrants,
+        ...(data.outOfRule ? { outOfRule: data.outOfRule } : {}),
         ...(clientArrivalStateId !== undefined &&
         data.shipmentReferenceCount != null
           ? {
@@ -1138,7 +1139,7 @@ export function FlujosScreen({
         />
       )}
 
-      <FlowChecks checks={model.checks} />
+      <FlowChecks checks={model.checks} onOpenPhase={setSelectedId} />
 
       {view === 'historial' ? (
         <FlowHistory rows={audit} />
@@ -1189,6 +1190,7 @@ export function FlujosScreen({
               outOfRule={
                 selected ? (data.outOfRule?.[selected.state.id] ?? null) : null
               }
+              outOfRuleVisibility={data.outOfRuleVisibility ?? 'all'}
               {...(actions.onPreviewImpact
                 ? { onPreviewImpact: previewImpact }
                 : {})}

@@ -17,6 +17,7 @@ import {
 import { resolveFlowRules, type FlowRules } from './flow-rules'
 import { buildCustomsAccessChecks } from './customs-access-check'
 import type { FlowRoleGrants } from './flow-role-rules'
+import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
 
 /**
  * Los tres flujos que gobierna `/configuracion/flujos` (docs/flujos-por-origen.md
@@ -413,6 +414,8 @@ export interface FlowCheck {
   key: string
   label: string
   tone: CheckTone
+  /** La fase a la que apunta el aviso (una línea por fase): la franja la abre en el inspector. */
+  stateId?: string
 }
 
 export interface FlowModel {
@@ -472,6 +475,11 @@ export interface BuildFlowModelInput {
    * referencia de embarque: sin esto «Revisar» no avisa de la regla vacía. Sólo USA.
    */
   clientArrival?: ClientArrivalInput
+  /**
+   * Quiénes están fuera de regla en cada fase (H3), tal como los trae el lector de la base —sólo lo
+   * que quien mira ve—: sin esto «Revisar» no lista las fases con entidades fuera de regla.
+   */
+  outOfRule?: OutOfRuleByPhase
 }
 
 /** La regla de llegada para el cliente, para «Revisar» (H19). */
@@ -480,6 +488,38 @@ export interface ClientArrivalInput {
   stateId: string | null
   /** Vehículos con referencia de embarque: los que el portal muestra con bloque «Embarque». */
   vehiclesWithReference: number
+}
+
+/**
+ * **Las fases con entidades fuera de regla** (H3, «Revisar» no tenía este chequeo): una línea por
+ * fase, con la cantidad y —en la franja— el enlace al inspector de esa fase, donde está la lista con
+ * un enlace a cada ficha. Es la MISMA lista que el inspector (`outOfRule` del lector de la base, sólo
+ * lo que quien mira ve): la cantidad es la del título de ese bloque y no puede contradecirlo. Se
+ * recorren todas las fases (activas, finales y jubiladas: una entidad puede estar parada en cualquiera)
+ * en el orden de la pantalla. Sin nadie fuera de regla no hay línea —no hay un «todo bien» verde: quien
+ * mira puede no ver a todos, y un verde diría «todos cumplen»—.
+ */
+export function buildOutOfRuleChecks(
+  states: readonly FlowStateVM[],
+  outOfRule: OutOfRuleByPhase | undefined,
+  kind: FlowKind,
+): FlowCheck[] {
+  if (!outOfRule) {
+    return []
+  }
+  return states.flatMap((v) => {
+    const total = outOfRule[v.state.id]?.total ?? 0
+    return total > 0
+      ? [
+          {
+            key: `fuera-de-regla:${v.state.id}`,
+            tone: 'rust' as const,
+            label: `«${v.state.name}»: ${countNoun(kind, total)} fuera de regla`,
+            stateId: v.state.id,
+          },
+        ]
+      : []
+  })
 }
 
 /**
@@ -564,6 +604,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
     connections: connectionsInput,
     roleGrants,
     clientArrival,
+    outOfRule,
   } = input
 
   const otherById = new Map(
@@ -720,6 +761,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
       ...buildFlowChecks(chain, kind, rules, connections, vms),
       ...(kind === 'usa' ? buildCustomsAccessChecks(vms, roleGrants) : []),
       ...(kind === 'usa' ? buildClientArrivalChecks(clientArrival) : []),
+      ...buildOutOfRuleChecks(vms, outOfRule, kind),
     ],
     connections,
     chainRows,

@@ -1,3 +1,4 @@
+import { containerAdvanceNotice } from '@/lib/container-window'
 import type { VehicleState } from '@/types/database'
 import {
   splitPhaseRequirements,
@@ -127,4 +128,37 @@ export function buildDecisionCard<T extends PhaseRequirement>({
           : `Son los documentos, datos y esperas que pide ${target.name} — la fase destino, no la actual. Sin ellos, el servidor rechaza el movimiento.`
 
   return { target, title, subtitle, rows, otherMissing: others }
+}
+
+/**
+ * H9: el aviso de la tarjeta «Para continuar» cuando el destino pide el contenedor o la referencia de
+ * embarque (un requisito de dato bloqueante que todavía falta: `missingContainerStateIds`) y la fase
+ * ACTUAL no deja asignarlos. La marca se lee de la fase actual del vehículo, no de la ventana de la
+ * tarjeta de transporte (que es `null` sin permiso de editarlo): la causa vale para cualquiera que
+ * mire. `null` sin destino o sin fase actual.
+ */
+export function decisionContainerNotice({
+  currentState,
+  target,
+  missingContainerStateIds,
+}: {
+  currentState: Pick<
+    VehicleState,
+    'name' | 'allows_container_assignment'
+  > | null
+  target: Pick<VehicleState, 'id' | 'name'> | null
+  missingContainerStateIds: readonly string[]
+}): string | null {
+  if (!currentState || !target) {
+    return null
+  }
+  return containerAdvanceNotice({
+    flow: 'usa',
+    window: {
+      phaseName: currentState.name,
+      allowed: currentState.allows_container_assignment,
+    },
+    targetName: target.name,
+    targetNeedsContainer: missingContainerStateIds.includes(target.id),
+  })
 }

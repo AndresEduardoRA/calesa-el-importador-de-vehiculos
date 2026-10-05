@@ -251,6 +251,7 @@ de pestañas (`LogisticaSubNav`), que G11 borró.
 
 api/logistica/chain/route.ts           GET — pagina La cadena ("Cargar 20 más")
 api/logistica/file-url/route.ts        GET — firma un documento del explorador de archivos on-demand
+api/logistica/vehicle-access/route.ts  GET — ¿puede quien mira abrir /logistica/vehiculo/[id]? (clave de la sección + alcance del vehículo)
 ```
 
 **Las seis rutas que G11 retiró, todas con su 308** — ninguna queda en 404,
@@ -464,7 +465,19 @@ desde `/configuracion/roles`.
   Embarques, Declaraciones y Archivos entran con la clave de la sección y no con la de escribir
   («Pertenece a» enlaza a ellas); la ficha `/logistica/vehiculo/[id]` de un vehículo fuera del
   alcance da 404; el enlace a `/configuracion/contactos` sólo se ofrece a dueño y admin; y la ficha
-  `/vehiculos/usa/[id]` enlaza a `/logistica` con la clave **y** el vehículo al alcance.
+  `/vehiculos/usa/[id]` enlaza a `/logistica` con la clave **y** el vehículo al alcance. **El drawer de una cotización** (`QuoteQuickDrawer`,
+  que se monta en media docena de pantallas y no recibe las claves) pregunta a `GET /api/logistica/vehicle-access?id=` (`queries/vehicle-link-access.ts`:
+  la clave efectiva de la sección **y** `can_access_vehicle_logistics`; el hook `useCanOpenVehicleLogistics` la lee y, mientras no llega o si
+  falla, no enlaza: de menos, nunca roto). Antes decidía el rol (`isAdminOrOwner`) y un rol adicional con la sección abierta no veía el enlace.
+- **«Editar transporte» de un embarque con una fila fuera de su alcance** (un rol con `parts.project.read` lee el transporte de su vehículo
+  con proyecto, y la base le deja leerlo aunque no sea suyo en logística): `set_vehicle_shipment_transport` exige ver **todos** los
+  vehículos en curso del grupo. La pantalla **deja la fila a la vista** (es lo que la base le deja leer, y esconderla haría que la cuenta de
+  la tarjeta contradijera la lista) y **dice por qué no se puede editar el grupo** (`groupScopeNotice`, `ShipmentGroupDetail.outOfScopeVehicles`,
+  de `outOfScopeInCourse`: los ids del grupo contra `logistics_vehicles_scoped`), con el botón deshabilitado. Los que ni se ven no están en las
+  filas: de ésos habla el mensaje de la base al guardar.
+- **La tarjeta «Para continuar» sabe de la marca «Se puede asignar contenedor»**: si la fase siguiente pide el contenedor o la referencia y
+  falta, y la actual no deja asignarlos, lo explica y dice quién puede encenderla (`decisionContainerNotice`, `containerAdvanceNotice` de
+  `src/lib/container-window.ts`; el mismo aviso en la ficha China y en el drawer de Repuestos).
 - **La base** recorta igual aunque la pantalla se equivoque: `logistics_chain_scope` no deja pedir
   «todos» sin `read.all` (salvo sin identidad: el servidor, un cron); las escrituras piden el
   vehículo al alcance; editar una DUI pide verla entera; `get_vehicle_margin` y los dos borrados

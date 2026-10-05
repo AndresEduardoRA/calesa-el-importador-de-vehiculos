@@ -3,6 +3,7 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import type { FilterSearchParams } from '@/lib/filter-params'
+import { getLogisticsReadsAll } from '../lib/vehicle-scope'
 import { escapeLikePattern, quoteFilterValue } from '@/lib/search-pattern'
 import {
   isLegacyShipmentId,
@@ -21,6 +22,7 @@ import {
 } from '../lib/shipment-groups'
 import type {
   ShipmentGroupDetail,
+  ShipmentGroupOutOfScopeVehicle,
   ShipmentGroupSummary,
   ShipmentGroupTransport,
   ShipmentGroupVehicle,
@@ -373,6 +375,7 @@ export async function getShipmentGroupDetail(
     vehicles,
     editableCount: group.editable_count,
     lastUpdatedAt: group.last_updated_at,
+    outOfScopeVehicles: await outOfScopeInCourse(supabase, vehicles),
     lockedVehicles: lockedGroupVehicles(
       vehicles.map((v) => ({
         id: v.vehicleId,
@@ -383,6 +386,41 @@ export async function getShipmentGroupDetail(
       stateById,
     ),
   }
+}
+
+/**
+ * Los vehículos EN CURSO del grupo que quien mira ve y están fuera de su alcance de logística
+ * (`can_access_vehicle_logistics`). La lectura de `vehicle_transport` los deja a la vista (p. ej. a
+ * un rol con `parts.project.read`: su vehículo con proyecto), pero `set_vehicle_shipment_transport`
+ * exige tener a su alcance TODOS los en curso del grupo, así que cada uno traba «Editar transporte».
+ *
+ * Con `logistics.read.all` no hay nadie fuera de alcance. Sin ella se mira cuáles de los ids del
+ * grupo —ya un conjunto chico y cerrado— están en `logistics_vehicles_scoped`, que es el alcance
+ * de quien mira resuelto en SQL: el resto está fuera. Los que ni siquiera se ven no están en las
+ * filas, así que no se pueden contar acá: de esos habla el mensaje de la base al guardar.
+ */
+export async function outOfScopeInCourse(
+  supabase: SupabaseServerClient,
+  vehicles: readonly ShipmentGroupVehicle[],
+): Promise<ShipmentGroupOutOfScopeVehicle[]> {
+  const inCourse = vehicles.filter((v) => !v.isFinal)
+  if (inCourse.length === 0 || (await getLogisticsReadsAll())) {
+    return []
+  }
+  const { data, error } = await supabase
+    .from('logistics_vehicles_scoped')
+    .select('id')
+    .in(
+      'id',
+      inCourse.map((v) => v.vehicleId),
+    )
+  if (error) {
+    throw new Error(`No se pudo leer tu alcance: ${error.message}`)
+  }
+  const mine = new Set((data ?? []).map((r) => r.id))
+  return inCourse
+    .filter((v) => !mine.has(v.vehicleId))
+    .map((v) => ({ id: v.vehicleId, name: v.name, lot: v.lot }))
 }
 
 /** Las fases activas de USA, completas: el selector de destino de «Marcar llegó» las recibe así. */

@@ -319,6 +319,9 @@ no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
 - **`@/features/vehiculos`** (solo lectura): `actions/vehicle-crud`,
   `actions/search`, `actions/actions-copart` (`CopartScrapedData`) y el shim
   `subs/vehicle-form-cards` — para vincular/crear el vehículo de la cotización.
+- **`@/features/logistica`** (composición de UI): el Resumen del drawer enlaza la fase del vehículo a `/logistica/vehiculo/[id]` sólo si
+  `useCanOpenVehicleLogistics` lo dice (la clave de la sección y el vehículo a su alcance, resueltos por `GET /api/logistica/vehicle-access`);
+  antes iba por rol (dueño y admin).
 - **`@/features/china`** (composición de UI, C3): el bloque **«Unidades China»** del Resumen del
   `quote-quick-drawer` (`QuoteChinaUnits` + el hook `useQuoteChinaUnits`, que lee en el navegador) y el rótulo
   **«por unidad × N»** de los totales. Es una cotización **China final** y la página (`/cotizaciones`) le baja al drawer

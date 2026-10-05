@@ -19,6 +19,7 @@ import type {
 } from '@/components/ui/filters/types'
 import type {
   ShipmentGroupLockedVehicle,
+  ShipmentGroupOutOfScopeVehicle,
   ShipmentGroupVehicle,
   VehicleStateOption,
 } from '../types'
@@ -235,6 +236,37 @@ export function groupLockNotice(
   }). Editarlo entero toca a todos sus vehículos en curso. Pasá ${
     one ? 'ese vehículo' : 'esos vehículos'
   } a otra fase, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).`
+}
+
+/**
+ * El aviso del embarque cuando algún vehículo en curso que quien mira ve está FUERA de su alcance de
+ * logística: dice cuántos, nombra los primeros y por qué no se puede editar el grupo entero. Es el
+ * mismo motivo que la base da al rechazar (`set_vehicle_shipment_transport`: «tiene N que no podés
+ * ver, y editarlo entero los tocaría»), adelantado para que el botón no quede trabado sin decirlo.
+ * `null` si ninguno. No dice quién puede hacerlo: el alcance es de cada persona (sus vehículos, o
+ * todos con «Ver la logística de todos»).
+ */
+export function groupScopeNotice(
+  vehicles: readonly ShipmentGroupOutOfScopeVehicle[] | undefined,
+): string | null {
+  if (!vehicles || vehicles.length === 0) {
+    return null
+  }
+  const listed = vehicles
+    .slice(0, LOCKED_LISTED)
+    .map((v) => `«${v.name}» (lote ${v.lot})`)
+    .join(', ')
+  const more = vehicles.length - LOCKED_LISTED
+  const one = vehicles.length === 1
+  return `No se puede editar el transporte de este embarque entero: ${
+    one
+      ? 'hay 1 vehículo en curso'
+      : `hay ${vehicles.length} vehículos en curso`
+  } fuera de tu alcance de logística (${listed}${
+    more > 0 ? ` y ${more} más` : ''
+  }), y editarlo entero ${one ? 'lo tocaría' : 'los tocaría'}. Lo ves porque tu rol lee el transporte, pero la logística de ${
+    one ? 'ese vehículo' : 'esos vehículos'
+  } no es tuya: pedile la edición a quien tenga a su alcance todo el embarque.`
 }
 
 /** El esquema del panel de filtros (el buscador es el de la referencia). */

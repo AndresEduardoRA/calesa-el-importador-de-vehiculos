@@ -17,11 +17,19 @@ export function ItemMoveForm({
   current,
   reachable,
   canAdvance,
+  containerNoticeFor,
   onMove,
 }: {
   current: PedidoState | undefined
   reachable: readonly PedidoState[]
   canAdvance: boolean
+  /**
+   * H9: por qué el repuesto queda trabado al elegir esa fase, cuando la siguiente pide el contenedor
+   * y la fase actual no deja asignarlo (`containerAdvanceNotice`). `null` = nada que decir. La
+   * pantalla no lista los requisitos de la fase destino (el motivo de un rechazo llega de la base);
+   * éste es el único adelanto que da, y sólo para esta causa.
+   */
+  containerNoticeFor?: (toStateId: string) => string | null
   onMove: (toStateId: string, note: string | null) => Promise<ItemActionResult>
 }) {
   const stateId = useId()
@@ -46,6 +54,9 @@ export function ItemMoveForm({
     setTo('')
     setNote('')
   }
+
+  const containerNotice =
+    to && containerNoticeFor ? containerNoticeFor(to) : null
 
   return (
     <div className="space-y-3">
@@ -117,6 +128,16 @@ export function ItemMoveForm({
             />
           </div>
         </form>
+      )}
+
+      {canAdvance && containerNotice && (
+        <p
+          role="status"
+          data-testid="container-advance-notice"
+          className="m-0 rounded-md border border-(--color-line) bg-(--color-paper-soft) px-3 py-2 text-[12.5px] leading-relaxed text-(--color-ink-soft)"
+        >
+          {containerNotice}
+        </p>
       )}
 
       {error && (

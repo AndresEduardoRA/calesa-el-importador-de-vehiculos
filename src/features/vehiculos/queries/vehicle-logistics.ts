@@ -6,6 +6,7 @@ import {
   withContactOptionsFallback,
 } from '@/features/logistica/queries/catalogs'
 import { flowFieldLabel } from '@/features/configuracion/lib/flow-fields'
+import { FLOW_STRUCTURE } from '@/features/configuracion/lib/flow-model'
 import {
   getVehicleFieldFacts,
   getVehicleWaitFacts,
@@ -77,6 +78,13 @@ export interface VehicleLogisticsData {
    *  no se resuelven subiendo un archivo. La tarjeta de decisión y el paso guiado los
    *  muestran aparte de las filas de documento (E2). */
   missingNonDocumentByState: Record<string, string[]>
+  /**
+   * Las fases cuyo requisito de dato bloqueante FALTA y es el contenedor o la referencia de
+   * embarque (las claves que gobierna «Se puede asignar contenedor»). Estructurado y aparte de
+   * `missingNonDocumentByState` (que son etiquetas ya redactadas): la tarjeta «Avanzar» lo cruza con
+   * la marca de la fase actual para explicar por qué no se puede cargar (H9). Opcional: ausente = ninguna.
+   */
+  missingContainerStateIds?: string[]
   /** stateId -> tipos esperados en esa etapa (bloqueantes y no bloqueantes),
    *  aprobados o no. Alimenta el checklist (`DocumentChecklistPanel`); a
    *  diferencia de `missingRequirementsByState` no filtra por `is_blocking`. */
@@ -248,12 +256,18 @@ export async function getVehicleLogisticsData(
   // documental — mismo lugar (missingRequirementsByState alimenta los mismos
   // blockedReasons), docs/repuestos-y-flujos.md §2.2.
   const missingNonDocumentByState: Record<string, string[]> = {}
+  const missingContainerStateIds = new Set<string>()
   const isFieldSet = fieldFactsByVehicle.get(vehicleId)
   for (const req of fieldRequirements ?? []) {
     if (req.field_key == null || (isFieldSet?.(req.field_key) ?? false)) {
       continue
     }
     const label = flowFieldLabel(req.field_key)
+    if (
+      FLOW_STRUCTURE.usa.containerAssignment.fieldKeys.includes(req.field_key)
+    ) {
+      missingContainerStateIds.add(req.state_id)
+    }
     const list = missingRequirementsByState[req.state_id] ?? []
     list.push(label)
     missingRequirementsByState[req.state_id] = list
@@ -358,6 +372,7 @@ export async function getVehicleLogisticsData(
     contactCompanies: contactOptions,
     missingRequirementsByState,
     missingNonDocumentByState,
+    missingContainerStateIds: [...missingContainerStateIds],
     requirementsByState,
     pendingReviewCount: docsRaw.filter((d) => d.status === 'uploaded').length,
   }

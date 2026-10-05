@@ -123,6 +123,17 @@ export interface ShipmentGroupLockedVehicle {
   phaseName: string
 }
 
+/**
+ * Un vehículo en curso del grupo que quien mira ve (la lectura de `vehicle_transport` se lo deja leer,
+ * p. ej. por `parts.project.read`) pero está FUERA de su alcance de logística: editar el transporte
+ * del embarque entero lo tocaría y la base lo rechaza (`set_vehicle_shipment_transport`, 42501).
+ */
+export interface ShipmentGroupOutOfScopeVehicle {
+  id: string
+  name: string
+  lot: string
+}
+
 /** Una tarjeta de la hoja de embarques. */
 export interface ShipmentGroupSummary {
   /** La referencia tal como se escribe (recortada). */
@@ -168,6 +179,11 @@ export interface ShipmentGroupDetail {
   /** La clave del `PT409` de `set_vehicle_shipment_transport` (el mayor `updated_at` en curso). */
   lastUpdatedAt: string | null
   lockedVehicles: ShipmentGroupLockedVehicle[]
+  /**
+   * Los vehículos en curso que se ven y no están al alcance de quien mira: traban «Editar transporte»
+   * del grupo entero. Vacío (u ausente) si ve todo lo de logística o si todos los que ve son suyos.
+   */
+  outOfScopeVehicles?: ShipmentGroupOutOfScopeVehicle[]
 }
 
 export type SaveShipmentGroupTransportResult =

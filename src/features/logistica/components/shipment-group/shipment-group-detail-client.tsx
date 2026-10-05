@@ -27,6 +27,7 @@ import type { ShipmentGroupVehicleReadiness } from '../../queries/shipment-group
 import type { ShipmentCustomsSummary } from '../../queries/customs'
 import {
   groupLockNotice,
+  groupScopeNotice,
   inCourseVehicles,
   shipmentGroupKey,
 } from '../../lib/shipment-groups'
@@ -110,6 +111,7 @@ export function ShipmentGroupDetailClient({
   const { reference, vehicles } = detail
   const inCourse = inCourseVehicles(vehicles)
   const lockNotice = groupLockNotice(detail.lockedVehicles)
+  const scopeNotice = groupScopeNotice(detail.outOfScopeVehicles)
   const memberIds = useMemo(
     () => new Set(vehicles.map((v) => v.vehicleId)),
     [vehicles],
@@ -211,7 +213,11 @@ export function ShipmentGroupDetailClient({
           <button
             type="button"
             onClick={() => setEditOpen(true)}
-            disabled={lockNotice != null || detail.editableCount === 0}
+            disabled={
+              lockNotice != null ||
+              scopeNotice != null ||
+              detail.editableCount === 0
+            }
             className="btn btn-secondary btn-sm"
           >
             <Pencil size={13} /> Editar transporte
@@ -234,6 +240,15 @@ export function ShipmentGroupDetailClient({
               className="m-0 w-full rounded-lg border border-(--color-line) bg-(--color-paper-soft) px-3 py-2 text-[12.5px] text-(--color-ink-soft)"
             >
               {lockNotice}
+            </p>
+          )}
+          {scopeNotice && (
+            <p
+              data-group-out-of-scope
+              role="status"
+              className="m-0 w-full rounded-lg border border-(--color-line) bg-(--color-paper-soft) px-3 py-2 text-[12.5px] text-(--color-ink-soft)"
+            >
+              {scopeNotice}
             </p>
           )}
         </div>

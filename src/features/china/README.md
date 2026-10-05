@@ -123,6 +123,9 @@ de cambio de fase no se tocó.
 - **La hoja de contenedores**: si **una** unidad del contenedor queda sin un dato que su fase pide, `set_china_container_transport` se rechaza entera nombrando esa unidad y **ninguna** queda
   escrita (la transacción se deshace). El modal lo avisa en general («si la fase de alguna unidad pide un dato, el cambio entero se rechaza y dice cuál unidad lo pide») y muestra el mensaje con `toastError`;
   no avisa por unidad lo que la fase pide porque no carga los requisitos de la fase de cada una.
+- **«Avanzar» y la marca «Se puede asignar contenedor»** (H9): si la fase elegida pide el contenedor o la referencia, falta, y la fase actual
+  no deja asignarlos, `UnitMoveCard` lo explica bajo la lista de requisitos y dice quién puede encender la marca (`containerAdvanceNotice`,
+  `src/lib/container-window.ts`): antes «Mover» quedaba deshabilitado sin decir que la causa era la fase actual.
 - **La ficha**: junto a cada campo de la tarjeta «Transporte» y al VIN de «Datos de la unidad» que la fase pide **y que hoy tiene valor** dice «Lo pide la fase «X»: no se puede dejar vacío.»
   (`unitPhaseLock` en `lib/unit-requirements.ts`, de los mismos `requirements` que ya trae la ficha).
 - **Lo que no se bloquea**: un documento rechazado en la revisión, un requisito agregado con unidades adentro (H3), y el borrado físico/`CASCADE` de la unidad (corren dentro de otro trigger).

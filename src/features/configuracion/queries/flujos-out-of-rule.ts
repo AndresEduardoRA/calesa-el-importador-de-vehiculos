@@ -1,10 +1,13 @@
 import 'server-only'
 import type { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
+import { getRealPermissions } from '@/features/auth/lib/permissions'
+import { getLogisticsReadsAll } from '@/features/logistica/lib/vehicle-scope'
 import {
   OUT_OF_RULE_PHASE_LIMIT,
   type OutOfRuleByPhase,
   type OutOfRuleEntity,
+  type OutOfRuleVisibility,
 } from '@/lib/phase-out-of-rule'
 import {
   chinaEntityName,
@@ -101,4 +104,22 @@ export async function getOutOfRuleByPhase(
       },
     })),
   )
+}
+
+/**
+ * Cuánto de cada fase ve quien mira, para que «Fuera de regla» no se lea como «todos cumplen» cuando
+ * lo que pasa es que no ve a quienes no cumplen. Es el MISMO gate que el lector de la base (con las
+ * claves REALES, como la base): USA por vehículo (`logistics.read.all` ve todos; sin ella, los suyos),
+ * China `china.unit.read` y Repuestos `parts.project.read` (sin la clave no ve ninguna). No cuenta
+ * nada: dice «todo», «algo» o «nada», y el número que acompaña es el de «están acá» que la pantalla
+ * ya muestra.
+ */
+export async function getOutOfRuleVisibility(
+  kind: FlowKind,
+): Promise<OutOfRuleVisibility> {
+  if (kind === 'usa') {
+    return (await getLogisticsReadsAll()) ? 'all' : 'some'
+  }
+  const key = kind === 'china' ? 'china.unit.read' : 'parts.project.read'
+  return (await getRealPermissions()).has(key) ? 'all' : 'none'
 }

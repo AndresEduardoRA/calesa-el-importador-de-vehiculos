@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
+import { refHref } from '@/features/notificaciones/lib/notification-href'
 import { GET } from './route'
 
 /**
@@ -11,9 +12,9 @@ import { GET } from './route'
  * `/china/unidades/[id]`, también desde el service worker.
  *
  * Se EJECUTAN los dos scripts con un `self` falso y se dispara `notificationclick`, en vez de leer
- * el texto: así se mide a qué URL abre cada uno y no que contenga una cadena. Lo que hace cada uno
- * con `vehicles` (que hoy no coincide entre los dos: `/vehiculos/{id}` y `/vehiculos/usa/{id}`) no
- * se fija acá: es una deuda anotada en docs/PLAN.md, y la alerta de USA no cambia.
+ * el texto: así se mide a qué URL abre cada uno y no que contenga una cadena. Los avisos de `vehicles`
+ * abren `/vehiculos/usa/{id}` en los dos —el mismo destino que `refHref`—: `public/sw.js` abría
+ * `/vehiculos/{id}`, una ruta que no existe (cerrado el 2026-10-05, docs/PLAN.md).
  */
 
 type Listener = (event: unknown) => void
@@ -131,5 +132,32 @@ describe.each([
     expect((await click(script, { ref_table: 'otra_cosa' })).openWindow).toBe(
       '/notificaciones',
     )
+  })
+
+  it('el aviso de un vehículo abre /vehiculos/usa/[id] —el destino de refHref—, y sin id cae a /notificaciones', async () => {
+    const script = await load()
+    const VEHICLE = '9c2d7a10-3b4e-4f6a-8a15-2e7d1c0b9f33'
+    const opened = await click(script, {
+      ref_table: 'vehicles',
+      ref_id: VEHICLE,
+    })
+    expect(opened.openWindow).toBe(`/vehiculos/usa/${VEHICLE}`)
+    expect(opened.openWindow).toBe(
+      refHref({ ref_table: 'vehicles', ref_id: VEHICLE }),
+    )
+    expect((await click(script, { ref_table: 'vehicles' })).openWindow).toBe(
+      '/notificaciones',
+    )
+  })
+
+  it('con la app ya abierta, el aviso de un vehículo navega al mismo destino', async () => {
+    const script = await load()
+    const opened = await click(
+      script,
+      { ref_table: 'vehicles', ref_id: 'V1' },
+      true,
+    )
+    expect(opened.navigate).toBe('/vehiculos/usa/V1')
+    expect(opened.openWindow).toBeNull()
   })
 })

@@ -10,7 +10,10 @@ import {
 import { STALE_DAYS_FALLBACK } from '@/features/configuracion/lib/stale-policy'
 import type { FlujosData } from './flujos'
 import { getFlowConnectionsData } from './flujos-conexiones'
-import { getOutOfRuleByPhase } from './flujos-out-of-rule'
+import {
+  getOutOfRuleByPhase,
+  getOutOfRuleVisibility,
+} from './flujos-out-of-rule'
 import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
 
 /**
@@ -52,6 +55,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     roleGrants,
     connections,
     outOfRule,
+    outOfRuleVisibility,
   ] = await Promise.all([
     supabase
       .from('china_unit_states')
@@ -77,6 +81,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     getPhaseFlowRoleGrants('china'),
     getFlowConnectionsData('china'),
     getOutOfRuleByPhase(supabase, 'china'),
+    getOutOfRuleVisibility('china'),
   ])
 
   const vehicleCounts: Record<string, number> = {}
@@ -99,6 +104,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
     roleGrants,
     connections,
     outOfRule,
+    outOfRuleVisibility,
     durations: [],
     staleDefaultDays:
       appSettings?.logistics_stale_days_default ?? STALE_DAYS_FALLBACK,

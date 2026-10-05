@@ -17,7 +17,10 @@ import type {
 import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progress'
 import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
 import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
-import { buildDecisionCard } from '@/features/logistica/lib/decision-card'
+import {
+  buildDecisionCard,
+  decisionContainerNotice,
+} from '@/features/logistica/lib/decision-card'
 import { isAdvanceTargetReachable } from '@/features/logistica/lib/advance-panel'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { TaxDueLabel } from '@/features/logistica/lib/tax-payment'
@@ -149,6 +152,7 @@ export function VehicleLogisticsDetail({
   documentTypes,
   requirementsByState,
   missingNonDocumentByState,
+  missingContainerStateIds = [],
   expenses,
   expenseCategories,
   contactCompanies,
@@ -210,6 +214,8 @@ export function VehicleLogisticsDetail({
    *  paso guiado los muestran junto a los documentos: antes sólo miraban documentos y
    *  dejaban confirmar un movimiento que la base rechazaba. */
   missingNonDocumentByState: Record<string, string[]>
+  /** H9: las fases cuyo contenedor o referencia (requisito de dato bloqueante) todavía falta. */
+  missingContainerStateIds?: readonly string[]
   expenses: VehicleExpenseRow[]
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
@@ -284,6 +290,15 @@ export function VehicleLogisticsDetail({
     otherMissing: nextState
       ? (missingNonDocumentByState[nextState.id] ?? [])
       : [],
+  })
+
+  // H9: si la siguiente pide el contenedor y la fase actual no deja asignarlo, la persona queda
+  // trabada; la tarjeta lo dice. La marca sale de la fase actual (no de `containerWindow`, que es
+  // `null` sin permiso de editar el transporte): la causa vale para cualquiera que mire.
+  const containerNotice = decisionContainerNotice({
+    currentState,
+    target: decision.target,
+    missingContainerStateIds,
   })
 
   // Una sola lectura de «alcanzable ≠ desbloqueado»: decide si la tarjeta
@@ -402,6 +417,7 @@ export function VehicleLogisticsDetail({
         vehicleId={vehicleId}
         documents={documents}
         canWriteDocuments={canWriteDocuments}
+        containerNotice={containerNotice}
         onChangeState={onChangeState}
       />
 

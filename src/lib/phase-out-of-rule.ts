@@ -39,6 +39,15 @@ export interface PhaseOutOfRule {
 /** `stateId → los fuera de regla de esa fase`. Una fase ausente no tiene a nadie fuera de regla. */
 export type OutOfRuleByPhase = Readonly<Record<string, PhaseOutOfRule>>
 
+/**
+ * Cuánto de lo que está en una fase ve quien mira, a efectos de «Fuera de regla»: el lector sólo
+ * devuelve lo que la persona ve (`all` = ve todo lo de ese flujo, y que la lista no nombre a nadie
+ * quiere decir que todos cumplen; `some` = USA, por vehículo: ve los suyos y puede haber otros;
+ * `none` = no tiene la clave de leer ese flujo, no ve ninguno). Sale del mismo gate que el lector, no
+ * de comparar conteos: no es un oráculo, no dice cuántos hay de más.
+ */
+export type OutOfRuleVisibility = 'all' | 'some' | 'none'
+
 /** Cuántos nombra el inspector por fase; el resto se cuenta («y N más»). */
 export const OUT_OF_RULE_PHASE_LIMIT = 25
 

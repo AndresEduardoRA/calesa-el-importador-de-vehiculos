@@ -75,7 +75,7 @@ configuracion/
 │   ├── flow-transport.ts           # la oferta de transporte de un flujo (T1): tipos, `withSavedOption` (lo guardado que salió de la oferta se re-agrega), `shareBlockedReason` (compartir es de un solo nivel), `flowsThatOffer` — puro, con tests
 │   ├── flow-transport.sql-parity.test.ts  # T1: la oferta contra el catálogo congelado y la sonda (sin oferta, con oferta, compartida, un solo nivel, la puerta, PT409, cascade, ACL)
 │   ├── stale-policy.ts             # el umbral de demora efectivo en UN lugar (F1): effectiveStaleThreshold, espejo de flow_stale_threshold() — 0 = sin alerta; lo usan dashboard y logística
-│   ├── phase-out-of-rule.ts        # H3: el candidato de un requisito (`candidateOf`), la frase de «cuántos quedarían fuera de regla» (`impactSentence`, con género y número del flujo) y los enlaces a cada ficha
+│   ├── phase-out-of-rule.ts        # H3: el candidato de un requisito (`candidateOf`), la frase de «cuántos quedarían fuera de regla» (`impactSentence`, con género y número del flujo), la nota de lo que quien mira no ve (`outOfRuleUnseenNote`) y los enlaces a cada ficha
 │   ├── flow-fields.ts              # catálogos field_key → label de los dos flujos: FLOW_FIELDS (vehículos, A5a) y PART_FLOW_FIELDS (repuestos, las 14 claves item.* desde B3b, más project.vehicle_arrived de B5 y project.client_paid de B7), espejos de las funciones _*_state_requirement_fields()
 │   ├── part-quote-config.ts        # B9: el modelo de la sección «Repuestos» de /configuracion/cotizacion (versión de factores, tramo, caja, PartQuoteConfig), los CHECK de forma repetidos para avisar antes de ir a la base, isQuoteConfigured y el HINT del solape — puro, con tests
 │   ├── part-quote-config.sql-parity.test.ts  # B9: la configuración del cotizador contra el catálogo congelado y la sonda (bordes del tramo, solape con el tramo nombrado, moneda por fila, EXCLUDE de red, sólo-se-agrega, quién lee y escribe, la migración sin valores)
@@ -116,7 +116,7 @@ configuracion/
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
 │   ├── flujos-china.ts             # getChinaFlowData (C1, C3): lo mismo para China, con la forma de FlujosData; con los conteos de unidades por fase (`china_flow_counts`, C3) y los tipos de documento de su catálogo propio (`china_document_types`, C5)
 │   ├── flujos-phase-roles.ts       # getPhaseFlowRoleGrants(parts | china): los roles concedibles en una fase de los flujos «por fase» y quién tiene la clave de mover (`parts.item.advance`, `china.unit.advance`: de ahí sale `advanceHolders`)
-│   ├── flujos-out-of-rule.ts       # H3: getOutOfRuleByPhase(supabase, flujo) — quiénes están «fuera de regla» en cada fase (vehicle_out_of_rule / china_unit_out_of_rule / part_item_out_of_rule, 25 por fase), `FlujosData.outOfRule`; un error lanza
+│   ├── flujos-out-of-rule.ts       # H3: getOutOfRuleByPhase(supabase, flujo) — quiénes están «fuera de regla» en cada fase (vehicle_out_of_rule / china_unit_out_of_rule / part_item_out_of_rule, 25 por fase), `FlujosData.outOfRule`; un error lanza. `getOutOfRuleVisibility(flujo)`: cuánto de la fase ve quien mira (`all`/`some`/`none`)
 │   ├── flujos-roles.ts             # getFlowRoleGrants: las dos tablas puente + los roles no-sistema con su dominancia y el motivo cuando no se dominan (A7b)
 │   ├── flow-settings.ts            # getFlowSettings(flujo): las reglas vigentes + updated_at (F1)
 │   ├── flow-transport.ts           # T1: getFlowTransportOptions(flujo) (lo que ofrecen HOY los selectores, la RPC; la usan la tarjeta «Transporte» de USA y el drawer del repuesto) y getFlowTransportData (la oferta de cada flujo + entre qué se elige, para el bloque «Transporte»)
@@ -418,7 +418,15 @@ o una forma cambiada. **No se lo saca de la fase ni se frena nada**: se lo muest
   un enlace a la ficha de cada uno y lo que le falta (`Falta: Naviera, DUI (0 de 1)`), hasta `OUT_OF_RULE_PHASE_LIMIT` (25) por fase y
   «y N más». Sale de `vehicle_out_of_rule` / `china_unit_out_of_rule` / `part_item_out_of_rule` (`queries/flujos-out-of-rule.ts`, una
   llamada por pestaña; **un error lanza**, no cae a «nadie»). **Sólo trae lo que quien mira puede ver**: no es el conteo de «están acá
-  ahora» (otro lector, con otro gate), así que puede haber menos nombres que entidades arriba. Sin nadie fuera de regla no se monta.
+  ahora» (otro lector, con otro gate), así que puede haber menos nombres que entidades arriba. Sin nadie fuera de regla **y viendo todo
+  lo de la fase** no se monta. **Cuando quien mira no ve a todos** (`FlujosData.outOfRuleVisibility`, de `getOutOfRuleVisibility`: el
+  mismo gate que el lector, con las claves reales —USA `logistics.read.all`, China `china.unit.read`, Repuestos `parts.project.read`—),
+  el bloque dice que la lista no cubre lo que no ve (`outOfRuleUnseenNote`) y se monta aunque no haya a quién nombrar: sin la clave, «Hay
+  5 unidades acá que no ves con tus permisos…» (el 5 es el de «están acá»); en USA, que ve los suyos, «puede haber más vehículos que no
+  ves». Una lista vacía junto a «5 están acá» ya no se lee como «los 5 cumplen». No nombra ni cuenta más de lo que «están acá» ya cuenta.
+- **«Revisar»** suma **una línea por fase con entidades fuera de regla** (`buildOutOfRuleChecks`: «“Embarcado”: 3 unidades fuera de
+  regla»), en rojo, y la línea abre esa fase en el inspector (`FlowCheck.stateId`, `FlowChecks onOpenPhase`). Sale de la MISMA lista que
+  el inspector, así que la cantidad es la de su título; no hay un «todo bien» verde (quien mira puede no ver a todos).
 - **El aviso al volver bloqueante, agregar o cambiar la forma de un requisito** dice cuántos quedarían fuera de regla (`impactSentence`,
   `lib/phase-out-of-rule.ts`): el confirm de «Hacer que bloquee» (con la forma guardada del requisito), el formulario de alta («Si
   después lo hacés bloquear: …», porque el alta nace «sólo avisa») y, en un documento que **ya bloquea**, el cambio de su forma (confirma
