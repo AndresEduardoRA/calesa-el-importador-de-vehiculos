@@ -10,6 +10,7 @@ import type {
   TrashRestoreResult,
   TrashRootRef,
   TrashVehiclesResult,
+  TrashWaitLift,
 } from '@/features/vehiculos/lib/trash'
 import type { Json } from '@/types/database'
 
@@ -52,6 +53,42 @@ export async function previewBulkCandidates(
   return { ok: true, data: data as unknown as TrashBulkCandidates }
 }
 
+/**
+ * H10: por vehículo USA, las esperas de Repuestos que se apagarían si va a la
+ * papelera (`vehicle_trash_wait_preview`, una sola llamada acotada a esos ids).
+ * Es información adicional: si la consulta falla —por la razón que sea— devuelve
+ * `null` y la vista previa sigue sin ella; el bloqueo o la advertencia real los
+ * da `trash_preview`. Sin `parts.project.read` la RPC devuelve vacío.
+ */
+async function loadWaitLifts(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  vehicleIds: string[],
+): Promise<Map<string, TrashWaitLift[]> | null> {
+  try {
+    const { data, error } = await supabase.rpc('vehicle_trash_wait_preview', {
+      p_vehicle_ids: vehicleIds,
+    })
+    if (error) {
+      console.warn('vehicle_trash_wait_preview:', error.message)
+      return null
+    }
+    const byVehicle = new Map<string, TrashWaitLift[]>()
+    for (const row of data ?? []) {
+      const lifts = byVehicle.get(row.vehicle_id) ?? []
+      lifts.push({
+        stateName: row.state_name,
+        waitStateName: row.wait_state_name,
+        items: row.items,
+      })
+      byVehicle.set(row.vehicle_id, lifts)
+    }
+    return byVehicle
+  } catch (e) {
+    console.warn('vehicle_trash_wait_preview:', e)
+    return null
+  }
+}
+
 export async function previewTrash(
   roots: TrashRootRef[],
 ): Promise<{ ok: true; data: TrashPreview } | { error: string }> {
@@ -62,7 +99,30 @@ export async function previewTrash(
   if (error) {
     return { error: error.message }
   }
-  return { ok: true, data: data as unknown as TrashPreview }
+  const preview = data as unknown as TrashPreview
+
+  // H10: sólo un vehículo USA que existe y que se puede mandar (un root bloqueado no
+  // se manda: no hay nada que apagar) puede tener repuestos esperándolo.
+  const usaIds = preview.roots
+    .filter((r) => r.origin === 'usa' && r.exists && r.allowed)
+    .map((r) => r.id)
+  if (usaIds.length === 0) {
+    return { ok: true, data: preview }
+  }
+  const waitLifts = await loadWaitLifts(supabase, usaIds)
+  if (!waitLifts || waitLifts.size === 0) {
+    return { ok: true, data: preview }
+  }
+  return {
+    ok: true,
+    data: {
+      ...preview,
+      roots: preview.roots.map((r) => {
+        const lifts = r.origin === 'usa' ? waitLifts.get(r.id) : undefined
+        return lifts ? { ...r, waitLifts: lifts } : r
+      }),
+    },
+  }
 }
 
 export async function sendToTrash(

@@ -2,9 +2,16 @@
 
 import { useId, useState } from 'react'
 import Link from 'next/link'
+import { toast } from 'sonner'
 import { Loader2, Package } from 'lucide-react'
+import { useConfirm } from '@/components/ui/use-confirm'
 import { fmtDate } from '@/lib/dates'
+import {
+  previewPartWaitLift,
+  type WaitLiftPreviewResult,
+} from '../../actions/wait-lift-actions'
 import { MAX_NOTE, validateSurplusNote } from '../../lib/stock'
+import { STOCK_LIFT_MESSAGE, waitLiftSentence } from '../../lib/wait-lift'
 import type { ItemActionResult, ProjectItem } from '../../types'
 
 /**
@@ -17,19 +24,26 @@ import type { ItemActionResult, ProjectItem } from '../../types'
  *    el estado del proyecto; **su precio y sus compras siguen contando en el margen**
  *    hasta que lo muevas o vacíes el precio.
  *
- * Pasar a stock pide `parts.project.write` (la RPC lo vuelve a exigir). Presentacional:
- * la llamada es de `ProjectWorkspace`.
+ * Pasar a stock pide `parts.project.write` (la RPC lo vuelve a exigir). La llamada que
+ * escribe es de `ProjectWorkspace`; esta sección sólo pregunta antes, con la nota ya válida,
+ * si ese repuesto era el que faltaba para una espera (H10, `previewPartWaitLift`): si pasarlo
+ * a stock deja sin frenar a un vehículo o una unidad en curso, pide confirmar listándolos. Sin
+ * nadie a quien destrabar no hay diálogo extra.
  */
 export function ItemStockSection({
+  projectId,
   item,
   canEdit,
   onMark,
 }: {
+  /** El proyecto del repuesto: la pregunta «¿a quién destraba?» es por proyecto y repuesto. */
+  projectId: string
   item: ProjectItem
   canEdit: boolean
   onMark: (itemId: string, note: string) => Promise<ItemActionResult>
 }) {
   const noteId = useId()
+  const { confirm, dialog } = useConfirm()
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [pending, setPending] = useState(false)
@@ -77,6 +91,32 @@ export function ItemStockSection({
     }
     setPending(true)
     setError(null)
+    let preview: WaitLiftPreviewResult
+    try {
+      preview = await previewPartWaitLift({ projectId, itemId: item.id })
+    } catch {
+      setPending(false)
+      toast.error(
+        'No se pudo revisar qué destraba pasar este repuesto a stock.',
+      )
+      return
+    }
+    if ('error' in preview) {
+      setPending(false)
+      toast.error(preview.error)
+      return
+    }
+    if (preview.lines.length > 0) {
+      const ok = await confirm(STOCK_LIFT_MESSAGE, {
+        title: 'Pasar a stock',
+        confirmLabel: 'Sí, pasar a stock',
+        details: preview.lines.map(waitLiftSentence),
+      })
+      if (!ok) {
+        setPending(false)
+        return
+      }
+    }
     const result = await onMark(item.id, checked.note)
     setPending(false)
     if (result.error) {
@@ -156,6 +196,7 @@ export function ItemStockSection({
           </div>
         </form>
       )}
+      {dialog}
     </section>
   )
 }

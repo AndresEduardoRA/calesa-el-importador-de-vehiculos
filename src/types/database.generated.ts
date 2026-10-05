@@ -9894,6 +9894,15 @@ export type Database = {
         Args: { p_flow: string; p_rule: string }
         Returns: boolean
       }
+      _log_parts_wait_lift: {
+        Args: {
+          p_cause: string
+          p_extra: Json
+          p_item_id: string
+          p_project_id: string
+        }
+        Returns: undefined
+      }
       _part_item_doc_matching_count: {
         Args: {
           p_allowed_mime_types: string[]
@@ -9973,6 +9982,22 @@ export type Database = {
           p_total: number
         }
         Returns: string
+      }
+      _parts_wait_lift_rows: {
+        Args: { p_item_id: string; p_project_id: string }
+        Returns: {
+          arrived: number
+          ended: number
+          entity_id: string
+          entity_kind: string
+          entity_label: string
+          pending: number
+          state_id: string
+          state_name: string
+          total: number
+          wait_state_id: string
+          wait_state_name: string
+        }[]
       }
       _phase_keep_lost: {
         Args: { p_after: Json; p_before: string }
@@ -10105,6 +10130,14 @@ export type Database = {
         Returns: {
           field_key: string
           label: string
+        }[]
+      }
+      _vehicle_trash_wait_lift_rows: {
+        Args: { p_vehicle_id: string }
+        Returns: {
+          items: number
+          state_name: string
+          wait_state_name: string
         }[]
       }
       _vehicle_wait_label: {
@@ -10364,6 +10397,31 @@ export type Database = {
         Returns: {
           checked: number
           unmet: number
+        }[]
+      }
+      china_unit_wait_status: {
+        Args: { p_unit_ids: string[] }
+        Returns: {
+          applies: boolean
+          arrived: number
+          closed_at: string
+          closed_by_name: string
+          ended: number
+          event_at: string
+          event_by_name: string
+          is_blocking: boolean
+          label: string
+          pending: number
+          reached: string
+          reason: string
+          requirement_id: string
+          state_id: string
+          state_name: string
+          stock_count: number
+          total: number
+          unit_id: string
+          wait_state_id: string
+          wait_state_name: string
         }[]
       }
       china_unit_waits: {
@@ -11048,6 +11106,20 @@ export type Database = {
           status: string
         }[]
       }
+      part_wait_lift_preview: {
+        Args: { p_item_id?: string; p_project_id: string }
+        Returns: {
+          arrived: number
+          entity_id: string
+          entity_kind: string
+          entity_label: string
+          label: string
+          pending: number
+          state_name: string
+          total: number
+          wait_state_name: string
+        }[]
+      }
       parts_contact_names: {
         Args: { p_ids: string[] }
         Returns: {
@@ -11709,6 +11781,40 @@ export type Database = {
         Args: { p_purpose: string }
         Returns: Json
       }
+      vehicle_trash_wait_preview: {
+        Args: { p_vehicle_ids: string[] }
+        Returns: {
+          items: number
+          state_name: string
+          vehicle_id: string
+          wait_state_name: string
+        }[]
+      }
+      vehicle_wait_status: {
+        Args: { p_vehicle_ids: string[] }
+        Returns: {
+          applies: boolean
+          arrived: number
+          closed_at: string
+          closed_by_name: string
+          ended: number
+          event_at: string
+          event_by_name: string
+          is_blocking: boolean
+          label: string
+          pending: number
+          reached: string
+          reason: string
+          requirement_id: string
+          state_id: string
+          state_name: string
+          stock_count: number
+          total: number
+          vehicle_id: string
+          wait_state_id: string
+          wait_state_name: string
+        }[]
+      }
       vehicle_waits: {
         Args: { p_vehicle_ids: string[] }
         Returns: {
@@ -11861,6 +11967,7 @@ export type Database = {
         | 'china_container_transport_updated'
         | 'vehicle_shipment_transport_updated'
         | 'expense_category_updated'
+        | 'flow_wait_lifted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -12142,6 +12249,7 @@ export const Constants = {
         'china_container_transport_updated',
         'vehicle_shipment_transport_updated',
         'expense_category_updated',
+        'flow_wait_lifted',
       ],
       notification_type: [
         'auction_ended',

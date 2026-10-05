@@ -67,6 +67,7 @@ repuestos/
 │   ├── project-actions.ts          # createPartProject: inventario o externo, cliente propio, lead opcional (B4a)
 │   ├── project-detail-actions.ts   # setPartProjectClosed, refreshPartProjectVehicle (B4b) y setPartProjectArrivalDate (B5)
 │   ├── stock-actions.ts            # markPartItemSurplus, moveStockItem (→ move_part_item_to_project) y searchPartProjects (B8)
+│   ├── wait-lift-actions.ts        # previewPartWaitLift: «¿a quién destraba cerrar este proyecto / pasar este repuesto a stock?» → part_wait_lift_preview, de sólo lectura (H10)
 │   └── container-actions.ts        # confirmContainerArrival: el lote de «llegó» + las notas de los que no llegaron (B8)
 ├── queries/
 │   ├── parts-permissions.ts        # getPartsPermissions (botones) + los deny* de las actions
@@ -90,6 +91,7 @@ repuestos/
 │   └── item-documents.client.ts    # desde el navegador: subir (rollback + refcount), revisar, borrar suave, pedir la URL (B6)
 ├── lib/
 │   ├── stock.ts                    # el formulario de sacar un sobrante del stock: validación y parámetros de la RPC (puro, B8)
+│   ├── wait-lift.ts                # H10: WaitLiftLine, toWaitLiftLines (filas de part_wait_lift_preview → líneas) y waitLiftSentence («Destraba al vehículo X, que espera «A» para pasar a «B»: llegaron 0 de 2.») — puro, con tests
 │   ├── containers.ts               # los filtros de la hoja de llegada, la nota «Llegó en contenedor X…» y el plan de un contenedor (puro, B8)
 │   ├── part-stock.sql-parity.test.ts  # B8: pasar a stock, las dos salidas, el MARGEN ANTES Y DESPUÉS, los contenedores y el borrado de un proveedor, por sonda
 │   ├── money.ts                    # la plata: USD | BOB, totales y margen POR MONEDA, total convertido aproximado (puro, B7)
@@ -707,6 +709,13 @@ anterior en la misma transacción y se audita). De ahí sale la llegada de cada 
 - **Dónde se ve**: la fila separadora de `/repuestos` y la tarjeta «Llegada del vehículo» del
   proyecto (`VehicleArrivalCard`). La hoja del proyecto **no lleva una columna** «Llegada»: es un
   dato del proyecto, no de cada repuesto, y `PEDIDOS_COLUMNS` es la lista literal del Excel.
+  - **Vehículo ilegible (H10)**: cuando el vínculo existe pero el vehículo no se puede leer
+    (`vehicleMode === 'unavailable'`), la tarjeta agrega que, mientras esté en la papelera (o si ya se
+    purgó), las esperas de los repuestos a una fase del vehículo **no aplican**
+    (`docs/flujos-por-origen.md` §3.3): mandar un vehículo a la papelera apaga esas esperas, y
+    la papelera lo avisa al confirmar (README de `vehiculos`, «Papelera: las esperas de Repuestos»).
+    El texto habla de la papelera y no de «no se puede leer» a secas: quien no tiene acceso a un
+    vehículo vivo también ve `unavailable`, y ahí la base sí aplica la espera.
 - **Tests**: `lib/vehicle-arrival.test.ts` (el espejo TS), `lib/part-vehicle-arrival.sql-parity.test.ts`
   con su sonda `test/sql-parity/part-vehicle-arrival-probe.ts` (marcar/desmarcar, la regla en cada
   caso, el requisito, la política de transporte), `configuracion/lib/vehicle-state-arrival.test.ts`
@@ -829,6 +838,27 @@ La marca viaja con las fases (`getPartStates` pide la columna en la misma consul
 - **Lo que no frena la fase del repuesto**: el transporte heredado que cambia el vehículo (otro flujo, otra clave) y un repuesto **en stock** (`surplusAt`: fuera del flujo).
 - **El rechazo se lee entero**: si la configuración cambió después de cargar la pantalla y la base rechaza, `saveField` y `setTravelsWithVehicle` muestran el mensaje con
   `toastError` (la duración crece con el largo) y el valor vuelve al que tenía.
+
+## Destrabar una espera (H10, migración `20261005180000`)
+
+Una espera (`kind = 'wait'`) frena a un vehículo USA o a una unidad China en curso mientras sus repuestos no llegaron a una fase de Repuestos, y **deja de aplicar** cuando
+el proyecto del repuesto se cierra (`part_projects.closed_at`) o cuando sus repuestos pasan a stock (`part_items.surplus_at`, por `mark_part_item_surplus`). Eso es diseño y no
+cambia: quien tiene `parts.project.write` puede hacerlo sin ninguna clave del otro flujo. Lo que se agregó es que **la pantalla lo diga y pida confirmar antes**.
+
+- **Qué pregunta**: `previewPartWaitLift({ projectId, itemId? })` (`actions/wait-lift-actions.ts`, de sólo lectura) llama a `part_wait_lift_preview(p_project_id, p_item_id)`.
+  Sin `itemId` = «qué dejaría sin frenar CERRAR el proyecto»; con `itemId` = «qué dejaría sin frenar pasar a stock ESE repuesto» (sólo si era el que faltaba: pasar a stock uno
+  que ya llegó, o uno de varios pendientes, no levanta nada). Devuelve una línea por espera —la entidad, la fase que la lleva y a la que quiere entrar, la fase de Repuestos
+  esperada y los números de ahora— o `{ error }`. Cero líneas = no destraba a nadie. El candado de afuera es `denyUnlessCanEditParts`; el de adentro, `parts.project.read` de la RPC.
+  La pantalla no evalúa ni filtra nada: lo calcula la base con el mismo cálculo que guarda al actuar.
+- **«Cerrar proyecto»** (`ProjectActionsBar`): al **cerrar** —no al reabrir— consulta antes del `confirm`. Con líneas, el mismo diálogo («Cerrar proyecto») lleva una lista
+  (`useConfirm({ details })`, `data-testid="confirm-details"` / `confirm-detail`) con la frase de cada una y el mensaje agrega «Esto destraba a los que están en la lista…».
+  Sin líneas el diálogo es el de siempre. Si la consulta da error, `toast.error` y no sigue.
+- **«Pasar a stock»** (`ItemStockSection`, que ahora recibe `projectId`): al **enviar** el formulario, con la nota ya válida, consulta con el repuesto; con líneas pide confirmar
+  («Sí, pasar a stock», con la misma lista) y recién entonces llama a `onMark`; sin líneas, ningún diálogo extra. Si da error, `toast.error` y no se pasa a stock.
+- **La frase** (`lib/wait-lift.ts`): «Destraba al vehículo X, que espera «Instalado» para pasar a «Embarcado»: llegaron 0 de 2.» y, en China, «Destraba a la unidad X, …».
+- **La confirmación es de la pantalla**: la base no la exige. Cerrar el proyecto y pasar a stock se siguen permitiendo con `parts.project.write`, sin otra clave ni otro paso (una
+  llamada directa a la API no pasa por ella). Lo que la base sí hace es **auditarlo**: un trigger deja en la bitácora de auditoría (`flow_wait_lifted`, una fila por entidad)
+  quién lo hizo y qué espera dejó de frenar (cabecera de la migración `20261005180000`).
 
 ## Compras y pagos (B7)
 
@@ -1146,7 +1176,7 @@ vehículo USA nada cambia**: el golden de B5 da las mismas fechas, y los cuerpos
   para eso (lo de C6, arriba, es el selector de unidades y su lectura, no estas piezas). Cambiar una de estas
   piezas cambia también la ficha de una unidad China y la página de sus tipos de documento.
 - **Compartido** (`src/components`, `src/lib`): `XCell` (el núcleo de `ui/x-cell.tsx`, B4b),
-  `StatePill`, `hooks/use-return-to` y `lib/return-to` (B4b), `Drawer`, `Modal`/`useConfirm`,
+  `StatePill`, `hooks/use-return-to` y `lib/return-to` (B4b), `Drawer`, `Modal`/`useConfirm` (H10: con `details`, la lista bajo el mensaje),
   `Field`/`PageHeader`/`EmptyState`, `FilterShell` (con el tipo de campo `text`),
   `PaginationBar`, `SegmentedControl`, `navLinkClass`, `ThemeToggle`, `lib/db-conflict`,
   `lib/search-pattern`, `lib/layout/nav.ts` (el ítem «Repuestos» con
@@ -1282,6 +1312,12 @@ contenedor frente a un vehículo sin él o con él, ambos vacíos, separar, marc
 interruptor), `project-workspace-container-window.test.tsx` (el rechazo largo de la base se lee entero desde la hoja y desde el drawer),
 `lib/containers-arrival-destinations.test.ts` y `components/contenedores/container-card.test.tsx` (los destinos de «Marcar llegó»: la unión del grafo, sólo activas,
 el recálculo al desmarcar, el caso sin destinos) y los lectores de `queries/` (`part-states`, `part-transitions`, `project-container`, `containers`).
+
+### Destrabar una espera (H10)
+
+Vitest, sin base: `lib/wait-lift.test.ts` (la frase de un vehículo y de una unidad China, el mapeo de filas), `actions/wait-lift-actions.test.ts` (con y sin `itemId`, el candado de
+afuera, los uuid, el error de la RPC), `components/proyecto/project-actions-bar.test.tsx` (con líneas muestra la lista y el aviso; sin líneas el texto de siempre; con error no cierra;
+reabrir no consulta), `components/proyecto/item-stock-section.test.tsx` (con y sin líneas, cancelar, error) y `src/components/ui/use-confirm.test.tsx` (con y sin `details`).
 
 ### La tarjeta de la ficha (B12)
 

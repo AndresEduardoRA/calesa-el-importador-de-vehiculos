@@ -18,6 +18,7 @@ actividad/
 │   ├── target-table-labels.ts    # targetTableLabel/TargetTableIcon/targetRecordRoute
 │   ├── field-labels.ts           # fieldLabel(): mapa + fallback al valor crudo
 │   ├── audit-summary.ts          # summarize()/changedKeys() — mismo algoritmo que la page original
+│   ├── flow-wait-lift.ts         # H10: la fila `flow_wait_lifted` (causa y esperas) en español para el detalle
 │   ├── audit-summary.test.ts
 │   ├── date-range.ts             # rangoStartISO('hoy'|'7d'|'30d'), en America/La_Paz
 │   ├── group-by-day.ts           # groupAuditLogsByDay(), dayLabel()
@@ -87,6 +88,13 @@ sin necesidad de tocarlo.
   `action` lo dicen; resolverlo pediría una query adicional fuera de alcance.
   Guarda el último `row` no-nulo en estado local para no vaciar el contenido
   durante los ~300ms de animación de cierre del `Drawer`.
+- **La fila `flow_wait_lifted` (H10)** — una espera «a otro flujo» dejó de frenar sin que llegara lo esperado (se cerró el
+  proyecto de repuestos, pasó a stock el repuesto que faltaba, o el vehículo se mandó a la papelera). Una fila por
+  entidad, `target_table = 'vehicles' | 'china_units'`; no termina en `_updated`, así que la lista muestra el nombre
+  de la entidad (`label`) y el detalle no dibuja un diff: `audit-detail-drawer.tsx` pasa `cause` y `waits` a español
+  con `lib/flow-wait-lift.ts` («Para entrar a «Chapería finalizada» esperaba repuestos en «Instalado»: llegaron 0 de 2»).
+  La fila no se fabrica por la API (`audit_logs` no admite `INSERT` directo): la escriben tres triggers de la base
+  (migración `20261005180000`).
 - **`target-table-labels.tsx` (`TargetTableIcon`)** — un componente con
   `switch` sobre `target_table`, no una función que devuelve un `LucideIcon`
   seleccionado dinámicamente: esto último dispara la regla

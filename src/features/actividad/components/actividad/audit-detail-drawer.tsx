@@ -14,6 +14,10 @@ import {
 import { changedKeys } from '@/features/actividad/lib/audit-summary'
 import { fieldLabel } from '@/features/actividad/lib/field-labels'
 import {
+  describeLiftedWaits,
+  liftCauseLabel,
+} from '@/features/actividad/lib/flow-wait-lift'
+import {
   TargetTableIcon,
   targetRecordRoute,
   targetTableLabel,
@@ -37,6 +41,26 @@ function formatValue(v: unknown): string {
     return String(v)
   }
   return JSON.stringify(v)
+}
+
+/**
+ * Un valor de «Datos del registro». Casi todo sale tal cual (`formatValue`); la fila `flow_wait_lifted`
+ * (H10) lleva una causa y una lista de esperas que, crudas, serían un JSON: se pasan a español, una línea
+ * por espera.
+ */
+function formatEntry(action: string, k: string, v: unknown): string[] {
+  if (action === 'flow_wait_lifted') {
+    if (k === 'cause') {
+      return [liftCauseLabel(v)]
+    }
+    if (k === 'waits') {
+      const lines = describeLiftedWaits(v)
+      if (lines) {
+        return lines
+      }
+    }
+  }
+  return [formatValue(v)]
 }
 
 function ActionPill({ row }: { row: AuditLogRow }) {
@@ -140,9 +164,11 @@ function ChangesCard({ row }: { row: AuditLogRow }) {
             <p className="font-mono text-[11.5px] text-(--color-ink-soft)">
               {fieldLabel(k)}
             </p>
-            <p className="min-w-0 max-w-[60%] break-words text-right text-xs text-(--color-ink)">
-              {formatValue(v)}
-            </p>
+            <div className="min-w-0 max-w-[60%] space-y-1 break-words text-right text-xs text-(--color-ink)">
+              {formatEntry(row.action, k, v).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
           </div>
         ))
       )}

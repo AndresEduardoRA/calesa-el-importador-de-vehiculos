@@ -9,6 +9,14 @@ import {
   refreshPartProjectVehicle,
   setPartProjectClosed,
 } from '../../actions/project-detail-actions'
+import {
+  previewPartWaitLift,
+  type WaitLiftPreviewResult,
+} from '../../actions/wait-lift-actions'
+import { CLOSE_LIFT_NOTE, waitLiftSentence } from '../../lib/wait-lift'
+
+const CLOSE_MESSAGE =
+  'Cerrar el proyecto lo archiva: deja de verse en la hoja de pedidos (vuelve con «Incluir cerrados») y se puede reabrir cuando haga falta.'
 
 /**
  * Las acciones del proyecto, sólo con `parts.project.write`:
@@ -17,7 +25,10 @@ import {
  *    vehículo vinculado. Sin un vehículo legible (en la papelera o purgado) no hay
  *    de dónde copiar y el botón se deshabilita diciéndolo.
  *  · **Cerrar / Reabrir**: archiva el proyecto (`closed_at`). No lo borra: la hoja
- *    de pedidos lo oculta por defecto y lo muestra con «Incluir cerrados».
+ *    de pedidos lo oculta por defecto y lo muestra con «Incluir cerrados». Al CERRAR,
+ *    antes de confirmar, pregunta a quién destraba (H10, `previewPartWaitLift`): si cerrar
+ *    deja sin frenar a un vehículo o una unidad en curso, la confirmación los lista. Sin
+ *    nadie a quien destrabar el diálogo es el de siempre; reabrir no pregunta nada.
  */
 export function ProjectActionsBar({
   projectId,
@@ -35,7 +46,7 @@ export function ProjectActionsBar({
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [pending, startTransition] = useTransition()
-  const [busy, setBusy] = useState<'close' | 'refresh' | null>(null)
+  const [busy, setBusy] = useState<'close' | 'refresh' | 'preview' | null>(null)
 
   function run(
     kind: 'close' | 'refresh',
@@ -57,9 +68,28 @@ export function ProjectActionsBar({
 
   async function toggleClosed() {
     if (!closed) {
+      setBusy('preview')
+      let preview: WaitLiftPreviewResult
+      try {
+        preview = await previewPartWaitLift({ projectId })
+      } catch {
+        toast.error('No se pudo revisar qué destraba cerrar el proyecto.')
+        return
+      } finally {
+        setBusy(null)
+      }
+      if ('error' in preview) {
+        toast.error(preview.error)
+        return
+      }
+      const lifts = preview.lines.length > 0
       const ok = await confirm(
-        'Cerrar el proyecto lo archiva: deja de verse en la hoja de pedidos (vuelve con «Incluir cerrados») y se puede reabrir cuando haga falta.',
-        { title: 'Cerrar proyecto', confirmLabel: 'Sí, cerrar' },
+        lifts ? `${CLOSE_MESSAGE} ${CLOSE_LIFT_NOTE}` : CLOSE_MESSAGE,
+        {
+          title: 'Cerrar proyecto',
+          confirmLabel: 'Sí, cerrar',
+          ...(lifts ? { details: preview.lines.map(waitLiftSentence) } : {}),
+        },
       )
       if (!ok) {
         return
@@ -103,7 +133,7 @@ export function ProjectActionsBar({
         )}
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || busy === 'preview'}
           onClick={() => void toggleClosed()}
           className="btn btn-ghost btn-sm"
         >

@@ -29,6 +29,15 @@ function explainChina(arrival: VehicleArrival): string {
   }
 }
 
+/**
+ * H10 (docs/flujos-por-origen.md §3.3): una espera de un repuesto a una fase de su vehículo USA
+ * «no aplica» cuando el vehículo está en la papelera o ya se purgó. «No se puede leer» también
+ * cubre a quien no tiene acceso a un vehículo vivo, donde la base SÍ aplica la espera (la
+ * evalúa con todo a la vista), por eso la frase habla de la papelera y no de «no se puede leer».
+ */
+const UNAVAILABLE_WAITS_NOTE =
+  'Mientras el vehículo esté en la papelera (o si ya se purgó), las esperas de los repuestos a una fase del vehículo no aplican.'
+
 /** De dónde sale la fecha, dicho para quien mira (§8). */
 function explain(
   arrival: VehicleArrival,
@@ -144,6 +153,15 @@ export function VehicleArrivalCard({
       <p className="m-0 text-[12px] leading-relaxed text-(--color-ink-faint)">
         {explain(arrival, vehicleMode)}
       </p>
+
+      {vehicleMode === 'unavailable' && (
+        <p
+          data-testid="arrival-wait-note"
+          className="m-0 text-[12px] leading-relaxed text-(--color-ink-faint)"
+        >
+          {UNAVAILABLE_WAITS_NOTE}
+        </p>
+      )}
 
       {manual && canEdit && (
         <form

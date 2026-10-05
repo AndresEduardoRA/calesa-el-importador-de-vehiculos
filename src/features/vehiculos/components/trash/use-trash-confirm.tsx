@@ -8,6 +8,7 @@ import {
   sendToTrash,
 } from '@/features/vehiculos/actions/trash-actions'
 import type { TrashPreview, TrashRootRef } from '@/features/vehiculos/lib/trash'
+import { TrashWaitLiftNotice } from './trash-wait-lift-notice'
 
 /**
  * «Eliminar» de los tres orígenes (docs/papelera-vehiculos.md §11 etapa 5):
@@ -112,6 +113,9 @@ export function useTrashConfirm() {
                   {w.message}
                 </p>
               ))}
+              {r.waitLifts && r.waitLifts.length > 0 && (
+                <TrashWaitLiftNotice lifts={r.waitLifts} />
+              )}
               {r.blockers.length === 0 && r.warnings.length === 0 && (
                 <p className="text-ink-soft">
                   Se puede restaurar en cualquier momento durante 30 días.

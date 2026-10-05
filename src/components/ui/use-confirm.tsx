@@ -9,6 +9,11 @@ interface ConfirmOptions {
   cancelLabel?: string
   /** Para pedir confirmación desde un modal anidado: debe superar su z-index. */
   zIndex?: number
+  /**
+   * Líneas de detalle bajo el mensaje (una lista, una por línea): lo que la acción va a
+   * tocar. Vacío o sin pasar, el diálogo queda como siempre. Sólo `useConfirm` las pinta.
+   */
+  details?: string[]
 }
 
 export function useConfirm() {
@@ -41,6 +46,22 @@ export function useConfirm() {
         : {})}
     >
       <p className="text-sm">{request.message}</p>
+      {request.options?.details && request.options.details.length > 0 && (
+        <ul
+          data-testid="confirm-details"
+          className="m-0 mt-3 list-disc space-y-1.5 rounded-lg border border-(--color-line) bg-(--color-paper-soft) py-2.5 pr-3 pl-7 marker:text-(--color-copper)"
+        >
+          {request.options.details.map((line, i) => (
+            <li
+              key={`${i}-${line}`}
+              data-testid="confirm-detail"
+              className="text-[12.5px] leading-relaxed text-(--color-ink)"
+            >
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="mt-4 flex justify-end gap-2">
         <button
           type="button"
@@ -63,7 +84,7 @@ export function useConfirm() {
   return { confirm, dialog }
 }
 
-interface PromptOptions extends ConfirmOptions {
+interface PromptOptions extends Omit<ConfirmOptions, 'details'> {
   placeholder?: string
 }
 

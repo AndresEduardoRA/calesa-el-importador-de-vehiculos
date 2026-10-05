@@ -80,6 +80,7 @@ logistica/
 │   ├── shipment-group-vehicles.client.ts # searchShipmentGroupVehicles (fases con «Se puede asignar
 │   │                             #   contenedor») + fetchVehicleShipmentReference (avisar «pasa de X a Y»)
 │   ├── shipment-group-documents.client.ts # uploadShipmentGroupDocument (envoltorio de uploadCommonDocument)
+│   ├── vehicle-wait-status.ts   #   getVehicleWaitEntries — el panel de esperas a Repuestos de la ficha (H10); ver «Panel de esperas»
 │   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
 │   ├── customs-tax-status.ts    #   getDeclaration(s)TaxStatus/getOverdueDeclarationsCount — el estado
 │   │                             #   de pago derivado (G8), la ÚNICA definición de «DUI pagada»
@@ -1859,6 +1860,33 @@ Las dos hojas y los conteos llevan `deleted_at IS NULL` **y**
 deliberado (el borrado suave no debería depender de una sola capa); lo segundo
 es lo que separa "documento" de "archivo": una fila `pending` existe como
 requisito, pero no hay nada que abrir.
+
+## Panel de esperas (H10)
+
+Una **espera** (`kind = 'wait'`) hace que un vehículo USA no entre a una fase mientras sus repuestos no llegaron a
+una fase de Repuestos. Se evalúa **sólo al entrar** y «no aplica» si el proyecto de repuestos del vehículo se cerró
+o sus repuestos pasaron a stock: es diseño (`docs/flujos-por-origen.md` §3.3 y §3.4) y no cambia. Lo que faltaba
+era que alguna pantalla lo dijera. `EntityWaitsPanel` (`src/components/ui/entity-waits-panel.tsx`, presentacional,
+sin entradas no renderiza nada) lo dice. **Sólo muestra lo que informa algo que la ficha no diga ya** (una ficha con esperas por todas partes tiene
+que verse igual que sin ellas: `e2e/flujos-esperas-toleradas.spec.ts` lo mide), por espera:
+
+- **Para entrar a «X» — frena** («Frena: Repuestos en «Instalado» (llegaron 0 de 2).») o **no aplica** porque se lo
+  quitó el otro flujo: proyecto cerrado (cuándo y por quién, si la bitácora lo guardó) o repuestos a stock (el
+  último, cuándo y quién). Sólo para una espera **bloqueante**. **No se muestran** las ya cumplidas, las que sólo
+  avisan ni las que nunca tuvieron qué esperar (sin proyecto, sin repuestos en curso).
+- **«X» espera repuestos en «Y»** (`late-pending`, la regla D7): una fase que el vehículo **ya pisó o pasó** cuya espera
+  bloqueante hoy tiene repuestos pendientes (se agregó o volvió uno después de entrar). No frena nada y el panel lo
+  dice.
+
+Se monta en las dos páginas del vehículo: la ficha `/vehiculos/usa/[id]` (columna lateral, bajo el aviso «fuera de
+regla») y el detalle logístico `/logistica/vehiculo/[id]` (`vehicle-logistics-detail.tsx`, prop `waits`, bajo la
+tarjeta de decisión). Lo lee `getVehicleWaitEntries()` (`queries/vehicle-wait-status.ts`) de la función de la base
+**`vehicle_wait_status(p_vehicle_ids)`**, acotada al id de la página, con el gate de `can_access_vehicle_logistics`
+y sin vehículos en la papelera ni en una fase final; la clasificación y el texto son de `buildWaitEntries()`
+(`src/lib/entity-waits.ts`, puro: la comparten USA y China). **`vehicle_waits()` no cambia**: sigue alimentando el
+«Falta …» de «Para pasar a…», la cadena y la bandeja. Un error de lectura lanza (no se lee como «sin esperas»).
+Cuando una acción de Repuestos destraba al vehículo, la bitácora de auditoría guarda `flow_wait_lifted` (migración
+`20261005180000_flow_waits_lifted_from_other_flow.sql`).
 
 ## Dependencias
 

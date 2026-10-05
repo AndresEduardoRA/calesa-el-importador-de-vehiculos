@@ -11347,3 +11347,100 @@ adelante, quedarían 2 (el de RUAT sin número y el de «Pago parcial», que est
   limpio con kong reiniciado. Una primera corrida se cortó a los 88 tests porque `flujos-roles-ui.spec.ts` («en teléfono (390 px)») encontró que el botón nuevo «Categorías de gasto»
   desbordaba la barra a 390 px; la barra pasó a `flex-wrap` y la suite se corrió entera de nuevo. Nuevo: `e2e/nacionalizacion-requisitos.spec.ts` —se pide «Tributos pagados»
   (bloqueante) desde el inspector, la ficha logística de un vehículo con la DUI con número y sin pagar frena el destino con ese motivo, y pagada la DUI entera el destino se libera—.
+
+## 2026-10-05 — H10 de la auditoría de coherencia: una espera que se apaga desde el otro flujo
+
+**Problema** (`docs/auditoria-coherencia.md`, H10; sondas d5, d6, d7 y ed4). Una espera de un vehículo USA o de una unidad China a sus repuestos **no aplica** cuando el proyecto de repuestos se cerró (`part_projects.closed_at`) o cuando
+sus repuestos pasaron a stock (`part_items.surplus_at`): `docs/flujos-por-origen.md` §3.3 y §3.4, escrito a propósito. Quien tiene `parts.project.write` destraba así a una entidad de logística o de China **sin ninguna clave suya**, y
+la entidad no se entera: ninguna pantalla lo decía, y nada quedaba en su bitácora. Un repuesto que aparece después de cumplida la espera (d7) tampoco frena —la espera se evalúa sólo al entrar a la fase (§3.2)— y tampoco se veía.
+Cerrarlo costó **M**, no la **S** que decía la auditoría: son una migración con triggers y lectores, tres pantallas y una red de tests.
+
+### Lo que NO se hizo: ninguna espera cambió de veredicto
+
+Cerrar y pasar a stock se siguen permitiendo con `parts.project.write`, sin otra clave y **sin que la base pida confirmar** (la confirmación es de la pantalla: un `PATCH` directo no la pasa, y para eso está la bitácora). Las tres RPC de cambio
+de fase (`change_vehicle_state`, `change_china_unit_state`, `change_part_item_state`), `vehicle_waits`, `china_unit_waits`, `_vehicle_parts_wait_facts`, `_china_unit_parts_wait_facts`, `mark_part_item_surplus` y `trash_vehicles` **no se redefinen**
+(un test lo fija leyendo la migración). `state_transition` de `rbac-smoke` es idéntica y la seed no cambia.
+
+### Decisión 1 — la fila va en la bitácora de auditoría, no en el historial de fases (el pedido decía «el historial que ya muestra la ficha»)
+
+El pedido pidió que «el historial de esa entidad» registrara quién, qué hizo y cuántos repuestos quedaron sin llegar, anclado en «el historial que ya muestra la ficha». Ese historial es `vehicle_state_history` /
+`china_unit_state_history`, y un precedente existe: `mark_part_item_surplus` deja una fila «sin cambio de fase» (`from = to`, con nota) en el historial **del repuesto**. Para el vehículo y la unidad **no se hizo**, y se avisa porque es lo único
+en que la entrega se aparta de la letra del pedido: **esa tabla es también el reloj de la fase**. `logistics_chain_summary.state_entered_at` (los días en la fase de la cadena) y `days_in_state` de las dos alertas de demora (USA y China) son
+`max(changed_at)` de las filas que llegan a la fase actual; una fila nueva los reiniciaría **justo cuando alguien le destraba la espera a la entidad**, es decir, escondería la demora que el atajo acaba de causar. Evitarlo era tocar esos lectores
+—otros huecos— o aceptar el efecto. La fila va en **`audit_logs`** (la «bitácora» de este repo: `actividad`, `china_quote_units_set`, `china_container_transport_updated`), con `target_table = 'vehicles' | 'china_units'` y `target_id` = la entidad,
+que no es el reloj de nadie y no se borra. La sonda lo mide: una entrada de historial con fecha fija, antes y después de cerrar: mismas filas, misma fecha, misma fase (y un test fija que la migración no escribe en esas dos tablas).
+Si el dueño prefiere la fila **en** el historial de fases, el costo es adaptar los cuatro lectores del reloj para que ignoren las filas `from = to`; no se hizo por el costo y porque no estaba pedido.
+
+### Decisión 2 — qué es «una espera que se levanta» (la misma definición en la bitácora y en la confirmación)
+
+`_parts_wait_lift_rows` (interna): la entidad está **en curso** (fase actual no final; un vehículo, vivo); la espera es **bloqueante** y su fase, **activa**; la entidad **todavía no llegó** a esa fase
+(`_vehicle_reached_state` / `_china_unit_reached_state` = `pending`: a una fase que ya pisó no le importa); **hoy frena** (`_*_parts_wait_facts`: aplica y tiene repuestos pendientes); y la acción la deja sin frenar. Cerrar el proyecto hace que
+no aplique; pasar a stock un repuesto sólo la levanta si **ese** era el único pendiente (quedan 0 pendientes). Pasar a stock uno de dos pendientes, o uno que ya llegó, no levanta nada y **no escribe**. Una espera que sólo avisa no frenaba y no se registra.
+Los números de la fila son los de **antes** de actuar («0 de 2»), por eso los tres triggers son `BEFORE UPDATE OF` (`part_projects.closed_at`, `part_items.surplus_at`, `vehicles.deleted_at`): cubren toda puerta —el cierre es un `UPDATE`
+directo, sin RPC— y, si la sentencia se rechaza, la fila se va con ella.
+
+La fila: `flow_wait_lifted` (valor de `log_action` en su propio archivo, 55P04), una **por entidad**, con `new_data` = `{cause: project_closed | parts_to_stock | vehicle_trashed, project_id, label, waits: [{state, waits_for, total, arrived,
+ended, pending}], closed_at | item_id + note}`. `actor_id` es quien actuó.
+
+### Decisión 3 — la confirmación es de la pantalla y no pide otra clave
+
+`part_wait_lift_preview(project, item?)` calcula lo mismo antes de actuar (gate `parts.project.read`; `42501` sin ella; un repuesto de otro proyecto, `23514`). Repuestos la usa en **Cerrar proyecto** (el diálogo de siempre, más la lista
+«Destraba al vehículo X, que espera «Instalado» para pasar a «Chapería finalizada»: llegaron 0 de 2.») y en **Pasar a stock** (después de la nota, sólo si ese repuesto era el que faltaba). Sin nadie a quien destrabar, **el diálogo es
+exactamente el de hoy**. Si la consulta falla, la pantalla no sigue (`toast` con el error): preferimos no actuar a actuar sin ver. `useConfirm` ganó un `details?: string[]` opcional y aditivo.
+
+### Decisión 4 — el panel de la ficha
+
+`vehicle_wait_status` y `china_unit_wait_status` (DEFINER; gate `can_access_vehicle_logistics` / `china.unit.read`; acotados a los ids de la página) devuelven, por espera de una fase **activa que la entidad todavía no pisó**: si frena, si ya se
+cumple, o si **no aplica y por qué** (`closed`, `all_stock`, `no_project`, `no_parts`), con quién y cuándo; y, por espera bloqueante de una fase **que ya pisó o pasó** que hoy tiene repuestos pendientes, la fila de **d7**. El texto de d7 es
+neutral a propósito («hoy faltan N de M: se agregó o volvió un repuesto que todavía no llegó. No lo frena»): sirve igual para un repuesto nuevo, uno que volvió del stock, un proyecto reabierto y una espera configurada después de entrar.
+`vehicle_waits` y `china_unit_waits` (los que lee la cadena, la bandeja y el «Falta …») **no se tocaron**. No devuelven vehículos en la papelera ni entidades en una fase final, ni descripciones, precios o proveedores.
+El «quién» sale de la bitácora (`closed_by_name`) y de `part_item_surplus_marked` (el último repuesto a stock): **un cierre que no destrabó a nadie no se audita**, así que ahí el panel dice la fecha y no la persona.
+
+**El panel no muestra todo lo que la base devuelve** (se ajustó la pantalla, no un test). La primera versión listaba toda espera configurada por delante de la entidad: también «se cumple», «sólo avisa» y «sin proyecto». La suite completa lo
+cazó: `e2e/flujos-esperas-toleradas.spec.ts` (E1, **existente**) mide que una espera insertada a mano **no cambia ninguna pantalla —la ficha de un vehículo entre ellas—** cuando no tiene efecto, y la ficha mostró un «se cumple» por cada fase de la cadena. Ese test **no se
+tocó**: el pedido sólo exige explicar «cerrado» y «a stock» y avisar d7, y un panel que se llena en cuanto hay esperas configuradas deja de verse igual que sin ellas. Hoy `buildWaitEntries` (`src/lib/entity-waits.ts`) deja sólo: lo que **frena**,
+el **d7**, y el «no aplica» de una espera **bloqueante** por **cierre** o por **stock** (`classifyWaits` sigue clasificando las cinco clases). Quedan afuera lo cumplido, lo que sólo avisa y «sin proyecto» / «sin repuestos»: la entidad que nunca tuvo qué
+esperar no tiene nada que explicar. Los lectores de la base siguen devolviendo todo (la sonda lo mide); el recorte es de TypeScript.
+
+### Decisión 5 — el atajo en el otro sentido: existe una vez (la papelera de un vehículo USA), y no para China
+
+Se buscó qué cosa del vehículo o de la unidad apaga la espera de un repuesto. Una fase de Repuestos espera «el vehículo en X» (`part_state_requirements.wait_vehicle_state_id`) y **no aplica** si el vehículo no se puede leer
+(§3.3: «USA en la papelera, o purgado»). Entonces:
+
+- **Mandar un vehículo USA a la papelera sí lo apaga.** Se lo trató igual: un trigger `BEFORE UPDATE OF deleted_at` deja en la bitácora **del vehículo** una fila `vehicle_trashed` (por fase de Repuestos que esperaba y fase del vehículo
+  esperada, cuántos repuestos); `vehicle_trash_wait_preview` alimenta una frase en la **confirmación de la papelera** («2 repuestos de «Listo» dejan de esperar que el vehículo llegue a «Chapería finalizada» mientras esté en la papelera»);
+  y la ficha del proyecto de repuestos dice que las esperas al vehículo no aplican mientras no se pueda leer. La frase sólo se agrega a los vehículos que se pueden mandar (en uno bloqueado no hay nada que apagar). No hay casilla nueva: la de reconocer advertencias que ya existía lo cubre (un vehículo con repuestos en curso siempre trae
+  `repuestos_en_curso`). `trash_preview`, `trash_vehicles` y el fingerprint no se tocaron: es una llamada aparte, y si falla la vista previa sigue igual. Un lote automático (`kind = 'bulk'`) excluye los vehículos con repuestos en curso, así que
+  nunca llega a este trigger.
+- **China: no existe.** `china_units` no es raíz de la papelera y `delete_china_unit` rechaza borrar una unidad con proyecto (`23514`; §2.5).
+- Desvincular el proyecto (`part_projects.vehicle_id` → `NULL`) también apaga la espera, pero lo hace **Repuestos**, no el vehículo; no entra en «el otro sentido». La purga (la FK `SET NULL`) llega 30 días después de la papelera, ya registrada.
+  Restaurar tampoco se registra: las esperas vuelven a aplicar solas.
+
+### Lo que se vio y no se tocó
+
+- **Reabrir un proyecto no se audita** (las esperas vuelven a aplicar solas, y d7 lo muestra si quedó un repuesto pendiente). **`part_projects` no tiene `closed_by`** ni auditoría de cierre en general: un cierre que no destraba a nadie sigue sin
+  rastro. No estaba pedido.
+- **H18 (nueva, sin evaluar): `catalog_vehicles` y `office_vehicles` tienen los `GRANT` de tabla que `vehicles` tenía antes de H15** (`INSERT`/`UPDATE` de tabla; 39 y 51 columnas escribibles, todas). Va con H16 y H17 en el paso de
+  seguridad. Es lo que H15 ya había anotado; se lo sube a la lista de huecos de la auditoría.
+- **H1–H9 y H11–H17 no se tocaron.**
+
+### Los tests y controles existentes que cambiaron
+
+**Ninguno.** Sólo hubo que agregar: `trash-readers.ts` (seis funciones clasificadas, como exige la Red 2), `manifest.ts` (las diez funciones de H10) y la etiqueta de la bitácora
+(`ACTION_LABEL` / `ACTION_TONE`, exhaustivos por diseño).
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal): las dos migraciones aplicadas. `pnpm gen:types` y `pnpm gen:sql-snapshot` regenerados; `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings.
+- **Tests:** `pnpm test` verde (**5807**; el único skip es el generador opt-in del golden de tarjetas). Nuevos: `repuestos/lib/parts-wait-lift.sql-parity.test.ts` (34 casos sobre la sonda
+  `test/sql-parity/parts-wait-lift-probe.ts`: **cierra el proyecto y pasa repuestos a stock con un vehículo y una unidad esperando y encuentra la fila en su bitácora**; la fase y el historial de fases intactos; antes de cerrar la RPC de
+  cambio de fase rechaza, después pasa, al reabrir rechaza otra vez; la vista previa da los mismos números que la fila; los cuatro motivos de «no aplica»; d7; la papelera; los gates; el ACL de las diez funciones; los tres triggers),
+  más los de `actividad` (`flow-wait-lift`), `entity-waits`, `use-confirm`, `wait-lift`, las dos actions y los tres componentes.
+- **`pnpm verify:leaks`: 713 OK · 0 FAIL** (los 679 de antes y **F41**, 34). F41 mide: la vista previa (42501 sin `parts.project.read`, 23514, uno de dos pendientes no destraba); que la bitácora **no se fabrica por la API** (ni el asesor ni el
+  dueño); que un asesor sin `parts.project.write` no cierra nada ni escribe; que el admin cierra y queda la fila con él, la causa y los números de antes, sin mover la fase ni el historial; que reabrir no escribe; el stock (el primero no, el último
+  sí); China; que sólo owner y admin leen la fila; el gate del panel (un asesor que no registró el vehículo no ve ni cuántos repuestos; el que sí lo registró, el suyo y no el ajeno aunque lo pida junto); que ningún lector tiene una columna de
+  descripción, precio, proveedor, nota o cliente, ni la filtra en una celda; la papelera; y que `authenticated` no ejecuta las internas ni los triggers y `anon` ninguna de las diez.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: sin diferencias (`baseline.csv` y `baseline-policies.sql` idénticos; `state_transition` idéntica; cero residuo de filas).
+- **e2e:** `e2e/espera-destrabada.spec.ts` (7): la confirmación de cerrar con la lista y el «0 de 2», cancelar no cierra, confirmar cierra y la ficha explica «No aplica: el proyecto de repuestos se cerró el … por …»; el diálogo de siempre cuando el
+  repuesto ya llegó; la unidad China; pasar a stock de a uno (el primero sin preguntar, el último con confirmación); D7; y la papelera (la frase en la confirmación, la fila y la nota del proyecto). **La suite completa, 242 de 242** (22,0 min, una sola corrida limpia, sin reintentos; los 235 de antes más `e2e/espera-destrabada.spec.ts`, y el test de setup), sobre un `db reset` limpio con kong reiniciado. **Una primera corrida dio 241 de 242**: falló el
+  test existente `flujos-esperas-toleradas.spec.ts` (ver la «Decisión 4»), y se corrigió el panel, no el test; la segunda es la que vale.

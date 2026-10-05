@@ -41,6 +41,22 @@ export interface TrashPreviewLink {
   kind: 'vehicle_leads' | 'reserved_for_lead_id' | 'opportunities'
 }
 
+/**
+ * H10 (docs/auditoria-coherencia.md): una espera de un repuesto a una fase de su
+ * vehículo USA «no aplica» si el vehículo está en la papelera (docs/flujos-por-origen.md
+ * §3.3), así que mandarlo allá le apaga esas esperas a sus repuestos. Una fila por
+ * (fase de Repuestos que lleva la espera, fase del vehículo esperada), con cuántos
+ * repuestos en curso dejan de esperar. Es lo que devuelve `vehicle_trash_wait_preview`.
+ */
+export interface TrashWaitLift {
+  /** La fase de Repuestos que lleva la espera. */
+  stateName: string
+  /** La fase del vehículo que esa espera esperaba. */
+  waitStateName: string
+  /** Cuántos repuestos en curso dejan de esperar. */
+  items: number
+}
+
 export interface TrashPreviewRoot {
   origin: TrashOrigin
   id: string
@@ -50,6 +66,13 @@ export interface TrashPreviewRoot {
   warnings: TrashWarning[]
   quotes: TrashPreviewQuote[]
   links: TrashPreviewLink[]
+  /**
+   * Aditivo (H10): `trash_preview` no lo trae, lo completa `previewTrash` con una llamada
+   * aparte a `vehicle_trash_wait_preview`. Ausente = nada que decir (no hay esperas que se
+   * apaguen, el llamante no lee Repuestos, el root no es de USA o la consulta falló). Es
+   * información, no un bloqueo ni entra en el `fingerprint`.
+   */
+  waitLifts?: TrashWaitLift[]
 }
 
 export interface TrashPreview {
@@ -134,6 +157,16 @@ export const TRASH_ORIGIN_LABEL: Record<TrashOrigin, string> = {
   usa: 'USA',
   china: 'China',
   oficina: 'Oficina',
+}
+
+/**
+ * La frase de una espera que se apaga por la papelera (H10), con la concordancia de
+ * singular/plural: «1 repuesto de «X» deja de esperar…», «3 repuestos de «X» dejan de
+ * esperar…».
+ */
+export function waitLiftSentence(lift: TrashWaitLift): string {
+  const one = lift.items === 1
+  return `${lift.items} repuesto${one ? '' : 's'} de «${lift.stateName}» ${one ? 'deja' : 'dejan'} de esperar que el vehículo llegue a «${lift.waitStateName}» mientras esté en la papelera.`
 }
 
 /** Texto legible para el destino de un root en el listado de la papelera. */

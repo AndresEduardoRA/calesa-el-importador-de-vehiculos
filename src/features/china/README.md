@@ -137,6 +137,25 @@ de archivos por encima del tope. No se la saca de la fase ni se frena nada. La e
 - **La ficha**: `PhaseOutOfRuleNotice` arriba de «Fase actual» («Para cumplir «X» falta Naviera y el BL (0 de 1)»), de `getUnitOutOfRule()` (`queries/unit-out-of-rule.ts`).
 - **La pestaña China de `/configuracion/flujos`**: el inspector de la fase lista las unidades con su enlace (`/china/unidades/[id]`) y lo que les falta.
 
+## Panel de esperas (H10, migración `20261005180000_flow_waits_lifted_from_other_flow.sql`)
+
+Una espera de una fase China a una fase de Repuestos (`kind = 'wait'`) se evalúa **sólo al entrar** y «no aplica» si el
+proyecto de repuestos de la unidad se cerró o sus repuestos pasaron a stock (`docs/flujos-por-origen.md` §3.3 y §3.4): es
+diseño y no cambia. La ficha lo dice con `EntityWaitsPanel` (`src/components/ui/entity-waits-panel.tsx`; sin entradas no
+renderiza nada), justo bajo «Avanzar / Para pasar a…». **Sólo muestra lo que informa algo que la ficha no diga ya** (una ficha
+con esperas por todas partes tiene que verse igual que sin ellas), por espera:
+
+- **Para entrar a «X»**: **frena** («Frena: Repuestos en «Instalado» (llegaron 0 de 2).») o **no aplica** porque se lo quitó el otro
+  flujo —proyecto cerrado, con fecha y quién, o repuestos a stock, el último y quién—, sólo para una espera **bloqueante**. No se
+  muestran las cumplidas, las que sólo avisan ni las que nunca tuvieron qué esperar (sin proyecto, sin repuestos en curso).
+- **«X» espera repuestos en «Y»** (D7): una fase que la unidad ya pisó o pasó cuya espera bloqueante hoy tiene repuestos pendientes.
+  No frena nada y el panel lo dice.
+
+Lo lee `getUnitWaitEntries()` (`queries/unit-wait-status.ts`) de **`china_unit_wait_status(p_unit_ids)`**, acotada al id de la
+ficha y sólo con `china.unit.read`, sin unidades en una fase final; `buildWaitEntries()` (`src/lib/entity-waits.ts`, compartido con
+el vehículo USA) clasifica y redacta. **`china_unit_waits()` no cambia**: sigue siendo el «Falta …» de la tarjeta de mover. Un error
+de lectura lanza. Cuando cerrar el proyecto o pasar un repuesto a stock destraba a la unidad, la bitácora guarda `flow_wait_lifted`.
+
 ## La marca «Se puede asignar contenedor» (H9, migración `20261005120000_container_window_by_phase.sql`)
 
 Cada fase del flujo China tiene un interruptor, `china_unit_states.allows_container_assignment` (nace encendido), que dice si en ella se puede asignar contenedor. La
@@ -329,6 +348,8 @@ china/
 │   ├── unit-documents.client.ts     # subir (con las cuatro capas), revisar, borrar suave y pedir la URL (browser, C5)
 │   ├── document-types.ts            # el catálogo de tipos con sus referencias (C5)
 │   ├── unit-for-project.ts          # la unidad que el alta de un proyecto recibe elegida (C6)
+│   ├── unit-out-of-rule.ts          # getUnitOutOfRule: lo que le falta a la unidad para cumplir su fase actual (H3)
+│   ├── unit-wait-status.ts          # getUnitWaitEntries: el panel de esperas a Repuestos de la ficha (H10)
 │   ├── china-permissions.ts · china-quote-access.ts
 │   └── quote-china-units.client.ts  # el bloque de la cotización (browser)
 ├── lib/                             # puro: china-filters · china-nav · unit-ordinal · unit-requirements · batch-move ·

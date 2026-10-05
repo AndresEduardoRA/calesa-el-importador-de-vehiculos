@@ -81,6 +81,10 @@ import {
   parsePhaseOutOfRuleProbe,
   phaseOutOfRuleProbeSql,
 } from './phase-out-of-rule-probe'
+import {
+  parsePartsWaitLiftProbe,
+  partsWaitLiftProbeSql,
+} from './parts-wait-lift-probe'
 import { chinaStaleProbeSql, parseChinaStaleProbe } from './china-stale-probe'
 import {
   parsePartProjectsProbe,
@@ -657,6 +661,8 @@ export function buildSnapshot(): SchemaSnapshot {
     phaseOutOfRuleProbe: parsePhaseOutOfRuleProbe(
       psql(phaseOutOfRuleProbeSql()),
     ),
+    // H10 (docs/auditoria-coherencia.md): una espera que se apaga desde el otro flujo — la bitácora, la vista previa y el panel de la ficha.
+    partsWaitLiftProbe: parsePartsWaitLiftProbe(psql(partsWaitLiftProbeSql())),
     // D1 (docs/flujos-por-origen.md §12): la demora en China — a quién avisa el cron, la ventana de 72 h, el umbral y el parche.
     chinaStaleProbe: parseChinaStaleProbe(psql(chinaStaleProbeSql())),
     // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,

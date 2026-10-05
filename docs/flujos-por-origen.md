@@ -690,6 +690,18 @@ un abandono (el costo que B5 ya asumió, cabecera de `20261002280000`).
 Para un vehículo **externo** la espera general no aplica porque no hay historial
 que mirar; el atajo de B5 (§3.5) sí tiene la fecha manual.
 
+**Que no aplique no es un atajo silencioso (H10).** Cerrar el proyecto o pasar los repuestos a stock destraba a la
+entidad con `parts.project.write` y sin ninguna clave suya: es lo de arriba y **no cambia**. Lo que sí queda dicho,
+en USA y en China: (1) **la bitácora de auditoría** de la entidad guarda una fila `flow_wait_lifted` (quién, la
+causa, la fase que la frenaba, la esperada y cuántos repuestos quedaron sin llegar) cuando la acción deja sin
+frenar una espera bloqueante que hoy frenaba —**no** en el historial de fases, que es el reloj de la fase—;
+(2) Repuestos pide confirmar antes de cerrar el proyecto o de pasar a stock el repuesto que faltaba, listando a
+quién destraba; (3) el panel de esperas de la ficha dice por qué «no aplica» (proyecto cerrado, repuestos a
+stock, sin proyecto, sin repuestos), quién y cuándo. **En el otro sentido** el atajo existe una sola vez: un
+vehículo USA en la papelera (o purgado) no se puede leer, y las esperas de sus repuestos al vehículo no aplican;
+se lo registra en la bitácora del vehículo y la papelera lo dice en su confirmación. Para China no existe: una
+unidad no va a la papelera ni se borra con un proyecto (§2.5). `docs/DECISIONES.md`, «H10 de la auditoría de coherencia».
+
 ### 3.4 Un vehículo espera a sus repuestos
 
 Un repuesto espera a **su** vehículo: una entidad. Un vehículo, o una unidad,
@@ -705,6 +717,11 @@ espera a **sus repuestos**: muchas. La regla:
 
 El motivo dice cuántos: `Repuestos en «Instalado» (llegaron 1 de 3; 1 terminó sin
 llegar)`. Que un repuesto terminado sin llegar no frene es la decisión abierta #2.
+
+**Un repuesto que aparece después (d7).** La espera se evalúa sólo al entrar a la fase (§3.2): un repuesto
+agregado, o que vuelve del stock, cuando la entidad ya está en la fase o la pasó **no la frena**. No cambia. La
+ficha lo avisa («hoy faltan N de M: se agregó o volvió un repuesto que todavía no llegó») para una espera
+bloqueante de una fase ya pisada con repuestos pendientes (H10).
 
 **Alternativa descartada: un modo «al menos uno llegó»**, configurable por
 espera. No hay un caso pedido, y sería una segunda semántica que el dueño tendría

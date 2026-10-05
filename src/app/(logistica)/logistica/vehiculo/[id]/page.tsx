@@ -18,6 +18,7 @@ import { VehiclePartsCard } from '@/features/repuestos/components/vehiculo/vehic
 import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
 import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
+import { getVehicleWaitEntries } from '@/features/logistica/queries/vehicle-wait-status'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
@@ -108,14 +109,17 @@ export default async function VehicleLogisticsPage({
   // oferta de transporte (su propia RPC, gateada igual) cuando `canWriteTransport`
   // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
   // de sólo lectura.
-  const [margin, transportCard, partsCard, outOfRule] = await Promise.all([
-    getVehicleMargin(id, permissions.canReadMargin),
-    getVehicleTransportCard(id, permissions.canWriteTransport),
-    // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
-    getVehiclePartsCard(id),
-    // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
-    getVehicleOutOfRule(id),
-  ])
+  const [margin, transportCard, partsCard, outOfRule, waitEntries] =
+    await Promise.all([
+      getVehicleMargin(id, permissions.canReadMargin),
+      getVehicleTransportCard(id, permissions.canWriteTransport),
+      // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
+      getVehiclePartsCard(id),
+      // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
+      getVehicleOutOfRule(id),
+      // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `vehicle_wait_status`.
+      getVehicleWaitEntries(id),
+    ])
 
   const subtitle = [
     vehicle.year != null ? String(vehicle.year) : null,
@@ -199,6 +203,7 @@ export default async function VehicleLogisticsPage({
         phaseLock={transportCard.phaseLock}
         containerWindow={transportCard.containerWindow}
         outOfRule={outOfRule}
+        waits={waitEntries}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
         partsCard={

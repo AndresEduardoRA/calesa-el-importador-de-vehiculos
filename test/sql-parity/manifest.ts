@@ -504,6 +504,20 @@ export const MANIFEST_FUNCTIONS = [
   'set_expense_category_purpose',
   'set_document_type_purpose',
   'customs_declaration_list',
+
+  // repuestos/lib/parts-wait-lift.sql-parity.test.ts: H10 de docs/auditoria-coherencia.md (migración
+  // 20261005180000) — una espera que se apaga desde el otro flujo: el cálculo común, los tres triggers
+  // de la bitácora, la vista previa de Repuestos, el panel de la ficha (USA y China) y la papelera.
+  '_parts_wait_lift_rows',
+  '_log_parts_wait_lift',
+  'trg_part_projects_wait_lift',
+  'trg_part_items_wait_lift',
+  'part_wait_lift_preview',
+  'vehicle_wait_status',
+  'china_unit_wait_status',
+  '_vehicle_trash_wait_lift_rows',
+  'trg_vehicles_trash_wait_lift',
+  'vehicle_trash_wait_preview',
 ] as const
 
 /**

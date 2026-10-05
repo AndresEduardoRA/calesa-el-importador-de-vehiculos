@@ -16,7 +16,9 @@ import {
 import { getChinaPermissions } from '@/features/china/queries/china-permissions'
 import { getChinaUnitDetail } from '@/features/china/queries/china-unit-detail'
 import { getUnitOutOfRule } from '@/features/china/queries/unit-out-of-rule'
+import { getUnitWaitEntries } from '@/features/china/queries/unit-wait-status'
 import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
+import { EntityWaitsPanel } from '@/components/ui/entity-waits-panel'
 import { UnitPartsCard } from '@/features/repuestos/components/vehiculo/unit-parts-card'
 import { getUnitPartsCard } from '@/features/repuestos/queries/unit-parts-card'
 import { unitLabel } from '@/features/china/lib/unit-label'
@@ -55,7 +57,11 @@ export default async function UnidadPage({
   // La tarjeta «Repuestos» (C6, §3.1): el proyecto de esta unidad. `null` sin `parts.project.read`.
   const partsCard = await getUnitPartsCard(detail.id)
   // H3: lo que le falta para cumplir su fase actual (la base lo evalúa con el evaluador de la RPC).
-  const outOfRule = await getUnitOutOfRule(detail.id)
+  // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `china_unit_wait_status`.
+  const [outOfRule, waitEntries] = await Promise.all([
+    getUnitOutOfRule(detail.id),
+    getUnitWaitEntries(detail.id),
+  ])
 
   const returnTo = sanitizeReturnTo(first(sp[RETURN_TO_PARAM]))
   const current = detail.states.find((s) => s.id === detail.stateId)
@@ -111,6 +117,8 @@ export default async function UnidadPage({
         documents={detail.documents}
         canAdvance={permissions.canAdvance}
       />
+
+      <EntityWaitsPanel entries={waitEntries} />
 
       {partsCard && (
         <UnitPartsCard

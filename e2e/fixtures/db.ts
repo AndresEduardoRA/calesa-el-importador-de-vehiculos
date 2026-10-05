@@ -5309,3 +5309,224 @@ export function cleanupCustomsKeyFixture(fixture: CustomsKeyFixture): void {
   psql(`delete from customs_declarations where id = '${fixture.declarationId}'`)
   psql(`delete from vehicle_states where id = '${fixture.phaseId}'`)
 }
+
+// ── H10: una espera que se apaga desde el otro flujo ────────────────────────
+
+const H10_PREFIX = 'E2E H10'
+
+export interface EsperaDestrabadaEntity {
+  /** El vehículo o la unidad. */
+  id: string
+  /** El nombre que ve la persona: «E2E H10 … · E2E-H10-…» (USA) o «E2E H10 … (E2E H10 Cliente)» (China). */
+  label: string
+  projectId: string
+  itemIds: string[]
+}
+
+export interface EsperaDestrabadaFixture {
+  ownerName: string
+  phases: {
+    usa: string
+    china: string
+    awaited: string
+    partWaitsVehicle: string
+  }
+  /** Cerrar el proyecto con dos repuestos pendientes: destraba al vehículo. */
+  usaClose: EsperaDestrabadaEntity
+  /** Pasar a stock de a uno: el primero no destraba, el segundo sí. */
+  usaStock: EsperaDestrabadaEntity
+  /** Ya está en la fase y hoy tiene un repuesto pendiente (D7). */
+  usaInside: EsperaDestrabadaEntity
+  /** Mandarlo a la papelera apaga la espera de su repuesto al vehículo. */
+  usaTrash: EsperaDestrabadaEntity
+  /** Su único repuesto ya llegó: cerrar el proyecto no destraba a nadie. */
+  usaNoOne: EsperaDestrabadaEntity
+  chinaClose: EsperaDestrabadaEntity
+}
+
+/** Todo lo que crea el spec de H10, por el prefijo `E2E H10` (y el lote `E2E-H10-`). */
+export function cleanupEsperaDestrabada(): void {
+  psql(`
+    delete from audit_logs
+     where target_id in (select id from vehicles where lot like 'E2E-H10-%')
+        or target_id in (select id from china_units where model_label like '${H10_PREFIX} %')
+        or target_id in (select i.id from part_items i join part_projects p on p.id = i.project_id
+                          where p.vehicle_label like '${H10_PREFIX} %')
+        or new_data::text like '%${H10_PREFIX}%';
+    delete from part_items where project_id in (select id from part_projects where vehicle_label like '${H10_PREFIX} %');
+    delete from part_projects where vehicle_label like '${H10_PREFIX} %';
+    delete from china_units where model_label like '${H10_PREFIX} %';
+    delete from vehicles where lot like 'E2E-H10-%';
+    delete from trash_batches where summary::text like '%${H10_PREFIX}%';
+    delete from vehicle_state_requirements where state_id in (select id from vehicle_states where name like '${H10_PREFIX} %');
+    delete from china_unit_state_requirements where state_id in (select id from china_unit_states where name like '${H10_PREFIX} %');
+    delete from part_state_requirements where state_id in (select id from part_states where name like '${H10_PREFIX} %');
+    delete from part_states where name like '${H10_PREFIX} %';
+    delete from china_unit_states where name like '${H10_PREFIX} %';
+    delete from vehicle_states where name like '${H10_PREFIX} %';
+  `)
+}
+
+/**
+ * Tres fases de Repuestos (pedido < instalado < listo), dos de USA (antes < chapería) y dos de China
+ * (antes < nacionalización) propias, con las esperas: «Chapería» y «Nacionalización» esperan, bloqueando, a
+ * «Instalado»; el repuesto «Listo» espera, bloqueando, al vehículo en «Chapería». Seis entidades con su
+ * proyecto, una por situación. Nada del seed se toca.
+ */
+export function createEsperaDestrabadaFixture(): EsperaDestrabadaFixture {
+  cleanupEsperaDestrabada()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const ownerName = psql(
+    `select full_name from profiles where id = '${ownerId}'`,
+  )
+
+  const pOrdered = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${H10_PREFIX} Pedido ${ts}', 9970, '#2563eb', '${ownerId}') returning id`)
+  const awaitedName = `${H10_PREFIX} Instalado ${ts}`
+  const pInstalled = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${awaitedName}', 9971, '#16a34a', '${ownerId}') returning id`)
+  const pReadyName = `${H10_PREFIX} Listo ${ts}`
+  const pReady = psql(`
+    insert into part_states (name, sort_order, color, created_by)
+    values ('${pReadyName}', 9972, '#16a34a', '${ownerId}') returning id`)
+
+  const vBefore = psql(`
+    insert into vehicle_states (name, sort_order, allowed_roles, created_by)
+    values ('${H10_PREFIX} USA antes ${ts}', 9970, '{owner,admin}', '${ownerId}') returning id`)
+  const usaPhaseName = `${H10_PREFIX} Chapería ${ts}`
+  const vQ = psql(`
+    insert into vehicle_states (name, sort_order, allowed_roles, created_by)
+    values ('${usaPhaseName}', 9971, '{owner,admin}', '${ownerId}') returning id`)
+  const cBefore = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${H10_PREFIX} China antes ${ts}', 9970, '${ownerId}') returning id`)
+  const chinaPhaseName = `${H10_PREFIX} Nacionalización ${ts}`
+  const cQ = psql(`
+    insert into china_unit_states (name, sort_order, created_by)
+    values ('${chinaPhaseName}', 9971, '${ownerId}') returning id`)
+
+  psql(`
+    insert into vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+    values ('${vQ}', 'wait', '${pInstalled}', true, '${ownerId}');
+    insert into china_unit_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+    values ('${cQ}', 'wait', '${pInstalled}', true, '${ownerId}');
+    insert into part_state_requirements (state_id, kind, wait_vehicle_state_id, is_blocking, created_by)
+    values ('${pReady}', 'wait', '${vQ}', true, '${ownerId}');
+  `)
+
+  const vehicle = (
+    key: string,
+    state: string,
+    itemStates: string[],
+  ): EsperaDestrabadaEntity => {
+    const name = `${H10_PREFIX} ${key} ${ts}`
+    const lot = `E2E-H10-${key}-${ts}`
+    const id = psql(`
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${lot}', '${name}', '${state}', '${ownerId}') returning id`)
+    const projectId = psql(`
+      insert into part_projects (vehicle_id, vehicle_label, client_name, created_by)
+      values ('${id}', '${H10_PREFIX} Proyecto ${key} ${ts}', '${H10_PREFIX} Cliente', '${ownerId}')
+      returning id`)
+    const itemIds = itemStates.map((s, i) =>
+      psql(`
+        insert into part_items (project_id, description, current_state_id, created_by)
+        values ('${projectId}', '${H10_PREFIX} repuesto ${key} ${i + 1} ${ts}', '${s}', '${ownerId}')
+        returning id`),
+    )
+    return { id, label: `${name} · ${lot}`, projectId, itemIds }
+  }
+
+  const usaClose = vehicle('Cierre', vBefore, [pOrdered, pOrdered])
+  const usaStock = vehicle('Stock', vBefore, [pOrdered, pOrdered])
+  const usaInside = vehicle('Adentro', vQ, [pOrdered])
+  const usaTrash = vehicle('Papelera', vBefore, [pOrdered])
+  const usaNoOne = vehicle('Nadie', vBefore, [pInstalled])
+
+  const unitLabel = `${H10_PREFIX} Unidad ${ts}`
+  const unitId = psql(`
+    insert into china_units (model_label, client_name, current_state_id, created_by)
+    values ('${unitLabel}', '${H10_PREFIX} Cliente', '${cBefore}', '${ownerId}') returning id`)
+  const chinaProjectId = psql(`
+    insert into part_projects (china_unit_id, vehicle_label, client_name, created_by)
+    values ('${unitId}', '${H10_PREFIX} Proyecto China ${ts}', '${H10_PREFIX} Cliente', '${ownerId}')
+    returning id`)
+  const chinaItems = [1, 2].map((i) =>
+    psql(`
+      insert into part_items (project_id, description, current_state_id, created_by)
+      values ('${chinaProjectId}', '${H10_PREFIX} repuesto China ${i} ${ts}', '${pOrdered}', '${ownerId}')
+      returning id`),
+  )
+
+  return {
+    ownerName,
+    phases: {
+      usa: usaPhaseName,
+      china: chinaPhaseName,
+      awaited: awaitedName,
+      partWaitsVehicle: pReadyName,
+    },
+    usaClose,
+    usaStock,
+    usaInside,
+    usaTrash,
+    usaNoOne,
+    chinaClose: {
+      id: unitId,
+      label: `${unitLabel} (${H10_PREFIX} Cliente)`,
+      projectId: chinaProjectId,
+      itemIds: chinaItems,
+    },
+  }
+}
+
+/** Las filas `flow_wait_lifted` de la bitácora de una entidad: la causa, y de quién. */
+export function waitLiftAudit(entityId: string): {
+  cause: string
+  actor: string
+  waits: {
+    state: string
+    waits_for: string
+    total?: number
+    pending?: number
+    items?: number
+  }[]
+}[] {
+  const raw = psql(`
+    select coalesce(json_agg(json_build_object(
+             'cause', a.new_data ->> 'cause',
+             'actor', coalesce(p.full_name, ''),
+             'waits', a.new_data -> 'waits') order by a.id), '[]'::json)
+      from audit_logs a left join profiles p on p.id = a.actor_id
+     where a.action = 'flow_wait_lifted' and a.target_id = '${entityId}'`)
+  return JSON.parse(raw)
+}
+
+/** La fase de un vehículo y si está en la papelera: la prueba de que cerrar el proyecto no la tocó. */
+export function vehiclePhaseAndTrash(vehicleId: string): {
+  stateId: string
+  trashed: boolean
+  history: number
+} {
+  const raw = psql(`
+    select json_build_object(
+             'stateId', v.current_state_id,
+             'trashed', v.deleted_at is not null,
+             'history', (select count(*) from vehicle_state_history h where h.vehicle_id = v.id))
+      from vehicles v where v.id = '${vehicleId}'`)
+  return JSON.parse(raw)
+}
+
+/** Si el repuesto está en stock (`surplus_at`): la prueba de que cancelar la confirmación no lo pasó. */
+export function itemSurplusAt(itemId: string): string | null {
+  return (
+    psql(
+      `select coalesce(surplus_at::text, '') from part_items where id = '${itemId}'`,
+    ) || null
+  )
+}

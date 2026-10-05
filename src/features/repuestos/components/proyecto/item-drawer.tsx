@@ -184,6 +184,7 @@ export function ItemDrawer({
 
             <ItemStockSection
               key={`stock-${item.id}-${item.surplusAt ?? ''}`}
+              projectId={projectId}
               item={item}
               canEdit={canEdit}
               onMark={onMarkSurplus}

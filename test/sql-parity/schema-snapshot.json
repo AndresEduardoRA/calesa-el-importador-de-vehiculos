@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:f8cd7d56a789781cbce25afeb4ef4a9338f2ad683cd1f18c7f1f88d2d1dd47d2",
+  "migrationsDigest": "sha256:99641c0655b33f7b859d248769072a63306502e86afef4d4a57f8a82f3f38d99",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -139,7 +139,9 @@
     "20261005130000_vehicle_shipment_log_action.sql",
     "20261005140000_shipment_groups_over_transport.sql",
     "20261005150000_expense_category_log_action.sql",
-    "20261005160000_customs_declaration_by_phase.sql"
+    "20261005160000_customs_declaration_by_phase.sql",
+    "20261005170000_flow_wait_lifted_log_action.sql",
+    "20261005180000_flow_waits_lifted_from_other_flow.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -268,6 +270,12 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "_log_parts_wait_lift": {
+      "src": "\ndeclare\n  v_row record;\nbegin\n  for v_row in\n    select r.entity_kind,\n           r.entity_id,\n           max(r.entity_label) as label,\n           jsonb_agg(\n             jsonb_build_object(\n               'state', r.state_name,\n               'waits_for', r.wait_state_name,\n               'total', r.total,\n               'arrived', r.arrived,\n               'ended', r.ended,\n               'pending', r.pending)\n             order by r.state_name, r.wait_state_name) as waits\n      from public._parts_wait_lift_rows(p_project_id, p_item_id) r\n     group by r.entity_kind, r.entity_id\n  loop\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, new_data)\n    values (\n      'flow_wait_lifted', auth.uid(),\n      case v_row.entity_kind when 'vehicle' then 'vehicles' else 'china_units' end,\n      v_row.entity_id,\n      jsonb_build_object('cause', p_cause,\n                         'project_id', p_project_id,\n                         'label', v_row.label,\n                         'waits', v_row.waits)\n        || coalesce(p_extra, '{}'::jsonb)\n    );\n  end loop;\nend;\n",
+      "args": "p_project_id uuid, p_cause text, p_item_id uuid, p_extra jsonb",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "_part_item_doc_matching_count": {
       "src": "\n    select count(pd.id) filter (\n             where pd.status = 'approved' and pd.deleted_at is null\n               and (p_allowed_mime_types is null\n                    or pd.mime_type is null\n                    or pd.mime_type = any(p_allowed_mime_types))\n           )\n      from public.part_item_documents pd\n     where pd.item_id = p_item_id\n       and pd.document_type_id = p_document_type_id\n",
       "args": "p_item_id uuid, p_document_type_id uuid, p_allowed_mime_types text[]",
@@ -345,6 +353,12 @@
       "args": "p_state_name text, p_total integer, p_arrived integer, p_ended integer",
       "config": ["search_path=public"],
       "securityDefiner": false
+    },
+    "_parts_wait_lift_rows": {
+      "src": "\n  SELECT 'vehicle'::text,\n         v.id,\n         concat_ws(' · ', v.name, v.lot)::text,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending\n    FROM public.part_projects p\n    JOIN public.vehicles v ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n    JOIN public.vehicle_states cs ON cs.id = v.current_state_id AND NOT cs.is_final\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait' AND r.is_blocking\n    JOIN public.vehicle_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n   WHERE p.id = p_project_id\n     AND f.applies\n     AND f.pending > 0\n     AND COALESCE((SELECT x.status FROM public._vehicle_reached_state(v.id, r.state_id) x), 'pending') = 'pending'\n     AND (p_item_id IS NULL\n          OR NOT EXISTS (\n            SELECT 1\n              FROM public.part_items i2\n             WHERE i2.project_id = p.id\n               AND i2.surplus_at IS NULL\n               AND i2.id <> p_item_id\n               AND COALESCE((SELECT x.status FROM public._part_item_reached_state(i2.id, r.wait_part_state_id) x), 'pending') = 'pending'))\n  UNION ALL\n  SELECT 'china_unit'::text,\n         u.id,\n         (u.model_label || ' (' || u.client_name || ')')::text,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending\n    FROM public.part_projects p\n    JOIN public.china_units u ON u.id = p.china_unit_id\n    JOIN public.china_unit_states cs ON cs.id = u.current_state_id AND NOT cs.is_final\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait' AND r.is_blocking\n    JOIN public.china_unit_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n   WHERE p.id = p_project_id\n     AND f.applies\n     AND f.pending > 0\n     AND COALESCE((SELECT x.status FROM public._china_unit_reached_state(u.id, r.state_id) x), 'pending') = 'pending'\n     AND (p_item_id IS NULL\n          OR NOT EXISTS (\n            SELECT 1\n              FROM public.part_items i2\n             WHERE i2.project_id = p.id\n               AND i2.surplus_at IS NULL\n               AND i2.id <> p_item_id\n               AND COALESCE((SELECT x.status FROM public._part_item_reached_state(i2.id, r.wait_part_state_id) x), 'pending') = 'pending'))\n   ORDER BY 1, 2, 5, 7\n",
+      "args": "p_project_id uuid, p_item_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "_phase_keep_lost": {
       "src": "\ndeclare\n  v_before jsonb;\nbegin\n  if p_before is null or p_before in ('', '-') or p_after is null then\n    return null;\n  end if;\n  v_before := p_before::jsonb;\n  if (v_before -> 'state') is distinct from (p_after -> 'state') then\n    return null;\n  end if;\n  return array(\n    select e::uuid from jsonb_array_elements_text(v_before -> 'kept') e\n    except\n    select e::uuid from jsonb_array_elements_text(p_after -> 'kept') e\n  );\nend;\n",
@@ -459,6 +473,12 @@
       "args": "",
       "config": [],
       "securityDefiner": false
+    },
+    "_vehicle_trash_wait_lift_rows": {
+      "src": "\n  SELECT ps.name,\n         vs.name,\n         (count(DISTINCT i.id))::integer\n    FROM public.part_projects p\n    JOIN public.vehicles v ON v.id = p.vehicle_id AND v.deleted_at IS NULL\n    JOIN public.part_items i ON i.project_id = p.id AND i.surplus_at IS NULL\n    JOIN public.part_states cur ON cur.id = i.current_state_id AND NOT cur.is_final\n    JOIN public.part_state_requirements r\n      ON r.kind = 'wait' AND r.is_blocking AND r.wait_vehicle_state_id IS NOT NULL\n    JOIN public.part_states ps ON ps.id = r.state_id AND ps.is_active\n    JOIN public.vehicle_states vs ON vs.id = r.wait_vehicle_state_id\n   WHERE p.vehicle_id = p_vehicle_id\n     AND COALESCE((SELECT x.status FROM public._vehicle_reached_state(v.id, r.wait_vehicle_state_id) x), 'pending') IN ('pending', 'ended')\n     AND COALESCE((SELECT x.status FROM public._part_item_reached_state(i.id, r.state_id) x), 'pending') = 'pending'\n   GROUP BY ps.id, ps.name, ps.sort_order, vs.id, vs.name\n   ORDER BY ps.sort_order, ps.name, vs.name\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "_vehicle_wait_label": {
       "src": "\n  SELECT 'Vehículo en «' || p_state_name || '»'\n      || CASE WHEN p_status = 'ended'\n              THEN ' (terminó en «' || COALESCE(p_ended_in, '—') || '» sin llegar)'\n              ELSE '' END\n",
@@ -649,6 +669,12 @@
     "china_unit_requirement_impact": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if p_kind is distinct from 'field' and p_kind is distinct from 'document' then\n    raise exception 'El requisito tiene que ser de dato o de documento.'\n      using errcode = '22023';\n  end if;\n  if not public.has_permission('china.unit.read') then\n    return query select 0::bigint, 0::bigint;\n    return;\n  end if;\n\n  return query\n  select count(*)::bigint,\n         (count(*) filter (\n            where public._china_unit_requirement_unmet(\n                    u.id, p_kind, p_field_key, p_document_type_id,\n                    p_min_files, p_max_files, p_allowed_mime_types) is not null))::bigint\n    from public.china_units u\n   where u.current_state_id = p_state_id;\nend;\n",
       "args": "p_state_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "china_unit_wait_status": {
+      "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         COALESCE(rs.status, 'pending'),\n         f.applies,\n         CASE WHEN f.applies THEN NULL\n              WHEN pj.id IS NULL THEN 'no_project'\n              WHEN pj.closed_at IS NOT NULL THEN 'closed'\n              WHEN pj.items_stock > 0 THEN 'all_stock'\n              ELSE 'no_parts' END,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         CASE WHEN f.applies THEN public._parts_wait_label(ps.name, f.total, f.arrived, f.ended) END,\n         pj.closed_at,\n         cb.full_name,\n         COALESCE(pj.items_stock, 0)::integer,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN pj.last_stock_at END,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN sb.full_name END\n    FROM public.china_units u\n    JOIN public.china_unit_states cs ON cs.id = u.current_state_id AND NOT cs.is_final\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.china_unit_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n    LEFT JOIN LATERAL public._china_unit_reached_state(u.id, r.state_id) rs ON true\n    LEFT JOIN LATERAL (\n      SELECT p.id,\n             p.closed_at,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NULL) AS items_live,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS items_stock,\n             (SELECT max(i.surplus_at) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS last_stock_at\n        FROM public.part_projects p\n       WHERE p.china_unit_id = u.id\n    ) pj ON true\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.audit_logs a\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE a.action = 'flow_wait_lifted'\n         AND a.target_table = 'china_units'\n         AND a.target_id = u.id\n         AND a.new_data ->> 'cause' = 'project_closed'\n         AND a.new_data ->> 'project_id' = pj.id::text\n         AND (a.new_data ->> 'closed_at')::timestamptz = pj.closed_at\n       ORDER BY a.id DESC\n       LIMIT 1\n    ) cb ON pj.closed_at IS NOT NULL\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.part_items i\n        JOIN public.audit_logs a\n          ON a.action = 'part_item_surplus_marked' AND a.target_table = 'part_items' AND a.target_id = i.id\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE i.project_id = pj.id AND i.surplus_at IS NOT NULL\n       ORDER BY i.surplus_at DESC, a.id DESC\n       LIMIT 1\n    ) sb ON pj.items_live = 0 AND pj.items_stock > 0\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND public.has_permission('china.unit.read')\n     AND (COALESCE(rs.status, 'pending') = 'pending'\n          OR (r.is_blocking AND f.applies AND f.pending > 0))\n   ORDER BY u.id, s.sort_order, ps.name, r.id\n",
+      "args": "p_unit_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1132,6 +1158,12 @@
       "config": ["search_path=public"],
       "securityDefiner": false
     },
+    "part_wait_lift_preview": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los proyectos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if p_item_id is not null\n     and not exists (select 1 from public.part_items i\n                      where i.id = p_item_id and i.project_id = p_project_id) then\n    raise exception 'Ese repuesto no es de ese proyecto.'\n      using errcode = '23514';\n  end if;\n\n  return query\n    select r.entity_kind, r.entity_id, r.entity_label, r.state_name, r.wait_state_name,\n           r.total, r.arrived, r.pending,\n           public._parts_wait_label(r.wait_state_name, r.total, r.arrived, r.ended)\n      from public._parts_wait_lift_rows(p_project_id, p_item_id) r;\nend;\n",
+      "args": "p_project_id uuid, p_item_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "parts_contact_names": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    raise exception 'No tenés permiso para ver los repuestos.'\n      using errcode = '42501';\n  end if;\n\n  -- Sólo empresas que algún repuesto referencia Y que vienen en p_ids: no es una\n  -- forma de volcar el directorio. Sigue nombrando una empresa que pasó a\n  -- privada después de usarse (§3.4). Las que sólo referencia una compra (B7) se\n  -- nombran únicamente con parts.cost.read, y las que sólo referencia una\n  -- cotización (la bodega de origen), con parts.quote.write o parts.cost.read.\n  return query\n    select c.id, c.name\n      from public.contact_companies c\n     where c.id = any (coalesce(p_ids, '{}'::uuid[]))\n       and (\n         exists (\n           select 1\n             from public.part_items i\n            where i.supplier_company_id = c.id\n               or i.us_warehouse_company_id = c.id\n               or i.courier_company_id = c.id\n               or i.carrier_company_id = c.id\n               or i.workshop_company_id = c.id\n         )\n         or exists (\n           select 1\n             from public.part_item_transport t\n            where t.source in ('usa', 'china')\n              and t.carrier_company_id = c.id\n         )\n         or (\n           public.has_permission('parts.cost.read')\n           and exists (\n             select 1\n               from public.part_purchases pu\n              where pu.supplier_company_id = c.id\n           )\n         )\n         or (\n           (public.has_permission('parts.quote.write') or public.has_permission('parts.cost.read'))\n           and exists (\n             select 1\n               from public.part_quotes q\n              where q.warehouse_company_id = c.id\n           )\n         )\n       )\n     order by c.name;\nend;\n",
       "args": "p_ids uuid[]",
@@ -1462,6 +1494,24 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "trg_part_items_wait_lift": {
+      "src": "\nbegin\n  if old.surplus_at is null and new.surplus_at is not null then\n    perform public._log_parts_wait_lift(\n      old.project_id, 'parts_to_stock', old.id,\n      jsonb_build_object('item_id', old.id, 'note', new.surplus_note));\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "trg_part_projects_wait_lift": {
+      "src": "\nbegin\n  if old.closed_at is null and new.closed_at is not null then\n    perform public._log_parts_wait_lift(\n      new.id, 'project_closed', null,\n      jsonb_build_object('closed_at', new.closed_at));\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "trg_vehicles_trash_wait_lift": {
+      "src": "\ndeclare\n  v_waits jsonb;\nbegin\n  if old.deleted_at is null and new.deleted_at is not null then\n    select jsonb_agg(\n             jsonb_build_object('state', r.state_name, 'waits_for', r.wait_state_name, 'items', r.items)\n             order by r.state_name, r.wait_state_name)\n      into v_waits\n      from public._vehicle_trash_wait_lift_rows(new.id) r;\n    if v_waits is not null then\n      insert into public.audit_logs\n        (action, actor_id, target_table, target_id, new_data)\n      values (\n        'flow_wait_lifted', auth.uid(), 'vehicles', new.id,\n        jsonb_build_object('cause', 'vehicle_trashed',\n                           'label', concat_ws(' · ', new.name, new.lot),\n                           'waits', v_waits));\n    end if;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "unshare_lead": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_access_type text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select access_type into v_access_type\n  from public.lead_advisors\n  where lead_id = p_lead_id and advisor_id = p_advisor_id and revoked_at is null;\n\n  if not found then raise exception 'El asesor no tiene acceso activo a este lead'; end if;\n\n  if v_access_type = 'inactivity' then\n    raise exception 'No se puede revocar un acceso obtenido por inactividad';\n  end if;\n\n  -- Mismo criterio que share_lead(): solo el dueño real del lead.\n  if not public.is_lead_owner(p_lead_id) then\n    raise exception 'Sin permiso para revocar acceso a este lead';\n  end if;\n\n  update public.lead_advisors\n  set revoked_at = now(), revoked_by = v_caller\n  where lead_id = p_lead_id and advisor_id = p_advisor_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('lead_unshared', v_caller, 'leads', p_lead_id,\n          jsonb_build_object('unshared_from', p_advisor_id));\nend;\n",
       "args": "p_lead_id uuid, p_advisor_id uuid",
@@ -1567,6 +1617,18 @@
     "vehicle_transport_contact_options": {
       "src": "\ndeclare\n  v_category_id uuid;\n  v_options jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.transport.write') then\n    raise exception 'No tenés permiso para editar el transporte del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  select cc.id into v_category_id\n    from public.contact_categories cc\n   where cc.is_active and cc.purpose_key = p_purpose\n   limit 1;\n\n  if v_category_id is null then\n    select coalesce(\n             jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name),\n             '[]'::jsonb\n           )\n      into v_options\n      from public.contact_companies c\n     where c.visibility = 'shared';\n\n    return jsonb_build_object('options', v_options, 'hasMarkedCategory', false);\n  end if;\n\n  select coalesce(\n           jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name),\n           '[]'::jsonb\n         )\n    into v_options\n    from public.contact_companies c\n    join public.contact_company_categories ccc on ccc.company_id = c.id\n   where c.visibility = 'shared'\n     and ccc.category_id = v_category_id;\n\n  return jsonb_build_object('options', v_options, 'hasMarkedCategory', true);\nend;\n",
       "args": "p_purpose text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_trash_wait_preview": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    return;\n  end if;\n\n  return query\n    select v.id, r.state_name, r.wait_state_name, r.items\n      from public.vehicles v\n     cross join lateral public._vehicle_trash_wait_lift_rows(v.id) r\n     where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n       and v.deleted_at is null\n     order by v.id, r.state_name, r.wait_state_name;\nend;\n",
+      "args": "p_vehicle_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_wait_status": {
+      "src": "\n  SELECT v.id,\n         r.id,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         COALESCE(rs.status, 'pending'),\n         f.applies,\n         CASE WHEN f.applies THEN NULL\n              WHEN pj.id IS NULL THEN 'no_project'\n              WHEN pj.closed_at IS NOT NULL THEN 'closed'\n              WHEN pj.items_stock > 0 THEN 'all_stock'\n              ELSE 'no_parts' END,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         CASE WHEN f.applies THEN public._parts_wait_label(ps.name, f.total, f.arrived, f.ended) END,\n         pj.closed_at,\n         cb.full_name,\n         COALESCE(pj.items_stock, 0)::integer,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN pj.last_stock_at END,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN sb.full_name END\n    FROM public.vehicles v\n    JOIN public.vehicle_states cs ON cs.id = v.current_state_id AND NOT cs.is_final\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait'\n    JOIN public.vehicle_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n    LEFT JOIN LATERAL public._vehicle_reached_state(v.id, r.state_id) rs ON true\n    LEFT JOIN LATERAL (\n      SELECT p.id,\n             p.closed_at,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NULL) AS items_live,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS items_stock,\n             (SELECT max(i.surplus_at) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS last_stock_at\n        FROM public.part_projects p\n       WHERE p.vehicle_id = v.id\n    ) pj ON true\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.audit_logs a\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE a.action = 'flow_wait_lifted'\n         AND a.target_table = 'vehicles'\n         AND a.target_id = v.id\n         AND a.new_data ->> 'cause' = 'project_closed'\n         AND a.new_data ->> 'project_id' = pj.id::text\n         AND (a.new_data ->> 'closed_at')::timestamptz = pj.closed_at\n       ORDER BY a.id DESC\n       LIMIT 1\n    ) cb ON pj.closed_at IS NOT NULL\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.part_items i\n        JOIN public.audit_logs a\n          ON a.action = 'part_item_surplus_marked' AND a.target_table = 'part_items' AND a.target_id = i.id\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE i.project_id = pj.id AND i.surplus_at IS NOT NULL\n       ORDER BY i.surplus_at DESC, a.id DESC\n       LIMIT 1\n    ) sb ON pj.items_live = 0 AND pj.items_stock > 0\n   WHERE v.id = ANY (COALESCE(p_vehicle_ids, ARRAY[]::uuid[]))\n     AND v.deleted_at IS NULL\n     AND public.can_access_vehicle_logistics(v.id)\n     AND (COALESCE(rs.status, 'pending') = 'pending'\n          OR (r.is_blocking AND f.applies AND f.pending > 0))\n   ORDER BY v.id, s.sort_order, ps.name, r.id\n",
+      "args": "p_vehicle_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -5314,8 +5376,20 @@
       "securityDefiner": false,
       "mentionsDeletedAt": true
     },
+    "public._log_parts_wait_lift": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": false
+    },
     "public._part_project_container": {
       "tables": ["vehicle_transport", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public._parts_wait_lift_rows": {
+      "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -5413,6 +5487,12 @@
       "tables": ["vehicle_state_history", "vehicles"],
       "webRelations": [],
       "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public._vehicle_trash_wait_lift_rows": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
       "mentionsDeletedAt": true
     },
     "public.apply_vehicle_public_price": {
@@ -5854,6 +5934,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public.trg_vehicles_trash_wait_lift": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.unlink_vehicle_from_lead": {
       "tables": ["vehicles"],
       "webRelations": [],
@@ -5898,6 +5984,18 @@
     },
     "public.vehicle_transport_contact_name": {
       "tables": ["vehicle_transport", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_trash_wait_preview": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_wait_status": {
+      "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -12764,6 +12862,556 @@
         "fields": ["Naviera"],
         "listed": true
       }
+    }
+  },
+  "partsWaitLiftProbe": {
+    "cases": {
+      "usaClose": {
+        "message": null,
+        "sqlstate": null
+      },
+      "trashUsa9": {
+        "message": null,
+        "sqlstate": null
+      },
+      "chinaClose": {
+        "message": null,
+        "sqlstate": null
+      },
+      "trashUsa10": {
+        "message": null,
+        "sqlstate": null
+      },
+      "statusAsAnon": {
+        "message": "permission denied for function vehicle_wait_status",
+        "sqlstate": "42501"
+      },
+      "previewAsAnon": {
+        "message": "permission denied for function part_wait_lift_preview",
+        "sqlstate": "42501"
+      },
+      "previewAsNone": {
+        "message": "No tenés permiso para ver los proyectos de repuestos.",
+        "sqlstate": "42501"
+      },
+      "statusChinaAsAnon": {
+        "message": "permission denied for function china_unit_wait_status",
+        "sqlstate": "42501"
+      },
+      "usaMoveAfterClose": {
+        "message": null,
+        "sqlstate": null
+      },
+      "trashPreviewAsAnon": {
+        "message": "permission denied for function vehicle_trash_wait_preview",
+        "sqlstate": "42501"
+      },
+      "usaMoveAfterReopen": {
+        "message": "Faltan esperas obligatorias para \"Sonda H10 Chapería finalizada\": Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+        "sqlstate": "P0001"
+      },
+      "usaMoveBeforeClose": {
+        "message": "Faltan esperas obligatorias para \"Sonda H10 Chapería finalizada\": Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+        "sqlstate": "P0001"
+      },
+      "chinaMoveAfterClose": {
+        "message": null,
+        "sqlstate": null
+      },
+      "chinaMoveBeforeClose": {
+        "message": "Faltan esperas obligatorias para \"Sonda H10 Nacionalización\": Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+        "sqlstate": "P0001"
+      },
+      "previewItemOfOtherProject": {
+        "message": "Ese repuesto no es de ese proyecto.",
+        "sqlstate": "23514"
+      }
+    },
+    "facts": {
+      "triggers": {
+        "trg_part_items_wait_lift": "CREATE TRIGGER trg_part_items_wait_lift BEFORE UPDATE OF surplus_at ON public.part_items FOR EACH ROW EXECUTE FUNCTION trg_part_items_wait_lift()",
+        "trg_part_projects_wait_lift": "CREATE TRIGGER trg_part_projects_wait_lift BEFORE UPDATE OF closed_at ON public.part_projects FOR EACH ROW EXECUTE FUNCTION trg_part_projects_wait_lift()",
+        "trg_vehicles_trash_wait_lift": "CREATE TRIGGER trg_vehicles_trash_wait_lift BEFORE UPDATE OF deleted_at ON public.vehicles FOR EACH ROW EXECUTE FUNCTION trg_vehicles_trash_wait_lift()"
+      },
+      "functions": {
+        "vehicle_wait_status": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "s",
+          "authenticated": true,
+          "securityDefiner": true
+        },
+        "_log_parts_wait_lift": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "v",
+          "authenticated": false,
+          "securityDefiner": true
+        },
+        "_parts_wait_lift_rows": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "s",
+          "authenticated": false,
+          "securityDefiner": true
+        },
+        "china_unit_wait_status": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "s",
+          "authenticated": true,
+          "securityDefiner": true
+        },
+        "part_wait_lift_preview": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "s",
+          "authenticated": true,
+          "securityDefiner": true
+        },
+        "trg_part_items_wait_lift": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "v",
+          "authenticated": false,
+          "securityDefiner": true
+        },
+        "vehicle_trash_wait_preview": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "s",
+          "authenticated": true,
+          "securityDefiner": true
+        },
+        "trg_part_projects_wait_lift": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "v",
+          "authenticated": false,
+          "securityDefiner": true
+        },
+        "trg_vehicles_trash_wait_lift": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "v",
+          "authenticated": false,
+          "securityDefiner": true
+        },
+        "_vehicle_trash_wait_lift_rows": {
+          "anon": false,
+          "searchPath": "public",
+          "volatility": "s",
+          "authenticated": false,
+          "securityDefiner": true
+        }
+      },
+      "logAction": 1,
+      "trashRows": [
+        {
+          "note": null,
+          "actor": true,
+          "cause": "vehicle_trashed",
+          "label": "Sonda H10 usa9 · H10-usa9",
+          "table": "vehicles",
+          "waits": [
+            {
+              "items": 1,
+              "state": "Sonda H10 Listo",
+              "waits_for": "Sonda H10 Chapería finalizada"
+            }
+          ],
+          "actorIs": "Carlos Mendoza",
+          "hasItem": false,
+          "projectOk": false,
+          "hasClosedAt": false
+        }
+      ],
+      "actorNames": {
+        "a_write": "Miguel Torrez"
+      },
+      "trashPreview": [
+        {
+          "items": 1,
+          "state_name": "Sonda H10 Listo",
+          "wait_state_name": "Sonda H10 Chapería finalizada"
+        }
+      ],
+      "usaCloseRows": [
+        {
+          "note": null,
+          "actor": true,
+          "cause": "project_closed",
+          "label": "Sonda H10 usa1 · H10-usa1",
+          "table": "vehicles",
+          "waits": [
+            {
+              "ended": 0,
+              "state": "Sonda H10 Chapería finalizada",
+              "total": 2,
+              "arrived": 0,
+              "pending": 2,
+              "waits_for": "Sonda H10 Instalado"
+            }
+          ],
+          "actorIs": "Miguel Torrez",
+          "hasItem": false,
+          "projectOk": true,
+          "hasClosedAt": true
+        }
+      ],
+      "usaStockLast": [
+        {
+          "note": "sobra el último",
+          "actor": true,
+          "cause": "parts_to_stock",
+          "label": "Sonda H10 usa2 · H10-usa2",
+          "table": "vehicles",
+          "waits": [
+            {
+              "ended": 0,
+              "state": "Sonda H10 Chapería finalizada",
+              "total": 1,
+              "arrived": 0,
+              "pending": 1,
+              "waits_for": "Sonda H10 Instalado"
+            }
+          ],
+          "actorIs": "Miguel Torrez",
+          "hasItem": true,
+          "projectOk": true,
+          "hasClosedAt": false
+        }
+      ],
+      "statusNoParts": [
+        {
+          "total": 0,
+          "reason": "no_parts",
+          "applies": false,
+          "state_name": "Sonda H10 Chapería finalizada"
+        },
+        {
+          "total": 0,
+          "reason": "no_parts",
+          "applies": false,
+          "state_name": "Sonda H10 V avisa"
+        }
+      ],
+      "usaCloseClock": {
+        "lastEntry": true,
+        "sameState": true,
+        "historyAfter": 1,
+        "historyBefore": 1
+      },
+      "usaFinalClose": [],
+      "usaReopenRows": 1,
+      "usaStockFirst": [],
+      "chinaCloseRows": [
+        {
+          "note": null,
+          "actor": true,
+          "cause": "project_closed",
+          "label": "Sonda H10 cn1 (Cliente H10)",
+          "table": "china_units",
+          "waits": [
+            {
+              "ended": 0,
+              "state": "Sonda H10 Nacionalización",
+              "total": 2,
+              "arrived": 0,
+              "pending": 2,
+              "waits_for": "Sonda H10 Instalado"
+            }
+          ],
+          "actorIs": "Miguel Torrez",
+          "hasItem": false,
+          "projectOk": true,
+          "hasClosedAt": true
+        }
+      ],
+      "chinaStockLast": [
+        {
+          "note": "sobra el último",
+          "actor": true,
+          "cause": "parts_to_stock",
+          "label": "Sonda H10 cn2 (Cliente H10)",
+          "table": "china_units",
+          "waits": [
+            {
+              "ended": 0,
+              "state": "Sonda H10 Nacionalización",
+              "total": 1,
+              "arrived": 0,
+              "pending": 1,
+              "waits_for": "Sonda H10 Instalado"
+            }
+          ],
+          "actorIs": "Miguel Torrez",
+          "hasItem": true,
+          "projectOk": true,
+          "hasClosedAt": false
+        }
+      ],
+      "usaCloseOthers": 0,
+      "usaFinalStatus": [],
+      "usaStockStatus": [
+        {
+          "total": 0,
+          "reason": "all_stock",
+          "applies": false,
+          "closed_at": null,
+          "state_name": "Sonda H10 Chapería finalizada",
+          "stock_count": 2,
+          "has_event_at": true,
+          "event_by_name": "Miguel Torrez"
+        },
+        {
+          "total": 0,
+          "reason": "all_stock",
+          "applies": false,
+          "closed_at": null,
+          "state_name": "Sonda H10 V avisa",
+          "stock_count": 2,
+          "has_event_at": true,
+          "event_by_name": "Miguel Torrez"
+        }
+      ],
+      "chinaCloseClock": {
+        "lastEntry": true,
+        "historyAfter": 1,
+        "historyBefore": 1
+      },
+      "chinaStockFirst": [],
+      "previewCloseUsa": [
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+          "total": 2,
+          "arrived": 0,
+          "pending": 2,
+          "state_name": "Sonda H10 Chapería finalizada",
+          "entity_kind": "vehicle",
+          "entity_label": "Sonda H10 usa1 · H10-usa1",
+          "wait_state_name": "Sonda H10 Instalado"
+        }
+      ],
+      "statusGateChina": [
+        {
+          "n": 1
+        }
+      ],
+      "statusNoProject": [
+        {
+          "total": 0,
+          "reason": "no_project",
+          "applies": false,
+          "state_name": "Sonda H10 Chapería finalizada"
+        },
+        {
+          "total": 0,
+          "reason": "no_project",
+          "applies": false,
+          "state_name": "Sonda H10 V avisa"
+        }
+      ],
+      "trashNoWaitRows": [],
+      "usaClosedStatus": [
+        {
+          "label": null,
+          "total": 0,
+          "reason": "closed",
+          "applies": false,
+          "pending": 0,
+          "reached": "pending",
+          "state_name": "Sonda H10 Chapería finalizada",
+          "is_blocking": true,
+          "has_closed_at": true,
+          "closed_by_name": "Miguel Torrez",
+          "wait_state_name": "Sonda H10 Instalado"
+        },
+        {
+          "label": null,
+          "total": 0,
+          "reason": "closed",
+          "applies": false,
+          "pending": 0,
+          "reached": "pending",
+          "state_name": "Sonda H10 V avisa",
+          "is_blocking": false,
+          "has_closed_at": true,
+          "closed_by_name": "Miguel Torrez",
+          "wait_state_name": "Sonda H10 Instalado"
+        }
+      ],
+      "usaReopenStatus": [
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+          "total": 2,
+          "reason": null,
+          "applies": true,
+          "arrived": 0,
+          "pending": 2,
+          "reached": "pending",
+          "state_name": "Sonda H10 Chapería finalizada",
+          "is_blocking": true
+        },
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+          "total": 2,
+          "reason": null,
+          "applies": true,
+          "arrived": 0,
+          "pending": 2,
+          "reached": "pending",
+          "state_name": "Sonda H10 V avisa",
+          "is_blocking": false
+        }
+      ],
+      "usaStockArrived": [],
+      "chinaStockStatus": [
+        {
+          "total": 0,
+          "reason": "all_stock",
+          "applies": false,
+          "state_name": "Sonda H10 Nacionalización",
+          "stock_count": 2,
+          "event_by_name": "Miguel Torrez"
+        }
+      ],
+      "previewStockLast": [
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 1)",
+          "total": 1,
+          "arrived": 0,
+          "pending": 1,
+          "state_name": "Sonda H10 Chapería finalizada",
+          "entity_kind": "vehicle",
+          "wait_state_name": "Sonda H10 Instalado"
+        }
+      ],
+      "trashStatusAfter": [
+        {
+          "n": 0
+        }
+      ],
+      "chinaClosedStatus": [
+        {
+          "total": 0,
+          "reason": "closed",
+          "applies": false,
+          "pending": 0,
+          "reached": "pending",
+          "state_name": "Sonda H10 Nacionalización",
+          "is_blocking": true,
+          "has_closed_at": true,
+          "closed_by_name": "Miguel Torrez",
+          "wait_state_name": "Sonda H10 Instalado"
+        }
+      ],
+      "previewCloseChina": [
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 2)",
+          "total": 2,
+          "arrived": 0,
+          "pending": 2,
+          "state_name": "Sonda H10 Nacionalización",
+          "entity_kind": "china_unit",
+          "entity_label": "Sonda H10 cn1 (Cliente H10)",
+          "wait_state_name": "Sonda H10 Instalado"
+        }
+      ],
+      "statusGateNoChina": [
+        {
+          "n": 0
+        }
+      ],
+      "statusLatePending": [
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 1)",
+          "total": 1,
+          "reason": null,
+          "applies": true,
+          "arrived": 0,
+          "pending": 1,
+          "reached": "passed",
+          "state_name": "Sonda H10 Chapería finalizada",
+          "is_blocking": true,
+          "wait_state_name": "Sonda H10 Instalado"
+        },
+        {
+          "label": "Repuestos en «Sonda H10 Instalado» (llegaron 0 de 1)",
+          "total": 1,
+          "reason": null,
+          "applies": true,
+          "arrived": 0,
+          "pending": 1,
+          "reached": "pending",
+          "state_name": "Sonda H10 V avisa",
+          "is_blocking": false,
+          "wait_state_name": "Sonda H10 Instalado"
+        }
+      ],
+      "trashPreviewAfter": [
+        {
+          "n": 0
+        }
+      ],
+      "previewCloseAsRead": [
+        {
+          "pending": 2,
+          "entity_kind": "vehicle"
+        }
+      ],
+      "previewStockArrived": [],
+      "statusOpenBothKinds": [
+        {
+          "total": 2,
+          "applies": true,
+          "pending": 2,
+          "state_name": "Sonda H10 Chapería finalizada",
+          "is_blocking": true
+        },
+        {
+          "total": 2,
+          "applies": true,
+          "pending": 2,
+          "state_name": "Sonda H10 V avisa",
+          "is_blocking": false
+        }
+      ],
+      "previewStockOneOfTwo": [],
+      "statusChinaNoProject": [
+        {
+          "reason": "no_project",
+          "applies": false,
+          "state_name": "Sonda H10 Nacionalización"
+        }
+      ],
+      "statusGateNoLogistics": [
+        {
+          "n": 0
+        }
+      ],
+      "trashPreviewReadsOnly": [
+        {
+          "n": 1
+        }
+      ],
+      "statusLatePendingChina": [
+        {
+          "total": 1,
+          "applies": true,
+          "pending": 1,
+          "reached": "passed",
+          "state_name": "Sonda H10 Nacionalización"
+        }
+      ],
+      "trashPreviewNoPartsRead": [
+        {
+          "n": 0
+        }
+      ],
+      "previewCloseFinalVehicle": [],
+      "previewCloseAlreadyInside": [],
+      "usaStockLastItemIsTheSecond": true
     }
   },
   "chinaStaleProbe": {

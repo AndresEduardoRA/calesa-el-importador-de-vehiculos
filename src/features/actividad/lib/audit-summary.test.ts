@@ -79,4 +79,18 @@ describe('summarize', () => {
       }),
     ).toBe('Se puede asignar contenedor')
   })
+
+  it('H10: una espera levantada se resume con el nombre de la entidad (sin diff: no termina en _updated)', () => {
+    expect(
+      summarize({
+        action: 'flow_wait_lifted',
+        old_data: null,
+        new_data: {
+          cause: 'project_closed',
+          label: 'Hilux · LOT-1',
+          waits: [],
+        },
+      }),
+    ).toBe('Hilux · LOT-1')
+  })
 })

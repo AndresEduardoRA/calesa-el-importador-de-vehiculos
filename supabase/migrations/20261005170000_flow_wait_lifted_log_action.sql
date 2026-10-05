@@ -1,0 +1,32 @@
+-- =============================================================================
+-- 20261005170000 — Valor de log_action de «una espera dejó de frenar desde el otro flujo»
+-- -----------------------------------------------------------------------------
+-- H10 de docs/auditoria-coherencia.md. La migración 20261005180000 audita, en la misma
+-- transacción que el cambio, cuando algo del flujo de Repuestos (o la papelera de un vehículo)
+-- apaga una espera que frenaba a una entidad de otro flujo:
+--
+--   flow_wait_lifted   una espera «a otro flujo» dejó de frenar sin que llegara lo esperado:
+--                      se cerró el proyecto de repuestos de un vehículo o una unidad en curso, un
+--                      repuesto que faltaba pasó a stock, o un vehículo con repuestos esperándolo
+--                      se mandó a la papelera. Una fila POR ENTIDAD afectada, con
+--                      target_table = 'vehicles' | 'china_units' y target_id = la entidad, y en
+--                      new_data la causa, el proyecto y —por espera— la fase que la lleva, la
+--                      fase esperada y los números (cuántos repuestos o cuántos que esperaban)
+--
+-- Un valor propio y no `vehicle_state_changed`: la fase de la entidad no cambia. Ni
+-- `part_item_surplus_marked`, que es la fila del repuesto: ésta es la de la entidad que dejó de
+-- esperar. No termina en `_updated`, así que features/actividad/lib/audit-summary.ts no intenta
+-- dibujar un diff campo a campo y muestra la fila tal cual.
+--
+-- Va SOLO en su archivo: un valor agregado con ALTER TYPE … ADD VALUE no se puede USAR en la
+-- misma transacción que lo agrega (55P04), y la CLI aplica cada archivo en una (misma razón que
+-- 20261005150000).
+--
+-- Comportamiento observable: ninguno. `pnpm gen:types` amplía la unión Enums<'log_action'>, y
+-- ACTION_LABEL/ACTION_TONE (Record exhaustivos) no compilan hasta que se agregue su etiqueta
+-- — a propósito.
+--
+-- Idempotente: ADD VALUE IF NOT EXISTS. Irreversible sin recrear el tipo.
+-- =============================================================================
+
+ALTER TYPE "public"."log_action" ADD VALUE IF NOT EXISTS 'flow_wait_lifted';

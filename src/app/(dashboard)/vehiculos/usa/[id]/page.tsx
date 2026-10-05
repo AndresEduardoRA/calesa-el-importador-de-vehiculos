@@ -61,7 +61,9 @@ import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detai
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
 import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
+import { getVehicleWaitEntries } from '@/features/logistica/queries/vehicle-wait-status'
 import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
+import { EntityWaitsPanel } from '@/components/ui/entity-waits-panel'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
 import { VehicleTransportCardBody } from '@/features/logistica/components'
@@ -124,13 +126,16 @@ export default async function VehicleDetailPage({
   // necesitando: los requisitos bloqueantes que atenúan destinos en
   // `StateChanger` —que no es un control logístico, también cubre los estados
   // de venta— y la referencia de solo lectura del sidebar.
-  const [logistics, showcase, permissions, outOfRule] = await Promise.all([
-    getVehicleLogisticsReference(id),
-    getWebShowcaseSwitches(),
-    getLogisticsPermissions(),
-    // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
-    getVehicleOutOfRule(id),
-  ])
+  const [logistics, showcase, permissions, outOfRule, waitEntries] =
+    await Promise.all([
+      getVehicleLogisticsReference(id),
+      getWebShowcaseSwitches(),
+      getLogisticsPermissions(),
+      // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
+      getVehicleOutOfRule(id),
+      // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `vehicle_wait_status`.
+      getVehicleWaitEntries(id),
+    ])
 
   // Depende de `permissions.canWriteTransport` (la RPC de la oferta de transporte
   // exige esa clave), así que no puede ir en el mismo Promise.all de arriba.
@@ -322,6 +327,8 @@ export default async function VehicleDetailPage({
           />
 
           {outOfRule && <PhaseOutOfRuleNotice outOfRule={outOfRule} />}
+
+          <EntityWaitsPanel entries={waitEntries} />
 
           {/* Referencia logística: visible para TODOS los roles — un asesor
               tiene que poder ver en qué anda su vehículo. El enlace al detalle

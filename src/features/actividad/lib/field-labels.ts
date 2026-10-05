@@ -55,6 +55,13 @@ const FIELD_LABEL: Record<string, string> = {
   ordinal: 'Unidad número',
   is_public_listing: 'Vitrina pública',
   counts_as_parts_arrival: 'Cuenta como llegada para repuestos',
+  // Una espera a otro flujo que dejó de frenar (H10, `flow_wait_lifted`): la causa, el proyecto, el
+  // repuesto que pasó a stock y, por espera, la fase que la llevaba y la esperada.
+  cause: 'Causa',
+  waits: 'Esperas que dejaron de frenar',
+  project_id: 'Proyecto de repuestos',
+  item_id: 'Repuesto',
+  closed_at: 'Cerrado el',
   // La marca de fase de H9 (`set_phase_container_window`, un `state_updated` con sólo esta clave).
   allows_container_assignment: 'Se puede asignar contenedor',
   // La ventana de la declaración (H8, `set_phase_customs_window`) y «Se usa como» de los dos

@@ -9014,3 +9014,285 @@ drop function pg_temp.f40_try(uuid, text);
 drop function pg_temp.f40_reject(text, uuid, text, text, text[]);
 drop function pg_temp.f40_ok(text, uuid, text);
 drop function pg_temp.f40_assert(text, boolean, text);
+
+-- ═══ F41 · Una espera que se apaga desde el otro flujo (H10) ═══
+-- 20261005180000 (docs/auditoria-coherencia.md, H10 —sondas d5, d6, d7 y ed4—). Cerrar el proyecto de repuestos de un vehículo o
+-- de una unidad en curso, o pasar a stock el repuesto que le faltaba, destraba una espera con `parts.project.write` y sin
+-- ninguna clave de logística. Es diseño y no se frena; lo que se mide acá es que lo nuevo no abra nada:
+--   1. la bitácora (`flow_wait_lifted`) la escribe SÓLO la base: nadie la fabrica por la API, y sólo owner y admin la leen;
+--   2. la vista previa, el panel de las dos fichas y la vista previa de la papelera son DEFINER con SU gate (parts.project.read,
+--      la logística del vehículo, china.unit.read): quien no lo tiene recibe 42501 o ninguna fila, nunca un número;
+--   3. devuelven números y nombres de personas, jamás descripciones, precios ni proveedores de repuestos (columnas de la firma);
+--   4. cerrar y reabrir no mueve la fase ni escribe en el historial de fases (que es el reloj de la fase);
+--   5. las funciones internas y los tres triggers no se ejecutan por la API, y anon no ejecuta nada.
+create function pg_temp.f41_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate || '|' || sqlerrm;
+  end;
+end $f$;
+
+-- Cuántas filas devuelve un select para ese actor (-1 si falla: el SQLSTATE queda en f41_try).
+create function pg_temp.f41_count(p_actor uuid, p_sql text) returns bigint
+language plpgsql as $f$
+declare
+  v_n bigint;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('select count(*) from (%s) t', p_sql) into v_n;
+  exception when others then
+    v_n := -1;
+  end;
+  execute 'reset role';
+  return v_n;
+end $f$;
+
+create function pg_temp.f41_reject(p_label text, p_actor uuid, p_sql text, p_sqlstate text, p_needles text[]) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f41_try(p_actor, p_sql);
+  v_miss text;
+begin
+  select string_agg(n, ' / ') into v_miss from unnest(p_needles) n where position(n in coalesce(v_res, '')) = 0;
+  if left(v_res, length(p_sqlstate) + 1) = p_sqlstate || '|' and v_miss is null then
+    raise notice 'LEAK|PASS|F41|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F41|% — esperaba %, respuesta: % (faltó: %)', p_label, p_sqlstate, v_res, coalesce(v_miss, '—');
+  end if;
+end $f$;
+
+create function pg_temp.f41_ok(p_label text, p_actor uuid, p_sql text) returns void
+language plpgsql as $f$
+declare
+  v_res text := pg_temp.f41_try(p_actor, p_sql);
+begin
+  if v_res = 'ok' then
+    raise notice 'LEAK|PASS|F41|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F41|% — respuesta: %', p_label, v_res;
+  end if;
+end $f$;
+
+create function pg_temp.f41_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F41|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F41|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_adv2   constant uuid := '00000000-0000-0000-0000-000000000004';
+  v_pa uuid; v_pq uuid; v_pw uuid;
+  v_va uuid; v_vq uuid; v_ca uuid; v_cq uuid;
+  v_veh uuid; v_veh_adv uuid; v_unit uuid;
+  v_pj uuid; v_pj_adv uuid; v_pjc uuid;
+  v_i1 uuid; v_i2 uuid; v_j1 uuid; v_c1 uuid;
+  v_hist_before bigint;
+  v_state_before uuid;
+  v_n bigint;
+  v_cols text[];
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  insert into public.part_states (name, sort_order, created_by, is_initial)
+  values ('LEAK-PROBE F41 P antes', 9980, v_owner, true) returning id into v_pa;
+  insert into public.part_states (name, sort_order, created_by)
+  values ('LEAK-PROBE F41 Instalado', 9981, v_owner) returning id into v_pq;
+  insert into public.vehicle_states (name, sort_order, created_by, allowed_roles, is_initial)
+  values ('LEAK-PROBE F41 V antes', 9980, v_owner, '{owner,admin,advisor}', true) returning id into v_va;
+  insert into public.vehicle_states (name, sort_order, created_by, allowed_roles)
+  values ('LEAK-PROBE F41 Chapería', 9981, v_owner, '{owner,admin,advisor}') returning id into v_vq;
+  insert into public.china_unit_states (name, sort_order, created_by, is_initial)
+  values ('LEAK-PROBE F41 C antes', 9980, v_owner, true) returning id into v_ca;
+  insert into public.china_unit_states (name, sort_order, created_by)
+  values ('LEAK-PROBE F41 Nacionalización', 9981, v_owner) returning id into v_cq;
+  insert into public.vehicle_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+  values (v_vq, 'wait', v_pq, true, v_owner);
+  insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id, is_blocking, created_by)
+  values (v_cq, 'wait', v_pq, true, v_owner);
+
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F41-A', 'LEAK-PROBE F41 vehículo A', v_owner, v_va) returning id into v_veh;
+  insert into public.vehicles (lot, name, created_by, current_state_id) values ('LEAK-F41-B', 'LEAK-PROBE F41 vehículo B', v_adv, v_va) returning id into v_veh_adv;
+  insert into public.part_projects (vehicle_label, client_name, vehicle_id, created_by) values ('LEAK-PROBE F41 A', 'Cliente F41', v_veh, v_owner) returning id into v_pj;
+  insert into public.part_projects (vehicle_label, client_name, vehicle_id, created_by) values ('LEAK-PROBE F41 B', 'Cliente F41', v_veh_adv, v_owner) returning id into v_pj_adv;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_pj, 'LEAK-PROBE F41 repuesto secreto 1', v_pa, v_owner) returning id into v_i1;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_pj, 'LEAK-PROBE F41 repuesto secreto 2', v_pa, v_owner) returning id into v_i2;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_pj_adv, 'LEAK-PROBE F41 repuesto B', v_pa, v_owner) returning id into v_j1;
+  insert into public.china_units (model_label, client_name, current_state_id, created_by) values ('LEAK-PROBE F41 unidad', 'Cliente F41', v_ca, v_owner) returning id into v_unit;
+  insert into public.part_projects (vehicle_label, client_name, china_unit_id, created_by) values ('LEAK-PROBE F41 C', 'Cliente F41', v_unit, v_owner) returning id into v_pjc;
+  insert into public.part_items (project_id, description, current_state_id, created_by) values (v_pjc, 'LEAK-PROBE F41 repuesto C', v_pa, v_owner) returning id into v_c1;
+
+  -- ───────── 1. La vista previa de Repuestos: sólo con parts.project.read ─────────
+  perform pg_temp.f41_reject('vista previa: un asesor sin parts.project.read recibe 42501 (no sabe si el proyecto existe ni a quién destraba)', v_adv,
+    format('select * from public.part_wait_lift_preview(%L::uuid)', v_pj), '42501', array['No tenés permiso']);
+  perform pg_temp.f41_assert('vista previa: el admin (parts.project.read) ve la espera del vehículo, con sus números',
+    pg_temp.f41_count(v_admin, format('select * from public.part_wait_lift_preview(%L::uuid) where entity_kind = ''vehicle'' and state_name = %L and pending = 2 and total = 2 and arrived = 0', v_pj, 'LEAK-PROBE F41 Chapería')) = 1,
+    'no vio la espera');
+  perform pg_temp.f41_assert('vista previa: … y la de la unidad China',
+    pg_temp.f41_count(v_admin, format('select * from public.part_wait_lift_preview(%L::uuid) where entity_kind = ''china_unit'' and state_name = %L', v_pjc, 'LEAK-PROBE F41 Nacionalización')) = 1,
+    'no vio la espera de la unidad');
+  perform pg_temp.f41_reject('vista previa: pedir un repuesto de OTRO proyecto da 23514 (no es un lector de repuestos ajenos)', v_admin,
+    format('select * from public.part_wait_lift_preview(%L::uuid, %L::uuid)', v_pj, v_j1), '23514', array['no es de ese proyecto']);
+  perform pg_temp.f41_assert('vista previa: pasar a stock UNO de DOS pendientes no destraba a nadie',
+    pg_temp.f41_count(v_admin, format('select * from public.part_wait_lift_preview(%L::uuid, %L::uuid)', v_pj, v_i1)) = 0,
+    'avisó de más');
+
+  -- ───────── 2. La bitácora: la escribe sólo la base ─────────
+  v_state_before := (select current_state_id from public.vehicles where id = v_veh);
+  insert into public.vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, changed_at)
+  values (v_veh, null, v_va, v_owner, '2026-01-02 03:04:05+00');
+  select count(*) into v_hist_before from public.vehicle_state_history where vehicle_id = v_veh;
+
+  perform pg_temp.f41_reject('bitácora: nadie la fabrica por la API (INSERT directo en audit_logs, como un asesor)', v_adv,
+    format('insert into public.audit_logs (action, actor_id, target_table, target_id, new_data) values (''flow_wait_lifted'', %L, ''vehicles'', %L, ''{"cause":"project_closed"}'')', v_adv, v_veh),
+    '42501', array['row-level security']);
+  perform pg_temp.f41_reject('bitácora: … ni el dueño', v_owner,
+    format('insert into public.audit_logs (action, actor_id, target_table, target_id, new_data) values (''flow_wait_lifted'', %L, ''vehicles'', %L, ''{"cause":"project_closed"}'')', v_owner, v_veh),
+    '42501', array['row-level security']);
+
+  -- El asesor no puede cerrar el proyecto (no tiene parts.project.write): el PATCH no toca ninguna fila y no escribe nada.
+  perform pg_temp.f41_ok('cerrar: el PATCH de un asesor sin parts.project.write no falla ni toca nada (la RLS no le deja la fila)', v_adv,
+    format('update public.part_projects set closed_at = now() where id = %L', v_pj));
+  select count(*) into v_n from public.part_projects where id = v_pj and closed_at is null;
+  perform pg_temp.f41_assert('cerrar: … y el proyecto sigue abierto', v_n = 1, 'se cerró');
+  select count(*) into v_n from public.audit_logs where action = 'flow_wait_lifted' and target_id = v_veh;
+  perform pg_temp.f41_assert('cerrar: … sin ninguna fila en la bitácora', v_n = 0, 'escribió ' || v_n);
+
+  -- El admin sí puede (parts.project.write): destraba y queda la fila, con él como actor.
+  perform pg_temp.f41_ok('cerrar: el admin cierra el proyecto (diseño: no hace falta ninguna clave de logística)', v_admin,
+    format('update public.part_projects set closed_at = now() where id = %L', v_pj));
+  select count(*) into v_n from public.audit_logs
+   where action = 'flow_wait_lifted' and target_table = 'vehicles' and target_id = v_veh and actor_id = v_admin
+     and new_data ->> 'cause' = 'project_closed'
+     and exists (select 1 from jsonb_array_elements(new_data -> 'waits') w
+                  where w ->> 'state' = 'LEAK-PROBE F41 Chapería' and w ->> 'waits_for' = 'LEAK-PROBE F41 Instalado'
+                    and (w ->> 'pending')::int = 2 and (w ->> 'total')::int = 2 and (w ->> 'arrived')::int = 0);
+  perform pg_temp.f41_assert('cerrar: queda UNA fila en la bitácora del vehículo, con el admin, la causa y los números de antes (0 de 2)', v_n = 1, 'filas=' || v_n);
+  perform pg_temp.f41_assert('cerrar: la fase del vehículo no cambió y el historial de fases quedó igual (es el reloj de la fase)',
+    (select current_state_id from public.vehicles where id = v_veh) = v_state_before
+    and (select count(*) from public.vehicle_state_history where vehicle_id = v_veh) = v_hist_before
+    and (select max(changed_at) from public.vehicle_state_history where vehicle_id = v_veh) = '2026-01-02 03:04:05+00'::timestamptz,
+    'cambió la fase o el historial');
+  perform pg_temp.f41_assert('bitácora: sólo owner y admin la leen (el asesor creador del vehículo no ve la fila)',
+    pg_temp.f41_count(v_adv, 'select * from public.audit_logs where action = ''flow_wait_lifted''') = 0
+    and pg_temp.f41_count(v_admin, 'select * from public.audit_logs where action = ''flow_wait_lifted''') >= 1,
+    'la lee quien no debe o no la lee quien debe');
+
+  -- Reabrir no escribe y la espera vuelve a aplicar.
+  perform pg_temp.f41_ok('reabrir: el admin reabre el proyecto', v_admin,
+    format('update public.part_projects set closed_at = null where id = %L', v_pj));
+  select count(*) into v_n from public.audit_logs where action = 'flow_wait_lifted' and target_id = v_veh;
+  perform pg_temp.f41_assert('reabrir: no escribió otra fila', v_n = 1, 'filas=' || v_n);
+
+  -- ───────── 3. Pasar a stock: sólo el último pendiente destraba ─────────
+  perform pg_temp.f41_ok('stock: el admin pasa a stock el primero de dos pendientes', v_admin,
+    format('select public.mark_part_item_surplus(%L::uuid, %L)', v_i1, 'sobra uno'));
+  select count(*) into v_n from public.audit_logs where action = 'flow_wait_lifted' and target_id = v_veh and new_data ->> 'cause' = 'parts_to_stock';
+  perform pg_temp.f41_assert('stock: … y no escribe (el segundo repuesto sigue frenando)', v_n = 0, 'filas=' || v_n);
+  perform pg_temp.f41_ok('stock: pasa a stock el último', v_admin,
+    format('select public.mark_part_item_surplus(%L::uuid, %L)', v_i2, 'sobra el último'));
+  select count(*) into v_n from public.audit_logs where action = 'flow_wait_lifted' and target_id = v_veh and new_data ->> 'cause' = 'parts_to_stock'
+     and new_data ->> 'item_id' = v_i2::text and new_data ->> 'note' = 'sobra el último' and actor_id = v_admin;
+  perform pg_temp.f41_assert('stock: … y ahora sí, una fila con el repuesto, la nota y el admin', v_n = 1, 'filas=' || v_n);
+
+  -- China: lo mismo, una fila con target china_units.
+  perform pg_temp.f41_ok('China: el admin cierra el proyecto de la unidad', v_admin,
+    format('update public.part_projects set closed_at = now() where id = %L', v_pjc));
+  select count(*) into v_n from public.audit_logs where action = 'flow_wait_lifted' and target_table = 'china_units' and target_id = v_unit and actor_id = v_admin;
+  perform pg_temp.f41_assert('China: queda una fila en la bitácora de la unidad', v_n = 1, 'filas=' || v_n);
+
+  -- ───────── 4. El panel de las fichas: su gate, y sólo números y nombres de personas ─────────
+  perform pg_temp.f41_assert('panel USA: el admin (logistics.read.all) ve las filas del vehículo, con el motivo de por qué no aplica (todo a stock) y quién',
+    pg_temp.f41_count(v_admin, format('select * from public.vehicle_wait_status(array[%L::uuid]) where state_name = %L and reason = ''all_stock'' and stock_count = 2 and event_by_name is not null', v_veh, 'LEAK-PROBE F41 Chapería')) = 1,
+    'no vio la fila');
+  perform pg_temp.f41_assert('panel USA: un asesor que no creó el vehículo ni tiene un lead suyo no ve ninguna fila (ni cuántos repuestos)',
+    pg_temp.f41_count(v_adv2, format('select * from public.vehicle_wait_status(array[%L::uuid])', v_veh)) = 0,
+    'vio filas');
+  perform pg_temp.f41_assert('panel USA: el asesor que SÍ registró el vehículo ve el suyo (lo mismo que ve de su logística)',
+    pg_temp.f41_count(v_adv, format('select * from public.vehicle_wait_status(array[%L::uuid]) where state_name = %L and applies and pending = 1', v_veh_adv, 'LEAK-PROBE F41 Chapería')) = 1,
+    'no vio el suyo');
+  perform pg_temp.f41_assert('panel USA: … y no ve el de otro aunque lo pida por id junto con el suyo',
+    pg_temp.f41_count(v_adv, format('select * from public.vehicle_wait_status(array[%L::uuid, %L::uuid]) where vehicle_id = %L', v_veh_adv, v_veh, v_veh)) = 0,
+    'vio el ajeno');
+  perform pg_temp.f41_assert('panel China: el admin (china.unit.read) ve la fila, cerrada y por quién',
+    pg_temp.f41_count(v_admin, format('select * from public.china_unit_wait_status(array[%L::uuid]) where state_name = %L and reason = ''closed'' and closed_by_name is not null', v_unit, 'LEAK-PROBE F41 Nacionalización')) = 1,
+    'no vio la fila');
+  perform pg_temp.f41_assert('panel China: un asesor sin china.unit.read no ve ninguna fila',
+    pg_temp.f41_count(v_adv, format('select * from public.china_unit_wait_status(array[%L::uuid])', v_unit)) = 0,
+    'vio filas');
+
+  -- Ningún lector devuelve descripciones, precios ni proveedores: sólo fases, números y el nombre de quien actuó.
+  select array_agg(a) into v_cols from (
+    select unnest(p.proargnames) a from pg_proc p
+     where p.pronamespace = 'public'::regnamespace
+       and p.proname in ('part_wait_lift_preview', 'vehicle_wait_status', 'china_unit_wait_status', 'vehicle_trash_wait_preview')
+  ) c where a ~* '(descr|price|precio|supplier|proveedor|cost|note|nota|client|phone)';
+  perform pg_temp.f41_assert('firma: ninguna columna de los cuatro lectores es una descripción, un precio, un proveedor, una nota ni un cliente',
+    v_cols is null, 'columnas: ' || coalesce(array_to_string(v_cols, ', '), ''));
+  perform pg_temp.f41_assert('el panel no filtra la descripción del repuesto en ninguna celda',
+    not exists (select 1 from public.vehicle_wait_status(array[v_veh, v_veh_adv]) s where s::text like '%repuesto secreto%')
+    and not exists (select 1 from public.china_unit_wait_status(array[v_unit]) s where s::text like '%repuesto C%'),
+    'aparece la descripción');
+
+  -- ───────── 5. La papelera (el atajo en el otro sentido) ─────────
+  insert into public.part_states (name, sort_order, created_by)
+  values ('LEAK-PROBE F41 Listo', 9982, v_owner) returning id into v_pw;
+  insert into public.part_state_requirements (state_id, kind, wait_vehicle_state_id, is_blocking, created_by)
+  values (v_pw, 'wait', v_vq, true, v_owner);
+  perform pg_temp.f41_assert('papelera: la vista previa dice cuántos repuestos dejan de esperar al vehículo al admin',
+    pg_temp.f41_count(v_admin, format('select * from public.vehicle_trash_wait_preview(array[%L::uuid]) where state_name = %L and items = 1', v_veh_adv, 'LEAK-PROBE F41 Listo')) = 1,
+    'no lo dijo');
+  perform pg_temp.f41_assert('papelera: … y a quien no lee repuestos no le devuelve ninguna fila',
+    pg_temp.f41_count(v_adv, format('select * from public.vehicle_trash_wait_preview(array[%L::uuid])', v_veh_adv)) = 0,
+    'devolvió filas');
+
+  -- ───────── 6. Nadie ejecuta lo interno por la API, y anon no ejecuta nada ─────────
+  perform pg_temp.f41_assert('internas y triggers: authenticated no ejecuta ninguna',
+    not has_function_privilege('authenticated', 'public._parts_wait_lift_rows(uuid, uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public._log_parts_wait_lift(uuid, text, uuid, jsonb)', 'execute')
+    and not has_function_privilege('authenticated', 'public._vehicle_trash_wait_lift_rows(uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public.trg_part_projects_wait_lift()', 'execute')
+    and not has_function_privilege('authenticated', 'public.trg_part_items_wait_lift()', 'execute')
+    and not has_function_privilege('authenticated', 'public.trg_vehicles_trash_wait_lift()', 'execute'),
+    'authenticated ejecuta alguna');
+  perform pg_temp.f41_assert('anon no ejecuta ninguna de las diez funciones nuevas',
+    not has_function_privilege('anon', 'public.part_wait_lift_preview(uuid, uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.vehicle_wait_status(uuid[])', 'execute')
+    and not has_function_privilege('anon', 'public.china_unit_wait_status(uuid[])', 'execute')
+    and not has_function_privilege('anon', 'public.vehicle_trash_wait_preview(uuid[])', 'execute')
+    and not has_function_privilege('anon', 'public._parts_wait_lift_rows(uuid, uuid)', 'execute')
+    and not has_function_privilege('anon', 'public._log_parts_wait_lift(uuid, text, uuid, jsonb)', 'execute')
+    and not has_function_privilege('anon', 'public._vehicle_trash_wait_lift_rows(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.trg_part_projects_wait_lift()', 'execute')
+    and not has_function_privilege('anon', 'public.trg_part_items_wait_lift()', 'execute')
+    and not has_function_privilege('anon', 'public.trg_vehicles_trash_wait_lift()', 'execute'),
+    'anon ejecuta alguna');
+end;
+$$;
+
+reset role;
+drop function pg_temp.f41_try(uuid, text);
+drop function pg_temp.f41_count(uuid, text);
+drop function pg_temp.f41_reject(text, uuid, text, text, text[]);
+drop function pg_temp.f41_ok(text, uuid, text);
+drop function pg_temp.f41_assert(text, boolean, text);

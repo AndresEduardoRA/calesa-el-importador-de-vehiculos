@@ -131,6 +131,17 @@ documento, o se vació un dato de otro flujo— no se frena ni se saca de la fas
 (`vehicle_out_of_rule`: el mismo evaluador que `change_vehicle_state`, y sólo si quien mira ve el
 vehículo en la logística). `docs/DECISIONES.md`, «H3 de la auditoría de coherencia».
 
+**Panel de esperas (H10).** Una espera a Repuestos (`kind = 'wait'`) se evalúa sólo al entrar a la fase y «no aplica»
+si el proyecto de repuestos del vehículo se cerró o sus repuestos pasaron a stock (diseño, no cambia). Las dos páginas
+del vehículo lo dicen con `EntityWaitsPanel` (`src/components/ui/entity-waits-panel.tsx`): la ficha
+`/vehiculos/usa/[id]` (columna lateral, bajo el aviso «fuera de regla») y el detalle logístico
+(`vehicle-logistics-detail.tsx`, prop `waits`, bajo la tarjeta de decisión). Dice lo que **frena** y por qué una espera
+bloqueante **no aplica** (proyecto cerrado o repuestos a stock, cuándo y quién) —no las cumplidas, las que sólo avisan ni
+las que nunca tuvieron qué esperar: la ficha tiene que verse igual que sin ellas—, y avisa de las esperas bloqueantes de una fase que el
+vehículo ya pisó y hoy tienen repuestos pendientes (D7; no frenan nada). Lo lee `getVehicleWaitEntries()` de `logistica`
+(`vehicle_wait_status`, con el gate de `can_access_vehicle_logistics`); `vehicle_waits()` —el «Falta …» de «Para pasar
+a…»— no cambia. Detalle en el README de `logistica`, «Panel de esperas (H10)».
+
 ### Card + drawer del listado
 
 `vehicle-card.tsx` tiene **altura fija** (imagen `object-cover` + bloque de
@@ -594,6 +605,34 @@ papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
   confirmar—, owner y admin sí, confirmando. Un lote lo excluye y `TrashVehiclesResult.excluded` lo
   dice (la UI de lotes lo muestra tras confirmar). Por rol, no por clave:
   `docs/papelera-vehiculos.md` §7, «Repuestos en curso».
+
+### Papelera: las esperas de Repuestos (H10)
+
+En el flujo de Repuestos, la fase de un repuesto puede **esperar** a que su vehículo USA llegue
+a una fase (`part_state_requirements.wait_vehicle_state_id`). Esa espera «no aplica» cuando el
+vehículo no se puede leer: **en la papelera**, o purgado (`docs/flujos-por-origen.md` §3.3). Mandar
+un vehículo a la papelera es entonces un atajo que le apaga a sus repuestos las esperas al
+vehículo. Es **diseño y no cambia** (ningún evaluador ni `trash_preview`/`trash_vehicles` se
+tocan, ni el `fingerprint`); lo que se agregó es que quede dicho:
+
+- **Bitácora**: el trigger `trg_vehicles_trash_wait_lift` deja una fila `flow_wait_lifted`
+  (`cause: vehicle_trashed`) en la bitácora del vehículo, con las esperas por fase. Restaurar no
+  escribe nada: las esperas vuelven a aplicar solas.
+- **Confirmación**: `previewTrash` hace, tras `trash_preview`, **una** llamada aparte a
+  `vehicle_trash_wait_preview(p_vehicle_ids)` acotada a los roots USA que existen y se pueden
+  mandar (`allowed`), y completa `TrashPreviewRoot.waitLifts` (`{ stateName, waitStateName, items }`,
+  campo **opcional y aditivo**: `trash_preview` no lo trae). El modal (`use-trash-confirm`) lo
+  pinta con `TrashWaitLiftNotice` (`data-testid="trash-wait-lift"`, frase de `waitLiftSentence`)
+  debajo de las advertencias del root. Es **información**: no bloquea ni pide otra casilla — la de
+  reconocer advertencias ya cubre el caso, porque un vehículo con repuestos en curso siempre trae
+  la advertencia `repuestos_en_curso`.
+- **Si la llamada falla** (o quien mira no tiene `parts.project.read`, donde la RPC devuelve
+  vacío) la vista previa sigue sin `waitLifts` y el diálogo queda idéntico: el bloqueo o la
+  advertencia real lo da `trash_preview`.
+- **Del lado de Repuestos**, la tarjeta «Llegada del vehículo» de la ficha del proyecto lo explica
+  cuando el vehículo vinculado no se puede leer (ver el README de `repuestos`).
+- **Tests**: `lib/trash.test.ts` (la frase), `actions/trash-actions.test.ts` (con y sin `waitLifts`,
+  y con la segunda RPC fallando) y `components/trash/use-trash-confirm.test.tsx` (el diálogo).
 
 ### La purga (etapa 7) — construida, y APAGADA
 

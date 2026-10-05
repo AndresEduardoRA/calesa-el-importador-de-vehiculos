@@ -504,4 +504,35 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['customs_declaration_vehicles', 'vehicles'],
     why: 'Borrar una declaración: sólo mira la fase de sus vehículos activos y VIVOS (v.deleted_at is null) para decidir y nombrar el rechazo. Uno en la papelera no tiene fase que gobierne.',
   },
+  // ── H10 (docs/auditoria-coherencia.md): una espera que se apaga desde el otro flujo ──────────────
+  'public._parts_wait_lift_rows': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Las esperas que cerrar un proyecto o pasar un repuesto a stock dejaría sin frenar: sólo mira y nombra vehículos VIVOS (v.deleted_at is null en el JOIN con el proyecto). Uno en la papelera no tiene espera que levantar (no aplica) y no se nombra.',
+  },
+  'public._log_parts_wait_lift': {
+    kind: 'no-lee-filas',
+    tables: ['vehicles'],
+    why: 'Sólo escribe la fila de bitácora que le arma _parts_wait_lift_rows (que filtra la papelera); `vehicles` aparece como el texto de target_table, no como una tabla que lea.',
+  },
+  'public._vehicle_trash_wait_lift_rows': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Cuenta los repuestos que dejarían de esperar a un vehículo si va a la papelera: sólo para un vehículo VIVO (v.deleted_at is null en el JOIN). Uno que ya está en la papelera no devuelve nada.',
+  },
+  'public.trg_vehicles_trash_wait_lift': {
+    kind: 'no-lee-filas',
+    tables: ['vehicles'],
+    why: 'Trigger BEFORE UPDATE OF deleted_at sobre su propia fila: sólo reacciona al paso NULL → valor (mandar a la papelera) y escribe la bitácora; `vehicles` aparece como el texto de target_table. No lee otras filas.',
+  },
+  'public.vehicle_trash_wait_preview': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'La confirmación de la papelera: sólo vehículos de la lista que estén VIVOS (v.deleted_at is null). Uno que ya está en la papelera no devuelve nada. Devuelve sólo fases y cantidades, nunca descripciones de repuestos.',
+  },
+  'public.vehicle_wait_status': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'El panel de esperas de la ficha de un vehículo: sólo vehículos VIVOS (v.deleted_at is null) y con el gate de can_access_vehicle_logistics. Uno en la papelera no tiene ficha operativa ni espera que mostrar. Devuelve sólo números, fases y nombres de personas.',
+  },
 }

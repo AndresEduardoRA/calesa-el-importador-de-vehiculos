@@ -51,6 +51,8 @@ import type { ContainerWindow } from '@/lib/container-window'
 import type { PhaseLock } from '@/lib/phase-lock'
 import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
+import { EntityWaitsPanel } from '@/components/ui/entity-waits-panel'
+import type { WaitEntry } from '@/lib/entity-waits'
 import { DocumentChecklistPanel } from './document-checklist'
 import { DocumentHistoryPanel } from './document-history-panel'
 import { ExpensesPanel } from './expenses-panel'
@@ -162,6 +164,7 @@ export function VehicleLogisticsDetail({
   phaseLock,
   containerWindow,
   outOfRule = null,
+  waits = [],
   canWriteTransport,
   onSaveTransport,
   partsCard,
@@ -224,6 +227,8 @@ export function VehicleLogisticsDetail({
   containerWindow?: ContainerWindow | null
   /** H3: lo que le falta para cumplir su fase actual (`null` = la cumple, o quien mira no lo ve). */
   outOfRule?: EntityOutOfRule | null
+  /** H10: sus esperas a Repuestos (frenan, se cumplen, o no aplican y por qué); vacío = no hay panel. */
+  waits?: readonly WaitEntry[]
   canWriteTransport: boolean
   onSaveTransport: (fd: FormData) => Promise<ActionResult>
   /** La tarjeta «Repuestos» (B12), ya montada por la página; `null` sin `parts.project.read`. */
@@ -386,6 +391,9 @@ export function VehicleLogisticsDetail({
         canWriteDocuments={canWriteDocuments}
         onChangeState={onChangeState}
       />
+
+      {/* H10: las esperas a Repuestos de las fases que vienen — junto a lo que falta para la siguiente. */}
+      <EntityWaitsPanel entries={waits} />
 
       <VehicleDrawerGrid summaries={summaries} bodies={bodies} />
 
