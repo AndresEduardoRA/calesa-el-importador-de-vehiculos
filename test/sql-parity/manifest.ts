@@ -440,6 +440,9 @@ export const MANIFEST_POLICIES = [
   'vehicle_interests: insertar',
   'vehicle_interests: editar',
   'vehicle_interests: eliminar',
+  // H1 (vehiculos/lib/vehicle-phase-writes.sql-parity.test.ts): el alta de un
+  // vehículo USA nace sin fase; la primera la pone `change_vehicle_state`.
+  'vehicles: insertar',
 
   // Papelera, Red 3 (test/sql-parity/trash-policies.sql-parity.test.ts).
   // La RESTRICTIVE de cada raíz: se combina con AND con las permisivas,
@@ -1021,6 +1024,10 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   'part_box_sizes',
   'part_quotes',
   'part_quote_lines',
+  // H1 (vehiculos/lib/vehicle-phase-writes.sql-parity.test.ts): `current_state_id` NO está en
+  // la lista de vehicles — la fase sólo la mueve `change_vehicle_state`, ni el dueño la escribe
+  // por PATCH. El resto de las columnas quedó como estaba.
+  'vehicles',
 ] as const
 
 /** Triggers de `public`, por nombre. */

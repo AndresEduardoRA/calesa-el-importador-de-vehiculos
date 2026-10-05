@@ -10599,3 +10599,118 @@ Los otros dos specs que dependen del estado de China (`flujos-china.spec.ts`, qu
 - **e2e: la suite completa, 217 de 217** (19,1 min; los 214 de C6 más los 3 de `demora-china.spec.ts`), sobre un `db reset` limpio. La primera corrida completa dio 216 de 217: el único fallo fue `flujos-china.spec.ts`, que afirmaba «No disponible en este flujo» ×4 en la pestaña China y con la demora soportada son
   ×3 (consecuencia directa de D1, no una regresión); se actualizó esa expectativa —y ahora también afirma que el interruptor «Alerta por demora» está— y la suite se corrió entera otra vez. `demora-lectores.spec.ts` (USA) y `repuestos-flujo.spec.ts` pasaron sin tocarse.
 - Tras la suite: `supabase db reset` limpio, `pnpm gen:types` y `pnpm gen:sql-snapshot` **no cambian ni un byte** (md5 de `database.generated.ts` y de `schema-snapshot.json` iguales a los de antes de la suite), `rbac-smoke --check` idéntico y `verify:leaks` 335 OK · 0 FAIL.
+
+## 2026-10-04 — H1 de la auditoría de coherencia: la fase de un vehículo USA sólo cambia por `change_vehicle_state`
+
+**Problema** (`docs/auditoria-coherencia.md`, H1; sondas a4, d4 y x1). `vehicles` conservaba el `GRANT ALL` del volcado
+(`20260907123007_remote_schema.sql:17345`) y su política de UPDATE (`"vehicles: editar"`, `:15703`) no distingue columnas, así que
+`PATCH /rest/v1/vehicles` con `current_state_id` pasaba para el dueño, el admin y el asesor que creó el vehículo —sin grafo, sin roles,
+sin requisitos, sin esperas y sin historial— y un `INSERT` podía nacer en cualquier fase. China (`china_units`) y Repuestos
+(`part_items`) ya lo tenían cerrado. **Ningún código de `src/` lo usaba**: el hueco era de la base, no de una pantalla.
+
+**Medido, antes y después, con la misma sonda** (el arnés del anexo de la auditoría, dentro de `BEGIN … ROLLBACK`, tres actores):
+
+| Camino                                                                                         | Antes                                                            | Después                     |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------- |
+| a4 · `UPDATE vehicles SET current_state_id = <fase sin arista>`                                | PASA                                                             | `42501` «permission denied» |
+| a4b · `SET current_state_id = current_state_id` (mismo valor)                                  | PASA                                                             | `42501`                     |
+| x1 · `INSERT` que nace en «En nacionalización»                                                 | PASA                                                             | `42501` (RLS)               |
+| x1b · `INSERT` que nace en la fase inicial                                                     | PASA                                                             | `42501` (RLS)               |
+| x1c · `INSERT` con `current_state_id` NULL escrito a mano                                      | PASA                                                             | PASA (NULL no es una fase)  |
+| c1 · el alta (sin fase) · c2 · la edición · c3 · el precio público · c4 · papelera · c5 · lead | PASA                                                             | PASA, idéntico              |
+| c6 · `change_vehicle_state` desde la fase inicial por una arista real                          | dueño y admin pasan; el asesor `P0001` «Tu rol no tiene permiso» | idéntico                    |
+
+Dueño, admin y el asesor creador dan lo mismo en cada fila.
+
+### Qué se cambió
+
+`20261004170000_vehicles_phase_only_by_rpc.sql` — aditiva (sin tabla, función ni columna nuevas), una sola transacción, el cuerpo de
+`change_vehicle_state` y `"vehicles: editar"` **sin tocar**:
+
+1. **UPDATE por columna.** `authenticated` pierde el `GRANT UPDATE` de tabla y recibe uno por cada columna salvo `current_state_id`
+   (62 de 63). Ni el dueño la escribe. Postgres chequea el privilegio contra las columnas del `SET`, no contra el cambio: un `UPDATE` que
+   la nombra con el mismo valor también da `42501` (a4b).
+2. **INSERT sin fase.** `"vehicles: insertar"` suma `AND current_state_id IS NULL`; el resto de la condición (rol, cuenta no bloqueada,
+   `created_by = auth.uid()`) queda igual.
+
+### Decisiones
+
+1. **El mecanismo es el del precedente, sin variantes** (B3a para `part_items`, C2 para `china_units`): UPDATE por columna, que es lo único
+   que cierra un `UPDATE` (la política no ve `OLD`), y el INSERT en la política. No hubo motivo para otro.
+2. **El INSERT cierra en «sin fase», no en «fase inicial y activa» como en `part_items`.** Se inventarió el alta antes de cerrarla: el único
+   `INSERT` de `src/` es `createVehicleFromForm` (`vehiculos/actions/vehicle-crud.ts`), que **no manda `current_state_id`**; un vehículo
+   nace sin fase y la primera la pone `change_vehicle_state` por su rama `current_state_id IS NULL` (exige un destino `is_initial` y activo,
+   aplica el rol de la fase y deja la fila de historial con `from_state_id` NULL). Dejar nacer en una inicial se saltaría las tres cosas, y
+   la pantalla no elige ninguna: por eso **no había qué preguntar** sobre cuáles fases iniciales puede elegir el alta.
+3. **El resto de las columnas queda exactamente como estaba**, incluidas `id`, `created_by`, `deleted_*` y `trash_batch_id`. Recortarlas
+   es otra decisión y no es la de H1 (la fila de la papelera tiene además su CHECK `vehicles_trash_pair_chk` y la FK a `trash_batches`).
+4. **Lo que se paga:** una columna nueva de `vehicles` no es editable por la API hasta que se le da su `GRANT UPDATE`. Un test lo nombra
+   (`vehiculos/lib/vehicle-phase-writes.sql-parity.test.ts` compara las columnas de los tipos generados con las del `GRANT`: la única que puede faltar es
+   `current_state_id`; y cada columna que `src/` escribe por PostgREST está nombrada con quién la escribe).
+5. **Descartado: un trigger `BEFORE UPDATE` que rechace el cambio de `current_state_id` salvo desde la RPC.** Necesita una bandera de sesión que
+   `change_vehicle_state` y `process_ended_auctions` tendrían que levantar (tocar el cuerpo de la primera, que está en producción) y es un
+   mecanismo nuevo donde ya hay uno probado en dos flujos.
+
+### Inventario de lo que escribe `vehicles` (src, SQL, seed y fixtures)
+
+Se buscó en `src/` (todo `.from('vehicles')` y las RPC), en el catálogo vivo (el cuerpo de **todas** las funciones, con y sin comillas en
+`"public"."vehicles"`, más triggers, reglas y vistas actualizables: ninguna regla ni vista), en la seed, en `e2e/fixtures/db.ts`, en
+`scripts/` y en `test/sql-parity/`, y en el repo del sitio público (`elimportador-web`: no escribe `vehicles`).
+
+| Escritor                                                                                                                             | Op.           | Columnas                                                                     | Por dónde pasa                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createVehicleFromForm` (el alta del cotizador; es lo que guarda un vehículo traído del scraper de Copart)                           | INSERT        | datos del lote y `created_by`; **no manda la fase**                          | PostgREST, RLS: nace sin fase                                                                                                                                                     |
+| `updateVehicleFromForm`                                                                                                              | UPDATE        | 29 de datos del lote + `updated_by`; **no manda la fase**                    | PostgREST, `GRANT` por columna                                                                                                                                                    |
+| `updateVehicleImages`                                                                                                                | UPDATE        | `image_url`…`image_url_5`, `updated_by`                                      | PostgREST, `GRANT` por columna                                                                                                                                                    |
+| `writePublicPrice`, `recalculateAllUsaPublicPrices`                                                                                  | UPDATE        | `public_price_{from,to}_usd`, `_version_id`, `_blue`, `_official`, `_at`     | PostgREST, `GRANT` por columna (si la RLS da 0 filas, cae a la RPC de abajo)                                                                                                      |
+| `change_vehicle_state`                                                                                                               | UPDATE        | `current_state_id`, `updated_by`                                             | `SECURITY DEFINER` (dueña `postgres`)                                                                                                                                             |
+| `process_ended_auctions` (cron de fin de subasta)                                                                                    | UPDATE        | `current_state_id`, `auction_processed_at`, `updated_by`                     | `SECURITY DEFINER`; exige la arista y escribe su propio historial y auditoría                                                                                                     |
+| `link_vehicle_to_lead`, `unlink_vehicle_from_lead`                                                                                   | UPDATE        | `current_lead_id`                                                            | `SECURITY DEFINER`                                                                                                                                                                |
+| `trash_vehicles`, `trash_restore` (y `_trash_purge_one`, que borra)                                                                  | UPDATE/DELETE | `deleted_at`, `deleted_by`, `trash_batch_id`, `current_lead_id`, `updated_*` | `SECURITY DEFINER`                                                                                                                                                                |
+| `set_vehicle_showcase`, `apply_vehicle_public_price` (la vitrina; la «conversión a venta» es de `office_vehicles`, no de `vehicles`) | UPDATE        | `is_public`, `public_highlight`, `public_price_*`, `updated_*`               | `SECURITY DEFINER`                                                                                                                                                                |
+| Triggers `BEFORE`: marca/modelo, `public_slug`, `updated_at`                                                                         | `NEW.col :=`  | `brand`, `model`, `public_slug`, `updated_at`                                | No son sentencias: el privilegio de columna no se chequea                                                                                                                         |
+| FK `ON DELETE SET NULL` (`port_id`, `public_price_version_id`)                                                                       | UPDATE        | esas dos                                                                     | Acciones referenciales: corren como dueño de la tabla                                                                                                                             |
+| La seed (`supabase/seed/03_inventario.sql`), `e2e/fixtures/db.ts`, las sondas de `test/sql-parity/` y `scripts/verify-*.ts`          | INSERT/UPDATE | incluida `current_state_id`                                                  | `postgres`. Las sondas que actúan como `authenticated` (rbac-smoke, la matriz de transiciones) **posicionan al vehículo como `postgres` y recién después** hacen `set local role` |
+
+Ningún escritor de `src/` manda `current_state_id` —ni siquiera con el mismo valor—, ninguna función `SECURITY DEFINER` depende de un
+`GRANT`, y la seed y los fixtures siguen sin cambios. El «scraper» no escribe nada: `actions-copart.ts` sólo rellena el formulario del alta.
+
+### Lo que se vio y no se tocó
+
+- **`process_ended_auctions` sigue escribiendo la fase sin pasar por la RPC.** Es el cron de fin de subasta, no la API: exige que exista la
+  arista desde la fase actual, escribe su historial y su auditoría. Es un escritor legítimo y distinto de H1; no se cambió.
+- **`UPDATE` de las demás columnas por PATCH** (`deleted_at`, `created_by`, …) sigue como estaba (decisión 3).
+- **Una columna nueva de `vehicles` y `gen:types`:** el `GRANT` no aparece en los tipos generados, así que el tipado no avisa; avisa el test, siempre que
+  se haya corrido `pnpm gen:types` (el paso 1 de «Tras un cambio de schema»).
+- H2–H14 de la auditoría no se tocaron.
+- **`snapshot-freshness` también depende de la base limpia.** Es el único test de `pnpm test` que lee la base viva: tras la prueba por la API (cuatro
+  vehículos de más) la sonda de la matriz de transiciones eligió otro «vehículo sonda» y dos celdas de «Grúa a patio USA → En patio/warehouse USA» cambiaron
+  de mensaje. No es del cambio: con `supabase db reset` pasa. Mismo motivo por el que el snapshot y el baseline se miden antes de cualquier e2e.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal); la migración 130 aplicada. `pnpm gen:types` no cambia ni un byte;
+  `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings.
+- **Tests:** `pnpm test` verde (5146 pasan sobre la base limpia; el único skip es el generador opt-in del golden de tarjetas). **Ningún test existente cambió.** Nuevo:
+  `vehiculos/lib/vehicle-phase-writes.sql-parity.test.ts` (la columna no está en el `GRANT`, todo lo que `src/` escribe sigue estándolo, la política
+  exige `IS NULL` y conserva sus tres condiciones). `test/sql-parity/manifest.ts` suma `vehicles` a los grants por columna y `vehicles: insertar` a las
+  políticas; `pnpm gen:sql-snapshot` regenerado: su delta es el digest, la política y la lista de `vehicles`, y **ninguna sonda cambió**.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` **idéntico** (`state_transition` sin una línea) y
+  `baseline-policies.sql` con **una sola línea distinta: la política de INSERT**, que es el cambio declarado. Se regeneró y está en el historial de
+  `docs/rbac/README.md`.
+- **`pnpm verify:leaks`: 343 OK · 0 FAIL** (los 335 de antes y los 8 de F34: privilegios; a4 con y sin el mismo valor; que el vehículo siga en su
+  fase y sin historial; x1; que nada naciera en una fase; el control del alta sin fase y la edición; y la RPC desde un vehículo sin fase). Se probó
+  **rompiéndolo a propósito**: con el `GRANT UPDATE` de tabla repuesto falla en tres (el privilegio, a4 y el estado final); con la política sin el `IS NULL`
+  falla en dos (x1 y que nada naciera en una fase); repuesta la migración, 343/0.
+- **Por la API de verdad** (PostgREST, JWT reales de dueño, admin y el asesor que creó el vehículo; el asesor lo dio de alta por la API): `PATCH` de
+  `current_state_id` (a4), el mismo con el valor actual (a4b) y `POST` de un vehículo con fase (x1) dan **HTTP 403 / `42501`** los tres, nueve de nueve;
+  el alta sin fase (201, fase `null`) y el `PATCH` de color, foto y precio público (200, una fila) siguen pasando para los tres, y el vehículo queda en su
+  fase y sin una fila de historial.
+- **e2e: la suite completa, 217 de 217** (19,8 min, una sola corrida, sin fallos ni reintentos), sobre un `db reset` limpio con kong reiniciado. Ningún spec
+  cambió y ninguno es nuevo: ninguna pantalla escribe `current_state_id` por fuera de la RPC, así que lo que la suite tiene que probar es que **nada de lo
+  que hoy funciona por la UI se rompió**; el cierre mismo lo miden F34 y la prueba por la API. Un hueco que conviene tener a la vista: ningún spec maneja
+  el formulario del alta ni el de edición del vehículo (el alta necesita el scraper de Copart o el formulario manual del cotizador), así que ese camino lo
+  cubren las columnas exactas de `vehicle-phase-writes.sql-parity.test.ts`, los controles c1/c2 de la sonda y de F34, y la prueba por la API de arriba.
+- Tras la suite: `supabase db reset` limpio, `rbac-smoke --check` (`baseline.csv` y `baseline-policies.sql` idénticos), y `pnpm gen:types` y
+  `pnpm gen:sql-snapshot` **no cambian ni un byte** (md5 de `database.generated.ts`, `schema-snapshot.json`, `baseline.csv` y `baseline-policies.sql` iguales a los de antes de
+  la suite); `verify:leaks` otra vez 343/0.

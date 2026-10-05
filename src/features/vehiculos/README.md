@@ -91,6 +91,13 @@ de `lib/form-fields.ts` renderizados por `vehicle-form/form-field.tsx`. Ninguna
 de las dos acciones navega: revalidan y devuelven el resultado; quien las
 llama hace `router.refresh()` en cliente.
 
+**La fase no se escribe desde acá.** Ni el alta ni la edición mandan
+`current_state_id`: un vehículo nace sin fase y la fija `change_vehicle_state()`,
+que desde H1 (`docs/DECISIONES.md`, 2026-10-04) es la única puerta —`authenticated`
+no tiene `UPDATE` sobre esa columna y el `INSERT` sólo entra con
+`current_state_id IS NULL`—. Quien mande esa columna por PostgREST recibe `42501`,
+aunque sea con el mismo valor.
+
 ### Card + drawer del listado
 
 `vehicle-card.tsx` tiene **altura fija** (imagen `object-cover` + bloque de
@@ -639,9 +646,12 @@ recibir `kind='bulk'` desde la etapa 5.
 
 ## Puntos de extensión
 
-- **Nuevo campo del vehículo**: columna en `vehicles` (BD) → `pnpm gen:types` →
-  descriptor en `lib/form-fields.ts` (se renderiza solo) → mostrarlo en
-  `vehicle-detail-sections/vehicle-overview-card.tsx`.
+- **Nuevo campo del vehículo**: columna en `vehicles` (BD) **+ su
+  `GRANT UPDATE ("columna") ON "public"."vehicles" TO "authenticated"`** —desde H1
+  `authenticated` no tiene el `UPDATE` de tabla, así que sin el `GRANT` la columna
+  no se edita por la API y `vehicle-phase-writes.sql-parity.test.ts` la nombra—
+  → `pnpm gen:types` → descriptor en `lib/form-fields.ts` (se renderiza solo) →
+  mostrarlo en `vehicle-detail-sections/vehicle-overview-card.tsx`.
 - **Nueva imagen/columna de imagen**: `lib/vehicle-images.ts` (fuente única) —
   se propaga a form, galería y modal.
 - **Cambio en el proveedor de datos de subasta**: `lib/vehicle-auction/parse.ts`

@@ -2748,7 +2748,7 @@ CREATE POLICY "vehicles: insertar"
   TO authenticated
   WITH CHECK (((get_my_role() = ANY (ARRAY['advisor'::user_role, 'admin'::user_role, 'owner'::user_role])) AND (NOT ( SELECT profiles.is_blocked
    FROM profiles
-  WHERE (profiles.id = auth.uid()))) AND (created_by = auth.uid())));
+  WHERE (profiles.id = auth.uid()))) AND (created_by = auth.uid()) AND (current_state_id IS NULL)));
 
 CREATE POLICY "vehicles: leer todos autenticado"
   ON public.vehicles

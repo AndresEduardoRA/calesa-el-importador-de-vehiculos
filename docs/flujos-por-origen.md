@@ -1115,6 +1115,9 @@ enum y la clave) decidiendo lo mismo hasta que la Fase 6 saque una.
   **o** quien tenga la clave». A quien la tiene no se le aplica la lista de la
   fase ni la de la transición; **el grafo y los requisitos sí**: documentos, datos
   y esperas frenan igual.
+- **La fase sólo se escribe por esta RPC** (H1, 2026-10-04): `authenticated` no tiene `UPDATE` sobre
+  `vehicles.current_state_id` ni el `INSERT` nace en una fase, como en `china_units` y `part_items`
+  (`docs/DECISIONES.md`, «H1 de la auditoría de coherencia»).
 - Se siembra en dueño y admin, que ya están exentos: **la matriz de
   `state_transition` queda idéntica**, porque sus actores sólo tienen su rol de
   sistema. La gana el rol aditivo que el dueño elija («Encargado de logística»),

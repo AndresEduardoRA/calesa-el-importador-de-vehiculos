@@ -6951,4 +6951,180 @@ begin
 end;
 $$;
 
+
+-- ═══ F34 · H1: la fase de un vehículo USA sólo cambia por change_vehicle_state ═══
+-- 20261004170000 (docs/auditoria-coherencia.md, H1; sondas a4, d4 y x1). Cuatro riesgos:
+--   1. que `authenticated` recupere UPDATE sobre `vehicles.current_state_id` (de tabla o de columna), o que `anon` toque la tabla;
+--   2. a4: que un UPDATE directo mueva un vehículo —el dueño, el admin o el asesor que lo creó— sin grafo, roles,
+--      requisitos, esperas ni historial; incluido el que manda la columna con el MISMO valor (el privilegio se chequea
+--      contra el SET, no contra el cambio);
+--   3. x1: que un INSERT haga nacer un vehículo en una fase, inicial o no;
+--   4. que se haya roto lo que funciona por la UI: el alta sin fase, la edición de las demás columnas y la RPC
+--      (el vehículo nacido sin fase entra a la inicial con su historial).
+-- Los tres actores son los de la auditoría: dueño, admin y el asesor creador del vehículo.
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_actors uuid[] := array[v_owner, v_admin, v_adv];
+  v_actor  uuid;
+  v_ini    uuid;
+  v_far    uuid;
+  v_veh    uuid;
+  v_new    uuid;
+  v_owner_new uuid;
+  v_st     text;
+  v_bad    text;
+  v_bad_a4 text := '';
+  v_bad_x1 text := '';
+  v_bad_ok text := '';
+  v_n      bigint;
+  v_h0     bigint;
+  v_now    uuid;
+begin
+  reset role;
+  select id into v_ini from public.vehicle_states where is_initial and is_active order by sort_order limit 1;
+  select id into v_far from public.vehicle_states where is_final and is_active order by sort_order desc limit 1;
+
+  -- Fixture, como postgres (la seed, los fixtures de e2e y las funciones DEFINER siguen escribiendo la fase): un vehículo del
+  -- asesor, parado en la fase inicial.
+  insert into public.vehicles (lot, name, created_by, current_state_id)
+  values ('LEAK-PROBE F34', 'LEAK-PROBE F34', v_adv, v_ini) returning id into v_veh;
+  select count(*) into v_h0 from public.vehicle_state_history where vehicle_id = v_veh;
+
+  -- 1. Privilegios: ni de tabla ni de columna; anon, nada. Control: el resto de las columnas sigue escribible.
+  select string_agg(x.what, ', ' order by x.what) into v_bad
+    from (
+      select 'UPDATE de tabla' as what
+       where has_table_privilege('authenticated', 'public.vehicles', 'UPDATE')
+      union all
+      select 'UPDATE current_state_id'
+       where has_column_privilege('authenticated', 'public.vehicles', 'current_state_id', 'UPDATE')
+      union all
+      select 'anon ' || p
+        from unnest(array['INSERT', 'UPDATE']) p
+       where has_table_privilege('anon', 'public.vehicles', p) or has_any_column_privilege('anon', 'public.vehicles', p)
+    ) x;
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F34|authenticated no tiene UPDATE de tabla ni de la columna current_state_id sobre vehicles, y anon no escribe nada';
+  else
+    raise notice 'LEAK|FAIL|F34|se reabrió un privilegio sobre vehicles: %', v_bad;
+  end if;
+  select string_agg(c, ', ') into v_bad
+    from unnest(array['name', 'lot', 'image_url', 'public_price_from_usd', 'is_public', 'sale_status', 'updated_by']) c
+   where not has_column_privilege('authenticated', 'public.vehicles', c, 'UPDATE');
+  if v_bad is null then
+    raise notice 'LEAK|PASS|F34|control: las demás columnas de vehicles (la edición, las fotos, el precio público, la vitrina) siguen escribibles';
+  else
+    raise notice 'LEAK|FAIL|F34|control roto: authenticated perdió UPDATE sobre: %', v_bad;
+  end if;
+
+  foreach v_actor in array v_actors loop
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_actor), true);
+    execute 'set local role authenticated';
+
+    -- 2. a4: el UPDATE directo de la fase, a un destino sin arista desde la inicial; y el que manda el MISMO valor.
+    v_st := 'ok';
+    begin
+      execute format('update public.vehicles set current_state_id = %L where id = %L', v_far, v_veh);
+    exception when others then v_st := sqlstate;
+    end;
+    if v_st <> '42501' then v_bad_a4 := v_bad_a4 || format(' %s:a4=%s', right(v_actor::text, 1), v_st); end if;
+    v_st := 'ok';
+    begin
+      execute format('update public.vehicles set current_state_id = current_state_id where id = %L', v_veh);
+    exception when others then v_st := sqlstate;
+    end;
+    if v_st <> '42501' then v_bad_a4 := v_bad_a4 || format(' %s:a4-mismo-valor=%s', right(v_actor::text, 1), v_st); end if;
+
+    -- 3. x1: nacer en una fase no inicial, en la inicial, y con la fase NULL escrita a mano (ésta última NO es una fase: pasa).
+    v_st := 'ok';
+    begin
+      execute format('insert into public.vehicles (lot, name, created_by, current_state_id) values (%L, %L, %L, %L)',
+                     'LEAK-PROBE F34 x1 ' || right(v_actor::text, 1), 'LEAK-PROBE F34 x1', v_actor, v_far);
+    exception when others then v_st := sqlstate;
+    end;
+    if v_st <> '42501' then v_bad_x1 := v_bad_x1 || format(' %s:x1=%s', right(v_actor::text, 1), v_st); end if;
+    v_st := 'ok';
+    begin
+      execute format('insert into public.vehicles (lot, name, created_by, current_state_id) values (%L, %L, %L, %L)',
+                     'LEAK-PROBE F34 x1b ' || right(v_actor::text, 1), 'LEAK-PROBE F34 x1b', v_actor, v_ini);
+    exception when others then v_st := sqlstate;
+    end;
+    if v_st <> '42501' then v_bad_x1 := v_bad_x1 || format(' %s:x1-inicial=%s', right(v_actor::text, 1), v_st); end if;
+
+    -- 4. Lo que funciona por la UI: el alta sin fase, y la edición de otras columnas de un vehículo (el suyo, o el de otro
+    -- para el dueño y el admin).
+    v_st := 'ok';
+    begin
+      execute format('insert into public.vehicles (lot, name, created_by) values (%L, %L, %L) returning id',
+                     'LEAK-PROBE F34 alta ' || right(v_actor::text, 1), 'LEAK-PROBE F34 alta', v_actor) into v_new;
+    exception when others then v_st := sqlstate;
+    end;
+    if v_st <> 'ok' or v_new is null then v_bad_ok := v_bad_ok || format(' %s:alta=%s', right(v_actor::text, 1), v_st); end if;
+    if v_actor = v_owner then v_owner_new := v_new; end if;
+    v_st := 'ok';
+    begin
+      execute format('update public.vehicles set name = %L, image_url = %L, public_price_note = %L, updated_by = %L where id = %L',
+                     'LEAK-PROBE F34 editado', 'https://x', 'n', v_actor, v_veh);
+      get diagnostics v_n = row_count;
+      if v_n <> 1 then v_st := 'filas=' || v_n; end if;
+    exception when others then v_st := sqlstate;
+    end;
+    if v_st <> 'ok' then v_bad_ok := v_bad_ok || format(' %s:edición=%s', right(v_actor::text, 1), v_st); end if;
+
+    reset role;
+  end loop;
+
+  if v_bad_a4 = '' then
+    raise notice 'LEAK|PASS|F34|a4: el UPDATE directo de la fase da 42501 para el dueño, el admin y el asesor creador, también con el mismo valor';
+  else
+    raise notice 'LEAK|FAIL|F34|a4: un UPDATE directo de la fase no dio 42501:%', v_bad_a4;
+  end if;
+  select current_state_id into v_now from public.vehicles where id = v_veh;
+  select count(*) into v_n from public.vehicle_state_history where vehicle_id = v_veh;
+  if v_now = v_ini and v_n = v_h0 then
+    raise notice 'LEAK|PASS|F34|a4: el vehículo sigue en su fase y sin una fila nueva de historial';
+  else
+    raise notice 'LEAK|FAIL|F34|a4: el vehículo quedó en % (esperaba %) con % filas de historial (había %)', v_now, v_ini, v_n, v_h0;
+  end if;
+
+  if v_bad_x1 = '' then
+    raise notice 'LEAK|PASS|F34|x1: un INSERT que nace en una fase (inicial o no) da 42501 para el dueño, el admin y el asesor';
+  else
+    raise notice 'LEAK|FAIL|F34|x1: un INSERT en una fase no dio 42501:%', v_bad_x1;
+  end if;
+  select count(*) into v_n from public.vehicles where lot like 'LEAK-PROBE F34 x1%';
+  if v_n = 0 then
+    raise notice 'LEAK|PASS|F34|x1: ningún vehículo nació en una fase';
+  else
+    raise notice 'LEAK|FAIL|F34|x1: nacieron % vehículos con fase', v_n;
+  end if;
+
+  if v_bad_ok = '' then
+    raise notice 'LEAK|PASS|F34|control: el alta sin fase y la edición de las demás columnas siguen funcionando para el dueño, el admin y el asesor';
+  else
+    raise notice 'LEAK|FAIL|F34|control roto:%', v_bad_ok;
+  end if;
+
+  -- Control: la RPC es la puerta. El vehículo nacido sin fase entra a la inicial por change_vehicle_state, con su historial.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_st := 'ok';
+  begin
+    perform public.change_vehicle_state(v_owner_new, v_ini, 'LEAK-PROBE F34');
+  exception when others then v_st := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  select current_state_id into v_now from public.vehicles where id = v_owner_new;
+  select count(*) into v_n from public.vehicle_state_history where vehicle_id = v_owner_new and from_state_id is null and to_state_id = v_ini;
+  if v_st = 'ok' and v_now = v_ini and v_n = 1 then
+    raise notice 'LEAK|PASS|F34|control: change_vehicle_state mueve el vehículo nacido sin fase a la inicial y deja su fila de historial';
+  else
+    raise notice 'LEAK|FAIL|F34|control roto: la RPC dio % y el vehículo quedó en % con % filas de historial', v_st, v_now, v_n;
+  end if;
+end;
+$$;
+
 reset role;
