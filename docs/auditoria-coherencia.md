@@ -1,0 +1,725 @@
+# Auditoría de coherencia: ¿`/configuracion/flujos` es la única fuente?
+
+Auditoría **sin cambios de código**. Pregunta: si hoy `/configuracion/flujos` es la
+única fuente —cada pantalla obedece lo configurado y cada persona actúa según su
+rol— y dónde no lo es. Hecha sobre `main` en `b9325cc3`, el 2026-10-04.
+
+**Respuesta corta.** Lo configurado se hace cumplir **al entrar a una fase y por la
+RPC de cambio de fase**, en los tres flujos, y eso funciona. No es la única fuente
+por cuatro razones, en orden de gravedad:
+
+1. **En USA la fase se puede escribir sin pasar por la RPC** (`UPDATE` directo de
+   `vehicles.current_state_id` por la API): sin grafo, sin roles, sin requisitos,
+   sin esperas y sin historial. Lo puede hacer dueño, admin y **el asesor que creó
+   el vehículo**. China y Repuestos lo tienen cerrado (H1).
+2. **Un requisito es una puerta de entrada, no una condición de permanencia**: el
+   dato o el documento se puede vaciar después, y agregar un requisito no mira a
+   quien ya está adentro. Es una decisión escrita en el cuerpo de las tres RPC,
+   pero contradice «nadie puede estar en ella sin esos datos» (H2, H3).
+3. **Embarques y declaraciones son una segunda fuente** de naviera, puertos,
+   llegada y nacionalización que no lee la configuración ni escribe donde la
+   configuración mira (H4–H8).
+4. **Meter algo en un contenedor no mira la fase en ningún flujo**: el contenedor
+   es texto libre (H9).
+
+## Cómo se hizo
+
+- **Lectura** del código y de los documentos de diseño (anclajes al pie de cada
+  hallazgo, como `archivo:línea`).
+- **Sondas** contra la base local (`supabase_db_ip`, 129 migraciones aplicadas de
+  129, la última `20261004160000`): SQL dentro de `BEGIN … ROLLBACK`, cada
+  sentencia ejecutada como `authenticated` con los claims del actor
+  (`set local role authenticated` + `request.jwt.claims`, igual que
+  `scripts/rbac-smoke.sql:1570-1571`). El arnés y los fixtures están en el
+  [anexo](#anexo-el-arnés-de-las-sondas). **Nada quedó escrito**: al terminar, la
+  base tenía las mismas cuentas que antes (0 fases de China, 0 de Repuestos, 3
+  roles, 7 embarques, 6 declaraciones, 27 filas de `vehicle_transport`, 15
+  requisitos de USA, 0 filas de historial con la nota de la sonda).
+- **En local China y Repuestos no tienen fases**: cada sonda las creó adentro de
+  su transacción, con las RPC de configuración (`create_china_unit_state`,
+  `add_china_unit_state_transition`, `create_part_state`, …) llamadas como el
+  dueño.
+- **La base de ensayo con el volcado de producción no está disponible**: no hay
+  contenedor `supabase_db_ip-ensayo` (`docker ps -a`) ni carpeta `~/ensayo-ip`
+  (`docs/despliegue-repuestos.md` §2A). Los conteos de embarques y declaraciones
+  de §2 son **del seed local**, no de producción.
+- Un resultado `PASA` es que la base aceptó la sentencia; `RECHAZA <sqlstate>` es
+  que la rechazó, con el mensaje textual. `filas=0` en un `UPDATE` es la RLS
+  escondiendo la fila: no se tocó nada.
+
+**Límite de la auditoría.** Las sondas miden la base, que es el candado. No se
+levantó la app ni se corrió la suite e2e: lo que dice «en la UI» sale de leer los
+componentes. La perspectiva simulada no es un límite de seguridad
+(`src/features/logistica/README.md`, «Permisos × perspectiva») y no se midió.
+
+---
+
+## 1. Escenarios
+
+### Tabla de veredictos
+
+| Escenario                                                              | USA         | China       | Repuestos   |
+| ---------------------------------------------------------------------- | ----------- | ----------- | ----------- |
+| **a.** Una fase exige naviera y puertos, y nadie está en ella sin eso  | **parcial** | **parcial** | **parcial** |
+| **b.** No se mete en un embarque o contenedor que no es de su fase     | **no**      | **no**      | **no**      |
+| **c.** La nacionalización atada a su fase                              | **parcial** | **parcial** | no aplica   |
+| **d.** Un flujo no avanza mientras el otro (o chapería) no termina     | **parcial** | **parcial** | **parcial** |
+| **f.** Cada rol ve y hace lo que la base dice, y la pantalla lo cuenta | **parcial** | **sí**      | **sí**      |
+
+El escenario **e** («a–d en China») es la columna China.
+
+Qué significa cada «parcial», en una línea:
+
+- **a.** _Entrar_ sin los datos se rechaza en los tres flujos. _Estar_ sin ellos
+  no: se vacían después, y quien ya estaba adentro al agregar el requisito sigue
+  adentro. En USA, además, se entra sin pasar por la regla (H1).
+- **c.** La nacionalización está atada **como fase con documentos** (DUI y
+  MIC/DTA bloqueantes). La **declaración** y el **pago de tributos** no están
+  atados a nada. China no tiene declaración: sólo fase y documento.
+- **d.** Las esperas frenan en los dos sentidos por la RPC. Se apagan cerrando el
+  proyecto o pasando los repuestos a stock, no miran lo que se agrega después, y
+  en USA se saltan por la escritura directa.
+- **f.** El bloque «Flujos» coincide con la base en todo lo que dice. No dice
+  nada de transporte, embarques ni declaraciones, y para el asesor promete menos
+  de lo que la base le deja hacer por la API (H1).
+
+### 1.0 Cómo se configura (pasos en la UI)
+
+Rótulos copiados de los componentes; la ruta de cada uno va entre paréntesis
+(todas bajo `src/features/`). `/configuracion/flujos` tiene una pestaña por flujo
+—«USA», «China», «Repuestos» (`?flujo=usa|china|repuestos`)— y tres vistas: «El
+camino», «Lista» e «Historial de cambios». Se elige una fase con un clic en su
+tarjeta y se abre el inspector, que arriba dice cuántos hay adentro («**N
+vehículos están acá ahora.** Lo que cambies los afecta.»,
+`configuracion/components/flujos/flow-inspector.tsx:220-240`).
+
+**Que una fase pida naviera y puertos (a).**
+
+1. Pestaña del flujo → clic en la fase → sección **«Qué pide para entrar»** →
+   enlace **«Agregar»**.
+2. En «Tipo de requisito» elegir **«Dato»** y, en el selector, **«Naviera»**;
+   botón **«Agregar»**. Repetir con **«Puerto de origen»** y **«Puerto de
+   destino»** (las opciones salen de `configuracion/lib/flow-fields.ts`).
+3. **Cada requisito entra como «solo avisa»**: el formulario lo dice («Entra como
+   **solo avisa**. Para que bloquee la entrada a la fase hay que marcarlo después,
+   a propósito»). En la tarjeta de cada uno, **«Hacer que bloquee»** → confirmar
+   con **«Sí, que bloquee»**. El diálogo avisa: «Los que ya están adentro no se
+   tocan, pero los que vienen atrás se frenan hasta que alguien lo cargue», y la
+   tarjeta queda diciendo «Hoy hay N adentro.»
+   (`state-requirements-section.tsx:502-506,715`; `flujos-screen.tsx:446-460`).
+
+El dato se carga en otra pantalla, por entidad, y **ninguna de las tres mira la
+fase**:
+
+| Flujo     | Dónde                                                                                           | Rótulos                                                                                            | Clave                       |
+| --------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------- |
+| USA       | `/vehiculos/usa/[id]` y `/logistica/vehiculo/[id]`, tarjeta **«Transporte»**                    | «Completar transporte» o «Editar» → modal «Transporte del vehículo» → «Guardar»                    | `logistics.transport.write` |
+| China     | `/china/unidades/[id]`, tarjeta **«Transporte»**; o `/china/contenedores` → «Editar transporte» | modal «Transporte de la unidad» → «Guardar»; en la hoja, «Transporte del contenedor …»             | `china.unit.write`          |
+| Repuestos | `/repuestos/proyectos/[id]`, drawer del repuesto, grupo **«Transporte»**                        | cada campo guarda al salir; el interruptor **«Viaja con el vehículo»** lo hace heredar seis campos | `parts.project.write`       |
+
+**Que la oferta de puertos y navieras sea la del flujo.** Panel **«Ajustes del
+flujo»** (siempre visible, arriba de «Revisar») → bloque **«Transporte»** →
+**«Editar la oferta»** → modal «Oferta de transporte»: columnas «Puertos de
+origen», «Puertos de destino» y «Navieras», y, entre USA y Repuestos, «De quién es
+la oferta» («Propia de …» / «Usar la oferta de …») → **«Guardar»**. Una lista
+vacía muestra «Sin restricción: se ofrece todo lo disponible.»
+
+**Embarque o contenedor por fase (b).** **No se configura en ninguna pantalla**:
+no existe el control. Lo único configurable es lo inverso, pedir «Contenedor» como
+dato para entrar a una fase (los pasos de arriba).
+
+**La nacionalización (c).** En la fase de nacionalización: «Qué pide para entrar»
+→ «Agregar» → **«Documento»** → el tipo («DUI», «MIC/DTA») → «Agregar» → «Hacer
+que bloquee». El tipo de documento tiene que existir antes («Catálogo de
+documentos», en la barra de la pantalla). **No hay** un dato «Tiene declaración»
+ni «Tributos pagados» para elegir. La declaración se carga aparte, en la ruta
+directa `/logistica/declaraciones`, que no tiene entrada.
+
+**Que un flujo espere a otro (d).** En la fase que tiene que esperar: «Qué pide
+para entrar» → «Agregar» → **«Espera»** («Espera a otro flujo») → elegir la fase
+en el selector (cada opción dice su flujo: «Instalado (Repuestos)») → «Agregar» →
+«Hacer que bloquee». Desde USA y China se ofrecen fases de Repuestos; desde
+Repuestos, de USA y de China. Las esperas en los dos sentidos se ven en «Ajustes
+del flujo» → **«Conexiones»** («Este flujo espera a…», «Esperan a este flujo…»),
+junto con **«Fase de llegada del vehículo»** (o «de la unidad»). «Llegó el
+vehículo», en Repuestos, no es una «Espera»: es una opción de «Dato». El orden de
+chapería se arma con las transiciones: sección «De dónde llega y hacia dónde va»
+→ «Añadir salida».
+
+**Quién mueve hasta una fase (f).** En el inspector, **«Quién puede mover un
+vehículo hasta acá»** (USA: «Regla de la fase» → «Editar» → «Los asesores pueden…»
+y «Roles adicionales» → «Guardar regla de la fase»; y por cada entrada, «Desde
+{fase}» → «Guardar regla de la transición») o **«Quién puede mover una unidad /
+un repuesto hasta acá»** (China y Repuestos: «Roles que pueden mover»). Las claves
+se otorgan en `/configuracion/roles`, cuyo bloque **«Flujos»** resume «Ver»,
+«Configurar» y «Mover» por flujo.
+
+**Mover.** USA: «Cambiar estado» en las fichas, «Avanzar» en la Bandeja, el botón
+con el nombre de la fase siguiente en La cadena, «Avanzar a …» en el paso guiado,
+y «Avanzar en lote» en embarques y declaraciones. China y Repuestos: desde su
+hoja y su ficha, y **«Marcar llegó»** en `/china/contenedores` y
+`/repuestos/contenedores`, que pide «Pasan a la fase \*» —ofrece **todas** las
+fases activas, sin ninguna preelegida ni filtrada por el grafo— y «Confirmar
+llegada»; la RPC valida unidad por unidad y devuelve el motivo de cada rechazo
+(`china/actions/container-actions.ts:78`,
+`repuestos/actions/container-actions.ts:64`).
+
+**Una diferencia entre la pantalla y la sonda.** La pantalla siempre crea el
+requisito como «solo avisa» y pide un segundo paso para que bloquee; las sondas
+llamaron a la RPC con `p_is_blocking = true` de entrada, que la base acepta. El
+resultado medido es el mismo que deja la pantalla después del paso 3.
+
+### 1.a Una fase exige naviera y puertos
+
+**Qué hace cumplir la regla.** Un requisito `kind = 'field'` en la tabla de
+requisitos del flujo, que la RPC de cambio de fase evalúa **sólo al entrar** al
+destino. El comentario del cuerpo vigente lo dice: «Sólo al ENTRAR a la fase
+destino — rechazar un documento o vaciar un dato después no hace retroceder a
+nadie, igual que siempre» (`change_vehicle_state`, foto de `test/sql-parity`; las
+gemelas dicen «sólo al ENTRAR a la fase»).
+
+| Flujo     | Claves de dato                                                                                | Dónde se evalúan                                           |
+| --------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| USA       | `transport.carrier`, `transport.origin_port`, `transport.destination_port`                    | `_vehicle_field_is_set` → `vehicle_transport`              |
+| China     | `unit.carrier`, `unit.origin_port`, `unit.destination_port`                                   | `_china_unit_field_is_set` → `china_unit_transport`        |
+| Repuestos | `item.carrier`, `item.origin_port`, `item.destination_port` (y `item.container_number`, etc.) | `_part_item_field_is_set` → la vista `part_item_transport` |
+
+**Sonda USA** (fase «Embarcado (naviera)»; se quitó su requisito de documento
+sembrado para aislar el mensaje):
+
+| #   | Camino                                                                                   | Actor  | Resultado                                                                                                            |
+| --- | ---------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| a1  | Configurar: `add_state_requirement` × 3 (con un vehículo ya adentro)                     | dueño  | PASA. La RPC no devuelve cuántos quedan fuera de regla (la pantalla dice «Hoy hay N adentro», §1.0)                  |
+| a2  | RPC `change_vehicle_state`, sin transporte                                               | dueño  | RECHAZA `P0001` «Faltan datos obligatorios para "Embarcado (naviera)": Naviera, Puerto de destino, Puerto de origen» |
+| a3  | Otra pantalla que «tiene» el dato: meterlo en un **embarque** con naviera y puertos      | dueño  | PASA el alta, y `vehicle_transport` sigue vacío (0 filas)                                                            |
+| a3  | RPC otra vez, ahora en ese embarque                                                      | dueño  | RECHAZA igual: el embarque no es el dato que el requisito mira                                                       |
+| a4  | **API directa**: `UPDATE vehicles SET current_state_id`                                  | admin  | **PASA.** Queda en «Embarcado (naviera)» sin transporte y con **0 filas de historial**                               |
+| a4  | API directa, el **asesor que creó** el vehículo                                          | asesor | **PASA.** La misma arista por la RPC: RECHAZA «Tu rol no tiene permiso para esta transición»                         |
+| a4  | API directa, el mismo asesor a «Entregado» (final, sin arista, lista `{owner}`)          | asesor | **PASA**                                                                                                             |
+| a4  | API directa, asesor sobre un vehículo ajeno                                              | asesor | `filas=0` (la RLS de `vehicles` no se lo deja tocar)                                                                 |
+| x1  | API directa: un asesor **crea** un vehículo que nace en «En nacionalización»             | asesor | **PASA**                                                                                                             |
+| a5  | Camino correcto: cargar el transporte y mover por la RPC                                 | dueño  | PASA                                                                                                                 |
+| a5  | **Borrar después**: `UPDATE vehicle_transport` a `NULL` (lo que hace «Editar» en blanco) | dueño  | PASA. El vehículo sigue en «Embarcado (naviera)»                                                                     |
+| a5  | Borrar después: `DELETE` de la fila de transporte, y avanzar a «Arribado»                | dueño  | PASA las dos                                                                                                         |
+| a6  | **Requisito con entidades adentro**: el vehículo que ya estaba                           | —      | Sigue en la fase, y después avanza a «Arribado» sin haber tenido nunca naviera ni puertos                            |
+
+Los otros caminos de «otra pantalla que escribe lo mismo» —«Avanzar» de la
+Bandeja y de La cadena, `StateChanger` de las fichas, el lote de embarques y el de
+declaraciones— terminan todos en `change_vehicle_state`
+(`logistica/actions/actions.ts`, `shipments-actions.ts:454`,
+`customs-actions.ts:590`) y reciben el rechazo de a2. El preview del lote además
+lee requisitos de documento, de dato y esperas
+(`logistica/queries/bulk-transition.ts:165-175,260`), así que anticipa el mismo
+motivo.
+
+**Sonda China** (fases creadas en la sonda: Producción → Embarcado →
+Nacionalización → Entregado):
+
+| #   | Camino                                                                                                        | Resultado                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| ea1 | Configurar: `add_china_unit_state_requirement` × 3 (con una unidad ya adentro)                                | PASA                                                                                                       |
+| ea2 | RPC `change_china_unit_state`, sin transporte                                                                 | RECHAZA `P0001` «Faltan datos obligatorios para "Embarcado": Naviera, Puerto de destino, Puerto de origen» |
+| ea3 | **API directa**: `UPDATE china_units SET current_state_id` (dueño)                                            | RECHAZA `42501` «permission denied for table china_units»                                                  |
+| ea3 | El lote `change_china_units_state`                                                                            | Devuelve `ok = false` con el mismo motivo por unidad                                                       |
+| ea4 | Cargar transporte y mover                                                                                     | PASA                                                                                                       |
+| ea5 | **Borrar después** desde la ficha: `UPDATE china_unit_transport` a `NULL`                                     | PASA                                                                                                       |
+| ea5 | Borrar después desde la hoja de contenedores: `set_china_container_transport` con `destination_port_id: null` | PASA. La unidad queda en «Embarcado» con naviera, origen y destino en `NULL`                               |
+| ea6 | La unidad que ya estaba adentro avanza a «Nacionalización»                                                    | PASA                                                                                                       |
+
+**Sonda Repuestos** (Pedido → En tránsito marítimo → Instalado):
+
+| #   | Camino                                                                                     | Resultado                                                                                               |
+| --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| ra1 | Configurar: `add_part_state_requirement` × 4 (naviera, puertos, contenedor)                | PASA                                                                                                    |
+| ra2 | RPC `change_part_item_state`, repuesto con transporte propio vacío                         | RECHAZA `P0001` «Faltan datos obligatorios …: Contenedor, Naviera, Puerto de destino, Puerto de origen» |
+| ra3 | **API directa**: `UPDATE part_items SET current_state_id`                                  | RECHAZA `42501` «permission denied for table part_items»                                                |
+| ra3 | API directa: `INSERT` de un repuesto que nace en una fase no inicial                       | RECHAZA `42501` (la política de `INSERT` exige fase inicial y activa)                                   |
+| ra4 | Repuesto que **viaja con el vehículo**, vehículo sin transporte                            | RECHAZA: faltan naviera y puertos (los del vehículo)                                                    |
+| ra4 | Se carga el transporte **del vehículo** (otra pantalla, otra clave) y se mueve el repuesto | PASA                                                                                                    |
+| ra5 | **Borrar después**: se borra el transporte del vehículo (`logistics.transport.write`)      | PASA. El repuesto sigue en «En tránsito marítimo» con transporte `missing`                              |
+| ra6 | El repuesto que ya estaba adentro avanza a «Instalado»                                     | PASA                                                                                                    |
+
+**Lectura.** La entrada está cerrada en los tres flujos; la permanencia, en
+ninguno. La diferencia es H1: en China y Repuestos `authenticated` no tiene
+`UPDATE` sobre `current_state_id` (decisión documentada, `docs/DECISIONES.md:7277`
+y `docs/flujos-por-origen.md:1733`); en USA sí, porque `vehicles` conserva el
+`GRANT ALL` del volcado (`20260907123007_remote_schema.sql:17345`) y su política
+de `UPDATE` no distingue columnas (`:15703`).
+
+### 1.b Embarque o contenedor que no corresponde a la fase
+
+**No hay regla en el servidor en ningún flujo.**
+
+| #   | Camino                                                                                                      | Resultado                                    |
+| --- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| b1  | USA: un vehículo «En subasta» (ni siquiera ganado) entra a un embarque `planned`                            | PASA                                         |
+| b1  | USA: un vehículo «Entregado» (final) entra a un embarque `planned`                                          | PASA                                         |
+| b2  | USA, API directa: un vehículo entra a un embarque `in_transit` (la action lo rechaza, la base no)           | PASA                                         |
+| b3  | USA: contenedor y naviera en `vehicle_transport` de un vehículo «En subasta»; contenedor en uno «Entregado» | PASA las dos                                 |
+| b4  | USA: la naviera del embarque de un vehículo y la de su transporte, distintas                                | Conviven: nada las compara                   |
+| eb1 | China: contenedor para una unidad «Producción» y para una «Entregado»                                       | PASA las dos                                 |
+| eb3 | Un vehículo USA y una unidad China con el mismo número de contenedor                                        | PASA: el contenedor es texto libre por flujo |
+| rb1 | Repuestos: contenedor en un repuesto «Pedido» y en uno «Instalado»                                          | PASA las dos                                 |
+
+Qué hay en su lugar:
+
+- **Embarques**: el único filtro por fase es el **buscador** del drawer de
+  asignación (`logistics-vehicle-search.client.ts:25-27`: `is_logistics_phase`,
+  activa y no final). `addVehicleToShipment` sólo lee `shipments.status`
+  (`shipments-actions.ts:195-204`); la tabla puente sólo pide
+  `logistics.shipment.write` y tiene un índice único de «un embarque activo por
+  vehículo». Ni siquiera el `status` del embarque está en la base (b2).
+- **«Marcar llegó»** de las dos hojas de contenedores ofrece como destino todas
+  las fases activas, no las que el grafo permite desde cada entidad; el filtro
+  real lo pone la RPC, unidad por unidad (§1.0).
+- **Contenedores** (`/china/contenedores`, `/repuestos/contenedores`): son vistas
+  que **agrupan por el texto** del contenedor (`china_container_groups`,
+  `part_container_groups`). La fase entra como filtro de la hoja (qué fases se
+  muestran), no como condición para pertenecer. `set_china_container_transport`
+  deja afuera a las unidades en fase final (`not s.is_final`), que es la única
+  mención de fase en una escritura de transporte.
+- **`upsertVehicleTransport`** escribe en cualquier fase
+  (`vehicle-transport-actions.ts:55-87`): la RLS pide sólo
+  `logistics.transport.write`.
+
+Para que «no corresponde a su fase» sea una regla, hoy falta dónde **decirla**:
+ningún flujo tiene, por fase, un dato «acá se puede asignar contenedor» o «acá se
+puede estar en un embarque». Lo más cercano es el requisito inverso («para entrar
+a esta fase hace falta contenedor»), que es el escenario a.
+
+### 1.c La nacionalización atada a su fase
+
+En USA hay **dos cosas distintas** con ese nombre, y sólo una está atada:
+
+- **La fase** «En nacionalización (aduana Bolivia)», con requisitos de documento
+  sembrados: DUI y MIC/DTA bloqueantes, comprobante de tributos sólo aviso (sonda
+  c0). Esto sí es configuración y sí frena.
+- **La declaración** (`customs_declarations` y su tabla puente), con número de
+  DUI, canal de aforo, plazo y —derivado— el pago de tributos. No aparece en
+  ninguna fase, requisito ni clave de dato: el catálogo de datos de USA no tiene
+  ninguna clave de aduana (c0: 0 claves que nombren DUI, declaración o tributos).
+
+| #   | Camino                                                                                    | Resultado                                                              |
+| --- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| c1  | Un vehículo «En subasta» entra a una declaración                                          | PASA                                                                   |
+| c2  | Vehículo **con** declaración y número de DUI, **sin** documentos → «En nacionalización»   | RECHAZA «Faltan documentos obligatorios …: DUI, MIC/DTA»               |
+| c3  | Vehículo **sin** declaración, **con** los dos documentos aprobados → «En nacionalización» | PASA                                                                   |
+| x2  | Borrar después: los documentos pasan a «rechazado», o se borran                           | PASA. El vehículo sigue en la fase con 0 documentos                    |
+| c4  | Ese vehículo, sin DUI, sin declaración y sin tributos pagados → «RUAT en trámite»         | PASA                                                                   |
+| x1  | API directa: un vehículo nace en «En nacionalización»                                     | PASA (H1)                                                              |
+| ec1 | China: una unidad en una declaración                                                      | RECHAZA `23503`: la FK apunta a `vehicles`                             |
+| ec3 | China: fase con un tipo de documento «DUI» propio como requisito, sin el documento        | RECHAZA «Faltan documentos obligatorios para "Entregado": DUI (sonda)» |
+
+**Lectura.** Cargar la DUI en la pantalla de declaraciones no acerca al vehículo
+a la fase (c2), y entrar a la fase no exige declaración (c3). Tampoco hay regla
+de salida: se pasa a «RUAT en trámite» sin tributos pagados (c4), porque
+«pagada» sólo existe en `logistics_customs_tax_status()` y nadie la consulta al
+mover. `addVehicleToCustomsDeclaration` mira el canal de aforo, no la fase
+(`customs-actions.ts:205-215`).
+
+En China la nacionalización es **sólo** fase y documento (catálogo propio de
+tipos, C5). Está fuera de alcance por diseño (`docs/flujos-por-origen.md` §13:
+«aduana (DUI) de una unidad China: todas sus tablas apuntan a `vehicles`»). En
+Repuestos no hay nacionalización: no aplica.
+
+### 1.d Logística no avanza mientras chapería o repuestos no terminan, y al revés
+
+**Chapería** es una fase del propio flujo USA: la ata **el grafo**. En el seed la
+única arista hacia «En tránsito terrestre a Bolivia» sale de «Chapería finalizada
+/ control de calidad» (sonda d0), y saltarla por la RPC da «Transición no
+permitida entre esos estados». Es configuración (las transiciones se editan en la
+pantalla) y se cumple, con la salvedad de H1.
+
+**Repuestos** se ata con **esperas** (`kind = 'wait'`), en los dos sentidos:
+
+| #   | Camino                                                                                                              | Resultado                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| d1  | Configurar: USA «Chapería finalizada» espera a Repuestos «Instalado» (`add_vehicle_state_wait`)                     | PASA                                                                                      |
+| d1  | Configurar: Repuestos «En taller» espera a USA «En chapería (Chile)» (`add_part_state_wait`)                        | PASA                                                                                      |
+| d2  | Repuesto → «En taller» con el vehículo en «Arribado»                                                                | RECHAZA «Faltan esperas obligatorias para "En taller": Vehículo en «En chapería (Chile)»» |
+| d2  | El vehículo llega a chapería; el repuesto → «En taller»                                                             | PASA                                                                                      |
+| d3  | Vehículo → «Chapería finalizada» con 0 de 2 repuestos instalados                                                    | RECHAZA «Faltan esperas obligatorias …: Repuestos en «Instalado» (llegaron 0 de 2)»       |
+| d3  | Lo que ve la pantalla (`vehicle_waits`)                                                                             | La misma cuenta: `total 2, arrived 0, pending 2`, bloqueante                              |
+| d4  | **API directa**: `UPDATE vehicles SET current_state_id` con la espera sin cumplir                                   | **PASA** (H1)                                                                             |
+| d5  | **Atajo**: cerrar el proyecto (`closed_at`) con los dos repuestos pendientes, y mover                               | PASA las dos: con el proyecto cerrado la espera «no aplica»                               |
+| d6  | Atajo: pasar los dos repuestos a sobrante/stock, y mover                                                            | PASA las dos                                                                              |
+| d7  | Agregar un repuesto nuevo con el vehículo ya en «Chapería finalizada»; seguir avanzando                             | PASA las dos: la espera se evaluó al entrar                                               |
+| ed1 | China «Nacionalización» espera a Repuestos «Instalado»; Repuestos «En tránsito marítimo» espera a China «Embarcado» | PASA las dos                                                                              |
+| ed2 | Repuesto de la unidad → «En tránsito marítimo» con la unidad en «Producción»                                        | RECHAZA «Faltan esperas obligatorias …: Vehículo en «Embarcado»»                          |
+| ed3 | Unidad → «Nacionalización» con 0 de 1 repuestos instalados                                                          | RECHAZA «… Repuestos en «Instalado» (llegaron 0 de 1)»                                    |
+| ed4 | Atajo: cerrar el proyecto de la unidad, y mover                                                                     | PASA las dos                                                                              |
+| ed5 | Una espera de China a una fase de USA (no hay vínculo)                                                              | RECHAZA `23503` «La fase … del flujo Repuestos no existe.»                                |
+
+**Lectura.** La regla funciona por la RPC y la pantalla muestra la misma cuenta
+que el motor. Los tres atajos (d5, d6, d7) **son diseño escrito**
+(`docs/flujos-por-origen.md` §3.3 «Cuándo una espera no aplica» y §3.4), no
+errores; se listan porque son la respuesta a «qué pasa al intentar saltárselo»:
+quien tiene `parts.project.write` destraba un vehículo cerrando el proyecto, sin
+tener ninguna clave de logística y sin que el vehículo lo registre (H10). «No
+avanza mientras no terminan» vale para el momento de entrar; no hay nada que
+devuelva al vehículo si después aparece un repuesto pendiente.
+
+Lo que la base no impide y sólo avisa «Revisar»: dos esperas cruzadas que se
+traban entre sí (§3.7).
+
+### 1.f Qué ve y qué puede hacer cada rol
+
+Actores: dueño, admin, asesor y un rol adicional creado en la sonda por el dueño
+con las RPC de `/configuracion/roles` (`rbac_create_role` + `rbac_grant_role`):
+**«Encargado de logística (sonda)»**, otorgado a un asesor, con
+`logistics.state.transition.any`, `logistics.transport.write`,
+`logistics.shipment.write`, `china.unit.read`, `china.unit.advance` y
+`parts.project.read`. Su `profiles.role` sigue siendo `advisor`.
+
+**Secciones y menú** (leído de `src/lib/layout/nav.ts` y de los layouts; no es
+sonda):
+
+| Sección / ítem                   | Regla                                                         | Dueño | Admin | Asesor | Asesor + rol adicional |
+| -------------------------------- | ------------------------------------------------------------- | ----- | ----- | ------ | ---------------------- |
+| «Logística» (`/logistica`, toda) | por **rol**: `(logistica)/layout.tsx:68-72`, `nav.ts` `roles` | sí    | sí    | no     | **no**                 |
+| «China» (`/china`)               | por clave `china.unit.read`                                   | sí    | sí    | no     | sí                     |
+| «Repuestos» (`/repuestos`)       | por clave `parts.project.read`                                | sí    | sí    | no     | sí                     |
+| «Configuración»                  | por rol                                                       | sí    | sí    | no     | no                     |
+| Embarques y declaraciones        | sin ítem para nadie; ruta directa dentro de `(logistica)`     | URL   | URL   | no     | **no**                 |
+
+**Sonda** (cada celda es lo que contestó la base):
+
+| Qué                                                  | Dueño | Admin | Asesor                    | Asesor + rol adicional                     |
+| ---------------------------------------------------- | ----- | ----- | ------------------------- | ------------------------------------------ |
+| Ver `vehicle_transport` (27 filas)                   | 27    | 27    | 2 (los suyos)             | 2 (no tiene `read.all`)                    |
+| Ver `shipments` (7)                                  | 7     | 7     | 2                         | 2                                          |
+| Ver `customs_declarations` (6)                       | 6     | 6     | 2                         | 1                                          |
+| Ver unidades China / repuestos                       | sí    | sí    | 0 / 0                     | sí / sí                                    |
+| Configurar USA, China, Repuestos (agregar requisito) | sí    | sí    | `42501` × 3               | `42501` × 3                                |
+| Leer la oferta de transporte de USA                  | sí    | sí    | `42501`                   | sí (`logistics.transport.write`)           |
+| Mover USA por RPC, arista `{owner,admin}`            | sí    | sí    | «Tu rol no tiene permiso» | **sí** (la clave)                          |
+| Mover USA por RPC, arista con `advisor`              | sí    | sí    | sí                        | sí                                         |
+| Mover USA por **API directa**, vehículo ajeno        | sí    | sí    | `filas=0`                 | `filas=0`                                  |
+| Mover USA por **API directa**, vehículo que creó     | sí    | sí    | **sí** (a4)               | sí por la misma política (no sondeado)     |
+| Mover China                                          | sí    | sí    | `42501`                   | sí                                         |
+| Mover Repuestos                                      | sí    | sí    | `42501`                   | `42501` (no tiene la clave)                |
+| Transporte USA (`vehicle_transport`)                 | sí    | sí    | `42501`                   | sí                                         |
+| Transporte China (`china_unit_transport`)            | sí    | sí    | `42501`                   | `42501` (no tiene `china.unit.write`)      |
+| Contenedor de un repuesto                            | sí    | sí    | `filas=0`                 | `filas=0` (no tiene `parts.project.write`) |
+| Embarques: crear / meter un vehículo                 | sí    | sí    | `42501`                   | **sí / sí**                                |
+| Embarques: editar uno existente                      | sí    | sí    | `filas=0`                 | `filas=0` (no lo ve)                       |
+| Declaraciones: crear / meter un vehículo             | sí    | sí    | `42501`                   | `42501`                                    |
+
+**El bloque «Flujos» de `/configuracion/roles` contra la base.** Leído de
+`describeRoleInFlows` (`src/features/configuracion/lib/role-flows.ts:530-594`) y
+de `roles/role-flows-block.tsx`.
+Para el rol de la sonda dice:
+
+|           | Ver              | Configurar | Mover                    | ¿Coincide con la sonda? |
+| --------- | ---------------- | ---------- | ------------------------ | ----------------------- |
+| USA       | «Sólo los suyos» | «No»       | «Siempre (por la clave)» | sí, por la RPC          |
+| China     | «Sí»             | «No»       | «Todas las fases»        | sí                      |
+| Repuestos | «Sí»             | «No»       | «Falta la clave»         | sí                      |
+
+Y la nota: «La sección Logística: sólo dueño y admin (por rol). Este rol no
+entra.» — cierto.
+
+**Hallazgos de f** (lo que el bloque dice distinto, o no dice):
+
+1. **Para el asesor, «Mover» en USA dice «Hasta N de 24 fases»; la base le deja
+   escribir cualquier fase de los vehículos que creó** (H1). El bloque espeja la
+   RPC, no la política de la tabla.
+2. **El bloque no tiene columna de transporte, de embarques ni de
+   declaraciones.** Esas claves (`logistics.transport.write`,
+   `logistics.shipment.write`, `logistics.customs.write`) sólo aparecen como
+   interruptores en la matriz de abajo. No es una contradicción con la base; es
+   que la pregunta «¿este rol puede editar el transporte o un embarque?» no se
+   contesta donde se contestan las otras tres (H11).
+3. **Una clave sin pantalla.** El rol adicional con `logistics.shipment.write`
+   puede crear embarques y meterles vehículos por la API, pero no entra a
+   `(logistica)` (por rol), que es donde están las únicas pantallas de embarques,
+   y sin `logistics.read.all` ni siquiera ve el embarque que acaba de crear (su
+   `UPDATE` da `filas=0`). La matriz se la ofrece como un interruptor más (H11).
+4. **Dos claves con pantalla sólo a medias.** `logistics.state.transition.any` y
+   `logistics.transport.write` sirven en `/vehiculos/usa/[id]`, pero la Bandeja,
+   La cadena y `/logistica/vehiculo/[id]` siguen cerradas por rol. Es la decisión
+   abierta #7 de `docs/flujos-por-origen.md` §14, respondida «no se abre»: se
+   anota como consecuencia, no como error.
+
+---
+
+## 2. Pantallas ocultas de `/logistica`
+
+### 2.1 Qué rutas son
+
+`src/app/(logistica)/logistica/` tiene 18 `page.tsx`. Verificado archivo por
+archivo:
+
+| Ruta                                                                                     | Qué es                                                  |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `/logistica`, `/cadena`, `/donde-esta`, `/archivos`, `/medicion`                         | los cinco destinos de la nav (`logistics-nav.ts:42-78`) |
+| `/archivos/carpetas`, `/archivos/vehiculo/[id]`, `/archivos/tipo/[id]`, `/vehiculo/[id]` | detalle, sin ítem de nav                                |
+| `/fase/[stateId]`                                                                        | 308 → `/logistica/cadena?fase=…` (`page.tsx:34`)        |
+| `/fase/[stateId]/embarque/[id]`                                                          | 308 → `/logistica/embarques/[id]` (`page.tsx:18`)       |
+| `/fase/[stateId]/dui/[id]`                                                               | 308 → `/logistica/declaraciones/[id]` (`page.tsx:14`)   |
+| `/panel`                                                                                 | 308 → `/logistica/medicion` (`page.tsx:24`)             |
+| `/nacionalizacion`                                                                       | 308 → `/logistica/declaraciones` (`page.tsx:30`)        |
+| **`/embarques`**, **`/embarques/[id]`**                                                  | **ocultas**: ruta directa, sin enlaces entrantes        |
+| **`/declaraciones`**, **`/declaraciones/[id]`**                                          | **ocultas**: ruta directa, sin enlaces entrantes        |
+
+Las cuatro ocultas son las únicas pantallas vivas sin entrada. El resto son 308 o
+detalle, como se esperaba. Dos de los 308 **aterrizan en una ruta oculta**: una
+notificación o un marcador viejo todavía lleva a un embarque o a una DUI.
+
+**Cuántos hay.** Producción: **no medido** (la base de ensayo no está). Seed
+local, sólo como referencia de forma:
+
+| Entidad       | Total | Activos                                                                               |
+| ------------- | ----- | ------------------------------------------------------------------------------------- |
+| Embarques     | 7     | 6 sin cerrar (2 `planned`, 2 `in_transit`, 2 `arrived`); 27 vehículos activos adentro |
+| Declaraciones | 6     | 1 sin canal de aforo (todavía admite cambiar vehículos); 14 vehículos activos adentro |
+
+En ese seed, los vehículos de embarques `in_transit` están repartidos entre
+«Embarcado (naviera)» y «Entregado», y los de embarques `arrived` incluyen dos
+todavía en «Embarcado (naviera)»: el `status` del embarque y la fase de sus
+vehículos no se tocan en ningún sentido. Son datos sembrados, no evidencia de
+uso; el número que importa es el de producción.
+
+### 2.2 Qué leen y qué escriben
+
+**Embarques — lista** (`embarques/page.tsx`)
+
+- Lee: `shipments` paginado (`getShipmentsListData`), conteos por `status`,
+  `contact_companies` **entero** (`getLogisticsCatalogs`, `catalogs.ts`) y
+  `ports` con `is_available` (`getShipmentFormCatalogs`, `shipments.ts`).
+- Escribe: `createShipment` (`shipments-actions.ts:75-97`) y `deleteShipments`
+  (`:134-175`).
+
+**Embarques — detalle** (`embarques/[id]/page.tsx`)
+
+- Lee: el embarque y sus vehículos, las fases de la cadena
+  (`getBoardPhaseStates`), el grafo y los requisitos bloqueantes para la columna
+  «Nota» (`getShipmentVehiclesReadiness`), y un resumen de aduana por vehículo.
+- Escribe: `updateShipment` (`:99-123`), `addVehicleToShipment` (`:183-221`),
+  `removeVehicleFromShipment` (`:230-265`), `markShipmentArrived` (`:380-396`),
+  `prorateShipmentFreight` (`:297-362`, N filas de `vehicle_expenses`), el
+  documento común (N filas de `vehicle_documents`) y el lote de fase
+  (`applyShipmentTransition`, `:426-472`, N llamadas a `change_vehicle_state`).
+
+**Declaraciones — lista** (`declaraciones/page.tsx`)
+
+- Lee: `customs_declarations` paginado, conteos por acción, el estado de pago
+  (`logistics_customs_tax_status`), `contact_companies` entero.
+- Escribe: `createCustomsDeclaration` (`customs-actions.ts:79-104`) y
+  `deleteCustomsDeclarations` (`:143-181`).
+
+**Declaraciones — detalle** (`declaraciones/[id]/page.tsx`)
+
+- Lee: la declaración, sus vehículos, el estado de pago, fases y requisitos para
+  la columna «Nota».
+- Escribe: `updateCustomsDeclaration` (`:106-133`),
+  `add/removeVehicleFromCustomsDeclaration` (`:193-276`),
+  `allocateCustomsExpense` y `registerCustomsTaxPayment` (`:304-456`, gastos y
+  comprobante por vehículo) y el lote de fase (`applyCustomsTransition`,
+  `:562-608`).
+
+### 2.3 Qué duplican de la configuración y dónde la contradicen
+
+| De la configuración                                                              | Qué hace la pantalla oculta                                                                                                                                              | ¿Contradice?                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`vehicle_transport`** (naviera, puertos, salida, llegada estimada, referencia) | `shipments` guarda las mismas cinco cosas por grupo: `carrier_company_id`, `origin_port_id`, `destination_port_id`, `departure_at`, `eta`, `reference`                   | **Sí.** Son dos fuentes que no se hablan: el alta no llena el transporte (a3), la edición no lo actualiza (b5), y pueden decir cosas distintas (b4). RyF §3.1 lo acepta («no se sincroniza»), para una pantalla que sólo limpia |
+| **La oferta de T1** (`flow_transport_options('usa')`)                            | El formulario ofrece **todos** los puertos disponibles y **todas** las empresas de contactos, no la categoría «Naviera» ni la oferta del flujo                           | **Sí.** Se puede elegir una naviera o un puerto que el flujo no ofrece                                                                                                                                                          |
+| **Fases**                                                                        | El embarque tiene su propio riel (`planned → in_transit → arrived → closed`, `shipment-journey.ts`); la declaración, el suyo (`customs-journey.ts`). Ninguno es una fase | **Sí, en el nombre.** «Arribó» del embarque y la fase «Arribado a puerto Chile» son hechos independientes: `markShipmentArrived` no mueve a nadie (b6)                                                                          |
+| **Fase para pertenecer**                                                         | El buscador filtra por `is_logistics_phase`; el servidor no mira la fase (b1, c1)                                                                                        | **Sí**, por omisión: no hay regla que contradecir, y se puede meter cualquier vehículo                                                                                                                                          |
+| **Requisitos**                                                                   | Las dos columnas «Nota» y el preview del lote leen documento, dato y espera, bloqueantes, con el mismo evaluador que La cadena                                           | **No.** Es el lector mejor alineado de la sección                                                                                                                                                                               |
+| **Requisito de nacionalización**                                                 | El número de DUI y el pago viven en la declaración; el requisito de la fase mira **documentos**                                                                          | **Sí.** Se cumple una sin la otra (c2, c3)                                                                                                                                                                                      |
+| **Esperas**                                                                      | El lote las evalúa (`bulk-transition.ts:260`)                                                                                                                            | No                                                                                                                                                                                                                              |
+| **Mover de fase**                                                                | El lote llama a `change_vehicle_state`                                                                                                                                   | No                                                                                                                                                                                                                              |
+| **Claves**                                                                       | `logistics.shipment.write`, `logistics.customs.write` (RLS), pero la sección entra **por rol**                                                                           | **Sí** para un rol adicional: tiene la clave y no la pantalla (§1.f)                                                                                                                                                            |
+| **Catálogos configurables**                                                      | El pago de tributos reconoce la categoría de gasto y el tipo de documento por **dos UUID fijos** (`tax-payment.ts:16-19`, y el mismo en `logistics_customs_tax_status`)  | **Sí.** Los dos catálogos se editan y se borran desde la pantalla; el cableado no se entera                                                                                                                                     |
+| **Llegada estimada**                                                             | `shipments.eta` alimenta la alerta `shipment_eta_due`; `vehicle_transport.eta` alimenta el requisito «Llegada estimada»                                                  | **Sí.** Dos fechas para lo mismo                                                                                                                                                                                                |
+
+### 2.4 Formas de hacer coherente cada pantalla antes de mostrarla
+
+Sin elegir. Costo S/M/L y qué rompe. El precedente que vale para todas:
+`/china/contenedores` (C4) y `/repuestos/contenedores` (B8) son **vistas sobre el
+transporte**, no entidades.
+
+**Embarques — lista**
+
+| Opción | Qué es                                                                                                                                                                        | Costo | Qué rompe                                                                                                                                                                                                                              |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L-A    | **Vista sobre `vehicle_transport`**, como C4: una hoja `/logistica/contenedores` que agrupa por contenedor (o por referencia) y filtra por fase. `shipments` deja de listarse | L     | No hay «embarque planificado vacío»: un grupo existe cuando un vehículo tiene el dato. Los embarques de hoy sin contenedor (el backfill de A3 dejó `container_number` vacío) no agrupan. La alerta `shipment_eta_due` queda sin fuente |
+| L-B    | **La misma lista, alimentada por la configuración**: el alta ofrece la oferta de T1 y escribe también `vehicle_transport` de sus vehículos                                    | M     | Sigue habiendo dos fuentes; hay que decidir cuál gana cuando difieren y qué pasa al editar el transporte desde la ficha                                                                                                                |
+| L-C    | **Congelar**: la lista queda de sólo lectura más borrar, sin «Nuevo embarque»                                                                                                 | S     | No se crean embarques nuevos; el prorrateo de flete y el documento común quedan sólo para los existentes                                                                                                                               |
+
+**Embarques — detalle**
+
+| Opción | Qué es                                                                                                                                                                                                | Costo | Qué rompe                                                                                                                                                                      |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D-A    | **Detalle del grupo de transporte**: editar el contenedor entero con una RPC gemela de `set_china_container_transport` (PT409, una fila de auditoría por vehículo) y «Marcar llegó» = el lote de fase | L     | Desaparecen `status` y `arrived_at` (la llegada pasa a ser una fase, como dice RyF §3.1). La regla «no se toca la composición una vez que partió» no tiene dónde vivir         |
+| D-B    | **Subordinar la entidad**: `updateShipment` y `addVehicleToShipment` pasan a una RPC que en la misma transacción escribe `vehicle_transport`, y el alta de un vehículo mira su fase en el servidor    | M     | Mueve la matriz de `rbac-smoke` para `shipment_vehicles` si el `INSERT` directo se cierra. Hay que definir qué fases admiten embarque, y hoy no hay dónde configurarlo (§1.b)  |
+| D-C    | **Recortar a lo que es propio**: el detalle conserva sólo las tres operaciones masivas (flete, documento común, lote de fase) y pierde naviera, puertos y fechas, que se leen del transporte          | M     | Los datos de naviera y puertos de los embarques existentes quedan sin mostrarse (ya se copiaron en A3, salvo lo editado después). `markShipmentArrived` queda sin razón de ser |
+
+**Declaraciones — lista**
+
+| Opción | Qué es                                                                                                                                                        | Costo | Qué rompe                                                                                                                                                                          |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N-A    | **Vista por fase**: la lista pasa a ser «vehículos en la fase de nacionalización», agrupados por número de DUI guardado como dato del vehículo                | L     | La relación N:M (una DUI, varios vehículos) pasa a ser una agrupación por texto. El plazo de tributos (`tax_due_date`), que es de la DUI, se repite por vehículo                   |
+| N-B    | **La misma lista, visible sólo para lo que la fase admite**: se listan las declaraciones cuyos vehículos están en fases marcadas, y el resto va a un apartado | M     | Hace falta una marca por fase («acá se nacionaliza») que hoy no existe: es una regla de flujo más, con su soporte por flujo (§4 del diseño)                                        |
+| N-C    | **Congelar**, como L-C                                                                                                                                        | S     | Se pierde el único lugar donde vive el plazo de tributos y la acción «Registrar pago»; habría que llevar el pago a la ficha del vehículo, donde ya viven el gasto y el comprobante |
+
+**Declaraciones — detalle**
+
+| Opción | Qué es                                                                                                                                                                                | Costo | Qué rompe                                                                                                                                                                                           |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E-A    | **Volverla requisito**: claves de dato nuevas para USA («Tiene DUI», «Tributos pagados») que el motor evalúa leyendo la declaración, para pedirlas en la fase que el dueño elija      | M     | `_vehicle_field_is_set` está en producción y es `INVOKER`: cambia su cuerpo y sus tests de paridad. Una regla configurable pasaría a depender de una entidad que la política del 2026-09-23 esconde |
+| E-B    | **Atar la composición a la fase**: `addVehicleToCustomsDeclaration` exige, en el servidor, que el vehículo esté en una fase que admite nacionalización                                | M     | Necesita la misma marca por fase de N-B. Las declaraciones de hoy con vehículos en otras fases quedan fuera de regla (c1), y nada las migra                                                         |
+| E-C    | **Sacar el cableado**: la categoría «Tributos aduaneros» y el tipo «Comprobante de pago» dejan de ser dos UUID y pasan a ser una marca configurable (como «Se usa como» de Contactos) | M     | `logistics_customs_tax_status()` es la única definición de «DUI pagada» y está fijada por `test/sql-parity`. No resuelve por sí sola la atadura a la fase: es condición para las otras dos          |
+
+Lo que **no** hace falta cambiar en ninguna opción: el lote de fase de las dos
+pantallas, que ya pasa por la RPC y ya lee requisitos y esperas.
+
+---
+
+## 3. Qué sacó la política del 2026-09-23 de las demás superficies
+
+**Todo salió en un solo commit**: `015e6cab`, 2026-09-23,
+`feat(logistica): ocultar embarques y declaraciones de la interfaz` (76 archivos,
++579 −2193; no toca `supabase/`). El otro commit del día, `60fd2481`
+(`fix(logistica): corregir pagos y eliminar agrupaciones`), sólo toca las rutas de
+mantenimiento. Ningún commit posterior retira nada más. La política está escrita
+sólo en `src/features/logistica/README.md:18-33`; **`docs/DECISIONES.md` no tiene
+entrada del 2026-09-23** (salta del 2026-09-21 al 2026-10-01).
+
+| Superficie                            | Qué mostraba                                                                                                                                                | Qué queda en `b9325cc3`                                                                                                                                                                                                |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Nav de logística**                  | Un grupo «Se agrupan en» con «Embarques» (con su conteo) y «Declaraciones» (con «N vencidas», en rojo)                                                      | Nada. `LOGISTICS_NAV` tiene cinco destinos (`logistics-nav.ts:42-78`)                                                                                                                                                  |
+| **Explicador del flujo**              | La tarjeta «Acá entran un embarque y una declaración aduanera…», el caso «Una declaración vencida», y las cifras «Embarques» y «Declaraciones vencidas»     | Nada                                                                                                                                                                                                                   |
+| **Bandeja**                           | Los buckets «Vencido en aduana» y «Embarque por cerrar», las acciones «Ver declaración» y «Ver embarque», y la guía «Antes de empezar» con «Crear embarque» | No visible. La RPC `logistics_inbox_facts` **sigue calculando** `customs_overdue` y `shipment_pending` (recreada con esas columnas en `20261003200000`); el front no las lee                                           |
+| **La cadena**                         | La columna «Pertenece a» (referencia del embarque o número de DUI) y los filtros «Embarque» y «Canal de aforo»                                              | Sin controles. Los parámetros `?embarque=`, `?declaracion=` y `?aforo=` **se siguen aplicando** si vienen en la URL (`logistics-filters.ts:27-29,81`)                                                                  |
+| **¿Dónde está?**                      | La fila «Pertenece a», con la llegada estimada del embarque, o «Todavía no está en ningún embarque ni declaración»                                          | Nada                                                                                                                                                                                                                   |
+| **Ficha en logística**                | El cajón «Viaja con» y la tarjeta «Pertenece a», con enlaces al embarque y a la declaración y el plazo de tributos                                          | El cajón se llama «Relaciones» y muestra cliente y cotizaciones. `getVehicleActiveShipment` y `getVehicleActiveCustomsDeclaration` quedaron **sin ningún llamador** (`shipments.ts:241`, `customs.ts:309`)             |
+| **Ficha USA (`/vehiculos/usa/[id]`)** | Dos filas de texto, «Embarque» y «Declaración»                                                                                                              | Sólo la fila de documentos                                                                                                                                                                                             |
+| **Medición**                          | La tarjeta «Vence pronto» («ETA de embarque», «Vencimiento de tributos») con enlaces                                                                        | Nada visible; los filtros por URL del punto de La cadena también valen acá                                                                                                                                             |
+| **Dashboard**                         | El KPI «Vencen esta semana», la columna «Viaje», los botones «Embarque» y «Declaración» de cada tarjeta, y los dos tipos de aviso en la cola de trabajo     | Nada en `src/features/dashboard`                                                                                                                                                                                       |
+| **Alertas (SQL)**                     | `notify_customs_tax_due()` y `notify_shipment_eta_due()`, por cron                                                                                          | **No se quitaron.** Las dos funciones siguen definidas (`20260918130000_papelera_lectores_hijos.sql:174,256`) y ninguna migración las desprograma                                                                      |
+| **Notificaciones**                    | Las filas de esos dos tipos en la campanita, el listado y el push                                                                                           | Se **filtran al leer** (`notification-visibility.ts:7-15`), en las tres vías. Las filas se siguen insertando si el cron corre                                                                                          |
+| **Contactos**                         | En la ficha de una empresa, «Embarques» y «Declaraciones de aduana» con sus conteos, y el aviso de borrado que los contaba                                  | `empresas.ts` ya no lee esas tablas: el aviso de borrado dice «cualquier otro registro operativo» sin contar                                                                                                           |
+| **Configuración**                     | Textos de Puertos que decían «embarques»                                                                                                                    | Renombrados a «operaciones logísticas». `port-actions.ts:93-95` sigue contando `shipments` para el impacto de borrar un puerto. La matriz de Roles muestra «Gestionar embarques» y «Gestionar declaraciones de aduana» |
+
+**Sobre el cron, medido en local**: `cron.job` tiene cinco trabajos y **ninguno
+de logística** (`web-purgar-eventos`, `web-anonimizar-contactos`,
+`papelera-purgar`, `papelera-storage-gc`, `china-stalled-units`). Después del
+squash no hay `cron.schedule` para `logistics-customs-tax-due` ni
+`logistics-shipment-eta` en las migraciones. Si en producción siguen
+programados, **no se pudo determinar** desde el repo.
+
+Lo que quedó y roza la política (va a §4 como H12): las dos alertas vivas, las
+columnas de la bandeja que se calculan y no se leen, los filtros por URL, los dos
+nombres de permiso en la matriz de Roles, y dos documentos que quedaron viejos
+—la sección «Alertas» del README de logística (`:1709-1741`) describe las dos
+alertas como vigentes sin mencionar el filtro, y `CLAUDE.md` cita
+`getVehicleActiveShipment` como ejemplo de query «consumida desde `vehiculos`»,
+que ya no tiene llamadores—.
+
+---
+
+## 4. Huecos
+
+Lista única. Costo: **S** = un paso chico sin migración de producción o con una
+aditiva trivial; **M** = una migración con su red de tests, o varias pantallas;
+**L** = cambio de modelo o de varias features. El costo es el de **cerrar** el
+hueco, no una recomendación de hacerlo.
+
+| #   | Hueco                                                                                                                                                                                                                                                | Escenario  | Evidencia                                                                                                                                                                                         | Costo                                |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| H1  | **La fase de un vehículo USA se escribe sin la RPC.** `UPDATE vehicles SET current_state_id` por la API pasa para dueño, admin y el asesor creador: sin grafo, roles, requisitos, esperas ni historial. Un `INSERT` puede nacer en cualquier fase    | a, c, d, f | Sondas a4, d4, x1 y la fila «API directa» de §1.f. `20260907123007_remote_schema.sql:15703` (política sin columnas) y `:17345` (`GRANT ALL`). China y Repuestos cerrados: ea3, ra3                | M                                    |
+| H2  | **El requisito no es condición de permanencia.** El dato o el documento se vacía después de entrar y la entidad sigue en la fase y avanza                                                                                                            | a, c       | Sondas a5, ea5, ra5, x2. Comentario del cuerpo de `change_vehicle_state` («Sólo al ENTRAR…»). En Repuestos lo vacía otra persona con otra clave (el transporte del vehículo)                      | M                                    |
+| H3  | **Agregar un requisito no mira a quien ya está adentro.** La pantalla lo avisa al pasarlo a bloqueante («Los que ya están adentro no se tocan», «Hoy hay N adentro»), pero ninguna vista lista **quiénes** están en una fase sin cumplir lo que pide | a          | Sondas a1/a6, ea1/ea6, ra1/ra6. `flujos-screen.tsx:446-460`, `state-requirements-section.tsx:715`; «Revisar» no tiene un chequeo de esto (`flow-model.ts:845-992`)                                | S                                    |
+| H4  | **`addVehicleToShipment` no mira la fase** (sólo `status`), y la base no mira ni eso                                                                                                                                                                 | b          | Sondas b1, b2. `shipments-actions.ts:195-204`; el filtro por fase sólo está en `logistics-vehicle-search.client.ts:25-27`                                                                         | S                                    |
+| H5  | **Embarque y `vehicle_transport` son dos fuentes** de naviera, puertos y fechas. El alta no llena el transporte, `updateShipment` no lo actualiza y pueden contradecirse                                                                             | a, b       | Sondas a3, b4, b5. `shipments-actions.ts:99-123`; `docs/repuestos-y-flujos.md` §3.1 («no se sincroniza (es aceptado)»)                                                                            | M–L                                  |
+| H6  | **`markShipmentArrived` marca «arribado» y no mueve ninguna fase**; el riel del embarque y las fases son independientes                                                                                                                              | b          | Sonda b6. `shipments-actions.ts:380-396` (lo dice su propio comentario)                                                                                                                           | M                                    |
+| H7  | **El formulario de embarque no usa la oferta de T1**: todos los puertos disponibles y todas las empresas                                                                                                                                             | b          | `logistica/queries/shipments.ts` (`getShipmentFormCatalogs`), `logistica/queries/catalogs.ts` (`contact_companies` sin filtro)                                                                    | S                                    |
+| H8  | **La declaración y el pago de tributos no están atados a ninguna fase**: se declara en cualquier fase, se entra a nacionalización sin declaración, se sale sin pagar. No hay clave de dato de aduana                                                 | c          | Sondas c0–c4. `customs-actions.ts:205-215`; catálogo `_vehicle_state_requirement_fields()` (9 claves, ninguna de aduana)                                                                          | M                                    |
+| H9  | **El contenedor es texto libre y no mira la fase** en ningún flujo; el mismo número vale para un vehículo USA y una unidad China                                                                                                                     | b          | Sondas b3, eb1, eb3, rb1. `vehicle-transport-actions.ts:55-87`                                                                                                                                    | M                                    |
+| H10 | **Una espera se apaga desde el otro flujo**: cerrar el proyecto o pasar los repuestos a stock destraba al vehículo o a la unidad, con `parts.project.write` y sin rastro en el vehículo. Un repuesto agregado después no frena                       | d          | Sondas d5, d6, d7, ed4. Es diseño (`docs/flujos-por-origen.md` §3.3, §3.4): el hueco es que no queda dicho en ninguna pantalla ni en la bitácora del vehículo                                     | S                                    |
+| H11 | **Claves de logística sin pantalla para un rol adicional**, y el bloque «Flujos» no cuenta transporte, embarques ni declaraciones. `logistics.shipment.write` sin `logistics.read.all` crea embarques que no puede ver                               | f          | Sonda de roles (§1.f). `(logistica)/layout.tsx:68-72`; `role-flows.ts:530-594`                                                                                                                    | S (el bloque) · L (abrir la sección) |
+| H12 | **Restos de la política del 2026-09-23**: dos alertas SQL vivas, columnas de la bandeja calculadas sin lector, filtros por URL, dos permisos nombrados en Roles, dos funciones sin llamadores, y la decisión sin entrada en `DECISIONES.md`          | §3         | §3, tabla. `20260918130000_papelera_lectores_hijos.sql:174,256`; `notification-visibility.ts:7-15`; `logistics-filters.ts:27-29`                                                                  | S                                    |
+| H13 | **Dos UUID fijos deciden qué es «tributos pagados»** sobre dos catálogos que se editan y se borran desde la pantalla                                                                                                                                 | c          | `logistica/lib/tax-payment.ts:16-19`; el mismo literal en `logistics_customs_tax_status()`                                                                                                        | M                                    |
+| H14 | **Dos 308 aterrizan en rutas ocultas** (`/fase/…/embarque/[id]`, `/fase/…/dui/[id]`, `/nacionalizacion`)                                                                                                                                             | §2         | `fase/[stateId]/embarque/[shipmentId]/page.tsx:18`, `fase/[stateId]/dui/[declarationId]/page.tsx:14`, `nacionalizacion/page.tsx:30`. Permitido por la política; se anota por si las rutas cambian | S                                    |
+
+**Sobre H1**, porque es el único que no estaba en las hipótesis: ningún código de
+`src/` escribe `vehicles.current_state_id` fuera de la RPC en un cambio de fase;
+el hueco es de la base, no de una pantalla. Cerrarlo es lo que China y Repuestos
+ya hicieron (grants por columna), con la diferencia de que `vehicles` está en
+producción y tiene escritores legítimos de las demás columnas (el scraper, el
+alta, la vitrina): por eso M y no S. Mientras siga abierto, todo veredicto de la
+columna USA lleva la salvedad «por la RPC».
+
+### Hipótesis del pedido
+
+| Hipótesis                                                                                            | Resultado      | Evidencia                                |
+| ---------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------- |
+| `addVehicleToShipment` sólo mira `status`, sin fase en el servidor (la fase sólo filtra el buscador) | **Confirmada** | b1; y la base tampoco mira `status` (b2) |
+| `upsertVehicleTransport` escribe en cualquier fase                                                   | **Confirmada** | b3                                       |
+| Un requisito se evalúa al entrar y el dato se puede borrar después                                   | **Confirmada** | a5, ea5, ra5, x2                         |
+| `markShipmentArrived` marca «arribado» sin mover ninguna fase                                        | **Confirmada** | b6                                       |
+| `updateShipment` no llega a `vehicle_transport` (RyF §3.1)                                           | **Confirmada** | b5                                       |
+
+### Documentos que hoy no dicen lo que hace el código
+
+No se corrigió ninguno; se anotan para quien los toque.
+
+- `CLAUDE.md`, «Dirección de dependencia entre features»: cita
+  `logistica/queries/shipments#getVehicleActiveShipment` como consumida desde
+  `vehiculos`. No tiene llamadores desde `015e6cab`.
+- `src/features/logistica/README.md:1709-1741` («Alertas»): describe
+  `customs_tax_due` y `shipment_eta_due` como alertas vigentes; desde la política
+  se filtran al leer.
+- `docs/flujos-por-origen.md` §6.2: «el grafo y los requisitos sí: documentos,
+  datos y esperas frenan igual». Es cierto de la RPC; el documento no dice que en
+  USA la fase también se escribe por fuera (H1), y sí lo dice de China (`:1733`).
+
+---
+
+## Anexo: el arnés de las sondas
+
+Cuatro guiones, cada uno una transacción que termina en `ROLLBACK`. Todos usan el
+mismo par de funciones temporales:
+
+```sql
+-- Ejecuta p_sql como `authenticated` con los claims de p_actor. Si pasa, lo escrito
+-- QUEDA dentro de la transacción (lo deshace el ROLLBACK final); si falla, sólo esa
+-- sentencia se deshace y se anota el SQLSTATE y el mensaje.
+create function pg_temp.try(p_label text, p_actor text, p_sql text) returns void
+language plpgsql as $$
+declare v_rows bigint;
+begin
+  begin
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', pg_temp.id(p_actor)), true);
+    set local role authenticated;
+    execute p_sql;
+    get diagnostics v_rows = row_count;
+    reset role;
+    raise notice 'SONDA|%|%|PASA|filas=%', p_label, p_actor, v_rows;
+  exception when others then
+    reset role;
+    raise notice 'SONDA|%|%|RECHAZA %|%', p_label, p_actor, sqlstate, sqlerrm;
+  end;
+end $$;
+```
+
+`pg_temp.ask` es igual, pero devuelve un valor, y con actor `NULL` lee como
+`postgres` (para mirar el estado sin la RLS de por medio).
+
+| Guion             | Actores                                           | Fixtures (como `postgres`, dentro de la transacción)                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| USA (a–d, x)      | dueño, admin, asesor                              | Cuatro vehículos del seed, uno reasignado al asesor como creador; se les quita embarque, declaración, transporte y proyecto. Se borra el requisito de documento de «Embarcado (naviera)». Fases de Repuestos insertadas a mano |
+| China y Repuestos | dueño                                             | Fases y transiciones creadas con las RPC de configuración; cuatro unidades sin cotización; dos proyectos (uno de la unidad, uno de un vehículo USA) y cuatro repuestos                                                         |
+| Roles (f)         | dueño, admin, asesor, asesor con el rol adicional | El rol se crea y se otorga con `rbac_create_role` y `rbac_grant_role`, como el dueño. Los fixtures vuelven a su punto de partida antes de cada actor                                                                           |
+
+Dos resultados de la sonda de roles son artefactos del orden y no hallazgos: el
+admin recibe `23505` («ya es requisito de…») al configurar porque el requisito
+que agregó el dueño sigue en la transacción —el gate de permiso lo pasó—, y ve
+una declaración más por la misma razón.
+
+Identidades: los perfiles del seed (`owner@importadora.bo`,
+`admin@importadora.bo`, `asesor1@…`, `asesor2@…`). Los ids de las filas de sonda
+son literales reconocibles (`aaaaaaaa-…`, `1111…`), y ninguno existe después.
