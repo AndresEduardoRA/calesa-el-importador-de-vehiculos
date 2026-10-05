@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 
 import {
   MANIFEST_CHECK_CONSTRAINTS,
+  MANIFEST_COLUMN_INSERT_GRANTS,
   MANIFEST_COLUMN_UPDATE_GRANTS,
   MANIFEST_FUNCTIONS,
   MANIFEST_POLICIES,
@@ -202,6 +203,7 @@ interface RawSnapshot {
   policies: Record<string, SqlPolicySnapshot>
   duplicatePolicies: string[]
   columnUpdateGrants: Record<string, string[]>
+  columnInsertGrants: Record<string, string[]>
   triggers: Record<string, SqlTriggerSnapshot>
   duplicateTriggers: string[]
   checkConstraints: Record<string, SqlCheckConstraintSnapshot>
@@ -255,6 +257,16 @@ grants as (
      and cp.privilege_type  = 'UPDATE'
      and cp.grantee         = 'authenticated'
      and cp.table_name::text = any(${sqlTextArray(MANIFEST_COLUMN_UPDATE_GRANTS)})
+   group by cp.table_name
+),
+insert_grants as (
+  select cp.table_name::text as name,
+         jsonb_agg(cp.column_name::text order by cp.column_name) as cols
+    from information_schema.column_privileges cp
+   where cp.table_schema    = 'public'
+     and cp.privilege_type  = 'INSERT'
+     and cp.grantee         = 'authenticated'
+     and cp.table_name::text = any(${sqlTextArray(MANIFEST_COLUMN_INSERT_GRANTS)})
    group by cp.table_name
 ),
 trgs as (
@@ -443,6 +455,7 @@ select jsonb_build_object(
   'duplicatePolicies',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from pols group by name having count(*) > 1) d),
   'columnUpdateGrants', (select coalesce(jsonb_object_agg(name, cols), '{}'::jsonb) from grants),
+  'columnInsertGrants', (select coalesce(jsonb_object_agg(name, cols), '{}'::jsonb) from insert_grants),
   'triggers',           (select coalesce(jsonb_object_agg(name, obj), '{}'::jsonb) from trgs),
   'duplicateTriggers',  (select coalesce(jsonb_agg(name order by name), '[]'::jsonb)
                            from (select name from trgs group by name having count(*) > 1) d),
@@ -523,6 +536,12 @@ export function buildSnapshot(): SchemaSnapshot {
       [],
     ),
     ...checkComplete(
+      'El GRANT INSERT por columna sobre public.',
+      MANIFEST_COLUMN_INSERT_GRANTS,
+      raw.columnInsertGrants,
+      [],
+    ),
+    ...checkComplete(
       'El trigger',
       MANIFEST_TRIGGERS,
       raw.triggers,
@@ -580,6 +599,7 @@ export function buildSnapshot(): SchemaSnapshot {
     functions: sortKeys(raw.functions),
     policies: sortKeys(raw.policies),
     columnUpdateGrants: sortKeys(raw.columnUpdateGrants),
+    columnInsertGrants: sortKeys(raw.columnInsertGrants),
     triggers: sortKeys(raw.triggers),
     checkConstraints: sortKeys(raw.checkConstraints),
     probes: sortKeys(raw.probes),

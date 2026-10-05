@@ -10939,3 +10939,104 @@ Ninguno. Los tests de pantalla, de `sql-parity` y de e2e existentes pasan sin to
 - **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` y `baseline-policies.sql` **idénticos** (sin política, tabla ni clave nuevas); `state_transition` sin una línea de diferencia. Anotado en el historial de `docs/rbac/README.md`.
 - **e2e: la suite completa, 224 de 224** (21,1 min, una sola corrida, sin reintentos; los 221 de H2 más los 3 de `fuera-de-regla.spec.ts`), sobre un `db reset` limpio con kong reiniciado. Después de esa corrida se hizo un cambio de redacción de una línea (la frase del confirm de «cambiar la forma» empieza en minúscula tras «Con este formato,»; tiene su test unitario) y se volvieron a correr los specs `flujos-*` y `fuera-de-regla` sobre el estado final. Nuevo: `e2e/fuera-de-regla.spec.ts` (3 tests): por cada una de las tres causas, aparece y **desaparece** en el inspector y en la ficha —USA: volver bloqueante la naviera desde la pantalla y cargarla;
   China: rechazar y volver a aprobar el BL; Repuestos: vaciar y volver a cargar la naviera del vehículo desde su ficha—. Ningún test existente cambió.
+
+## 2026-10-05 — H15 de la auditoría de coherencia: la identidad, la papelera, la subasta, el lead y la vitrina de un vehículo USA no se escriben por la API
+
+**Problema** (`docs/auditoria-coherencia.md`, H15; lo encontró H1). Al cerrar H1 `vehicles` quedó con `UPDATE` por columna **sacándole sólo `current_state_id`**: el resto siguió como estaba, y el `INSERT`
+seguía con el privilegio de tabla. A quien ya podía editar la fila —el dueño, el admin y el asesor que la creó— la API le dejaba: mandar un vehículo a la papelera sin `trash_vehicles` (`deleted_at` + `trash_batch_id`
+juntos pasan el CHECK `vehicles_trash_pair_chk`; sin lote propio, sin hijos, sin el aviso de repuestos en curso), reasignarlo (`created_by`: el dueño y el admin; la política lo deja pasar), mover la clave primaria
+(`id`; las rutas de Storage cuelgan de ella), publicarlo o fijar su precio base sin la clave `vehicles.showcase.write`, elegir a qué fase lo mueve el cron de subasta, o vincularlo a un lead sin `link_vehicle_to_lead`.
+Y un `INSERT` podía nacer ya borrado, con vitrina, con lead o con la subasta procesada. **Ningún código de `src/` lo hace**: el hueco era de la base.
+
+### Quién escribe cada columna, medido
+
+Se buscó en el catálogo vivo (el cuerpo de **todas** las funciones de `public`, con y sin comillas; triggers; reglas), en `src/` (todo `.from('vehicles')` y las RPC), en `supabase/functions`, en la seed, en `e2e/fixtures/db.ts`,
+en `scripts/` y en `test/sql-parity/`. Se amplía la tabla de H1 (entrada del 2026-10-04). Las **nueve** funciones que escriben `vehicles` son `SECURITY DEFINER` de `postgres` —ninguna es `INVOKER`—: no pasan por el `GRANT`
+ni por la RLS, así que **ninguna RPC de la papelera dependía de él y no hubo que cambiarle el modo a ninguna**.
+
+| Columna                                                                  | Escritor legítimo                                                                                      | Cerrada por UPDATE | Cerrada al nacer (INSERT)   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------ | --------------------------- |
+| `id`                                                                     | nadie: `uuid_generate_v4()`; el alta (`createVehicleFromForm`) **no lo manda**                         | sí                 | sí                          |
+| `created_by`                                                             | sólo el alta (INSERT, `created_by: user.id`; la política exige `= auth.uid()`). Nada lo cambia después | sí                 | **no**: la política lo rige |
+| `deleted_at`, `deleted_by`, `trash_batch_id`                             | la papelera: `trash_vehicles`, `trash_restore`, `_trash_purge_one`                                     | sí                 | sí                          |
+| `current_lead_id`                                                        | `link_vehicle_to_lead`, `unlink_vehicle_from_lead`, `trash_vehicles`, `trash_restore`                  | sí                 | sí                          |
+| `auction_processed_at`                                                   | `process_ended_auctions`                                                                               | sí                 | sí                          |
+| `auction_auto_state_id`                                                  | **nadie la escribe**; la leen `process_ended_auctions` (a qué fase mueve) y `delete_vehicle_state`     | sí                 | sí                          |
+| `is_public`, `public_highlight`, `public_price_usd`, `public_price_note` | `set_vehicle_showcase` (exige `vehicles.showcase.write`)                                               | sí                 | sí                          |
+| `public_slug`                                                            | el trigger `vehicles_set_public_slug` (`NEW.public_slug :=`, no pasa por privilegios de columna)       | sí                 | sí                          |
+
+### Qué se cambió
+
+`20261005110000_vehicles_identity_and_trash_columns_closed.sql` — aditiva (sin tabla, función, política ni columna nuevas), una sola transacción, **ninguna función ni política tocadas**:
+
+1. **UPDATE.** `REVOKE UPDATE (…)` de las trece columnas a `authenticated`. El mecanismo es el de H1: lo único que cierra un `UPDATE` es el privilegio de columna (la política no ve `OLD`). Un `UPDATE` que nombra una
+   de ellas da `42501` aunque le ponga el mismo valor. Quedan 49 columnas con `UPDATE` (63 − 13 − `current_state_id`).
+2. **INSERT.** `REVOKE INSERT` de tabla y `GRANT INSERT` por columna: las 51 que no son las doce que no se escriben al nacer (las trece menos `created_by`). Nacen con su `DEFAULT` o `NULL` (`is_public` nace en `true`, como
+   siempre). `current_state_id` queda en la lista: la política de H1 (`current_state_id IS NULL`) sigue rigiéndola, idéntica.
+
+### Decisiones
+
+1. **`deleted_*` y `trash_batch_id` se cierran por privilegio de INSERT, no con un `IS NULL` en la política.** Se pidió «que nazcan vacías, como `current_state_id` en H1»; el resultado es el mismo (nacen vacías) y es más estricto
+   (nombrarlas, aun con `NULL`, da `42501`). Y es el único mecanismo que cierra también `id`: una política ve la fila ya completa y no distingue lo escrito de lo que dejó el `DEFAULT`.
+2. **`trash_batch_id` entra aunque el título de H15 dice `deleted_*`.** La evidencia de H15 (el `GRANT` que trae «id, created_by, deleted_at, deleted_by, trash_batch_id») la nombra, y no se puede dejar afuera: `deleted_at` sola
+   no entra (el CHECK la ata a `trash_batch_id`), pero con las dos juntas sí. Cerrar `deleted_*` sin ella cerraba a medias.
+3. **`created_by`: nadie lo cambia después del alta**, así que se cierra el `UPDATE`. Si algún día hace falta «reasignar un vehículo», es una RPC con su regla, no un `PATCH`.
+4. **Se cierran las columnas que, escritas por PATCH, se saltean una regla de la app y cuyos escritores son todos `DEFINER` o un trigger:** la subasta, el lead y la vitrina (con su precio base). La vitrina y el precio por sus
+   RPC siguen igual; el precio recalculado por PATCH sigue abierto (H16, abajo).
+5. **Lo que se paga, como en H1:** una columna nueva de `vehicles` no es editable ni insertable por la API hasta que se le da su `GRANT`. `vehicle-phase-writes.sql-parity.test.ts` nombra la lista exacta de las dos
+   (`CLOSED_BY_UPDATE`, con el motivo de cada una, y `CLOSED_BY_INSERT`) y compara contra las columnas de los tipos generados.
+6. **El snapshot guarda también los `GRANT INSERT` por columna** (`columnInsertGrants`, del manifiesto `MANIFEST_COLUMN_INSERT_GRANTS = ['vehicles']`): sin eso el cierre del INSERT sólo lo medía la base viva.
+
+### Las columnas que ningún escritor del cliente toca y **no** se cerraron
+
+Se revisó cada una; ninguna saltea una regla de la app. Quedan abiertas a propósito (cerrarlas es otra decisión):
+
+| Columna                                                     | Por qué no                                                                                                                                                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `created_at`                                                | Nadie la escribe. Es una marca de auditoría, no una regla: un `PATCH` la «backdatea» y no cambia lo que la app permite                                                                         |
+| `updated_at`                                                | La sella el trigger `set_updated_at` en cada `UPDATE`: lo que mande el cliente lo pisa                                                                                                         |
+| `port_id`                                                   | Nadie la escribe (FK `ON DELETE SET NULL`); ninguna función ni trigger valida quién ni qué puerto. No hay regla que se salte                                                                   |
+| `auction_instant_utc`, `auction_end_utc`, `last_scraped_at` | Sin escritor ni regla que las lea (sólo `search_quote_vehicles` muestra `auction_end_utc`; el cron usa `auction_end_at`). Columnas heredadas del scraper                                       |
+| `brand`, `model`                                            | Las deriva el trigger de `name` **sólo si nadie las escribió** («una corrección a mano manda sobre la heurística», su propio comentario): escribirlas es un uso previsto, no una regla saltada |
+
+Además, **`updated_by`** (sellado de auditoría: lo escribe el cliente en la edición y las fotos, y los `DEFINER` con `auth.uid()`) podría cerrarse más adelante; por eso los controles usan `color`, un dato de negocio que el
+formulario siempre escribe, y no `updated_by`.
+
+### Lo que se vio y no se tocó
+
+- **H16 (nueva, sin arreglar): el precio recalculado se escribe por PATCH sin `vehicles.showcase.write`.** Las seis columnas `public_price_{from,to}_usd`, `_version_id`, `_blue`, `_official` y `_at` tienen un escritor del
+  cliente (`writePublicPrice` y `recalculateAllUsaPublicPrices` en `cotizaciones/public-price-actions.ts`, a propósito, «sin depender de que conserve la clave»), así que **quedan abiertas**. La evaluación está en la
+  auditoría (H16): **sí las muestra la web pública** (`web.vehiculos_usa/china/oficina`: `precio_usd`, `precio_hasta_usd`, `precio_bob`, `precio_bob_hasta`) y **`apply_vehicle_public_price` no calcula nada en el servidor**:
+  valida la forma (par desde/hasta, no negativo, orden, tipos de cambio > 0) y escribe lo que le mandan.
+- **`TRUNCATE`, `REFERENCES` y `TRIGGER`** siguen concedidos a `authenticated` sobre `vehicles` (de tabla; `anon` no tiene nada). `TRUNCATE` no pasa por la RLS ni por los privilegios de columna; PostgREST no lo expone, así
+  que hoy no se llega por la API, pero es un privilegio de más —y la tabla no es la única—. Se anota y no se toca (`CLAUDE.md`: «anon siempre cerrado» no cubre a `authenticated`).
+- **`catalog_vehicles` y `office_vehicles` tienen el mismo patrón** (`GRANT UPDATE` de tabla, sin recorte por columna): `is_public`, el precio y la papelera de China y Oficina se escriben por PATCH para admin y owner (la RLS
+  les deja sólo a ellos la fila). H15 es sólo de `vehicles`; no se tocaron.
+- **El `INSERT` sigue aceptando `created_at`, `updated_at` y las demás columnas de la lista abierta** (backdatear un alta, por ejemplo). Es la misma lista de arriba.
+- **H2–H14 no se tocaron.**
+
+### Los tests y controles existentes que cambiaron (aprobados antes de tocarlos)
+
+Cuatro, todos por la misma razón —cerrar lo que H15 cierra los dejaba midiendo otra cosa o abortando—, y ninguno cambió lo que mide:
+
+- `vehiculos/lib/vehicle-phase-writes.sql-parity.test.ts`, «toda columna … salvo la fase»: fijaba a propósito «la única columna sin `GRANT` es `current_state_id`»; ahora fija ese conjunto **más** las cerradas por H15
+  (`CLOSED_BY_UPDATE`). Se sumó el test de que ninguna cerrada la escribe una action de `src/`, y los de INSERT.
+- `test/sql-parity/vehicle-showcase-probe.ts:204` y F20, control 2 (`leak-guardrails-smoke.sql`): medían «la RLS no se abrió: el `UPDATE` directo de un asesor que no creó el vehículo da 0 filas» **escribiendo
+  `is_public`**; con la columna cerrada da `42501` antes de llegar a la RLS (y `gen:sql-snapshot` abortaba). Ahora escriben `color = color`, que sigue abierta y mide lo mismo.
+- F34, control: afirmaba que `is_public` y `public_price_note` siguen escribibles («la vitrina») —la afirmación que H15 invierte a propósito—; ahora el control nombra `color` y la edición escribe `color`.
+
+### Verificación
+
+- `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal) y `docker restart supabase_kong_ip`; la migración 133 aplicada. `pnpm gen:types` no cambia ni un byte;
+  `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings.
+- **Tests:** `pnpm test` verde (**5310** sobre la base limpia, +6 sobre los 5304 de H3; el único skip es el generador opt-in del golden de tarjetas). Nuevos: los de `vehicle-phase-writes.sql-parity.test.ts` (cada
+  columna cerrada con su motivo, por UPDATE y por INSERT, y que ninguna la escribe `src/`). `test/sql-parity/schema-snapshot.json` regenerado: su delta es el digest, el nombre de la migración, el `GRANT UPDATE` de
+  `vehicles` sin las trece, y el `columnInsertGrants` nuevo (51 columnas); **ninguna sonda cambió su resultado**.
+- **`rbac-smoke --check`** sobre `db reset` limpio, antes de cualquier e2e: `baseline.csv` y `baseline-policies.sql` **idénticos** (sin política, tabla ni clave nuevas); `state_transition` sin una línea. El barrido
+  `rls_sweep` no nombra ninguna de las columnas cerradas, así que no las mide: las mide F37.
+- **`pnpm verify:leaks`: 457 OK · 0 FAIL** (los 440 de antes y los 17 de **F37**: el privilegio por columna, el PATCH de las trece por el dueño, el admin y el asesor creador —también con el mismo valor y con la papelera
+  forjada—, el INSERT de las doce, `created_by` de otro, y los controles: el alta, la edición, el precio recalculado por PATCH, `set_vehicle_showcase`, `apply_vehicle_public_price`, el vínculo con el lead y la papelera
+  entera —vista previa con el aviso de repuestos en curso, mandar, restaurar, purgar, y el asesor creador mandando el suyo—). **Se probó rompiéndolo a propósito:** con `is_public` y `deleted_at` reabiertas por `UPDATE`
+  y `current_lead_id` por `INSERT`, F37 da 5 FAIL; los grants se restauraron (49 de UPDATE y 51 de INSERT).
+- **e2e: la suite completa, 224 de 224** (21,1 min, una sola corrida, sin reintentos), sobre un `db reset` limpio con kong reiniciado. Incluye la papelera por su pantalla (mandar, restaurar, purgar y el aviso de
+  repuestos en curso), el alta, la edición y la vitrina. Ningún test e2e cambió.

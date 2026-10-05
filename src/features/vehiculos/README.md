@@ -98,6 +98,18 @@ no tiene `UPDATE` sobre esa columna y el `INSERT` sólo entra con
 `current_state_id IS NULL`—. Quien mande esa columna por PostgREST recibe `42501`,
 aunque sea con el mismo valor.
 
+**Tampoco se escriben desde acá la identidad, la papelera, la subasta, el lead ni la
+vitrina** (H15, `docs/DECISIONES.md`, 2026-10-05): `id`, `created_by` (sólo el alta),
+`deleted_at`/`deleted_by`/`trash_batch_id` (la papelera: `trash_vehicles`,
+`trash_restore`, `_trash_purge_one`), `auction_auto_state_id` y
+`auction_processed_at` (el cron `process_ended_auctions`), `current_lead_id`
+(`link_vehicle_to_lead`/`unlink_vehicle_from_lead`) y `is_public`, `public_highlight`,
+`public_price_usd`, `public_price_note` y `public_slug` (`set_vehicle_showcase` y el
+trigger del slug). Un `UPDATE` que las nombra da `42501`, y un `INSERT` que las
+nombra también (el alta nace con sus `DEFAULT`). El precio recalculado
+(`public_price_{from,to}_usd`, `_version_id`, `_blue`, `_official`, `_at`) **sí** se
+escribe por `UPDATE` directo (`writePublicPrice`) y sigue abierto: es H16.
+
 **Lo que la fase pide no se vacía (H2).** Mientras un vehículo está en una fase, la
 base rechaza (`23514`, con un mensaje que nombra el vehículo, la fase y el requisito)
 dejar vacío un dato que esa fase pide como bloqueante —el **VIN** y el **cliente
@@ -668,9 +680,10 @@ recibir `kind='bulk'` desde la etapa 5.
 ## Puntos de extensión
 
 - **Nuevo campo del vehículo**: columna en `vehicles` (BD) **+ su
-  `GRANT UPDATE ("columna") ON "public"."vehicles" TO "authenticated"`** —desde H1
-  `authenticated` no tiene el `UPDATE` de tabla, así que sin el `GRANT` la columna
-  no se edita por la API y `vehicle-phase-writes.sql-parity.test.ts` la nombra—
+  `GRANT UPDATE ("columna")` y su `GRANT INSERT ("columna") ON "public"."vehicles"
+TO "authenticated"`** —desde H1 y H15 `authenticated` no tiene el `UPDATE` ni el
+  `INSERT` de tabla, así que sin el `GRANT` la columna no se edita ni se da de alta
+  por la API y `vehicle-phase-writes.sql-parity.test.ts` la nombra—
   → `pnpm gen:types` → descriptor en `lib/form-fields.ts` (se renderiza solo) →
   mostrarlo en `vehicle-detail-sections/vehicle-overview-card.tsx`.
 - **Nueva imagen/columna de imagen**: `lib/vehicle-images.ts` (fuente única) —

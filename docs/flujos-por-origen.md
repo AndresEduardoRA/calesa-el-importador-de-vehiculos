@@ -1117,7 +1117,8 @@ enum y la clave) decidiendo lo mismo hasta que la Fase 6 saque una.
   y esperas frenan igual.
 - **La fase sólo se escribe por esta RPC** (H1, 2026-10-04): `authenticated` no tiene `UPDATE` sobre
   `vehicles.current_state_id` ni el `INSERT` nace en una fase, como en `china_units` y `part_items`
-  (`docs/DECISIONES.md`, «H1 de la auditoría de coherencia»).
+  (`docs/DECISIONES.md`, «H1 de la auditoría de coherencia»). H15 (2026-10-05) cierra además, por
+  `UPDATE` y al nacer, la identidad, la papelera, la subasta, el lead y la vitrina de `vehicles`.
 - **Y lo que la fase pide no se vacía** (H2, 2026-10-04): los requisitos bloqueantes se evalúan al entrar —acá— y,
   mientras la entidad siga en la fase, la base rechaza vaciar el dato o quitar el documento (`docs/DECISIONES.md`,
   «H2 de la auditoría de coherencia»).

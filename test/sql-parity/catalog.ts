@@ -212,6 +212,8 @@ export interface SchemaSnapshot {
   policies: Record<string, SqlPolicySnapshot>
   /** Por tabla, las columnas con `GRANT UPDATE` a `authenticated`. */
   columnUpdateGrants: Record<string, string[]>
+  /** Por tabla, las columnas con `GRANT INSERT` a `authenticated` (sólo las del manifiesto). */
+  columnInsertGrants: Record<string, string[]>
   triggers: Record<string, SqlTriggerSnapshot>
   checkConstraints: Record<string, SqlCheckConstraintSnapshot>
   /** Por sonda, las funciones de `public` que la mencionan en su cuerpo. */
@@ -410,6 +412,15 @@ export function columnUpdateGrants(table: string): string[] {
   const cols = loadSnapshot().columnUpdateGrants[table]
   if (cols == null) {
     throw missing('un GRANT UPDATE por columna sobre public.', table)
+  }
+  return cols
+}
+
+/** Columnas con `GRANT INSERT` a `authenticated`, ordenadas. */
+export function columnInsertGrants(table: string): string[] {
+  const cols = loadSnapshot().columnInsertGrants[table]
+  if (cols == null) {
+    throw missing('un GRANT INSERT por columna sobre public.', table)
   }
   return cols
 }

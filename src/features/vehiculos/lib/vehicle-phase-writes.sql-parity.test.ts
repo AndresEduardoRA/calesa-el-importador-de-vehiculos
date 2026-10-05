@@ -3,6 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+  columnInsertGrants,
   columnUpdateGrants,
   sqlPolicy,
 } from '../../../../test/sql-parity/catalog'
@@ -33,8 +34,15 @@ import {
  * columnas de los tipos generados (`pnpm gen:types`, que es el paso 1 de
  * «Tras un cambio de schema») y el test nombra la que falta.
  *
+ * H15 (migración `20261005110000`) amplía el conjunto sin GRANT: la identidad, la
+ * papelera y lo que gobierna una RPC tampoco se escriben por la API, ni por UPDATE
+ * ni al nacer (INSERT por columna). `CLOSED_BY_UPDATE` y `CLOSED_BY_INSERT` nombran
+ * cada columna con su motivo; el test que antes fijaba «sólo `current_state_id`»
+ * fija ahora «`current_state_id` más ésas».
+ *
  * La conducta (a4 y x1 de la auditoría: UPDATE directo e INSERT en una fase dan
- * 42501) la mide `pnpm verify:leaks`, bloque F34, contra la base. Esto lee el
+ * 42501; y el PATCH y el INSERT de cada columna de H15) la miden `pnpm verify:leaks`,
+ * bloques F34 y F37, contra la base. Esto lee el
  * catálogo congelado: no necesita una base levantada (ver la cabecera de
  * `test/sql-parity/catalog.ts`).
  */
@@ -99,6 +107,49 @@ const WRITTEN_BY_SRC: Record<string, readonly string[]> = {
   ],
 }
 
+/**
+ * Las columnas que `authenticated` NO puede escribir por UPDATE, y por qué (H1 y H15).
+ * Escribe cada una, y sólo ésa, una función `SECURITY DEFINER` de `postgres` o un trigger:
+ * ninguna `action` de `src/` las manda en un `.update()`.
+ */
+const CLOSED_BY_UPDATE: Record<string, string> = {
+  current_state_id: 'H1: la fase sólo la mueve change_vehicle_state',
+  id: 'nadie: lo da uuid_generate_v4() al insertar',
+  created_by: 'sólo el alta (INSERT); nada lo cambia después',
+  deleted_at: 'la papelera: trash_vehicles, trash_restore, _trash_purge_one',
+  deleted_by: 'la papelera: trash_vehicles, trash_restore, _trash_purge_one',
+  trash_batch_id:
+    'la papelera (con deleted_at: vehicles_trash_pair_chk las ata)',
+  auction_auto_state_id:
+    'nadie la escribe; la lee process_ended_auctions (a qué fase mueve)',
+  auction_processed_at: 'process_ended_auctions',
+  current_lead_id: 'link/unlink_vehicle_to_lead y la papelera',
+  is_public: 'set_vehicle_showcase (la clave vehicles.showcase.write)',
+  public_highlight: 'set_vehicle_showcase',
+  public_price_usd: 'set_vehicle_showcase',
+  public_price_note: 'set_vehicle_showcase',
+  public_slug: 'el trigger vehicles_set_public_slug',
+}
+
+/**
+ * Las columnas que `authenticated` NO puede escribir al INSERTAR (H15): nacen con su DEFAULT o
+ * NULL. Las de `CLOSED_BY_UPDATE` menos las dos que el alta sí manda o que gobierna la política:
+ * `created_by` (el alta lo manda y la política exige `= auth.uid()`) y `current_state_id` (la
+ * política de H1 exige `IS NULL`; sigue siendo quien la gobierna).
+ */
+const CLOSED_BY_INSERT = Object.keys(CLOSED_BY_UPDATE).filter(
+  (c) => c !== 'created_by' && c !== 'current_state_id',
+)
+
+/** Lo que `createVehicleFromForm` manda en su INSERT (vehiculos/actions/vehicle-crud.ts). */
+const INSERTED_BY_SRC: readonly string[] = [
+  ...WRITTEN_BY_SRC['la edición del vehículo']!.filter(
+    (c) => c !== 'updated_by',
+  ),
+  ...WRITTEN_BY_SRC['las fotos']!,
+  'created_by',
+]
+
 /** Las columnas de `vehicles` según los tipos generados (`Row`). */
 function vehicleColumns(): string[] {
   const types = fs.readFileSync(
@@ -123,15 +174,22 @@ describe('la fase de un vehículo USA no se escribe por la API (H1)', () => {
     expect(granted).not.toContain('current_state_id')
   })
 
-  it('toda columna de vehicles es escribible salvo la fase: una columna nueva sin GRANT UPDATE queda a la vista', () => {
+  it('toda columna de vehicles es escribible salvo las cerradas: una columna nueva sin GRANT UPDATE queda a la vista', () => {
     const columns = vehicleColumns()
     expect(columns).toContain('current_state_id')
-    // Si falla con una columna distinta de `current_state_id`: falta su
+    // Si falla con una columna que no está en CLOSED_BY_UPDATE: falta su
     // `GRANT UPDATE ("columna") ON "public"."vehicles" TO "authenticated"` en
     // la migración que la creó (y `pnpm gen:sql-snapshot`).
-    expect(columns.filter((c) => !granted.includes(c))).toEqual([
-      'current_state_id',
-    ])
+    expect(columns.filter((c) => !granted.includes(c)).sort()).toEqual(
+      Object.keys(CLOSED_BY_UPDATE).sort(),
+    )
+  })
+
+  it('ninguna columna cerrada la escribe una action de src/ por PostgREST (H15)', () => {
+    const written = Object.values(WRITTEN_BY_SRC).flat()
+    expect(
+      Object.keys(CLOSED_BY_UPDATE).filter((c) => written.includes(c)),
+    ).toEqual([])
   })
 
   it.each(Object.entries(WRITTEN_BY_SRC))(
@@ -155,5 +213,33 @@ describe('un vehículo USA nace sin fase (H1)', () => {
     expect(insert.withCheck).toMatch(/is_blocked/)
     expect(insert.withCheck).toMatch(/created_by = auth\.uid\(\)/)
     expect(insert.roles).toEqual(['authenticated'])
+  })
+})
+
+describe('un vehículo USA nace sin identidad ni papelera ni vitrina ni lead ni subasta (H15)', () => {
+  const inserted = columnInsertGrants('vehicles')
+
+  it('`authenticated` no tiene GRANT INSERT sobre ninguna columna cerrada al nacer', () => {
+    expect(inserted.filter((c) => CLOSED_BY_INSERT.includes(c))).toEqual([])
+  })
+
+  it('toda columna de vehicles es insertable salvo las cerradas: una columna nueva sin GRANT INSERT queda a la vista', () => {
+    // Si falla con una columna que no está en CLOSED_BY_INSERT: falta su
+    // `GRANT INSERT ("columna") ON "public"."vehicles" TO "authenticated"` en la
+    // migración que la creó (y `pnpm gen:sql-snapshot`).
+    expect(
+      vehicleColumns()
+        .filter((c) => !inserted.includes(c))
+        .sort(),
+    ).toEqual([...CLOSED_BY_INSERT].sort())
+  })
+
+  it('sigue insertable todo lo que manda el alta (createVehicleFromForm)', () => {
+    expect(INSERTED_BY_SRC.filter((c) => !inserted.includes(c))).toEqual([])
+  })
+
+  it('`created_by` y `current_state_id` se gobiernan por la política, no por el privilegio', () => {
+    expect(inserted).toContain('created_by')
+    expect(inserted).toContain('current_state_id')
   })
 })

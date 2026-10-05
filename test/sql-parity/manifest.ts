@@ -1082,9 +1082,18 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   'part_quote_lines',
   // H1 (vehiculos/lib/vehicle-phase-writes.sql-parity.test.ts): `current_state_id` NO está en
   // la lista de vehicles — la fase sólo la mueve `change_vehicle_state`, ni el dueño la escribe
-  // por PATCH. El resto de las columnas quedó como estaba.
+  // por PATCH. H15: tampoco la identidad (`id`, `created_by`), la papelera (`deleted_*`,
+  // `trash_batch_id`) ni lo que gobierna una RPC (subasta, lead, vitrina y su precio base).
   'vehicles',
 ] as const
+
+/**
+ * Tablas de las que el snapshot guarda las columnas con `GRANT INSERT` a `authenticated`
+ * (`columnInsertGrants`). Entra sólo `vehicles`, H15: el alta nace sin lo que no escribe al
+ * nacer (`id`, la papelera, la subasta, el lead, la vitrina). El INSERT por columna es lo único
+ * que lo cierra: la política no distingue lo escrito de lo que dejó el DEFAULT.
+ */
+export const MANIFEST_COLUMN_INSERT_GRANTS = ['vehicles'] as const
 
 /** Triggers de `public`, por nombre. */
 export const MANIFEST_TRIGGERS = [

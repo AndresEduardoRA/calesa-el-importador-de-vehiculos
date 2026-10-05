@@ -3843,7 +3843,7 @@ begin
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
   execute 'set local role authenticated';
   v_bad := '';
-  update public.vehicles set is_public = not is_public where id = v_usa;
+  update public.vehicles set color = color where id = v_usa;
   get diagnostics v_n = row_count;
   if v_n <> 0 then v_bad := v_bad || ' vehicles'; end if;
   update public.catalog_vehicles set is_public = not is_public where id = v_china;
@@ -7012,7 +7012,7 @@ begin
     raise notice 'LEAK|FAIL|F34|se reabrió un privilegio sobre vehicles: %', v_bad;
   end if;
   select string_agg(c, ', ') into v_bad
-    from unnest(array['name', 'lot', 'image_url', 'public_price_from_usd', 'is_public', 'sale_status', 'updated_by']) c
+    from unnest(array['name', 'lot', 'image_url', 'public_price_from_usd', 'color', 'sale_status', 'updated_by']) c
    where not has_column_privilege('authenticated', 'public.vehicles', c, 'UPDATE');
   if v_bad is null then
     raise notice 'LEAK|PASS|F34|control: las demás columnas de vehicles (la edición, las fotos, el precio público, la vitrina) siguen escribibles';
@@ -7066,7 +7066,7 @@ begin
     if v_actor = v_owner then v_owner_new := v_new; end if;
     v_st := 'ok';
     begin
-      execute format('update public.vehicles set name = %L, image_url = %L, public_price_note = %L, updated_by = %L where id = %L',
+      execute format('update public.vehicles set name = %L, image_url = %L, color = %L, updated_by = %L where id = %L',
                      'LEAK-PROBE F34 editado', 'https://x', 'n', v_actor, v_veh);
       get diagnostics v_n = row_count;
       if v_n <> 1 then v_st := 'filas=' || v_n; end if;
@@ -7704,3 +7704,255 @@ reset role;
 drop function pg_temp.f36_as(uuid, text);
 drop function pg_temp.f36_denied(text, uuid, text);
 drop function pg_temp.f36_assert(text, boolean, text);
+
+-- ═══ F37 · H15: la identidad, la papelera, la subasta, el lead y la vitrina de un vehículo USA no se escriben por la API ═══
+-- 20261005110000 (docs/auditoria-coherencia.md, H15). Cuatro riesgos:
+--   1. que `authenticated` recupere el privilegio de UPDATE o de INSERT sobre alguna de las 13 columnas cerradas
+--      (`id`, `created_by`, `deleted_at`, `deleted_by`, `trash_batch_id`, `auction_auto_state_id`, `auction_processed_at`,
+--      `current_lead_id`, `is_public`, `public_highlight`, `public_slug`, `public_price_usd`, `public_price_note`);
+--   2. que un PATCH las escriba —el dueño, el admin o el asesor que creó el vehículo—, también con el MISMO valor
+--      (el privilegio se chequea contra el SET, no contra el cambio), y también la papelera forjada a mano
+--      (`deleted_at` + `trash_batch_id` juntos, que el CHECK `vehicles_trash_pair_chk` deja pasar);
+--   3. que un INSERT las nazca escritas (menos `created_by`, que sí manda el alta y la política exige `= auth.uid()`);
+--   4. que se haya roto lo que funciona por la pantalla: el alta, la edición, el precio público recalculado por PATCH,
+--      la vitrina y el precio por sus RPC, el vínculo con el lead, y la papelera entera (la vista previa con el aviso de
+--      repuestos en curso, mandar, restaurar y purgar).
+-- Los tres actores son los de la auditoría. Cada rechazo se mide como los tres; cada control, como quien lo hace en la pantalla.
+create function pg_temp.f37_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate;
+  end;
+end $f$;
+
+create function pg_temp.f37_assert(p_what text, p_ok boolean, p_detail text default '') returns void
+language plpgsql as $f$
+begin
+  if p_ok then
+    raise notice 'LEAK|PASS|F37|%', p_what;
+  else
+    raise notice 'LEAK|FAIL|F37|%', p_what || case when p_detail = '' then '' else ': ' || p_detail end;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000005';
+  v_actors uuid[] := array[v_owner, v_admin, v_adv];
+  v_actor  uuid;
+  v_closed_upd text[] := array['id', 'created_by', 'deleted_at', 'deleted_by', 'trash_batch_id', 'auction_auto_state_id',
+    'auction_processed_at', 'current_lead_id', 'is_public', 'public_highlight', 'public_slug', 'public_price_usd', 'public_price_note'];
+  v_closed_ins text[] := array['id', 'deleted_at', 'deleted_by', 'trash_batch_id', 'auction_auto_state_id',
+    'auction_processed_at', 'current_lead_id', 'is_public', 'public_highlight', 'public_slug', 'public_price_usd', 'public_price_note'];
+  v_open_upd text[] := array['name', 'lot', 'color', 'image_url', 'sale_status', 'updated_by', 'public_price_from_usd',
+    'public_price_to_usd', 'public_price_version_id', 'public_price_blue', 'public_price_official', 'public_price_at'];
+  v_open_ins text[] := array['name', 'lot', 'color', 'image_url', 'created_by', 'current_state_id', 'updated_by', 'public_price_from_usd'];
+  v_veh    uuid;
+  v_veh2   uuid;
+  v_lead   uuid;
+  v_state  uuid;
+  v_batch  uuid;
+  v_batch2 uuid;
+  v_proj   uuid;
+  v_ps     uuid;
+  v_res    jsonb;
+  v_st     text;
+  v_bad    text;
+  v_n      bigint;
+  v_set    text;
+  v_col    text;
+  v_stmt   text;
+  v_tag    text;
+begin
+  reset role;
+  select id into v_lead from public.leads order by id limit 1;
+  select id into v_state from public.vehicle_states order by sort_order limit 1;
+  insert into public.vehicles (lot, name, created_by) values ('LEAK-PROBE F37', 'LEAK-PROBE F37', v_adv) returning id into v_veh;
+  insert into public.trash_batches (kind, created_by, purge_after) values ('single', v_owner, now() + interval '30 days') returning id into v_batch;
+
+  -- 1. Privilegios: ninguna cerrada, ni por UPDATE ni (las que no manda el alta) por INSERT; las abiertas siguen abiertas.
+  select string_agg(c || ':UPDATE', ', ') into v_bad from unnest(v_closed_upd) c
+   where has_column_privilege('authenticated', 'public.vehicles', c, 'UPDATE');
+  v_bad := concat_ws(', ', v_bad, (select string_agg(c || ':INSERT', ', ') from unnest(v_closed_ins) c
+    where has_column_privilege('authenticated', 'public.vehicles', c, 'INSERT')));
+  perform pg_temp.f37_assert('authenticated no tiene UPDATE de las 13 columnas cerradas ni INSERT de las 12 que no escribe el alta', coalesce(v_bad, '') = '', v_bad);
+  select string_agg(c, ', ') into v_bad from unnest(v_open_upd) c
+   where not has_column_privilege('authenticated', 'public.vehicles', c, 'UPDATE');
+  v_bad := concat_ws(' / ', v_bad, (select string_agg(c || ':INSERT', ', ') from unnest(v_open_ins) c
+    where not has_column_privilege('authenticated', 'public.vehicles', c, 'INSERT')));
+  perform pg_temp.f37_assert('control: lo que la edición, las fotos, el precio recalculado y el alta escriben sigue abierto', coalesce(v_bad, '') = '', v_bad);
+
+  -- 2. PATCH de cada columna cerrada (y la papelera forjada, y el mismo valor), como los tres actores.
+  v_bad := '';
+  foreach v_actor in array v_actors loop
+    foreach v_set in array array[
+      'id = gen_random_uuid()',
+      'id = id',
+      format('created_by = %L', v_actor),
+      'created_by = created_by',
+      'deleted_at = now()',
+      format('deleted_by = %L', v_actor),
+      format('trash_batch_id = %L', v_batch),
+      format('deleted_at = now(), deleted_by = %L, trash_batch_id = %L', v_actor, v_batch),
+      format('auction_auto_state_id = %L', v_state),
+      'auction_processed_at = now()',
+      format('current_lead_id = %L', v_lead),
+      'is_public = false',
+      'is_public = is_public',
+      'public_highlight = true',
+      'public_slug = ''f37-forjado''',
+      'public_price_usd = 1',
+      'public_price_note = ''f37'''] loop
+      v_st := pg_temp.f37_try(v_actor, format('update public.vehicles set %s where id = %L', v_set, v_veh));
+      if v_st <> '42501' then
+        v_bad := v_bad || format(' %s:[%s]=%s', right(v_actor::text, 1), v_set, v_st);
+      end if;
+    end loop;
+  end loop;
+  perform pg_temp.f37_assert('el PATCH de cada columna cerrada da 42501 para el dueño, el admin y el asesor creador (también con el mismo valor y con la papelera forjada)', v_bad = '', v_bad);
+  select count(*) into v_n from public.vehicles
+   where id = v_veh and created_by = v_adv and deleted_at is null and deleted_by is null and trash_batch_id is null
+     and auction_auto_state_id is null and auction_processed_at is null and current_lead_id is null
+     and is_public and not public_highlight and public_price_usd is null and public_price_note is null
+     and public_slug is distinct from 'f37-forjado';
+  perform pg_temp.f37_assert('los PATCH rechazados no dejaron nada escrito', v_n = 1, 'filas intactas=' || v_n);
+
+  -- 3. INSERT que nace con cada columna cerrada escrita; y con created_by de otro (la política).
+  v_bad := '';
+  foreach v_actor in array v_actors loop
+    foreach v_col in array v_closed_ins loop
+      v_stmt := format('insert into public.vehicles (lot, name, created_by, %I) values (%L, %L, %L, %s)',
+        v_col, 'LEAK-PROBE F37 ins ' || right(v_actor::text, 1) || v_col, 'LEAK-PROBE F37 ins', v_actor,
+        case v_col
+          when 'id' then 'gen_random_uuid()'
+          when 'deleted_at' then 'now()'
+          when 'deleted_by' then quote_literal(v_actor)
+          when 'trash_batch_id' then quote_literal(v_batch)
+          when 'auction_auto_state_id' then quote_literal(v_state)
+          when 'auction_processed_at' then 'now()'
+          when 'current_lead_id' then quote_literal(v_lead)
+          when 'is_public' then 'false'
+          when 'public_highlight' then 'true'
+          when 'public_slug' then '''f37-forjado'''
+          when 'public_price_usd' then '1'
+          else '''f37''' end);
+      v_st := pg_temp.f37_try(v_actor, v_stmt);
+      if v_st <> '42501' then
+        v_bad := v_bad || format(' %s:%s=%s', right(v_actor::text, 1), v_col, v_st);
+      end if;
+    end loop;
+  end loop;
+  perform pg_temp.f37_assert('un INSERT que escribe una columna cerrada da 42501 para el dueño, el admin y el asesor', v_bad = '', v_bad);
+  select count(*) into v_n from public.vehicles where lot like 'LEAK-PROBE F37 ins%';
+  perform pg_temp.f37_assert('ningún vehículo nació con una columna cerrada escrita', v_n = 0, v_n || ' nacieron');
+  v_st := pg_temp.f37_try(v_adv, format('insert into public.vehicles (lot, name, created_by) values (%L, %L, %L)',
+    'LEAK-PROBE F37 otro', 'LEAK-PROBE F37 otro', v_owner));
+  perform pg_temp.f37_assert('created_by tiene que ser quien inserta: el asesor no da de alta a nombre del dueño (42501 de la política)', v_st = '42501', v_st);
+
+  -- 4. Control: el alta y la edición por la pantalla, y el precio recalculado por PATCH, como cada actor.
+  v_bad := '';
+  foreach v_actor in array v_actors loop
+    v_tag := right(v_actor::text, 1);
+    v_st := pg_temp.f37_try(v_actor, format($q$insert into public.vehicles (lot, name, created_by, vin, year, color, image_url, sale_status, buy_now_price, platform, current_state_id)
+      values (%L, %L, %L, 'F37VIN%s', 2020, 'rojo', 'https://x', 'UNKNOWN', 1000, 'copart', null)$q$, 'LEAK-PROBE F37 alta ' || v_tag, 'LEAK-PROBE F37 alta', v_actor, v_tag));
+    if v_st <> 'ok' then v_bad := v_bad || format(' %s:alta=%s', v_tag, v_st); end if;
+  end loop;
+  select count(*) into v_n from public.vehicles
+   where lot like 'LEAK-PROBE F37 alta %' and deleted_at is null and deleted_by is null and trash_batch_id is null
+     and current_lead_id is null and auction_processed_at is null and auction_auto_state_id is null and is_public and not public_highlight
+     and public_slug is not null;
+  if v_n <> 3 then v_bad := v_bad || format(' altas-con-sus-DEFAULT=%s', v_n); end if;
+  foreach v_actor in array v_actors loop
+    v_tag := right(v_actor::text, 1);
+    v_st := pg_temp.f37_try(v_actor, format('update public.vehicles set name = %L, color = %L, image_url = %L, updated_by = %L where id = %L',
+      'LEAK-PROBE F37 editado', 'azul', 'https://y', v_actor, v_veh));
+    if v_st <> 'ok' then v_bad := v_bad || format(' %s:edición=%s', v_tag, v_st); end if;
+    v_st := pg_temp.f37_try(v_actor, format('update public.vehicles set public_price_from_usd = 1000, public_price_to_usd = 1200, public_price_version_id = null, public_price_blue = 10, public_price_official = 7, public_price_at = now() where id = %L', v_veh));
+    if v_st <> 'ok' then v_bad := v_bad || format(' %s:precio-por-PATCH=%s', v_tag, v_st); end if;
+  end loop;
+  perform pg_temp.f37_assert('control: el alta (sus columnas, con los DEFAULT de lo cerrado), la edición y el precio recalculado por PATCH siguen funcionando', v_bad = '', v_bad);
+
+  -- 5. Control: la vitrina y el precio público por sus RPC (DEFINER: no pasan por el GRANT), y el vínculo con el lead.
+  perform pg_temp.f37_try(v_owner, format($q$select public.set_vehicle_showcase('usa', %L, '{"is_public":false,"public_highlight":true,"public_price_usd":123,"public_price_note":"nota"}'::jsonb)$q$, v_veh));
+  select count(*) into v_n from public.vehicles where id = v_veh and not is_public and public_highlight and public_price_usd = 123 and public_price_note = 'nota';
+  perform pg_temp.f37_assert('control: set_vehicle_showcase escribe is_public, public_highlight, public_price_usd y public_price_note', v_n = 1, 'filas=' || v_n);
+  perform pg_temp.f37_try(v_owner, format($q$select public.apply_vehicle_public_price('usa', %L, 2000, 2400, null, 10, 7)$q$, v_veh));
+  select count(*) into v_n from public.vehicles where id = v_veh and public_price_from_usd = 2000 and public_price_to_usd = 2400 and public_price_blue = 10 and public_price_official = 7;
+  perform pg_temp.f37_assert('control: apply_vehicle_public_price escribe el rango y los dos tipos de cambio', v_n = 1, 'filas=' || v_n);
+  v_st := pg_temp.f37_try(v_owner, format('select public.link_vehicle_to_lead(%L::uuid, %L::uuid, null)', v_veh, v_lead));
+  select count(*) into v_n from public.vehicles where id = v_veh and current_lead_id = v_lead;
+  perform pg_temp.f37_assert('control: link_vehicle_to_lead vincula el vehículo al lead', v_st = 'ok' and v_n = 1, v_st || ' filas=' || v_n);
+  v_st := pg_temp.f37_try(v_owner, format('select public.unlink_vehicle_from_lead(%L::uuid, null)', v_veh));
+  select count(*) into v_n from public.vehicles where id = v_veh and current_lead_id is null;
+  perform pg_temp.f37_assert('control: unlink_vehicle_from_lead lo desvincula', v_st = 'ok' and v_n = 1, v_st || ' filas=' || v_n);
+
+  -- 6. Control: la papelera entera. Un repuesto en curso para que la vista previa traiga su aviso.
+  select id into v_ps from public.part_states where not is_final and not is_initial order by sort_order limit 1;
+  if v_ps is null then
+    insert into public.part_states (name, sort_order, created_by) values ('LEAK-PROBE F37 en curso', 9901, v_owner) returning id into v_ps;
+  end if;
+  insert into public.part_projects (vehicle_id, vehicle_label, client_name, created_by)
+  values (v_veh, 'LEAK-PROBE F37', 'Cliente F37', v_owner) returning id into v_proj;
+  insert into public.part_items (project_id, description, current_state_id, created_by)
+  values (v_proj, 'Parachoque F37', v_ps, v_owner);
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_res := public.trash_preview(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh)));
+  reset role;
+  perform pg_temp.f37_assert('control: la vista previa de la papelera trae el aviso de repuestos en curso',
+    exists (select 1 from jsonb_array_elements(v_res -> 'roots' -> 0 -> 'warnings') w where w ->> 'code' = 'repuestos_en_curso'), left(v_res::text, 200));
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_res := public.trash_vehicles(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh)), 'single', 'F37', true, null);
+  reset role;
+  v_batch2 := (v_res ->> 'batch_id')::uuid;
+  select count(*) into v_n from public.vehicles
+   where id = v_veh and deleted_at is not null and deleted_by = v_owner and trash_batch_id = v_batch2 and current_lead_id is null;
+  perform pg_temp.f37_assert('control: trash_vehicles manda el vehículo a la papelera (deleted_at, deleted_by, trash_batch_id)', v_n = 1, 'filas=' || v_n);
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  perform public.trash_restore(v_batch2);
+  reset role;
+  select count(*) into v_n from public.vehicles
+   where id = v_veh and deleted_at is null and deleted_by is null and trash_batch_id is null;
+  perform pg_temp.f37_assert('control: trash_restore lo restaura y vacía las tres columnas', v_n = 1, 'filas=' || v_n);
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  execute 'set local role authenticated';
+  v_res := public.trash_vehicles(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh)), 'single', 'F37', true, null);
+  v_batch2 := (v_res ->> 'batch_id')::uuid;
+  perform public.trash_purge_batch(v_batch2);
+  reset role;
+  perform pg_temp.f37_assert('control: trash_purge_batch purga el vehículo', not exists (select 1 from public.vehicles where id = v_veh));
+
+  -- El asesor creador manda a la papelera su propio vehículo limpio (lo que su pantalla le deja).
+  insert into public.vehicles (lot, name, created_by) values ('LEAK-PROBE F37 2', 'LEAK-PROBE F37 2', v_adv) returning id into v_veh2;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_adv), true);
+  execute 'set local role authenticated';
+  v_st := 'ok';
+  begin
+    v_res := public.trash_vehicles(jsonb_build_array(jsonb_build_object('origin', 'usa', 'id', v_veh2)), 'single', 'F37', false, null);
+  exception when others then v_st := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  select count(*) into v_n from public.vehicles where id = v_veh2 and deleted_at is not null and deleted_by = v_adv and trash_batch_id is not null;
+  perform pg_temp.f37_assert('control: el asesor creador manda a la papelera su propio vehículo', v_st = 'ok' and v_n = 1, v_st || ' filas=' || v_n);
+end;
+$$;
+
+reset role;
+drop function pg_temp.f37_try(uuid, text);
+drop function pg_temp.f37_assert(text, boolean, text);

@@ -201,7 +201,7 @@ begin
 
   -- ── La RLS NO se abrió: el UPDATE directo sigue sin encontrar la fila ──────
   v_direct := jsonb_build_object(
-    'usa',    pg_temp.rows_as(v_adv, format('update public.vehicles set is_public = not is_public where id = %L', v_usa)),
+    'usa',    pg_temp.rows_as(v_adv, format('update public.vehicles set color = color where id = %L', v_usa)),
     'china',  pg_temp.rows_as(v_adv, format('update public.catalog_vehicles set is_public = not is_public where id = %L', v_china)),
     'office', pg_temp.rows_as(v_adv, format('update public.office_vehicles set is_public = not is_public where id = %L', v_office)));
   v_out := v_out || jsonb_build_object('directRows', v_direct);
