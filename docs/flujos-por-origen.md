@@ -1536,6 +1536,9 @@ todos y no se repite abajo):
 - `rbac-smoke --check` sin diferencias, o con baseline nueva y fila en el
   historial; **`state_transition` idéntica**; `pnpm verify:leaks` en verde con el
   bloque del paso;
+- la suite e2e completa **sobre la app compilada** (`pnpm test:e2e`, que compila y
+  levanta `next start`; no `next dev`) en verde, con el log de la corrida en su propio
+  archivo, cuando el paso toca pantallas o lo que ellas leen;
 - README de la feature (y de `china` desde C2, con su fila en el índice de
   `CLAUDE.md`) y entrada en `docs/DECISIONES.md` cuando el paso decide algo;
 - commit `tipo(scope): descripción` y `git status` limpio a la vista.

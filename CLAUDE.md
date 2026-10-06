@@ -38,11 +38,17 @@ typecheck están en verde.
   - `pnpm gen:types` — regenera los tipos de la BD (ver [Tipos](#tipos-de-bd)).
   - `pnpm gen:sql-snapshot` — regenera la foto del catálogo que leen los tests
     de paridad (ver [Tests de `sql-parity`](#tests-de-sql-parity)).
-  - `pnpm test:e2e` — Playwright contra el stack local (`supabase start`). La
-    suite levanta **su propio `next dev`** en el puerto 3210 (`E2E_PORT`) con
-    `NEXT_DIST_DIR=.next-e2e` y **no** reaprovecha el `pnpm dev` del 3000: otra
-    sesión lo reinicia cuando quiere y una corrida colgó por eso. Si el 3210
-    está ocupado, aborta. Primera vez: `npx playwright install chromium`. No hay
+  - `pnpm test:e2e` — Playwright contra el stack local (`supabase start`),
+    **sobre la app compilada**: compila en `.next-e2e` (`NEXT_DIST_DIR`) y
+    levanta **su propio `next start`** (`E2E_PROD=1`) en el puerto 3210
+    (`E2E_PORT`). No reaprovecha el `pnpm dev` del 3000: otra sesión lo
+    reinicia cuando quiere y una corrida colgó por eso. Si el 3210 está
+    ocupado, aborta. Sobre `next dev` la suite tardaba 25-30 min, caía sola
+    por el servidor saturado y escondía dos bugs que sólo existen compilados
+    (`docs/DECISIONES.md`, 2026-10-05); `pnpm test:e2e:dev` la corre igual
+    sobre dev, para depurar. Sin reintentos: no se suben tiempos de espera ni
+    se marca nada como flaky. Si se corta a mano, el `next-server` del 3210
+    puede quedar vivo: bajarlo por su PID exacto (ver abajo). Primera vez: `npx playwright install chromium`. No hay
     baseline que regenerar; `e2e/fixtures/db.ts` siembra y limpia sus propios
     datos de prueba por `psql` dentro del contenedor de la base.
 - **Supabase local: la CLI instalada (`supabase …`), nunca `pnpm dlx supabase`.**

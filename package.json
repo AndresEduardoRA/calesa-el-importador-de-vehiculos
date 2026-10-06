@@ -17,7 +17,8 @@
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "NEXT_DIST_DIR=.next-e2e next build && E2E_PROD=1 playwright test",
+    "test:e2e:dev": "playwright test",
     "preinstall": "only-allow pnpm",
     "gen:types": "supabase gen types typescript --db-url \"postgresql://postgres:postgres@127.0.0.1:54342/postgres\" --schema public > src/types/database.generated.ts.tmp && (echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.'; cat src/types/database.generated.ts.tmp) > src/types/database.generated.ts && rm -f src/types/database.generated.ts.tmp && prettier --write src/types/database.generated.ts",
     "gen:sql-snapshot": "node_modules/.bin/jiti scripts/gen-sql-snapshot.ts && prettier --write test/sql-parity/schema-snapshot.json",
@@ -78,6 +79,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@tailwindcss/postcss": "^4.3.0",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^20",
@@ -88,7 +90,6 @@
     "@types/topojson-server": "^3.0.4",
     "@types/topojson-simplify": "^3.0.3",
     "@types/topojson-specification": "^1.0.5",
-    "@playwright/test": "1.62.1",
     "@types/web-push": "^3.6.4",
     "esbuild": "^0.28.2",
     "eslint": "^9",

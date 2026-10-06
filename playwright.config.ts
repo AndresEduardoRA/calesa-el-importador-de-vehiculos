@@ -39,6 +39,12 @@ try {
  * propio no puede convivir con el otro— y **sin `reuseExistingServer`**: si el
  * puerto ya está ocupado, Playwright aborta en vez de adoptar un servidor
  * ajeno. El stack de Supabase sí es el mismo (uno solo por máquina).
+ *
+ * **Sobre la app compilada, no sobre dev.** `pnpm test:e2e` compila en `.next-e2e` y corre con
+ * `E2E_PROD=1`, que levanta `next start`. Sobre `next dev` la suite tardaba 25-30 min y caía
+ * sola por el servidor saturado; y escondía dos defectos que sólo existen compilados, que es
+ * como la usan las personas (`docs/DECISIONES.md`, 2026-10-05). `pnpm test:e2e:dev` sigue
+ * corriendo sobre dev. Sin reintentos en ninguno de los dos: un `retries` taparía justo esto.
  */
 const PORT = Number(process.env['E2E_PORT'] ?? 3210)
 const DIST_DIR = '.next-e2e'
@@ -70,9 +76,13 @@ export default defineConfig({
     },
   },
   webServer: {
+    // `E2E_PROD=1` (lo pone `pnpm test:e2e`, que compila antes) o `CI`: la app compilada.
+    // CI además compila acá mismo; en local `pnpm test:e2e` ya compiló en su propio paso.
     command: process.env['CI']
       ? `pnpm build && pnpm exec next start -p ${PORT}`
-      : `pnpm exec next dev -p ${PORT}`,
+      : process.env['E2E_PROD']
+        ? `pnpm exec next start -p ${PORT}`
+        : `pnpm exec next dev -p ${PORT}`,
     url: BASE_URL,
     env: { NEXT_DIST_DIR: DIST_DIR },
     reuseExistingServer: false,

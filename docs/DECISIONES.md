@@ -11852,3 +11852,18 @@ Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos,
 ### Verificación
 
 `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `pnpm test` verde (5964). Sobre la app compilada (Next 16.3.8) y un `supabase db reset` limpio, ×20: `repuestos-drawer-carrera:41` 20/20, `repuestos-proyecto:260` 20/20, `repuestos-viaja-con-vehiculo:113` 20/20 y `:179` 20/20, `repuestos-costos` 80/80, `repuestos-cotizador` 420/420. **0 fallos**; no hizo falta B3 (abrir el drawer después de la action en vuelo).
+
+## 2026-10-05 — La suite e2e corre sobre la app compilada
+
+**Qué cambia.** `pnpm test:e2e` compila en `.next-e2e` (`NEXT_DIST_DIR`) y corre con `E2E_PROD=1`, que hace que el `webServer` de `playwright.config.ts` levante `next start` en el 3210 en vez de `next dev`. `pnpm test:e2e:dev` conserva la forma vieja, para depurar. CI no cambia: ya compilaba. Los reintentos siguen en 0 en local (`CI` los pone en 1; por eso no se usó `CI=1`, que habría tapado lo que se buscaba). Se agrega `e2e/riesgo-leads-detalle.spec.ts` como regresión. El criterio común de `docs/flujos-por-origen.md` §12 y `CLAUDE.md` lo dicen.
+
+**Por qué: la evidencia.**
+
+- **Dev saturado.** Tres corridas completas sobre `next dev` tardaron 30,1, 25,6 y 25,3 min. La segunda y la tercera cayeron por cosas sin relación con lo que se probaba: `vitrina-asesor.spec.ts:267` (el interruptor «Publicar en el sitio» no apareció en 60 s), y `vitrina-asesor.spec.ts:211` más `menu-embarques-declaraciones.spec.ts:50`. La traza del `:211` muestra el servidor ahogado: el documento de `/vehiculos/oficina/<id>` tardó 4,3 s; decenas de chunks ya cacheados (304) volvían en 2,6-2,8 s cada uno; el evento `load` no llegó en 60 s. (Los 8 fallos de la primera corrida eran del cambio de entonces, f95f25fc: el botón de la nota renombrado.)
+- **Los repetidos, limpios sobre la app compilada:** `vitrina-asesor` 160/160, `menu-embarques-declaraciones` 120/120 y `repuestos-flujo` 60/60 (×20 cada uno). Ninguno de los tres falla sin el servidor de desarrollo.
+- **Lo que destapó.** La primera suite compilada dio 246/250, con cuatro fallos en Repuestos que en dev no aparecían y que eran bugs de la app, no de la suite. Uno: una action que revalida y no llega a la pantalla, por los `<Suspense>` de la página. Otro: abrir el drawer con una action en vuelo lo dejaba cargando para siempre. Se arreglaron en los dos commits anteriores (Next 16.3.8 y la página sin `<Suspense>`).
+- **La suite verde:** sobre este commit, **251/251 en 11,8 min** (la anterior sobre el paso 1: 251/251 en 11,3 min). Valida también f95f25fc (la ventana de la nota), cuya corrida sobre dev había quedado en 249/250.
+
+**`leads/[id]`, el otro riesgo:** tiene su `loading.tsx`, un límite de Suspense de ruta. El spec nuevo registra un contacto y espera verlo en «Seguimiento». Dio 10/10 compilado antes de entrar a la suite y pasa en ella. No cubre una action que escriba cookies, una de las condiciones de #98303.
+
+**Un detalle operativo:** si una corrida se corta a mano, el `next-server` del 3210 puede quedar vivo y la siguiente aborta con «port already used». Se baja por su PID exacto, verificando que sea de este repo (`readlink /proc/<pid>/cwd`), nunca con `pkill` (CLAUDE.md).
