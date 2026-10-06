@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 
 interface RouteErrorProps {
   error: Error & { digest?: string }
-  unstable_retry: () => void
+  /** Lo pasa Next a los `error.tsx` (`unstable_retry` hasta 16.2; `retry` desde 16.3). */
+  retry: () => void
   /**
    * `true` cuando el boundary está por encima del chrome (el layout mismo
    * falló, p. ej. al resolver permisos): ocupa la pantalla. `false` dentro del
@@ -23,14 +24,14 @@ interface RouteErrorProps {
  * `my_effective_permissions()` o `my_role_context()` siguen fallando tras su
  * reintento, `getEffectivePermissions()`/`getRoleContext()` lanzan en vez de
  * devolver «sin permisos», y esto es lo que ve la persona. El botón vuelve a
- * pedir el contenido al servidor (`unstable_retry`), no sólo repinta.
+ * pedir el contenido al servidor (`retry`), no sólo repinta.
  *
  * En producción Next oculta el mensaje de un error del servidor y deja sólo el
  * `digest`, que es lo que se muestra para poder buscarlo en los logs.
  */
 export function RouteError({
   error,
-  unstable_retry,
+  retry,
   fullScreen = false,
 }: RouteErrorProps) {
   useEffect(() => {
@@ -61,7 +62,7 @@ export function RouteError({
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => unstable_retry()}
+          onClick={() => retry()}
         >
           Reintentar
         </button>

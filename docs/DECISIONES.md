@@ -11815,3 +11815,26 @@ La pantalla ya decía qué entradas gobierna la regla de la fase; no decía, cua
 ### Verificación
 
 `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0/0; `pnpm test` verde (5962). Sobre `supabase db reset` limpio con la CLI instalada (2.109.1): `gen:types` y `gen:sql-snapshot` sin diferencias, `rbac-smoke --check` idéntico a la baseline, `verify:leaks` 786 OK · 0 FAIL. **e2e:** la primera corrida completa dio 8 fallos, todos de este cambio: el botón de la nota se había renombrado a «Mover» y los specs existentes hacen clic en «Confirmar»; se devolvió el rótulo por defecto (sólo se agrega «Mover sin nota») en vez de tocar los specs. Segunda corrida completa: 249 de 250; el que falló (`vitrina-asesor.spec.ts:267`, papelera + «Publicar en el sitio», sin relación con estos archivos) pasa aislado (9 de 9) — no se repitió la suite entera.
+
+## 2026-10-05 — Next 16.2.6 → 16.3.8: la pantalla no se actualizaba tras una action, sólo compilada
+
+**Versión:** `next` y `eslint-config-next` pasan de 16.2.6 a **16.3.8** (la `latest` al 2026-10-05). React se queda en 19.2.4 (16.3 acepta `^19`). No hay paquetes `@next/*`.
+
+**Por qué.** Corriendo la suite sobre la app compilada (`next start`) aparecieron dos defectos de la página de un proyecto de Repuestos que en dev no se ven:
+
+- **A — la action guarda y la pantalla no cambia.** Alta por teclado, «Viaja con el vehículo»: la action devuelve `ok`, React renderiza el árbol nuevo (medido con un log en el render) y **nunca hace commit** (el log del `useEffect` no aparece). El disparador, por bisección: cualquiera de los dos `<Suspense>` de la página (cotizaciones y costos); sin ninguno, pasa. Es el problema conocido [vercel/next.js#98303](https://github.com/vercel/next.js/issues/98303) («un carril de transición queda suspendido y nunca se lo despierta», sólo en producción, reportado en 16.2.6 y 16.3.4) y [#87529](https://github.com/vercel/next.js/issues/87529) (`revalidatePath` + un `<Suspense>` con un componente asíncrono corto).
+- **B — abrir el drawer mientras guarda una celda lo deja en «Cargando la línea de tiempo…».** La navegación a `?item=` quedaba revertida al terminar la action, y las «curas» de `ProjectWorkspace` pedían la URL sin `?item=`. Es lo que corrige [PR #95391](https://github.com/vercel/next.js/pull/95391) (16.3.0): «una navegación se revertía de forma espuria cuando una Server Action terminaba».
+
+Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos, `repuestos-proyecto:260` 19/20, `repuestos-viaja-con-vehiculo:113` 9/20, `:179` 14/20.
+
+**El renombre que obliga ([PR #94623](https://github.com/vercel/next.js/pull/94623), 16.3.0).** Next les pasa a los `error.tsx` **`retry`** en vez de `unstable_retry`, sin alias (verificado en `dist/client/components/error-boundary.js` de los dos paquetes). `src/components/layout/route-error.tsx` lo leía con el nombre viejo: con 16.3.8 «Reintentar» habría llamado a `undefined` en todas las pantallas de error de ruta. Se renombró, y `route-error.test.tsx` lo fija de los dos lados: que el Next instalado pase `retry` (lee su `error-boundary.js`) y que el botón la llame. Ningún test lo cubría; con el código viejo, el del botón falla.
+
+**Valores por defecto que cambian en 16.3** (no piden código; los cubre la suite): streams nativos de Node en el render, `optimisticRouting`, `varyParams`, `prefetchInlining` (menos pedidos de prefetch), `validateRSCRequestHeaders`, caché de disco en `next build` y `tsc` por CLI. Retirados o deprecados que la app no usa: runtime `edge`, `experimental.useCache`/`dynamicIO`, PPR legacy, `viewTransition`, `useNodeStreams`; `src/proxy.ts` ya es el nombre nuevo de middleware.
+
+**Avisos de seguridad que trae 16.3.8:** SSRF en la optimización de imágenes; divulgación de información en las rutas de imágenes de metadata (`dynamicParams`); dos de envenenamiento de caché en páginas SSG/ISR auto-alojadas; fuga de contenido de Draft Mode por un `use cache` pendiente; fuga de caché entre valores de root params; divulgación en el endpoint MCP del servidor de desarrollo. Antes, 16.3.3 cerró dos de ejecución remota (Windows y AVIF en la optimización de imágenes).
+
+**Despliegue:** entra con la tanda, como cualquier dependencia: no hay migración ni cambio de configuración. A no queda resuelto del todo por la versión —#98303 sigue reportado en 16.3.4—: el paso siguiente quita el disparador de la página (los dos `<Suspense>`).
+
+### Verificación
+
+`pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `pnpm test` verde (**5964**, 411 archivos). Sobre la app compilada y un `supabase db reset` limpio, los cuatro specs ×20: **0 fallos** (`drawer-carrera:41` 20/20, `proyecto:260` 20/20, `viaja:113` 20/20, `viaja:179` 20/20; cada repetición de `drawer-carrera` tarda 19–20 s, contra 36–38 s en dev). Suite completa compilada: **251 de 251** en 11,3 min (las 250 más `e2e/riesgo-leads-detalle.spec.ts`, la medición de `leads/[id]` que entra con el cambio de la suite).
