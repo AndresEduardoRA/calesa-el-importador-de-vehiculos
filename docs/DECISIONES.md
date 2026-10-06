@@ -11867,3 +11867,9 @@ Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos,
 **`leads/[id]`, el otro riesgo:** tiene su `loading.tsx`, un límite de Suspense de ruta. El spec nuevo registra un contacto y espera verlo en «Seguimiento». Dio 10/10 compilado antes de entrar a la suite y pasa en ella. No cubre una action que escriba cookies, una de las condiciones de #98303.
 
 **Un detalle operativo:** si una corrida se corta a mano, el `next-server` del 3210 puede quedar vivo y la siguiente aborta con «port already used». Se baja por su PID exacto, verificando que sea de este repo (`readlink /proc/<pid>/cwd`), nunca con `pkill` (CLAUDE.md).
+
+## 2026-10-06 — Categorías de contactos: editar y eliminar
+
+**Qué cambia.** La pestaña Categorías de `/configuracion/contactos` suma editar (nombre, descripción, orden; `updateCategoria` + modal) y eliminar (`deleteCategoria` + confirmación con conteo). Sin migración ni cambio de RLS: la policy `FOR ALL` de admin/owner ya lo cubre.
+
+**Eliminar una categoría con «Se usa como» se bloquea.** Las FK de `contact_company_categories` y `contact_person_categories` son `CASCADE`, así que borrar una categoría sin propósito solo quita sus asignaciones (con el conteo en el diálogo; desactivar es la alternativa que no pierde nada). Con propósito, el borrado haría caer en silencio a los selectores cableados por código (`vehicle_transport_contact_options`, la oferta de naviera de flujos) al fallback de «todas las empresas». Se exige desmarcarla antes, la misma acción explícita y reversible que ya pide el `UNIQUE` de `purpose_key`. La UI lo anticipa y la action lo re-chequea.

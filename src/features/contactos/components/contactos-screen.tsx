@@ -39,6 +39,8 @@ export function ContactosScreen({
   onUpdatePersona,
   onDeletePersona,
   onCreateCategoria,
+  onUpdateCategoria,
+  onDeleteCategoria,
   onSetCategoriaActive,
   onSetCategoriaPurpose,
 }: {
@@ -66,6 +68,11 @@ export function ContactosScreen({
   ) => Promise<PersonaActionResult>
   onDeletePersona: (id: string) => Promise<PersonaActionResult>
   onCreateCategoria: (formData: FormData) => Promise<CategoriaActionResult>
+  onUpdateCategoria: (
+    id: string,
+    formData: FormData,
+  ) => Promise<CategoriaActionResult>
+  onDeleteCategoria: (id: string) => Promise<CategoriaActionResult>
   onSetCategoriaActive: (
     id: string,
     isActive: boolean,
@@ -115,6 +122,8 @@ export function ContactosScreen({
           categorias={categoriasConCounts}
           canEdit={canEditCategorias}
           onCreate={onCreateCategoria}
+          onUpdate={onUpdateCategoria}
+          onDelete={onDeleteCategoria}
           onSetActive={onSetCategoriaActive}
           onSetPurpose={onSetCategoriaPurpose}
         />

@@ -39,7 +39,7 @@ contactos/
 │   ├── empresa-actions.ts          # createEmpresa/updateEmpresa/deleteEmpresa/fetchEmpresaUsage
 │   ├── persona-actions.ts          # fetchPersonas/createPersona/updatePersona/deletePersona
 │   ├── profile-search-actions.ts   # searchContactProfiles — wrapper fino, lo importa el combobox directo
-│   └── categoria-actions.ts        # createCategoria/setCategoriaActive/setCategoriaPurpose
+│   └── categoria-actions.ts        # createCategoria/updateCategoria/deleteCategoria/setCategoriaActive/setCategoriaPurpose
 ├── lib/
 │   ├── contactos-filters.ts        # filtros 100% client-side del listado de empresas, con tests
 │   ├── category-colors.ts          # categoryColor(name) — mapa fijo, sin columna color en la BD
@@ -69,7 +69,8 @@ contactos/
     ├── empresa-drawer/
     │   └── persona-form-modal.tsx       # alta/edición de una persona (Modal, no Drawer anidado)
     ├── profile-combobox.tsx        # vincular persona a usuario (botón + drawer de SearchCombobox)
-    ├── categorias-screen.tsx       # pestaña Categorías: tabla + alta inline + toggle + "Se usa como"
+    ├── categorias-screen.tsx       # pestaña Categorías: tabla + alta inline + editar/eliminar + toggle + "Se usa como"
+    ├── categoria-edit-modal.tsx    # Modal de edición (nombre, descripción, orden) de una categoría
     └── como-se-usa-tab.tsx         # pestaña Cómo se usa: contenido estático (versión larga)
 ```
 
@@ -177,10 +178,20 @@ cambia el proveedor de esas compras en la hoja de compras de `repuestos`
   (verificado en vivo, sin bloquear).
 - **`categorias-screen.tsx`** — catálogo compartido: alta inline (nombre +
   descripción, sin modal), `Switch` de activar/desactivar y el `<select>`
-  de «Se usa como» (`CategoriaPurposeSelect`). Sin editar nombre ni
-  eliminar — el diseño no lo pide. Un conteo en cero (empresas o
-  personas) se atenúa en vez de pesar igual que uno real, mismo
-  tratamiento que los conteos de `DondeAparecePanel`.
+  de «Se usa como» (`CategoriaPurposeSelect`) y una columna de acciones
+  con editar y eliminar. Un conteo en cero (empresas o personas) se
+  atenúa en vez de pesar igual que uno real, mismo tratamiento que los
+  conteos de `DondeAparecePanel`.
+  - **Editar** (`updateCategoria` + `CategoriaEditModal`): nombre,
+    descripción y orden; un nombre repetido (`23505`) vuelve como error
+    inline en el modal. Un orden vacío no se toca.
+  - **Eliminar** (`deleteCategoria` + `useConfirm`): el diálogo cuenta
+    cuántas empresas y personas pierden la categoría (la FK es `CASCADE`:
+    se borran las asignaciones, no ellas). **Una categoría con «Se usa
+    como» no se elimina**: los selectores cableados por código caerían al
+    fallback de «todas las empresas» en silencio, así que hay que
+    desmarcarla antes. La UI lo anticipa con un toast y la action lo
+    re-chequea. Desactivar sigue siendo la salida que no pierde nada.
   - **«Se usa como»**: un `<select>` por fila con los 5 propósitos +
     `—` (desmarcar). `onSetPurpose` (acción `setCategoriaPurpose`) hace el
     `UPDATE`; si el `UNIQUE` de `contact_categories_purpose_key_chk` lo
@@ -244,11 +255,6 @@ cambia el proveedor de esas compras en la hoja de compras de `repuestos`
   feature escribe ahí — el formulario de persona no lo pide, a propósito.
   El conteo "Personas" de `categorias-screen.tsx` refleja solo esas filas
   del seed hasta que se agregue ese selector.
-- **Edición de nombre/descripción/borrado de una categoría existente**: el
-  diseño de `categorias-screen.tsx` solo ofrece alta, activar/desactivar y
-  «Se usa como» — si hace falta editar nombre/descripción, es una action
-  nueva (`updateCategoria`) más un affordance en la fila, sin tocar el
-  resto.
 - **"Cómo se usa" es contenido estático**: si cambia una regla real (ej.
   la política RLS, o qué pasa al borrar), hay que actualizar el copy a
   mano en `como-se-usa-tab.tsx` — no hay una fuente única que lo derive.

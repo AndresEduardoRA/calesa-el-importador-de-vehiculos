@@ -2,11 +2,13 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DataTable, type Column } from '@/components/ui/table'
 import { EmptyState } from '@/components/ui/ui'
 import { Switch } from '@/components/ui/switch'
+import { useConfirm } from '@/components/ui/use-confirm'
+import { CategoriaEditModal } from '@/features/contactos/components/categoria-edit-modal'
 import { categoryColor } from '@/features/contactos/lib/category-colors'
 import {
   CONTACT_CATEGORY_PURPOSE_LABEL,
@@ -167,10 +169,15 @@ function CategoriaPurposeSelect({
   )
 }
 
+const ACTION_BUTTON_CLASS =
+  'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-(--color-line) text-(--color-ink-faint) disabled:opacity-60'
+
 export function CategoriasScreen({
   categorias,
   canEdit,
   onCreate,
+  onUpdate,
+  onDelete,
   onSetActive,
   onSetPurpose,
 }: {
@@ -178,6 +185,8 @@ export function CategoriasScreen({
   /** Ver `CategoriaPurposeSelect`: hoy siempre `true`. */
   canEdit: boolean
   onCreate: (formData: FormData) => Promise<CategoriaActionResult>
+  onUpdate: (id: string, formData: FormData) => Promise<CategoriaActionResult>
+  onDelete: (id: string) => Promise<CategoriaActionResult>
   onSetActive: (id: string, isActive: boolean) => Promise<CategoriaActionResult>
   onSetPurpose: (
     id: string,
@@ -185,9 +194,45 @@ export function CategoriasScreen({
   ) => Promise<CategoriaActionResult>
 }) {
   const router = useRouter()
+  const { confirm, dialog: confirmDialog } = useConfirm()
+  const [editing, setEditing] = useState<CategoriaWithCounts | null>(null)
 
   async function handleToggle(categoria: CategoriaWithCounts) {
     await onSetActive(categoria.id, !categoria.is_active)
+    router.refresh()
+  }
+
+  async function handleDelete(categoria: CategoriaWithCounts) {
+    // Mismo bloqueo que la action (que lo re-chequea): se dice antes de abrir
+    // un diálogo de confirmación que no podría cumplirse.
+    if (categoria.purpose_key) {
+      const label =
+        CONTACT_CATEGORY_PURPOSE_LABEL[
+          categoria.purpose_key as ContactCategoryPurposeKey
+        ]
+      toast.error(
+        `No se puede eliminar «${categoria.name}»: está marcada como ${label}. Desmarcala en «Se usa como» primero.`,
+      )
+      return
+    }
+    const ok = await confirm(`Se eliminará «${categoria.name}».`, {
+      title: 'Eliminar categoría',
+      confirmLabel: 'Eliminar',
+      details: [
+        `Se quita de ${categoria.companyCount} empresa(s) y ${categoria.personCount} persona(s); ellas no se borran.`,
+        'Desactivarla la saca de los selectores sin perder las asignaciones.',
+        'Esta acción no se puede deshacer.',
+      ],
+    })
+    if (!ok) {
+      return
+    }
+    const res = await onDelete(categoria.id)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success(`"${categoria.name}" eliminada`)
     router.refresh()
   }
 
@@ -253,6 +298,35 @@ export function CategoriasScreen({
         />
       ),
     },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      className: 'w-[96px]',
+      cell: (c) => (
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => setEditing(c)}
+            {...(!canEdit ? { title: CANT_EDIT_REASON } : {})}
+            aria-label={`Editar ${c.name}`}
+            className={`${ACTION_BUTTON_CLASS} hover:border-(--color-copper) hover:text-(--color-copper-ink)`}
+          >
+            <Pencil size={14} />
+          </button>
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => handleDelete(c)}
+            {...(!canEdit ? { title: CANT_EDIT_REASON } : {})}
+            aria-label={`Eliminar ${c.name}`}
+            className={`${ACTION_BUTTON_CLASS} hover:border-(--color-rust) hover:text-(--color-rust-ink)`}
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      ),
+    },
   ]
 
   return (
@@ -260,9 +334,10 @@ export function CategoriasScreen({
       <p className="max-w-[660px] text-[13px] text-(--color-ink-soft)">
         Catálogo compartido: las categorías etiquetan tanto a la empresa como a
         cada encargado. Desactivar una la saca de los selectores nuevos sin
-        borrar las asignaciones existentes. «Se usa como» marca qué categoría
-        alimenta un selector cableado por código (ej. Naviera): solo una
-        categoría puede tener cada propósito a la vez.
+        borrar las asignaciones existentes; eliminarla, en cambio, las quita.
+        «Se usa como» marca qué categoría alimenta un selector cableado por
+        código (ej. Naviera): solo una categoría puede tener cada propósito a la
+        vez, y una que lo tiene no se puede eliminar.
       </p>
       <div className="card overflow-hidden">
         {categorias.length === 0 ? (
@@ -277,6 +352,15 @@ export function CategoriasScreen({
           <CategoriaCreateRow onCreate={onCreate} />
         </div>
       </div>
+      {confirmDialog}
+      {editing && (
+        <CategoriaEditModal
+          key={editing.id}
+          categoria={editing}
+          onClose={() => setEditing(null)}
+          onUpdate={onUpdate}
+        />
+      )}
     </div>
   )
 }

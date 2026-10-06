@@ -19,8 +19,10 @@ import {
 } from '@/features/contactos/actions/persona-actions'
 import {
   createCategoria,
+  deleteCategoria,
   setCategoriaActive,
   setCategoriaPurpose,
+  updateCategoria,
 } from '@/features/contactos/actions/categoria-actions'
 
 export const dynamic = 'force-dynamic'
@@ -62,6 +64,8 @@ export default async function ContactosPage() {
         onUpdatePersona={updatePersona}
         onDeletePersona={deletePersona}
         onCreateCategoria={createCategoria}
+        onUpdateCategoria={updateCategoria}
+        onDeleteCategoria={deleteCategoria}
         onSetCategoriaActive={setCategoriaActive}
         onSetCategoriaPurpose={setCategoriaPurpose}
       />
