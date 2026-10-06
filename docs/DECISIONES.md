@@ -11838,3 +11838,17 @@ Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos,
 ### Verificación
 
 `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `pnpm test` verde (**5964**, 411 archivos). Sobre la app compilada y un `supabase db reset` limpio, los cuatro specs ×20: **0 fallos** (`drawer-carrera:41` 20/20, `proyecto:260` 20/20, `viaja:113` 20/20, `viaja:179` 20/20; cada repetición de `drawer-carrera` tarda 19–20 s, contra 36–38 s en dev). Suite completa compilada: **251 de 251** en 11,3 min (las 250 más `e2e/riesgo-leads-detalle.spec.ts`, la medición de `leads/[id]` que entra con el cambio de la suite).
+
+## 2026-10-05 — Cotizaciones y costos del proyecto se esperan en la página, sin `<Suspense>` (revierte B7/B10)
+
+**Qué cambia.** `/repuestos/proyectos/[id]` ya no manda las secciones «Cotizaciones» (B10) y «Compras y pagos» (B7) por streaming: pide sus lecturas (`listProjectQuotes`, `getProjectCosts`) en paralelo con la línea de tiempo del repuesto abierto y las dibuja directo. Se borran `ProjectQuotesLoader`, `ProjectCostsLoader` y sus dos fallbacks. Las condiciones no cambian: cotizaciones con `parts.quote.write` o `parts.cost.read`; costos sólo con `parts.cost.read`, y sin ella no se piden.
+
+**Revierte** lo que B7 y B10 habían decidido («la hoja de repuestos no espera a las compras, los pagos y el margen; llegan después, por streaming»).
+
+**Por qué.** Con esos dos `<Suspense>`, en la app compilada la respuesta de una action que revalida la página a veces no llegaba nunca a la pantalla. React renderizaba el árbol nuevo y no hacía commit. La bisección lo ató a esas dos secciones: con cualquiera de las dos falla, sin ninguna pasa (entrada anterior). Next 16.3.8 lo redujo a 0 en la medición, pero el problema conocido ([vercel/next.js#98303](https://github.com/vercel/next.js/issues/98303)) sigue reportado en 16.3.4, así que se quita el disparador en vez de confiar en la versión.
+
+**Lo que cuesta.** En local, el documento de la página tardaba 97 ms de mediana hasta el primer byte (p90 133 ms) y el streaming de las dos secciones sumaba **8 ms** de mediana (p90 13 ms); son 62 cargas medidas en las trazas. Eso es lo que pasa a esperarse. En producción la base está lejos y el costo real será la consulta más lenta de esas dos lecturas. Por eso la prueba de humo de `docs/despliegue-repuestos.md` (§6, paso 8) pide medirlo y anotarlo aquí.
+
+### Verificación
+
+`pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings; `pnpm test` verde (5964). Sobre la app compilada (Next 16.3.8) y un `supabase db reset` limpio, ×20: `repuestos-drawer-carrera:41` 20/20, `repuestos-proyecto:260` 20/20, `repuestos-viaja-con-vehiculo:113` 20/20 y `:179` 20/20, `repuestos-costos` 80/80, `repuestos-cotizador` 420/420. **0 fallos**; no hizo falta B3 (abrir el drawer después de la action en vuelo).

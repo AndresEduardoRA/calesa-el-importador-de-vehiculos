@@ -145,14 +145,14 @@ repuestos/
                                     # ItemDrawer → ItemMoveForm · ItemFieldsPanel · AddNoteForm · ItemTimelineList;
                                     # B5: VehicleArrivalCard (la tarjeta «Llegada del vehículo», con la fecha manual de un externo);
                                 # B8: ItemStockSection (el stock en el drawer) · StockIndicator (la marca de la hoja)
-    └── costos/                     # B7: ProjectCostsLoader (server, async, en un <Suspense> con ProjectCostsFallback) → ProjectCostsSection → MarginPanel · PurchasesPanel (dueño del estado) → PurchasesSheet →
+    └── costos/                     # B7: ProjectCostsSection (la página espera sus datos, sin <Suspense>) → MarginPanel · PurchasesPanel (dueño del estado) → PurchasesSheet →
     │                               # AddPurchaseRow · PaymentsPanel → PaymentsSheet → AddPaymentForm · MoneyTotals
     └── compras/                    # B7: ComprasScreen (server): un bloque por vehículo con su PurchasesPanel y su total por moneda
     └── stock/                      # B8: StockScreen (dueña del modal) → MoveStockModal (reasignar | vender suelto) → PartProjectCombobox
     └── cotizador/                  # B9: PartQuoteConfigGate (deja pasar con configuración, si no muestra) → PartQuoteNotConfigured («Falta configurar el cotizador de repuestos»).
     │                               # B10b: QuoteScreen (dueña del estado) → QuoteHeaderCard · QuoteBlockSheet (uno por bloque, con useSheetGrid) → QuoteLineRow → QuoteTextCell · QuoteNumberCell (XCell) ·
     │                               # QuoteTypeSelect · QuoteSizeSelect · QuoteAddRow; QuoteReferenceAside → QuoteReferenceTables; QuoteAcceptDialog · QuoteCurrencyNotConfigured · QuoteProjectStep ·
-    │                               # ProjectQuotesLoader (server, en un <Suspense>) → ProjectQuotesSection · CotizarRepuestosButton · QuoteStatusBadge
+    │                               # ProjectQuotesSection (la página espera sus datos) · CotizarRepuestosButton · QuoteStatusBadge
     └── contenedores/               # B8: ContainersScreen (dueña del resultado) → ContainerCard (+ el panel de llegada) · ContainersFilteredEmpty
     └── proyecto/documentos/        # B6: ItemDocumentsPanel (dueño del estado de la subida) → DocumentRequirementRow ·
                                     # DocumentFileRow · DocumentUploadForm; DocumentIndicator (el clip de la hoja)
@@ -904,8 +904,9 @@ puede leer **sólo con `parts.cost.read`**, y `parts.cost.read`/`parts.cost.writ
   `parts.cost.read`**; y **su mensaje no filtra montos**: `Faltan datos obligatorios para "X": El
 cliente pagó` —la etiqueta del catálogo y nada más—.
 - **Dónde se ve y se edita**: la sección **«Compras y pagos»** del proyecto (margen por moneda, hoja
-  de compras y lista de pagos; llega **por streaming**, en un `<Suspense>`, para que la hoja de
-  repuestos no espere a sus cinco lecturas) y **`/repuestos/compras`** (la hoja agrupada por vehículo, con el
+  de compras y lista de pagos; la página **espera** sus cinco lecturas, en paralelo con la línea de
+  tiempo, sin `<Suspense>`: en streaming, la respuesta de una action a veces no llegaba a la pantalla
+  en la app compilada —`docs/DECISIONES.md`, 2026-10-05—) y **`/repuestos/compras`** (la hoja agrupada por vehículo, con el
   total por moneda en cada bloque y el total de la página; una página de 20 vehículos con compras).
   **Sin `parts.cost.read` la sección no se dibuja (ni se piden sus datos) y la ruta es `notFound()`**;
   el ítem «Compras» de la sidebar tampoco. Se editan **como la hoja de repuestos**: celda por celda,
@@ -1081,7 +1082,7 @@ usarse como la planilla `REPUESTO <vehículo>.xlsx`, para que nadie tenga que vo
   fase; después llama a `accept_part_quote` y lleva a `/repuestos/proyectos/[id]?resaltar=id,id` con los nuevos
   resaltados. Aceptar dos veces da el mensaje legible del **PT409** en el propio diálogo (`conflictFlag`) y la pantalla pasa
   a sólo lectura. Con más de una fase inicial activa pide cuál. **Una aceptada queda en sólo lectura** y no se borra.
-- **Desde el proyecto**: la sección «Cotizaciones» (`ProjectQuotesLoader`, en un `<Suspense>`) lista las del proyecto con
+- **Desde el proyecto**: la sección «Cotizaciones» (`ProjectQuotesSection`; la página espera sus datos) lista las del proyecto con
   su estado y el total por bloque (los **guardados**), y «Cotizar repuestos» abre `/nuevo` con el proyecto y `returnTo`.
   Sin proyecto, el primer paso es elegirlo o crearlo (`QuoteProjectStep`).
 - **Lo que no hace**: no expone cantidad ni condición en la hoja (la línea guarda cantidad 1; se corrigen en el repuesto

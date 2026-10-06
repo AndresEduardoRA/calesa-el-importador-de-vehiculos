@@ -1,18 +1,17 @@
-import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
-import { ProjectQuotesFallback } from '@/features/repuestos/components/cotizador/project-quotes-fallback'
-import { ProjectQuotesLoader } from '@/features/repuestos/components/cotizador/project-quotes-loader'
-import { ProjectCostsFallback } from '@/features/repuestos/components/costos/project-costs-fallback'
-import { ProjectCostsLoader } from '@/features/repuestos/components/costos/project-costs-loader'
+import { ProjectQuotesSection } from '@/features/repuestos/components/cotizador/project-quotes-section'
+import { ProjectCostsSection } from '@/features/repuestos/components/costos/project-costs-section'
 import { ProjectHeader } from '@/features/repuestos/components/proyecto/project-header'
 import { ProjectStatusPanel } from '@/features/repuestos/components/proyecto/project-status-panel'
 import { ProjectWorkspace } from '@/features/repuestos/components/proyecto/project-workspace'
 import { VehicleArrivalCard } from '@/features/repuestos/components/proyecto/vehicle-arrival-card'
 import { deriveProjectStatus } from '@/features/repuestos/lib/project-status'
 import { getItemTimeline } from '@/features/repuestos/queries/item-timeline'
+import { listProjectQuotes } from '@/features/repuestos/queries/part-quotes'
 import { getPartsPermissions } from '@/features/repuestos/queries/parts-permissions'
+import { getProjectCosts } from '@/features/repuestos/queries/project-costs'
 import { getProjectDetail } from '@/features/repuestos/queries/project-detail'
 
 export const dynamic = 'force-dynamic'
@@ -33,6 +32,11 @@ function first(value: string | string[] | undefined): string | null {
  * **`?returnTo=`** (`@/lib/return-to`): de dónde se llegó, con sus filtros. «Volver»
  * lleva ahí, y sin él a `/repuestos`. Es un `Link` y no `router.back()`: el
  * historial puede tener pasos intermedios (el drawer abre y cierra entradas).
+ *
+ * **Cotizaciones y costos se esperan acá, no llegan por streaming.** Iban cada una en
+ * un `<Suspense>`; con eso, en la app compilada, la respuesta de una action que revalida
+ * la página a veces no llegaba nunca a la pantalla (vercel/next.js#98303, también en
+ * 16.3.x). Ver `docs/DECISIONES.md`, 2026-10-05.
  */
 export default async function ProyectoPage({
   params,
@@ -62,7 +66,15 @@ export default async function ProyectoPage({
   const openItem = itemParam
     ? detail.items.find((i) => i.id === itemParam)
     : undefined
-  const timeline = openItem ? await getItemTimeline(openItem) : null
+  // Las cotizaciones (B10) llevan costos: sólo con quien las puede leer
+  // (`parts.quote.write` o `parts.cost.read`). Sin `parts.cost.read`, los costos ni se
+  // piden. El límite real es la RLS, no esto.
+  const showQuotes = permissions.canQuote || permissions.canReadCosts
+  const [timeline, quotes, costs] = await Promise.all([
+    openItem ? getItemTimeline(openItem) : null,
+    showQuotes ? listProjectQuotes(detail.id) : null,
+    permissions.canReadCosts ? getProjectCosts(detail.id) : null,
+  ])
 
   // Un repuesto en stock (B8) sale del trabajo del proyecto: no cuenta en sus fases
   // ni en «Completo» (si no, un sobrante en una fase intermedia lo tendría
@@ -149,33 +161,25 @@ export default async function ProyectoPage({
         highlightIds={highlightIds}
       />
 
-      {/* Las cotizaciones (B10) llevan costos: la sección sólo se monta con quien las
-          puede leer (`parts.quote.write` o `parts.cost.read`); el límite real es la RLS de
-          las dos tablas, no esto. Llegan por streaming, como los costos. */}
-      {(permissions.canQuote || permissions.canReadCosts) && (
-        <Suspense fallback={<ProjectQuotesFallback />}>
-          <ProjectQuotesLoader
-            projectId={detail.id}
-            canQuote={permissions.canQuote}
-            projectClosed={detail.closedAt != null}
-          />
-        </Suspense>
+      {quotes && (
+        <ProjectQuotesSection
+          projectId={detail.id}
+          data={quotes}
+          canQuote={permissions.canQuote}
+          projectClosed={detail.closedAt != null}
+        />
       )}
 
-      {/* Los costos (B7) llegan por streaming: la hoja no espera a las compras, los pagos
-          y el margen. Sin `parts.cost.read` la sección ni se monta ni se piden sus datos; el
-          límite real es la base (RLS de las dos tablas y `part_projects_margin`), no esto. */}
-      {permissions.canReadCosts && (
-        <Suspense fallback={<ProjectCostsFallback />}>
-          <ProjectCostsLoader
-            projectId={detail.id}
-            itemOptions={detail.items.map((item) => ({
-              value: item.id,
-              label: String(item.values.description),
-            }))}
-            canWrite={permissions.canWriteCosts}
-          />
-        </Suspense>
+      {costs && (
+        <ProjectCostsSection
+          projectId={detail.id}
+          costs={costs}
+          itemOptions={detail.items.map((item) => ({
+            value: item.id,
+            label: String(item.values.description),
+          }))}
+          canWrite={permissions.canWriteCosts}
+        />
       )}
     </div>
   )

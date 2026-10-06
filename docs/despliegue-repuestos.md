@@ -923,6 +923,13 @@ tiene que verse; si algo no se ve así, es lo primero que hay que mirar de la se
    `/auth/login` carga y muestra el acceso (y la opción de registrarse sólo si el registro está abierto: lo decide
    `get_registration_open`, y si esa función quedara cerrada a `anon` por error el registro aparecería **siempre cerrado, sin ningún
    mensaje de error**), y el sitio público (`elimportador-web`) muestra su catálogo. **No** envíes el formulario de contacto real.
+8. **Cuánto tarda en abrir un proyecto de repuestos.** Desde esta tanda, `/repuestos/proyectos/<id>` espera sus cotizaciones y sus
+   costos antes de responder (antes llegaban después, por streaming; ver `docs/DECISIONES.md`, 2026-10-05). Abrí el proyecto de prueba
+   del paso 4 —o uno real con compras y cotizaciones— con las herramientas del navegador abiertas (F12 › **Red**), recargá y mirá la
+   fila del documento: **«Esperando respuesta del servidor»** (TTFB). Hacelo tres veces y anotá los tres números en la entrada de
+   DECISIONES. En local la mediana es 97 ms (p90 133 ms) y la espera nueva sumó 8 ms; en producción la base está lejos y el número
+   será mayor. **No bloquea el despliegue:** es la referencia para decidir si vale la pena volver a cargar esas secciones por otro
+   camino.
 
 ---
 
