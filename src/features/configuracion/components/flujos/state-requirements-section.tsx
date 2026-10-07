@@ -40,15 +40,19 @@ const shapeNotice = (noun: string) =>
 /** Estado del subformulario de cantidad/formato, compartido por alta y edición. */
 interface ShapeDraft {
   minFiles: number
-  maxFiles: string // input controlado: '' = sin tope
+  /** Input controlado: `''` = sin tope (`max_files` NULL). «Un archivo» es `'1'`. */
+  maxFiles: string
   restrictFormats: boolean
   mimeGroups: Set<string>
 }
 
+/** El alta de un requisito arranca en «un archivo» (mín. 1, máx. 1), no en «sin
+ *  tope»: lo que no se toca queda como siempre se entendió. Sin tope se elige
+ *  vaciando el máximo. */
 function emptyShapeDraft(): ShapeDraft {
   return {
     minFiles: 1,
-    maxFiles: '',
+    maxFiles: '1',
     restrictFormats: false,
     mimeGroups: new Set(),
   }
@@ -110,12 +114,20 @@ function ShapeFields({
             type="number"
             min={1}
             value={draft.minFiles}
-            onChange={(e) =>
+            onChange={(e) => {
+              const minFiles = Math.max(1, Number(e.target.value) || 1)
               onChange({
                 ...draft,
-                minFiles: Math.max(1, Number(e.target.value) || 1),
+                minFiles,
+                // Subir el mínimo por encima de un máximo puesto arrastra el
+                // máximo (`''`, sin tope, no se toca): sin esto pedir «2» tras
+                // el alta en «1» obligaba a corregir dos campos.
+                maxFiles:
+                  draft.maxFiles !== '' && Number(draft.maxFiles) < minFiles
+                    ? String(minFiles)
+                    : draft.maxFiles,
               })
-            }
+            }}
             className="input w-full !h-8 !text-[12.5px]"
           />
         </label>
@@ -126,6 +138,7 @@ function ShapeFields({
           <input
             type="number"
             min={draft.minFiles}
+            placeholder="sin tope"
             value={draft.maxFiles}
             onChange={(e) => onChange({ ...draft, maxFiles: e.target.value })}
             className="input w-full !h-8 !text-[12.5px]"
@@ -704,8 +717,8 @@ function RequirementCard({
           ? `${r.minFiles} archivo${r.minFiles === 1 ? '' : 's'}`
           : `${r.minFiles} a ${r.maxFiles} archivos`
         : r.minFiles > 1
-          ? `al menos ${r.minFiles} archivos`
-          : null
+          ? `al menos ${r.minFiles} archivos, sin tope`
+          : 'sin tope de archivos'
       : null
   const shapeCaption = [formatLabel, countLabel].filter(Boolean).join(' · ')
 

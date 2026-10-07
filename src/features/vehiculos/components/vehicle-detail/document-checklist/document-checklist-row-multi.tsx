@@ -47,6 +47,7 @@ export function MultiDocumentChecklistRow({
   onUpload,
   onReview,
   onDelete,
+  embedded = false,
 }: {
   requirement: VehicleDocumentRequirement
   /** Todos los documentos vivos de este tipo (`documentsByType`), created_at desc. */
@@ -60,6 +61,10 @@ export function MultiDocumentChecklistRow({
   onUpload: (documentTypeId: string, file: File) => void
   onReview: (id: string, status: 'approved' | 'rejected') => void
   onDelete: (id: string) => void
+  /** Dentro de una tarjeta que ya pone el nombre del tipo y su estado (el paso
+   *  guiado): no repite el título ni la raya de abajo, deja sólo el formato y
+   *  la cuenta, la lista de archivos y el «Agregar». */
+  embedded?: boolean
 }) {
   const isUploading = uploadingTypeId === requirement.documentTypeId
   const approvedCount = documents.filter((d) => d.status === 'approved').length
@@ -68,7 +73,9 @@ export function MultiDocumentChecklistRow({
   const countLabel =
     requirement.maxFiles != null
       ? `${approvedCount} de ${requirement.minFiles}-${requirement.maxFiles}`
-      : `${approvedCount} de ${requirement.minFiles}+`
+      : requirement.minFiles > 1
+        ? `${approvedCount} de ${requirement.minFiles}+ · sin tope`
+        : `${approvedCount} aprobado${approvedCount === 1 ? '' : 's'} · sin tope`
   const caption = [format, countLabel].filter(Boolean).join(' · ')
 
   // `locked`: todavía no se puede pre-cargar para una fase futura — mismo
@@ -91,17 +98,30 @@ export function MultiDocumentChecklistRow({
 
   const atCap =
     requirement.maxFiles != null && documents.length >= requirement.maxFiles
+  const hasRejected = documents.some((d) => d.status === 'rejected')
 
   return (
-    <div className="border-b border-(--color-line)/60 py-2.5 last:border-b-0">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <p className="text-sm font-medium lg:truncate">
-          {requirement.documentTypeName}
-        </p>
-        <span className="shrink-0 text-xs text-(--color-ink-faint)">
-          {caption}
-        </span>
-      </div>
+    <div
+      className={
+        embedded
+          ? 'mt-2'
+          : 'border-b border-(--color-line)/60 py-2.5 last:border-b-0'
+      }
+    >
+      {embedded ? (
+        caption && (
+          <p className="mb-1.5 text-xs text-(--color-ink-faint)">{caption}</p>
+        )
+      ) : (
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <p className="text-sm font-medium lg:truncate">
+            {requirement.documentTypeName}
+          </p>
+          <span className="shrink-0 text-xs text-(--color-ink-faint)">
+            {caption}
+          </span>
+        </div>
+      )}
 
       {documents.length === 0 ? (
         <p className="mb-1.5 text-xs text-(--color-ink-faint)">
@@ -200,7 +220,10 @@ export function MultiDocumentChecklistRow({
       )}
       {atCap && (
         <p className="m-0 text-[11px] text-(--color-ink-faint)">
-          Llegaste al máximo de {requirement.maxFiles} archivos.
+          Llegaste al máximo de {requirement.maxFiles} archivos
+          {hasRejected && canWrite
+            ? ': quitá uno rechazado para subir otro.'
+            : '.'}
         </p>
       )}
     </div>

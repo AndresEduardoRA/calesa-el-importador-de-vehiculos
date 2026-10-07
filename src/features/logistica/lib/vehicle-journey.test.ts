@@ -196,15 +196,29 @@ describe('splitPhaseRequirements', () => {
       documentTypeId: 'bl',
       documentTypeName: 'Bill of Lading',
       isBlocking: true,
+      minFiles: 1,
+      maxFiles: 1,
     },
-    { documentTypeId: 'pol', documentTypeName: 'Póliza', isBlocking: false },
-    { documentTypeId: 'fac', documentTypeName: 'Factura', isBlocking: true },
+    {
+      documentTypeId: 'pol',
+      documentTypeName: 'Póliza',
+      isBlocking: false,
+      minFiles: 1,
+      maxFiles: 1,
+    },
+    {
+      documentTypeId: 'fac',
+      documentTypeName: 'Factura',
+      isBlocking: true,
+      minFiles: 1,
+      maxFiles: 1,
+    },
   ]
 
   it('separa lo que frena de lo que solo falta', () => {
     const out = splitPhaseRequirements({
       requirements,
-      approvedTypeIds: new Set(['fac']),
+      approvedCounts: new Map([['fac', 1]]),
     })
     expect(out.blocking.map((r) => r.documentTypeId)).toEqual(['bl'])
     expect(out.expected.map((r) => r.documentTypeId)).toEqual(['pol'])
@@ -214,7 +228,11 @@ describe('splitPhaseRequirements', () => {
   it('un aprobado nunca cuenta como faltante, aunque sea bloqueante', () => {
     const out = splitPhaseRequirements({
       requirements,
-      approvedTypeIds: new Set(['bl', 'pol', 'fac']),
+      approvedCounts: new Map([
+        ['bl', 1],
+        ['pol', 1],
+        ['fac', 1],
+      ]),
     })
     expect(out.blocking).toEqual([])
     expect(out.expected).toEqual([])
@@ -224,7 +242,7 @@ describe('splitPhaseRequirements', () => {
   it('sin ningún documento, nada cae en done', () => {
     const out = splitPhaseRequirements({
       requirements,
-      approvedTypeIds: new Set<string>(),
+      approvedCounts: new Map<string, number>(),
     })
     expect(out.blocking).toHaveLength(2)
     expect(out.expected).toHaveLength(1)
@@ -238,9 +256,11 @@ describe('splitPhaseRequirements', () => {
           documentTypeId: 'retiro',
           documentTypeName: 'Comprobante de retiro de subasta',
           isBlocking: false,
+          minFiles: 1,
+          maxFiles: 1,
         },
       ],
-      approvedTypeIds: new Set<string>(),
+      approvedCounts: new Map<string, number>(),
     })
     expect(out.blocking).toEqual([])
     expect(out.expected).toHaveLength(1)
@@ -249,7 +269,7 @@ describe('splitPhaseRequirements', () => {
   it('una fase sin requisitos da tres listas vacías', () => {
     const out = splitPhaseRequirements({
       requirements: [],
-      approvedTypeIds: new Set<string>(),
+      approvedCounts: new Map<string, number>(),
     })
     expect(out).toEqual({ blocking: [], expected: [], done: [] })
   })

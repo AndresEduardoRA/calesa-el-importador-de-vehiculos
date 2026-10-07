@@ -12,19 +12,13 @@ import {
   approvedDocumentCounts,
   computeDocumentProgress,
   documentsByType,
+  isMultiFileRequirement,
   latestDocumentByType,
 } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { VehicleState } from '@/types/database'
 import { DocumentChecklistRow } from './document-checklist-row'
 import { MultiDocumentChecklistRow } from './document-checklist-row-multi'
-
-/** A6: un requisito pasa al checklist de varios archivos en cuanto pide más
- *  de uno — `min_files > 1` o un `max_files` explícito. La forma de siempre
- *  (`min_files = 1, max_files = null`) sigue en la fila simple de toda la vida. */
-function isShaped(req: VehicleDocumentRequirement): boolean {
-  return req.minFiles > 1 || req.maxFiles != null
-}
 
 interface ChecklistGroup {
   state: VehicleState
@@ -94,8 +88,8 @@ export function DocumentChecklistPanel({
   // tipo → gana la nueva). El criterio se comparte con el paso guiado, así
   // que vive en `logistica/lib/document-progress`, no inline acá.
   const latestByType = latestDocumentByType(documents)
-  // A6: todos los vivos de cada tipo, para el requisito `shaped` (varios
-  // archivos a la vez) — `latestByType` sigue siendo lo que usa la fila simple.
+  // A6: todos los vivos de cada tipo, para el requisito de varios archivos
+  // (`isMultiFileRequirement`) — `latestByType` sigue siendo lo que usa la fila simple.
   const byType = documentsByType(documents)
 
   // El total NO se cuenta acá: sale de `computeDocumentProgress`, la misma
@@ -177,7 +171,7 @@ export function DocumentChecklistPanel({
                 ) : (
                   <div>
                     {group.requirements.map((req) =>
-                      isShaped(req) ? (
+                      isMultiFileRequirement(req) ? (
                         <MultiDocumentChecklistRow
                           key={req.documentTypeId}
                           requirement={req}

@@ -59,9 +59,33 @@ describe('documentsTileSummary', () => {
   it('cuenta aprobados hasta la fase actual, ignora los de fases posteriores', () => {
     const out = documentsTileSummary({
       requirementsByState: {
-        a: [{ documentTypeId: 'x1', documentTypeName: 'X1', isBlocking: true }],
-        b: [{ documentTypeId: 'x2', documentTypeName: 'X2', isBlocking: true }],
-        c: [{ documentTypeId: 'x3', documentTypeName: 'X3', isBlocking: true }],
+        a: [
+          {
+            documentTypeId: 'x1',
+            documentTypeName: 'X1',
+            isBlocking: true,
+            minFiles: 1,
+            maxFiles: 1,
+          },
+        ],
+        b: [
+          {
+            documentTypeId: 'x2',
+            documentTypeName: 'X2',
+            isBlocking: true,
+            minFiles: 1,
+            maxFiles: 1,
+          },
+        ],
+        c: [
+          {
+            documentTypeId: 'x3',
+            documentTypeName: 'X3',
+            isBlocking: true,
+            minFiles: 1,
+            maxFiles: 1,
+          },
+        ],
       },
       approvedTypeIds: new Set(['x1', 'x2']),
       steps: STEPS,
@@ -86,7 +110,15 @@ describe('documentsTileSummary', () => {
   it('sin fase actual (fuera de la cadena), también "—"', () => {
     const out = documentsTileSummary({
       requirementsByState: {
-        a: [{ documentTypeId: 'x1', documentTypeName: 'X1', isBlocking: true }],
+        a: [
+          {
+            documentTypeId: 'x1',
+            documentTypeName: 'X1',
+            isBlocking: true,
+            minFiles: 1,
+            maxFiles: 1,
+          },
+        ],
       },
       approvedTypeIds: new Set(),
       steps: STEPS,

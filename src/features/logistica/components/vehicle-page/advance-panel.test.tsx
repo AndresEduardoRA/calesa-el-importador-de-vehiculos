@@ -66,10 +66,17 @@ const nacionalizacion = {
   is_active: true,
 } as unknown as VehicleState
 
+/** Por defecto «un archivo» (mín. 1, máx. 1): la forma que no es de varios. */
 function row(
   id: string,
   name: string,
   blocking: boolean,
+  shape: Partial<
+    Pick<
+      VehicleDocumentRequirement,
+      'minFiles' | 'maxFiles' | 'allowedMimeTypes'
+    >
+  > = {},
 ): DecisionRequirementRow<VehicleDocumentRequirement> {
   return {
     requirement: {
@@ -77,8 +84,9 @@ function row(
       documentTypeName: name,
       isBlocking: true,
       minFiles: 1,
-      maxFiles: null,
+      maxFiles: 1,
       allowedMimeTypes: null,
+      ...shape,
     },
     blocking,
   }
@@ -102,6 +110,21 @@ function uploadedDoc(typeId: string): VehicleDocumentRow {
     created_at: '2026-01-02T00:00:00Z',
     is_client_visible: false,
     signedUrl: 'https://files.test/mic.pdf',
+  }
+}
+
+function fotoDoc(
+  id: string,
+  status: string,
+  notes: string | null = null,
+): VehicleDocumentRow {
+  return {
+    ...uploadedDoc('fotos'),
+    id,
+    status,
+    notes,
+    filename: `${id}.jpg`,
+    signedUrl: `https://files.test/${id}.jpg`,
   }
 }
 
@@ -143,6 +166,7 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
     documents: VehicleDocumentRow[],
     onConfirm: ReturnType<typeof vi.fn>,
     otherMissing: string[] = [],
+    canWriteDocuments = true,
   ) {
     act(() => {
       root.render(
@@ -152,7 +176,7 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
           rows={rows}
           otherMissing={otherMissing}
           documents={documents}
-          canWriteDocuments
+          canWriteDocuments={canWriteDocuments}
           onConfirm={onConfirm as never}
         />,
       )
@@ -310,5 +334,158 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
     expect(
       (document.body.querySelector('[role="dialog"]') as HTMLElement).className,
     ).toContain('right-0')
+  })
+})
+
+describe('AdvancePanel — requisito de varios archivos', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    matchesDesktop = false
+  })
+
+  function open(
+    rows: DecisionRequirementRow<VehicleDocumentRequirement>[],
+    documents: VehicleDocumentRow[],
+    canWriteDocuments = true,
+  ) {
+    act(() => {
+      root.render(
+        <AdvancePanel
+          vehicleId="v1"
+          target={nacionalizacion}
+          rows={rows}
+          otherMissing={[]}
+          documents={documents}
+          canWriteDocuments={canWriteDocuments}
+          onConfirm={vi.fn(async () => ({ ok: true })) as never}
+        />,
+      )
+    })
+    act(() =>
+      [...document.body.querySelectorAll('button')]
+        .find((b) => /Destrabar y avanzar|Avanzar a/.test(b.textContent ?? ''))!
+        .click(),
+    )
+  }
+
+  const text = () => document.body.textContent ?? ''
+  const confirmButton = () => buttonByText('Confirmar y mover a')
+
+  it('muestra todos sus archivos vivos, cuántos van aprobados contra el mínimo, y deja subir otro y aprobar cada uno', () => {
+    open(
+      [row('fotos', 'Fotos', true, { minFiles: 2, maxFiles: 4 })],
+      [
+        fotoDoc('f3', 'uploaded'),
+        fotoDoc('f2', 'approved'),
+        fotoDoc('f1', 'rejected', 'borrosa'),
+      ],
+    )
+    for (const name of ['f1.jpg', 'f2.jpg', 'f3.jpg']) {
+      expect(text()).toContain(name)
+    }
+    // Un solo aprobado de dos: frena, y lo dice con la cuenta.
+    expect(text()).toContain('Van 1 de 2 aprobados (2 a 4)')
+    expect(confirmButton().disabled).toBe(true)
+    // Subir otro mientras no llegue al tope; aprobar el que espera revisión.
+    expect(text()).toContain('Agregar otro')
+    expect(
+      document.body.querySelectorAll('button[title="Aprobar"]'),
+    ).toHaveLength(1)
+  })
+
+  it('sin tope con 3 aprobados no frena y sigue dejando subir otro', () => {
+    open(
+      [row('fotos', 'Fotos', false, { minFiles: 1, maxFiles: null })],
+      [
+        fotoDoc('f1', 'approved'),
+        fotoDoc('f2', 'approved'),
+        fotoDoc('f3', 'approved'),
+      ],
+    )
+    expect(text()).toContain('3 aprobados (sin tope)')
+    expect(text()).toContain('sin tope')
+    expect(text()).toContain('Agregar otro')
+    expect(confirmButton().disabled).toBe(false)
+  })
+
+  it('con el tope alcanzado no ofrece subir y dice por qué', () => {
+    open(
+      [row('fotos', 'Fotos', false, { minFiles: 1, maxFiles: 2 })],
+      [fotoDoc('f1', 'approved'), fotoDoc('f2', 'approved')],
+    )
+    expect(text()).not.toContain('Agregar otro')
+    expect(document.body.querySelector('input[type="file"]')).toBeNull()
+    expect(text()).toContain('Llegaste al máximo de 2 archivos')
+  })
+
+  it('un rechazado entre varios aprobados no frena, y se ve rechazado en la lista', () => {
+    open(
+      [row('fotos', 'Fotos', false, { minFiles: 2, maxFiles: 4 })],
+      [
+        fotoDoc('f3', 'rejected', 'borrosa'),
+        fotoDoc('f2', 'approved'),
+        fotoDoc('f1', 'approved'),
+      ],
+    )
+    expect(text()).toContain('Rechazado')
+    expect(text()).toContain('borrosa')
+    expect(confirmButton().disabled).toBe(false)
+  })
+
+  it('con formatos restringidos, el selector de archivos sólo acepta esos', () => {
+    open(
+      [
+        row('fotos', 'Fotos', true, {
+          minFiles: 2,
+          maxFiles: 4,
+          allowedMimeTypes: ['application/pdf'],
+        }),
+      ],
+      [],
+    )
+    const input = document.body.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement
+    expect(input.accept).toContain('pdf')
+    expect(input.accept).not.toContain('png')
+  })
+
+  it('un requisito de un archivo con formatos restringidos también los respeta', () => {
+    open(
+      [
+        row('mic', 'MIC/DTA', true, {
+          allowedMimeTypes: ['application/pdf'],
+        }),
+      ],
+      [],
+    )
+    const input = document.body.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement
+    expect(input.accept).toContain('pdf')
+    expect(input.accept).not.toContain('png')
+  })
+
+  it('sin logistics.document.write lista los archivos y el estado, pero no sube ni aprueba', () => {
+    open(
+      [row('fotos', 'Fotos', true, { minFiles: 2, maxFiles: 4 })],
+      [fotoDoc('f2', 'uploaded'), fotoDoc('f1', 'approved')],
+      false,
+    )
+    expect(text()).toContain('f1.jpg')
+    expect(text()).toContain('Van 1 de 2 aprobados')
+    expect(document.body.querySelector('input[type="file"]')).toBeNull()
+    expect(document.body.querySelector('button[title="Aprobar"]')).toBeNull()
+    expect(text()).not.toContain('Agregar otro')
   })
 })

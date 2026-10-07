@@ -55,8 +55,9 @@ export function joinWithY(items: string[]): string {
  * `blocking`/`done` para la fase actual en la pantalla vieja— filtrados
  * antes a solo bloqueantes: lo que queda en `blocking` es exactamente el
  * conjunto que arma `missingRequirementsByState[destino]` en
- * `vehicle-logistics.ts` (mismo predicado: `is_blocking && !approved`), y lo
- * que queda en `done` son esos mismos bloqueantes ya aprobados.
+ * `vehicle-logistics.ts` (`is_blocking` sin cubrir), y lo que queda en `done`
+ * son esos mismos bloqueantes ya cubiertos. «Cubierto» es por cantidad
+ * (`isDocumentRequirementCovered`), no por haber un aprobado.
  *
  * `requirementsByDestination` y `target` los resuelve quien llama (mismo
  * `nextState` que arma el riel, para no calcularlo dos veces).
@@ -64,15 +65,17 @@ export function joinWithY(items: string[]): string {
 export function buildDecisionCard<T extends PhaseRequirement>({
   target,
   requirementsByDestination,
-  approvedTypeIds,
+  approvedCounts,
   otherMissing = [],
 }: {
   target: VehicleState | null
   /** Requisitos (bloqueantes y no) del estado destino, tal como vienen de
    *  `requirementsByState[destino]`. */
   requirementsByDestination: T[]
-  /** `document_type_id` ya aprobados para este vehículo. */
-  approvedTypeIds: Set<string>
+  /** Aprobados y vivos de este vehículo por `document_type_id`
+   *  (`approvedDocumentCounts`): un requisito se cubre por cantidad, no por
+   *  presencia. */
+  approvedCounts: Map<string, number>
   /**
    * Lo que falta para entrar al destino y no es un documento: datos y esperas, ya redactados
    * (`missingNonDocumentByState[destino]` de `getVehicleLogisticsData`). Hasta A5b esta tarjeta
@@ -95,7 +98,7 @@ export function buildDecisionCard<T extends PhaseRequirement>({
   const blockingReqs = requirementsByDestination.filter((r) => r.isBlocking)
   const split = splitPhaseRequirements({
     requirements: blockingReqs,
-    approvedTypeIds,
+    approvedCounts,
   })
 
   const rows: DecisionRequirementRow<T>[] = [

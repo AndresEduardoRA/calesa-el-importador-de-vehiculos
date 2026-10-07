@@ -6,14 +6,24 @@ import { Check, Clock, ExternalLink, Loader2, Lock, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Drawer } from '@/components/ui/drawer'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { TypedUploadButton } from '@/features/vehiculos/components/vehicle-detail/document-checklist'
+import {
+  acceptForMimeTypes,
+  formatMimeGroupsLabel,
+} from '@/features/configuracion/lib/document-mime-groups'
+import {
+  MultiDocumentChecklistRow,
+  TypedUploadButton,
+} from '@/features/vehiculos/components/vehicle-detail/document-checklist'
 import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
 import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
 import type { VehicleState } from '@/types/database'
-import { latestDocumentByType } from '../../lib/document-progress'
+import {
+  documentsByType,
+  latestDocumentByType,
+} from '../../lib/document-progress'
 import {
   buildAdvancePlan,
   type AdvanceStep,
@@ -37,6 +47,7 @@ const STEP_ICON: Record<
   aprobado: Check,
   en_revision: Clock,
   rechazado: X,
+  excedido: X,
   falta: Lock,
 }
 
@@ -69,6 +80,15 @@ const STEP_ICON: Record<
  * `useVehicleDocuments` que ya usa el checklist (mismo permiso,
  * `logistics.document.write`, que el de subir): sin eso el paso guiado sería
  * un callejón sin salida que obliga a abrir el cajón *Documentos* en la mitad.
+ *
+ * **Un requisito de varios archivos muestra todos los suyos.** Lo que no sea
+ * «mínimo 1 y máximo 1» (`isMultiFileRequirement`, el mismo criterio del
+ * checklist) monta ahí adentro la `MultiDocumentChecklistRow` del checklist,
+ * con `embedded`: todos los archivos vivos del tipo, aprobar/rechazar/quitar
+ * cada uno y «Agregar otro» hasta el tope. La tarjeta de arriba dice cuántos
+ * van aprobados contra el mínimo y el tope; **frena mientras los aprobados no
+ * lleguen al mínimo** —o pasen del tope—, igual que la base. No hay una tercera
+ * variante de fila: la de un archivo y la de varios son las del checklist.
  *
  * **La subida se reusa, no se reescribe**: `TypedUploadButton` +
  * `useVehicleDocuments` → `uploadVehicleDocument`, el mismo camino del
@@ -133,12 +153,20 @@ export function AdvancePanel({
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const { uploadingTypeId, reviewingId, handleUpload, handleReview, dialog } =
-    useVehicleDocuments(vehicleId)
+  const {
+    uploadingTypeId,
+    reviewingId,
+    deletingId,
+    handleUpload,
+    handleReview,
+    handleDelete,
+    dialog,
+  } = useVehicleDocuments(vehicleId)
 
   const plan = buildAdvancePlan({
     rows,
     latestByType: latestDocumentByType(documents),
+    byType: documentsByType(documents),
     otherMissing,
   })
   const triggerLabel = plan.canConfirm
@@ -267,12 +295,12 @@ export function AdvancePanel({
                   step={step}
                   targetName={target.name}
                   canWrite={canWriteDocuments}
-                  uploading={
-                    uploadingTypeId === step.requirement.documentTypeId
-                  }
+                  uploadingTypeId={uploadingTypeId}
                   reviewingId={reviewingId}
+                  deletingId={deletingId}
                   onUpload={handleUpload}
-                  onApprove={(id) => handleReview(id, 'approved')}
+                  onReview={handleReview}
+                  onDelete={handleDelete}
                 />
               ))}
               {plan.otherMissing.map((label) => (
@@ -319,12 +347,47 @@ export function AdvancePanel({
   )
 }
 
+/** «1», «2 a 4» o «al menos 2, sin tope»: lo que el requisito pide, para la
+ *  fila de varios. */
+function rangeLabel(req: VehicleDocumentRequirement): string {
+  if (req.maxFiles == null) {
+    return req.minFiles === 1
+      ? 'sin tope'
+      : `al menos ${req.minFiles}, sin tope`
+  }
+  return req.minFiles === req.maxFiles
+    ? `${req.minFiles}`
+    : `${req.minFiles} a ${req.maxFiles}`
+}
+
 /** El motivo de una fila, redactado. Lo que la deja pasar es siempre lo mismo:
- *  un documento **aprobado** de ese tipo. */
+ *  los documentos **aprobados** de ese tipo, en la cantidad que pide el
+ *  requisito. */
 function stepNote(
   step: AdvanceStep<VehicleDocumentRequirement, VehicleDocumentRow>,
   targetName: string,
 ): string {
+  const { requirement, approvedCount } = step
+  if (step.multi) {
+    const range = rangeLabel(requirement)
+    const progress = `Van ${approvedCount} de ${requirement.minFiles} aprobados (${range}).`
+    switch (step.state) {
+      case 'aprobado':
+        return `${approvedCount} aprobado${approvedCount === 1 ? '' : 's'} (${range}). No frena el paso a ${targetName}.`
+      case 'en_revision': {
+        const pending = step.documents.filter(
+          (d) => d.status === 'uploaded',
+        ).length
+        return `${progress} Hay ${pending} esperando revisión: sigue frenando hasta que se aprueben.`
+      }
+      case 'rechazado':
+        return `${progress} Hay uno rechazado; hay que volver a subir.`
+      case 'excedido':
+        return `Hay ${approvedCount} aprobados y el máximo es ${requirement.maxFiles}: el servidor rechaza el paso a ${targetName}. Quitá o rechazá ${approvedCount - (requirement.maxFiles ?? 0)}.`
+      case 'falta':
+        return `${progress} Faltan ${Math.max(requirement.minFiles - approvedCount, 0)}: sin ellos, el servidor rechaza el paso a ${targetName}.`
+    }
+  }
   switch (step.state) {
     case 'aprobado':
       return `Aprobado. No frena el paso a ${targetName}.`
@@ -334,6 +397,8 @@ function stepNote(
       return step.document?.notes
         ? `El anterior se rechazó: ${step.document.notes}`
         : 'El anterior se rechazó. Hay que volver a subirlo.'
+    case 'excedido':
+      return `Hay ${approvedCount} aprobados y el máximo es ${requirement.maxFiles}: el servidor rechaza el paso a ${targetName}. Quitá los que sobran desde Documentos.`
     case 'falta':
       return `Falta. Sin este documento aprobado, el servidor rechaza el paso a ${targetName}.`
   }
@@ -343,24 +408,30 @@ function AdvanceStepRow({
   step,
   targetName,
   canWrite,
-  uploading,
+  uploadingTypeId,
   reviewingId,
+  deletingId,
   onUpload,
-  onApprove,
+  onReview,
+  onDelete,
 }: {
   step: AdvanceStep<VehicleDocumentRequirement, VehicleDocumentRow>
   /** El nombre de la FASE destino — lo que el motivo de la fila nombra. */
   targetName: string
   canWrite: boolean
-  uploading: boolean
+  uploadingTypeId: string | null
   reviewingId: string | null
+  deletingId: string | null
   onUpload: (documentTypeId: string, file: File) => void
-  onApprove: (documentId: string) => void
+  onReview: (documentId: string, status: 'approved' | 'rejected') => void
+  onDelete: (documentId: string) => void
 }) {
   const Icon = STEP_ICON[step.state]
   // En local, no como `step.document` narrowed: TypeScript no conserva el
   // estrechamiento de un acceso a propiedad dentro del callback del `onClick`.
   const reviewable = step.state === 'en_revision' ? step.document : undefined
+  const accept = acceptForMimeTypes(step.requirement.allowedMimeTypes)
+  const format = formatMimeGroupsLabel(step.requirement.allowedMimeTypes)
   const tone = step.blocking
     ? 'border-(--color-rust-ink)/35 bg-(--color-rust-soft)'
     : 'border-(--color-pine-ink)/28 bg-(--color-pine-soft)'
@@ -385,6 +456,12 @@ function AdvanceStepRow({
           >
             {stepNote(step, targetName)}
           </p>
+          {/* La fila de varios ya dice el formato en su propio renglón. */}
+          {!step.multi && format && (
+            <p className="mt-0.5 text-[11.5px] text-(--color-ink-faint)">
+              {format}
+            </p>
+          )}
         </div>
         <span
           className={`mt-0.5 shrink-0 text-[10.5px] font-semibold tracking-[0.09em] uppercase ${inkTone}`}
@@ -395,50 +472,71 @@ function AdvanceStepRow({
 
       {/* Sin `logistics.document.write` la fila sigue diciendo qué falta —que
        *  es la mitad del trabajo del panel— y no ofrece una acción que la RLS
-       *  rechazaría. */}
-      {(step.document?.signedUrl || (canWrite && step.blocking)) && (
-        <div className="mt-2 flex items-center gap-2 lg:justify-end">
-          {step.document?.signedUrl && (
-            <a
-              href={step.document.signedUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={ROW_BUTTON}
-            >
-              <ExternalLink size={13} />
-              Ver archivo
-            </a>
-          )}
-          {reviewable && (
-            <button
-              type="button"
-              onClick={() => onApprove(reviewable.id)}
-              disabled={reviewingId === reviewable.id}
-              className={ROW_BUTTON}
-            >
-              {reviewingId === reviewable.id ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Check size={13} />
-              )}
-              Aprobar
-            </button>
-          )}
-          <TypedUploadButton
-            documentTypeId={step.requirement.documentTypeId}
-            label={
-              step.state === 'rechazado'
-                ? 'Volver a subir'
-                : step.state === 'en_revision'
-                  ? 'Reemplazar'
-                  : 'Subir'
-            }
-            onUpload={onUpload}
-            uploading={uploading}
-            className={ROW_BUTTON}
-            icon
-          />
-        </div>
+       *  rechazaría. La de varios se encarga ella misma: no lista acciones sin
+       *  el permiso. */}
+      {step.multi ? (
+        <MultiDocumentChecklistRow
+          embedded
+          requirement={step.requirement}
+          documents={step.documents}
+          locked={false}
+          lockedStateName={targetName}
+          canWrite={canWrite}
+          uploadingTypeId={uploadingTypeId}
+          reviewingId={reviewingId}
+          deletingId={deletingId}
+          onUpload={onUpload}
+          onReview={onReview}
+          onDelete={onDelete}
+        />
+      ) : (
+        (step.document?.signedUrl || (canWrite && step.blocking)) && (
+          <div className="mt-2 flex items-center gap-2 lg:justify-end">
+            {step.document?.signedUrl && (
+              <a
+                href={step.document.signedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={ROW_BUTTON}
+              >
+                <ExternalLink size={13} />
+                Ver archivo
+              </a>
+            )}
+            {reviewable && canWrite && (
+              <button
+                type="button"
+                onClick={() => onReview(reviewable.id, 'approved')}
+                disabled={reviewingId === reviewable.id}
+                className={ROW_BUTTON}
+              >
+                {reviewingId === reviewable.id ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Check size={13} />
+                )}
+                Aprobar
+              </button>
+            )}
+            {canWrite && (
+              <TypedUploadButton
+                documentTypeId={step.requirement.documentTypeId}
+                label={
+                  step.state === 'rechazado'
+                    ? 'Volver a subir'
+                    : step.state === 'en_revision'
+                      ? 'Reemplazar'
+                      : 'Subir'
+                }
+                onUpload={onUpload}
+                uploading={uploadingTypeId === step.requirement.documentTypeId}
+                className={ROW_BUTTON}
+                icon
+                {...(accept ? { accept } : {})}
+              />
+            )}
+          </div>
+        )
       )}
     </div>
   )

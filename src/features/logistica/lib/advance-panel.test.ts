@@ -5,7 +5,12 @@ import {
   isAdvanceTargetReachable,
   type AdvanceDocument,
 } from './advance-panel'
-import type { DecisionRequirementRow } from './decision-card'
+import { buildDecisionCard, type DecisionRequirementRow } from './decision-card'
+import {
+  approvedDocumentCounts,
+  documentsByType,
+  latestDocumentByType,
+} from './document-progress'
 import type { PhaseRequirement } from './vehicle-journey'
 
 function state(id: string): VehicleState {
@@ -46,6 +51,8 @@ function row(
       documentTypeId: id,
       documentTypeName: name,
       isBlocking: true,
+      minFiles: 1,
+      maxFiles: 1,
     },
     blocking,
   }
@@ -57,7 +64,11 @@ function doc(status: string, notes: string | null = null): AdvanceDocument {
 
 describe('buildAdvancePlan', () => {
   it('sin requisitos bloqueantes, deja confirmar', () => {
-    const plan = buildAdvancePlan({ rows: [], latestByType: new Map() })
+    const plan = buildAdvancePlan({
+      rows: [],
+      latestByType: new Map(),
+      byType: new Map(),
+    })
     expect(plan.steps).toEqual([])
     expect(plan.blockingCount).toBe(0)
     expect(plan.canConfirm).toBe(true)
@@ -70,6 +81,7 @@ describe('buildAdvancePlan', () => {
     const plan = buildAdvancePlan({
       rows: [row('dui', 'DUI', false)],
       latestByType: new Map([['dui', doc('rejected', 'ilegible')]]),
+      byType: new Map(),
     })
     expect(plan.steps[0]?.blocking).toBe(false)
     expect(plan.steps[0]?.state).toBe('aprobado')
@@ -81,6 +93,7 @@ describe('buildAdvancePlan', () => {
     const plan = buildAdvancePlan({
       rows: [row('mic', 'MIC/DTA', true)],
       latestByType: new Map([['mic', doc('uploaded')]]),
+      byType: new Map(),
     })
     expect(plan.steps[0]?.state).toBe('en_revision')
     expect(plan.steps[0]?.blocking).toBe(true)
@@ -92,6 +105,7 @@ describe('buildAdvancePlan', () => {
     const plan = buildAdvancePlan({
       rows: [row('mic', 'MIC/DTA', true), row('dui', 'DUI', true)],
       latestByType: new Map([['dui', doc('rejected', 'DUI ilegible')]]),
+      byType: new Map(),
     })
     expect(plan.steps[0]?.state).toBe('falta')
     expect(plan.steps[0]?.document).toBeUndefined()
@@ -102,13 +116,18 @@ describe('buildAdvancePlan', () => {
 
   it('con todo aprobado deja confirmar, y con uno solo pendiente no', () => {
     const rows = [row('mic', 'MIC/DTA', false), row('dui', 'DUI', false)]
-    expect(buildAdvancePlan({ rows, latestByType: new Map() }).canConfirm).toBe(
-      true,
-    )
+    expect(
+      buildAdvancePlan({
+        rows,
+        latestByType: new Map(),
+        byType: new Map(),
+      }).canConfirm,
+    ).toBe(true)
     expect(
       buildAdvancePlan({
         rows: [...rows, row('ruat', 'RUAT', true)],
         latestByType: new Map(),
+        byType: new Map(),
       }).canConfirm,
     ).toBe(false)
   })
@@ -117,6 +136,7 @@ describe('buildAdvancePlan', () => {
     const plan = buildAdvancePlan({
       rows: [row('b', 'DUI', true), row('a', 'MIC/DTA', false)],
       latestByType: new Map(),
+      byType: new Map(),
     })
     expect(plan.steps.map((s) => s.requirement.documentTypeId)).toEqual([
       'b',
@@ -130,6 +150,7 @@ describe('buildAdvancePlan — datos y esperas que faltan (otherMissing)', () =>
     const plan = buildAdvancePlan({
       rows: [],
       latestByType: new Map<string, AdvanceDocument>(),
+      byType: new Map(),
       otherMissing: ['Naviera'],
     })
     expect(plan.canConfirm).toBe(false)
@@ -142,6 +163,7 @@ describe('buildAdvancePlan — datos y esperas que faltan (otherMissing)', () =>
     const plan = buildAdvancePlan({
       rows: [row('mic', 'MIC/DTA', true), row('dui', 'DUI', false)],
       latestByType: new Map<string, AdvanceDocument>(),
+      byType: new Map(),
       otherMissing: ['Naviera', 'Repuestos en «Instalado» (llegaron 2 de 3)'],
     })
     expect(plan.blockingCount).toBe(3)
@@ -152,6 +174,7 @@ describe('buildAdvancePlan — datos y esperas que faltan (otherMissing)', () =>
     const plan = buildAdvancePlan({
       rows: [row('mic', 'MIC/DTA', false)],
       latestByType: new Map<string, AdvanceDocument>(),
+      byType: new Map(),
     })
     expect(plan.canConfirm).toBe(true)
     expect(plan.blockingCount).toBe(0)
@@ -189,5 +212,119 @@ describe('isAdvanceTargetReachable', () => {
         targets: [state('otra'), nacionalizacion],
       }),
     ).toBe(true)
+  })
+})
+
+describe('buildAdvancePlan — requisito de varios archivos', () => {
+  interface Doc extends AdvanceDocument {
+    document_type_id: string
+  }
+  const fotos = (status: string, notes: string | null = null): Doc => ({
+    document_type_id: 'fotos',
+    status,
+    notes,
+  })
+
+  /** La tarjeta resuelve «frena/no frena» y el paso guiado la lee: así se
+   *  arma en la pantalla (`created_at desc`, el más nuevo primero). */
+  function planFor(
+    requirement: { minFiles: number; maxFiles: number | null },
+    documents: Doc[],
+  ) {
+    const card = buildDecisionCard({
+      target: state('destino'),
+      requirementsByDestination: [
+        {
+          documentTypeId: 'fotos',
+          documentTypeName: 'Fotos',
+          isBlocking: true,
+          ...requirement,
+        },
+      ],
+      approvedCounts: approvedDocumentCounts(documents),
+    })
+    return buildAdvancePlan({
+      rows: card.rows,
+      latestByType: latestDocumentByType(documents),
+      byType: documentsByType(documents),
+    })
+  }
+
+  it('sin tope con 3 aprobados no frena y los lista a los tres', () => {
+    const plan = planFor({ minFiles: 1, maxFiles: null }, [
+      fotos('approved'),
+      fotos('approved'),
+      fotos('approved'),
+    ])
+    const step = plan.steps[0]!
+    expect(step.multi).toBe(true)
+    expect(step.blocking).toBe(false)
+    expect(step.state).toBe('aprobado')
+    expect(step.approvedCount).toBe(3)
+    expect(step.documents).toHaveLength(3)
+    expect(plan.canConfirm).toBe(true)
+  })
+
+  it('mín 2 con 1 aprobado + 1 en revisión frena y sigue en revisión', () => {
+    const plan = planFor({ minFiles: 2, maxFiles: 4 }, [
+      fotos('uploaded'),
+      fotos('approved'),
+    ])
+    const step = plan.steps[0]!
+    expect(step.blocking).toBe(true)
+    expect(step.state).toBe('en_revision')
+    expect(step.approvedCount).toBe(1)
+    expect(plan.canConfirm).toBe(false)
+  })
+
+  it('un rechazado más nuevo no tapa a otro que sigue esperando revisión', () => {
+    const plan = planFor({ minFiles: 2, maxFiles: 4 }, [
+      fotos('rejected', 'borrosa'),
+      fotos('uploaded'),
+      fotos('approved'),
+    ])
+    expect(plan.steps[0]?.state).toBe('en_revision')
+  })
+
+  it('uno rechazado entre varios aprobados: no frena y el rechazado queda en la lista', () => {
+    const plan = planFor({ minFiles: 2, maxFiles: 4 }, [
+      fotos('rejected', 'borrosa'),
+      fotos('approved'),
+      fotos('approved'),
+    ])
+    const step = plan.steps[0]!
+    expect(step.blocking).toBe(false)
+    expect(step.state).toBe('aprobado')
+    expect(step.documents.map((d) => d.status)).toEqual([
+      'rejected',
+      'approved',
+      'approved',
+    ])
+    expect(plan.canConfirm).toBe(true)
+  })
+
+  it('sin ninguno aprobado y sólo rechazados, hay que volver a subir', () => {
+    const plan = planFor({ minFiles: 2, maxFiles: null }, [
+      fotos('rejected', 'borrosa'),
+    ])
+    expect(plan.steps[0]?.state).toBe('rechazado')
+    expect(plan.canConfirm).toBe(false)
+  })
+
+  it('pasarse del tope frena y lo dice como «excedido»', () => {
+    const plan = planFor({ minFiles: 1, maxFiles: 2 }, [
+      fotos('approved'),
+      fotos('approved'),
+      fotos('approved'),
+    ])
+    expect(plan.steps[0]?.state).toBe('excedido')
+    expect(plan.steps[0]?.blocking).toBe(true)
+    expect(plan.canConfirm).toBe(false)
+  })
+
+  it('«un archivo» (mín 1, máx 1) no es de varios', () => {
+    const plan = planFor({ minFiles: 1, maxFiles: 1 }, [fotos('uploaded')])
+    expect(plan.steps[0]?.multi).toBe(false)
+    expect(plan.steps[0]?.state).toBe('en_revision')
   })
 })

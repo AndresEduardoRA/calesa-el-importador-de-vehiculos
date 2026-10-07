@@ -11,6 +11,10 @@ import {
   getVehicleFieldFacts,
   getVehicleWaitFacts,
 } from '@/features/logistica/queries/vehicle-field-facts'
+import {
+  approvedDocumentCounts,
+  isDocumentRequirementCovered,
+} from '@/features/logistica/lib/document-progress'
 import { unmetWaitLabels } from '@/features/logistica/lib/vehicle-waits'
 import type { DocumentType, ExpenseCategory } from '@/types/database'
 
@@ -223,11 +227,9 @@ export async function getVehicleLogisticsData(
     }),
   )
 
-  const approvedTypeIds = new Set(
-    docsRaw
-      .filter((d) => d.status === 'approved')
-      .map((d) => d.document_type_id),
-  )
+  // Aprobados por tipo, no sólo presencia: un requisito se cubre por cantidad
+  // (`isDocumentRequirementCovered`), igual que lo evalúa la base.
+  const approvedCounts = approvedDocumentCounts(docsRaw)
 
   // `missingRequirementsByState` alimenta `blockedReasons` (StateChanger,
   // LogisticsStepper): solo requisitos bloqueantes, mismo criterio de siempre
@@ -239,7 +241,10 @@ export async function getVehicleLogisticsData(
     if (
       req.document_type_id == null ||
       !req.is_blocking ||
-      approvedTypeIds.has(req.document_type_id)
+      isDocumentRequirementCovered(
+        { minFiles: req.min_files, maxFiles: req.max_files },
+        approvedCounts.get(req.document_type_id) ?? 0,
+      )
     ) {
       continue
     }

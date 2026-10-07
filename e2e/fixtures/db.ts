@@ -1710,8 +1710,8 @@ export function createDocumentosFixture(): DocumentosFixture {
     values ('${names.docType}', '${ownerId}') returning id`)
   psql(`
     insert into part_state_requirements
-      (state_id, kind, document_type_id, is_blocking, min_files, allowed_mime_types, created_by)
-    values ('${dest}', 'document', '${documentTypeId}', true, 1, array['application/pdf'], '${ownerId}')`)
+      (state_id, kind, document_type_id, is_blocking, min_files, max_files, allowed_mime_types, created_by)
+    values ('${dest}', 'document', '${documentTypeId}', true, 1, 1, array['application/pdf'], '${ownerId}')`)
   const projectId = psql(`
     insert into part_projects (vehicle_label, client_name, created_by)
     values ('E2E B6 proyecto ${ts}', 'Cliente E2E B6', '${ownerId}') returning id`)
@@ -4568,8 +4568,8 @@ export function createChinaDocumentosFixture(): ChinaDocumentosFixture {
 export function requireChinaBlPdf(fixture: ChinaDocumentosFixture): void {
   psql(`
     insert into china_unit_state_requirements
-      (state_id, kind, document_type_id, is_blocking, min_files, allowed_mime_types, created_by)
-    values ('${fixture.states.boat}', 'document', '${fixture.typeBlId}', true, 1,
+      (state_id, kind, document_type_id, is_blocking, min_files, max_files, allowed_mime_types, created_by)
+    values ('${fixture.states.boat}', 'document', '${fixture.typeBlId}', true, 1, 1,
             array['application/pdf'], '${fixture.ownerId}')`)
 }
 
@@ -4844,8 +4844,8 @@ export function createFueraDeReglaFixture(): FueraDeReglaFixture {
     insert into china_document_types (name, sort_order, created_by)
     values ('${docTypeName}', 9980, '${ownerId}') returning id`)
   psql(`
-    insert into china_unit_state_requirements (state_id, kind, document_type_id, is_blocking, min_files)
-    values ('${chinaPhaseId}', 'document', '${docTypeId}', true, 1)`)
+    insert into china_unit_state_requirements (state_id, kind, document_type_id, is_blocking, min_files, max_files)
+    values ('${chinaPhaseId}', 'document', '${docTypeId}', true, 1, 1)`)
   const unitLabel = `${H3_PREFIX} Unidad ${ts}`
   const unitId = psql(`
     insert into china_units (model_label, client_name, current_state_id, created_by)

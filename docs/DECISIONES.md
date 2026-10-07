@@ -11873,3 +11873,16 @@ Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos,
 **Qué cambia.** La pestaña Categorías de `/configuracion/contactos` suma editar (nombre, descripción, orden; `updateCategoria` + modal) y eliminar (`deleteCategoria` + confirmación con conteo). Sin migración ni cambio de RLS: la policy `FOR ALL` de admin/owner ya lo cubre.
 
 **Eliminar una categoría con «Se usa como» se bloquea.** Las FK de `contact_company_categories` y `contact_person_categories` son `CASCADE`, así que borrar una categoría sin propósito solo quita sus asignaciones (con el conteo en el diálogo; desactivar es la alternativa que no pierde nada). Con propósito, el borrado haría caer en silencio a los selectores cableados por código (`vehicle_transport_contact_options`, la oferta de naviera de flujos) al fallback de «todas las empresas». Se exige desmarcarla antes, la misma acción explícita y reversible que ya pide el `UNIQUE` de `purpose_key`. La UI lo anticipa y la action lo re-chequea.
+
+## 2026-10-07 — «Un archivo» es `max_files = 1`; `NULL` es «sin tope»
+
+**Qué cambia.** Un requisito de documento con `max_files NULL` significaba a la vez «sin tope» (la base) y «un archivo» (la forma con la que nacía todo requisito). La pantalla no podía distinguirlos y el paso guiado de `/logistica/vehiculo/[id]` mostraba un requisito de varios como si fuera uno. Ahora `NULL` es sólo «sin tope» y «un archivo» es mín. 1, máx. 1.
+
+- **Migración `20261007100000`**: pasa a `max_files = 1` todo `kind = 'document'` con `min_files = 1` y `max_files NULL` en `vehicle_state_requirements`, `part_state_requirements` y `china_unit_state_requirements`. El seed local (`02_catalogos.sql`, 3.f) hace lo mismo, que las migraciones corren antes que los seeds.
+- **Alta de la configuración**: arranca en máx. 1; el máximo vacío se rotula «sin tope» y la tarjeta del requisito lo dice. Subir el mínimo por encima de un máximo puesto lo arrastra.
+- **«De varios»** pasa a un solo helper, `isMultiFileRequirement` (`logistica/lib/document-progress`): todo lo que no sea mín. 1 y máx. 1. Lo usan el checklist (antes `isShaped`: `minFiles > 1 || maxFiles != null`, que leía NULL como «uno») y el paso guiado.
+- **El paso guiado y la tarjeta de decisión frenan por cantidad**, como la base: `isDocumentRequirementCovered` (menos de `min_files` aprobados, o más de `max_files`). Antes bastaba un aprobado: un requisito de mín. 2 con uno solo se leía como cubierto y el servidor lo rechazaba. `missingRequirementsByState` (el motivo del `StateChanger`) usa el mismo predicado.
+
+**El riesgo medido.** Las RPC de cambio de fase rechazan con `n_matching > max_files` («hay 2, máx. 1»), así que pasar de NULL a 1 frena a todo vehículo, repuesto o unidad con 2 o más aprobados del tipo. La cabecera de la migración trae la consulta de solo lectura (con el mismo filtro de formatos que las RPC) para correr en producción antes de aplicar. Medido el 2026-10-07: 0 afectados; USA tiene 2 requisitos con esa forma (fase «Puerto de Chile»: «Fotos de vehículo después de entrar a puerto chile» y «SAT»), repuestos y China 0.
+
+**Lo que no cambia.** `p_max_files DEFAULT NULL` de las RPC `add_*_requirement` sigue siendo «sin tope»; los requisitos de dato (`field`) siguen con min. 1 y máx. NULL por el trigger de forma; el requisito se evalúa sólo al entrar a la fase.

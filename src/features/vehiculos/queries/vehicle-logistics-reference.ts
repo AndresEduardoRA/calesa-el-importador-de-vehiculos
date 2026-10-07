@@ -6,6 +6,10 @@ import {
   getVehicleFieldFacts,
   getVehicleWaitFacts,
 } from '@/features/logistica/queries/vehicle-field-facts'
+import {
+  approvedDocumentCounts,
+  isDocumentRequirementCovered,
+} from '@/features/logistica/lib/document-progress'
 import { unmetWaitLabels } from '@/features/logistica/lib/vehicle-waits'
 import {
   getVehicleBelongsTo,
@@ -77,7 +81,9 @@ export async function getVehicleLogisticsReference(
       .is('deleted_at', null),
     supabase
       .from('vehicle_state_requirements')
-      .select('state_id, document_type_id, document_type:document_types(name)')
+      .select(
+        'state_id, document_type_id, min_files, max_files, document_type:document_types(name)',
+      )
       .eq('is_blocking', true)
       .eq('kind', 'document'),
     supabase
@@ -92,9 +98,7 @@ export async function getVehicleLogisticsReference(
 
   const docs = documents ?? []
 
-  const approvedTypeIds = new Set(
-    docs.filter((d) => d.status === 'approved').map((d) => d.document_type_id),
-  )
+  const approvedCounts = approvedDocumentCounts(docs)
 
   const missingRequirementsByState: Record<string, string[]> = {}
   for (const req of requirements ?? []) {
@@ -102,7 +106,10 @@ export async function getVehicleLogisticsReference(
     // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
     if (
       req.document_type_id == null ||
-      approvedTypeIds.has(req.document_type_id)
+      isDocumentRequirementCovered(
+        { minFiles: req.min_files, maxFiles: req.max_files },
+        approvedCounts.get(req.document_type_id) ?? 0,
+      )
     ) {
       continue
     }

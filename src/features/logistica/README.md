@@ -747,6 +747,19 @@ camino para cualquier otro destino.
 - **Ni una regla nueva ni una segunda lectura.** Al panel entran las mismas
   filas que ya resolvió `buildDecisionCard`; `buildAdvancePlan` solo les pega
   el documento vigente al lado para redactar el motivo y elegir el botón.
+- **Un requisito de varios archivos muestra todos los suyos.** «De varios» es
+  todo lo que no sea mín. 1 y máx. 1 (`isMultiFileRequirement`, en
+  `lib/document-progress.ts`; el mismo criterio del checklist). `max_files`
+  NULL es «sin tope» de verdad y «un archivo» es `max_files = 1`
+  (migración `20261007100000`). La fila monta la `MultiDocumentChecklistRow`
+  del checklist con `embedded`: todos los archivos vivos del tipo, aprobar,
+  rechazar y quitar cada uno, y «Agregar otro» hasta el tope (alcanzado: no se
+  ofrece y dice por qué). **Frena mientras los aprobados no lleguen a
+  `min_files`** —y también si pasan de `max_files`—:
+  `isDocumentRequirementCovered`, el mismo criterio de
+  `_doc_requirement_shortfall`, sobre la cuenta de `approvedDocumentCounts`
+  (que `buildDecisionCard` y `splitPhaseRequirements` reciben en lugar de la
+  presencia de un aprobado). Subido-sin-aprobar no cuenta.
 - **Subir no destraba; aprobar sí.** `uploadVehicleDocument` inserta con
   `status = 'uploaded'` y el RPC exige `'approved'`: una fila recién subida
   pasa a «esperando revisión» y **sigue frenando**. Por eso el panel ofrece

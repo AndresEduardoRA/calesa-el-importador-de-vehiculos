@@ -229,6 +229,84 @@ describe('StateRequirementsSection — A6, documento y dato', () => {
     })
   })
 
+  it('el alta arranca en máximo 1: lo que no se toca es «un archivo», no «sin tope»', () => {
+    const { onAdd } = render()
+    clickButtonByText('Agregar')
+
+    const [min, max] = numberInputs()
+    expect(min!.value).toBe('1')
+    expect(max!.value).toBe('1')
+    clickButtonByText('Agregar')
+
+    expect(onAdd).toHaveBeenCalledWith({
+      kind: 'document',
+      documentTypeId: 'doc-1',
+      minFiles: 1,
+      maxFiles: 1,
+      allowedMimeTypes: null,
+    })
+  })
+
+  it('con el máximo vacío —rotulado «sin tope»— manda max NULL', () => {
+    const { onAdd } = render()
+    clickButtonByText('Agregar')
+
+    const [, max] = numberInputs()
+    expect(container.textContent).toMatch(/Máximo \(vacío = sin tope\)/)
+    expect(max!.placeholder).toBe('sin tope')
+    setInputValue(max!, '')
+    clickButtonByText('Agregar')
+
+    expect(onAdd).toHaveBeenCalledWith({
+      kind: 'document',
+      documentTypeId: 'doc-1',
+      minFiles: 1,
+      maxFiles: null,
+      allowedMimeTypes: null,
+    })
+  })
+
+  it('subir el mínimo por encima del máximo arrastra el máximo, y no toca un «sin tope»', () => {
+    render()
+    clickButtonByText('Agregar')
+
+    const [min, max] = numberInputs()
+    setInputValue(min!, '3')
+    expect(max!.value).toBe('3')
+
+    setInputValue(max!, '')
+    setInputValue(min!, '5')
+    expect(max!.value).toBe('')
+  })
+
+  it('la tarjeta del requisito dice «sin tope» cuando no hay máximo, y «1 archivo» cuando es uno', () => {
+    render({
+      requirements: [
+        makeDocRequirement({ id: 'req-1', document_type_id: 'doc-1' }),
+        makeDocRequirement({
+          id: 'req-2',
+          document_type_id: 'doc-2',
+          min_files: 2,
+        }),
+        makeDocRequirement({
+          id: 'req-3',
+          document_type_id: 'doc-3',
+          max_files: 1,
+        }),
+      ],
+      documentTypes: [
+        makeDocType('doc-1', 'DUI'),
+        makeDocType('doc-2', 'Fotos'),
+        makeDocType('doc-3', 'BL'),
+      ],
+    })
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('sin tope de archivos')
+    expect(text).toContain('al menos 2 archivos, sin tope')
+    expect(text).toContain('1 archivo')
+  })
+
   it('crea un requisito de dato', () => {
     const { onAdd } = render()
     clickButtonByText('Agregar')

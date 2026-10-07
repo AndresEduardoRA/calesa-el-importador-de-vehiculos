@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { VehicleState } from '@/types/database'
 import { buildDecisionCard } from './decision-card'
+import { approvedDocumentCounts } from './document-progress'
 import type { PhaseRequirement } from './vehicle-journey'
 
 function state(
@@ -37,9 +38,27 @@ const nacionalizacion = state('nacionalizacion', {
 })
 
 const REQS: PhaseRequirement[] = [
-  { documentTypeId: 'mic', documentTypeName: 'MIC/DTA', isBlocking: true },
-  { documentTypeId: 'dui', documentTypeName: 'DUI', isBlocking: true },
-  { documentTypeId: 'ruat', documentTypeName: 'RUAT', isBlocking: false },
+  {
+    documentTypeId: 'mic',
+    documentTypeName: 'MIC/DTA',
+    isBlocking: true,
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  {
+    documentTypeId: 'dui',
+    documentTypeName: 'DUI',
+    isBlocking: true,
+    minFiles: 1,
+    maxFiles: 1,
+  },
+  {
+    documentTypeId: 'ruat',
+    documentTypeName: 'RUAT',
+    isBlocking: false,
+    minFiles: 1,
+    maxFiles: 1,
+  },
 ]
 
 describe('buildDecisionCard', () => {
@@ -47,7 +66,7 @@ describe('buildDecisionCard', () => {
     const card = buildDecisionCard({
       target: null,
       requirementsByDestination: REQS,
-      approvedTypeIds: new Set(),
+      approvedCounts: new Map(),
     })
     expect(card.target).toBeNull()
     expect(card.rows).toEqual([])
@@ -58,7 +77,7 @@ describe('buildDecisionCard', () => {
     const card = buildDecisionCard({
       target: nacionalizacion,
       requirementsByDestination: REQS,
-      approvedTypeIds: new Set(),
+      approvedCounts: new Map(),
     })
     expect(card.title).toBe(
       'Falta DUI y MIC/DTA para entrar a En nacionalización (aduana Bolivia)',
@@ -74,7 +93,7 @@ describe('buildDecisionCard', () => {
     const card = buildDecisionCard({
       target: nacionalizacion,
       requirementsByDestination: REQS,
-      approvedTypeIds: new Set(['mic']),
+      approvedCounts: new Map([['mic', 1]]),
     })
     const mic = card.rows.find((r) => r.requirement.documentTypeId === 'mic')
     const dui = card.rows.find((r) => r.requirement.documentTypeId === 'dui')
@@ -89,7 +108,10 @@ describe('buildDecisionCard', () => {
     const card = buildDecisionCard({
       target: nacionalizacion,
       requirementsByDestination: REQS,
-      approvedTypeIds: new Set(['mic', 'dui']),
+      approvedCounts: new Map([
+        ['mic', 1],
+        ['dui', 1],
+      ]),
     })
     expect(card.title).toBe(
       'Nada frena el paso a En nacionalización (aduana Bolivia)',
@@ -101,7 +123,7 @@ describe('buildDecisionCard', () => {
     const card = buildDecisionCard({
       target: nacionalizacion,
       requirementsByDestination: REQS,
-      approvedTypeIds: new Set(),
+      approvedCounts: new Map(),
     })
     expect(card.rows.some((r) => r.requirement.documentTypeId === 'ruat')).toBe(
       false,
@@ -115,7 +137,10 @@ describe('buildDecisionCard', () => {
       const card = buildDecisionCard({
         target: nacionalizacion,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(['mic', 'dui']),
+        approvedCounts: new Map([
+          ['mic', 1],
+          ['dui', 1],
+        ]),
         otherMissing: [WAIT],
       })
       expect(card.title).toBe(
@@ -129,7 +154,7 @@ describe('buildDecisionCard', () => {
       const card = buildDecisionCard({
         target: nacionalizacion,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(['dui']),
+        approvedCounts: new Map([['dui', 1]]),
         otherMissing: ['Naviera', WAIT],
       })
       expect(card.title).toBe(
@@ -141,14 +166,17 @@ describe('buildDecisionCard', () => {
       const only = buildDecisionCard({
         target: nacionalizacion,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(['mic', 'dui']),
+        approvedCounts: new Map([
+          ['mic', 1],
+          ['dui', 1],
+        ]),
         otherMissing: ['Naviera'],
       })
       expect(only.subtitle).toMatch(/no se resuelve subiendo un documento/)
       const both = buildDecisionCard({
         target: nacionalizacion,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(),
+        approvedCounts: new Map(),
         otherMissing: ['Naviera'],
       })
       expect(both.subtitle).toMatch(/documentos, datos y esperas/)
@@ -158,7 +186,7 @@ describe('buildDecisionCard', () => {
       const card = buildDecisionCard({
         target: nacionalizacion,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(),
+        approvedCounts: new Map(),
       })
       expect(card.title).toBe(
         'Falta DUI y MIC/DTA para entrar a En nacionalización (aduana Bolivia)',
@@ -170,7 +198,10 @@ describe('buildDecisionCard', () => {
       const done = buildDecisionCard({
         target: nacionalizacion,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(['mic', 'dui']),
+        approvedCounts: new Map([
+          ['mic', 1],
+          ['dui', 1],
+        ]),
       })
       expect(done.title).toBe(
         'Nada frena el paso a En nacionalización (aduana Bolivia)',
@@ -181,10 +212,76 @@ describe('buildDecisionCard', () => {
       const card = buildDecisionCard({
         target: null,
         requirementsByDestination: REQS,
-        approvedTypeIds: new Set(),
+        approvedCounts: new Map(),
         otherMissing: [WAIT],
       })
       expect(card.otherMissing).toEqual([])
     })
+  })
+})
+
+describe('buildDecisionCard — cantidad de archivos', () => {
+  const doc = (typeId: string, status: string) => ({
+    document_type_id: typeId,
+    status,
+  })
+
+  function cardFor(
+    requirement: Pick<PhaseRequirement, 'minFiles' | 'maxFiles'>,
+    documents: { document_type_id: string; status: string }[],
+  ) {
+    return buildDecisionCard({
+      target: nacionalizacion,
+      requirementsByDestination: [
+        {
+          documentTypeId: 'fotos',
+          documentTypeName: 'Fotos',
+          isBlocking: true,
+          ...requirement,
+        },
+      ],
+      approvedCounts: approvedDocumentCounts(documents),
+    })
+  }
+
+  it('sin tope con 3 aprobados no frena', () => {
+    const card = cardFor({ minFiles: 1, maxFiles: null }, [
+      doc('fotos', 'approved'),
+      doc('fotos', 'approved'),
+      doc('fotos', 'approved'),
+    ])
+    expect(card.rows[0]?.blocking).toBe(false)
+    expect(card.title).toBe(
+      'Nada frena el paso a En nacionalización (aduana Bolivia)',
+    )
+  })
+
+  it('mín 2 con 1 aprobado + 1 en revisión frena: subido-sin-aprobar no cuenta', () => {
+    const card = cardFor({ minFiles: 2, maxFiles: 4 }, [
+      doc('fotos', 'approved'),
+      doc('fotos', 'uploaded'),
+    ])
+    expect(card.rows[0]?.blocking).toBe(true)
+    expect(card.title).toBe(
+      'Falta Fotos para entrar a En nacionalización (aduana Bolivia)',
+    )
+  })
+
+  it('mín 2 con 2 aprobados y uno rechazado de más, no frena', () => {
+    const card = cardFor({ minFiles: 2, maxFiles: 4 }, [
+      doc('fotos', 'approved'),
+      doc('fotos', 'rejected'),
+      doc('fotos', 'approved'),
+    ])
+    expect(card.rows[0]?.blocking).toBe(false)
+  })
+
+  it('con tope, pasarse también frena (la base dice «hay 3, máx. 2»)', () => {
+    const card = cardFor({ minFiles: 1, maxFiles: 2 }, [
+      doc('fotos', 'approved'),
+      doc('fotos', 'approved'),
+      doc('fotos', 'approved'),
+    ])
+    expect(card.rows[0]?.blocking).toBe(true)
   })
 })

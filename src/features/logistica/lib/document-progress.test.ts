@@ -4,6 +4,8 @@ import {
   approvedDocumentCounts,
   computeDocumentProgress,
   documentsByType,
+  isDocumentRequirementCovered,
+  isMultiFileRequirement,
 } from './document-progress'
 
 const STATE_SORT_ORDER = new Map([
@@ -93,5 +95,48 @@ describe('documentsByType (A6)', () => {
 
   it('un tipo sin documentos no aparece en el mapa', () => {
     expect(documentsByType([]).get('fotos')).toBeUndefined()
+  })
+})
+
+describe('isMultiFileRequirement', () => {
+  it('«un archivo» es mínimo 1 y máximo 1, y nada más', () => {
+    expect(isMultiFileRequirement({ minFiles: 1, maxFiles: 1 })).toBe(false)
+  })
+
+  it('sin tope (max NULL) es de varios, aunque el mínimo sea 1', () => {
+    expect(isMultiFileRequirement({ minFiles: 1, maxFiles: null })).toBe(true)
+  })
+
+  it('cualquier otro mínimo o máximo es de varios', () => {
+    expect(isMultiFileRequirement({ minFiles: 1, maxFiles: 3 })).toBe(true)
+    expect(isMultiFileRequirement({ minFiles: 2, maxFiles: 2 })).toBe(true)
+    expect(isMultiFileRequirement({ minFiles: 2, maxFiles: null })).toBe(true)
+  })
+})
+
+describe('isDocumentRequirementCovered', () => {
+  it('sin tope, alcanza con llegar al mínimo y 3 aprobados no frenan', () => {
+    const req = { minFiles: 1, maxFiles: null }
+    expect(isDocumentRequirementCovered(req, 0)).toBe(false)
+    expect(isDocumentRequirementCovered(req, 1)).toBe(true)
+    expect(isDocumentRequirementCovered(req, 3)).toBe(true)
+  })
+
+  it('frena por debajo del mínimo', () => {
+    expect(isDocumentRequirementCovered({ minFiles: 2, maxFiles: 4 }, 1)).toBe(
+      false,
+    )
+    expect(isDocumentRequirementCovered({ minFiles: 2, maxFiles: 4 }, 2)).toBe(
+      true,
+    )
+  })
+
+  it('frena también por encima del tope, igual que la base', () => {
+    expect(isDocumentRequirementCovered({ minFiles: 1, maxFiles: 2 }, 3)).toBe(
+      false,
+    )
+    expect(isDocumentRequirementCovered({ minFiles: 1, maxFiles: 2 }, 2)).toBe(
+      true,
+    )
   })
 })

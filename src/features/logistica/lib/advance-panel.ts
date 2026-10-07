@@ -1,8 +1,9 @@
 import type { VehicleState } from '@/types/database'
 import type { DecisionRequirementRow } from './decision-card'
+import { isMultiFileRequirement } from './document-progress'
 import type { PhaseRequirement } from './vehicle-journey'
 
-/** Lo mínimo que el paso guiado mira del documento vigente de un tipo. */
+/** Lo mínimo que el paso guiado mira de un documento de un tipo. */
 export interface AdvanceDocument {
   status: string
   notes: string | null
@@ -17,11 +18,14 @@ export interface AdvanceDocument {
  * - `en_revision` → hay uno subido esperando aprobación. **Sigue frenando**:
  *   `change_vehicle_state()` exige `status = 'approved'`, así que subir no
  *   destraba, aprobar sí.
- * - `rechazado` → el último se rechazó; hay que volver a subir.
- * - `falta` → nunca se subió ninguno de ese tipo.
+ * - `rechazado` → el último se rechazó (en un requisito de varios: ninguno
+ *   espera revisión y alguno se rechazó); hay que volver a subir.
+ * - `excedido` → hay MÁS aprobados que el tope. La base también lo rechaza
+ *   («hay 3, máx. 2»): sobra quitar o rechazar.
+ * - `falta` → nunca se subió ninguno de ese tipo, o los subidos no alcanzan.
  */
 export type AdvanceStepState =
-  'aprobado' | 'en_revision' | 'rechazado' | 'falta'
+  'aprobado' | 'en_revision' | 'rechazado' | 'excedido' | 'falta'
 
 export interface AdvanceStep<
   T extends PhaseRequirement,
@@ -32,8 +36,16 @@ export interface AdvanceStep<
    *  recalcula. */
   blocking: boolean
   state: AdvanceStepState
+  /** `isMultiFileRequirement`: se muestra la lista de archivos del tipo en vez
+   *  de un único «documento vigente». */
+  multi: boolean
   /** El documento vigente de ese tipo, si hay alguno. */
   document: D | undefined
+  /** TODOS los vivos de ese tipo, `created_at desc` (`documentsByType`). */
+  documents: D[]
+  /** Cuántos de esos están aprobados: lo que la base compara con
+   *  `min_files`/`max_files`. */
+  approvedCount: number
 }
 
 export interface AdvancePlan<
@@ -52,16 +64,41 @@ export interface AdvancePlan<
   canConfirm: boolean
 }
 
-function stepState(
-  blocking: boolean,
-  document: AdvanceDocument | undefined,
-): AdvanceStepState {
+function stepState({
+  blocking,
+  multi,
+  requirement,
+  approvedCount,
+  document,
+  documents,
+}: {
+  blocking: boolean
+  multi: boolean
+  requirement: PhaseRequirement
+  approvedCount: number
+  document: AdvanceDocument | undefined
+  documents: AdvanceDocument[]
+}): AdvanceStepState {
   // El orden importa: `blocking = false` gana sobre cualquier cosa que diga el
   // vigente. Una re-subida encima de un aprobado deja el vigente en `uploaded`
   // y el requisito sigue cubierto — es exactamente lo que ve el RPC, que pide
-  // que EXISTA una fila `approved` no borrada, no que la última lo sea.
+  // que EXISTAN `min_files` filas `approved` no borradas, no que la última lo sea.
   if (!blocking) {
     return 'aprobado'
+  }
+  if (requirement.maxFiles != null && approvedCount > requirement.maxFiles) {
+    return 'excedido'
+  }
+  if (multi) {
+    // Con varios, «el vigente» no alcanza: uno rechazado más nuevo no tapa a
+    // otro que sigue esperando revisión.
+    if (documents.some((d) => d.status === 'uploaded')) {
+      return 'en_revision'
+    }
+    if (documents.some((d) => d.status === 'rejected')) {
+      return 'rechazado'
+    }
+    return 'falta'
   }
   if (document?.status === 'uploaded') {
     return 'en_revision'
@@ -83,8 +120,9 @@ function stepState(
  * tarjeta que lo abrió, que es justo la confusión que este rediseño corrige.
  *
  * `canConfirm` espeja el predicado del servidor (`status = 'approved'` y no
- * borrado, para todo requisito `is_blocking` del destino) por transitividad:
- * `blocking` viene de `approvedTypeIds`, que es ese mismo predicado. Los datos y las
+ * borrado, en la cantidad que pide `min_files`/`max_files`, para todo requisito
+ * `is_blocking` del destino) por transitividad: `blocking` viene de
+ * `approvedCounts` + `isDocumentRequirementCovered`, que es ese mismo predicado. Los datos y las
  * esperas que faltan (`otherMissing`, de A5b y E2) también lo deshabilitan: sin ellos el
  * botón quedaba habilitado y la base rechazaba recién al confirmar.
  */
@@ -94,21 +132,40 @@ export function buildAdvancePlan<
 >({
   rows,
   latestByType,
+  byType,
   otherMissing = [],
 }: {
   rows: DecisionRequirementRow<T>[]
   /** Documento vigente por `document_type_id` (`latestDocumentByType`). */
   latestByType: Map<string, D>
+  /** Todos los vivos por `document_type_id` (`documentsByType`). */
+  byType: Map<string, D[]>
   /** `DecisionCardData.otherMissing`: datos y esperas que frenan y no son un documento. */
   otherMissing?: readonly string[]
 }): AdvancePlan<T, D> {
   const steps = rows.map((row) => {
-    const document = latestByType.get(row.requirement.documentTypeId)
+    const typeId = row.requirement.documentTypeId
+    const document = latestByType.get(typeId)
+    const documents = byType.get(typeId) ?? []
+    const approvedCount = documents.filter(
+      (d) => d.status === 'approved',
+    ).length
+    const multi = isMultiFileRequirement(row.requirement)
     return {
       requirement: row.requirement,
       blocking: row.blocking,
-      state: stepState(row.blocking, document),
+      state: stepState({
+        blocking: row.blocking,
+        multi,
+        requirement: row.requirement,
+        approvedCount,
+        document,
+        documents,
+      }),
+      multi,
       document,
+      documents,
+      approvedCount,
     }
   })
   const blockingCount =

@@ -219,6 +219,15 @@ BEGIN
     JOIN public.document_types dt ON dt.name = req.doc_name
   ON CONFLICT (state_id, document_type_id) DO NOTHING;
 
+  -- 3.f «Un archivo» es max_files = 1, no NULL (NULL = sin tope). Espejo de la
+  -- migración 20261007100000_requirement_single_file_max.sql: esa corre ANTES
+  -- que los seeds y sólo ve la tabla vacía, así que los requisitos que insertan
+  -- los bloques 3.c, 3.d y 3.e de arriba (min_files = 1, sin tope) se
+  -- normalizan acá, como están en producción.
+  UPDATE public.vehicle_state_requirements
+     SET max_files = 1
+   WHERE kind = 'document' AND min_files = 1 AND max_files IS NULL;
+
   -- 6. Marca las fases logísticas del tablero de operaciones. Espejo de la
   -- migración 20260801120002, y OBLIGATORIO acá: `01_base.sql` hace
   -- TRUNCATE de vehicle_states y las reinserta sin esta columna (queda en su

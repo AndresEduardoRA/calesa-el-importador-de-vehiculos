@@ -353,12 +353,15 @@ un dato.
 **A6** (`docs/repuestos-y-flujos.md` §12) sumó `min_files`/`max_files`/
 `allowed_mime_types` al `select` de `vehicle-logistics.ts` y el checklist
 dejó de asumir "un documento vigente, reemplazable" como único caso: cuando
-un requisito pide `min_files > 1` o fija un `max_files`
+un requisito no es «un archivo» (mín. 1 y máx. 1: `isMultiFileRequirement`
+de `logistica/lib/document-progress`, el mismo criterio que usa el paso
+guiado; `max_files` NULL es «sin tope», no «uno»)
 (`document-checklist/document-checklist-row-multi.tsx`, nuevo), la fila
 lista todos los documentos vivos del tipo — no sólo el vigente
 (`latestDocumentByType`) — y permite agregar hasta el tope, aprobar,
-rechazar y quitar cada uno; sin tope ni mínimo explícito sigue en
-`document-checklist-row.tsx` de siempre. La base ya toleraba varios
+rechazar y quitar cada uno; mín. 1 y máx. 1 sigue en
+`document-checklist-row.tsx` de siempre. El paso guiado de logística monta
+esta misma fila con `embedded` (sin título ni borde propios). La base ya toleraba varios
 documentos vivos del mismo tipo (no hay `UNIQUE` sobre
 `(vehicle_id, document_type_id)` en `vehicle_documents`), así que esto fue
 sólo UI, sin migración. El caption del requisito («PDF · 2 a 4 archivos»)

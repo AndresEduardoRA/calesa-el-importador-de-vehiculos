@@ -1,5 +1,9 @@
 import type { VehicleState, VehicleStateHistory } from '@/types/database'
 import { isBoardPhaseState } from './board-phases'
+import {
+  isDocumentRequirementCovered,
+  type FileCountRule,
+} from './document-progress'
 import type { LogisticsStep } from './stepper-status'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
@@ -137,7 +141,7 @@ export function chainStanding(
  * sin conversión porque tiene estos tres campos, y los genéricos de abajo
  * devuelven lo que se les pasó, no esta forma recortada.
  */
-export interface PhaseRequirement {
+export interface PhaseRequirement extends FileCountRule {
   documentTypeId: string
   documentTypeName: string
   isBlocking: boolean
@@ -163,16 +167,19 @@ export interface PhaseRequirementSplit<T extends PhaseRequirement> {
  * esas cinco fases la tarjeta habla solo de `expected` — y decir "falta y
  * frena" ahí sería mentir sobre una transición que no está trabada.
  *
- * El criterio de "aprobado" es el mismo `approvedTypeIds` que alimenta el
- * medidor (`approvedDocumentTypeIds`), para que la tarjeta y el contador no
- * puedan contradecirse.
+ * **«Cubierto» es por cantidad, igual que la base**: `isDocumentRequirementCovered`
+ * (`document-progress`) sobre la cuenta de aprobados vivos del tipo — al menos
+ * `minFiles` y, con tope, no más de `maxFiles`. Antes bastaba UN aprobado
+ * (`approvedDocumentTypeIds`), y un requisito de «mínimo 2» con uno solo
+ * aprobado se leía como cubierto cuando `change_vehicle_state()` lo rechazaba.
  */
 export function splitPhaseRequirements<T extends PhaseRequirement>({
   requirements,
-  approvedTypeIds,
+  approvedCounts,
 }: {
   requirements: T[]
-  approvedTypeIds: Set<string>
+  /** Aprobados y vivos por `document_type_id` (`approvedDocumentCounts`). */
+  approvedCounts: Map<string, number>
 }): PhaseRequirementSplit<T> {
   const split: PhaseRequirementSplit<T> = {
     blocking: [],
@@ -180,7 +187,12 @@ export function splitPhaseRequirements<T extends PhaseRequirement>({
     done: [],
   }
   for (const req of requirements) {
-    if (approvedTypeIds.has(req.documentTypeId)) {
+    if (
+      isDocumentRequirementCovered(
+        req,
+        approvedCounts.get(req.documentTypeId) ?? 0,
+      )
+    ) {
       split.done.push(req)
     } else if (req.isBlocking) {
       split.blocking.push(req)

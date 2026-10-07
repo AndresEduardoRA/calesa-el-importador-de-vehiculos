@@ -169,3 +169,46 @@ export function documentsByType<T extends { document_type_id: string }>(
   }
   return byType
 }
+
+/**
+ * La cantidad de archivos que pide un requisito de documento. Lo mínimo que
+ * miran `isMultiFileRequirement` y `isDocumentRequirementCovered`: cualquier
+ * requisito de documento (`VehicleDocumentRequirement`, `PhaseRequirement`)
+ * encaja sin conversión.
+ */
+export interface FileCountRule {
+  minFiles: number
+  /** `null` = sin tope (la base lo trata así). «Un archivo» es `1`, no `null`. */
+  maxFiles: number | null
+}
+
+/**
+ * ¿El requisito se atiende como **varios archivos** a la vez? Es todo lo que
+ * no sea «mínimo 1 y máximo 1»: `maxFiles = null` es «sin tope» de verdad —no
+ * «uno», que desde `20261007100000` es `maxFiles = 1`—, así que también cuenta.
+ *
+ * Es el único criterio de la pantalla: el checklist de la ficha y el paso
+ * guiado lo comparten para elegir entre la fila de un archivo
+ * (`DocumentChecklistRow`) y la de varios (`MultiDocumentChecklistRow`). Antes
+ * vivía en el checklist (`isShaped`: `minFiles > 1 || maxFiles != null`), que
+ * leía `null` como «uno».
+ */
+export function isMultiFileRequirement(req: FileCountRule): boolean {
+  return !(req.minFiles === 1 && req.maxFiles === 1)
+}
+
+/**
+ * ¿`approvedCount` aprobados vivos cubren el requisito? Espeja el criterio de
+ * falta de las RPC de cambio de fase (`_doc_requirement_shortfall`): falta si
+ * hay **menos** que `minFiles` o, con tope, **más** que `maxFiles`. Pasarse del
+ * tope también frena, porque la base lo exige exactamente así.
+ */
+export function isDocumentRequirementCovered(
+  req: FileCountRule,
+  approvedCount: number,
+): boolean {
+  return (
+    approvedCount >= req.minFiles &&
+    (req.maxFiles == null || approvedCount <= req.maxFiles)
+  )
+}

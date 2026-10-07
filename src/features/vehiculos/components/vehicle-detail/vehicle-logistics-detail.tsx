@@ -14,7 +14,10 @@ import type {
   VehicleStateHistory,
   VehicleTransport,
 } from '@/types/database'
-import { approvedDocumentTypeIds } from '@/features/logistica/lib/document-progress'
+import {
+  approvedDocumentCounts,
+  approvedDocumentTypeIds,
+} from '@/features/logistica/lib/document-progress'
 import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
 import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
 import {
@@ -286,7 +289,7 @@ export function VehicleLogisticsDetail({
     requirementsByDestination: nextState
       ? (requirementsByState[nextState.id] ?? [])
       : [],
-    approvedTypeIds,
+    approvedCounts: approvedDocumentCounts(documents),
     otherMissing: nextState
       ? (missingNonDocumentByState[nextState.id] ?? [])
       : [],

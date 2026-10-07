@@ -599,7 +599,8 @@ la mutación vuelve a validar.
 **`vehicle_state_requirements` admite requisitos de dato desde A5a, con UI
 completa desde A6** (`docs/repuestos-y-flujos.md` §2, §12): una fila puede
 ser `kind = 'document'` (con `min_files`/`max_files`/`allowed_mime_types`,
-A5b/A6) o `kind = 'field'` (un dato como naviera/puerto/contenedor en vez de
+A5b/A6; el alta arranca en máx. 1 = «un archivo», y el máximo vacío es «sin
+tope» y así lo rotula la tarjeta) o `kind = 'field'` (un dato como naviera/puerto/contenedor en vez de
 un archivo, catálogo en `_vehicle_state_requirement_fields()`/
 `lib/flow-fields.ts`). `state-requirements-section.tsx` ofrece los dos tipos
 desde «Qué pide para entrar»: formatos agrupados («PDF», «Imágenes» —
