@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test'
 import {
   approvedVehicleDocumentCount,
   cleanupTestPhaseFixture,
+  createDocumentTypeNamed,
   createTestPhaseFixture,
+  deleteDocumentTypeNamed,
   waitForVehicleState,
   type TestPhaseFixture,
 } from './fixtures/db'
@@ -23,10 +25,13 @@ let fixture: TestPhaseFixture
 
 test.beforeAll(() => {
   fixture = createTestPhaseFixture()
+  // Los tipos de documento de producción no incluyen «DUI», que el spec elige por nombre.
+  createDocumentTypeNamed('DUI')
 })
 
 test.afterAll(() => {
   cleanupTestPhaseFixture(fixture)
+  deleteDocumentTypeNamed('DUI')
 })
 
 test('un requisito de dato y uno de documento (PDF, 2 a 4) bloquean la fase y luego la dejan avanzar', async ({

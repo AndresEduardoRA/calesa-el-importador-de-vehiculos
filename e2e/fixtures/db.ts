@@ -204,6 +204,19 @@ export function restoreUsaWaitsOnParts(): void {
   restoreSeedConfig(['vehicle_state_requirements'])
 }
 
+/**
+ * La oferta de transporte que trae el seed (puertos de origen y destino y navieras) limita lo que
+ * ofrecen los selectores de «Editar transporte»; los specs que eligen un puerto cualquiera la
+ * apartan y `restoreTransportOffer` la devuelve.
+ */
+export function setAsideTransportOffer(): void {
+  setAsideSeedConfig(['flow_transport_ports', 'flow_transport_carriers'])
+}
+
+export function restoreTransportOffer(): void {
+  restoreSeedConfig(['flow_transport_ports', 'flow_transport_carriers'])
+}
+
 /** Devuelve el flujo de repuestos sembrado (y las esperas de USA que lo citan). Antes, el spec limpia lo suyo. */
 export function restorePartFlow(): void {
   restoreSeedConfig([...PART_FLOW_TABLES, 'vehicle_state_requirements'])
@@ -236,6 +249,17 @@ const PART_QUOTE_CONFIG_TABLES = [
   'part_logistics_brackets',
   'part_type_box_rates',
 ] as const
+
+/** Un tipo de documento propio de la prueba (el seed trae los de producción, que no incluyen todos los que un spec nombra). */
+export function createDocumentTypeNamed(name: string): void {
+  psql(
+    `insert into document_types (name) select '${name}' where not exists (select 1 from document_types where name = '${name}')`,
+  )
+}
+
+export function deleteDocumentTypeNamed(name: string): void {
+  psql(`delete from document_types where name = '${name}'`)
+}
 
 export interface TestPhaseFixture {
   phaseId: string
@@ -3232,6 +3256,10 @@ export function createShowcaseFixture(): ShowcaseFixture {
   const categoryId = psql(
     `select id from catalog_categories order by id limit 1`,
   )
+  // El precio público de China es un RANGO sólo si el margen de China es mayor que 0; en
+  // producción es 0 (un punto). El spec mide que el rango se recalcula: le da un margen y
+  // `cleanupShowcaseFixture` lo devuelve.
+  psql(`update web_settings set price_range_slack_china = 0.1 where id = 1`)
 
   const usaId = psql(`
     insert into vehicles (lot, name, current_state_id, created_by, is_public)
@@ -3255,6 +3283,7 @@ export function cleanupShowcaseFixture(fixture: ShowcaseFixture): void {
   psql(`delete from vehicles where id = '${fixture.usaId}'`)
   psql(`delete from catalog_vehicles where id = '${fixture.chinaId}'`)
   psql(`delete from office_vehicles where id = '${fixture.officeId}'`)
+  restoreSeedColumn('web_settings', 'price_range_slack_china')
 }
 
 export interface ShowcaseRow {
@@ -3327,64 +3356,59 @@ export function trashShowcaseVehicle(table: ShowcaseTable, id: string): void {
 export interface DemoraFixture {
   /** Cuántos vehículos quedan trabados con el umbral por defecto de la semilla. */
   stalled: number
-  /** `[vehicle_state_history.id, changed_at]` originales, para devolverlos. */
-  originals: [string, string][]
 }
+
+const DEMORA_PREFIX = 'E2E-F1'
 
 /**
- * Envejece N vehículos que están en fase de logística, entre 20 y 20+N-1 días en su
- * fase actual: con el valor por defecto de la semilla (15 días) quedan los N
- * trabados, y el resto de la cadena —que la semilla carga en una sola pasada, con 0
- * días— no. Así el número que deben dar el cron, el dashboard y el panel de
- * Medición es exactamente N, sin depender de cómo se sembró la base.
+ * Crea N vehículos en una fase de logística, entre 20 y 20+N-1 días en su fase actual: con el valor
+ * por defecto de la semilla (15 días) quedan los N trabados, y nada más lo está (el seed no trae
+ * vehículos). Así el número que deben dar el cron, el dashboard y el panel de Medición es
+ * exactamente N. Parte de «USA sin fila en flow_settings» (la alerta nace encendida); el seed trae
+ * la suya y `cleanupDemoraFixture` la devuelve.
  */
 export function createDemoraFixture(n = 6): DemoraFixture {
-  psql(`delete from notifications where type = 'vehicle_stalled'`)
+  cleanupDemoraFixture()
   psql(`delete from flow_settings where flow_key = 'usa'`)
-  const raw = psql(`
-    with picked as (
-      select v.id as vehicle_id, v.current_state_id,
-             row_number() over (order by v.lot) as n
-        from vehicles v
-        join vehicle_states s on s.id = v.current_state_id
-       where v.deleted_at is null and s.is_logistics_phase and s.is_active and not s.is_final
-       order by v.lot
-       limit ${n}
-    ),
-    rows as (
-      select h.id, h.changed_at, p.n
-        from picked p
-        join vehicle_state_history h
-          on h.vehicle_id = p.vehicle_id and h.to_state_id = p.current_state_id
-    ),
-    saved as (
-      select coalesce(json_agg(json_build_array(r.id, r.changed_at)), '[]'::json) as j from rows r
-    ),
-    aged as (
-      update vehicle_state_history h
-         set changed_at = now() - (19 + r.n) * interval '1 day'
-        from rows r
-       where h.id = r.id
-       returning h.id
-    )
-    select (select j from saved)::text
-  `)
-  const originals = JSON.parse(raw) as [string, string][]
-  return { stalled: n, originals }
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  // Una fase de logística activa y no final que use el umbral por defecto (sin umbral propio).
+  const phaseId = psql(`
+    select id from vehicle_states
+     where is_logistics_phase and is_active and not is_final and stale_after_days is null
+     order by sort_order limit 1`)
+  for (let i = 1; i <= n; i++) {
+    const vehicleId = psql(`
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${DEMORA_PREFIX}-${i}', 'E2E F1 Vehículo ${i}', '${phaseId}', '${ownerId}')
+      returning id`)
+    psql(`
+      delete from vehicle_state_history where vehicle_id = '${vehicleId}';
+      insert into vehicle_state_history (vehicle_id, to_state_id, changed_by, changed_at)
+      values ('${vehicleId}', '${phaseId}', '${ownerId}', now() - ${19 + i} * interval '1 day')`)
+  }
+  return { stalled: n }
 }
 
-export function cleanupDemoraFixture(fixture: DemoraFixture): void {
-  psql(`delete from flow_settings where flow_key = 'usa'`)
+/** Borra los vehículos de la prueba y devuelve la fila de `flow_settings` que trae el seed. */
+export function cleanupDemoraFixture(): void {
   psql(`delete from notifications where type = 'vehicle_stalled'`)
-  const json = JSON.stringify(
-    fixture.originals.map(([id, changedAt]) => ({ id, changed_at: changedAt })),
-  ).replaceAll("'", "''")
   psql(`
-    update vehicle_state_history h
-       set changed_at = x.changed_at
-      from json_to_recordset('${json}'::json) as x(id text, changed_at timestamptz)
-     where h.id::text = x.id
+    delete from vehicle_state_history
+     where vehicle_id in (select id from vehicles where lot like '${DEMORA_PREFIX}-%');
+    delete from vehicles where lot like '${DEMORA_PREFIX}-%';
+    delete from flow_settings where flow_key = 'usa';
   `)
+  restoreSeedConfig(['flow_settings'])
+}
+
+/** Los nombres de las fases de USA marcadas para la vitrina del sitio, en el orden de la cadena. */
+export function showcaseMarkedPhaseNames(): string[] {
+  const out = psql(
+    `select name from vehicle_states where is_public_listing order by sort_order, name`,
+  )
+  return out ? out.split('\n') : []
 }
 
 /** Corre el cron de demora y devuelve a cuántos vehículos distintos avisó. */
@@ -3441,20 +3465,25 @@ export interface TransporteFixture {
   proyecto: ProyectoFixture
   /** Un vehículo USA con transporte guardado FUERA de toda oferta, y otro sin transporte. */
   vehicles: { withData: string; empty: string }
-  /** Puertos de la semilla (no se crean): dos disponibles y uno que no lo está. */
+  /** Puertos propios de la prueba (por nombre): dos disponibles y uno que no lo está. */
   ports: { houston: string; savannah: string; sanAntonio: string }
   /** Dos navieras compartidas propias de la prueba. */
   carriers: { a: string; old: string }
 }
 
 const T1_PORTS = {
-  houston: 'Port of Houston',
-  savannah: 'Port of Savannah',
-  sanAntonio: 'Puerto de San Antonio',
+  houston: 'E2E T1 Port of Houston',
+  savannah: 'E2E T1 Port of Savannah',
+  sanAntonio: 'E2E T1 Puerto de San Antonio',
 }
+const T1_FLOW_TABLES = [
+  'flow_settings',
+  'flow_transport_ports',
+  'flow_transport_carriers',
+] as const
 
-/** Lo que un run anterior de T1 pudo dejar: la oferta, sus auditorías, vehículos y empresas. */
-export function cleanupTransporteByPrefix(): void {
+/** Lo que un run anterior de T1 pudo dejar: la oferta (la de producción incluida: el spec parte de «sin oferta»), sus auditorías, vehículos, puertos y empresas. */
+function wipeTransporteByPrefix(): void {
   psql(`
     delete from flow_transport_ports;
     delete from flow_transport_carriers;
@@ -3463,17 +3492,39 @@ export function cleanupTransporteByPrefix(): void {
     delete from vehicle_transport where vehicle_id in (select id from vehicles where lot like 'E2E-T1-%');
     delete from vehicles where lot like 'E2E-T1-%';
     delete from contact_companies where name like 'E2E T1 %';
+    delete from ports where name like 'E2E T1 %';
   `)
 }
 
+/** Limpia lo de T1 y devuelve la oferta de transporte que trae el seed. */
+export function cleanupTransporteByPrefix(): void {
+  wipeTransporteByPrefix()
+  restoreSeedConfig(T1_FLOW_TABLES)
+}
+
 export function createTransporteFixture(): TransporteFixture {
-  cleanupTransporteByPrefix()
+  wipeTransporteByPrefix()
   const proyecto = createProyectoFixture()
   const ts = Date.now()
   const ownerId = proyecto.ownerId
-  const portId = (name: string) =>
-    psql(`select id from ports where name = '${name}'`)
   const ports = T1_PORTS
+  const portIds = {
+    houston: psql(`
+      insert into ports (name, country, latitude, longitude, is_available, color, created_by)
+      values ('${ports.houston}', 'Estados Unidos', 29.7464, -95.2678, true, '#fdba74', '${ownerId}') returning id`),
+    savannah: psql(`
+      insert into ports (name, country, latitude, longitude, is_available, color, created_by)
+      values ('${ports.savannah}', 'Estados Unidos', 32.1306, -81.1478, true, '#fb923c', '${ownerId}') returning id`),
+    sanAntonio: psql(`
+      insert into ports (name, country, latitude, longitude, is_available, color, created_by)
+      values ('${ports.sanAntonio}', 'Chile', -33.5934, -71.6123, false, '#94a3b8', '${ownerId}') returning id`),
+  }
+  const portId = (name: string) =>
+    ({
+      [ports.houston]: portIds.houston,
+      [ports.savannah]: portIds.savannah,
+      [ports.sanAntonio]: portIds.sanAntonio,
+    })[name] as string
   const carriers = {
     a: `E2E T1 Naviera A ${ts}`,
     old: `E2E T1 Naviera vieja ${ts}`,
@@ -3484,7 +3535,12 @@ export function createTransporteFixture(): TransporteFixture {
   const carrierOld = psql(`
     insert into contact_companies (name, visibility, owner_id)
     values ('${carriers.old}', 'shared', '${ownerId}') returning id`)
-  void carrierA
+  // El editor de la oferta lista las navieras de la categoría marcada «naviera» (en producción
+  // existe): las dos navieras de la prueba entran en ella.
+  psql(`
+    insert into contact_company_categories (company_id, category_id)
+    select c.id, k.id from contact_companies c, contact_categories k
+     where c.id in ('${carrierA}', '${carrierOld}') and k.purpose_key = 'naviera'`)
 
   const stateForVehicle = psql(
     `select id from vehicle_states where is_initial limit 1`,
@@ -4050,6 +4106,9 @@ export function cleanupPantallaByPrefix(): void {
 
 export function createPantallaFixture(): PantallaFixture {
   cleanupPantallaByPrefix()
+  // Las pantallas cuentan «quién espera a este flujo»: el seed trae una espera de USA hacia
+  // Repuestos; el spec parte de «ninguna» y `cleanupPantallaFixture` la devuelve.
+  setAsideUsaWaitsOnParts()
   const ts = Date.now()
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
@@ -4079,6 +4138,7 @@ export function createPantallaFixture(): PantallaFixture {
 
 export function cleanupPantallaFixture(): void {
   cleanupPantallaByPrefix()
+  restoreUsaWaitsOnParts()
 }
 
 export interface PantallaWait {
@@ -4975,6 +5035,8 @@ export interface PermanenciaUsaFixture {
   vehicleId: string
   phaseName: string
   carrierName: string
+  /** Los puertos del transporte del vehículo (propios de la prueba). */
+  portNames: { origin: string; destination: string }
 }
 
 const H2_PREFIX = 'E2E H2'
@@ -4984,6 +5046,7 @@ export function cleanupPermanenciaUsa(): void {
     delete from vehicles where lot like 'E2E-H2-%';
     delete from vehicle_states where name like '${H2_PREFIX} %';
     delete from contact_companies where name like '${H2_PREFIX} %';
+    delete from ports where name like '${H2_PREFIX} %';
   `)
 }
 
@@ -5011,12 +5074,20 @@ export function createPermanenciaUsaFixture(): PermanenciaUsaFixture {
     insert into vehicles (lot, name, current_state_id, created_by)
     values ('E2E-H2-${ts}', '${H2_PREFIX} Vehículo ${ts}', '${phaseId}', '${ownerId}')
     returning id`)
+  // Puertos propios de la prueba (el seed trae los de producción, con otros nombres).
+  const portNames = {
+    origin: `${H2_PREFIX} Houston`,
+    destination: `${H2_PREFIX} Savannah`,
+  }
   psql(`
+    insert into ports (name, country, latitude, longitude, is_available, color, created_by)
+    values ('${portNames.origin}', 'Estados Unidos', 29.7464, -95.2678, true, '#f97316', '${ownerId}'),
+           ('${portNames.destination}', 'Estados Unidos', 32.1306, -81.1478, true, '#fb923c', '${ownerId}');
     insert into vehicle_transport (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, updated_by)
     values ('${vehicleId}', '${carrierId}',
-            (select id from ports where name = 'Port of Houston'),
-            (select id from ports where name = 'Port of Savannah'), '${ownerId}')`)
-  return { vehicleId, phaseName, carrierName }
+            (select id from ports where name = '${portNames.origin}'),
+            (select id from ports where name = '${portNames.destination}'), '${ownerId}')`)
+  return { vehicleId, phaseName, carrierName, portNames }
 }
 
 /** El tracking de un repuesto, o `null`. */
@@ -5388,6 +5459,7 @@ export function cleanupEmbarqueGrupo(): void {
         or to_state_id in (select id from vehicle_states where name like '${EMB_PREFIX} %');
     delete from vehicle_states where name like '${EMB_PREFIX} %';
   `)
+  restoreTransportOffer()
 }
 
 /**
@@ -5398,6 +5470,7 @@ export function cleanupEmbarqueGrupo(): void {
  */
 export function createEmbarqueGrupo(): EmbarqueGrupoFixture {
   cleanupEmbarqueGrupo()
+  setAsideTransportOffer()
   const ts = Date.now()
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
@@ -5507,57 +5580,89 @@ export function shipmentTransportAuditCount(vehicleIds: string[]): number {
   )
 }
 
-/** El id de un embarque congelado de la seed que tenga referencia (para el enlace viejo). */
-export function legacyShipmentWithReference(): {
-  id: string
-  reference: string
-} {
-  const [id = '', reference = ''] = psql(`
-    select s.id || '|' || s.reference from shipments s
-     where s.reference is not null
-       and exists (select 1 from shipment_vehicles sv where sv.shipment_id = s.id and sv.removed_at is null)
-     order by s.reference limit 1`).split('|')
-  return { id, reference }
-}
-
 // ── Revocación de la política del 2026-09-23: el menú, «Pertenece a» y los enlaces de ida y vuelta ──
 
-export interface SeededShipmentLink {
+export interface ShipmentLink {
   reference: string
   vehicleId: string
   vehicleName: string
 }
 
-export interface SeededDeclarationLink {
+export interface DeclarationLink {
   id: string
   duiNumber: string
   vehicleId: string
   vehicleName: string
 }
 
-/** Un embarque de la seed (referencia en `vehicle_transport`) con un vehículo vivo y en curso en la cadena. Sólo lee. */
-export function seededShipmentLink(): SeededShipmentLink {
-  const [reference = '', vehicleId = '', vehicleName = ''] = psql(`
-    select vt.booking_reference || '|' || v.id || '|' || v.name
-      from vehicle_transport vt
-      join vehicles v on v.id = vt.vehicle_id and v.deleted_at is null
-      join vehicle_states s on s.id = v.current_state_id and s.is_logistics_phase and not s.is_final
-     where nullif(btrim(vt.booking_reference), '') is not null
-     order by vt.booking_reference, v.name limit 1`).split('|')
-  return { reference, vehicleId, vehicleName }
+export interface LinksFixture {
+  /** Un embarque (la referencia está en `vehicle_transport`) con un vehículo vivo y en curso en la cadena. */
+  shipment: ShipmentLink
+  /** Una declaración con número y un vehículo vivo, en curso (fase no final), activo en ella. */
+  declaration: DeclarationLink
+  /** Un embarque congelado (`shipments`) con referencia y un vehículo activo, para el enlace viejo. */
+  legacy: { id: string; reference: string }
 }
 
-/** Una declaración de la seed con número y un vehículo vivo, en curso (fase no final), activo en ella. Sólo lee. */
-export function seededDeclarationLink(): SeededDeclarationLink {
-  const [id = '', duiNumber = '', vehicleId = '', vehicleName = ''] = psql(`
-    select d.id || '|' || d.dui_number || '|' || v.id || '|' || v.name
-      from customs_declarations d
-      join customs_declaration_vehicles cdv on cdv.declaration_id = d.id and cdv.removed_at is null
-      join vehicles v on v.id = cdv.vehicle_id and v.deleted_at is null
-      join vehicle_states s on s.id = v.current_state_id and not s.is_final
-     where nullif(btrim(d.dui_number), '') is not null
-     order by d.dui_number, v.name limit 1`).split('|')
-  return { id, duiNumber, vehicleId, vehicleName }
+const LINKS_PREFIX = 'E2E-LNK'
+
+export function cleanupLinksFixture(): void {
+  psql(`
+    delete from shipment_vehicles
+     where shipment_id in (select id from shipments where reference like '${LINKS_PREFIX}-%');
+    delete from shipments where reference like '${LINKS_PREFIX}-%';
+    delete from customs_declaration_vehicles
+     where declaration_id in (select id from customs_declarations where dui_number like '${LINKS_PREFIX}-%');
+    delete from customs_declarations where dui_number like '${LINKS_PREFIX}-%';
+    delete from vehicle_transport
+     where vehicle_id in (select id from vehicles where lot like '${LINKS_PREFIX}-%');
+    delete from vehicles where lot like '${LINKS_PREFIX}-%';
+  `)
+}
+
+/**
+ * Un vehículo en una fase de la cadena que deja asignar contenedor y armar la declaración, con su
+ * referencia de embarque, su DUI con número y un embarque congelado con la misma referencia. El seed
+ * no trae logística operativa: los specs de enlaces (menú, «Pertenece a», el 308 del embarque viejo)
+ * la crean acá.
+ */
+export function createLinksFixture(): LinksFixture {
+  cleanupLinksFixture()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const phaseId = psql(`
+    select s.id from vehicle_states s
+     where s.is_logistics_phase and s.is_active and not s.is_final
+       and s.allows_container_assignment and s.allows_customs_declaration
+     order by s.sort_order limit 1`)
+  const reference = `${LINKS_PREFIX}-REF-${ts}`
+  const duiNumber = `${LINKS_PREFIX}-DUI-${ts}`
+  const vehicleName = `${LINKS_PREFIX} Vehículo ${ts}`
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('${LINKS_PREFIX}-${ts}', '${vehicleName}', '${phaseId}', '${ownerId}')
+    returning id`)
+  psql(`
+    insert into vehicle_transport (vehicle_id, booking_reference, updated_by)
+    values ('${vehicleId}', '${reference}', '${ownerId}')`)
+  const declarationId = psql(`
+    insert into customs_declarations (dui_number) values ('${duiNumber}') returning id`)
+  psql(`
+    insert into customs_declaration_vehicles (declaration_id, vehicle_id)
+    values ('${declarationId}', '${vehicleId}')`)
+  const legacyId = psql(`
+    insert into shipments (reference, status, created_by)
+    values ('${reference}', 'planned', '${ownerId}') returning id`)
+  psql(`
+    insert into shipment_vehicles (shipment_id, vehicle_id, added_by)
+    values ('${legacyId}', '${vehicleId}', '${ownerId}')`)
+  return {
+    shipment: { reference, vehicleId, vehicleName },
+    declaration: { id: declarationId, duiNumber, vehicleId, vehicleName },
+    legacy: { id: legacyId, reference },
+  }
 }
 
 // ── Paso de Nacionalización (H8, H13) ─────────────────────────────────────────────────────────────
@@ -5571,9 +5676,10 @@ export interface CustomsKeyFixture {
 }
 
 /**
- * H8: una fase de prueba aislada (una sola transición de entrada, desde la inicial de verdad) y un
- * vehículo parado en la inicial, amparado por una declaración propia CON número y SIN tributos
- * pagados. La fase no pide nada: el spec le agrega «Tributos pagados» desde la pantalla.
+ * H8: una fase de prueba aislada (una sola transición de entrada, desde una fase de la cadena que
+ * deja armar la declaración) y un vehículo parado en ella, amparado por una declaración propia CON
+ * número y SIN tributos pagados. La fase no pide nada: el spec le agrega «Tributos pagados» desde
+ * la pantalla. (Con la configuración real la fase inicial no deja meter un vehículo en una DUI.)
  */
 export function createCustomsKeyFixture(): CustomsKeyFixture {
   const ts = Date.now()
@@ -5582,9 +5688,10 @@ export function createCustomsKeyFixture(): CustomsKeyFixture {
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
   )
-  const fromStateId = psql(
-    `select id from vehicle_states where is_initial limit 1`,
-  )
+  const fromStateId = psql(`
+    select id from vehicle_states
+     where is_active and not is_final and allows_customs_declaration
+     order by sort_order limit 1`)
   const fromSortOrder = Number(
     psql(`select sort_order from vehicle_states where id = '${fromStateId}'`),
   )
@@ -5897,16 +6004,18 @@ export function cleanupLogisticsByKey(): void {
     delete from customs_declarations where dui_number like 'E2E-H11-%';
     delete from vehicles where lot like 'E2E-H11-%';
   `)
+  restoreTransportOffer()
 }
 
 /**
- * Dos vehículos en «Subasta ganada» (fase de la cadena del seed, con contenedor y declaración, sin
+ * Dos vehículos en una fase de la cadena (con contenedor y declaración, sin
  * requisitos bloqueantes): uno registrado por el asesor del rol (el PROPIO) y otro por el dueño (el
  * AJENO). Cada uno con su referencia de embarque, su DUI y un documento por revisar, para que aparezca
  * en las cinco pantallas.
  */
 export function createLogisticsByKey(): LogisticsByKeyFixture {
   cleanupLogisticsByKey()
+  setAsideTransportOffer()
   const ts = Date.now()
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
@@ -5914,7 +6023,15 @@ export function createLogisticsByKey(): LogisticsByKeyFixture {
   const advisorId = psql(
     `select id from profiles where email = '${H11_ADVISOR_EMAIL}'`,
   )
-  const phaseId = 'b0000000-0000-0000-0000-000000000003'
+  // Una fase de la cadena de producción con contenedor y declaración y sin requisitos bloqueantes
+  // (así los vehículos entran con sus datos sin que nada los frene).
+  const phaseId = psql(`
+    select s.id from vehicle_states s
+     where s.is_logistics_phase and s.is_active and not s.is_final
+       and s.allows_container_assignment and s.allows_customs_declaration
+       and not exists (select 1 from vehicle_state_requirements r
+                        where r.state_id = s.id and r.is_blocking)
+     order by s.sort_order limit 1`)
   const docTypeId = psql(
     `select id from document_types where is_active order by sort_order limit 1`,
   )

@@ -75,8 +75,8 @@ test.describe('USA: la tarjeta «Transporte»', () => {
     await expect(message).toContainText('lote E2E-H2-')
     // Nada se escribió, y el modal sigue abierto con lo que había.
     expect(vehicleTransportFacts(fx.vehicleId)).toEqual({
-      origin: 'Port of Houston',
-      destination: 'Port of Savannah',
+      origin: fx.portNames.origin,
+      destination: fx.portNames.destination,
       carrier: fx.carrierName,
     })
     await expect(

@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   cleanupEmbarqueGrupo,
+  cleanupLinksFixture,
   createEmbarqueGrupo,
+  createLinksFixture,
   embarqueVehicleFacts,
   lastStateHistoryNote,
-  legacyShipmentWithReference,
   setPhaseContainerWindowBehindTheApp,
   shipmentTransportAuditCount,
   vehicleShipmentReferenceOf,
@@ -152,10 +153,12 @@ test.describe('la página de un embarque', () => {
   })
 })
 
+test.afterAll(() => cleanupLinksFixture())
+
 test('un enlace viejo a /logistica/embarques/<id> llega al grupo de la referencia de ese embarque', async ({
   page,
 }) => {
-  const legacy = legacyShipmentWithReference()
+  const legacy = createLinksFixture().legacy
   expect(legacy.id).not.toBe('')
   await page.goto(`/logistica/embarques/${legacy.id}`)
   await expect(page).toHaveURL(

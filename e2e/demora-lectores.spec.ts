@@ -3,6 +3,7 @@ import {
   cleanupDemoraFixture,
   createDemoraFixture,
   runStalledCron,
+  showcaseMarkedPhaseNames,
   usaStaleAlertInDb,
   type DemoraFixture,
 } from './fixtures/db'
@@ -29,7 +30,7 @@ test.beforeEach(() => {
 })
 
 test.afterEach(() => {
-  cleanupDemoraFixture(fixture)
+  cleanupDemoraFixture()
 })
 
 /** El número de un KPI de `KpiTileButton`: «6 Trabados» → 6. */
@@ -162,9 +163,15 @@ test('apagar la vitrina con fases marcadas no se ofrece: se dice qué desmarcar'
   await page.goto('/configuracion/flujos?flujo=usa')
   const showcase = page.getByRole('switch', { name: /^Vitrina del sitio:/ })
   await expect(showcase).toBeDisabled()
+  // Las fases marcadas son las del seed (producción): la frase las nombra como la pantalla.
+  const marked = showcaseMarkedPhaseNames()
+  expect(marked.length).toBeGreaterThan(0)
+  const quoted = marked.map((n) => `«${n}»`)
+  const names =
+    quoted.length <= 1
+      ? quoted.join('')
+      : `${quoted.slice(0, -1).join(', ')} y ${quoted[quoted.length - 1]}`
   await expect(
-    page.getByText(
-      'Para apagarla, desmarcá primero «En subasta» y «En patio».',
-    ),
+    page.getByText(`Para apagarla, desmarcá primero ${names}.`),
   ).toBeVisible()
 })

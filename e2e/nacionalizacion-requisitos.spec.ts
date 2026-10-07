@@ -70,8 +70,10 @@ test('pedir «Tributos pagados» desde la pantalla frena en la ficha al vehícul
   await page.goto(`/logistica/vehiculo/${fixture.vehicleId}`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Cambiar estado' }).click()
+  // Anclada al inicio: con la DUI pagada aparece además «Avanzar a <fase>», que sin ancla
+  // también matchea el nombre de la fase.
   const target = page.getByRole('button', {
-    name: new RegExp(fixture.phaseName),
+    name: new RegExp(`^${fixture.phaseName}`),
   })
   await expect(target).toBeDisabled()
   await expect(target).toHaveAttribute('title', /Tributos pagados/)
@@ -83,7 +85,5 @@ test('pedir «Tributos pagados» desde la pantalla frena en la ficha al vehícul
   await page.reload()
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Cambiar estado' }).click()
-  await expect(
-    page.getByRole('button', { name: new RegExp(fixture.phaseName) }),
-  ).toBeEnabled()
+  await expect(target).toBeEnabled()
 })

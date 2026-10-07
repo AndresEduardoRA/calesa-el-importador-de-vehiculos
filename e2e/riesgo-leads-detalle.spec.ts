@@ -14,7 +14,8 @@ import { loginAs } from './fixtures/login'
  */
 
 // Un lead que creó `asesor1`: sólo quien lo creó (o quien ve su teléfono) registra contactos.
-const LEAD_ID = 'c0000000-0000-0000-0000-000000000006'
+// El seed no trae leads: el spec crea el suyo.
+let leadId = ''
 
 test.use({ storageState: { cookies: [], origins: [] } })
 const PREFIX = 'E2E RIESGO LEADS'
@@ -41,8 +42,21 @@ function psql(sql: string): string {
   ).trim()
 }
 
+test.beforeAll(() => {
+  psql(`delete from leads where full_name like '${PREFIX}%'`)
+  leadId = psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    select '${PREFIX} lead', '+5917${String(Date.now()).slice(-7)}', id
+      from profiles where email = 'asesor1@importadora.bo'
+    returning id`).split('\n')[0] as string
+})
+
 test.afterEach(() => {
   psql(`delete from follow_ups where summary like '${PREFIX}%'`)
+})
+
+test.afterAll(() => {
+  psql(`delete from leads where full_name like '${PREFIX}%'`)
 })
 
 test('registrar un contacto en la ficha del lead: aparece en «Seguimiento»', async ({
@@ -50,7 +64,7 @@ test('registrar un contacto en la ficha del lead: aparece en «Seguimiento»', a
 }, testInfo) => {
   await loginAs(page, 'asesor1@importadora.bo')
   const summary = `${PREFIX} ${testInfo.repeatEachIndex} ${Date.now()}`
-  await page.goto(`/leads/${LEAD_ID}`)
+  await page.goto(`/leads/${leadId}`)
   await page.getByRole('button', { name: 'Registrar contacto' }).click()
   // El `Modal` no expone `role="dialog"`: el formulario se ubica por su campo.
   const field = page.getByPlaceholder('¿Qué pasó en este contacto?')

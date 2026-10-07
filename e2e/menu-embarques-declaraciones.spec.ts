@@ -1,9 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { seededDeclarationLink, seededShipmentLink } from './fixtures/db'
+import {
+  cleanupLinksFixture,
+  createLinksFixture,
+  type LinksFixture,
+} from './fixtures/db'
 
 /**
  * La revocación de la política del 2026-09-23 (`docs/DECISIONES.md`, 2026-10-05): embarques y
- * declaraciones vuelven a verse. Lo que mide esto, como el dueño y sobre la seed (sólo lee):
+ * declaraciones vuelven a verse. Lo que mide esto, como el dueño y sobre un embarque y una declaración que el spec crea (el seed no trae logística):
  *
  *  - el MENÚ de Logística tiene «Embarques» y «Declaraciones» (grupo «Se agrupan en»);
  *  - el recorrido de IDA Y VUELTA con cada uno: menú → la hoja → la declaración o el embarque →
@@ -15,6 +19,13 @@ import { seededDeclarationLink, seededShipmentLink } from './fixtures/db'
  * Lo que la base rechaza o expone por la API lo miden `pnpm verify:leaks` (F42) y las sondas de
  * `test/sql-parity`; acá, lo que hace la persona.
  */
+
+let links: LinksFixture
+
+test.beforeAll(() => {
+  links = createLinksFixture()
+})
+test.afterAll(() => cleanupLinksFixture())
 
 /** El enlace visible a ese destino (la ficha lo dibuja en más de un armado según el ancho). */
 function link(page: Page, href: string) {
@@ -50,7 +61,7 @@ test('el menú de Logística ofrece Embarques y Declaraciones', async ({
 test('declaración: del menú a una declaración, a un vehículo y de vuelta', async ({
   page,
 }) => {
-  const fx = seededDeclarationLink()
+  const fx = links.declaration
   expect(
     fx.id,
     'la seed trae una declaración con un vehículo en curso',
@@ -82,7 +93,7 @@ test('declaración: del menú a una declaración, a un vehículo y de vuelta', a
 test('embarque: del menú a un embarque, a un vehículo y de vuelta', async ({
   page,
 }) => {
-  const fx = seededShipmentLink()
+  const fx = links.shipment
   expect(
     fx.reference,
     'la seed trae un embarque con un vehículo en curso',
@@ -112,7 +123,7 @@ test('embarque: del menú a un embarque, a un vehículo y de vuelta', async ({
 test('«Pertenece a» en la ficha de logística lleva al embarque y a la declaración', async ({
   page,
 }) => {
-  const ship = seededShipmentLink()
+  const ship = links.shipment
   await page.goto(`/logistica/vehiculo/${ship.vehicleId}`)
   const card = page.locator('section, div').filter({
     has: page.getByRole('heading', { name: 'Pertenece a' }),
@@ -124,7 +135,7 @@ test('«Pertenece a» en la ficha de logística lleva al embarque y a la declara
   ).click()
   await expect(page).toHaveURL(/\/logistica\/embarques\/grupo\?ref=/)
 
-  const decl = seededDeclarationLink()
+  const decl = links.declaration
   await page.goto(`/logistica/vehiculo/${decl.vehicleId}`)
   await link(page, `/logistica/declaraciones/${decl.id}`).click()
   await expect(page).toHaveURL(
@@ -135,7 +146,7 @@ test('«Pertenece a» en la ficha de logística lleva al embarque y a la declara
 test('la cadena trae la columna «Pertenece a» y filtra por la referencia del embarque', async ({
   page,
 }) => {
-  const fx = seededShipmentLink()
+  const fx = links.shipment
   await page.goto(
     `/logistica/cadena?embarque=${encodeURIComponent(fx.reference.toLowerCase())}`,
   )
@@ -156,7 +167,7 @@ test('la cadena trae la columna «Pertenece a» y filtra por la referencia del e
 test('los 308 de compatibilidad (H14) llegan a una ruta que existe', async ({
   page,
 }) => {
-  const decl = seededDeclarationLink()
+  const decl = links.declaration
   // /logistica/nacionalizacion?open=<id> encadena dos redirects y aterriza en el detalle.
   await page.goto(`/logistica/nacionalizacion?open=${decl.id}`)
   await expect(page).toHaveURL(

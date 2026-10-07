@@ -81,10 +81,7 @@ test('la última clave protegida no se puede apagar y dice por qué; la celda sa
     ).toBeVisible()
 
     // Admin ya no la tiene: sigue pudiendo marcársela (se la da el dueño).
-    await page
-      .getByRole('button', { name: /Administrador/ })
-      .first()
-      .click()
+    await page.getByRole('button', { name: /Admin/ }).first().click()
     await expect(page.getByRole('switch', { name: KEY_NAME })).toBeEnabled()
 
     // La celda de la clave lleva a su fila de la matriz.

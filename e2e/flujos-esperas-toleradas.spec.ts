@@ -4,6 +4,8 @@ import {
   createProyectoFixture,
   deleteWaitsByHand,
   insertWaitsByHand,
+  restoreUsaWaitsOnParts,
+  setAsideUsaWaitsOnParts,
   waitCounts,
   type ProyectoFixture,
 } from './fixtures/db'
@@ -38,17 +40,21 @@ let fx: ProyectoFixture
 
 test.beforeEach(() => {
   fx = createProyectoFixture()
+  // El seed trae una espera de USA hacia Repuestos; el spec cuenta las que escribe él.
+  setAsideUsaWaitsOnParts()
 })
 
 test.afterEach(() => {
   // Primero las esperas: la FK de la fase esperada es RESTRICT.
   deleteWaitsByHand()
   cleanupProyectoFixture()
+  restoreUsaWaitsOnParts()
 })
 
 test.afterAll(() => {
   deleteWaitsByHand()
   cleanupProyectoFixture()
+  restoreUsaWaitsOnParts()
 })
 
 /** El texto de un contenedor una vez que dejó de cambiar (dos lecturas seguidas iguales). */
