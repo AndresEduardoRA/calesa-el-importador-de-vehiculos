@@ -96,7 +96,9 @@ declare
 begin
   select id into v_owner from public.profiles where role = 'owner' and is_active and not is_blocked limit 1;
   select id into v_cat_tax from public.expense_categories where purpose_key = 'customs_taxes';
-  select id into v_state from public.vehicle_states where is_initial limit 1;
+  -- Una fase donde se pueda armar la DUI: con la config de producción la inicial no deja.
+  select id into v_state from public.vehicle_states
+   where allows_customs_declaration order by is_final, sort_order limit 1;
   select id into v_adv1 from public.profiles where role = 'advisor' and is_active and not is_blocked order by email limit 1;
   select id into v_adv2 from public.profiles where role = 'advisor' and is_active and not is_blocked order by email offset 1 limit 1;
   if v_owner is null or v_cat_tax is null or v_state is null or v_adv1 is null or v_adv2 is null then

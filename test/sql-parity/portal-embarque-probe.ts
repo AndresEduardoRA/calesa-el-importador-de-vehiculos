@@ -186,10 +186,21 @@ begin
    order by sort_order, id limit 1;
   select id into v_final from public.vehicle_states where is_active and is_final order by sort_order desc, id limit 1;
   select id into v_retired from public.vehicle_states where not is_active order by sort_order, id limit 1;
+  -- La configuración de producción no tiene ninguna fase jubilada: se fabrica una (la sonda
+  -- corre en BEGIN … ROLLBACK).
+  if v_retired is null and v_owner is not null then
+    insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_active)
+    values ('Sonda jubilada ' || v_tag, '{owner,admin}', v_owner, 9990, false) returning id into v_retired;
+  end if;
   if v_owner is null or v_adv is null or v_initial is null or v_q is null or v_later is null
      or v_final is null or v_retired is null then
     raise exception 'La sonda del portal necesita un owner, un asesor, una fase inicial, cuatro de logística, una posterior, una final y una jubilada en el seed.';
   end if;
+
+  -- Los vehículos «enteredAfter»/«enteredNoDates» nacen en la fase inicial CON referencia de
+  -- embarque. Con la config de producción esa fase no deja asignar contenedor
+  -- (vehicle_container_window): se le abre la ventana acá, dentro del ROLLBACK de la sonda.
+  update public.vehicle_states set allows_container_assignment = true where id = v_initial;
 
   -- Las claves del portal en todo el seed, ANTES de sembrar nada.
   select jsonb_build_object(

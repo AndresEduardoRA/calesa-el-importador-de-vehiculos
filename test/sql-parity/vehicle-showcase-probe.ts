@@ -183,15 +183,22 @@ begin
   select id into v_owner from public.profiles
    where role = 'owner' and is_active and not is_blocked order by email limit 1;
 
-  -- Un vehículo de cada origen que el asesor NO creó (y fuera de la papelera).
-  select id into v_usa from public.vehicles
-   where created_by <> v_adv and deleted_at is null order by id limit 1;
-  select id into v_china from public.catalog_vehicles
-   where created_by <> v_adv and deleted_at is null order by id limit 1;
-  select id into v_office from public.office_vehicles
-   where created_by <> v_adv and deleted_at is null order by id limit 1;
+  -- Un vehículo de cada origen que el asesor NO creó (y fuera de la papelera). El seed no
+  -- trae inventario: la sonda fabrica uno de cada origen, creado por el owner.
+  if v_owner is null then
+    raise exception 'La sonda de la vitrina necesita un owner activo en el seed.';
+  end if;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  select 'SONDAVITRINA', 'SondaVitrina USA', 'Sonda', 'Vitrina', v_owner, v_owner, s.id
+    from public.vehicle_states s where s.is_initial and s.is_active order by s.sort_order limit 1
+  returning id into v_usa;
+  insert into public.catalog_vehicles (description, category_id, created_by)
+  select 'SondaVitrina China', c.id, v_owner from public.catalog_categories c order by c.sort_order limit 1
+  returning id into v_china;
+  insert into public.office_vehicles (brand, title, model, created_by)
+  values ('Sonda', 'SondaVitrina Oficina', 'Vitrina', v_owner) returning id into v_office;
   if v_usa is null or v_china is null or v_office is null then
-    raise exception 'La sonda de la vitrina necesita un vehículo USA, uno China y uno Oficina que el asesor no haya creado.';
+    raise exception 'La sonda de la vitrina necesita una fase inicial y una categoría del catálogo en el seed.';
   end if;
 
   v_out := v_out || jsonb_build_object('keyHolders', (

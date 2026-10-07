@@ -1,604 +1,251 @@
 -- =============================================================================
--- SEED 2 — CATÁLOGOS
+-- SEED 2 — CATÁLOGOS Y CONTACTOS
 -- App de Importación de Vehículos · Supabase
 -- -----------------------------------------------------------------------------
--- Todo lo que es "tabla de referencia": tipos de documento, categorías de gasto,
--- los estados logísticos granulares, factores de depreciación, puertos,
--- contactos de logística, impuestos, rutas de transporte, categorías del
--- catálogo China, etiquetas de leads y enlaces de ayuda.
+-- Tipos de documento, categorías de gasto, orígenes de lead, puertos, contactos de
+-- logística (empresas y sus categorías), impuestos, rutas y tarifas de transporte,
+-- categorías del catálogo China, enlaces de ayuda, factores de depreciación y
+-- comisiones China.
 --
--- POR QUÉ DUPLICA MIGRACIONES. `supabase db reset` aplica primero las
--- migraciones y DESPUÉS los seeds. 01_base.sql arranca con
--- `TRUNCATE ... public.vehicle_states, public.profiles ... CASCADE`, y TRUNCATE
--- CASCADE arrastra a toda tabla que las referencie por FK sin mirar el
--- ON DELETE — o sea, borra document_types, expense_categories,
--- vehicle_state_requirements, quote_depreciation_factors, lead_origins y los
--- estados que las migraciones sembraron. Este archivo los repone. En
--- producción no corre ningún seed: allá el trabajo lo hacen las migraciones y
--- nada las trunca.
+-- Contactos: nombres de empresa tal cual. En prod las 25 empresas no tienen
+-- teléfono, correo, dirección ni notas y no hay personas; si algún día los
+-- tuvieran, acá irían anonimizados.
 --
--- Los bloques 1-4 son espejo de las migraciones 20260731090007_logistics_seed,
--- 20260731100001_logistics_reinstate_prep_state y
--- 20260822130000_logistics_expected_requirements; el bloque 5 lo es de
--- 20260824040745_quote_depreciation_factors_seed; el bloque 6 lo es del seed
--- de 20260828010000_lead_origins; el bloque 7 lo es de las migraciones
--- 20260912130000_vehicle_states_portal_config y
--- 20260912140000_vehicle_states_portal_config_fix. MANTENERLOS SINCRONIZADOS.
+-- help_links: sólo los 9 compartidos. El décimo es personal de un usuario de
+-- prod (owner_id) y no se siembra.
+-- Salen de prod con los mismos UUID. Las columnas que apuntan a usuarios van en
+-- NULL, o en owner@ cuando son NOT NULL.
 --
--- Depende de: 01_base.sql (perfiles y el catálogo base de estados).
+-- Depende de: 01_base.sql (que trunca y deja los usuarios de prueba).
 -- =============================================================================
 
 BEGIN;
 
--- 1. document_types
--- -----------------------------------------------------------------------------
--- Los 7 primeros salen de los requisitos que el diseño ya nombra. Los 4
--- siguientes se agregan porque el ciclo los necesita y no son bloqueantes de
--- ninguna transición (solo checklist y respaldo de costo):
---   · RUAT: empadronamiento y placa, esperado en "RUAT en trámite".
---   · Factura de compra (subasta): sustento del costo de adquisición, la base
---     contra la que se mide el margen real.
---   · Póliza de seguro de transporte: cubre el tramo marítimo; sin ella un
---     siniestro es pérdida total y no hay a quién reclamar.
---   · Comprobante de pago de tributos aduaneros: respalda el gasto de
---     nacionalización cargado en vehicle_expenses.
--- Los 5 últimos cubren las 5 fases que quedaban sin ningún requisito (G3 del
--- rediseño, 2026-09-07).
--- Todos is_blocking = false: ver el bloque 3.e de vehicle_state_requirements.
---
--- is_client_visible_allowed va explícito acá (no solo por default) porque es
--- ESPEJO OBLIGATORIO de 20260912150000_document_types_client_visible_allowlist.sql:
--- esa migración resuelve por nombre en tiempo de ejecución, pero corre ANTES
--- que este seed en un `supabase db reset` (ver su cabecera) — sin este
--- espejo, un reset limpio dejaría los 4 tipos permitidos en false.
-INSERT INTO public.document_types (id, name, description, sort_order, is_client_visible_allowed) VALUES
-  ('e1000000-0000-0000-0000-000000000001', 'Título de propiedad',                    'Título del vehículo emitido en el país de origen. Sin él no se embarca.', 10, true),
-  ('e1000000-0000-0000-0000-000000000002', 'Bill of Lading',                          'Conocimiento de embarque emitido por la naviera.', 20, false),
-  ('e1000000-0000-0000-0000-000000000003', 'Evidencia fotográfica pre-reparación',    'Fotos del estado del vehículo al ingresar a la chapería.', 30, false),
-  ('e1000000-0000-0000-0000-000000000004', 'Evidencia fotográfica post-reparación',   'Fotos del vehículo terminado, para control de calidad y respaldo ante el cliente.', 40, true),
-  ('e1000000-0000-0000-0000-000000000005', 'MIC/DTA',                                 'Manifiesto Internacional de Carga / Declaración de Tránsito Aduanero.', 50, false),
-  ('e1000000-0000-0000-0000-000000000006', 'DUI',                                     'Declaración Única de Importación (aduana boliviana).', 60, false),
-  ('e1000000-0000-0000-0000-000000000007', 'RUAT',                                    'Registro Único para la Administración Tributaria Municipal: placa y empadronamiento.', 70, true),
-  ('e1000000-0000-0000-0000-000000000008', 'Factura de compra (subasta)',             'Comprobante de compra en la subasta de origen. Sustento del costo de adquisición.', 80, false),
-  ('e1000000-0000-0000-0000-000000000009', 'Póliza de seguro de transporte',          'Póliza que cubre el tramo marítimo y terrestre.', 90, false),
-  ('e1000000-0000-0000-0000-000000000010', 'Comprobante de pago de tributos aduaneros','Respalda el gasto de nacionalización imputado al vehículo.', 100, false),
-  ('e1000000-0000-0000-0000-000000000011', 'Comprobante de retiro de subasta',        'Papel que entrega el yard al liberar la unidad hacia el patio/warehouse.', 110, false),
-  ('e1000000-0000-0000-0000-000000000012', 'Aviso de llegada / descarga',             'Lo emite la naviera al arribar; dispara el plazo de almacenaje en puerto.', 120, false),
-  ('e1000000-0000-0000-0000-000000000013', 'Carta de porte terrestre',                'Documento del tramo terrestre Chile–Bolivia, distinto del Bill of Lading marítimo.', 130, false),
-  ('e1000000-0000-0000-0000-000000000014', 'Acta de recepción en patio',              'Cierra la cadena de custodia: quién recibió el vehículo y en qué estado.', 140, false),
-  ('e1000000-0000-0000-0000-000000000015', 'Checklist de alistamiento',               'Control previo a la entrega: registro de que se hizo el alistamiento final.', 150, true)
-ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.document_types (id, name, description, is_active, sort_order, created_by, updated_by, created_at, updated_at, is_client_visible_allowed, purpose_key) VALUES
+  ('db8c6a60-794f-49ec-b783-def9b94dfcf5', 'Autorización previa', 'Para el ingreso del vehículo a bolivia', 't', '50', NULL, NULL, '2026-09-22 13:49:07.451696+00', '2026-09-22 13:49:07.451696+00', 'f', NULL),
+  ('b09923f3-0095-4af5-9a3d-b70976f1af21', 'Desconsolidado', NULL, 't', '60', NULL, NULL, '2026-09-22 13:55:14.891651+00', '2026-09-22 13:55:14.891651+00', 'f', NULL),
+  ('bff92fb9-64e3-4da9-9b7b-77406fbd1e12', 'Fotos de vehículo después de entrar a puerto chile', NULL, 't', '80', NULL, NULL, '2026-09-22 13:56:32.889534+00', '2026-09-22 13:56:32.889534+00', 'f', NULL),
+  ('3391c513-7baa-400c-954f-1924dbac238c', 'Fotos de vehículo antes de entrar a puerto chile', NULL, 't', '40', NULL, NULL, '2026-09-22 13:47:04.084641+00', '2026-09-22 13:56:53.79915+00', 'f', NULL),
+  ('9eb078ce-6aa2-4458-9b57-df7f6db6c74f', 'Booking (numero de contenedor)', NULL, 't', '70', NULL, NULL, '2026-09-22 13:55:48.011655+00', '2026-10-06 19:34:58.895278+00', 'f', NULL),
+  ('2935a88c-9540-477b-937d-ca636444eefb', 'SAT', NULL, 't', '30', NULL, NULL, '2026-09-22 13:44:20.328958+00', '2026-10-06 19:39:22.580201+00', 'f', NULL),
+  ('92274b19-07bd-41db-8fc8-c9b764eff831', 'Adjudicación del vehículo de la subasta 2', NULL, 'f', '10', NULL, NULL, '2026-09-22 13:15:48.314077+00', '2026-10-06 21:32:00.830851+00', 'f', NULL),
+  ('5e931fe9-af65-414f-b661-9dd81d726eae', 'Fotos estado de Vehiculo al llegar a chile', NULL, 'f', '20', NULL, NULL, '2026-09-22 13:16:14.33684+00', '2026-10-06 21:32:04.7989+00', 'f', NULL),
+  ('d5eef3a1-966b-4a9e-9bb5-7005457799d9', 'Invoice ganado', NULL, 't', '90', NULL, NULL, '2026-10-06 21:33:49.447756+00', '2026-10-06 21:37:45.14614+00', 'f', NULL),
+  ('11fb40e6-297d-4b67-9c62-d2890f620bce', 'Certificación', NULL, 't', '100', NULL, NULL, '2026-09-22 14:08:49.303181+00', '2026-10-06 21:37:45.14614+00', 'f', NULL),
+  ('4aba4c62-9d3f-4f85-9325-3a7a84ce863c', 'Invoice ganado pagado', NULL, 't', '110', NULL, NULL, '2026-10-06 21:38:02.238308+00', '2026-10-06 21:38:02.238308+00', 'f', NULL);
 
+INSERT INTO public.expense_categories (id, name, description, is_active, sort_order, created_by, updated_by, created_at, updated_at, purpose_key) VALUES
+  ('e2000000-0000-0000-0000-000000000001', 'Grúa / traslado a patio USA', 'Retiro del vehículo de la subasta y traslado al patio o warehouse.', 't', '10', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000002', 'Almacenaje / warehouse USA', 'Días de estadía en el patio de origen antes de embarcar.', 't', '20', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000003', 'Flete marítimo', 'Costo del tramo marítimo.', 't', '30', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000004', 'Comisión naviera / forwarder', 'Comisiones y handling de la naviera o agente de carga.', 't', '40', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000005', 'Seguro de transporte', 'Prima de la póliza que cubre el traslado.', 't', '50', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000006', 'Gastos portuarios (Chile)', 'Descarga, almacenaje y movimientos en el puerto de arribo.', 't', '60', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000007', 'Chapería — mano de obra', 'Costo INTERNO: horas de la chapería propia. Se carga con kind = internal.', 't', '70', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000008', 'Chapería — repuestos', 'Costo INTERNO: repuestos propios aplicados en la reparación. Se carga con kind = internal.', 't', '80', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000009', 'Transporte terrestre Chile–Bolivia', 'Tramo terrestre desde la chapería hasta la frontera/aduana.', 't', '90', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000010', 'Despachante de aduana', 'Honorarios del despachante.', 't', '100', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000012', 'Almacenaje en aduana', 'Días de permanencia en recinto aduanero.', 't', '120', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000013', 'RUAT y trámites de placa', 'Empadronamiento, placa y trámites municipales.', 't', '130', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000014', 'Otros', 'Cajón de sastre. Si una categoría se repite acá, conviene crearla.', 't', '999', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-08-07 01:27:59.873195+00', NULL),
+  ('e2000000-0000-0000-0000-000000000011', 'Tributos aduaneros', 'GA, IVA, ICE y demás tributos de nacionalización.', 't', '110', NULL, NULL, '2026-08-07 01:27:59.873195+00', '2026-10-06 03:46:35.47565+00', 'customs_taxes');
 
--- -----------------------------------------------------------------------------
--- 2. expense_categories
--- -----------------------------------------------------------------------------
-INSERT INTO public.expense_categories (id, name, description, sort_order) VALUES
-  ('e2000000-0000-0000-0000-000000000001', 'Grúa / traslado a patio USA',    'Retiro del vehículo de la subasta y traslado al patio o warehouse.', 10),
-  ('e2000000-0000-0000-0000-000000000002', 'Almacenaje / warehouse USA',     'Días de estadía en el patio de origen antes de embarcar.', 20),
-  ('e2000000-0000-0000-0000-000000000003', 'Flete marítimo',                 'Costo del tramo marítimo.', 30),
-  ('e2000000-0000-0000-0000-000000000004', 'Comisión naviera / forwarder',   'Comisiones y handling de la naviera o agente de carga.', 40),
-  ('e2000000-0000-0000-0000-000000000005', 'Seguro de transporte',           'Prima de la póliza que cubre el traslado.', 50),
-  ('e2000000-0000-0000-0000-000000000006', 'Gastos portuarios (Chile)',      'Descarga, almacenaje y movimientos en el puerto de arribo.', 60),
-  ('e2000000-0000-0000-0000-000000000007', 'Chapería — mano de obra',        'Costo INTERNO: horas de la chapería propia. Se carga con kind = internal.', 70),
-  ('e2000000-0000-0000-0000-000000000008', 'Chapería — repuestos',           'Costo INTERNO: repuestos propios aplicados en la reparación. Se carga con kind = internal.', 80),
-  ('e2000000-0000-0000-0000-000000000009', 'Transporte terrestre Chile–Bolivia', 'Tramo terrestre desde la chapería hasta la frontera/aduana.', 90),
-  ('e2000000-0000-0000-0000-000000000010', 'Despachante de aduana',          'Honorarios del despachante.', 100),
-  ('e2000000-0000-0000-0000-000000000011', 'Tributos aduaneros',             'GA, IVA, ICE y demás tributos de nacionalización.', 110),
-  ('e2000000-0000-0000-0000-000000000012', 'Almacenaje en aduana',           'Días de permanencia en recinto aduanero.', 120),
-  ('e2000000-0000-0000-0000-000000000013', 'RUAT y trámites de placa',       'Empadronamiento, placa y trámites municipales.', 130),
-  ('e2000000-0000-0000-0000-000000000014', 'Otros',                          'Cajón de sastre. Si una categoría se repite acá, conviene crearla.', 999)
-ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.lead_origins (id, key, label, color, icon_name, sort_order, is_active, created_by, updated_by, created_at, updated_at) VALUES
+  ('57148ed9-4f2e-4a18-8067-795d26979c82', 'facebook', 'Facebook', '#1877f2', 'FaFacebook', '0', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('a91e0201-4e4e-4e79-bc0b-ce6989fb5bc5', 'instagram', 'Instagram', '#e1306c', 'FaInstagram', '1', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('5b4698ef-5e81-498d-86c2-7140ffa25a0d', 'tiktok', 'TikTok', '#25F4EE', 'FaTiktok', '2', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('6d01a562-bad8-4edc-9bfc-50d9d92e10e7', 'x', 'X', '#536471', 'FaXTwitter', '3', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('ca89882f-4301-4960-8c01-87442868357e', 'whatsapp', 'WhatsApp', '#25d366', 'FaWhatsapp', '4', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('d481c9f9-3c25-4f67-baa4-60dbbd61881f', 'youtube', 'YouTube', '#ff0000', 'FaYoutube', '5', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('ba1aa5bf-c310-41c9-9ae1-5754c7871b3e', 'referido', 'Referido', '#7c3aed', 'FaUserGroup', '6', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('2f5a2824-fe0b-4bd6-9cec-54fdd4a12f27', 'paracaidista', 'Paracaidista', '#0891b2', 'FaPersonFalling', '7', 't', NULL, NULL, '2026-09-02 14:39:39.26912+00', '2026-09-02 14:39:39.26912+00'),
+  ('ae3e0bf5-f850-4822-9c6c-cc0fde4422b9', 'web', 'Sitio web', '#12527E', 'FaGlobe', '8', 't', NULL, NULL, '2026-09-02 14:55:57.645282+00', '2026-09-02 14:55:57.645282+00');
 
--- «Se usa como» (H13, 20261005160000): la categoría de tributos y el tipo del comprobante. La
--- migración marca estas mismas filas en producción; en un `db reset` corre antes que este seed y
--- no las encuentra, así que el seed las marca él. Sólo si nadie tiene ya la marca (único).
-UPDATE public.expense_categories SET purpose_key = 'customs_taxes'
- WHERE id = 'e2000000-0000-0000-0000-000000000011'
-   AND NOT EXISTS (SELECT 1 FROM public.expense_categories WHERE purpose_key = 'customs_taxes');
-UPDATE public.document_types SET purpose_key = 'customs_tax_receipt'
- WHERE id = 'e1000000-0000-0000-0000-000000000010'
-   AND NOT EXISTS (SELECT 1 FROM public.document_types WHERE purpose_key = 'customs_tax_receipt');
+INSERT INTO public.ports (id, name, code, country, city, address, latitude, longitude, area, is_available, color, notes, created_by, updated_by, created_at, updated_at) VALUES
+  ('edc5ed28-5908-4a7f-8ef0-85050ad8290e', 'new jersey', NULL, 'Estados Unidos', NULL, NULL, '30.475324', '-98.605404', NULL, 't', '#3b82f6', NULL, '00000000-0000-0000-0000-000000000001', NULL, '2026-09-23 05:38:14.908632+00', '2026-09-23 05:38:14.908632+00'),
+  ('4926ac29-5e3d-4cbc-a7c7-d325c7736be0', 'Huston', NULL, 'Estados Unidos', NULL, NULL, '29.780907', '-95.301973', NULL, 't', '#3b82f6', NULL, '00000000-0000-0000-0000-000000000001', NULL, '2026-09-23 05:40:27.473424+00', '2026-09-23 05:40:27.473424+00'),
+  ('fd2ee79b-ca9d-48f0-b91f-a1fc3e6893ea', 'Savannah', NULL, 'Estados Unidos', NULL, NULL, '31.752863', '-81.118919', NULL, 't', '#3b82f6', NULL, '00000000-0000-0000-0000-000000000001', NULL, '2026-09-23 05:41:37.175126+00', '2026-09-23 05:41:37.175126+00'),
+  ('dc3fefa7-aa2d-403c-b086-081b90841986', 'Los angeles california', NULL, 'Estados Unidos', NULL, NULL, '33.984510', '-118.175954', NULL, 't', '#3b82f6', NULL, '00000000-0000-0000-0000-000000000001', NULL, '2026-09-23 05:41:55.94846+00', '2026-09-23 05:41:55.94846+00'),
+  ('f15c8dc8-86dc-469e-9aca-809e3114f264', 'Arica chile', NULL, 'Chile', NULL, NULL, '-18.470516', '-70.295199', NULL, 't', '#3b82f6', NULL, '00000000-0000-0000-0000-000000000001', NULL, '2026-09-23 05:43:47.517985+00', '2026-09-23 05:43:47.517985+00');
 
+INSERT INTO public.contact_categories (id, name, description, sort_order, is_active, created_by, created_at, updated_at, purpose_key) VALUES
+  ('ec03100a-a564-4748-962b-137b4f394438', 'Navieras', NULL, '1', 't', NULL, '2026-07-02 21:03:09.707426+00', '2026-10-06 06:45:01.425095+00', 'naviera'),
+  ('4893b645-e35e-4b95-990f-c923445fd626', 'Couriers', NULL, '5', 't', NULL, '2026-07-02 21:03:09.707426+00', '2026-10-06 06:45:06.211313+00', 'courier'),
+  ('949425e0-c59f-40ac-9395-26015772c0c2', 'Bodegas EEUU', NULL, '4', 't', NULL, '2026-07-02 21:03:09.707426+00', '2026-10-06 06:45:09.431613+00', 'bodega_eeuu'),
+  ('6a864cd9-fd44-4b7b-9c0a-ba0bccc94b5d', 'Proveedores', NULL, '3', 't', NULL, '2026-07-02 21:03:09.707426+00', '2026-10-06 06:45:12.300096+00', 'proveedor_repuestos'),
+  ('30982970-bb2c-41bd-8a6c-af063fc61ab5', 'Talleres', NULL, '2', 't', NULL, '2026-07-02 21:03:09.707426+00', '2026-10-06 06:45:24.132375+00', 'taller');
 
--- -----------------------------------------------------------------------------
--- 3 y 4. Estados logísticos, transiciones, requisitos y jubilación
--- -----------------------------------------------------------------------------
-DO $$
-DECLARE
-  v_creator uuid;
-BEGIN
-  SELECT id INTO v_creator FROM public.profiles WHERE role = 'owner' ORDER BY created_at LIMIT 1;
+INSERT INTO public.contact_companies (id, name, relation, city, country, address, phone, email, notes, visibility, owner_id, updated_by, created_at, updated_at) VALUES
+  ('66373609-867c-485c-a934-add25175f698', 'CMA CGM', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:15:53.838217+00', '2026-10-06 06:38:47.157169+00'),
+  ('e5654459-2130-4c78-8aef-616afbf8b9e3', 'COSCO', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:17:48.395167+00', '2026-10-06 06:38:52.21375+00'),
+  ('0538b873-f561-4a39-a16b-fff1bcf91640', 'Evergreen', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:19:07.030435+00', '2026-10-06 06:40:10.012321+00'),
+  ('baede9d7-9c83-4445-8e98-f369a66a8c8d', 'Maersk', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:15:31.259248+00', '2026-10-06 06:40:17.161002+00'),
+  ('06dabde2-74a7-4bfe-85c8-d9556462c841', 'Hapag-Lloyd', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:18:51.337104+00', '2026-10-06 06:40:27.124258+00'),
+  ('5ce51639-22d1-4b3a-b885-da1d27d5f06f', 'ONE', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:18:03.868267+00', '2026-10-06 06:40:33.648581+00'),
+  ('ab6bdbf3-cd1e-48f2-a065-5803773bc1ab', 'MSC', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:18:33.954773+00', '2026-10-06 06:40:42.461291+00'),
+  ('5d870acb-7118-4bf2-869c-b078f61722a5', 'JESUS', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:41:22.576876+00', '2026-10-06 06:41:22.576876+00'),
+  ('76f073b8-e1c0-42e3-acec-bd778d106fd4', 'ALEJO', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:41:10.668993+00', '2026-10-06 06:41:40.219934+00'),
+  ('23814981-cbc1-430d-9417-d458babcb4c9', 'MILTON', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:41:21.708209+00', '2026-10-06 06:42:24.65028+00'),
+  ('1fd3d42d-0a68-4419-9f73-cef0f39e5f11', 'EDINSON', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:42:35.443763+00', '2026-10-06 06:42:35.443763+00'),
+  ('23fa66f8-cb4e-4707-a3b2-6857d17576f8', 'Cartronic', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:42:46.956241+00', '2026-10-06 06:42:46.956241+00'),
+  ('dfdd53c6-a3bf-4c58-8c17-ba5a2bd10b2d', 'CH-Store', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:42:56.392706+00', '2026-10-06 06:42:56.392706+00'),
+  ('0ea3ff51-6c9f-4a18-b3e6-54b0d1213113', 'Arica', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:43:08.713992+00', '2026-10-06 06:43:08.713992+00'),
+  ('2be4e067-aa83-4677-a83f-dbb9902d26e3', 'Miami', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:43:20.899525+00', '2026-10-06 06:43:20.899525+00'),
+  ('e64f5144-e462-4495-9d27-0d970b81da61', 'New Jersey', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:43:35.082731+00', '2026-10-06 06:43:35.082731+00'),
+  ('1d0c9db8-eebb-49d2-b6f4-7e39b9b23494', 'Texas', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:43:43.561885+00', '2026-10-06 06:43:43.561885+00'),
+  ('e1b7086e-8c79-4e75-9f0b-b1a0a49d3020', 'USPS', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:44:02.592923+00', '2026-10-06 06:44:02.592923+00'),
+  ('79a9b2e6-2f36-4e13-9782-d14e7a6f0f14', 'FedEx', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:44:25.262878+00', '2026-10-06 06:44:25.262878+00'),
+  ('976f9fec-2f8a-40b0-8c30-25a0b26b7ad6', 'UPS', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:44:36.147895+00', '2026-10-06 06:44:36.147895+00'),
+  ('6d58d95e-a274-45f1-a0d5-8fa0fc20aa6d', 'DHL', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:44:45.650263+00', '2026-10-06 06:44:45.650263+00'),
+  ('846393db-b77c-43bb-aaf1-a346bb536f59', 'Dohrn', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:44:53.625122+00', '2026-10-06 06:44:53.625122+00'),
+  ('b46c627c-3109-4299-969f-d06fbaaee0ad', 'FREDDY', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:46:13.259728+00', '2026-10-06 06:46:13.259728+00'),
+  ('82106913-3b77-467a-92d7-062343b09d48', 'Cliente: entrega directa', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:48:09.323743+00', '2026-10-06 06:48:48.289003+00'),
+  ('52bf3827-5e9f-4dc6-864f-ff833d322803', 'Cliente: trae la pieza', 'company', NULL, 'Bolivia', NULL, NULL, NULL, NULL, 'shared', '00000000-0000-0000-0000-000000000001', NULL, '2026-10-06 06:48:23.371316+00', '2026-10-06 06:49:00.660565+00');
 
-  IF v_creator IS NULL
-     OR NOT EXISTS (SELECT 1 FROM public.vehicle_states WHERE id = 'b0000000-0000-0000-0000-000000000003')
-     OR NOT EXISTS (SELECT 1 FROM public.vehicle_states WHERE id = 'b0000000-0000-0000-0000-000000000009')
-  THEN
-    RAISE NOTICE 'Seed de logística omitido: falta el catálogo base de estados o un perfil owner. Lo cubre supabase/seed/02_catalogos.sql en local.';
-    RETURN;
-  END IF;
+INSERT INTO public.contact_company_categories (id, company_id, category_id, created_at) VALUES
+  ('34e18a0a-95a4-4e93-b910-6d21d9e832df', '66373609-867c-485c-a934-add25175f698', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:38:47.274098+00'),
+  ('83f2534f-cfa8-42e0-9239-0f1bdae46c66', 'e5654459-2130-4c78-8aef-616afbf8b9e3', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:38:52.291458+00'),
+  ('c42a87bb-41d6-40f9-bf38-cffc418e575f', '0538b873-f561-4a39-a16b-fff1bcf91640', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:40:10.144209+00'),
+  ('9742f35c-b9c0-4f72-a0b7-7302d50856a2', 'baede9d7-9c83-4445-8e98-f369a66a8c8d', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:40:17.263375+00'),
+  ('c2227edb-cecd-4f0d-9c2a-73055f2d5429', '06dabde2-74a7-4bfe-85c8-d9556462c841', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:40:27.230992+00'),
+  ('8838ffb0-9bd6-4d42-abf1-280017e087a6', '5ce51639-22d1-4b3a-b885-da1d27d5f06f', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:40:33.724303+00'),
+  ('c323a70d-c96b-4b0c-a948-cb5c22fc3df1', 'ab6bdbf3-cd1e-48f2-a065-5803773bc1ab', 'ec03100a-a564-4748-962b-137b4f394438', '2026-10-06 06:40:42.560754+00'),
+  ('3fe4980b-da01-4006-97b9-2f01ceb3b3e1', '76f073b8-e1c0-42e3-acec-bd778d106fd4', '30982970-bb2c-41bd-8a6c-af063fc61ab5', '2026-10-06 06:41:10.747972+00'),
+  ('e5bd0bd1-6d87-4fcf-a955-df0f943bd6b2', '23814981-cbc1-430d-9417-d458babcb4c9', '30982970-bb2c-41bd-8a6c-af063fc61ab5', '2026-10-06 06:41:21.762458+00'),
+  ('01ed0c09-fe05-43be-83fe-d2e7d226345d', '5d870acb-7118-4bf2-869c-b078f61722a5', '30982970-bb2c-41bd-8a6c-af063fc61ab5', '2026-10-06 06:41:22.612846+00'),
+  ('931ab746-5b9d-4160-9d31-f2f698d5814a', '1fd3d42d-0a68-4419-9f73-cef0f39e5f11', '30982970-bb2c-41bd-8a6c-af063fc61ab5', '2026-10-06 06:42:35.507626+00'),
+  ('6a85a4e8-f20f-4ecd-abef-4bf6f99f84ae', '23fa66f8-cb4e-4707-a3b2-6857d17576f8', '6a864cd9-fd44-4b7b-9c0a-ba0bccc94b5d', '2026-10-06 06:42:47.034832+00'),
+  ('5eff77b5-77d1-47d7-a004-966d7f23a5fb', 'dfdd53c6-a3bf-4c58-8c17-ba5a2bd10b2d', '6a864cd9-fd44-4b7b-9c0a-ba0bccc94b5d', '2026-10-06 06:42:56.451224+00'),
+  ('29718e27-889d-43ad-8c1f-c532aad40d1c', '0ea3ff51-6c9f-4a18-b3e6-54b0d1213113', '6a864cd9-fd44-4b7b-9c0a-ba0bccc94b5d', '2026-10-06 06:43:08.777873+00'),
+  ('91229018-b13f-4252-ac0b-f0a70429b719', '2be4e067-aa83-4677-a83f-dbb9902d26e3', '949425e0-c59f-40ac-9395-26015772c0c2', '2026-10-06 06:43:20.981402+00'),
+  ('e3b9d82b-e8fa-4661-8bc6-c736269ca866', 'e64f5144-e462-4495-9d27-0d970b81da61', '949425e0-c59f-40ac-9395-26015772c0c2', '2026-10-06 06:43:35.144239+00'),
+  ('1fd82c11-5da4-4622-bc7c-f1a7cfbb04cf', '1d0c9db8-eebb-49d2-b6f4-7e39b9b23494', '949425e0-c59f-40ac-9395-26015772c0c2', '2026-10-06 06:43:43.651855+00'),
+  ('6a3d95dc-a201-4b52-9290-cfde5eedcc00', 'e1b7086e-8c79-4e75-9f0b-b1a0a49d3020', '4893b645-e35e-4b95-990f-c923445fd626', '2026-10-06 06:44:02.679742+00'),
+  ('6c971cf5-0aea-4872-b875-4d1fad689957', '79a9b2e6-2f36-4e13-9782-d14e7a6f0f14', '4893b645-e35e-4b95-990f-c923445fd626', '2026-10-06 06:44:25.322284+00'),
+  ('e2916709-f077-4fe2-a6ac-03946b2ca709', '976f9fec-2f8a-40b0-8c30-25a0b26b7ad6', '4893b645-e35e-4b95-990f-c923445fd626', '2026-10-06 06:44:36.210784+00'),
+  ('c5c54592-ffe5-4daf-a761-ff82c97e186e', '6d58d95e-a274-45f1-a0d5-8fa0fc20aa6d', '4893b645-e35e-4b95-990f-c923445fd626', '2026-10-06 06:44:45.712186+00'),
+  ('1fd9bcb3-1259-4331-8cfd-5aa17395d796', '846393db-b77c-43bb-aaf1-a346bb536f59', '4893b645-e35e-4b95-990f-c923445fd626', '2026-10-06 06:44:53.692121+00'),
+  ('02f587e0-3851-4e91-ac5f-114b0f21cfe2', 'b46c627c-3109-4299-969f-d06fbaaee0ad', '30982970-bb2c-41bd-8a6c-af063fc61ab5', '2026-10-06 06:46:13.450219+00'),
+  ('fd781e83-47db-4354-aa24-3b6200337990', '82106913-3b77-467a-92d7-062343b09d48', '30982970-bb2c-41bd-8a6c-af063fc61ab5', '2026-10-06 06:48:09.433381+00'),
+  ('3c3e3d70-ada9-45a1-9118-447d909afcb5', '52bf3827-5e9f-4dc6-864f-ff833d322803', '6a864cd9-fd44-4b7b-9c0a-ba0bccc94b5d', '2026-10-06 06:48:23.446838+00');
 
-  -- 3.a Estados nuevos. allowed_roles vacío: ningún advisor transiciona
-  -- logística; owner y admin siempre pueden por la regla ya existente en
-  -- change_vehicle_state().
-  INSERT INTO public.vehicle_states (
-    id, name, description, color, icon, is_initial, is_final, allowed_roles, sort_order, created_by
-  ) VALUES
-    ('b0000000-0000-0000-0000-000000000016', 'Grúa a patio USA',                        'El vehículo fue adjudicado y se coordina el retiro de la subasta hacia el patio/warehouse.', '#f97316', 'truck-loading', false, false, ARRAY[]::public.user_role[], 32, v_creator),
-    ('b0000000-0000-0000-0000-000000000017', 'En patio/warehouse USA',                  'El vehículo está en el patio de consolidación esperando embarque. Requiere título de propiedad.', '#fb923c', 'building-warehouse', false, false, ARRAY[]::public.user_role[], 34, v_creator),
-    ('b0000000-0000-0000-0000-000000000018', 'Embarcado (naviera)',                     'El vehículo fue cargado y la naviera emitió el Bill of Lading.', '#0ea5e9', 'ship', false, false, ARRAY[]::public.user_role[], 36, v_creator),
-    ('b0000000-0000-0000-0000-000000000019', 'Arribado a puerto Chile',                 'El buque descargó en el puerto de destino (Iquique/ZOFRI, Arica o Antofagasta).', '#38bdf8', 'anchor', false, false, ARRAY[]::public.user_role[], 38, v_creator),
-    ('b0000000-0000-0000-0000-000000000020', 'En chapería (Chile)',                     'El vehículo está en la chapería propia en Chile. La reparación ocurre ANTES de cruzar a Bolivia.', '#0891b2', 'tool', false, false, ARRAY[]::public.user_role[], 42, v_creator),
-    ('b0000000-0000-0000-0000-000000000021', 'Chapería finalizada / control de calidad','Reparación terminada, pendiente de control de calidad con evidencia fotográfica post-reparación.', '#14b8a6', 'checkup-list', false, false, ARRAY[]::public.user_role[], 44, v_creator),
-    ('b0000000-0000-0000-0000-000000000022', 'En tránsito terrestre a Bolivia',         'El vehículo viaja por tierra desde la chapería hacia la frontera boliviana.', '#f59e0b', 'truck', false, false, ARRAY[]::public.user_role[], 46, v_creator),
-    ('b0000000-0000-0000-0000-000000000023', 'En nacionalización (aduana Bolivia)',     'Trámite aduanero boliviano en curso: MIC/DTA y DUI.', '#eab308', 'building-bank', false, false, ARRAY[]::public.user_role[], 52, v_creator),
-    ('b0000000-0000-0000-0000-000000000024', 'RUAT en trámite',                         'Empadronamiento y placa en trámite. Al cerrarse, el vehículo pasa a patio.', '#6366f1', 'license', false, false, ARRAY[]::public.user_role[], 54, v_creator)
-  ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.tax_vehicle_types (id, label, ga, iva, ice, sort_order, is_active, created_by, updated_by, created_at, updated_at, body_styles, fuel_types) VALUES
+  ('6b1dc7cd-2dcf-48ee-8230-897f502d5932', 'Gasolina o híbrido no enchufable', '0.100000', '0.149400', NULL, '1', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}', '{}'),
+  ('bbade8ae-3d83-42c9-b019-db7309575a44', 'Híbrido enchufable', '0.000000', '0.149400', NULL, '2', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}', '{}'),
+  ('4912f7be-40da-402d-94d3-24d7004d6a76', '100% eléctrico', '0.000000', '0.149400', '0.000000', '3', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}', '{}');
 
-  -- 3.b Cadena lineal 003 -> 016 -> ... -> 024 -> 009.
-  -- No se toca ninguna transición existente ni las 6 finales de venta.
-  INSERT INTO public.vehicle_state_transitions (from_state_id, to_state_id, allowed_roles, created_by) VALUES
-    ('b0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-000000000016', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000016', 'b0000000-0000-0000-0000-000000000017', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000017', 'b0000000-0000-0000-0000-000000000018', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000018', 'b0000000-0000-0000-0000-000000000019', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000019', 'b0000000-0000-0000-0000-000000000020', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000020', 'b0000000-0000-0000-0000-000000000021', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000021', 'b0000000-0000-0000-0000-000000000022', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000022', 'b0000000-0000-0000-0000-000000000023', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000023', 'b0000000-0000-0000-0000-000000000024', ARRAY['owner','admin']::public.user_role[], v_creator),
-    ('b0000000-0000-0000-0000-000000000024', 'b0000000-0000-0000-0000-000000000009', ARRAY['owner','admin']::public.user_role[], v_creator)
-  ON CONFLICT (from_state_id, to_state_id) DO NOTHING;
+INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_order, is_active, created_by, updated_by, created_at, updated_at) VALUES
+  ('4465c499-9699-4436-b30c-96b692330486', '-1', '0 – 3.000 cc', '0.150000', '1', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('ea615d7b-a9c0-46d4-8567-974d59c76fc0', '-1', '3.001 cc a más', '0.200000', '2', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('a64ca493-d07a-4b27-814b-e5c8276c4728', '0', '0 – 2.000 cc', '0.050000', '3', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('a5899a01-7992-4789-a406-419a34281ffc', '0', '2.001 – 3.000 cc', '0.100000', '4', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('45ee8481-867f-496e-9910-8b38d5eeaafa', '0', '3.000 cc a más', '0.150000', '5', 't', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00');
 
-  -- 3.c Requisitos documentales bloqueantes.
-  INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by) VALUES
-    ('b0000000-0000-0000-0000-000000000017', 'e1000000-0000-0000-0000-000000000001', true, 'Sin título no se puede consolidar ni embarcar.', v_creator),
-    ('b0000000-0000-0000-0000-000000000018', 'e1000000-0000-0000-0000-000000000002', true, 'El BL es la prueba de embarque.', v_creator),
-    ('b0000000-0000-0000-0000-000000000020', 'e1000000-0000-0000-0000-000000000003', true, 'Estado del vehículo al ingresar a la chapería.', v_creator),
-    ('b0000000-0000-0000-0000-000000000021', 'e1000000-0000-0000-0000-000000000004', true, 'Evidencia del trabajo terminado, base del control de calidad.', v_creator),
-    ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000005', true, 'MIC/DTA para el tránsito aduanero.', v_creator),
-    ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000006', true, 'DUI para la nacionalización.', v_creator)
-  ON CONFLICT (state_id, document_type_id) DO NOTHING;
+INSERT INTO public.transport_routes (id, key, name, origins, note, is_active, sort_order, created_by, updated_by, created_at, updated_at) VALUES
+  ('932c5222-329c-43ed-a05c-e8aea7a1d449', 'usa_bolivia', 'Transporte hasta Bolivia', '{"New Jersey - NY","Miami - FL","Houston - TX"}', NULL, 't', '1', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('d87c89b2-c979-4070-b44d-7b8d24390fd1', 'usa_chile', 'Transporte hasta Chile', '{"New Jersey - NY","Miami - FL","Houston - TX"}', NULL, 't', '2', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'china', 'Transporte (China)', '{China}', 'Extra: tramo Cochabamba → Santa Cruz +1800 Bs (no incluido).', 't', '3', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00');
 
-  -- 3.d Requisitos documentales esperados, NO bloqueantes (F3 del rediseño).
-  -- Espejo de la migración
-  -- 20260822130000_logistics_expected_requirements.sql — mismas 4 filas.
-  -- No modifica ni reordena las 6 filas de 3.c.
-  INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by) VALUES
-    ('b0000000-0000-0000-0000-000000000003', 'e1000000-0000-0000-0000-000000000008', false, 'Factura de compra (subasta): sustento del costo de adquisición, esperada desde que se gana la subasta.', v_creator),
-    ('b0000000-0000-0000-0000-000000000018', 'e1000000-0000-0000-0000-000000000009', false, 'Póliza de seguro de transporte: cubre el tramo marítimo, esperada desde que se embarca.', v_creator),
-    ('b0000000-0000-0000-0000-000000000023', 'e1000000-0000-0000-0000-000000000010', false, 'Comprobante de pago de tributos aduaneros: respalda el gasto de nacionalización.', v_creator),
-    ('b0000000-0000-0000-0000-000000000024', 'e1000000-0000-0000-0000-000000000007', false, 'RUAT: empadronamiento y placa, en trámite en esta fase.', v_creator)
-  ON CONFLICT (state_id, document_type_id) DO NOTHING;
+INSERT INTO public.transport_rates (id, route_id, category, office_price, client_price, sort_order, is_active, created_at, updated_at, body_styles) VALUES
+  ('5a07878f-60a3-43eb-b1a0-58b31475d6b9', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Motos', NULL, NULL, '8', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('fbe44249-e8a1-4dc0-983d-0c0f40aaab68', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'ATV o Cuadratrack', NULL, NULL, '7', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('73407542-0966-4b10-80e7-d73a0743039a', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'UTV o Terix', '2700.00', '3000.00', '6', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('d0037258-062b-49cf-875d-f935791e025a', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Camionetas Grandes', '3700.00', '4000.00', '5', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('af94e650-c9fd-438f-a4fa-f5e21f3b81c1', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Camionetas Medianas', '3400.00', '3700.00', '4', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('56220809-137a-4142-a6a9-b3b8696c97bc', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Vagonetas Grandes', '3400.00', '3700.00', '3', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('4811d00e-b7b6-400c-9a53-c4148fded042', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Vagonetas Medianas o Crossover', '3300.00', '3600.00', '2', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('001edd52-7fc6-45e4-aafc-88505a308d4b', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Autos', '2700.00', '3000.00', '1', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('b921f52a-64ef-4745-ab64-cfe22965bedb', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'Motos', NULL, NULL, '8', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('431a0b2d-f2d0-436d-8303-6b8eb121f804', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'ATV o Cuadratrack', NULL, NULL, '7', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('0ff4c656-2277-4f45-8445-122e7f73c56a', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'UTV o Terix', '2400.00', '2700.00', '6', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('3ff5ab5b-1b40-4e94-8209-c3f239235b7e', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'Camionetas Grandes', '3400.00', '3700.00', '5', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('b99d6560-5a82-48ef-b003-d8b411dec193', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'Camionetas Medianas', '3100.00', '3400.00', '4', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('52214877-fe53-43db-b875-d1d3d43436c3', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'Vagonetas Grandes', '3100.00', '3400.00', '3', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('38510068-55d1-4bf9-a8bd-08b4e0ab1b2e', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'Vagonetas Medianas o Crossover', '3000.00', '3300.00', '2', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('2fdb271a-9bdc-4d8b-a791-6d57d0736516', 'd87c89b2-c979-4070-b44d-7b8d24390fd1', 'Autos', '2400.00', '2700.00', '1', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),
+  ('47b2de33-38c4-432d-991e-55731cb0d668', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'Vagonetas Medianas', '3200.00', '3500.00', '2', 't', '2026-07-02 21:03:28.564907+00', '2026-09-21 08:49:58.690632+00', '{}'),
+  ('b342e2f2-99d3-4a6d-a628-e81aa78a239e', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'Vagonetas Grandes', '4200.00', '4500.00', '3', 't', '2026-07-02 21:03:28.564907+00', '2026-09-21 08:50:08.629928+00', '{}'),
+  ('6ad06574-031d-4e0c-b1c2-70a310ccc9a6', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'Camionetas Grandes', '4200.00', '4500.00', '4', 't', '2026-07-02 21:03:28.564907+00', '2026-09-21 08:50:18.52003+00', '{}'),
+  ('5188c591-3ee1-42c2-a7c2-0108a52f2b4b', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'Minibús', '4200.00', '4500.00', '5', 't', '2026-07-02 21:03:28.564907+00', '2026-09-21 08:50:24.991555+00', '{}'),
+  ('35ca6a86-f10d-4574-8011-e067f4b6a55b', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'Camión sin furgon', '6000.00', '6500.00', '5', 't', '2026-09-21 08:49:25.35418+00', '2026-09-21 08:50:44.307932+00', '{}'),
+  ('01de7687-f051-4704-ba4e-1430084cce3c', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'UTV', '3200.00', '3500.00', '6', 't', '2026-07-02 21:03:28.564907+00', '2026-09-21 08:51:05.901067+00', '{}'),
+  ('32a9ac55-3049-4587-b081-2c797f359761', 'e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'Camión con furgon', '10700.00', '11500.00', '6', 't', '2026-09-21 08:49:43.408506+00', '2026-09-21 08:51:16.658056+00', '{}');
 
-  -- 4. Jubilar los 3 estados que el ciclo granular reemplaza. No se borran:
-  -- vehicle_state_history los referencia y auction_auto_state_id es RESTRICT.
-  -- Siguen siendo legibles y válidos como estado ACTUAL de vehículos históricos;
-  -- solo dejan de poder elegirse como DESTINO.
-  UPDATE public.vehicle_states
-     SET is_active = false, updated_by = v_creator
-   WHERE id IN (
-     'b0000000-0000-0000-0000-000000000005',  -- En tránsito
-     'b0000000-0000-0000-0000-000000000006',  -- En aduana
-     'b0000000-0000-0000-0000-000000000007'   -- Liberado de aduana
-   )
-     AND is_active;
+INSERT INTO public.catalog_categories (id, name, description, sort_order, is_active, created_by, updated_by, created_at, updated_at) VALUES
+  ('4c6d8b11-38c1-4886-9343-7296436e813e', 'BYD', NULL, '2', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-07-04 09:58:12.221755+00', '2026-07-04 09:58:12.221755+00'),
+  ('233c8d21-60e2-4121-9cd3-72701febe451', 'XIAOMI', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:31:26.813669+00', '2026-09-14 11:31:44.109741+00'),
+  ('8fce9755-3edb-4a07-a34c-7e84879a97b9', 'DEEPAL', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:34:53.393592+00', '2026-09-14 11:34:53.393592+00'),
+  ('5875a0d4-7a76-4a73-aae9-502e3766dfb5', 'AVATR', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:36:57.470456+00', '2026-09-14 11:36:57.470456+00'),
+  ('88cb420e-90fc-4c11-8aff-4d7b544a8c4d', 'MAZDA', NULL, '6', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:38:38.148846+00', '2026-09-14 11:38:38.148846+00'),
+  ('53fcc089-38ff-48a8-9ccc-75a95f6dbbd7', 'GAC', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:53:45.868828+00', '2026-09-14 11:53:45.868828+00'),
+  ('3b3225fd-85aa-4509-9ad9-3b533c71492a', 'BAW', NULL, '10', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:56:51.992168+00', '2026-09-14 11:56:51.992168+00'),
+  ('088178ee-7731-40f6-87db-8b0d8d331be7', 'XPENG', NULL, '11', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:59:12.790252+00', '2026-09-14 11:59:12.790252+00'),
+  ('f6d72305-52f3-4d64-9a7e-25460aa9f714', 'CAMIONES', NULL, '12', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 12:02:33.861709+00', '2026-09-14 12:02:33.861709+00'),
+  ('fac942a2-f6f5-4d9a-9585-8d05a6a6e8dc', 'GEELY', NULL, '13', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 12:03:47.249572+00', '2026-09-14 12:03:47.249572+00'),
+  ('3526ce58-3159-4908-ad00-06a652e214dc', 'MINIVAN', NULL, '14', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 12:04:27.393453+00', '2026-09-14 12:05:50.305254+00'),
+  ('aaeee346-0f34-4feb-9d42-676f145cc303', 'ZEEKR', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 12:09:30.439691+00', '2026-09-14 12:09:30.439691+00'),
+  ('9a7689bb-180e-4327-988b-638b841bd47a', 'ZZSSV', NULL, '16', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 12:11:36.380169+00', '2026-09-14 12:11:36.380169+00'),
+  ('18b47620-e7a8-4e04-86dc-74893eb0b620', 'DONGFENG', NULL, '17', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 12:16:17.358454+00', '2026-09-14 12:16:17.358454+00'),
+  ('0630c4d4-4709-4b7e-be7b-cdb70371b7cf', 'TOYOTA', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-07-04 09:56:52.015363+00', '2026-09-14 13:58:16.587316+00'),
+  ('fb8e1f69-0298-4875-a14c-600a70dba353', 'CHANGAN', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:39:30.070498+00', '2026-09-14 21:07:02.627803+00'),
+  ('fddcfc16-e58d-4d13-bcea-03cfd4ac7adc', 'JETOUR', NULL, '1', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-09-14 11:55:52.73035+00', '2026-09-14 21:14:49.354797+00'),
+  ('5791b9c3-53e1-4518-a1bc-f838ad1a898b', 'FOTON', NULL, '4', 't', '00000000-0000-0000-0000-000000000001', NULL, '2026-07-03 00:34:46.216158+00', '2026-09-14 21:14:59.807741+00');
 
-  -- 5. El estado ...008 NO se jubila: es el alistamiento en Bolivia (taller y
-  -- detailing previos a la entrega), que la cadena granular no reemplaza — la
-  -- chapería de Chile (...020/...021) es reparación estructural antes de cruzar
-  -- la frontera, otra cosa. Se renombra porque el nombre viejo se confundía con
-  -- ella. Espejo de la migración 20260731100001.
-  UPDATE public.vehicle_states
-     SET is_active   = true,
-         name        = 'Alistamiento / preparación final',
-         description = 'El vehículo ya está en Bolivia y pasa por taller/detailing antes de entregarse: ajustes, limpieza o algo detectado al llegar. NO es la chapería de Chile (esa es reparación estructural previa al cruce de frontera, estados "En chapería (Chile)" y "Chapería finalizada / control de calidad").',
-         sort_order  = 85,
-         color       = '#8b5cf6',
-         updated_by  = v_creator
-   WHERE id = 'b0000000-0000-0000-0000-000000000008';
+INSERT INTO public.help_links (id, owner_id, name, url, sort_order, created_by, created_at, updated_at) VALUES
+  ('474476c5-958c-4140-830c-f1a1ecfd982d', NULL, 'COPART', 'https://www.copart.com/', '1', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('59ea9b96-e86f-45a2-a0e6-b7b9eada1155', NULL, 'IAAI', 'https://www.iaai.com/', '2', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('ca9d2fd9-7ecb-4dda-b64c-4c55eedea21f', NULL, 'crashedtoys', 'https://www.crashedtoys.com/', '3', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('cf70fa69-63f7-41c3-a64c-763dc631092b', NULL, 'BIDCARS', 'https://bid.cars/en/', '4', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('fdaa9e0a-dec9-43fe-8340-1fbdadabda63', NULL, 'STATVIN', 'https://stat.vin/es', '5', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('69b0dfb1-407c-425d-83be-d58f4f5a7863', NULL, 'DECODETHIS', 'https://www.decodethis.com/', '6', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('3968012a-ca22-42c2-aed7-df83b17b9a82', NULL, 'AUTO4EXPORT', 'https://www.auto4export.com/es', '7', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('fe863c97-f636-4065-8cb8-e5ce52ce3a7e', NULL, 'ADUANA', 'https://appanf.aduana.gob.bo/bctp-externo/#/bctp-vehiculo', '8', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00'),
+  ('80fcc3bd-b88f-4308-81f3-3e3777238c29', NULL, 'GOOGLE MAPS', 'https://www.google.com/maps', '9', NULL, '2026-07-04 08:53:03.994393+00', '2026-07-04 08:53:03.994393+00');
 
-  -- 3.e Requisitos documentales esperados, NO bloqueantes, de las 5 fases que
-  -- quedaban sin ningún requisito (G3 del rediseño, 2026-09-07). Espejo de
-  -- la migración 20260907160000_uncovered_phase_document_requirements.sql —
-  -- mismas 5 filas. Resuelve state_id y document_type_id por nombre, no con
-  -- uuids pegados a mano: tiene que ir DESPUÉS del bloque 5 de arriba, que es
-  -- quien recién le pone a ...008 el nombre "Alistamiento / preparación
-  -- final" — antes de ese UPDATE el JOIN no lo encuentra y la fila de esa
-  -- fase queda sin insertar.
-  INSERT INTO public.vehicle_state_requirements (state_id, document_type_id, is_blocking, notes, created_by)
-  SELECT vs.id, dt.id, false, req.notes, v_creator
-  FROM (VALUES
-      ('Grúa a patio USA',                 'Comprobante de retiro de subasta', 'Respalda el costo de grúa imputado sin evidencia hoy.'),
-      ('Arribado a puerto Chile',          'Aviso de llegada / descarga',      'Marca el inicio del plazo de almacenaje en puerto.'),
-      ('En tránsito terrestre a Bolivia',  'Carta de porte terrestre',         'El tramo terrestre tiene transportista y documento propio.'),
-      ('En patio',                         'Acta de recepción en patio',       'Cierra la cadena de custodia en el patio local.'),
-      ('Alistamiento / preparación final', 'Checklist de alistamiento',        'Registro del control previo a la entrega.')
-    ) AS req(state_name, doc_name, notes)
-    JOIN public.vehicle_states vs ON vs.name = req.state_name
-    JOIN public.document_types dt ON dt.name = req.doc_name
-  ON CONFLICT (state_id, document_type_id) DO NOTHING;
+INSERT INTO public.quote_depreciation_factors (id, scope, year, factor, sort_order, is_active, created_by, updated_by, created_at, updated_at) VALUES
+  ('ce107059-9089-4b5a-8704-b656594aa022', 'usa', '2026', '1.000000', '0', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('309c75dd-a5e8-4755-a327-c766064cc5c8', 'usa', '2025', '0.800000', '1', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('70b27c9f-cad1-425b-8367-d84708437ced', 'usa', '2024', '0.640000', '2', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('5181748e-738c-4d51-8d96-7d69df92165c', 'usa', '2023', '0.512000', '3', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('0774aab9-16f0-4cc3-b796-83ddb68d8fae', 'usa', '2022', '0.410000', '4', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('f4737508-4038-4bb8-8a55-99cf2b8d3ebb', 'usa', '2021', '0.328000', '5', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('7965f5fd-515d-4515-a01e-c8c9cb0a67f2', 'usa', '2020', '0.328000', '6', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('d4df3100-5c57-4a05-a016-1617c8388c00', 'usa', '2019', '0.328000', '7', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('9cf8ec0c-0ee2-4d15-8a57-3dcb3fdaa9bf', 'usa', '2018', '0.326000', '8', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('78da6c6e-0fec-4003-bda0-9fb2ee467c01', 'usa_moto', '2026', '5.000000', '0', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('e3df245b-5aa6-45bb-a86d-9f14401923d2', 'usa_moto', '2025', '10.000000', '1', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('c12f4d37-0e86-4a60-ab69-2e7394b4b1cb', 'usa_moto', '2024', '20.000000', '2', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('11f9d543-d6c4-4fbb-b860-8434ee4d16b7', 'usa_moto', '2023', '25.000000', '3', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('6a6bd094-05e3-48a7-99ba-75c9f87b7a82', 'usa_moto', '2022', '30.000000', '4', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('9524df18-f556-4b41-b127-47d94606c7fd', 'usa_moto', '2021', '30.000000', '5', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('b5bff15e-f30d-4f99-9fec-86a6398e283d', 'usa_moto', '2020', '30.000000', '6', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('63f1ab13-c245-41b3-b88d-36e00cde9ecf', 'usa_moto', '2019', '30.000000', '7', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('9744e424-16c7-4b54-b181-c96bc739907a', 'usa_moto', '2018', '30.000000', '8', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('720e156b-f6d5-41eb-a438-51d6df8c20d8', 'china', '2026', '1.000000', '0', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('2b6d8f1b-d511-40ba-a865-0d08de5edb8c', 'china', '2025', '0.800000', '1', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('31c4e98b-94c1-4a65-8966-3041e0ec32bb', 'china', '2023', '0.512000', '3', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('b6f98eda-63d0-4ae0-b7d5-b6b5de4dbc02', 'china', '2022', '0.410000', '4', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('835beec9-67c2-480d-9454-96d66a2e6f8e', 'china', '2021', '0.328000', '5', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('63331596-3d7f-4cd3-aead-4fc028e67f43', 'china', '2020', '0.328000', '6', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('88707a80-8ceb-4540-83c4-e9ca15cc6bea', 'china', '2019', '0.328000', '7', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-08-22 04:58:07.723086+00'),
+  ('8a807471-e6ef-460e-b23c-9f7bfd3e6145', 'china_moto', '2018', '30.000000', '8', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:41:43.423232+00'),
+  ('a69cab35-a8fb-4478-9235-01107723802d', 'china_moto', '2019', '30.000000', '7', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:41:46.893413+00'),
+  ('5209a2b3-d3f0-470e-b3d7-787cf2f9ee2e', 'china_moto', '2020', '30.000000', '6', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:41:49.436804+00'),
+  ('598874b7-f6a6-44ee-b74b-cd4e744c3237', 'china_moto', '2021', '30.000000', '5', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:41:52.159085+00'),
+  ('8463bd71-b77e-4244-bcb8-1870492cfedc', 'china_moto', '2022', '30.000000', '4', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:41:58.548454+00'),
+  ('b3734609-81ae-4ec3-8719-8db5a7da5f35', 'china_moto', '2023', '25.000000', '3', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:42:09.760136+00'),
+  ('46d667b0-40a7-4fa8-808e-6f601a1f7dbd', 'china_moto', '2025', '10.000000', '1', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:42:20.846112+00'),
+  ('ba9c7237-fcda-4fc0-b13a-93ac47ace0a4', 'china_moto', '2026', '5.000000', '0', 't', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:42:26.893518+00'),
+  ('6ee8a672-9d33-4a2c-b0bd-e69ed62ba5fc', 'china_moto', '2024', '0.640000', '2', 'f', NULL, NULL, '2026-09-18 08:15:42.480249+00', '2026-09-21 08:42:44.213767+00'),
+  ('5dfe8063-8831-4cac-8f2f-2833987f5f23', 'china', '2018', '0.328000', '8', 't', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-09-21 08:43:01.154493+00'),
+  ('49e3d0f0-a2a1-4237-a202-eaf600e61502', 'china', '2024', '0.640000', '2', 'f', NULL, NULL, '2026-08-22 04:58:07.723086+00', '2026-09-21 08:43:34.233622+00');
 
-  -- 3.f «Un archivo» es max_files = 1, no NULL (NULL = sin tope). Espejo de la
-  -- migración 20261007100000_requirement_single_file_max.sql: esa corre ANTES
-  -- que los seeds y sólo ve la tabla vacía, así que los requisitos que insertan
-  -- los bloques 3.c, 3.d y 3.e de arriba (min_files = 1, sin tope) se
-  -- normalizan acá, como están en producción.
-  UPDATE public.vehicle_state_requirements
-     SET max_files = 1
-   WHERE kind = 'document' AND min_files = 1 AND max_files IS NULL;
-
-  -- 6. Marca las fases logísticas del tablero de operaciones. Espejo de la
-  -- migración 20260801120002, y OBLIGATORIO acá: `01_base.sql` hace
-  -- TRUNCATE de vehicle_states y las reinserta sin esta columna (queda en su
-  -- default, false), así que el backfill de la migración —que corre ANTES que
-  -- los seeds— se pierde en cada `supabase db reset`. Sin este bloque el
-  -- tablero arranca sin ninguna columna.
-  --
-  -- El criterio es el mismo de la migración: el rango 30-85 reproduce lo que
-  -- mostraba la heurística vieja, y los tres estados jubilados se marcan
-  -- aparte porque son logística conceptualmente aunque is_active los excluya
-  -- del tablero (ver ORTOGONALIDAD en la cabecera de 20260801120002).
-  UPDATE public.vehicle_states
-     SET is_logistics_phase = true
-   WHERE sort_order BETWEEN 30 AND 85
-     AND is_active
-     AND NOT is_final
-     AND NOT is_logistics_phase;
-
-  UPDATE public.vehicle_states
-     SET is_logistics_phase = true
-   WHERE id IN (
-     'b0000000-0000-0000-0000-000000000005',  -- En tránsito (jubilado)
-     'b0000000-0000-0000-0000-000000000006',  -- En aduana (jubilado)
-     'b0000000-0000-0000-0000-000000000007'   -- Liberado de aduana (jubilado)
-   )
-     AND NOT is_logistics_phase;
-END $$;
-
--- =============================================================================
--- 7. CONFIGURACIÓN DE PORTAL DE vehicle_states
--- -----------------------------------------------------------------------------
--- Espejo de las migraciones 20260912130000_vehicle_states_portal_config.sql y
--- 20260912140000_vehicle_states_portal_config_fix.sql. OBLIGATORIO acá, mismo
--- caso que el bloque 6 de arriba (is_logistics_phase): 01_base.sql hace
--- TRUNCATE de vehicle_states y las reinserta sin is_client_visible/
--- client_label/client_description (quedan en su default: false/NULL/NULL), y
--- esas dos migraciones —que corren ANTES que los seeds— se pierden en cada
--- `supabase db reset`. Sin este bloque el portal del cliente arranca sin
--- ninguna fase visible.
---
--- Resuelve por vehicle_states.name (nunca por uuid), igual que las
--- migraciones. Tiene que ir DESPUÉS del bloque 5 de arriba (el que renombra
--- ...008 a "Alistamiento / preparación final"): antes de ese UPDATE el JOIN
--- por nombre no encuentra esa fila y queda sin configurar — justo la fase
--- actual de la F-150 de prueba. MANTENER SINCRONIZADO con esas dos
--- migraciones.
--- =============================================================================
-UPDATE public.vehicle_states AS vs
-SET
-  is_client_visible = cfg.is_client_visible,
-  client_label = cfg.client_label,
-  client_description = cfg.client_description,
-  updated_at = now()
-FROM (
-  VALUES
-    ('Subasta ganada', true, 'Vehículo confirmado', 'Tu vehículo quedó asegurado a tu nombre y empieza el proceso de importación.'),
-    ('En patio/warehouse USA', true, 'Preparando el envío', 'Se completa la documentación y se coordina el embarque.'),
-    ('Embarcado (naviera)', true, 'En viaje', 'Tu vehículo salió de origen y está en tránsito marítimo.'),
-    ('Arribado a puerto Chile', true, 'Llegó a puerto', 'Desembarcó y empieza el tramo terrestre.'),
-    ('Chapería finalizada / control de calidad', true, 'Control de calidad', 'Tu vehículo pasó la revisión final de condiciones.'),
-    ('En tránsito terrestre a Bolivia', true, 'En camino a Bolivia', 'Viaja por tierra hacia la frontera.'),
-    ('En nacionalización (aduana Bolivia)', true, 'En nacionalización', 'Trámites aduaneros de importación en curso.'),
-    ('RUAT en trámite', true, 'Placa en trámite', 'Empadronamiento y placa en el municipio.'),
-    ('En patio', true, 'Listo en patio', 'Tu vehículo está en nuestro patio, listo para la entrega.'),
-    ('En proceso de entrega', true, 'Coordinando la entrega', 'Estamos cerrando la transferencia y el día de entrega.'),
-    ('Entregado', true, 'Entregado', 'Tu vehículo fue entregado.'),
-    ('En subasta', false, null, null),
-    ('Pendiente de resultado', false, null, null),
-    ('Grúa a patio USA', false, null, null),
-    ('Alistamiento / preparación final', false, null, null),
-    ('Subasta perdida', false, null, null),
-    ('En tránsito', false, null, null),
-    ('En aduana', false, null, null),
-    ('Liberado de aduana', false, null, null),
-    ('En chapería (Chile)', false, null, null),
-    ('Reservado', false, null, null),
-    ('Pago parcial', false, null, null),
-    ('Pago completo', false, null, null),
-    ('Cancelado', false, null, null)
-) AS cfg(name, is_client_visible, client_label, client_description)
-WHERE vs.name = cfg.name;
-
--- Corrección de 20260912140000_vehicle_states_portal_config_fix.sql:
--- "Alistamiento / preparación final" pasa a visible (había quedado en el
--- grupo de ocultas por error de clasificación) y "En patio" cambia de
--- etiqueta/descripción para no contradecirla («listo en patio» seguido de
--- «alistamiento final» no pueden ser verdad a la vez).
-UPDATE public.vehicle_states AS vs
-SET
-  is_client_visible = cfg.is_client_visible,
-  client_label = cfg.client_label,
-  client_description = cfg.client_description,
-  updated_at = now()
-FROM (
-  VALUES
-    ('Alistamiento / preparación final', true, 'Alistamiento final', 'Limpieza, detalles y revisión final antes de entregártelo.'),
-    ('En patio', true, 'Llegó a nuestro patio', 'Tu vehículo ya está en nuestro patio en Bolivia.')
-) AS cfg(name, is_client_visible, client_label, client_description)
-WHERE vs.name = cfg.name;
-
-
--- =============================================================================
--- 5. FACTORES DE DEPRECIACIÓN DEL COTIZADOR
--- -----------------------------------------------------------------------------
--- Espejo de la migración 20260824040745_quote_depreciation_factors_seed.sql.
--- Hace falta acá por lo mismo que document_types: la tabla tiene created_by con
--- FK a profiles, así que el TRUNCATE ... profiles CASCADE de 01_base.sql se
--- lleva las 27 filas que la migración sembró antes de los seeds. Sin ellas el
--- cotizador USA y el de China no encuentran el factor del año.
--- MANTENER SINCRONIZADO con esa migración.
--- =============================================================================
-INSERT INTO public.quote_depreciation_factors (scope, year, factor, sort_order) VALUES
-  ('usa',      2026, 1.0,   0), ('usa',      2025, 0.8,   1), ('usa',      2024, 0.64,  2),
-  ('usa',      2023, 0.512, 3), ('usa',      2022, 0.41,  4), ('usa',      2021, 0.328, 5),
-  ('usa',      2020, 0.328, 6), ('usa',      2019, 0.328, 7), ('usa',      2018, 0.326, 8),
-  -- Motos: multiplicadores, no proporciones (ver el COMMENT de la columna).
-  ('usa_moto', 2026, 5,     0), ('usa_moto', 2025, 10,    1), ('usa_moto', 2024, 20,    2),
-  ('usa_moto', 2023, 25,    3), ('usa_moto', 2022, 30,    4), ('usa_moto', 2021, 30,    5),
-  ('usa_moto', 2020, 30,    6), ('usa_moto', 2019, 30,    7), ('usa_moto', 2018, 30,    8),
-  ('china',    2026, 1.0,   0), ('china',    2025, 0.8,   1), ('china',    2024, 0.64,  2),
-  ('china',    2023, 0.512, 3), ('china',    2022, 0.41,  4), ('china',    2021, 0.328, 5),
-  ('china',    2020, 0.328, 6), ('china',    2019, 0.328, 7), ('china',    2018, 0.326, 8)
-ON CONFLICT (scope, year) DO NOTHING;
-
-
--- =============================================================================
--- 6. PUERTOS
--- -----------------------------------------------------------------------------
--- Origen (USA, subastas Copart/IAAI) y destino (Chile, por donde entra la carga
--- que después cruza por tierra a Bolivia). Coordenadas reales: el panel de
--- configuración los dibuja en un mapa.
--- =============================================================================
-INSERT INTO public.ports (id, name, code, country, city, address, latitude, longitude, is_available, color, notes, created_by) VALUES
-  ('a1000000-0000-0000-0000-000000000001', 'Puerto de Iquique',     'CLIQQ', 'Chile',         'Iquique',      'Terminal Portuario ITI, Iquique',        -20.208700, -70.152600, true,  '#0ea5e9', 'Destino principal. ZOFRI al lado, que es donde se consolida casi todo.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000002', 'Puerto de Arica',       'CLARI', 'Chile',         'Arica',        'Terminal Puerto Arica, Arica',           -18.475400, -70.323400, true,  '#38bdf8', 'Alternativa a Iquique cuando hay congestión. Más cerca de La Paz por tierra.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000003', 'Puerto de Antofagasta', 'CLANF', 'Chile',         'Antofagasta',  'Terminal ATI, Antofagasta',              -23.650100, -70.398800, true,  '#7dd3fc', 'Se usa poco: el tramo terrestre a Bolivia es más largo y caro.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000004', 'Port of Long Beach',    'USLGB', 'Estados Unidos','Long Beach',   '925 Harbor Plaza, Long Beach, CA',        33.754200, -118.216100, true, '#f97316', 'Salida de la costa oeste. Subastas de California y Nevada.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000005', 'Port of Savannah',      'USSAV', 'Estados Unidos','Savannah',     '2 Main St, Garden City, GA',              32.130600, -81.147800, true,  '#fb923c', 'Salida de la costa este. Subastas de Georgia, Florida y las Carolinas.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000006', 'Port of Houston',       'USHOU', 'Estados Unidos','Houston',      '111 East Loop N, Houston, TX',            29.746400, -95.267800, true,  '#fdba74', 'Salida del golfo. Subastas de Texas.', '00000000-0000-0000-0000-000000000001'),
-  ('a1000000-0000-0000-0000-000000000007', 'Puerto de San Antonio', 'CLSAI', 'Chile',         'San Antonio',  'Av. Ramón Barros Luco, San Antonio',     -33.593400, -71.612300, false, '#94a3b8', 'Deshabilitado: no se opera por acá desde 2025. Queda para consultar el histórico.', '00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING;
-
-
--- =============================================================================
--- 7. CONTACTOS (empresas y personas de logística)
--- -----------------------------------------------------------------------------
--- vehicle_expenses.kind = 'external' EXIGE contact_company_id
--- (vehicle_expenses_kind_company_chk), así que sin estas empresas no se puede
--- cargar ni un gasto externo. shipments.carrier_company_id y
--- customs_declarations.broker_company_id también apuntan acá.
--- =============================================================================
-INSERT INTO public.contact_categories (id, name, description, sort_order, created_by) VALUES
-  ('a2000000-0000-0000-0000-000000000001', 'Naviera',            'Líneas navieras y agentes de carga marítima.', 10, '00000000-0000-0000-0000-000000000001'),
-  ('a2000000-0000-0000-0000-000000000002', 'Despachante',        'Agencias despachantes de aduana.', 20, '00000000-0000-0000-0000-000000000001'),
-  ('a2000000-0000-0000-0000-000000000003', 'Chapería / taller',  'Talleres de reparación y preparación.', 30, '00000000-0000-0000-0000-000000000001'),
-  ('a2000000-0000-0000-0000-000000000004', 'Grúa / transporte',  'Grúas, plataformas y transporte terrestre.', 40, '00000000-0000-0000-0000-000000000001'),
-  ('a2000000-0000-0000-0000-000000000005', 'Warehouse / patio',  'Patios de consolidación y almacenaje.', 50, '00000000-0000-0000-0000-000000000001'),
-  ('a2000000-0000-0000-0000-000000000006', 'Subasta',            'Casas de subasta de origen.', 60, '00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.contact_companies (id, name, relation, city, country, address, phone, email, notes, visibility, owner_id) VALUES
-  ('a3000000-0000-0000-0000-000000000001', 'Mediterranean Shipping Company', 'company',      'Iquique',     'Chile',          'Av. Arturo Prat 1250, of. 802', '+56 57 241 5500', 'ops.iquique@mscbo.example',   'Naviera principal. Zarpes semanales desde Long Beach.',                        'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000002', 'Hapag-Lloyd Chile',              'company',      'Valparaíso',  'Chile',          'Blanco 1199, piso 5',           '+56 32 227 8800', 'chile@hapag.example',         'Alternativa cuando MSC no tiene espacio. Un poco más cara.',                   'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000003', 'Aduanera del Sur SRL',           'intermediary', 'Santa Cruz',  'Bolivia',        'Av. Cristóbal de Mendoza 245',  '+591 3 355 8890', 'tramites@aduanerasur.example','Despachante de cabecera. Maneja el 80% de las DUI.',                           'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000004', 'Despachos Andinos',              'intermediary', 'La Paz',      'Bolivia',        'Calle Loayza 233, of. 12',      '+591 2 231 4477', 'info@andinos.example',        'Se usa para lo que entra por Arica.',                                          'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000005', 'Chapería Iquique Norte',         'both',         'Iquique',     'Chile',          'Manzana 12, sitio 4, ZOFRI',    '+56 9 8877 2211', 'taller@chnorte.example',      'Chapería propia asociada. Es donde se repara antes de cruzar la frontera.',    'private', '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000006', 'Grúas Pacífico',                 'company',      'Long Beach',  'Estados Unidos', '1440 W Anaheim St',             '+1 562 555 0142', 'dispatch@gpacific.example',   'Retiro desde subastas de California al warehouse.',                            'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000007', 'Southeast Auto Transport',       'company',      'Savannah',    'Estados Unidos', '210 Bourne Ave',                '+1 912 555 0188', 'ops@seat.example',            'Grúa para las subastas de la costa este.',                                     'shared',  '00000000-0000-0000-0000-000000000002'),
-  ('a3000000-0000-0000-0000-000000000008', 'ZOFRI Warehouse 214',            'company',      'Iquique',     'Chile',          'Recinto ZOFRI, galpón 214',     '+56 57 240 1122', 'bodega214@zofri.example',     'Patio de consolidación. Cobra por día de estadía.',                            'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000009', 'Copart Inc.',                    'company',      'Dallas',      'Estados Unidos', '14185 Dallas Pkwy, Suite 300',  '+1 972 555 0100', 'support@copart.example',      'Casa de subasta. La mayoría del inventario sale de acá.',                      'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000010', 'IAAI',                           'company',      'Westchester','Estados Unidos',  '2 Westbrook Corporate Ctr',     '+1 708 555 0155', 'support@iaai.example',        'Segunda casa de subasta.',                                                     'shared',  '00000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000011', 'Transportes Altiplano',          'both',         'Oruro',       'Bolivia',        'Av. 6 de Octubre 1890',         '+591 2 527 3344', 'cargas@altiplano.example',    'Tramo terrestre Iquique–Santa Cruz. Trabaja con plataforma para 3 unidades.',  'shared',  '00000000-0000-0000-0000-000000000002'),
-  ('a3000000-0000-0000-0000-000000000012', 'Detailing Premium SCZ',          'company',      'Santa Cruz',  'Bolivia',        'Av. Roca y Coronado 780',       '+591 3 344 9911', 'hola@detailingscz.example',   'Alistamiento final antes de entregar: limpieza, pulido, detalles.',            'private', '00000000-0000-0000-0000-000000000003')
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.contact_company_categories (company_id, category_id) VALUES
-  ('a3000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000002', 'a2000000-0000-0000-0000-000000000001'),
-  ('a3000000-0000-0000-0000-000000000003', 'a2000000-0000-0000-0000-000000000002'),
-  ('a3000000-0000-0000-0000-000000000004', 'a2000000-0000-0000-0000-000000000002'),
-  ('a3000000-0000-0000-0000-000000000005', 'a2000000-0000-0000-0000-000000000003'),
-  ('a3000000-0000-0000-0000-000000000006', 'a2000000-0000-0000-0000-000000000004'),
-  ('a3000000-0000-0000-0000-000000000007', 'a2000000-0000-0000-0000-000000000004'),
-  ('a3000000-0000-0000-0000-000000000008', 'a2000000-0000-0000-0000-000000000005'),
-  ('a3000000-0000-0000-0000-000000000009', 'a2000000-0000-0000-0000-000000000006'),
-  ('a3000000-0000-0000-0000-000000000010', 'a2000000-0000-0000-0000-000000000006'),
-  ('a3000000-0000-0000-0000-000000000011', 'a2000000-0000-0000-0000-000000000004'),
-  ('a3000000-0000-0000-0000-000000000012', 'a2000000-0000-0000-0000-000000000003')
-ON CONFLICT (company_id, category_id) DO NOTHING;
-
-INSERT INTO public.contact_people (id, company_id, full_name, position, relation, phone, email, notes, sort_order) VALUES
-  ('a4000000-0000-0000-0000-000000000001', 'a3000000-0000-0000-0000-000000000001', 'Rodrigo Alcayaga', 'Ejecutivo de cuenta',      'company', '+56 9 7766 1100', 'r.alcayaga@mscbo.example',    'Confirma espacio de bodega. Responde rápido por WhatsApp.', 10),
-  ('a4000000-0000-0000-0000-000000000002', 'a3000000-0000-0000-0000-000000000001', 'Camila Fuentes',   'Documentación',            'company', '+56 9 7766 1101', 'c.fuentes@mscbo.example',     'Emite el Bill of Lading.', 20),
-  ('a4000000-0000-0000-0000-000000000003', 'a3000000-0000-0000-0000-000000000003', 'Javier Montaño',   'Despachante titular',      'both',    '+591 7 1234 5566', 'j.montano@aduanerasur.example', 'Firma las DUI. Avisa el canal de aforo apenas sale.', 10),
-  ('a4000000-0000-0000-0000-000000000004', 'a3000000-0000-0000-0000-000000000003', 'Nadia Roca',       'Asistente de trámites',    'company', '+591 7 1234 5567', 'n.roca@aduanerasur.example',  'Seguimiento del día a día del trámite.', 20),
-  ('a4000000-0000-0000-0000-000000000005', 'a3000000-0000-0000-0000-000000000005', 'Luis Paredes',     'Jefe de taller',           'both',    '+56 9 5544 8877', 'l.paredes@chnorte.example',   'Manda las fotos de pre y post reparación.', 10),
-  ('a4000000-0000-0000-0000-000000000006', 'a3000000-0000-0000-0000-000000000006', 'Mike Donnelly',    'Dispatcher',               'company', '+1 562 555 0143', 'mike@gpacific.example',       'Coordina el retiro. Solo habla inglés.', 10),
-  ('a4000000-0000-0000-0000-000000000007', 'a3000000-0000-0000-0000-000000000008', 'Paola Vega',       'Encargada de bodega',      'company', '+56 9 3322 7788', 'p.vega@zofri.example',        'Confirma ingreso al galpón y días de estadía.', 10),
-  ('a4000000-0000-0000-0000-000000000008', 'a3000000-0000-0000-0000-000000000011', 'Freddy Mamani',    'Dueño',                    'both',    '+591 7 3344 2211', 'f.mamani@altiplano.example', 'Se le paga en bolivianos, siempre al contado.', 10),
-  ('a4000000-0000-0000-0000-000000000009', 'a3000000-0000-0000-0000-000000000012', 'Gabriela Áñez',    'Encargada',                'company', '+591 7 5566 3344', 'g.anez@detailingscz.example', 'Alistamiento final. Entrega en 48 h.', 10)
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.contact_person_categories (person_id, category_id) VALUES
-  ('a4000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001'),
-  ('a4000000-0000-0000-0000-000000000002', 'a2000000-0000-0000-0000-000000000001'),
-  ('a4000000-0000-0000-0000-000000000003', 'a2000000-0000-0000-0000-000000000002'),
-  ('a4000000-0000-0000-0000-000000000004', 'a2000000-0000-0000-0000-000000000002'),
-  ('a4000000-0000-0000-0000-000000000005', 'a2000000-0000-0000-0000-000000000003'),
-  ('a4000000-0000-0000-0000-000000000006', 'a2000000-0000-0000-0000-000000000004'),
-  ('a4000000-0000-0000-0000-000000000007', 'a2000000-0000-0000-0000-000000000005'),
-  ('a4000000-0000-0000-0000-000000000008', 'a2000000-0000-0000-0000-000000000004'),
-  ('a4000000-0000-0000-0000-000000000009', 'a2000000-0000-0000-0000-000000000003')
-ON CONFLICT (person_id, category_id) DO NOTHING;
-
-
--- =============================================================================
--- 8. TABLAS DE REFERENCIA DE IMPUESTOS
--- -----------------------------------------------------------------------------
--- Las lee el modal de referencia del cotizador (fetchTaxReference). Los valores
--- reproducen el arancel boliviano de importación de vehículos: GA e IVA fijos
--- por tipo, e ICE por antigüedad y cilindrada.
--- =============================================================================
--- body_styles/fuel_types: mapeo a resolveTaxVehicleType
--- (configuracion/lib/tax-transport-resolver.ts). El combustible manda sobre
--- la carrocería, así que híbrido/eléctrico solo llevan fuel_types. UTV/ATV
--- solo están cubiertos por la fila derogada (inactiva) a propósito: hoy no
--- hay bracket fiscal vigente para esa categoría — caso de test "fila
--- desactivada que sería el único match".
-INSERT INTO public.tax_vehicle_types (id, label, ga, iva, ice, sort_order, is_active, created_by, body_styles, fuel_types) VALUES
-  ('a5100000-0000-0000-0000-000000000001', 'Automóvil / station wagon',        0.100000, 0.149400, 0.150000, 10, true,  '00000000-0000-0000-0000-000000000001', ARRAY['auto','vagoneta']::public.catalog_body_style[],                            ARRAY[]::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000002', 'Camioneta / SUV',                  0.100000, 0.149400, 0.150000, 20, true,  '00000000-0000-0000-0000-000000000001', ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[],    ARRAY[]::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000003', 'Pickup de trabajo',                0.050000, 0.149400, 0.000000, 30, true,  '00000000-0000-0000-0000-000000000001', ARRAY['camioneta_grande']::public.catalog_body_style[],                           ARRAY[]::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000004', 'Vehículo híbrido',                 0.050000, 0.149400, 0.000000, 40, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY['hybrid','plugin_hybrid']::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000005', 'Vehículo eléctrico',               0.000000, 0.149400, 0.000000, 50, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY['electric']::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000006', 'Motocicleta',                      0.100000, 0.149400, 0.180000, 60, true,  '00000000-0000-0000-0000-000000000001', ARRAY['motocicleta']::public.catalog_body_style[],                                ARRAY[]::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000007', 'Camión / transporte de carga',     0.050000, 0.149400, NULL,     70, true,  '00000000-0000-0000-0000-000000000001', ARRAY['camion','tracto_camion']::public.catalog_body_style[],                     ARRAY[]::public.catalog_fuel_type[]),
-  ('a5100000-0000-0000-0000-000000000008', 'Bus / minibús',                    0.050000, 0.149400, NULL,     80, true,  '00000000-0000-0000-0000-000000000001', ARRAY[]::public.catalog_body_style[],                                              ARRAY[]::public.catalog_fuel_type[]),
-  -- Caso borde: fila desactivada. Solo la ven admin/owner (includeInactive).
-  -- utv/atv solo aparecen acá: sin cobertura fiscal activa a propósito.
-  ('a5100000-0000-0000-0000-000000000009', 'Cuadratrack / UTV (derogado 2025)',0.100000, 0.149400, 0.180000, 90, false, '00000000-0000-0000-0000-000000000001', ARRAY['utv','atv']::public.catalog_body_style[],                                  ARRAY[]::public.catalog_fuel_type[])
-ON CONFLICT (id) DO NOTHING;
-
--- year_offset = años de antigüedad respecto del año en curso (0 = del año).
-INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_order, is_active, created_by) VALUES
-  ('a5200000-0000-0000-0000-000000000001', 0, 'Hasta 1500 cc',        0.180000,  10, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000002', 0, '1501 a 2000 cc',       0.180000,  20, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000003', 0, '2001 a 3000 cc',       0.240000,  30, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000004', 0, 'Más de 3000 cc',       0.320000,  40, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000005', 2, 'Hasta 1500 cc',        0.150000,  50, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000006', 2, '1501 a 2000 cc',       0.150000,  60, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000007', 2, '2001 a 3000 cc',       0.200000,  70, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000008', 2, 'Más de 3000 cc',       0.280000,  80, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000009', 4, 'Hasta 1500 cc',        0.120000,  90, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000010', 4, '1501 a 2000 cc',       0.120000, 100, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000011', 4, '2001 a 3000 cc',       0.180000, 110, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000012', 4, 'Más de 3000 cc',       0.250000, 120, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000013', 6, 'Cualquier cilindrada', 0.100000, 130, true, '00000000-0000-0000-0000-000000000001'),
-  ('a5200000-0000-0000-0000-000000000014', 8, 'Cualquier cilindrada', 0.080000, 140, true, '00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING;
-
-
--- =============================================================================
--- 9. RUTAS Y TARIFAS DE TRANSPORTE
--- -----------------------------------------------------------------------------
--- `key` NO es libre: fetchTransportRoute() la consulta por los tres literales
--- del tipo TransportRouteKey ('china' | 'usa_chile' | 'usa_bolivia'). Cambiarlos
--- deja al cotizador sin tarifas y sin error visible.
--- office_price = lo que paga la empresa · client_price = lo que se cobra.
--- =============================================================================
-INSERT INTO public.transport_routes (id, key, name, origins, note, sort_order, is_active, created_by) VALUES
-  ('a6000000-0000-0000-0000-000000000001', 'usa_chile',   'USA → Chile (marítimo)',        ARRAY['California','Nevada','Arizona','Texas','Georgia','Florida'], 'Flete marítimo hasta Iquique. No incluye el tramo terrestre a Bolivia.', 10, true, '00000000-0000-0000-0000-000000000001'),
-  ('a6000000-0000-0000-0000-000000000002', 'usa_bolivia', 'USA → Bolivia (puerta a puerta)', ARRAY['California','Nevada','Texas','Georgia','Florida'],          'Marítimo + terrestre hasta Santa Cruz, con nacionalización aparte.', 20, true, '00000000-0000-0000-0000-000000000001'),
-  ('a6000000-0000-0000-0000-000000000003', 'china',       'China → Bolivia',                 ARRAY['Shanghái','Guangzhou','Qingdao'],                            'Consolidado en contenedor 40 HQ. El precio se reparte por unidad.', 30, true, '00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING;
-
--- body_styles: mapeo a resolveTransportRate (configuracion/lib/tax-transport-resolver.ts).
--- camion/tracto_camion solo están cubiertos por la fila inactiva "Furgón" de
--- la ruta china, y utv/atv solo existen en la ruta china (no en
--- usa_chile/usa_bolivia) — cubre el caso "ruta que no cubre esa carrocería"
--- con datos reales de seed.
-INSERT INTO public.transport_rates (route_id, category, office_price, client_price, sort_order, is_active, body_styles) VALUES
-  ('a6000000-0000-0000-0000-000000000001', 'Sedán / hatchback',        850.00,  1050.00, 10, true,  ARRAY['auto','vagoneta']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000001', 'SUV / camioneta',          950.00,  1200.00, 20, true,  ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000001', 'Pickup doble cabina',     1050.00,  1300.00, 30, true,  ARRAY['camioneta_grande']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000001', 'Motocicleta',              320.00,   450.00, 40, true,  ARRAY['motocicleta']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000001', 'Vehículo siniestrado',    1150.00,  1450.00, 50, true,  ARRAY[]::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000002', 'Sedán / hatchback',       1450.00,  1800.00, 10, true,  ARRAY['auto','vagoneta']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000002', 'SUV / camioneta',         1600.00,  1980.00, 20, true,  ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000002', 'Pickup doble cabina',     1750.00,  2150.00, 30, true,  ARRAY['camioneta_grande']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000002', 'Motocicleta',              540.00,   720.00, 40, true,  ARRAY['motocicleta']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000003', 'Auto eléctrico compacto',  980.00,  1250.00, 10, true,  ARRAY['auto','vagoneta']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000003', 'SUV eléctrica',           1180.00,  1480.00, 20, true,  ARRAY['crossover','camioneta','vagoneta_grande']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000003', 'Motocicleta eléctrica',    260.00,   390.00, 30, true,  ARRAY['motocicleta']::public.catalog_body_style[]),
-  ('a6000000-0000-0000-0000-000000000003', 'Triciclo de carga',        310.00,   470.00, 40, true,  ARRAY['utv','atv']::public.catalog_body_style[]),
-  -- Caso borde: tarifa desactivada, para probar el filtro is_active. También
-  -- es la única cobertura de camion/tracto_camion en toda la tabla.
-  ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false, ARRAY['camion','tracto_camion']::public.catalog_body_style[])
-ON CONFLICT (route_id, category) DO NOTHING;
-
-
--- =============================================================================
--- 10. CATEGORÍAS DEL CATÁLOGO CHINA
--- -----------------------------------------------------------------------------
--- Los vehículos de cada categoría se siembran en 03_inventario.sql.
--- =============================================================================
-INSERT INTO public.catalog_categories (id, name, description, sort_order, is_active, created_by) VALUES
-  ('a7000000-0000-0000-0000-000000000001', 'Autos eléctricos',      'Sedanes y hatchbacks 100% eléctricos.', 10, true, '00000000-0000-0000-0000-000000000001'),
-  ('a7000000-0000-0000-0000-000000000002', 'SUV y camionetas',      'SUV eléctricas, híbridas y a combustión.', 20, true, '00000000-0000-0000-0000-000000000001'),
-  ('a7000000-0000-0000-0000-000000000003', 'Motos y triciclos',     'Motocicletas eléctricas y triciclos de carga.', 30, true, '00000000-0000-0000-0000-000000000001'),
-  ('a7000000-0000-0000-0000-000000000004', 'Maquinaria ligera',     'Montacargas, minicargadores y utilitarios de patio.', 40, true, '00000000-0000-0000-0000-000000000001'),
-  ('a7000000-0000-0000-0000-000000000005', 'Descontinuados',        'Modelos que ya no se traen. Se mantiene para consultar el histórico.', 90, false, '00000000-0000-0000-0000-000000000001')
-ON CONFLICT (id) DO NOTHING;
-
-
--- =============================================================================
--- 11. ETIQUETAS DE LEADS (por dueño) y ENLACES DE AYUDA
--- -----------------------------------------------------------------------------
--- lead_tags.owner_id: cada asesor tiene las suyas, no son globales.
--- help_links con owner_id NULL = enlaces globales de la empresa; con owner_id
--- = enlaces privados de esa persona.
--- =============================================================================
-INSERT INTO public.lead_tags (id, owner_id, name, color) VALUES
-  ('a8000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'Urgente',           '#dc2626'),
-  ('a8000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'Financiamiento',    '#2563eb'),
-  ('a8000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000003', 'Recompra',          '#059669'),
-  ('a8000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000004', 'Eléctricos',        '#10b981'),
-  ('a8000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000004', 'Referido',          '#8b5cf6'),
-  ('a8000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005', 'Primer contacto',   '#f59e0b'),
-  ('a8000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'Sin presupuesto',   '#6b7280'),
-  ('a8000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000008', 'Flota corporativa', '#0891b2'),
-  ('a8000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000008', 'Contado',           '#16a34a'),
-  ('a8000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 'VIP',               '#c026d3')
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.help_links (id, owner_id, name, url, sort_order, created_by) VALUES
-  ('a9000000-0000-0000-0000-000000000001', NULL, 'Copart — búsqueda de lotes',      'https://www.copart.com/lotSearchResults', 10, '00000000-0000-0000-0000-000000000001'),
-  ('a9000000-0000-0000-0000-000000000002', NULL, 'IAAI — búsqueda',                 'https://www.iaai.com/Search',             20, '00000000-0000-0000-0000-000000000001'),
-  ('a9000000-0000-0000-0000-000000000003', NULL, 'Aduana Bolivia — arancel',        'https://www.aduana.gob.bo',               30, '00000000-0000-0000-0000-000000000001'),
-  ('a9000000-0000-0000-0000-000000000004', NULL, 'Tipo de cambio BCB',              'https://www.bcb.gob.bo',                  40, '00000000-0000-0000-0000-000000000001'),
-  ('a9000000-0000-0000-0000-000000000005', NULL, 'Tracking MSC',                    'https://www.msc.com/track-a-shipment',    50, '00000000-0000-0000-0000-000000000001'),
-  ('a9000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000003', 'Mi planilla de comisiones', 'https://docs.google.com/spreadsheets', 10, '00000000-0000-0000-0000-000000000003'),
-  ('a9000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004', 'Comparador de autos eléctricos', 'https://ev-database.org', 10, '00000000-0000-0000-0000-000000000004')
-ON CONFLICT (id) DO NOTHING;
-
--- Caso borde: un usuario oculta dos de los enlaces globales.
-INSERT INTO public.help_link_hidden (link_id, user_id) VALUES
-  ('a9000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004'),
-  ('a9000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005')
-ON CONFLICT (link_id, user_id) DO NOTHING;
-
--- -----------------------------------------------------------------------------
--- 6. lead_origins
--- -----------------------------------------------------------------------------
--- Espejo del seed de las migraciones 20260828010000_lead_origins.sql (las 8
--- originales) y 20260901000000_web_publicacion.sql (agrega "web"). Hace falta
--- acá por lo mismo que quote_depreciation_factors: la tabla tiene created_by
--- con FK a profiles, así que el TRUNCATE ... profiles CASCADE de 01_base.sql
--- se lleva las filas que esas migraciones sembraron antes de los seeds. Sin
--- ellas 04_crm.sql no puede insertar ningún lead con origen (la FK
--- leads_origin_fkey lo impide). MANTENER SINCRONIZADO con esas migraciones.
--- -----------------------------------------------------------------------------
-INSERT INTO public.lead_origins (key, label, color, icon_name, sort_order) VALUES
-  ('facebook',     'Facebook',     '#1877f2', 'FaFacebook',      0),
-  ('instagram',    'Instagram',    '#e1306c', 'FaInstagram',     1),
-  ('tiktok',       'TikTok',       '#25F4EE', 'FaTiktok',        2),
-  ('x',            'X',            '#536471', 'FaXTwitter',      3),
-  ('whatsapp',     'WhatsApp',     '#25d366', 'FaWhatsapp',      4),
-  ('youtube',      'YouTube',      '#ff0000', 'FaYoutube',       5),
-  ('referido',     'Referido',     '#7c3aed', 'FaUserGroup',     6),
-  ('paracaidista', 'Paracaidista', '#0891b2', 'FaPersonFalling', 7),
-  ('web',          'Sitio web',    '#12527E', 'FaGlobe',         8)
-ON CONFLICT (key) DO NOTHING;
+INSERT INTO public.china_commission_rates (id, category, venta, transporte, grua, sort_order, is_active, created_by, updated_by, created_at, updated_at) VALUES
+  ('ebcf4264-1e8c-4e5f-9423-3ccd1b7fff88', 'Vagoneta mediana', '250.00', '150.00', '350.00', '1', 't', NULL, NULL, '2026-09-18 08:15:31.759156+00', '2026-09-18 08:15:31.759156+00'),
+  ('80277139-d72f-4aaf-8d5e-c6f840e4306e', 'Vagoneta grande', '300.00', '150.00', '350.00', '2', 't', NULL, NULL, '2026-09-18 08:15:31.759156+00', '2026-09-18 08:15:31.759156+00'),
+  ('dea72591-2e8f-4882-a60e-dad9696ab5a9', 'Camioneta grande', '300.00', '150.00', '350.00', '3', 't', NULL, NULL, '2026-09-18 08:15:31.759156+00', '2026-09-21 08:52:44.186675+00'),
+  ('c9a20920-7200-4865-8f4a-b1100fde4f64', 'UTV', '250.00', '150.00', '350.00', '4', 't', NULL, NULL, '2026-09-18 08:15:31.759156+00', '2026-09-21 08:53:23.022446+00'),
+  ('e7a1847c-5f96-4fac-aa40-d47fbbe3629f', 'Camión sin furgon', '300.00', '250.00', '350.00', '5', 't', NULL, NULL, '2026-09-18 08:15:31.759156+00', '2026-09-21 08:53:46.034569+00'),
+  ('d5f445a2-72d6-4af9-8121-89f819d6b261', 'Camión con furgon', '400.00', '400.00', '250.00', '5', 't', NULL, NULL, '2026-09-21 08:54:07.84895+00', '2026-09-21 08:54:07.84895+00');
 
 COMMIT;

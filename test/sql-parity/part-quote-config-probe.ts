@@ -26,8 +26,8 @@
  *     un asesor con SÓLO parts.quote_config.write y uno con SÓLO
  *     parts.project.read: qué inserta y qué lee cada uno, y quién ve los tipos
  *     de pieza.
- *   · SIN VALORES. La migración no trae filas (`seedCounts`, medido antes de que
- *     la sonda inserte nada).
+ *   · SIN VALORES. Que la migración no trae filas lo fija el test leyendo su texto: la
+ *     base ya trae el seed de producción.
  */
 
 export interface QuoteConfigOutcome {
@@ -51,8 +51,6 @@ export interface QuoteConfigActorOutcome {
 }
 
 export interface PartQuoteConfigProbeSnapshot {
-  /** Filas que dejó la migración (antes de que la sonda inserte nada). */
-  seedCounts: { settings: number; brackets: number; boxes: number }
   /** Qué roles de sistema tienen la clave. */
   keyHolders: string[]
   /** (0,100] y (100,200] conviven: el límite superior es del primero. */
@@ -95,6 +93,16 @@ export function partQuoteConfigProbeSql(): string {
 begin;
 
 create temp table _sonda_b9 (payload jsonb) on commit drop;
+
+-- El seed trae la configuración de repuestos de producción; esta sonda fabrica la suya y
+-- mide qué pasa con cada valor, así que parte de una configuración vacía. Corre en
+-- BEGIN … ROLLBACK: no se pierde nada.
+delete from public.part_type_box_rates;
+delete from public.part_box_sizes;
+delete from public.part_logistics_brackets;
+delete from public.part_quote_settings;
+delete from public.part_types;
+delete from public.part_conditions;
 
 -- Corre p_sql como p_uid (authenticated), deshaciéndolo. Devuelve {sqlstate, message, hint}.
 create function pg_temp.as_user(p_uid uuid, p_sql text) returns jsonb
@@ -192,12 +200,6 @@ begin
   if v_owner is null or v_admin is null or v_adv3 is null then
     raise exception 'La sonda B9 necesita un owner, un admin y tres asesores activos en el seed.';
   end if;
-
-  -- LO QUE DEJÓ LA MIGRACIÓN: nada.
-  v_out := v_out || jsonb_build_object('seedCounts', jsonb_build_object(
-    'settings', (select count(*) from public.part_quote_settings),
-    'brackets', (select count(*) from public.part_logistics_brackets),
-    'boxes',    (select count(*) from public.part_type_box_rates)));
 
   v_out := v_out || jsonb_build_object('keyHolders', (
     select coalesce(jsonb_agg(r.key order by r.key), '[]'::jsonb)

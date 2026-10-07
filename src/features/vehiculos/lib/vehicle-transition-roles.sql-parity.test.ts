@@ -118,13 +118,14 @@ describe('A7: roles adicionales, por comportamiento', () => {
   it('conceder un rol de sistema falla por el trigger, con la RPC y con un INSERT directo', () => {
     const msg = (name: string) =>
       `El rol de sistema «${name}» no se concede como rol adicional: dueño, administrador y asesor se configuran con los roles permitidos de la fase o de la transición.`
+    // El nombre es el que tiene el rol en la base (en producción «Asesor» y «Admin»).
     expect(p.systemRoleViaRpc).toEqual({
       sqlstate: '23514',
-      message: msg('Asesor'),
+      message: msg(p.systemRoleNames.advisor),
     })
     expect(p.systemRoleDirectInsert).toEqual({
       sqlstate: '23514',
-      message: msg('Administrador'),
+      message: msg(p.systemRoleNames.admin),
     })
   })
 

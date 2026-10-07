@@ -39,22 +39,17 @@ enabled = true
 # El número de cada archivo ES su orden de ejecución: cada uno solo depende de
 # los anteriores. El TRUNCATE completo vive en 01_base.sql; ningún otro trunca.
 #
-# Por qué 02_catalogos.sql repone catálogos que ya siembran las migraciones
-# (document_types, expense_categories, quote_depreciation_factors, los estados
-# logísticos): `supabase db reset` aplica primero las migraciones y DESPUÉS los
-# seeds, y 01_base.sql arranca con `TRUNCATE ... public.vehicle_states,
-# public.profiles ... CASCADE`. TRUNCATE CASCADE arrastra a toda tabla que las
-# referencie por FK sin mirar el ON DELETE, así que se lleva por delante todo lo
-# que tenga created_by → profiles. En producción no corre ningún seed: allá el
-# trabajo lo hacen las migraciones y nada las trunca.
+# El seed refleja la CONFIGURACIÓN de producción (mismos UUID) y nada operativo;
+# detalle y reglas en supabase/seed/README.md. 04_sondas.sql es el único con
+# datos sintéticos, los mínimos que exigen las sondas de test/sql-parity.
+#
+# Por qué 01_base.sql trunca tablas que ya siembran las migraciones (roles,
+# document_types, lead_origins, quote_depreciation_factors, china_commission_rates…):
+# `supabase db reset` aplica primero las migraciones y DESPUÉS los seeds, y prod
+# tiene esas filas con otros UUID. En producción no corre ningún seed.
 sql_paths = [
   "./seed/01_base.sql",
   "./seed/02_catalogos.sql",
-  "./seed/03_inventario.sql",
-  "./seed/04_crm.sql",
-  "./seed/05_logistica_ops.sql",
-  "./seed/06_comercial.sql",
-  "./seed/07_actividad.sql",
-  "./seed/08_web_publica.sql",
-  "./seed/09_chat.sql",
+  "./seed/03_flujos.sql",
+  "./seed/04_sondas.sql",
 ]

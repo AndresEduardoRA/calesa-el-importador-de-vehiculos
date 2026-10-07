@@ -161,7 +161,7 @@ declare
   v_ports  uuid[];
   v_pa     uuid;  -- «Port of Houston»: disponible
   v_pb     uuid;  -- «Port of Long Beach»: disponible
-  v_pc     uuid;  -- «Puerto de San Antonio»: NO disponible (lo trae la semilla)
+  v_pc     uuid;  -- «Puerto de San Antonio»: NO disponible (la sonda lo fabrica)
   v_cat    uuid;
   v_co_a   uuid;
   v_co_b   uuid;
@@ -182,24 +182,27 @@ begin
     raise exception 'La sonda de la oferta de transporte necesita un owner, un admin y un asesor activos en el seed.';
   end if;
 
-  select id into v_pa from public.ports where name = 'Port of Houston';
-  select id into v_pb from public.ports where name = 'Port of Long Beach';
-  select id into v_pc from public.ports where name = 'Puerto de San Antonio';
-  if v_pa is null or v_pb is null or v_pc is null then
-    raise exception 'La sonda necesita los puertos de la semilla (Houston, Long Beach y San Antonio, este último no disponible).';
-  end if;
-  if (select is_available from public.ports where id = v_pc) then
-    raise exception 'La sonda necesita que «Puerto de San Antonio» no esté disponible en la semilla.';
-  end if;
+  -- Los puertos son fixtures de la sonda: el seed trae los de producción, con otros nombres.
+  insert into public.ports (name, country, latitude, longitude, is_available, color, created_by)
+  values ('Port of Houston', 'Estados Unidos', 29.7464, -95.2678, true, '#fdba74', v_owner)
+  returning id into v_pa;
+  insert into public.ports (name, country, latitude, longitude, is_available, color, created_by)
+  values ('Port of Long Beach', 'Estados Unidos', 33.7542, -118.2161, true, '#f97316', v_owner)
+  returning id into v_pb;
+  insert into public.ports (name, country, latitude, longitude, is_available, color, created_by)
+  values ('Puerto de San Antonio', 'Chile', -33.5934, -71.6123, false, '#94a3b8', v_owner)
+  returning id into v_pc;
 
   -- La sonda parte de «sin oferta, sin filas, sin categoría marcada».
   delete from public.flow_transport_ports;
   delete from public.flow_transport_carriers;
   delete from public.flow_settings;
+  -- La categoría de navieras es la que marca purpose_key = 'naviera' (en producción se llama
+  -- «Navieras»): se toma ANTES de limpiar la marca.
+  select id into v_cat from public.contact_categories where purpose_key = 'naviera';
   update public.contact_categories set purpose_key = null where purpose_key = 'naviera';
 
   -- Empresas propias de la sonda, con nombres que se ordenan primero.
-  select id into v_cat from public.contact_categories where name = 'Naviera';
   insert into public.contact_companies (name, visibility, owner_id) values ('!Sonda Naviera A', 'shared', v_owner) returning id into v_co_a;
   insert into public.contact_companies (name, visibility, owner_id) values ('!Sonda Naviera B', 'shared', v_owner) returning id into v_co_b;
   insert into public.contact_companies (name, visibility, owner_id) values ('!Sonda Otra', 'shared', v_owner) returning id into v_co_x;

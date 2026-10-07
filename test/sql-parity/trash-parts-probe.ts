@@ -298,6 +298,12 @@ begin
   select id into v_final_state from public.vehicle_states where is_final and is_active order by sort_order limit 1;
   select id into v_pre_state from public.vehicle_states
    where not is_logistics_phase order by sort_order asc limit 1;
+  -- Los vehículos «w_ship» y «w_dui» nacen en estas fases CON referencia de embarque y en una DUI. Con la config de
+  -- producción esas fases no dejan asignar contenedor ni armar la DUI (vehicle_container_window): se les abre
+  -- la ventana acá, dentro del ROLLBACK de la sonda.
+  update public.vehicle_states
+     set allows_container_assignment = true, allows_customs_declaration = true
+   where id in (v_state, v_pre_state);
   if v_state is null or v_pre_state is null then
     raise exception 'La sonda B11 necesita vehicle_states en el seed.';
   end if;

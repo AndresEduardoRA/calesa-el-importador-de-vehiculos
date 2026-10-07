@@ -188,7 +188,7 @@ mencionar `deleted_at`):
 
 **Cero sitios usan el cliente de servicio.** La service key aparece sólo en
 `api/push/webhook/route.ts` (`createAdminClient()`, `push_subscriptions`),
-`scripts/seed-storage-fixtures.ts` y `supabase/functions/avatar-gc`. Todos los
+`scripts/seed-storage-fixtures.ts` (retirado el 2026-10-07) y `supabase/functions/avatar-gc`. Todos los
 lectores de estas tablas usan `@/lib/supabase/server` o `@/lib/supabase/client`,
 así que **la política `RESTRICTIVE` los cubre sin tocar una línea**. Lo que
 sigue es el inventario completo para que eso sea verificable, y después la

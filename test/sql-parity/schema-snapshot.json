@@ -7593,6 +7593,10 @@
       "message": null,
       "sqlstate": null
     },
+    "systemRoleNames": {
+      "admin": "Admin",
+      "advisor": "Asesor"
+    },
     "resetToPhaseRule": {
       "bridgeRows": 0,
       "allowedRolesNull": true
@@ -7631,7 +7635,7 @@
       "sqlstate": "P0001"
     },
     "systemRoleDirectInsert": {
-      "message": "El rol de sistema «Administrador» no se concede como rol adicional: dueño, administrador y asesor se configuran con los roles permitidos de la fase o de la transición.",
+      "message": "El rol de sistema «Admin» no se concede como rol adicional: dueño, administrador y asesor se configuran con los roles permitidos de la fase o de la transición.",
       "sqlstate": "23514"
     },
     "afterResetInheritsPhase": {
@@ -20191,11 +20195,6 @@
       "message": "El tramo de 0 a 100 USD se solapa con el tramo activo de 50 a 150 USD (logística 40). Un tramo incluye su límite superior y empieza después del límite superior del anterior: ajustá un límite o desactivá uno de los dos.",
       "sqlstate": "23P01"
     },
-    "seedCounts": {
-      "boxes": 0,
-      "brackets": 0,
-      "settings": 0
-    },
     "backstopBob": {
       "hint": "",
       "message": "conflicting key value violates exclusion constraint \"part_logistics_brackets_no_overlap_bob\"",
@@ -21069,11 +21068,6 @@
       "hint": "cotizador_sin_configurar",
       "message": "Falta configurar el cotizador de repuestos: cargá el factor de los importados y el recargo de los locales.",
       "sqlstate": "55000"
-    },
-    "seedCounts": {
-      "lines": 0,
-      "sizes": 0,
-      "quotes": 0
     },
     "noBobConfig": {
       "hint": "moneda_sin_configurar",
@@ -22046,28 +22040,28 @@
       "alertOff": {
         "notified": 0,
         "newStalled": 0,
-        "oldStalled": 48,
+        "oldStalled": 6,
         "candidatesMatch": false,
         "notifiedMatchesOld": false
       },
       "defaultOne": {
-        "notified": 52,
-        "newStalled": 52,
-        "oldStalled": 52,
+        "notified": 8,
+        "newStalled": 8,
+        "oldStalled": 8,
         "candidatesMatch": true,
         "notifiedMatchesOld": true
       },
       "seedDefault": {
-        "notified": 30,
-        "newStalled": 30,
-        "oldStalled": 30,
+        "notified": 4,
+        "newStalled": 4,
+        "oldStalled": 4,
         "candidatesMatch": true,
         "notifiedMatchesOld": true
       },
       "ownThresholds": {
-        "notified": 48,
-        "newStalled": 48,
-        "oldStalled": 48,
+        "notified": 6,
+        "newStalled": 6,
+        "oldStalled": 6,
         "candidatesMatch": true,
         "notifiedMatchesOld": true
       }
@@ -23593,35 +23587,52 @@
         ],
         "fields": ["id", "name"],
         "origin": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "carriers": [
           "!Sonda Naviera A",
           "!Sonda Naviera B",
           "!Sonda Otra",
-          "Aduanera del Sur SRL",
-          "Copart Inc.",
-          "Despachos Andinos",
-          "Grúas Pacífico",
-          "Hapag-Lloyd Chile",
-          "IAAI",
-          "Mediterranean Shipping Company",
-          "Southeast Auto Transport",
-          "Transportes Altiplano",
-          "ZOFRI Warehouse 214"
+          "ALEJO",
+          "Arica",
+          "Cartronic",
+          "CH-Store",
+          "Cliente: entrega directa",
+          "Cliente: trae la pieza",
+          "CMA CGM",
+          "COSCO",
+          "DHL",
+          "Dohrn",
+          "EDINSON",
+          "Evergreen",
+          "FedEx",
+          "FREDDY",
+          "Hapag-Lloyd",
+          "JESUS",
+          "Maersk",
+          "Miami",
+          "MILTON",
+          "MSC",
+          "New Jersey",
+          "ONE",
+          "Texas",
+          "UPS",
+          "USPS"
         ],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": false
       },
@@ -23721,35 +23732,52 @@
         ],
         "fields": ["id", "name"],
         "origin": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "carriers": [
           "!Sonda Naviera A",
           "!Sonda Naviera B",
           "!Sonda Otra",
-          "Aduanera del Sur SRL",
-          "Copart Inc.",
-          "Despachos Andinos",
-          "Grúas Pacífico",
-          "Hapag-Lloyd Chile",
-          "IAAI",
-          "Mediterranean Shipping Company",
-          "Southeast Auto Transport",
-          "Transportes Altiplano",
-          "ZOFRI Warehouse 214"
+          "ALEJO",
+          "Arica",
+          "Cartronic",
+          "CH-Store",
+          "Cliente: entrega directa",
+          "Cliente: trae la pieza",
+          "CMA CGM",
+          "COSCO",
+          "DHL",
+          "Dohrn",
+          "EDINSON",
+          "Evergreen",
+          "FedEx",
+          "FREDDY",
+          "Hapag-Lloyd",
+          "JESUS",
+          "Maersk",
+          "Miami",
+          "MILTON",
+          "MSC",
+          "New Jersey",
+          "ONE",
+          "Texas",
+          "UPS",
+          "USPS"
         ],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": false
       },
@@ -23784,9 +23812,9 @@
       },
       "noOfferCounts": {
         "rows": 0,
-        "portsTotal": 7,
-        "portsAvailable": 6,
-        "sharedCompanies": 13
+        "portsTotal": 8,
+        "portsAvailable": 7,
+        "sharedCompanies": 28
       },
       "partsUnshares": {
         "hint": null,
@@ -23834,26 +23862,33 @@
         ],
         "fields": ["id", "name"],
         "origin": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "carriers": [
           "!Sonda Naviera A",
           "!Sonda Naviera B",
-          "Hapag-Lloyd Chile",
-          "Mediterranean Shipping Company"
+          "CMA CGM",
+          "COSCO",
+          "Evergreen",
+          "Hapag-Lloyd",
+          "Maersk",
+          "MSC",
+          "ONE"
         ],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": true
       },
@@ -23996,12 +24031,13 @@
         "origin": ["Port of Long Beach"],
         "carriers": ["!Sonda Naviera B"],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": true
       },
@@ -24017,16 +24053,22 @@
         "carriers": [
           "!Sonda Naviera A",
           "!Sonda Naviera B",
-          "Hapag-Lloyd Chile",
-          "Mediterranean Shipping Company"
+          "CMA CGM",
+          "COSCO",
+          "Evergreen",
+          "Hapag-Lloyd",
+          "Maersk",
+          "MSC",
+          "ONE"
         ],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": true
       },
@@ -24053,26 +24095,33 @@
         ],
         "fields": ["id", "name"],
         "origin": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "carriers": [
           "!Sonda Naviera A",
           "!Sonda Naviera B",
-          "Hapag-Lloyd Chile",
-          "Mediterranean Shipping Company"
+          "CMA CGM",
+          "COSCO",
+          "Evergreen",
+          "Hapag-Lloyd",
+          "Maersk",
+          "MSC",
+          "ONE"
         ],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": true
       },
@@ -24121,12 +24170,13 @@
         "origin": ["Port of Houston", "Port of Long Beach"],
         "carriers": ["!Sonda Naviera A", "!Sonda Naviera B"],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": true
       },
@@ -24147,12 +24197,13 @@
         "origin": ["Port of Houston", "Port of Long Beach"],
         "carriers": ["!Sonda Naviera A", "!Sonda Naviera B"],
         "destination": [
+          "Arica chile",
+          "Huston",
+          "Los angeles california",
+          "new jersey",
           "Port of Houston",
           "Port of Long Beach",
-          "Port of Savannah",
-          "Puerto de Antofagasta",
-          "Puerto de Arica",
-          "Puerto de Iquique"
+          "Savannah"
         ],
         "hasMarkedCategory": true
       }

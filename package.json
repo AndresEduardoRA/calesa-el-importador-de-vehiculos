@@ -24,7 +24,6 @@
     "gen:sql-snapshot": "node_modules/.bin/jiti scripts/gen-sql-snapshot.ts && prettier --write test/sql-parity/schema-snapshot.json",
     "gen:map-geometry": "node_modules/.bin/jiti scripts/gen-map-geometry.ts",
     "gen:card-template-golden": "GEN_CARD_TEMPLATE_GOLDEN=1 vitest run src/features/cotizaciones/components/quote-card-template/card-template-golden.regen.test.ts && prettier --write src/features/cotizaciones/components/quote-card-template/card-template-golden.json",
-    "gen:card-seed": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/gen-card-seed.ts",
     "verify:formulas": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-formula-parity.ts",
     "verify:card-templates": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-card-templates.ts",
     "verify:leaks": "./scripts/leak-guardrails-smoke.sh",
@@ -33,8 +32,7 @@
     "verify:chain-scale": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chain-scale.ts",
     "verify:inbox": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-inbox-partition.ts",
     "verify:customs-tax": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-customs-tax.ts",
-    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts",
-    "seed:storage": "node_modules/.bin/jiti scripts/seed-storage-fixtures.ts"
+    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [

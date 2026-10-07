@@ -177,7 +177,7 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
   `office_vehicles`, `quotes`; docs/papelera-vehiculos.md §1.6). Bypasea RLS,
   así que un lector nuevo con ese cliente vería filas en la papelera que todo
   el resto del sistema esconde — hoy son cero los sitios que lo hacen (el
-  webhook de push, el script de fixtures de storage y la función `avatar-gc`,
+  webhook de push y la función `avatar-gc`,
   ninguno lee vehículos ni cotizaciones), y la regla es para que siga siendo
   cero. Si algún día hace falta leer esas tablas sin RLS, es una RPC
   `SECURITY DEFINER` explícita (como `trash_preview`/`trash_vehicles`), no un

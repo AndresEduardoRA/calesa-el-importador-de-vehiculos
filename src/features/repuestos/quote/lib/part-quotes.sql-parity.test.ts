@@ -52,10 +52,6 @@ function codeOutsideFunctions(file: string): string {
 }
 
 describe('las migraciones no traen ningún valor', () => {
-  it('las tablas nacen vacías', () => {
-    expect(probe.seedCounts).toEqual({ quotes: 0, lines: 0, sizes: 0 })
-  })
-
   it('fuera de los cuerpos de las funciones, los únicos INSERT son la clave y su concesión por roles.key', () => {
     for (const file of MIGRATIONS) {
       const inserts = [

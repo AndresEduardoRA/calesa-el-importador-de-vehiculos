@@ -1,3 +1,5 @@
+import { demoPhaseGraphSql } from './demo-phase-graph'
+
 /**
  * Sonda de COMPORTAMIENTO de las reglas de un flujo (F1 de
  * docs/flujos-por-origen.md, migración 20261003140000): `flow_settings`,
@@ -83,6 +85,9 @@ export function flowRulesProbeSql(): string {
 begin;
 
 create temp table _sonda_reglas (payload jsonb) on commit drop;
+
+-- La sonda nombra fases del demo («En patio», «Reservado»…) y el seed ya no las trae.
+${demoPhaseGraphSql()}
 
 -- Corre p_sql como p_uid (authenticated); después, como postgres, evalúa p_read
 -- (un select que devuelve UN jsonb) y deshace todo. Devuelve {sqlstate, message, hint, read}.
@@ -279,13 +284,20 @@ begin
   v_out := v_out || jsonb_build_object('thresholds', v_thr);
 
   -- ── El cron: la misma conducta que antes, y callado con la demora apagada ──
-  -- La semilla se carga en una sola pasada, así que todos los vehículos llevan 0
-  -- días en su fase y ningún umbral los alcanza: se los envejece entre 1 y 30 días,
-  -- de forma determinista (por el lote), para que la comparación no sea vacía.
-  update public.vehicle_state_history h
-     set changed_at = now() - ((abs(hashtext(v.lot)) % 30) + 1) * interval '1 day'
-    from public.vehicles v
-   where v.id = h.vehicle_id;
+  -- El seed no trae vehículos: se fabrican dos por fase (uno reciente, de 3 días, y uno
+  -- viejo, de 25) en cuatro fases activas de logística, con su historial, para que el cron
+  -- tenga a quién tomar y la comparación no sea vacía.
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  select 'SONDACRON' || row_number() over (order by s.sort_order, g.n), 'SondaCron ' || s.name || ' ' || g.n,
+         'Sonda', 'Cron', v_owner, v_owner, s.id
+    from public.vehicle_states s cross join generate_series(1, 2) g(n)
+   where s.name in ('En patio', 'En patio/warehouse USA', 'Embarcado (naviera)', 'En chapería (Chile)');
+  delete from public.vehicle_state_history
+   where vehicle_id in (select id from public.vehicles where lot like 'SONDACRON%');
+  insert into public.vehicle_state_history (vehicle_id, to_state_id, changed_by, changed_at)
+  select v.id, v.current_state_id, v_owner,
+         now() - (case when right(v.lot, 1)::int % 2 = 0 then 25 else 3 end) * interval '1 day'
+    from public.vehicles v where v.lot like 'SONDACRON%';
   v_cron := v_cron || jsonb_build_object('seedDefault', pg_temp.cron_case());
 
   update public.app_settings set logistics_stale_days_default = 1 where id = 1;

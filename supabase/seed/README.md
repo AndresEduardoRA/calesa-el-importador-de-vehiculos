@@ -1,114 +1,144 @@
 # Seeds
 
-Datos de prueba para desarrollo local. **No corren en producción**: `supabase db
-reset` los aplica sólo contra la base local, después de las migraciones.
+El seed local **refleja la configuración de producción y nada operativo**: no hay
+vehículos, unidades de China, repuestos, leads, cotizaciones, chat, agenda,
+tareas, notificaciones, documentos, gastos, declaraciones, transportes ni
+papelera. Las fases de los tres flujos están vacías.
+
+**No corre en producción**: `supabase db reset` lo aplica sólo contra la base
+local, después de las migraciones.
 
 ```bash
-supabase db reset   # migraciones + los 9 seeds, en orden
+supabase db reset   # migraciones + los 4 seeds, en orden
 ```
 
-Usuarios: `owner@`, `admin@`, `admin2@`, `asesor1@` … `asesor5@` y `bloqueado@`,
-todos `@importadora.bo` con contraseña **`password123`**.
+Usuarios (de prueba, ninguno viene de prod): `owner@`, `admin@`, `admin2@`,
+`asesor1@` … `asesor5@` y `bloqueado@`, todos `@importadora.bo` con contraseña
+**`password123`**. `asesor5@` está inactivo y `bloqueado@` bloqueado, a propósito.
 
 ## El número del archivo ES el orden
 
 `supabase/config.toml` los lista en orden numérico y cada uno sólo depende de los
 anteriores. No reordenar sin revisar las dependencias de FK.
 
-| Archivo                | Qué siembra                                                                                                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `01_base.sql`          | El **único que trunca**. Ajustes, 9 usuarios, estados de vehículo y transiciones                                                                                        |
-| `02_catalogos.sql`     | Tipos de documento, categorías de gasto, estados logísticos, depreciación, puertos, contactos, impuestos, transporte, etiquetas, enlaces de ayuda                       |
-| `03_inventario.sql`    | 70 vehículos USA, 12 modelos del catálogo China, 20 unidades del catálogo Oficina                                                                                       |
-| `04_crm.sql`           | 60 leads, accesos, etiquetas, transiciones del embudo, oportunidades, seguimientos, enlaces vehículo↔lead                                                               |
-| `05_logistica_ops.sql` | Historial de estados, documentos, gastos, embarques y declaraciones de aduana                                                                                           |
-| `06_comercial.sql`     | 53 cotizaciones (USA/China/Oficina), comentarios, adjuntos, comprobantes, reservas, pagos y ventas                                                                      |
-| `07_actividad.sql`     | Agenda, notificaciones, bitácora de auditoría y suscripciones push                                                                                                      |
-| `08_web_publica.sql`   | Puesta en marcha de la web pública: 3 asesores publicados, datos legales de `web_settings`, precios de vitrina de los 8 vehículos USA y 4 accesos al portal del cliente |
-| `09_chat.sql`          | Chat interno: "Equipo completo" + 2 grupos de área + 3 directos, mensajes de los 3 `kind` (uno apunta a un evento real de `07`), 4 tareas y `last_read_at` desparejo    |
+| Archivo            | Qué siembra                                                                                                                                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01_base.sql`      | El **único que trunca**. Roles y permisos por rol, ajustes (`app_settings`, fórmulas y plantillas del cotizador, `web_settings`, categorías y FAQ de la web) y los 9 usuarios de prueba con sus perfiles                                                  |
+| `02_catalogos.sql` | Tipos de documento, categorías de gasto, orígenes de lead, puertos, contactos de logística (empresas y categorías), impuestos, rutas y tarifas de transporte, categorías del catálogo China, enlaces de ayuda, factores de depreciación, comisiones China |
+| `03_flujos.sql`    | Fases, transiciones, requisitos y permisos por rol de USA y de Repuestos; catálogos y ajustes del cotizador de repuestos; `flow_settings` y la oferta de transporte (navieras y puertos)                                                                  |
+| `04_sondas.sql`    | El **único dato sintético**: un lead rotulado «SINTÉTICO · sondas sql-parity», el mínimo que exige `trash-children-probe.ts`                                                                                                                              |
 
-## Dos cosas que hay que saber antes de tocarlos
+## Reglas con las que se armó
 
-**1. Los seeds duplican datos de algunas migraciones, y tiene que ser así.**
-Lo que siembran las migraciones vive en
-`supabase/migrations/20261007120001_datos_de_referencia.sql`. `01_base.sql`
-arranca con `TRUNCATE … public.vehicle_states, public.profiles … CASCADE`, y
-`TRUNCATE CASCADE` arrastra a toda tabla que las referencie por FK sin mirar el
-`ON DELETE`. O sea: se lleva por delante todo lo que tenga
-`created_by → profiles`, incluido lo sembrado por migración en
-`document_types`, `lead_origins`, `quote_depreciation_factors` y
-`china_commission_rates`. `02_catalogos.sql` repone las tres primeras (con sus
-propias filas); `china_commission_rates` hoy no la repone ningún seed y queda
-vacía tras el reset. **Si cambiás esas filas en una migración, cambiá también
-su espejo en `02_catalogos.sql`.**
+- **Mismos UUID que prod.** Se verificó tabla por tabla (hash de los `id`) contra
+  la base alojada: 39 tablas con `id` coinciden, y las que no tienen `id`
+  (`role_permissions`, `permissions`, puentes y `flow_*`) coinciden por clave o
+  por conteo.
+- **Ningún usuario de prod.** Toda columna que apuntaba a un usuario
+  (`created_by`, `updated_by`, `owner_id`, `granted_by`, `published_by`…) va en
+  `NULL` si admite `NULL`, y en `owner@` (`00000000-…-0001`) si es `NOT NULL`:
+  `catalog_categories.created_by`, `ports.created_by`,
+  `vehicle_states.created_by`, `vehicle_state_transitions.created_by` y
+  `contact_companies.owner_id`.
+- **Contactos**: nombres de empresa tal cual. Las 25 empresas de prod no tienen
+  teléfono, correo, dirección, notas ni ciudad, y `contact_people` está vacía; si
+  algún día los tuvieran, teléfonos, correos y documentos de personas se
+  anonimizan.
+- **`help_links`**: sólo los 9 compartidos. El décimo es personal de un usuario de
+  prod (`owner_id`).
+- **`app_settings` y `web_settings`** van tal cual, salvo `updated_by`. En prod
+  `importer_profile_id` es `NULL` y acá también.
+- **`registration_open`** entra en `true` porque `block_signup_when_closed` aborta
+  todo `INSERT` en `auth.users` con el registro cerrado; `01_base.sql` lo deja en
+  `false` al final, como prod.
+- **China no tiene fases.** `china_unit_states`, `_transitions`, `_requirements`,
+  `_allowed_roles` y `china_document_types` tienen 0 filas en prod (el flujo existe
+  en el código pero no está configurado), así que acá tampoco hay ninguna. Un
+  test que necesite fases de China las crea en su fixture.
+- **No se siembra** lo operativo ni lo personal: `lead_tags` (son etiquetas de
+  usuarios de prod), `share_templates`, `web_articles` (era un artículo de prueba),
+  `pipelines`/`pipeline_stages` (los crea `trg_seed_pipeline_on_profile` para cada
+  usuario de prueba) ni `web_advisor_queue` (cola por asesor, la arma el trigger
+  de perfil).
 
-La excepción son `permissions`, `roles` y `role_permissions`: se dejaron sin FK
-hacia `profiles` justamente para que el `CASCADE` no las toque, así que viven
-sólo en `20261007120001_datos_de_referencia.sql` y sobreviven al reset. No
-truncarlas — sin ellas el primer `INSERT INTO auth.users` aborta, porque
-`rbac_sync_user_primary_role()` busca el rol por `key` y no lo encuentra.
-`web_article_categories`, `web_faqs` y `quote_card_template_versions` tampoco
-caen con el `TRUNCATE`: lo que sembró la migración queda tal cual.
+## Qué se trunca y por qué
 
-**2. Algunos triggers se desactivan y otros no.** La regla es una sola: se
-desactiva el que resuelve el actor con `auth.uid()`, que desde el seed es `NULL`.
+`01_base.sql` arranca con `TRUNCATE … CASCADE`, que arrastra a toda tabla con FK
+hacia las listadas sin mirar el `ON DELETE`. Lista explícitamente las que el seed
+repone **y las que las migraciones ya siembran** (`roles`, `role_permissions`,
+`document_types`, `lead_origins`, `quote_depreciation_factors`,
+`quote_card_template_versions`, `web_article_categories`, `web_faqs` y
+`china_commission_rates`): prod las tiene con otros UUID y otras filas, y el seed
+tiene que dejar lo de prod, no mezclarlo con lo de la migración. Es la única razón
+por la que el seed duplica datos de migraciones.
 
-| Trigger                    | Archivo | Por qué                                                                    |
-| -------------------------- | ------- | -------------------------------------------------------------------------- |
-| `trg_log_leads`            | 04      | Escribe `audit_logs` con `auth.uid()`                                      |
-| `trg_log_vehicles`         | 04      | Ídem                                                                       |
-| `trg_log_quotes`           | 06      | Ídem                                                                       |
-| `trg_quotes_enforce_final` | 06      | Bloquea editar una cotización `final` si `get_my_role()` no es admin/owner |
+No trunca `public.permissions`: es idéntica a la de prod (30 claves) y sin ella el
+primer `INSERT INTO auth.users` aborta, porque `rbac_sync_user_primary_role()`
+busca el rol por `key`. Los roles sí se reinsertan antes de los usuarios.
 
-Los que **sí** corren, y de los que dependen los seeds para no sembrar a mano:
-`handle_new_user` (crea el perfil), `rbac_sync_user_primary_role` (asigna el rol
-primario), `trg_seed_pipeline_on_profile` (crea el embudo con sus 5 etapas),
-`trg_create_lead_owner_advisor` y `trg_create_lead_opportunity` — estos dos
-resuelven todo con `new.created_by`, no con `auth.uid()`, así que funcionan.
+**Si cambiás esas filas en una migración, el seed ya no las espeja**: manda lo de
+prod. Un cambio de configuración en prod se refleja volviendo a tomarlo.
 
-## Casos borde que el seed cubre a propósito
+## Triggers
 
-Están puestos para poder probarlos, no son ruido: usuario bloqueado y usuario
-inactivo · leads borrados (soft delete) y leads sin seguimiento hace >30 días
-(los que puede reclamar `acquire_inactive_lead`) · vehículos borrados · los 4
-estados de documento, con algunos borrados suaves · gastos internos (sin empresa)
-y externos (con empresa) · una declaración de aduana con tributos vencidos y un
-embarque con ETA dentro de la ventana de aviso · una cotización reportada y otra
-inválida · un comprobante anulado · un pago devuelto · una venta anulada · un
-acceso compartido revocado · de los 4 accesos al portal del cliente (`08`),
-uno con expediente lleno, uno vacío, uno con cambio de clave obligatorio y uno
-revocado.
+La regla es una sola: se desactiva el que resuelve el actor con `auth.uid()`, que
+desde el seed es `NULL`. Sólo `04_sondas.sql` desactiva uno (`trg_log_leads`) y lo
+reactiva en el mismo archivo.
 
-Y volumen por encima de los page size reales, para poder probar "cargar más":
-26 unidades en una sola columna del tablero (`BOARD_COLUMN_PAGE_SIZE` = 25),
-33 archivos en un mismo vehículo (`FILES_PAGE_SIZE` = 24), 60 leads
-(`LEADS_LIST_PAGE_SIZE` = 20) y 13 cotizaciones sobre un mismo vehículo
-(`VEHICLE_QUOTES_PAGE_SIZE` = 10).
+Los que **sí** corren, y de los que dependen los seeds: `handle_new_user` (crea el
+perfil), `rbac_sync_user_primary_role` (asigna el rol primario),
+`trg_seed_pipeline_on_profile` (crea el embudo con sus 5 etapas),
+`trg_create_lead_owner_advisor` y `trg_create_lead_opportunity` (resuelven todo
+con `new.created_by`, así que funcionan sin `auth.uid()`).
 
-## Imágenes
+## Después del reset: qué hay y qué no
 
-Las URLs apuntan a `picsum.photos` (`next.config.ts` permite cualquier host
-https). **Necesitan internet para verse.** Los archivos de Storage —documentos y
-adjuntos— tienen fila en la base pero **el objeto no existe en el bucket**: la
-ficha los lista y sólo falla al abrirlos. Subir binarios de verdad desde un seed
-no es viable: un `INSERT` no pone bytes en `storage.objects`.
+Quedan con filas: toda la configuración de arriba, y por los 9 usuarios de prueba
+`profiles`, `user_roles`, `pipelines`, `pipeline_stages` y `web_advisor_queue`; por
+`04_sondas.sql`, un lead con su `lead_advisors` y su `opportunities`.
+`audit_logs` queda en 0.
 
-**Una única excepción, a propósito.** El documento «Título de propiedad» de la
-Ford F-150 de prueba (`IPV-PRUEB`) sí tiene un objeto real: `pnpm seed:storage`
-(`scripts/seed-storage-fixtures.ts`) sube
-`supabase/seed/fixtures/titulo-de-propiedad-f150.pdf` —un PDF de una página,
-generado, sin datos de nadie— al bucket `vehicle-files`, en el `storage_path`
-exacto de esa fila (lo resuelve consultando `vehicle_documents`, no lo
-hardcodea). Es idempotente (`x-upsert`) y hay que correrlo aparte, **después**
-de cada `supabase db reset`: el reset vacía `storage.objects` igual que
-trunca las tablas, así que el objeto no sobrevive un reset por sí solo.
+## Qué hacer cuando un test necesita datos
+
+**Que los cree su fixture. No se vuelven a meter datos demo en el seed.**
+
+- e2e: `e2e/fixtures/db.ts` siembra y limpia sus propios datos por `psql`.
+- Sondas de `test/sql-parity/`: corren dentro de un `BEGIN … ROLLBACK`, así que
+  fabrican sus vehículos, puertos, fases y lo que necesiten y no dejan nada. Dos
+  reglas de la configuración real que hay que respetar al fabricar un vehículo:
+  la fase inicial de USA («En subasta») **no** deja asignar contenedor ni armar
+  una declaración de aduana (`allows_container_assignment`,
+  `allows_customs_declaration`); hay que elegir una fase que lo permita o abrirle
+  la ventana dentro de la sonda.
+- `test/sql-parity/fixtures/grafo-fases-demo.sql` guarda el grafo de 24 fases del
+  demo anterior. **No es seed**: lo cargan, dentro de su `ROLLBACK`, la sonda de la
+  matriz de transiciones (la foto congelada `state-transition-matrix.pre-a7.json`
+  se tomó sobre ese grafo) y la de reglas de flujo (que nombra «En patio»,
+  «En aduana», «Reservado»).
+- Lo mínimo que exige una sonda y no puede fabricar ella (hoy sólo el lead de
+  `trash-children-probe.ts`) va en `04_sondas.sql`, rotulado como sintético, y
+  diciendo qué sonda lo pide.
+
+## Cómo se tomó de prod, por si hay que volver a hacerlo
+
+Sólo lectura, y sólo las tablas de configuración (la CLI excluye el resto, así que
+ningún dato personal baja al disco):
 
 ```bash
-supabase db reset
-pnpm seed:storage
+supabase db dump --linked --data-only --use-copy -s public \
+  -x "public.<cada tabla operativa>,…" -f /tmp/prod_config.sql
 ```
 
-Sin este paso, la descarga del portal del cliente (`elimportador-web`) no se
-puede probar de punta a punta. El resto de los `storage_path` sembrados
-—incluido «Checklist de alistamiento», a propósito: es el caso negativo del
-test 5 de `.claude/rules/portal.md` de ese repo— siguen sin objeto real.
+El `COPY` se convierte a `INSERT` aplicando las reglas de arriba, con las tablas
+ordenadas por sus FK (dentro de cada archivo) y las autorreferidas con el padre
+primero. `part_quote_settings.id` es una identidad `ALWAYS`, así que lleva
+`OVERRIDING SYSTEM VALUE`; `china_commission_rates.total` es una columna generada
+y no se inserta. Después se compara cada tabla contra prod (conteo y hash de los
+`id`): tienen que coincidir, o la diferencia explicarse (hoy sólo `help_links`).
+
+## Imágenes y archivos de Storage
+
+Ya no hay filas con `storage_path` ni fotos de ejemplo: nada de lo operativo se
+siembra. Un `INSERT` no pone bytes en `storage.objects`, así que cualquier test que
+necesite un archivo real lo sube desde su fixture. (`pnpm seed:storage`, que subía
+un PDF al vehículo demo `IPV-PRUEB`, se retiró junto con ese vehículo.)

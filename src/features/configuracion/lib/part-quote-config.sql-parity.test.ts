@@ -38,10 +38,6 @@ const MIGRATION = '20261002330000_part_quote_config.sql'
 const migrationText = readMigration(MIGRATION)
 
 describe('la migración no trae ningún valor', () => {
-  it('las tablas nacen vacías', () => {
-    expect(probe.seedCounts).toEqual({ settings: 0, brackets: 0, boxes: 0 })
-  })
-
   it('los únicos INSERT son la clave y su concesión por roles.key', () => {
     const inserts = [
       ...migrationText

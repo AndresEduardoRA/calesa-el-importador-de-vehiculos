@@ -27,6 +27,8 @@
  * nombres de fase y mensajes, nunca uuids.
  */
 
+import { demoPhaseGraphSql } from './demo-phase-graph'
+
 /** Lo que devolvió `change_vehicle_state()` para un (actor, arista). */
 export interface StateTransitionOutcome {
   /** `null` = se completó (la sonda la aborta después con RB000). */
@@ -60,12 +62,16 @@ begin;
 
 create temp table _sonda_matriz (payload jsonb) on commit drop;
 
+-- La foto congelada se tomó sobre el grafo del demo, que el seed ya no trae.
+${demoPhaseGraphSql()}
+
 do $sonda$
 declare
   a         record;
   tr        record;
   v_claims  text;
   v_vehicle uuid;
+  v_owner   uuid;
   v_state   text;
   v_msg     text;
   v_matrix  jsonb := '{}'::jsonb;
@@ -73,10 +79,21 @@ declare
   v_n_st    bigint;
   v_n_tr    bigint;
 begin
-  select id into v_vehicle from public.vehicles where deleted_at is null order by id limit 1;
+  -- El seed no trae vehículos (sólo configuración): la sonda fabrica el suyo. Corre en
+  -- BEGIN … ROLLBACK, así que no deja nada.
+  select p.id into v_owner from public.profiles p
+   where p.role = 'owner' and p.is_active and not p.is_blocked order by p.id limit 1;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  select 'SONDAMATRIZ', 'SondaMatriz', 'Sonda', 'Matriz', v_owner, v_owner, s.id
+    from public.vehicle_states s where s.is_initial and s.is_active order by s.sort_order limit 1
+  returning id into v_vehicle;
   if v_vehicle is null then
-    raise exception 'La sonda de la matriz de transiciones necesita al menos un vehículo vivo en el seed.';
+    raise exception 'La sonda de la matriz de transiciones necesita un owner activo y una fase inicial en el seed.';
   end if;
+  -- La foto congelada se tomó con un vehículo que ya tenía aprobado el «Título de propiedad»
+  -- (la transición a «En patio/warehouse USA» lo exige): el vehículo fabricado también.
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status)
+  select v_vehicle, dt.id, 'approved' from public.document_types dt where dt.name = 'Título de propiedad';
 
   -- Las tablas puente existen desde A7. Antes (la foto congelada) no: se
   -- cuentan por SQL dinámico para que la misma sonda corra en los dos lados.

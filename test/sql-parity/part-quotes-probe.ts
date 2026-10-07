@@ -7,8 +7,8 @@
  *
  * QUÉ FIJA
  *
- *   · SIN VALORES. La migración no trae filas (`seedCounts`, medido antes de que la
- *     sonda inserte nada) y la clave la tienen owner y admin, nadie más.
+ *   · SIN VALORES. La clave la tienen owner y admin, nadie más. (Que las migraciones no
+ *     traen filas lo fija el test leyendo su texto: la base ya trae el seed de producción.)
  *   · LA FOTO. `create_part_quote` copia la configuración de ESA moneda (factor,
  *     recargo, redondeo; tramos activos, cajas y tamaños activos) a `config_snapshot`
  *     (`snapshots.usd`, `.bob`). Sin configuración: «Falta configurar el cotizador de
@@ -63,8 +63,6 @@ export interface QuotesActorOutcome {
 }
 
 export interface PartQuotesProbeSnapshot {
-  /** Filas que dejó la migración (antes de que la sonda inserte nada). */
-  seedCounts: { quotes: number; lines: number; sizes: number }
   /** Qué roles de sistema tienen parts.quote.write. */
   keyHolders: string[]
   /** Sin ninguna versión de la configuración. */
@@ -168,6 +166,18 @@ export function partQuotesProbeSql(): string {
 begin;
 
 create temp table _sonda_b10 (payload jsonb) on commit drop;
+
+-- El seed trae la configuración de repuestos de producción; esta sonda fabrica la suya y
+-- mide qué pasa con cada valor, así que parte de una configuración vacía. Corre en
+-- BEGIN … ROLLBACK: no se pierde nada.
+delete from public.part_type_box_rates;
+delete from public.part_box_sizes;
+delete from public.part_logistics_brackets;
+delete from public.part_quote_settings;
+delete from public.part_types;
+delete from public.part_conditions;
+-- Aceptar pide UNA fase inicial: la de producción se desmarca (la sonda crea la suya).
+update public.part_states set is_initial = false;
 
 -- Corre p_sql como p_uid (authenticated), deshaciéndolo. Devuelve {sqlstate, message, hint}.
 create function pg_temp.as_user(p_uid uuid, p_sql text) returns jsonb
@@ -351,12 +361,7 @@ begin
     raise exception 'La sonda B10 necesita un owner, un admin y cuatro asesores activos en el seed.';
   end if;
 
-  -- LO QUE DEJÓ LA MIGRACIÓN: nada.
   v_out := v_out || jsonb_build_object(
-    'seedCounts', jsonb_build_object(
-      'quotes', (select count(*) from public.part_quotes),
-      'lines',  (select count(*) from public.part_quote_lines),
-      'sizes',  (select count(*) from public.part_box_sizes)),
     'keyHolders', (
       select coalesce(jsonb_agg(r.key order by r.key), '[]'::jsonb)
         from public.role_permissions rp

@@ -283,9 +283,18 @@ begin
 
   select id into v_pre_state from public.vehicle_states
    where not is_logistics_phase order by sort_order asc limit 1;
+  -- Una fase de logística donde se pueda asignar contenedor: la sonda le pone
+  -- booking (vehicle_transport), y con la config de producción la primera fase
+  -- logística («Pendiente de resultado») no lo permite.
   select id into v_log_state from public.vehicle_states
-   where is_logistics_phase order by sort_order asc limit 1;
+   where is_logistics_phase and allows_container_assignment and not is_final
+   order by sort_order asc limit 1;
   select id into v_category from public.catalog_categories limit 1;
+  -- U7 fabrica un vehículo en la fase previa CON referencia de embarque. Con la config
+  -- de producción esa fase no deja asignar contenedor (vehicle_container_window), así que
+  -- se le abre la ventana acá: la sonda corre en BEGIN … ROLLBACK y lo que prueba es
+  -- trash_bulk_candidates, no la regla de ventanas.
+  update public.vehicle_states set allows_container_assignment = true where id = v_pre_state;
   if v_pre_state is null or v_log_state is null or v_category is null then
     raise exception 'La sonda de candidatos por lotes necesita vehicle_states y catalog_categories en el seed.';
   end if;

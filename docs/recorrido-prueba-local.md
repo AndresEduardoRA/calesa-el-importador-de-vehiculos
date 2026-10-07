@@ -28,8 +28,7 @@ Los textos entre «» son los de la pantalla. La guía de uso de cada pantalla e
 
 ```bash
 supabase start
-supabase db reset     # migraciones + la base de prueba, desde cero
-pnpm seed:storage     # opcional: el único PDF real (el título de la Ford F-150 de prueba)
+supabase db reset     # migraciones + la configuración de producción y los usuarios de prueba, desde cero
 pnpm dev
 ```
 

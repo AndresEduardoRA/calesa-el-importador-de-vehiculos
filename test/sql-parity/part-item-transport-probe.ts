@@ -206,9 +206,10 @@ declare
   v_role_ro uuid;
   v_init    uuid;
   v_dest    uuid;
-  v_v1      uuid := 'd0000000-0000-0000-0000-000000000001';
-  v_v2      uuid := 'd0000000-0000-0000-0000-000000000002';
-  v_v3      uuid := 'd0000000-0000-0000-0000-000000000003';
+  v_v1      uuid;
+  v_v2      uuid;
+  v_v3      uuid;
+  v_vstate  uuid;
   v_hou     uuid;
   v_sav     uuid;
   v_co      uuid;
@@ -238,11 +239,22 @@ begin
   if v_owner is null or v_ro is null or v_none is null then
     raise exception 'La sonda de viajar juntos necesita un owner y dos asesores activos en el seed.';
   end if;
-  select id into v_hou from public.ports where name = 'Port of Houston';
-  select id into v_sav from public.ports where name = 'Port of Savannah';
-  if v_hou is null or v_sav is null or not exists (select 1 from public.vehicles where id in (v_v1, v_v2, v_v3)) then
-    raise exception 'La sonda necesita los puertos y los tres primeros vehículos de la semilla.';
-  end if;
+  -- Puertos y vehículos son fixtures de la sonda: el seed trae sólo configuración.
+  insert into public.ports (name, country, latitude, longitude, is_available, color, created_by)
+  values ('Port of Houston', 'Estados Unidos', 29.7464, -95.2678, true, '#fdba74', v_owner)
+  returning id into v_hou;
+  insert into public.ports (name, country, latitude, longitude, is_available, color, created_by)
+  values ('Port of Savannah', 'Estados Unidos', 32.1306, -81.1478, true, '#fb923c', v_owner)
+  returning id into v_sav;
+  -- Una fase donde se pueda asignar contenedor (se les carga vehicle_transport más abajo).
+  select id into v_vstate from public.vehicle_states
+   where allows_container_assignment and not is_final order by sort_order limit 1;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('SONDAT2V1', 'SondaT2 V1', 'Sonda', 'T2', v_owner, v_owner, v_vstate) returning id into v_v1;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('SONDAT2V2', 'SondaT2 V2', 'Sonda', 'T2', v_owner, v_owner, v_vstate) returning id into v_v2;
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  values ('SONDAT2V3', 'SondaT2 V3', 'Sonda', 'T2', v_owner, v_owner, v_vstate) returning id into v_v3;
 
   -- v_ro: SÓLO parts.project.read (lee, no escribe). v_none: sin ninguna clave.
   insert into public.roles (key, name, is_system, sort_order)

@@ -847,6 +847,12 @@ que correrlo **aparte y después** de cada `supabase db reset` —confirmado a
 mano: el reset deja `storage.objects` en cero, igual que trunca las tablas—.
 Ver `supabase/seed/README.md` para el paso a paso.
 
+> **Retirado el 2026-10-07.** El seed pasó a reflejar la configuración de
+> producción sin datos operativos: ya no hay Ford F-150 (`IPV-PRUEB`) a la que
+> colgarle el PDF, y `pnpm seed:storage`, el script y el PDF de ejemplo se
+> quitaron. Una prueba del portal que necesite una descarga real crea su
+> vehículo, su documento y su objeto en su propio fixture.
+
 «Checklist de alistamiento» **no** recibe objeto: sigue siendo el caso
 negativo del test 5 de `portal.md` (documento existente, de tipo permitido,
 `is_client_visible = false`), y `web.portal_document_path()` le sigue

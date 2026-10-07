@@ -58,6 +58,8 @@ export interface VehicleTransitionRolesProbeSnapshot {
   nonDominatedRemoval: ProbeOutcome
   systemRoleViaRpc: ProbeOutcome
   systemRoleDirectInsert: ProbeOutcome
+  /** El nombre con que la base conoce a los roles de sistema que el trigger nombra en su mensaje. */
+  systemRoleNames: { advisor: string; admin: string }
   deleteRoleWithGrants: ProbeOutcome
   /** Lo que habría salido sin la precuenta: el DELETE crudo como postgres. */
   deleteRoleRawFk: ProbeOutcome
@@ -247,6 +249,9 @@ begin
     v_res := jsonb_build_object('sqlstate', sqlstate, 'message', sqlerrm);
   end;
   v_out := v_out || jsonb_build_object('systemRoleDirectInsert', v_res);
+  v_out := v_out || jsonb_build_object('systemRoleNames', jsonb_build_object(
+    'advisor', (select name from public.roles where key = 'advisor'),
+    'admin',   (select name from public.roles where key = 'admin')));
 
   -- ── Borrar un rol con concesiones ────────────────────────────────────
   perform pg_temp.must(v_owner, format(

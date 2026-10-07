@@ -167,7 +167,10 @@ begin
   select id into v_category from public.expense_categories
    where purpose_key is distinct from 'customs_taxes' order by id limit 1;
   select id into v_doctype from public.document_types order by id limit 1;
-  select id into v_state from public.vehicle_states order by is_initial desc, sort_order limit 1;
+  -- Una fase donde se pueda armar la DUI (allows_customs_declaration): con la config
+  -- de producción la fase inicial («En subasta») no deja meter un vehículo en una.
+  select id into v_state from public.vehicle_states
+   where allows_customs_declaration order by is_final, sort_order limit 1;
   if v_owner is null or v_admin is null or v_lead is null or v_category is null
      or v_doctype is null or v_state is null then
     raise exception 'La sonda de hijos de la papelera necesita en la base local (supabase/seed) un owner y un admin activos, un lead vivo, una categoría de gasto, un tipo de documento y una fase.';

@@ -228,6 +228,7 @@ declare
   v_pa      uuid;  -- proyecto A (vehículo externo)
   v_pb      uuid;  -- proyecto B (vehículo externo)
   v_pc      uuid;  -- la venta suelta nueva (la crea la RPC)
+  v_veh     uuid;  -- el vehículo que la sonda fabrica para la venta suelta con vehículo
   v_pclosed uuid;  -- un proyecto cerrado
   v_a1      uuid;
   v_a2      uuid;
@@ -463,13 +464,18 @@ begin
     'inOthers', (select count(*) from public.part_project_payments where project_id in (v_pb, v_pc))));
 
   -- ── El tipo y la forma de una venta suelta ──────────────────────────────
+  -- El seed no trae vehículos: la sonda fabrica el que vincula a la venta suelta.
+  insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+  select 'SONDASTOCKV', 'SondaStock vehículo', 'Sonda', 'Stock', v_owner, v_owner, st.id
+    from public.vehicle_states st where st.is_initial and st.is_active order by st.sort_order limit 1
+  returning id into v_veh;
   v_out := v_out || jsonb_build_object('kind', jsonb_build_object(
     'changeKind', pg_temp.call_as(v_owner, format(
       'with u as (update public.part_projects set kind = %L where id = %L returning 1) select to_jsonb(count(*)) from u', 'loose_sale', v_pa), false),
     'looseSaleWithVin', pg_temp.call_as(v_owner, format(
       'with i as (insert into public.part_projects (kind, vehicle_label, vin, client_name) values (%L, %L, %L, %L) returning 1) select to_jsonb(count(*)) from i', 'loose_sale', 'Venta suelta', 'VIN123', 'X'), false),
     'looseSaleWithVehicle', pg_temp.call_as(v_owner, format(
-      'with i as (insert into public.part_projects (kind, vehicle_label, vehicle_id, client_name) values (%L, %L, (select id from public.vehicles limit 1), %L) returning 1) select to_jsonb(count(*)) from i', 'loose_sale', 'Venta suelta', 'X'), false),
+      'with i as (insert into public.part_projects (kind, vehicle_label, vehicle_id, client_name) values (%L, %L, %L, %L) returning 1) select to_jsonb(count(*)) from i', 'loose_sale', 'Venta suelta', v_veh, 'X'), false),
     'vehicleArrivedInLooseSale', public._part_item_field_is_set(v_a1, 'project.vehicle_arrived'),
     'vehicleArrivedInPendingProject', public._part_item_field_is_set(v_b1, 'project.vehicle_arrived')));
 
