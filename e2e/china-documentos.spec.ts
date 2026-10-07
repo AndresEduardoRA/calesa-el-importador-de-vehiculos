@@ -252,8 +252,9 @@ test('«BL (sólo PDF)»: se pide desde la configuración y bloquea la unidad ha
   // Entra como «solo avisa»: se lo hace bloquear a propósito.
   await req.getByRole('button', { name: 'Hacer que bloquee' }).first().click()
   await page.getByRole('button', { name: 'Sí, que bloquee' }).click()
-  // Quedó pedido, sólo PDF y bloqueando (el botón ofrece volver a «solo avisa»).
-  await expect(req.getByText('PDF', { exact: true })).toBeVisible()
+  // Quedó pedido, sólo PDF, un archivo (el alta arranca en máx. 1) y bloqueando (el botón
+  // ofrece volver a «solo avisa»).
+  await expect(req.getByText('PDF · 1 archivo', { exact: true })).toBeVisible()
   await expect(
     req.getByRole('button', { name: 'Pasar a solo avisa' }),
   ).toBeVisible()
@@ -271,8 +272,9 @@ test('«BL (sólo PDF)»: se pide desde la configuración y bloquea la unidad ha
   await openUnit(page)
   const docs = documents(page)
   await expect(docs.getByText(`Para pasar a «${fx.names.boat}»`)).toBeVisible()
+  // Mín. 1 y máx. 1: lo que arma el alta de la configuración.
   await expect(docs.locator('[data-requirement-caption]')).toHaveText(
-    'PDF · 1 o más',
+    'PDF · exactamente 1',
   )
   await expect(docs.locator('[data-requirement-progress]')).toContainText(
     '0 de 1 aprobados',

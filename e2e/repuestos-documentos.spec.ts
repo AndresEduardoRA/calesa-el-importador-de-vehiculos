@@ -101,8 +101,9 @@ test('subir un PDF a un repuesto y aprobarlo destraba la fase que lo pedía', as
   await expect(
     docs.locator('[data-requirement-type]').getByText(fx.names.docType),
   ).toBeVisible()
+  // `createDocumentosFixture` pide mín. 1 y máx. 1: «un archivo».
   await expect(docs.locator('[data-requirement-caption]')).toHaveText(
-    'PDF · 1 o más',
+    'PDF · exactamente 1',
   )
   await expect(docs.locator('[data-requirement-progress]')).toContainText(
     '0 de 1 aprobados',
