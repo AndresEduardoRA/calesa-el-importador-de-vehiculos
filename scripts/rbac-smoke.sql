@@ -1535,6 +1535,15 @@ declare
 begin
   select id into v_vehicle from public.vehicles where deleted_at is null order by id limit 1;
   if v_vehicle is null then
+    -- El seed no trae vehículos (sólo configuración): el smoke corre en BEGIN … ROLLBACK, así
+    -- que fabrica el suyo para tener a quién mover.
+    insert into public.vehicles (lot, name, brand, model, created_by, updated_by, current_state_id)
+    select 'SMOKE-RBAC', 'Smoke RBAC', 'Smoke', 'RBAC', o.id, o.id, s.id
+      from (select id from public.profiles where role = 'owner' order by id limit 1) o,
+           (select id from public.vehicle_states where is_initial and is_active order by sort_order limit 1) s
+    returning id into v_vehicle;
+  end if;
+  if v_vehicle is null then
     raise notice 'RBAC|state_transition,-,-,-,SKIPPED,0,0,-,no hay vehiculos para usar como sonda';
     return;
   end if;
