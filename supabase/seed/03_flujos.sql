@@ -67,7 +67,7 @@ INSERT INTO public.vehicle_state_requirements (id, state_id, document_type_id, i
   ('ae427dd7-aa2f-4ff8-a14a-461f3f8f2539', '23bb9d9d-d2c7-47fe-9f8f-8c04e7d3e9bb', '11fb40e6-297d-4b67-9c62-d2890f620bce', 't', NULL, NULL, '2026-10-06 21:40:27.348822+00', 'document', NULL, '1', '4', NULL, NULL),
   ('72ed04f2-c60a-48dd-9e04-74ad92f58f31', '23bb9d9d-d2c7-47fe-9f8f-8c04e7d3e9bb', '3391c513-7baa-400c-954f-1924dbac238c', 't', NULL, NULL, '2026-10-06 21:40:07.595624+00', 'document', NULL, '1', '10', '{image/jpeg,image/png,image/webp,image/heic,image/heif}', NULL),
   ('b35e278a-c2d3-41c3-bb5b-7d3726d8ea1d', 'c4ef1bae-6575-4c2f-baef-3cdec479da1b', 'bff92fb9-64e3-4da9-9b7b-77406fbd1e12', 't', NULL, NULL, '2026-10-06 21:41:37.932243+00', 'document', NULL, '1', NULL, NULL, NULL),
-  ('429207d2-9536-4734-a4ef-bef9c76ece08', 'c4ef1bae-6575-4c2f-baef-3cdec479da1b', '2935a88c-9540-477b-937d-ca636444eefb', 't', NULL, NULL, '2026-10-06 21:41:44.542652+00', 'document', NULL, '1', NULL, NULL, NULL),
+  ('429207d2-9536-4734-a4ef-bef9c76ece08', 'c4ef1bae-6575-4c2f-baef-3cdec479da1b', '2935a88c-9540-477b-937d-ca636444eefb', 't', NULL, NULL, '2026-10-06 21:41:44.542652+00', 'document', NULL, '1', '1', NULL, NULL),
   ('33793db0-63c4-4de6-ad1a-879c9414552d', '02ec6075-9470-4feb-9313-f96c1fe1aa17', NULL, 't', NULL, NULL, '2026-10-07 00:36:39.374773+00', 'wait', NULL, '1', NULL, NULL, 'e705424f-7221-4bc1-a248-789e3a3b5c0b'),
   ('ad125324-3ab9-413f-82aa-ab7279c602d4', '23bb9d9d-d2c7-47fe-9f8f-8c04e7d3e9bb', NULL, 't', NULL, NULL, '2026-10-07 06:11:55.702216+00', 'field', 'transport.booking_reference', '1', NULL, NULL, NULL);
 
