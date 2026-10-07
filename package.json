@@ -26,6 +26,7 @@
     "gen:card-template-golden": "GEN_CARD_TEMPLATE_GOLDEN=1 vitest run src/features/cotizaciones/components/quote-card-template/card-template-golden.regen.test.ts && prettier --write src/features/cotizaciones/components/quote-card-template/card-template-golden.json",
     "verify:formulas": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-formula-parity.ts",
     "verify:card-templates": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-card-templates.ts",
+    "verify:demo": "./scripts/verify-demo.sh",
     "verify:leaks": "./scripts/leak-guardrails-smoke.sh",
     "verify:chat-visibility": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chat-event-visibility-parity.ts",
     "verify:appraisal-report": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-appraisal-report.ts",

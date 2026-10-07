@@ -38,6 +38,12 @@ typecheck están en verde.
   - `pnpm gen:types` — regenera los tipos de la BD (ver [Tipos](#tipos-de-bd)).
   - `pnpm gen:sql-snapshot` — regenera la foto del catálogo que leen los tests
     de paridad (ver [Tests de `sql-parity`](#tests-de-sql-parity)).
+  - `pnpm verify:demo` — corre los siete `verify:*` que necesitan datos demo
+    (leaks, customs-tax, chat-visibility, document-tasks, inbox, chain-scale,
+    formulas): resetea con `supabase/seed-demo/` (el seed viejo, fuera de
+    `config.toml`), los corre y vuelve al seed de prod. Sobre el seed normal esos
+    siete fallan «por falta de filas»; no es regresión. `appraisal-report`,
+    `card-templates` y `rbac-smoke` no lo necesitan.
   - `pnpm test:e2e` — Playwright contra el stack local (`supabase start`),
     **sobre la app compilada**: compila en `.next-e2e` (`NEXT_DIST_DIR`) y
     levanta **su propio `next start`** (`E2E_PROD=1`) en el puerto 3210

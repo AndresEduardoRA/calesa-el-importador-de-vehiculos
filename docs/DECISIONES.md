@@ -11922,3 +11922,15 @@ Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos,
 - `pnpm gen:card-seed`, `scripts/gen-card-seed.ts`, `card-seed-gen.ts` y `card-seed-freshness.test.ts`: derivaban el bloque de `quote_card_template_versions` de `01_base.sql` de las semillas TS. Ahora esas tres filas salen de prod con su UUID. Las semillas TS se quedan (`seed-validate.test.ts` las usa).
 - El test `seedCounts` («las tablas nacen vacías») de `part-quotes` y `part-quote-config`: medía la base ya sembrada. La garantía de que las migraciones no traen valores la sigue dando el test que lee su texto.
 - `pnpm seed:storage` y el PDF de ejemplo: colgaban de un vehículo demo (`IPV-PRUEB`) que ya no existe. **Consecuencia fuera de este repo**: las pruebas del portal del cliente de `elimportador-web` (`.claude/rules/portal.md`, fase 4d) ya no tienen ese PDF; tienen que subir el suyo desde su fixture.
+
+## 2026-10-07 — Los siete `verify:*` con datos demo: el seed viejo vive aparte (`supabase/seed-demo/`)
+
+**Qué cambia.** Al sacar el demo del seed (`878ec7ec`) se rompieron siete scripts: `verify:leaks`, `customs-tax`, `chat-visibility`, `document-tasks`, `inbox`, `chain-scale` y `formulas`. Nombran filas demo por UUID o toman «la primera fila». Los nueve archivos del seed anterior vuelven a git en `supabase/seed-demo/`, **fuera de `[db.seed].sql_paths`**, y `pnpm verify:demo` (`scripts/verify-demo.sh`) hace `supabase db reset --sql-paths ./seed-demo/…`, corre los siete sin cortar al primer fallo y vuelve al `supabase db reset` normal. El seed de desarrollo sigue siendo el de prod, sin demo.
+
+**Dos caminos y por qué este.** (a) guardar el demo aparte, o (b) que cada script fabrique lo suyo como `rbac-smoke`. (b) pedía reescribir ~3.700 líneas de TS y las 9.874 de `leak-guardrails-smoke.sql` (secciones atadas a `c0…`, `d0…`, `f0…`, `13…`, `17…`, `19…`), con riesgo real de bajar la cobertura al fabricar menos filas. (a) la conserva por construcción: mismos datos, mismos asserts. Costo de (a): cuando cambie el esquema, un `INSERT` del demo puede dejar de cargar; falla fuerte en el reset y se arregla en ese `INSERT`. Ese costo se paga una vez por cambio de esquema; (b) lo pagaba por script.
+
+**Medido** sobre `supabase db reset` limpio con el demo: `verify:leaks` 786 OK · 0 FAIL, y los otros seis con exit 0. Después del script, `supabase db reset` deja 0 vehículos, 0 cotizaciones, 9 perfiles y el lead sintético de `04_sondas`.
+
+**Por qué el demo no se carga encima del seed de prod.** Se probó: `verify:formulas` fallaba (3 diferencias en `usa`, 1 en `china`). El `01_base` demo no trunca `quote_formula_versions` porque las arma él desde `app_settings` con `WHERE NOT EXISTS`; el seed de prod ya había dejado ahí las versiones publicadas de prod, con otros valores que los `app_settings` demo. El demo asume partir de «sólo migraciones»; por eso el reset usa `--sql-paths` (que reemplaza la lista, no la suma).
+
+**Qué NO hace.** No hay un cargador propio ni se tocó ninguno de los siete scripts. Los individuales (`pnpm verify:inbox`…) siguen fallando sobre el seed normal; se corren con `KEEP_DEMO=1 pnpm verify:demo` y después a mano.

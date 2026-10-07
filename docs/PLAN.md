@@ -834,6 +834,32 @@ sigue mostrando «Por revisar» y su botón «Aprobar» habilitado (`reviewingId
 veces: sin daño (el UPDATE es idempotente) salvo un toast doble. **Qué falta (S):** una actualización optimista del estado de la fila, o
 mantener deshabilitado el botón hasta que el refresh traiga el estado nuevo.
 
+## Seed de prod (2026-10-07) — tres cabos sueltos que dejó
+
+El seed pasó a reflejar la configuración de producción sin datos operativos
+([DECISIONES.md](DECISIONES.md#2026-10-07--el-seed-refleja-la-configuración-de-producción-y-nada-operativo)).
+Tres cosas quedaron abiertas:
+
+- **`e2e/repuestos-costos.spec.ts` es intermitente y no se diagnosticó.** Falló una vez en una corrida grupal al adaptar los
+  specs de repuestos al seed de prod (`3fb059a9`) y no se reprodujo en tres corridas posteriores; esa vez 124 de 124 quedaron
+  en verde. No se subió ningún tiempo de espera ni se lo marcó como _flaky_ (regla de la suite e2e). Para diagnosticarlo:
+  correr el spec solo ×20 sobre la app compilada y un `supabase db reset` limpio, y mirar el _trace_ del primer fallo. Hay que
+  distinguir dos candidatos: el _stash_ de configuración (`e2e_stash`) que restauran los fixtures, y el
+  `revalidatePath` + `router.refresh()` de las compras (el antecedente de `56d231e5` fue una respuesta de action que no llegaba
+  a la pantalla en la app compilada). **Costo** M.
+- **El generador del seed desde prod no está versionado.** `supabase/seed/01_base.sql`…`03_flujos.sql` se armaron leyendo la base
+  alojada (`b_ip`, sólo `SELECT`, más `supabase db dump --linked --data-only` excluyendo las tablas operativas) y se verificaron
+  por hash de `id`, pero el procedimiento vivió en la sesión, no en el repo. Hoy «un cambio de configuración en prod se refleja
+  volviendo a tomarlo» (`supabase/seed/README.md`) y nadie puede repetirlo igual. Falta un script en `scripts/` que regenere los
+  cuatro archivos, aplique las reglas del README (columnas de usuario en `NULL` u `owner@`, sin `lead_tags` ni `share_templates`,
+  `help_links` sin el personal) y compruebe los hash. **Costo** M.
+- **Las pruebas del portal del cliente de `elimportador-web` (fase 4d) tienen que subir su propio PDF.** Se retiraron
+  `pnpm seed:storage` y `supabase/seed/fixtures/titulo-de-propiedad-f150.pdf` porque colgaban de la F-150 demo (`IPV-PRUEB`).
+  Los cinco Playwright que pide `../elimportador-web/.claude/rules/portal.md` necesitan que al menos una descarga real llegue
+  hasta el archivo: cada prueba crea su vehículo, su documento y su objeto en `vehicle-files`, y limpia al terminar. Es trabajo
+  del lado de `elimportador-web`; este repo sólo tiene que dejar de prometerlo (`docs/web-publica.md` ya lo marca como retirado).
+  **Costo** S–M.
+
 ## Fuera de esta lista
 
 Se buscó `TODO`/`FIXME`/`XXX`/`HACK` como comentario real en todo

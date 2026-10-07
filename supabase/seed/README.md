@@ -16,6 +16,11 @@ Usuarios (de prueba, ninguno viene de prod): `owner@`, `admin@`, `admin2@`,
 `asesor1@` … `asesor5@` y `bloqueado@`, todos `@importadora.bo` con contraseña
 **`password123`**. `asesor5@` está inactivo y `bloqueado@` bloqueado, a propósito.
 
+> **Los datos demo viven aparte.** El seed anterior (vehículos, leads,
+> cotizaciones, chat…) está en `supabase/seed-demo/` y sólo lo carga
+> `pnpm verify:demo`, para los siete `verify:*` que lo necesitan. Este seed no lo
+> toca.
+
 ## El número del archivo ES el orden
 
 `supabase/config.toml` los lista en orden numérico y cada uno sólo depende de los
