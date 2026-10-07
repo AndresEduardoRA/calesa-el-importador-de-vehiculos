@@ -5729,3 +5729,144 @@ export function destinationPortOf(vehicleId: string): string {
     `select coalesce(destination_port_id::text, '') from vehicle_transport where vehicle_id = '${vehicleId}'`,
   )
 }
+
+// ── La declaración de aduana desde la ficha del vehículo (H8) ────────────────
+
+const DF_PREFIX = 'E2E DF'
+const DF_LOT = 'E2E-DF-'
+
+export interface DeclaracionFichaFixture {
+  /** Un vehículo en una fase que deja armar la declaración, sin DUI. */
+  open: { id: string; name: string; lot: string }
+  /** Un vehículo en una fase con «Se puede meter o sacar de una declaración» apagada, sin DUI. */
+  closed: { id: string; name: string; lot: string }
+  /** Otro vehículo en la fase abierta, ya amparado por `existingDui` (abierta: sin canal de aforo). */
+  other: { id: string; name: string; lot: string }
+  phases: {
+    openId: string
+    openName: string
+    closedId: string
+    closedName: string
+  }
+  /** El número de la declaración ya existente (del vehículo `other`). */
+  existingDui: string
+  /** Prefijo de los números de DUI que crean los tests: la limpieza los barre. */
+  duiPrefix: string
+}
+
+/** Todo lo que crea la fixture, por el prefijo `E2E DF`, el lote `E2E-DF-` y el número `E2E-DF-`. */
+export function cleanupDeclaracionFicha(): void {
+  // Los vehículos primero (su vínculo con la DUI cascadea), después las declaraciones y las fases.
+  psql(`
+    delete from vehicles where lot like '${DF_LOT}%';
+    delete from customs_declarations where dui_number like '${DF_LOT}%';
+    delete from vehicle_states where name like '${DF_PREFIX} %';
+  `)
+}
+
+/**
+ * Dos fases propias —una con la ventana de la declaración encendida (como nace) y otra apagada— y
+ * tres vehículos: uno en cada fase sin DUI, y un tercero en la abierta con una DUI propia. Aislado
+ * del seed: ninguna fase, vehículo ni declaración de la semilla se toca.
+ */
+export function createDeclaracionFicha(): DeclaracionFichaFixture {
+  cleanupDeclaracionFicha()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const phase = (suffix: string, sort: number, allows: boolean): string =>
+    psql(`
+      insert into vehicle_states
+        (name, sort_order, is_active, is_final, is_logistics_phase, allowed_roles,
+         allows_customs_declaration, created_by)
+      values
+        ('${DF_PREFIX} ${suffix} ${ts}', ${sort}, true, false, true,
+         array['owner','admin']::user_role[], ${allows}, '${ownerId}')
+      returning id`)
+  const openId = phase('Abierta', 9970, true)
+  const closedId = phase('Cerrada', 9971, false)
+  const vehicle = (label: string, stateId: string) => {
+    const lot = `${DF_LOT}${label}-${ts}`
+    const name = `${DF_PREFIX} Vehículo ${label} ${ts}`
+    const id = psql(`
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${lot}', '${name}', '${stateId}', '${ownerId}')
+      returning id`)
+    return { id, name, lot }
+  }
+  const open = vehicle('A', openId)
+  const closed = vehicle('B', closedId)
+  const other = vehicle('C', openId)
+  const existingDui = `${DF_LOT}EXISTENTE-${ts}`
+  const declarationId = psql(`
+    insert into customs_declarations (dui_number, created_by)
+    values ('${existingDui}', '${ownerId}') returning id`)
+  psql(`
+    insert into customs_declaration_vehicles (declaration_id, vehicle_id, added_by)
+    values ('${declarationId}', '${other.id}', '${ownerId}')`)
+  return {
+    open,
+    closed,
+    other,
+    phases: {
+      openId,
+      openName: `${DF_PREFIX} Abierta ${ts}`,
+      closedId,
+      closedName: `${DF_PREFIX} Cerrada ${ts}`,
+    },
+    existingDui,
+    duiPrefix: `${DF_LOT}${ts}`,
+  }
+}
+
+/** Enciende o apaga la ventana de la declaración de una fase por detrás de la app (una pantalla vieja no se entera). */
+export function setPhaseCustomsWindowBehindTheApp(
+  phaseId: string,
+  allowed: boolean,
+): void {
+  psql(
+    `update vehicle_states set allows_customs_declaration = ${allowed} where id = '${phaseId}'`,
+  )
+}
+
+/** La declaración activa de un vehículo, tal como la guarda la base: su número y a cuántos vehículos ampara. */
+export function vehicleCustomsFacts(
+  vehicleId: string,
+): { dui: string | null; vehicles: number; warehouse: string | null } | null {
+  const out = psql(`
+    select coalesce(d.dui_number, '') || '|' ||
+           (select count(*) from customs_declaration_vehicles x
+             where x.declaration_id = d.id and x.removed_at is null) || '|' ||
+           coalesce(d.customs_warehouse, '')
+      from customs_declaration_vehicles c
+      join customs_declarations d on d.id = c.declaration_id
+     where c.vehicle_id = '${vehicleId}' and c.removed_at is null`)
+  if (!out) {
+    return null
+  }
+  const [dui = '', vehicles = '0', warehouse = ''] = out.split('|')
+  return {
+    dui: dui || null,
+    vehicles: Number(vehicles),
+    warehouse: warehouse || null,
+  }
+}
+
+/** Cuántas declaraciones hay con ese número (0 o 1: el número es único). */
+export function customsDeclarationCount(duiNumber: string): number {
+  return Number(
+    psql(
+      `select count(*) from customs_declarations where dui_number = '${duiNumber}'`,
+    ),
+  )
+}
+
+/** Si el vínculo del vehículo con alguna declaración quedó dado de baja (sacado, no borrado). */
+export function vehicleCustomsRemovedCount(vehicleId: string): number {
+  return Number(
+    psql(`
+      select count(*) from customs_declaration_vehicles
+       where vehicle_id = '${vehicleId}' and removed_at is not null`),
+  )
+}

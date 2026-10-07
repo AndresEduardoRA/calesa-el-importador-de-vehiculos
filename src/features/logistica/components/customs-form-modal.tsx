@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastError } from '@/lib/toast-error'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -17,20 +18,42 @@ const AFORO_OPTIONS: { value: string; label: string }[] = [
   { value: 'red', label: 'Rojo — reconocimiento físico' },
 ]
 
-/** Alta/edición de una declaración aduanera. Mismo patrón que ShipmentFormModal. */
+/** Lo que el formulario lee de una declaración al editarla: sus campos, sin sus vehículos. */
+export type CustomsFormValues = Pick<
+  CustomsDeclarationDetail,
+  | 'duiNumber'
+  | 'brokerCompanyId'
+  | 'aforoChannel'
+  | 'acceptedAt'
+  | 'taxDueDate'
+  | 'customsWarehouse'
+  | 'notes'
+>
+
+/**
+ * Alta/edición de una declaración aduanera. Mismo patrón que ShipmentFormModal. Lo usan la pantalla
+ * de declaraciones y la ficha del vehículo: ésta le pasa `title` (para decir que la DUI nace con el
+ * vehículo) y `notice` (al editar, a cuántos vehículos alcanza el cambio).
+ */
 export function CustomsDeclarationFormModal({
   open,
   onClose,
   declaration,
   brokers,
   action,
+  title,
+  notice,
 }: {
   open: boolean
   onClose: () => void
   /** Si viene, el modal edita esta declaración; si no, crea una nueva. */
-  declaration?: CustomsDeclarationDetail | null
+  declaration?: CustomsFormValues | null
   brokers: { id: string; name: string }[]
   action: (fd: FormData) => Promise<ActionResult>
+  /** Reemplaza el título de siempre («Nueva declaración» / «Editar declaración»). */
+  title?: string
+  /** Un aviso fijo arriba del formulario. */
+  notice?: string
 }) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
@@ -40,7 +63,9 @@ export function CustomsDeclarationFormModal({
     const res = await action(fd)
     setSaving(false)
     if (res.error) {
-      toast.error(res.error)
+      // Un rechazo de la base (la ventana de la fase, un número repetido) es un mensaje de varios
+      // renglones: dura lo que haga falta para leerlo entero.
+      toastError(res.error)
       return
     }
     toast.success(
@@ -54,9 +79,19 @@ export function CustomsDeclarationFormModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={declaration ? 'Editar declaración' : 'Nueva declaración'}
+      title={
+        title ?? (declaration ? 'Editar declaración' : 'Nueva declaración')
+      }
     >
       <form action={submit} className="space-y-3">
+        {notice && (
+          <p
+            role="note"
+            className="rounded-lg bg-(--color-surface-3) p-2.5 text-[12.5px] text-(--color-ink-soft)"
+          >
+            {notice}
+          </p>
+        )}
         <Field label="Número de DUI">
           <input
             name="dui_number"

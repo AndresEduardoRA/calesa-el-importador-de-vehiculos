@@ -10516,6 +10516,19 @@ export type Database = {
         }
         Returns: string[]
       }
+      create_customs_declaration_with_vehicle: {
+        Args: {
+          p_accepted_at?: string
+          p_aforo_channel?: string
+          p_broker_company_id?: string
+          p_customs_warehouse?: string
+          p_dui_number?: string
+          p_notes?: string
+          p_tax_due_date?: string
+          p_vehicle_id: string
+        }
+        Returns: string
+      }
       create_document_type: {
         Args: { p_description?: string; p_name: string }
         Returns: string

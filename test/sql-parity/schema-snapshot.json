@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:03cbb27c82b1e222fc189c743859a80f908d6bb987a8fc21b88fcfeb765461b2",
+  "migrationsDigest": "sha256:2616e9f5d8cc1347be35bfc50472970cacd9bfe53fcf6b4a70c2672de6903c47",
   "migrationFiles": [
     "20260907123007_remote_schema.sql",
     "20260907130000_restore_seed_data_lost_in_squash.sql",
@@ -145,7 +145,8 @@
     "20261005190000_logistics_revoke_hiding_policy.sql",
     "20261005200000_logistics_section_by_key.sql",
     "20261005210000_portal_embarque_from_transport.sql",
-    "20261007100000_requirement_single_file_max.sql"
+    "20261007100000_requirement_single_file_max.sql",
+    "20261007110000_customs_declaration_create_with_vehicle.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -5587,6 +5588,12 @@
       "tables": ["catalog_vehicles", "quotes"],
       "webRelations": [],
       "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.create_customs_declaration_with_vehicle": {
+      "tables": ["customs_declaration_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
       "mentionsDeletedAt": true
     },
     "public.create_reservation": {

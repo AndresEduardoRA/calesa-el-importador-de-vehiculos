@@ -118,6 +118,8 @@ logistica/
 │   ├── vehicle-belongs-to.ts    #   getVehicleBelongsTo/getVehicleShipmentGroup/getDeclarationTaxDueLabel — «Pertenece a» (2026-10-05)
 │   ├── vehicle-wait-status.ts   #   getVehicleWaitEntries — el panel de esperas a Repuestos de la ficha (H10); ver «Panel de esperas»
 │   ├── customs.ts               #   getCustomsDeclarationsListData/getCustomsDeclarationDetail/getVehicleActiveCustomsDeclaration
+│   ├── vehicle-customs.ts       #   getVehicleCustomsCard — la DUI del vehículo, la ventana de su fase y a qué
+│   │                             #   declaraciones abiertas sumarlo (tarjeta de la ficha; ver «Desde la ficha del vehículo»)
 │   ├── customs-tax-status.ts    #   getDeclaration(s)TaxStatus/getOverdueDeclarationsCount — el estado
 │   │                             #   de pago derivado (G8), la ÚNICA definición de «DUI pagada»
 │   ├── customs-vehicles.client.ts   #  fetchActiveCustomsVehicleIds (exclusión del buscador al asignar)
@@ -127,7 +129,8 @@ logistica/
 │   ├── shipment-group-actions.ts #  setVehicleShipmentReference (meter/sacar), saveShipmentGroupTransport,
 │   │                             #   prorateShipmentGroupFreight, preview/applyShipmentGroupTransition,
 │   │                             #   applyShipmentGroupArrival («Marcar llegó»)
-│   └── customs-actions.ts       #   create/updateCustomsDeclaration, add/removeVehicleFromCustomsDeclaration,
+│   └── customs-actions.ts       #   create/updateCustomsDeclaration, createCustomsDeclarationWithVehicle (RPC, todo o nada),
+│                                 #   add/removeVehicleFromCustomsDeclaration,
 │                                 #   deleteCustomsDeclarations, allocateCustomsExpense, preview/applyCustomsTransition
 ├── hooks/
 │   └── use-vehicle-phases.ts    #   useVehiclePhases — una lectura por lote de ids, no una por fila
@@ -150,6 +153,7 @@ logistica/
 │   │                             #   la traba de H9 (lockedGroupVehicles/groupLockNotice), la nota del
 │   │                             #   flete y la de «Marcar llegó» — puro
 │   ├── shipment-group-transport.ts # el cambio de «Editar transporte» (sólo lo tocado; «Varía») — puro
+│   ├── customs-window.ts        #   CustomsWindow + los avisos de la ficha (la ventana de la fase, el aforo, «afecta a N»)
 │   ├── customs-journey.ts       #   deriveCustomsSteps — los 4 pasos de la declaración. Nació como copia
 │   │                             #   del riel del embarque (retirado en el paso de Embarques)
 │   │                             #   — ver docs/DECISIONES.md#2026-09-09
@@ -200,6 +204,7 @@ logistica/
     │                             #   prorate-freight-modal, customs-summary-card ("Sigue en aduana"),
     │                             #   shipment-groups-filtered-empty
     ├── customs-table.tsx · customs-form-modal.tsx · new-customs-button.tsx
+    ├── vehicle-customs-card.tsx · add-to-customs-modal.tsx   # la DUI gestionada desde la ficha (ver abajo)
     ├── customs-page/             #   customs-detail-client (dueño de selección y modales),
     │                             #   customs-data-card, next-action-card (banner), allocate-expense-modal,
     │                             #   customs-stepper (riel de 4 pasos, sobre lib/customs-journey.ts)
@@ -1391,6 +1396,37 @@ hito real del proceso), pero `customs_declarations` no tiene columna
 vive en `addVehicleToCustomsDeclaration`/`removeVehicleFromCustomsDeclaration`
 (`actions/customs-actions.ts`) y se refleja en la UI vía
 `VehiculosTab.canManageVehicles` (`customs-drawer/vehiculos-tab.tsx`).
+
+### Desde la ficha del vehículo (`/logistica/vehiculo/[id]`)
+
+La declaración se gestiona desde la ficha como el transporte (`VehicleCustomsCard`, la página la monta
+por el slot `customsCard` de `VehicleLogisticsDetail`; `getVehicleCustomsCard` la alimenta). Una DUI
+ampara varios vehículos, así que desde acá se puede **crear una que ya incluya éste**, **sumarlo a una
+abierta**, **editar sus datos** y **sacarlo**. Borrar la declaración entera sigue sólo en
+`/logistica/declaraciones/[id]`. Reusa `CustomsDeclarationFormModal` (con `title` y `notice`) y las
+actions de `customs-actions.ts`; la fila «Declaración de aduana» de «Pertenece a» sigue como enlace.
+
+| Caso                                                                                | Qué pasa                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sin `logistics.customs.write`                                                       | La tarjeta es de sólo lectura: ningún botón, ningún aviso de traba.                                                                                                                                                                                                                                                  |
+| Fase con `allows_customs_declaration` apagada                                       | No se ofrece crear, sumar ni sacar, y la tarjeta dice por qué nombrando la fase (`customsWindowHint`, gemela de `containerWindowHint`). Los datos de la DUI se editan igual.                                                                                                                                         |
+| DUI con canal de aforo                                                              | Se editan sus datos; no se suma ni se saca (`CUSTOMS_AFORO_LOCK_HINT`). Las abiertas son las únicas que ofrece «Sumar».                                                                                                                                                                                              |
+| Editar                                                                              | El formulario avisa a cuántos vehículos alcanza el cambio (`customsEditNotice`). La política de editar pide ver **todos** los vehículos de la DUI (`customs_declaration_in_full_scope`): sin eso `canEdit` es falso, no se ofrece, y `updateCustomsDeclaration` ya no dice «ok» si el `UPDATE` no tocó ninguna fila. |
+| Número de DUI repetido / vehículo ya en otra DUI activa                             | `23505`, con su mensaje.                                                                                                                                                                                                                                                                                             |
+| Sacarlo lo deja sin «Tiene DUI» (o sin «Tributos pagados») en una fase que lo exige | `23514` de la permanencia (H2); el mensaje de la base llega entero (`toastError` alarga el aviso según el largo).                                                                                                                                                                                                    |
+
+**«Crear con este vehículo» es todo o nada**: `create_customs_declaration_with_vehicle`
+(`20261007110000`, `SECURITY INVOKER`) inserta la declaración y su vínculo en una transacción, así que un
+rechazo del trigger de la ventana revierte también la declaración y no queda una DUI vacía huérfana.
+INVOKER a propósito: la RLS y los triggers siguen mandando, y no hay `RETURNING` porque quien sólo
+escribe declaraciones no ve la fila hasta que tiene un vehículo suyo (el id se genera antes y se
+devuelve). Traduce los dos únicos (`customs_declarations_dui_number_uq`,
+`customs_declaration_vehicles_active_vehicle_uq`) a un `23505` con mensaje propio.
+
+**La ficha refleja el cambio al toque**: las actions revalidan, además de `/logistica/declaraciones`, la
+ficha del vehículo y la USA (`revalidateVehiclePages`: las dos del vehículo tocado; todas las instancias
+de la ruta dinámica al editar la DUI, porque alcanza a todos sus vehículos) y el cliente hace
+`router.refresh()`.
 
 ### Operaciones masivas
 

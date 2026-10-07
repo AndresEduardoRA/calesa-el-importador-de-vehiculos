@@ -23,7 +23,15 @@ import {
   getVehicleBelongsTo,
 } from '@/features/logistica/queries/vehicle-belongs-to'
 import { getVehicleWaitEntries } from '@/features/logistica/queries/vehicle-wait-status'
+import { getVehicleCustomsCard } from '@/features/logistica/queries/vehicle-customs'
 import { upsertVehicleTransport } from '@/features/logistica/actions/vehicle-transport-actions'
+import {
+  addVehicleToCustomsDeclaration,
+  createCustomsDeclarationWithVehicle,
+  removeVehicleFromCustomsDeclaration,
+  updateCustomsDeclaration,
+} from '@/features/logistica/actions/customs-actions'
+import { VehicleCustomsCard } from '@/features/logistica/components'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
@@ -116,20 +124,30 @@ export default async function VehicleLogisticsPage({
   // oferta de transporte (su propia RPC, gateada igual) cuando `canWriteTransport`
   // es verdad — ninguna de las dos le agrega una llamada de red a un asesor
   // de sólo lectura.
-  const [margin, transportCard, partsCard, outOfRule, waitEntries, belongsTo] =
-    await Promise.all([
-      getVehicleMargin(id, permissions.canReadMargin),
-      getVehicleTransportCard(id, permissions.canWriteTransport),
-      // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
-      getVehiclePartsCard(id),
-      // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
-      getVehicleOutOfRule(id),
-      // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `vehicle_wait_status`.
-      getVehicleWaitEntries(id),
-      // «Pertenece a»: su grupo de embarque (por la referencia de su transporte)
-      // y su declaración activa. Dos lecturas por `vehicle_id`, con la RLS.
-      getVehicleBelongsTo(id),
-    ])
+  const [
+    margin,
+    transportCard,
+    customsCard,
+    partsCard,
+    outOfRule,
+    waitEntries,
+    belongsTo,
+  ] = await Promise.all([
+    getVehicleMargin(id, permissions.canReadMargin),
+    getVehicleTransportCard(id, permissions.canWriteTransport),
+    // La DUI del vehículo, su ventana de fase y a qué declaraciones abiertas se lo puede sumar:
+    // sólo con `logistics.customs.write` se piden la ventana y la lista.
+    getVehicleCustomsCard(id, permissions.canWriteCustoms),
+    // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
+    getVehiclePartsCard(id),
+    // H3: qué le falta para cumplir su fase actual (la base lo evalúa, sólo si quien mira lo ve).
+    getVehicleOutOfRule(id),
+    // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `vehicle_wait_status`.
+    getVehicleWaitEntries(id),
+    // «Pertenece a»: su grupo de embarque (por la referencia de su transporte)
+    // y su declaración activa. Dos lecturas por `vehicle_id`, con la RLS.
+    getVehicleBelongsTo(id),
+  ])
 
   // El plazo de tributos de la declaración que ampara al vehículo, para la fila
   // «Declaración de aduana» de `Pertenece a`. Sale de `taxDueLabel()`, la MISMA
@@ -231,6 +249,20 @@ export default async function VehicleLogisticsPage({
         waits={waitEntries}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
+        customsCard={
+          <VehicleCustomsCard
+            vehicleId={vehicle.id}
+            declaration={customsCard.declaration}
+            customsWindow={customsCard.customsWindow}
+            addable={customsCard.addable}
+            brokers={logistics.contactCompanies}
+            canWrite={permissions.canWriteCustoms}
+            onCreate={createCustomsDeclarationWithVehicle}
+            onAdd={addVehicleToCustomsDeclaration}
+            onUpdate={updateCustomsDeclaration}
+            onRemove={removeVehicleFromCustomsDeclaration}
+          />
+        }
         partsCard={
           partsCard ? (
             <VehiclePartsCard

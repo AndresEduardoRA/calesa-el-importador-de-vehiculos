@@ -177,6 +177,7 @@ export function VehicleLogisticsDetail({
   waits = [],
   canWriteTransport,
   onSaveTransport,
+  customsCard = null,
   partsCard,
 }: {
   vehicleId: string
@@ -252,6 +253,12 @@ export function VehicleLogisticsDetail({
   onSaveTransport: (fd: FormData) => Promise<ActionResult>
   /** La tarjeta «Repuestos» (B12), ya montada por la página; `null` sin `parts.project.read`. */
   partsCard: React.ReactNode
+  /**
+   * La tarjeta «Declaración de aduana» (gestión de la DUI desde la ficha), ya montada por la página
+   * como `partsCard`: `vehiculos` no importa de `logistica` lo que sólo `logistica` sabe armar.
+   * Sin ella la ficha queda con la fila de sólo lectura de «Pertenece a».
+   */
+  customsCard?: React.ReactNode
 }) {
   if (!hasAccess) {
     return (
@@ -436,6 +443,8 @@ export function VehicleLogisticsDetail({
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
       />
+
+      {customsCard}
 
       <BelongsToCard
         shipmentReference={shipmentReference}

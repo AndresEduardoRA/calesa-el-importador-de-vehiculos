@@ -40,6 +40,22 @@ function revalidateCustoms(declarationId: string | null): void {
   revalidatePath(`/logistica/declaraciones/${declarationId}`)
 }
 
+/**
+ * Las fichas del vehículo que muestran su declaración: `/logistica/vehiculo/<id>` (la que la
+ * gestiona) y `/vehiculos/usa/<id>` (su referencia de sólo lectura). Con el id de UN vehículo se
+ * revalidan sus dos páginas; sin id —editar la DUI cambia a todos sus vehículos y la action no los
+ * conoce— se revalidan todas las instancias de la ruta dinámica.
+ */
+function revalidateVehiclePages(vehicleId: string | null): void {
+  if (vehicleId == null) {
+    revalidatePath('/logistica/vehiculo/[id]', 'page')
+    revalidatePath('/vehiculos/usa/[id]', 'page')
+    return
+  }
+  revalidatePath(`/logistica/vehiculo/${vehicleId}`)
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
+}
+
 // Duplicados deliberadamente de vehiculos/actions/*.ts:
 // un archivo 'use server' solo puede exportar funciones async, así que estos
 // helpers de parseo no se pueden compartir importándolos desde ahí.
@@ -105,6 +121,54 @@ export async function createCustomsDeclaration(
   return { ok: true }
 }
 
+/**
+ * Crea una declaración que ya incluye al vehículo, todo o nada: la RPC inserta la declaración y su
+ * vínculo en una transacción, así que un rechazo (el vehículo ya está en otra DUI activa, su fase no
+ * deja armar la declaración —23514—, el número ya existe) no deja una declaración vacía huérfana.
+ * La RPC ya trae el mensaje legible en cada caso: se muestra tal cual.
+ */
+export async function createCustomsDeclarationWithVehicle(
+  vehicleId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const parsed = parseCustomsDeclarationFields(formData)
+  if ('error' in parsed) {
+    return parsed
+  }
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return { error: 'No autenticado' }
+  }
+  const { error } = await supabase.rpc(
+    'create_customs_declaration_with_vehicle',
+    {
+      p_vehicle_id: vehicleId,
+      ...(parsed.dui_number ? { p_dui_number: parsed.dui_number } : {}),
+      ...(parsed.aforo_channel
+        ? { p_aforo_channel: parsed.aforo_channel }
+        : {}),
+      ...(parsed.accepted_at ? { p_accepted_at: parsed.accepted_at } : {}),
+      ...(parsed.tax_due_date ? { p_tax_due_date: parsed.tax_due_date } : {}),
+      ...(parsed.broker_company_id
+        ? { p_broker_company_id: parsed.broker_company_id }
+        : {}),
+      ...(parsed.customs_warehouse
+        ? { p_customs_warehouse: parsed.customs_warehouse }
+        : {}),
+      ...(parsed.notes ? { p_notes: parsed.notes } : {}),
+    },
+  )
+  if (error) {
+    return { error: error.message }
+  }
+  revalidateCustoms(null)
+  revalidateVehiclePages(vehicleId)
+  return { ok: true }
+}
+
 export async function updateCustomsDeclaration(
   declarationId: string,
   formData: FormData,
@@ -120,17 +184,28 @@ export async function updateCustomsDeclaration(
   if (!user) {
     return { error: 'No autenticado' }
   }
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('customs_declarations')
     .update({ ...parsed, updated_by: user.id })
     .eq('id', declarationId)
+    .select('id')
   if (error) {
     if (error.code === '23505') {
       return { error: 'Ya existe una declaración con ese número de DUI.' }
     }
     return { error: error.message }
   }
+  // La política de editar pide ver TODOS los vehículos de la DUI: sin eso el UPDATE no falla, no toca
+  // ninguna fila, y decir «actualizada» sería mentira.
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'No se guardó el cambio: la declaración ya no existe o ampara vehículos que no están a tu alcance.',
+    }
+  }
   revalidateCustoms(declarationId)
+  // Los datos son de la DUI y la ven todos sus vehículos.
+  revalidateVehiclePages(null)
   return { ok: true }
 }
 
@@ -230,6 +305,7 @@ export async function addVehicleToCustomsDeclaration(
     return { error: error.message }
   }
   revalidateCustoms(declarationId)
+  revalidateVehiclePages(vehicleId)
   return { ok: true }
 }
 
@@ -250,7 +326,9 @@ export async function removeVehicleFromCustomsDeclaration(
 
   const { data: row } = await supabase
     .from('customs_declaration_vehicles')
-    .select('declaration_id, declaration:customs_declarations(aforo_channel)')
+    .select(
+      'declaration_id, vehicle_id, declaration:customs_declarations(aforo_channel)',
+    )
     .eq('id', declarationVehicleId)
     .maybeSingle()
   if (!row) {
@@ -274,6 +352,7 @@ export async function removeVehicleFromCustomsDeclaration(
     return { error: error.message }
   }
   revalidateCustoms(null)
+  revalidateVehiclePages(row.vehicle_id)
   return { ok: true }
 }
 
