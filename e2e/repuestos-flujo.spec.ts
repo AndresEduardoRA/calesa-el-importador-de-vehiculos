@@ -6,6 +6,8 @@ import {
   partFlowAuditCount,
   partStateNames,
   partTransitionCount,
+  restorePartFlow,
+  setAsidePartFlow,
   vehicleFlowCounts,
   type PartsFlowRoleFixture,
 } from './fixtures/db'
@@ -96,8 +98,16 @@ async function addExit(page: Page, from: string, to: string) {
 }
 
 test.describe('owner', () => {
-  test.beforeAll(() => cleanupPartStatesByName(PHASES))
-  test.afterAll(() => cleanupPartStatesByName(PHASES))
+  // El seed trae el flujo de repuestos de producción, con estas mismas doce fases: el spec
+  // lo arma desde cero, así que lo aparta y lo devuelve.
+  test.beforeAll(() => {
+    setAsidePartFlow()
+    cleanupPartStatesByName(PHASES)
+  })
+  test.afterAll(() => {
+    cleanupPartStatesByName(PHASES)
+    restorePartFlow()
+  })
 
   test('arma las doce fases del Excel con sus transiciones, borra una y ve cuántas transiciones se van', async ({
     page,

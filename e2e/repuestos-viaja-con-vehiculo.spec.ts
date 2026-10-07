@@ -67,9 +67,11 @@ test('el interruptor «Viaja con el vehículo» trae el transporte del vehículo
 
   // Las seis columnas heredadas muestran lo del vehículo…
   await expect(field(drawer, 'Naviera')).toContainText(fx.carrierName)
-  await expect(field(drawer, 'Puerto origen')).toContainText('Port of Houston')
+  await expect(field(drawer, 'Puerto origen')).toContainText(
+    fx.portNames.origin,
+  )
   await expect(field(drawer, 'Puerto destino')).toContainText(
-    'Port of Savannah',
+    fx.portNames.destination,
   )
   await expect(field(drawer, 'N° contenedor')).toContainText(fx.container)
   await expect(field(drawer, 'Llegada estimada')).toContainText('20')
@@ -193,8 +195,8 @@ test('separarlo copia el transporte vigente del vehículo, y desde ahí es propi
   expect(partItemOwnTransport(fx.items.guardabarros)).toEqual({
     follows: 'own',
     carrier: fx.carrierName,
-    origin: 'Port of Houston',
-    destination: 'Port of Savannah',
+    origin: fx.portNames.origin,
+    destination: fx.portNames.destination,
     container: fx.container,
     departed: '2031-01-05',
     eta: '2031-01-20',

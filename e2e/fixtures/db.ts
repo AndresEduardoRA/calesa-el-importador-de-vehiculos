@@ -33,6 +33,198 @@ function psql(sql: string): string {
   ).trim()
 }
 
+// ── La configuración sembrada ─────────────────────────────────────────────────
+//
+// El seed trae la configuración de producción (fases, catálogos, contactos, ajustes…) y
+// ningún dato operativo. Un spec que necesita partir de «sin configuración», o que limpia
+// con un `delete from <tabla de config>` entero, no puede dejar la base peor de como la
+// encontró: el que sigue la espera sembrada. Por eso, al arrancar la corrida (`auth.setup.ts`)
+// se guarda una copia de esas tablas en el schema `e2e_stash`, y un fixture que las vacía
+// las devuelve con `restoreSeedConfig` / `restoreSeedColumn` al terminar.
+//
+// La copia se toma UNA vez por base: `create table if not exists`. Vive hasta el próximo
+// `supabase db reset` (que borra el schema entero), así que la suite asume una base recién
+// reseteada, igual que el resto del repo.
+
+/** Las tablas de configuración del seed, padres primero. */
+export const SEED_CONFIG_TABLES = [
+  'roles',
+  'role_permissions',
+  'app_settings',
+  'quote_formula_versions',
+  'quote_card_template_versions',
+  'web_settings',
+  'web_article_categories',
+  'web_faqs',
+  'document_types',
+  'expense_categories',
+  'lead_origins',
+  'ports',
+  'contact_categories',
+  'contact_companies',
+  'contact_company_categories',
+  'contact_people',
+  'contact_person_categories',
+  'tax_vehicle_types',
+  'tax_ice_brackets',
+  'transport_routes',
+  'transport_rates',
+  'catalog_categories',
+  'help_links',
+  'quote_depreciation_factors',
+  'china_commission_rates',
+  'vehicle_states',
+  'vehicle_state_transitions',
+  'vehicle_state_requirements',
+  'vehicle_state_allowed_roles',
+  'vehicle_state_transition_allowed_roles',
+  'part_states',
+  'part_state_transitions',
+  'part_state_requirements',
+  'part_state_allowed_roles',
+  'part_types',
+  'part_box_sizes',
+  'part_type_box_rates',
+  'part_conditions',
+  'part_document_types',
+  'part_origin_countries',
+  'part_transport_modes',
+  'part_logistics_brackets',
+  'part_quote_settings',
+  'china_document_types',
+  'china_unit_states',
+  'china_unit_state_transitions',
+  'china_unit_state_requirements',
+  'china_unit_state_allowed_roles',
+  'flow_settings',
+  'flow_transport_carriers',
+  'flow_transport_ports',
+] as const
+
+/** Guarda la copia de la configuración sembrada (si no hay una ya) y las dos funciones que la devuelven. */
+export function stashSeedConfig(): void {
+  psql(`
+    create schema if not exists e2e_stash;
+    ${SEED_CONFIG_TABLES.map(
+      (t) => `create table if not exists e2e_stash.${t} as table public.${t};`,
+    ).join('\n    ')}
+
+    -- Vuelve a poner las filas de la copia que falten (las que un fixture borró). No toca
+    -- las que existen ni borra las de más: eso lo limpia cada fixture por su prefijo.
+    create or replace function e2e_stash.reinstate(p_table text) returns void
+    language plpgsql as $f$
+    declare cols text;
+    begin
+      select string_agg(quote_ident(a.attname), ', ' order by a.attnum) into cols
+        from pg_attribute a
+       where a.attrelid = format('public.%I', p_table)::regclass
+         and a.attnum > 0 and not a.attisdropped and a.attgenerated = '';
+      execute format(
+        'insert into public.%1$I (%2$s) overriding system value select %2$s from e2e_stash.%1$I on conflict do nothing',
+        p_table, cols);
+    end $f$;
+
+    -- Devuelve una columna a su valor sembrado (por id) en las filas que la cambiaron.
+    create or replace function e2e_stash.revert_column(p_table text, p_col text) returns void
+    language plpgsql as $f$
+    begin
+      execute format(
+        'update public.%1$I t set %2$I = s.%2$I from e2e_stash.%1$I s where s.id = t.id and t.%2$I is distinct from s.%2$I',
+        p_table, p_col);
+    end $f$;
+  `)
+}
+
+/**
+ * Vacía esas tablas de configuración (`tables`, padres primero: se borran al revés) para que un
+ * spec parta de «sin configuración». Siempre se devuelven con `restoreSeedConfig`.
+ */
+export function setAsideSeedConfig(tables: readonly string[]): void {
+  psql(
+    [...tables]
+      .reverse()
+      .map((t) => `delete from public.${t};`)
+      .join('\n'),
+  )
+}
+
+/** Devuelve las filas sembradas que falten en esas tablas (`tables`, padres primero). */
+export function restoreSeedConfig(tables: readonly string[]): void {
+  psql(tables.map((t) => `select e2e_stash.reinstate('${t}');`).join('\n'))
+}
+
+/** Devuelve una columna (de una tabla con `id`) a su valor sembrado. */
+export function restoreSeedColumn(table: string, column: string): void {
+  psql(`select e2e_stash.revert_column('${table}', '${column}');`)
+}
+
+/**
+ * El seed trae la fase inicial de repuestos de producción; un fixture que crea la suya necesita
+ * que haya UNA sola (aceptar una cotización y cargar un repuesto piden una). Desmarca las
+ * ajenas; `cleanupPartInitialStates` las devuelve.
+ */
+function demoteSeedInitialPartStates(ownPrefix: string): void {
+  psql(
+    `update part_states set is_initial = false where is_initial and name not like '${ownPrefix}%'`,
+  )
+}
+
+function restoreSeedInitialPartStates(): void {
+  restoreSeedColumn('part_states', 'is_initial')
+}
+
+/** El flujo de repuestos entero (fases, transiciones, requisitos, permisos por rol), padres primero. */
+const PART_FLOW_TABLES = [
+  'part_states',
+  'part_state_transitions',
+  'part_state_requirements',
+  'part_state_allowed_roles',
+] as const
+
+/**
+ * Aparta el flujo de repuestos sembrado para un spec que lo arma desde cero. Los requisitos de
+ * ESPERA de USA apuntan a fases de repuestos (`wait_part_state_id`), así que van con él.
+ */
+export function setAsidePartFlow(): void {
+  psql(
+    `delete from vehicle_state_requirements where wait_part_state_id is not null;`,
+  )
+  setAsideSeedConfig(PART_FLOW_TABLES)
+}
+
+/** Devuelve el flujo de repuestos sembrado (y las esperas de USA que lo citan). Antes, el spec limpia lo suyo. */
+export function restorePartFlow(): void {
+  restoreSeedConfig([...PART_FLOW_TABLES, 'vehicle_state_requirements'])
+}
+
+/** Los cinco catálogos de la sección Repuestos (y las cajas por tipo, que cuelgan del tipo), padres primero. */
+const PARTS_CATALOG_TABLES = [
+  'part_types',
+  'part_type_box_rates',
+  'part_conditions',
+  'part_transport_modes',
+  'part_origin_countries',
+  'part_document_types',
+] as const
+
+/** Aparta los cinco catálogos sembrados para un spec que parte de «sin catálogos». */
+export function setAsidePartsCatalogs(): void {
+  setAsideSeedConfig(PARTS_CATALOG_TABLES)
+}
+
+export function restorePartsCatalogs(): void {
+  restoreSeedConfig(PARTS_CATALOG_TABLES)
+}
+
+/** La configuración del cotizador de repuestos, padres primero. */
+const PART_QUOTE_CONFIG_TABLES = [
+  'part_types',
+  'part_box_sizes',
+  'part_quote_settings',
+  'part_logistics_brackets',
+  'part_type_box_rates',
+] as const
+
 export interface TestPhaseFixture {
   phaseId: string
   phaseName: string
@@ -1197,6 +1389,7 @@ export function createProyectoFixture(): ProyectoFixture {
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
   )
+  demoteSeedInitialPartStates('E2E B4b')
   const names = {
     init: `E2E B4b inicial ${ts}`,
     dest: `E2E B4b destino ${ts}`,
@@ -1228,10 +1421,15 @@ export function createProyectoFixture(): ProyectoFixture {
     modeName: `E2E B4b Aéreo ${ts}`,
     companyName: `E2E B4b Proveedor ${ts}`,
   }
+  // El selector de proveedor ofrece las empresas de la categoría marcada «proveedor_repuestos»
+  // (en producción existe): el proveedor de la prueba entra en ella.
   psql(`
     insert into part_transport_modes (name, created_by) values ('${catalog.modeName}', '${ownerId}');
     insert into contact_companies (name, visibility, owner_id)
-    values ('${catalog.companyName}', 'shared', '${ownerId}');`)
+    values ('${catalog.companyName}', 'shared', '${ownerId}');
+    insert into contact_company_categories (company_id, category_id)
+      select c.id, k.id from contact_companies c, contact_categories k
+       where c.name = '${catalog.companyName}' and k.purpose_key = 'proveedor_repuestos';`)
 
   const stateForVehicle = psql(
     `select id from vehicle_states where is_initial limit 1`,
@@ -1321,6 +1519,7 @@ export function createProyectoFixture(): ProyectoFixture {
 
 export function cleanupProyectoFixture(): void {
   cleanupProyectoByPrefix()
+  restoreSeedInitialPartStates()
 }
 
 export interface PartItemRowFacts {
@@ -2275,7 +2474,7 @@ export interface QuoteConfigFixture {
  * tres tipos de pieza propios para ponerles caja.
  */
 export function createQuoteConfigFixture(): QuoteConfigFixture {
-  cleanupQuoteConfigFixture()
+  wipeQuoteConfig()
   const typeNames = [1, 2, 3].map((n) => `${QUOTE_CONFIG_TYPE_PREFIX} ${n}`)
   psql(
     `insert into part_types (name, sort_order) values ${typeNames
@@ -2285,7 +2484,7 @@ export function createQuoteConfigFixture(): QuoteConfigFixture {
   return { typeNames }
 }
 
-export function cleanupQuoteConfigFixture(): void {
+function wipeQuoteConfig(): void {
   psql(`
     delete from part_quote_lines;
     delete from part_quotes;
@@ -2295,6 +2494,12 @@ export function cleanupQuoteConfigFixture(): void {
     delete from part_quote_settings;
     delete from part_types where name like '${QUOTE_CONFIG_TYPE_PREFIX}%';
   `)
+}
+
+/** Limpia y devuelve la configuración del cotizador que trae el seed. */
+export function cleanupQuoteConfigFixture(): void {
+  wipeQuoteConfig()
+  restoreSeedConfig(PART_QUOTE_CONFIG_TABLES)
 }
 
 /** Tramos USD ya cargados: [más de, hasta, logística]. */
@@ -2436,7 +2641,8 @@ export const COTIZADOR_TRAMOS: readonly (readonly [number, number, number])[] =
   ]
 
 /** Todo lo que un run anterior pudo dejar del cotizador (por si se cortó). */
-export function cleanupCotizadorFixture(): void {
+/** Borra lo del fixture Y la configuración del cotizador entera (el spec arma la suya). */
+function wipeCotizadorFixture(): void {
   psql(`
     delete from audit_logs where target_table = 'part_quotes'
       and target_id in (select q.id from part_quotes q
@@ -2460,6 +2666,14 @@ export function cleanupCotizadorFixture(): void {
   `)
 }
 
+/** Limpia el fixture y devuelve lo sembrado que pisó (configuración del cotizador, marca de bodegas, fase inicial). */
+export function cleanupCotizadorFixture(): void {
+  wipeCotizadorFixture()
+  restoreSeedConfig(PART_QUOTE_CONFIG_TABLES)
+  restoreSeedColumn('contact_categories', 'purpose_key')
+  restoreSeedInitialPartStates()
+}
+
 /**
  * El RAV4 de la planilla: un vehículo 2022 TOYOTA RAV4 XLE del inventario con su proyecto
  * y su cliente, UNA fase inicial propia (la base de pruebas no tiene ninguna), y la
@@ -2471,12 +2685,13 @@ export function cleanupCotizadorFixture(): void {
 export function createCotizadorFixture(
   options: { configured?: boolean; warehouseCategory?: boolean } = {},
 ): CotizadorFixture {
-  cleanupCotizadorFixture()
+  wipeCotizadorFixture()
   const ts = Date.now()
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
   )
   const stateName = `E2E B10b inicial ${ts}`
+  demoteSeedInitialPartStates('E2E B10b')
   psql(`
     insert into part_states (name, sort_order, is_initial, color, created_by)
     values ('${stateName}', 9950, true, '#2563eb', '${ownerId}')`)
@@ -2528,6 +2743,11 @@ export function createCotizadorFixture(
     houston: { id: '', name: 'E2E B10c Houston' },
     privada: { id: '', name: 'E2E B10c Privada' },
   }
+  // La categoría «Bodega EEUU» de producción ya tiene la marca (es única): se le quita
+  // mientras dura el fixture, para que el selector ofrezca sólo las bodegas de la prueba.
+  psql(
+    `update contact_categories set purpose_key = null where purpose_key = 'bodega_eeuu'`,
+  )
   psql(`
     insert into contact_categories (name, sort_order, created_by, purpose_key)
     values ('E2E B10c Bodegas', 9990, '${ownerId}',
@@ -3368,12 +3588,15 @@ export interface ViajaFixture {
   container: string
   ownContainerSpelling: string
   carrierName: string
+  /** Los puertos del transporte del vehículo (propios de la prueba). */
+  portNames: { origin: string; destination: string }
 }
 
 export function cleanupViajaByPrefix(): void {
   psql(`
     delete from vehicle_transport where vehicle_id in (select id from vehicles where lot like 'E2E-B4B-%');
     delete from contact_companies where name like 'E2E T2 %';
+    delete from ports where name like 'E2E T2 %';
   `)
 }
 
@@ -3388,14 +3611,29 @@ export function createViajaFixture(): ViajaFixture {
   const carrierId = psql(`
     insert into contact_companies (name, visibility, owner_id)
     values ('${carrierName}', 'shared', '${ownerId}') returning id`)
-  const port = (name: string) =>
-    psql(`select id from ports where name = '${name}'`)
+  // Puertos propios de la prueba (el seed trae los de producción, con otros nombres).
+  const port = (name: string, lat: number, lng: number) =>
+    psql(`
+      insert into ports (name, country, latitude, longitude, is_available, color, created_by)
+      values ('E2E T2 ${name}', 'Estados Unidos', ${lat}, ${lng}, true, '#f97316', '${ownerId}')
+      returning id`)
+  const originPort = port('Houston', 29.7464, -95.2678)
+  const destinationPort = port('Savannah', 32.1306, -81.1478)
+  const portNames = { origin: 'E2E T2 Houston', destination: 'E2E T2 Savannah' }
+  // Con la configuración real la fase inicial («En subasta») no deja asignar contenedor
+  // (`vehicle_container_window`): el vehículo vive en una fase que sí.
+  psql(`
+    update vehicles
+       set current_state_id = (select id from vehicle_states
+                                where allows_container_assignment and not is_final
+                                order by sort_order limit 1)
+     where id = '${proyecto.vehicles.live}'`)
   // El vehículo vivo del proyecto «linked» tiene su transporte cargado.
   psql(`
     insert into vehicle_transport
       (vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, departed_at, eta, updated_by)
-    values ('${proyecto.vehicles.live}', '${carrierId}', '${port('Port of Houston')}',
-            '${port('Port of Savannah')}', '${container}', '2031-01-05', '2031-01-20', '${ownerId}')`)
+    values ('${proyecto.vehicles.live}', '${carrierId}', '${originPort}',
+            '${destinationPort}', '${container}', '2031-01-05', '2031-01-20', '${ownerId}')`)
   const guardabarros = psql(`
     insert into part_items (project_id, description, current_state_id, created_by)
     values ('${proyecto.projects.linked}', 'E2E T2 Guardabarros', '${proyecto.states.init}', '${ownerId}')
@@ -3415,6 +3653,7 @@ export function createViajaFixture(): ViajaFixture {
     container,
     ownContainerSpelling,
     carrierName,
+    portNames,
   }
 }
 

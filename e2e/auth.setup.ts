@@ -1,5 +1,7 @@
 import { test as setup, expect } from '@playwright/test'
 
+import { stashSeedConfig } from './fixtures/db'
+
 /**
  * Login real (vía UI, no por API) como owner del seed local, una sola vez,
  * y guarda la sesión en `e2e/.auth/owner.json` para que el resto de los
@@ -44,4 +46,13 @@ setup('login como owner', async ({ page }) => {
 
   await page.waitForURL('**/dashboard')
   await page.context().storageState({ path: 'e2e/.auth/owner.json' })
+})
+
+/**
+ * Guarda la copia de la configuración que trae el seed (la de producción) en el schema
+ * `e2e_stash`: los fixtures que vacían tablas de configuración la devuelven al terminar.
+ * Ver «La configuración sembrada» en `fixtures/db.ts`.
+ */
+setup('guardar la configuración sembrada', () => {
+  stashSeedConfig()
 })

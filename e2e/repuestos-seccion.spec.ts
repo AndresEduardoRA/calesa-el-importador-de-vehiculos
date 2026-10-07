@@ -4,6 +4,8 @@ import {
   cleanupPartsReadRoleFixture,
   createPartsReadRoleFixture,
   partsCatalogNames,
+  restorePartsCatalogs,
+  setAsidePartsCatalogs,
   type PartsReadRoleFixture,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
@@ -25,8 +27,15 @@ import { loginAs } from './fixtures/login'
  */
 
 test.describe('owner', () => {
-  test.beforeAll(() => cleanupPartsCatalogE2e())
-  test.afterAll(() => cleanupPartsCatalogE2e())
+  // El seed trae los catálogos de producción; este spec parte de «sin catálogos».
+  test.beforeAll(() => {
+    cleanupPartsCatalogE2e()
+    setAsidePartsCatalogs()
+  })
+  test.afterAll(() => {
+    cleanupPartsCatalogE2e()
+    restorePartsCatalogs()
+  })
 
   test('entra, ve el estado vacío con su guía y administra un catálogo', async ({
     page,
