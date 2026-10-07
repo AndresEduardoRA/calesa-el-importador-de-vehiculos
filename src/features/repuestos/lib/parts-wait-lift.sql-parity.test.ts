@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   partsWaitLiftProbe,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
@@ -29,10 +27,7 @@ import {
  */
 
 const MIGRATION = '20261005180000_flow_waits_lifted_from_other_flow.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 /** La migración sin sus comentarios de línea: lo que de verdad ejecuta. */
 const migrationCode = migrationText
   .split('\n')

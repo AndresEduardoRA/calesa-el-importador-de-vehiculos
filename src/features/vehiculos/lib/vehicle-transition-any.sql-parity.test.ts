@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
   vehicleTransitionAnyProbe,
 } from '../../../../test/sql-parity/catalog'
@@ -39,7 +37,7 @@ const HEAD = 'CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"('
 const KEY = 'logistics.state.transition.any'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 function functionText(file: string): string {
@@ -110,7 +108,7 @@ describe('change_vehicle_state en R2: una rama nueva y nada más', () => {
   const diff = insertions(before, after)
 
   it('el cuerpo de partida es el vigente: nada entre A7 y R2 redefine la función', () => {
-    const definers = migrationFiles().filter((f) => read(f).includes(HEAD))
+    const definers = historyFiles().filter((f) => read(f).includes(HEAD))
     const at = definers.indexOf(CURRENT)
     expect(at).toBeGreaterThan(0)
     expect(definers[at - 1]).toBe(PREVIOUS)

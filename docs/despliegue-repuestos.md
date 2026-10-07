@@ -17,6 +17,12 @@
 > sólo lectura (**2.8**, tiene que dar `0`) y cómo se comprobó que un documento de USA sigue dando lo mismo (**3.8**) están acá porque es el documento
 > de despliegue que existe; cuando la tanda de flujos tenga su propia guía en este formato (`flujos-por-origen.md` §10.2), pasan a ella.
 
+> **⚠ Desde el aplastado local del 2026-10-07, `supabase/migrations/` ya no es la fuente de esta guía.** Tiene tres archivos que reconstruyen la base
+> **desde cero** (sólo para `supabase db reset` en local) y que **no se aplican en producción**. Las migraciones de esta guía —byte a byte las mismas, con
+> los mismos nombres— están en [`test/sql-parity/historial-migraciones/`](../test/sql-parity/historial-migraciones/): los pasos que copian o comparan
+> migraciones (1.2, 2A.4, 4.2) leen de ahí. Un `supabase db push` desde la raíz del repositorio empujaría el aplastado. Detalle:
+> [`DECISIONES.md`](DECISIONES.md), 2026-10-07.
+
 ## Índice
 
 1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.
@@ -59,7 +65,9 @@ Si no sale vacío, alguien subió algo a `origin/main` que este documento no vio
 ```bash
 git log --reverse --format='%h %ad %s' --date=short origin/main..HEAD
 git diff --stat origin/main..HEAD | tail -1
-git diff --name-status origin/main..HEAD -- supabase/migrations
+# las migraciones que tiene el historial y no tenía origin/main
+comm -13 <(git ls-tree --name-only origin/main supabase/migrations/ | xargs -n1 basename | sort) \
+         <(ls test/sql-parity/historial-migraciones/ | sort)
 ```
 
 Tienen que ser **49 commits** y **40 migraciones nuevas**: los 48 de la tabla (46 del trabajo de repuestos y flujos y 2 del cierre) más el que
@@ -410,12 +418,12 @@ Para saber que la restauración fue fiel, comparalas con las de producción (la 
 
 ### 2A.4 Aplicar las 40 migraciones encima
 
-Se copian las migraciones del repositorio **a la carpeta de trabajo** (recién ahora: con ellas ahí, un `supabase start` o un `db reset` las aplicaría antes del
-volcado) y se empuja a la base de ensayo, indicando carpeta y base:
+Se copian las migraciones del historial **a la carpeta de trabajo** (recién ahora: con ellas ahí, un `supabase start` o un `db reset` las aplicaría antes del
+volcado) y se empuja a la base de ensayo, indicando carpeta y base. Del historial, no de `supabase/migrations/` (ver el aviso de arriba):
 
 ```bash
 mkdir -p $ENSAYO/trabajo/supabase/migrations
-cp supabase/migrations/*.sql $ENSAYO/trabajo/supabase/migrations/
+cp test/sql-parity/historial-migraciones/*.sql $ENSAYO/trabajo/supabase/migrations/
 URL='postgresql://postgres:postgres@127.0.0.1:55342/postgres'
 
 supabase db push --workdir $ENSAYO/trabajo --db-url "$URL" --dry-run     # lista las pendientes
@@ -774,6 +782,10 @@ Con el orden de la sección 3 (migraciones primero, la aplicación enseguida) y 
   breves de escritura sobre esas tablas.
 
 **4.2 Las migraciones**
+
+> ⚠ Sin rehacer este paso contra el historial no se sigue: desde el aplastado del 2026-10-07, la raíz del repositorio empujaría los tres archivos de
+> `supabase/migrations/`, no las migraciones de esta guía (ver el aviso de arriba). Se empuja desde una carpeta cuyo `supabase/migrations/` sea una copia
+> de `test/sql-parity/historial-migraciones/`, como el `--workdir` del ensayo (2A.4).
 
 ```bash
 supabase link --project-ref baursalbatwztsaevlef   # si no está vinculado

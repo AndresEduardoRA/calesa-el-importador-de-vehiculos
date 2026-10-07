@@ -27,11 +27,13 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe('el permiso rbac.role.write tiene un solo nombre: el de la matriz', () => {
   const seed = read(
-    'supabase/migrations/20260907130000_restore_seed_data_lost_in_squash.sql',
+    'supabase/migrations/20261007120001_datos_de_referencia.sql',
   )
-  const nameInMatrix = /\('rbac\.role\.write'[^)]*?\n\s*'([^']+)'/.exec(
-    seed,
-  )?.[1]
+  // (key, module, resource, action, name, …): el quinto valor es el nombre.
+  const nameInMatrix =
+    /\('rbac\.role\.write', '[^']*', '[^']*', '[^']*', '([^']+)'/.exec(
+      seed,
+    )?.[1]
 
   it('el nombre de la matriz es «Crear y editar roles»', () => {
     expect(nameInMatrix).toBe('Crear y editar roles')

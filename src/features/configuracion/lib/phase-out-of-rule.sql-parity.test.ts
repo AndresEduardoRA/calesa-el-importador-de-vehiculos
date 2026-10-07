@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   phaseOutOfRuleProbe,
   sqlFunction,
   sqlPolicy,
@@ -30,10 +28,7 @@ import {
  */
 
 const MIGRATION = '20261005100000_phase_out_of_rule.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 
 /** Sin espacios ni saltos: compara el contenido, no el formato. */
 const squash = (text: string) => text.replace(/\s+/g, '')

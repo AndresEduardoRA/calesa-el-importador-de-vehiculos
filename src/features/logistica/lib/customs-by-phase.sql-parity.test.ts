@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   sqlFunction,
   sqlTrigger,
 } from '../../../../test/sql-parity/catalog'
@@ -41,10 +39,7 @@ import {
  */
 
 const MIGRATION = '20261005160000_customs_declaration_by_phase.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 const code = migrationText
   .split('\n')
   .filter((l) => !l.trim().startsWith('--'))

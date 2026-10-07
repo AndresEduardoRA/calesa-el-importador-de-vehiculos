@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   chinaDocumentsProbe,
   columnUpdateGrants,
   sqlCheckConstraint,
@@ -40,7 +38,7 @@ const OK = { sqlstate: null, message: null }
 const MIGRATION = '20261004130000_china_documents.sql'
 
 function migrationText(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 describe('el evaluador de documentos: MISMAS reglas que repuestos (B6) y vehículos (A5b), mismos casos', () => {

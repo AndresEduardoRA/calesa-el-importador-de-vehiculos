@@ -1,11 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   columnUpdateGrants,
-  migrationFiles,
+  historyFiles,
   partItemDocumentsProbe,
   sqlCheckConstraint,
   sqlFunction,
@@ -42,7 +40,7 @@ const MIGRATION = '20261002290000_part_item_documents.sql'
 const PREVIOUS = '20261002220000_conflict_sqlstate_pt409.sql'
 
 function migrationText(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 describe('el evaluador de documentos: MISMAS reglas que vehículos (A5b), mismos casos', () => {
@@ -209,7 +207,7 @@ describe('change_part_item_state: la rama de documentos es el ÚNICO cambio', ()
   })
 
   it('el cuerpo vigente de la base es el de la última migración que la define: C6, que parte de E2, que parte de ésta, las dos con sólo inserciones', () => {
-    const definers = migrationFiles().filter((f) =>
+    const definers = historyFiles().filter((f) =>
       migrationText(f).includes(HEAD),
     )
     // E2 (docs/flujos-por-origen.md §3.2) la redefine desde este cuerpo y con sólo

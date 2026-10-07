@@ -20,7 +20,7 @@ import { OFFICE_CARD_VARIABLES } from './office'
 
 const MIGRATION_PATH = path.resolve(
   import.meta.dirname,
-  '../../../../../supabase/migrations/20260917190000_quote_card_template_versions.sql',
+  '../../../../../supabase/migrations/20261007120000_esquema.sql',
 )
 
 function extractAllowedVars(

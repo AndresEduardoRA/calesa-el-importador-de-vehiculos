@@ -1,8 +1,6 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { MIGRATIONS_DIR } from '../../../../test/sql-parity/catalog'
+import { readMigration } from '../../../../test/sql-parity/catalog'
 
 /**
  * T2 (docs/flujos-por-origen.md §5.4, §10.2): tres funciones de la tanda de repuestos
@@ -32,7 +30,7 @@ import { MIGRATIONS_DIR } from '../../../../test/sql-parity/catalog'
 const CURRENT = '20261003170000_part_item_travels_with_vehicle.sql'
 
 function functionText(file: string, head: string): string {
-  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  const sql = readMigration(file)
   const start = sql.indexOf(head)
   expect(start, `${file} no define ${head}`).toBeGreaterThanOrEqual(0)
   const end = sql.indexOf('\n$$;', start)

@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
   sqlTrigger,
   loadSnapshot,
@@ -44,10 +42,7 @@ import {
  */
 
 const MIGRATION = '20261005120000_container_window_by_phase.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 
 /** La migración sin sus comentarios de línea: lo que de verdad se ejecuta. */
 const code = migrationText
@@ -231,10 +226,8 @@ describe('qué gobierna cada flujo', () => {
 
 describe('_part_project_container es el JOIN de la vista part_item_transport', () => {
   const VIEW_HEAD = 'CREATE OR REPLACE VIEW "public"."part_item_transport"'
-  const definer = migrationFiles()
-    .filter((f) =>
-      fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8').includes(VIEW_HEAD),
-    )
+  const definer = historyFiles()
+    .filter((f) => readMigration(f).includes(VIEW_HEAD))
     .at(-1)
 
   it('la vista tiene un definidor vigente', () => {
@@ -242,10 +235,7 @@ describe('_part_project_container es el JOIN de la vista part_item_transport', (
   })
 
   it('los tres LEFT JOIN y el COALESCE del contenedor son los mismos, línea por línea', () => {
-    const sql = fs.readFileSync(
-      path.join(MIGRATIONS_DIR, definer ?? ''),
-      'utf8',
-    )
+    const sql = readMigration(definer ?? '')
     const start = sql.indexOf(VIEW_HEAD)
     const view = sql.slice(
       start,
@@ -271,7 +261,7 @@ describe('set_china_container_transport gana UNA inserción sobre el cuerpo de C
     /CREATE OR REPLACE FUNCTION "?public"?\."?set_china_container_transport"?\(/
 
   function body(file: string): string {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+    const sql = readMigration(file)
     const m = HEAD_RE.exec(sql)
     expect(m, `${file} no define set_china_container_transport`).not.toBeNull()
     const start = sql.indexOf('AS $$', m?.index ?? 0) + 'AS $$'.length
@@ -351,8 +341,8 @@ describe('set_china_container_transport gana UNA inserción sobre el cuerpo de C
   })
 
   it('es la definición que gobierna: ninguna migración posterior la vuelve a definir', () => {
-    const definers = migrationFiles().filter((f) =>
-      HEAD_RE.test(fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8')),
+    const definers = historyFiles().filter((f) =>
+      HEAD_RE.test(readMigration(f)),
     )
     expect(definers.at(-1)).toBe(MIGRATION)
   })

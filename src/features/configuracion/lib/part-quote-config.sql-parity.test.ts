@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   columnUpdateGrants,
   partQuoteConfigProbe,
   sqlCheckConstraint,
@@ -37,10 +35,7 @@ const probe = partQuoteConfigProbe()
 const OK = { sqlstate: null, message: null, hint: null }
 
 const MIGRATION = '20261002330000_part_quote_config.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 
 describe('la migración no trae ningún valor', () => {
   it('las tablas nacen vacías', () => {

@@ -16,14 +16,14 @@ import { describe, expect, it } from 'vitest'
  * `psql` sentencia por sentencia: un `DISABLE TRIGGER` no puede quedar sin su
  * `ENABLE`.
  *
- * Regla, para las migraciones desde `FIRST_GUARDED` (lo anterior ya está
- * aplicado y no se edita): o bien UN `BEGIN;` que abre el archivo y UN
- * `COMMIT;` que lo cierra, o bien sólo sentencias `ALTER TYPE … ADD VALUE IF
- * NOT EXISTS` (idempotentes; el valor nuevo no se puede usar en la misma
- * transacción, y repetirlas es inocuo).
+ * Regla, para TODAS las migraciones de `supabase/migrations`: o bien UN
+ * `BEGIN;` que abre el archivo y UN `COMMIT;` que lo cierra, o bien sólo
+ * sentencias `ALTER TYPE … ADD VALUE IF NOT EXISTS` (idempotentes; el valor
+ * nuevo no se puede usar en la misma transacción, y repetirlas es inocuo).
+ * Hasta el aplastado del 2026-10-07 valía desde `20261001100000` (lo anterior
+ * ya estaba aplicado); los tres archivos del aplastado también la cumplen, así
+ * que no queda nada fuera.
  */
-
-const FIRST_GUARDED = '20261001100000'
 const MIGRATIONS_DIR = path.resolve(
   import.meta.dirname,
   '../../supabase/migrations',
@@ -73,7 +73,7 @@ const atomicityProblems = (sql: string): string[] => {
 }
 
 const migrations = readdirSync(MIGRATIONS_DIR)
-  .filter((f) => f.endsWith('.sql') && f.slice(0, 14) >= FIRST_GUARDED)
+  .filter((f) => f.endsWith('.sql'))
   .sort()
 
 describe('migraciones todo-o-nada', () => {
@@ -81,7 +81,7 @@ describe('migraciones todo-o-nada', () => {
     expect(migrations.length).toBeGreaterThan(0)
   })
 
-  it('cada migración desde FIRST_GUARDED es un solo bloque o sólo ADD VALUE', () => {
+  it('cada migración es un solo bloque o sólo ADD VALUE', () => {
     const problems = migrations.flatMap((f) =>
       atomicityProblems(readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8')).map(
         (p) => `${f}: ${p}`,

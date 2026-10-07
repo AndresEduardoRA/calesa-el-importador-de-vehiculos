@@ -1,11 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   chinaContainersProbe,
-  migrationFiles,
+  historyFiles,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
 
@@ -557,11 +555,10 @@ describe('«Marcar llegó» (mover por lote las unidades de un contenedor)', () 
 
 describe('C4 es aditivo: no redefine nada que ya existía', () => {
   const FIRST_C4 = '20261004110000'
-  const files = migrationFiles().filter((f) => f >= FIRST_C4)
+  const files = historyFiles().filter((f) => f >= FIRST_C4)
 
   function code(file: string): string {
-    return fs
-      .readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+    return readMigration(file)
       .split('\n')
       .filter((l) => !l.trim().startsWith('--'))
       .join('\n')

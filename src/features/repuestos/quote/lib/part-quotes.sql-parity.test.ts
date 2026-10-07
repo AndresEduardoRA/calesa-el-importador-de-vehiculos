@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   columnUpdateGrants,
   partQuotesProbe,
   sqlCheckConstraint,
@@ -42,8 +40,7 @@ const MIGRATIONS = [
 ] as const
 
 function code(file: string): string {
-  return fs
-    .readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
     .split('\n')
     .filter((l) => !l.trim().startsWith('--'))
     .join('\n')

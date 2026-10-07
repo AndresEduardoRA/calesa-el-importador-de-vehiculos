@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
 
@@ -28,7 +26,7 @@ import {
 const CURRENT = '20261004160000_china_stalled_units.sql'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 /** El cuerpo (entre `AS $$` y `$$;`) de la definición que empieza con `head` en `file`. */
@@ -132,7 +130,7 @@ describe.each(Object.entries(CHANGES))(
   '%s en D1: el cuerpo de antes sobrevive salvo lo que D1 quita, y lo agregado es esto',
   (name, change) => {
     it('D1 es su última definición y la anterior es la que se dice (nada la redefine en el medio)', () => {
-      const definers = migrationFiles().filter((f) =>
+      const definers = historyFiles().filter((f) =>
         read(f).includes(change.head),
       )
       expect(definers.slice(-2)).toEqual([change.previous, CURRENT])

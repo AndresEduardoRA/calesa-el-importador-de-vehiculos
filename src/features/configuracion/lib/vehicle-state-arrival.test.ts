@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
 
@@ -27,7 +25,7 @@ const CURRENT = '20261002270000_part_vehicle_arrival.sql'
 const HEAD = 'CREATE OR REPLACE FUNCTION "public"."update_vehicle_state"('
 
 function functionText(file: string): string {
-  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  const sql = readMigration(file)
   const start = sql.indexOf(HEAD)
   expect(
     start,
@@ -151,7 +149,7 @@ describe('update_vehicle_state en B5: una clave nueva y nada más', () => {
   })
 
   it('repite su REVOKE estático a anon con la firma completa (un CREATE OR REPLACE no hereda el de la migración original a los ojos de la red)', () => {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, CURRENT), 'utf8')
+    const sql = readMigration(CURRENT)
     const sig =
       '"public"."update_vehicle_state"("p_id" "uuid", "p_patch" "jsonb", "p_expected_updated_at" timestamp with time zone)'
     expect(sql).toContain(`REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC;`)
@@ -159,14 +157,14 @@ describe('update_vehicle_state en B5: una clave nueva y nada más', () => {
   })
 
   it('es la definición que gobierna: ninguna migración posterior la vuelve a definir', () => {
-    const definers = migrationFiles().filter((f) =>
-      fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8').includes(HEAD),
+    const definers = historyFiles().filter((f) =>
+      readMigration(f).includes(HEAD),
     )
     expect(definers.at(-1)).toBe(CURRENT)
   })
 
   it('el catálogo (la base de verdad) trae el cuerpo de este archivo, no otro', () => {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, CURRENT), 'utf8')
+    const sql = readMigration(CURRENT)
     const start = sql.indexOf(HEAD)
     const bodyStart = sql.indexOf('AS $$', start) + 'AS $$'.length
     const bodyEnd = sql.indexOf('\n$$;', start)

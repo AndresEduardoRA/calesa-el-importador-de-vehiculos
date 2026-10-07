@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { trashPartsProbe } from './catalog'
+import { readMigration, trashPartsProbe } from './catalog'
 
 /**
  * B11 de docs/repuestos-y-flujos.md (§7, §12; decisión #8 de §14) y
@@ -456,12 +456,8 @@ describe('la vista previa del asesor trae el bloqueo de su rol (20261003110000)'
   })
 
   it('el envoltorio no lee tablas de la papelera y conserva sus privilegios', () => {
-    const sql = readFileSync(
-      path.resolve(
-        import.meta.dirname,
-        '../../supabase/migrations/20261003110000_trash_preview_advisor_blockers.sql',
-      ),
-      'utf8',
+    const sql = readMigration(
+      '20261003110000_trash_preview_advisor_blockers.sql',
     )
     const code = sql
       .split('\n')

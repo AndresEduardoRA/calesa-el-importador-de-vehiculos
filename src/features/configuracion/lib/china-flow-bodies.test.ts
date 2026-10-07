@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
 } from '../../../../test/sql-parity/catalog'
 
 /**
@@ -31,7 +29,7 @@ import {
 const CURRENT = '20261003210000_china_flow_config.sql'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 /** El cuerpo (entre el `AS $$` y el `$$;` de cierre) de la función que empieza con `head`. */
@@ -164,7 +162,7 @@ describe.each(CASES)('$fn en C1: sólo inserciones', (c) => {
       new RegExp(
         `CREATE (OR REPLACE )?FUNCTION "?public"?\\."?${c.fn}"?\\(`,
       ).test(read(f))
-    const definers = migrationFiles().filter(defines)
+    const definers = historyFiles().filter(defines)
     expect(definers.at(-1)).toBe(CURRENT)
     expect(definers.at(-2)).toBe(c.previous)
   })
@@ -221,7 +219,7 @@ describe('los dos guardianes de claves protegidas: el único cambio es un litera
         new RegExp(`CREATE OR REPLACE FUNCTION "public"\\."${fn}"\\(`).test(
           read(f),
         )
-      const definers = migrationFiles().filter(defines)
+      const definers = historyFiles().filter(defines)
       expect(definers.at(-1)).toBe(CURRENT)
       expect(definers.at(-2)).toBe(PREVIOUS)
     })

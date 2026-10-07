@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
 
@@ -32,7 +30,7 @@ import {
 const CURRENT = '20261004140000_china_parts.sql'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 /** El cuerpo (entre `AS $$` y `$$;`) de la definición que empieza con `head` en `file`. */
@@ -448,9 +446,7 @@ const INSERT_ONLY = [
 
 describe.each(Object.entries(CHANGES))('%s en C6', (name, change) => {
   it('C6 es su última definición: ninguna migración posterior la vuelve a redefinir (salvo la que se dice)', () => {
-    const definers = migrationFiles().filter((f) =>
-      read(f).includes(change.head),
-    )
+    const definers = historyFiles().filter((f) => read(f).includes(change.head))
     expect(definers.at(change.redefinedBy ? -2 : -1)).toBe(CURRENT)
     if (change.redefinedBy) {
       expect(definers.at(-1)).toBe(change.redefinedBy)

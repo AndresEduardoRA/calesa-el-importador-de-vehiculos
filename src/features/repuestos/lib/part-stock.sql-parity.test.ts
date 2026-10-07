@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
   columnUpdateGrants,
   partStockProbe,
+  readMigration,
   sqlCheckConstraint,
   sqlFunction,
   sqlPolicy,
@@ -560,13 +559,7 @@ describe('un proyecto de venta suelta no tiene vehículo', () => {
 })
 
 describe('la migración no lleva uuids literales', () => {
-  const migration = readFileSync(
-    path.resolve(
-      import.meta.dirname,
-      '../../../../supabase/migrations/20261002320000_part_stock.sql',
-    ),
-    'utf8',
-  )
+  const migration = readMigration('20261002320000_part_stock.sql')
 
   it('no repite uuids literales', () => {
     expect(migration).not.toMatch(

@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   sqlFunction,
   vehicleShowcaseProbe,
 } from '../../../../test/sql-parity/catalog'
@@ -35,9 +33,8 @@ function outcome(o: {
   return { sqlstate: o.sqlstate, message: o.message, hint: o.hint }
 }
 
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, '20261003120000_vehicle_showcase_permission.sql'),
-  'utf8',
+const migrationText = readMigration(
+  '20261003120000_vehicle_showcase_permission.sql',
 )
 const migrationBody = migrationText
   .split('\n')

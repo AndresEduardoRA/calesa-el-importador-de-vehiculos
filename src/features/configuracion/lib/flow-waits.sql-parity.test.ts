@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   flowWaitsProbe,
   sqlCheckConstraint,
   sqlFunction,
@@ -64,10 +62,7 @@ describe('E1 — la forma', () => {
   })
 
   it('las FK de la fase esperada son RESTRICT (no cascadean: la espera es configuración del otro flujo)', () => {
-    const sql = fs.readFileSync(
-      path.join(MIGRATIONS_DIR, '20261003190000_flow_waits.sql'),
-      'utf8',
-    )
+    const sql = readMigration('20261003190000_flow_waits.sql')
     expect(sql).toMatch(
       /"vehicle_state_requirements_wait_part_state_id_fkey"\s+FOREIGN KEY \("wait_part_state_id"\) REFERENCES "public"\."part_states"\("id"\) ON DELETE RESTRICT/,
     )
@@ -87,10 +82,7 @@ describe('E1 — la forma', () => {
       'p_state_id uuid, p_wait_state_id uuid, p_is_blocking boolean, p_notes text',
     )
     // `pg_get_function_identity_arguments` no trae los DEFAULT: se leen del archivo.
-    const sql = fs.readFileSync(
-      path.join(MIGRATIONS_DIR, '20261003190000_flow_waits.sql'),
-      'utf8',
-    )
+    const sql = readMigration('20261003190000_flow_waits.sql')
     expect(
       sql.match(
         /"p_is_blocking" boolean DEFAULT false,\n  "p_notes" "text" DEFAULT NULL::"text"/g,
@@ -99,10 +91,7 @@ describe('E1 — la forma', () => {
   })
 
   it('las dos son SECURITY DEFINER con search_path fijo, y repiten el REVOKE estático a anon con firma completa', () => {
-    const sql = fs.readFileSync(
-      path.join(MIGRATIONS_DIR, '20261003190000_flow_waits.sql'),
-      'utf8',
-    )
+    const sql = readMigration('20261003190000_flow_waits.sql')
     for (const name of ['add_vehicle_state_wait', 'add_part_state_wait']) {
       const fn = sqlFunction(name)
       expect(fn.securityDefiner, name).toBe(true)
@@ -117,10 +106,7 @@ describe('E1 — la forma', () => {
   })
 
   it('no hay `log_action` nuevo: la espera audita con los verbos de siempre', () => {
-    const sql = fs.readFileSync(
-      path.join(MIGRATIONS_DIR, '20261003190000_flow_waits.sql'),
-      'utf8',
-    )
+    const sql = readMigration('20261003190000_flow_waits.sql')
     expect(sql).not.toMatch(/ALTER TYPE .*log_action/i)
     expect(sql).not.toMatch(/ADD VALUE/i)
   })

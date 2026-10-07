@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   flowRulesProbe,
-  MIGRATIONS_DIR,
+  readMigration,
 } from '../../../../test/sql-parity/catalog'
 import { effectiveStaleThreshold, resolveStalePolicy } from './stale-policy'
 
@@ -110,7 +110,7 @@ describe('el cron cambió sólo el cálculo del umbral (línea por línea)', () 
     'CREATE OR REPLACE FUNCTION "public"."notify_stalled_logistics_vehicles"('
 
   function bodyOf(file: string): string[] {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+    const sql = readMigration(file)
     const start = sql.indexOf(HEAD)
     expect(start, `${file} no define el cron`).toBeGreaterThanOrEqual(0)
     const bodyStart = sql.indexOf('AS $$', start)

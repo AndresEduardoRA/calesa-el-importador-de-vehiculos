@@ -1,11 +1,9 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   chinaScreensProbe,
-  migrationFiles,
+  historyFiles,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
 
@@ -139,7 +137,7 @@ const HEAD =
   'CREATE OR REPLACE FUNCTION "public"."create_china_units_from_quote"('
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 function bodyOf(file: string): string {
@@ -212,7 +210,7 @@ const ADDED: string[] = [
 
 describe('create_china_units_from_quote: el cuerpo de C3 es el de C2 con inserciones', () => {
   it('nada entre C2 y C3 la vuelve a definir, y C3 es la última definición', () => {
-    const definers = migrationFiles().filter((f) => read(f).includes(HEAD))
+    const definers = historyFiles().filter((f) => read(f).includes(HEAD))
     expect(definers).toEqual([PREVIOUS, CURRENT])
   })
 

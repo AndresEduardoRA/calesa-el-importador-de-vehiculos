@@ -1,11 +1,9 @@
 import crypto from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
   sqlTrigger,
 } from '../../../../test/sql-parity/catalog'
@@ -31,7 +29,7 @@ import {
 const FIRST_C2_MIGRATION = '20261003220000'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 /** El texto de una migración sin sus comentarios de línea (`-- …`): lo que se ejecuta. */
@@ -43,7 +41,7 @@ function code(file: string): string {
 }
 
 describe('`quotes` no se toca', () => {
-  const files = migrationFiles().filter((f) => f >= FIRST_C2_MIGRATION)
+  const files = historyFiles().filter((f) => f >= FIRST_C2_MIGRATION)
 
   it('hay migraciones de C2 que mirar', () => {
     expect(files.length).toBeGreaterThanOrEqual(2)
@@ -186,7 +184,7 @@ const ADDED: string[] = [
 
 describe('delete_china_unit_state: sólo inserciones sobre el cuerpo de C1', () => {
   it('nada entre C1 y C2 la vuelve a definir; después sólo C6 (las fases de Repuestos que la esperan)', () => {
-    const files = migrationFiles()
+    const files = historyFiles()
     const definers = files.filter(
       (f) =>
         read(f).includes(HEAD) ||

@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   columnUpdateGrants,
   costReaders,
   partCostProbe,
@@ -36,10 +34,7 @@ const probe = partCostProbe()
 const OK = { sqlstate: null, message: null }
 
 const MIGRATION = '20261002300000_part_costs.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 
 /** El mensaje de un movimiento rechazado por «el cliente pagó» (§2.5): la etiqueta, y nada más. */
 const NOT_PAID =

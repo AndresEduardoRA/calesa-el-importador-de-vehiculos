@@ -5,11 +5,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   checkMigrationSql,
+  createdObjects,
   formatViolation,
   RESTRICTIVE_PUBLIC_EXCEPTIONS,
   splitStatements,
   type AnonViolation,
 } from './anon-grants'
+import { LEGACY_ANON_KEYS, legacyAnonException } from './anon-legacy'
+import { HISTORY_DIR, MIGRATIONS_DIR, SQUASH_FILES } from './catalog'
 
 /**
  * Red «anon cerrado» (docs/DECISIONES.md, 2026-10-02): análisis ESTÁTICO de las
@@ -18,22 +21,26 @@ import {
  * `REVOKE … FROM anon` olvidado no se nota en `verify:leaks`; en un proyecto
  * alojado de Supabase sí concede, y ahí el hueco es real.
  *
- * Alcance: migraciones desde `FIRST_GUARDED` en adelante — la correctiva
+ * Alcance: TODAS las migraciones de `supabase/migrations`. Hasta el aplastado
+ * del 2026-10-07 eran las posteriores a `FIRST_GUARDED` —la correctiva
  * `20261002160000`, que cerró a anon lo que las anteriores dejaban sin un
- * REVOKE legible. Lo anterior es historia aplicada (no se edita); su estado en
- * producción lo mira `scripts/auditoria-anon-produccion.sql`.
+ * REVOKE legible—; el aplastado puso el esquema entero en un archivo, así que
+ * ahora se mira cada objeto. Los residuos de antes del corte que el aplastado
+ * reproduce tal cual pasan sólo en `SQUASH_FILES` y sólo por nombre
+ * (`anon-legacy.ts`); el historial prueba que ninguno estaba cubierto antes.
+ * Su estado en producción lo mira `scripts/auditoria-anon-produccion.sql`.
  */
 
 const FIRST_GUARDED = '20261002160000'
-const MIGRATIONS_DIR = path.resolve(
-  import.meta.dirname,
-  '../../supabase/migrations',
-)
 const FIXTURES_DIR = path.resolve(import.meta.dirname, 'fixtures/anon-grants')
+const SQUASHED = new Set<string>(SQUASH_FILES)
 
 const migrations = readdirSync(MIGRATIONS_DIR)
-  .filter((f) => f.endsWith('.sql') && f.slice(0, 14) >= FIRST_GUARDED)
+  .filter((f) => f.endsWith('.sql'))
   .sort()
+
+const violationsOf = (f: string): AnonViolation[] =>
+  checkMigrationSql(readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8'), f)
 
 const fixture = (name: string): AnonViolation[] =>
   checkMigrationSql(
@@ -44,13 +51,52 @@ const fixture = (name: string): AnonViolation[] =>
 describe('anon cerrado en las migraciones', () => {
   it('hay migraciones en el alcance (el glob no quedó vacío)', () => {
     expect(migrations.length).toBeGreaterThan(0)
+    for (const f of SQUASH_FILES) {
+      expect(migrations).toContain(f)
+    }
   })
 
-  it('ninguna migración desde FIRST_GUARDED deja un hueco a anon', () => {
+  it('ninguna migración deja un hueco a anon (fuera de lo legado del aplastado, por nombre)', () => {
     const violations = migrations.flatMap((f) =>
-      checkMigrationSql(readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8'), f),
+      violationsOf(f).filter(
+        (v) => !(SQUASHED.has(f) && legacyAnonException(v) != null),
+      ),
     )
     expect(violations.map(formatViolation)).toEqual([])
+  })
+})
+
+describe('lo legado del aplastado (anon-legacy.ts)', () => {
+  it('cada excepción hace falta: no hay entradas de más', () => {
+    const used = new Set(
+      [...SQUASHED].flatMap((f) =>
+        violationsOf(f).flatMap((v) => legacyAnonException(v) ?? []),
+      ),
+    )
+    expect(LEGACY_ANON_KEYS.filter((k) => !used.has(k))).toEqual([])
+  })
+
+  it('ninguna nombra algo que la red ya cubría antes del aplastado (historial desde FIRST_GUARDED)', () => {
+    const guarded = readdirSync(HISTORY_DIR)
+      .filter((f) => f.endsWith('.sql') && f.slice(0, 14) >= FIRST_GUARDED)
+      .sort()
+    expect(guarded.length).toBeGreaterThan(0)
+    const covered = new Set(
+      guarded.flatMap((f) =>
+        createdObjects(readFileSync(path.join(HISTORY_DIR, f), 'utf8')),
+      ),
+    )
+    // Control positivo: las claves del historial tienen la misma forma que las
+    // de las excepciones (tabla, función/aridad, tabla: política). Si dejaran
+    // de coincidir, el cruce de abajo daría vacío sin probar nada.
+    expect(covered).toContain('public.part_items')
+    expect(covered).toContain('public.set_vehicle_shipment_transport/3')
+    expect(covered).toContain(
+      'public.vehicle_transport: vehicle_transport: leer desde repuestos',
+    )
+    expect(covered.size).toBeGreaterThan(200)
+    const objectOf = (key: string): string => key.slice(key.indexOf(':') + 1)
+    expect(LEGACY_ANON_KEYS.filter((k) => covered.has(objectOf(k)))).toEqual([])
   })
 })
 

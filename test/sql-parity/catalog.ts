@@ -86,6 +86,26 @@ export const MIGRATIONS_DIR = path.resolve(
   '../../supabase/migrations',
 )
 
+/**
+ * El texto de las 145 migraciones que corrieron hasta el aplastado del
+ * 2026-10-07 (docs/DECISIONES.md). La CLI ya no las aplica —las reemplazan los
+ * tres archivos `SQUASH_FILES`, que dejan el mismo catálogo—, pero son la única
+ * fuente de «cómo era una función antes de que la redefinieran»: los tests de
+ * cuerpos («sólo inserciones», «nada la redefine después») las leen de acá.
+ * Congeladas: no se editan ni se agregan archivos.
+ */
+export const HISTORY_DIR = path.resolve(
+  import.meta.dirname,
+  './historial-migraciones',
+)
+
+/** Los archivos de `supabase/migrations` que reemplazan a `HISTORY_DIR`. */
+export const SQUASH_FILES = [
+  '20261007120000_esquema.sql',
+  '20261007120001_datos_de_referencia.sql',
+  '20261007120002_storage_y_cron.sql',
+] as const
+
 export const SNAPSHOT_PATH = path.resolve(
   import.meta.dirname,
   './schema-snapshot.json',
@@ -329,11 +349,37 @@ export function migrationsDigest(): string {
   return `sha256:${hash.digest('hex')}`
 }
 
+/** Lo que aplica la CLI: `supabase/migrations/*.sql`, en orden. */
 export function migrationFiles(): string[] {
   return fs
     .readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
     .sort()
+}
+
+/**
+ * La historia de las migraciones como si no se hubiera aplastado: las de
+ * `HISTORY_DIR` y, después, las de `supabase/migrations` posteriores al
+ * aplastado. Los `SQUASH_FILES` no entran: son esa misma historia reescrita, y
+ * contarlos haría que cada función pareciera redefinida otra vez. Es lo que
+ * leen los tests que buscan «quién define esto y nadie lo toca después».
+ */
+export function historyFiles(): string[] {
+  const squashed = new Set<string>(SQUASH_FILES)
+  const archived = fs
+    .readdirSync(HISTORY_DIR)
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+  return [...archived, ...migrationFiles().filter((f) => !squashed.has(f))]
+}
+
+/** El texto de una migración de `historyFiles()`, esté archivada o vigente. */
+export function readMigration(file: string): string {
+  const archived = path.join(HISTORY_DIR, file)
+  return fs.readFileSync(
+    fs.existsSync(archived) ? archived : path.join(MIGRATIONS_DIR, file),
+    'utf8',
+  )
 }
 
 let cached: SchemaSnapshot | null = null

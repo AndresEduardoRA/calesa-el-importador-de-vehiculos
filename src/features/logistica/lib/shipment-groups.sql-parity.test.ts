@@ -1,9 +1,7 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
+  readMigration,
   sqlFunction,
   tablePolicies,
 } from '../../../../test/sql-parity/catalog'
@@ -26,10 +24,7 @@ import { SHIPMENT_GROUP_TRANSPORT_FIELDS } from './shipment-group-transport'
  */
 
 const MIGRATION = '20261005140000_shipment_groups_over_transport.sql'
-const migrationText = fs.readFileSync(
-  path.join(MIGRATIONS_DIR, MIGRATION),
-  'utf8',
-)
+const migrationText = readMigration(MIGRATION)
 
 /** El texto sin comentarios de línea ni espacios repetidos, para comparar sentencias. */
 function normalize(sql: string): string {

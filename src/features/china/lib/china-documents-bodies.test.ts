@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
   sqlFunction,
 } from '../../../../test/sql-parity/catalog'
 
@@ -31,7 +29,7 @@ import {
 const CURRENT = '20261004130000_china_documents.sql'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 /** El cuerpo (entre `AS $$` y `$$;`) de la definición de `name` en `file`. */
@@ -337,7 +335,7 @@ describe.each(Object.entries(CHANGES))(
   '%s: el cuerpo de antes sobrevive salvo lo que C5 quita, y lo agregado es esto',
   (name, change) => {
     it('C5 es su última definición y la anterior es la que se dice (nada la redefine en el medio)', () => {
-      const definers = migrationFiles().filter((f) =>
+      const definers = historyFiles().filter((f) =>
         read(f).includes(`CREATE OR REPLACE FUNCTION "public"."${name}"`),
       )
       const tail = change.redefinedBy
@@ -408,7 +406,7 @@ describe('storage_object_refcount (en producción): UNA línea más, nada reescr
     '+ (select count(*) from public.china_unit_documents where storage_path = p_path)'
 
   it('C5 es su última definición y la anterior es la de B6', () => {
-    const definers = migrationFiles().filter((f) =>
+    const definers = historyFiles().filter((f) =>
       read(f).includes(
         'CREATE OR REPLACE FUNCTION "public"."storage_object_refcount"',
       ),

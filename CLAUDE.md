@@ -240,8 +240,8 @@ agregación se empuja a SQL una vez, no se recalcula por página.
 ### Migraciones: `anon` siempre cerrado
 
 Regla dura, vigilada por `test/sql-parity/anon-grants.test.ts` (estático, sobre
-`supabase/migrations/` desde `20261002160000`; no depende del entorno local, que
-no concede nada a `anon` por defecto — un proyecto alojado sí):
+**todo** `supabase/migrations/`; no depende del entorno local, que no concede
+nada a `anon` por defecto — un proyecto alojado sí):
 
 - cada `CREATE TABLE` y cada `CREATE FUNCTION/PROCEDURE` (menos las que
   devuelven `trigger`) en `public` lleva **en el mismo archivo** un
@@ -253,6 +253,14 @@ no concede nada a `anon` por defecto — un proyecto alojado sí):
 - cada `CREATE POLICY` lleva `TO` explícito, sin `public` ni `anon`. Única
   excepción: las `RESTRICTIVE` listadas por nombre exacto en
   `RESTRICTIVE_PUBLIC_EXCEPTIONS`.
+
+Los tres archivos del aplastado (`20261007120000`…`120002`) reproducen
+residuos de antes de que existiera la regla (tablas con `MAINTAIN` para anon,
+`get_registration_open`, las políticas `TO public` de la papelera y de los
+buckets públicos). Pasan **sólo en esos tres archivos**, por nombre y con el
+GRANT exacto (`test/sql-parity/anon-legacy.ts`), y el test prueba contra el
+historial que ninguno estaba cubierto antes. No se agregan entradas: una
+migración nueva que toque uno de esos objetos lo cierra como cualquier otra.
 
 Además, `pnpm verify:leaks` (F10) mira el catálogo: `anon` no ejecuta ninguna
 función `SECURITY DEFINER` de `public` fuera de la lista del sitio público
@@ -300,6 +308,15 @@ auth.uid()` y el dump escribió `"assignee_id" = "auth"."uid"()`, así que 8
   (`trash-policies.sql-parity.test.ts`, se clasifica en `TRASH_FOREIGN_KEYS`
   de `manifest.ts`).
 
+- **El texto de una migración se lee con `readMigration()` / `historyFiles()`**
+  de `test/sql-parity/catalog.ts`, nunca con un `path.join` a
+  `supabase/migrations`. Desde el aplastado del 2026-10-07 la CLI aplica tres
+  archivos (`SQUASH_FILES`) y las 145 migraciones anteriores están congeladas en
+  `test/sql-parity/historial-migraciones/` (no se editan ni se les agregan
+  archivos): son la única fuente de «cómo era una función antes de que la
+  redefinieran». `historyFiles()` = ese historial + las migraciones posteriores
+  al aplastado, sin los tres archivos aplastados.
+
 ## Estilo e imports (ESLint los obliga)
 
 - **Alias `@/`** → `src/`. Preferir alias sobre imports relativos que suban
@@ -318,9 +335,10 @@ interface` (para tipos-objeto simples), `consistent-type-imports`,
 ## Imágenes subidas por el usuario
 
 Todo upload va **desde el browser** (`bodySizeLimit` de server actions es 2 MB).
-Hay cinco buckets (`supabase/migrations/20260824040744_storage_buckets.sql`):
-`avatars`, `catalog` y `office` son **públicos**; `quote-files` y
-`vehicle-files` son **privados** y se sirven con `createSignedUrl()`.
+Hay ocho buckets (`supabase/migrations/20261007120002_storage_y_cron.sql`):
+`avatars`, `catalog`, `office`, `web-articles` y `web-testimonials` son
+**públicos**; `quote-files`, `vehicle-files` y `catalog-files` son **privados**
+y se sirven con `createSignedUrl()`.
 `vehicle-files` lo comparten logística, repuestos y China: los objetos de repuestos
 viven bajo `parts/` y los de las unidades China bajo `china/`, y las políticas de
 `storage.objects` separan los tres por prefijo (`logistics.document.write` no toca
@@ -331,11 +349,11 @@ producción**: un prefijo nuevo se les agrega con `ALTER POLICY` y sólo inserta
 condición, y que un documento de USA siga dando lo mismo con cada rol se **mide**
 contra la base (`test/sql-parity/china-storage-probe.ts`), no se lee en la política.
 
-Las **políticas** de `storage.objects` viajan en el dump del schema, pero las
-**filas** de `storage.buckets` no (el dump es solo del schema `public`): por eso
-los buckets se crean en su propia migración. Sin ella las políticas quedan
-apuntando a buckets inexistentes y no se puede subir nada, aunque se lean
-perfectas.
+Un volcado del schema `public` no lleva ni las **políticas** de
+`storage.objects` ni las **filas** de `storage.buckets`: por eso las dos viven
+en su propia migración, con los jobs de `pg_cron`. Sin las filas, las políticas
+quedan apuntando a buckets inexistentes y no se puede subir nada, aunque se lean
+perfectas (fue lo que perdió el aplastado del 2026-09-07).
 
 El criterio de público vs. privado no es "imagen vs. documento" sino a quién
 tiene que llegar el archivo: las fotos de catálogo son **material de venta** que

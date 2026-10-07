@@ -30,19 +30,25 @@ anteriores. No reordenar sin revisar las dependencias de FK.
 ## Dos cosas que hay que saber antes de tocarlos
 
 **1. Los seeds duplican datos de algunas migraciones, y tiene que ser así.**
-`01_base.sql` arranca con `TRUNCATE … public.vehicle_states, public.profiles …
-CASCADE`, y `TRUNCATE CASCADE` arrastra a toda tabla que las referencie por FK
-sin mirar el `ON DELETE`. O sea: se lleva por delante todo lo que tenga
-`created_by → profiles`, incluido lo que sembraron las migraciones
-(`document_types`, `expense_categories`, `quote_depreciation_factors`, los
-estados logísticos granulares). `02_catalogos.sql` los repone. **Si cambiás una
-de esas migraciones, cambiá también su espejo en `02_catalogos.sql`.**
+Lo que siembran las migraciones vive en
+`supabase/migrations/20261007120001_datos_de_referencia.sql`. `01_base.sql`
+arranca con `TRUNCATE … public.vehicle_states, public.profiles … CASCADE`, y
+`TRUNCATE CASCADE` arrastra a toda tabla que las referencie por FK sin mirar el
+`ON DELETE`. O sea: se lleva por delante todo lo que tenga
+`created_by → profiles`, incluido lo sembrado por migración en
+`document_types`, `lead_origins`, `quote_depreciation_factors` y
+`china_commission_rates`. `02_catalogos.sql` repone las tres primeras (con sus
+propias filas); `china_commission_rates` hoy no la repone ningún seed y queda
+vacía tras el reset. **Si cambiás esas filas en una migración, cambiá también
+su espejo en `02_catalogos.sql`.**
 
 La excepción son `permissions`, `roles` y `role_permissions`: se dejaron sin FK
 hacia `profiles` justamente para que el `CASCADE` no las toque, así que viven
-sólo en la migración `20260824040743_rbac_catalog_seed.sql` y sobreviven al
-reset. No truncarlas — sin ellas el primer `INSERT INTO auth.users` aborta,
-porque `rbac_sync_user_primary_role()` busca el rol por `key` y no lo encuentra.
+sólo en `20261007120001_datos_de_referencia.sql` y sobreviven al reset. No
+truncarlas — sin ellas el primer `INSERT INTO auth.users` aborta, porque
+`rbac_sync_user_primary_role()` busca el rol por `key` y no lo encuentra.
+`web_article_categories`, `web_faqs` y `quote_card_template_versions` tampoco
+caen con el `TRUNCATE`: lo que sembró la migración queda tal cual.
 
 **2. Algunos triggers se desactivan y otros no.** La regla es una sola: se
 desactiva el que resuelve el actor con `auth.uid()`, que desde el seed es `NULL`.

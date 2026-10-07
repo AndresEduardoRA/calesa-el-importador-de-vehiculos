@@ -40,6 +40,13 @@ export interface AnonViolation {
     | 'indecidible'
   statement: string
   reason: string
+  /**
+   * El objeto en falta, en la forma de `objectKey`: `public.tabla`,
+   * `public.funcion/aridad` o `schema.tabla: política`. Vacío en lo indecidible.
+   */
+  object?: string
+  /** En `reabre-anon`: la sentencia que vuelve a abrirlo. */
+  reopenedBy?: string
 }
 
 interface Statement {
@@ -301,6 +308,21 @@ interface FuncObj {
 type Obj = TableObj | FuncObj
 
 const short = (s: string): string => s.replace(/\s+/g, ' ').slice(0, 110)
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
+
+/** `public.tabla`, `public.funcion/aridad` o `schema.tabla: política`. */
+export function objectKey(
+  o:
+    | { kind: 'table'; q: QName }
+    | { kind: 'function'; q: QName; arity: number }
+    | { kind: 'policy'; table: QName; name: string },
+): string {
+  if (o.kind === 'policy') {
+    return `${o.table.schema ?? 'public'}.${o.table.name}: ${o.name}`
+  }
+  const base = `${o.q.schema ?? 'public'}.${o.q.name}`
+  return o.kind === 'function' ? `${base}/${o.arity}` : base
+}
 
 // ───────────────────────── GRANT / REVOKE ─────────────────────────
 
@@ -493,8 +515,19 @@ function checkPolicy(
   file: string,
   exceptions: readonly RestrictivePublicException[],
 ): AnonViolation[] {
-  const v = (kind: AnonViolation['kind'], reason: string): AnonViolation[] => [
-    { file, line: st.line, kind, statement: short(st.masked), reason },
+  const v = (
+    kind: AnonViolation['kind'],
+    reason: string,
+    object?: string,
+  ): AnonViolation[] => [
+    {
+      file,
+      line: st.line,
+      kind,
+      statement: short(st.masked),
+      reason,
+      ...(object != null ? { object } : {}),
+    },
   ]
   let rest = st.masked.replace(/^CREATE\s+POLICY\s+/i, '')
   const polName = parseQName(rest)
@@ -506,6 +539,11 @@ function checkPolicy(
   if (!tbl) {
     return v('indecidible', 'no se pudo leer la tabla de la política')
   }
+  const object = objectKey({
+    kind: 'policy',
+    table: tbl.q,
+    name: polName.q.name,
+  })
   // Se quitan USING (…) y WITH CHECK (…) para que su contenido no cuente.
   let flat = ''
   let depth = 0
@@ -526,6 +564,7 @@ function checkPolicy(
     return v(
       'policy-sin-to',
       'CREATE POLICY sin TO: sin TO vale PUBLIC, o sea también anon',
+      object,
     )
   }
   const roles = parseGranteeList(to[1] as string)
@@ -543,6 +582,7 @@ function checkPolicy(
     return v(
       'policy-abierta',
       `TO ${bad.join(', ')}: la política deja pasar a anon`,
+      object,
     )
   }
   return []
@@ -646,7 +686,12 @@ export function checkMigrationSql(
     return out
   }
 
-  const objs: { obj: Obj; revoked: boolean; reopenedBy?: string }[] = []
+  const objs: {
+    obj: Obj
+    revoked: boolean
+    reopenedBy?: string
+    reopenedByFull?: string
+  }[] = []
 
   for (const st of statements) {
     const t = st.masked
@@ -728,10 +773,12 @@ export function checkMigrationSql(
             } else {
               o.revoked = true
               delete o.reopenedBy
+              delete o.reopenedByFull
             }
           } else if (acl.verb === 'grant' && opensAnon(acl.grantees)) {
             o.revoked = false
             o.reopenedBy = short(t)
+            o.reopenedByFull = oneLine(t)
           }
         }
       }
@@ -752,11 +799,12 @@ export function checkMigrationSql(
     }
   }
 
-  for (const { obj, revoked, reopenedBy } of objs) {
+  for (const { obj, revoked, reopenedBy, reopenedByFull } of objs) {
     if (revoked) {
       continue
     }
     const what = obj.kind === 'table' ? 'tabla' : 'función'
+    const object = objectKey(obj)
     if (reopenedBy) {
       out.push({
         file,
@@ -764,6 +812,8 @@ export function checkMigrationSql(
         kind: 'reabre-anon',
         statement: short(obj.text),
         reason: `${what} «${obj.q.name}»: un GRANT posterior vuelve a abrirla a anon/public (${reopenedBy})`,
+        object,
+        ...(reopenedByFull != null ? { reopenedBy: reopenedByFull } : {}),
       })
       continue
     }
@@ -772,6 +822,7 @@ export function checkMigrationSql(
       line: obj.line,
       kind: obj.kind === 'table' ? 'table-sin-revoke' : 'function-sin-revoke',
       statement: short(obj.text),
+      object,
       reason:
         obj.kind === 'table'
           ? `tabla «${obj.q.name}» sin «REVOKE ALL ON TABLE … FROM anon» posterior en el mismo archivo`
@@ -783,3 +834,50 @@ export function checkMigrationSql(
 
 export const formatViolation = (v: AnonViolation): string =>
   `${v.file}:${v.line} [${v.kind}] ${v.reason}\n    ${v.statement}`
+
+/**
+ * Lo que un archivo CREA y esta red le exige —tablas y funciones de `public`
+ * (salvo las de trigger) y políticas—, en la forma de `objectKey`. Sirve para
+ * saber qué cubría la red sobre un archivo del historial.
+ */
+export function createdObjects(sql: string): string[] {
+  const { statements, error } = splitStatements(sql)
+  if (error) {
+    throw new Error(`no se pudo tokenizar: ${error.reason}`)
+  }
+  const out: string[] = []
+  for (const st of statements) {
+    const t = st.masked
+    if (/^CREATE\s+POLICY\b/i.test(t)) {
+      const pol = parseQName(t.replace(/^CREATE\s+POLICY\s+/i, ''))
+      const tbl = pol && parseQName(pol.rest.replace(/^\s*ON\s+/i, ''))
+      if (!pol || !tbl) {
+        throw new Error(`política ilegible: ${short(t)}`)
+      }
+      out.push(objectKey({ kind: 'policy', table: tbl.q, name: pol.q.name }))
+    } else if (
+      /^CREATE\s+(?:(?:GLOBAL\s+|LOCAL\s+)?(?:TEMP|TEMPORARY)\s+|UNLOGGED\s+)?TABLE\b/i.test(
+        t,
+      )
+    ) {
+      const r = parseTable(st)
+      if (r === 'unparsed') {
+        throw new Error(`tabla ilegible: ${short(t)}`)
+      }
+      if (r !== 'skip') {
+        out.push(objectKey(r))
+      }
+    } else if (
+      /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b/i.test(t)
+    ) {
+      const r = parseFunction(st)
+      if (r === 'unparsed') {
+        throw new Error(`función ilegible: ${short(t)}`)
+      }
+      if (r !== 'skip') {
+        out.push(objectKey(r))
+      }
+    }
+  }
+  return out
+}

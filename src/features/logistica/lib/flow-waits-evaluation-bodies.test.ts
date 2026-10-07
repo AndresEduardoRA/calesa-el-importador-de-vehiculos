@@ -1,10 +1,8 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MIGRATIONS_DIR,
-  migrationFiles,
+  readMigration,
+  historyFiles,
 } from '../../../../test/sql-parity/catalog'
 
 /**
@@ -33,7 +31,7 @@ import {
 const CURRENT = '20261003200000_flow_waits_evaluation.sql'
 
 function read(file: string): string {
-  return fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+  return readMigration(file)
 }
 
 function functionText(file: string, head: string): string {
@@ -229,7 +227,7 @@ describe.each(CASES)('$fn en E2: sólo inserciones', (c) => {
   const diff = insertions(before, after)
 
   it('el cuerpo de partida es el vigente: nada entre el archivo que lo define y E2 lo redefine', () => {
-    const definers = migrationFiles().filter((f) => read(f).includes(c.head))
+    const definers = historyFiles().filter((f) => read(f).includes(c.head))
     const at = definers.indexOf(CURRENT)
     expect(at).toBeGreaterThan(0)
     expect(definers[at - 1]).toBe(c.previous)
