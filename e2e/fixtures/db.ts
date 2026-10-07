@@ -186,10 +186,22 @@ const PART_FLOW_TABLES = [
  * ESPERA de USA apuntan a fases de repuestos (`wait_part_state_id`), así que van con él.
  */
 export function setAsidePartFlow(): void {
+  setAsideUsaWaitsOnParts()
+  setAsideSeedConfig(PART_FLOW_TABLES)
+}
+
+/**
+ * Las esperas de fases de USA hacia fases de Repuestos que trae el seed (una en producción):
+ * un spec que cuenta «quién espera a este flujo» las aparta y las devuelve al terminar.
+ */
+export function setAsideUsaWaitsOnParts(): void {
   psql(
     `delete from vehicle_state_requirements where wait_part_state_id is not null;`,
   )
-  setAsideSeedConfig(PART_FLOW_TABLES)
+}
+
+export function restoreUsaWaitsOnParts(): void {
+  restoreSeedConfig(['vehicle_state_requirements'])
 }
 
 /** Devuelve el flujo de repuestos sembrado (y las esperas de USA que lo citan). Antes, el spec limpia lo suyo. */
@@ -4409,21 +4421,15 @@ export function createChinaScreensFixture(): ChinaScreensFixture {
     noLead: `${C3_PREFIX} sin cliente ${ts}`,
     readOnly: `${C3_PREFIX} sólo lectura ${ts}`,
   }
+  // Cotizaciones China finales propias, con totales guardados: el spec comprueba que crear
+  // unidades no los toca (`quoteTotalsDigest`). El seed no trae cotizaciones que clonar.
   const clone = (title: string, lead: string | null) =>
     psql(`
-      begin;
-      create temp table _c3_quote on commit drop as
-        select * from quotes
-         where import_source = 'china' and kind = 'final' and status = 'active'
-         order by created_at, id limit 1;
-      update _c3_quote
-         set id = gen_random_uuid(), title = '${title}', catalog_vehicle_id = '${catalogId}',
-             lead_id = ${lead ? `'${lead}'` : 'null'}, office_vehicle_id = null,
-             created_by = '${ownerId}', created_at = now();
-      insert into quotes select * from _c3_quote returning id;
-      commit;`)
-      .split('\n')
-      .find((l) => /^[0-9a-f-]{36}$/.test(l)) as string
+      insert into quotes (created_by, import_source, kind, status, catalog_vehicle_id, lead_id, title,
+                          computed_total_usd, computed_total_bob, computed_cif, computed_fees)
+      values ('${ownerId}', 'china', 'final', 'active', '${catalogId}',
+              ${lead ? `'${lead}'` : 'null'}, '${title}', 23450.50, 163500, 19800, 1250)
+      returning id`)
   const quotes = {
     main: clone(quoteTitles.main, leadId),
     noLead: clone(quoteTitles.noLead, null),
@@ -4629,6 +4635,11 @@ export function createChinaContainersFixture(): ChinaContainersFixture {
     insert into contact_companies (name, relation, city, address, phone, email, notes, visibility, owner_id)
     values ('${carrierName}', 'company', 'Santa Cruz', 'Calle E2E', '555-0004', 'c4@e2e.invalid', 'nota', 'shared', '${ownerId}')
     returning id`)
+  // El selector ofrece las navieras de la categoría marcada «naviera» (en producción existe):
+  // la naviera de la prueba entra en ella. Se va con la empresa (la FK es CASCADE).
+  psql(`
+    insert into contact_company_categories (company_id, category_id)
+    select '${carrierId}', id from contact_categories where purpose_key = 'naviera'`)
 
   const containers = { main: `E2EC4-${ts}-A`, other: `E2EC4-${ts}-B` }
   const labels = {

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Page } from '@playwright/test'
+import { restoreUsaWaitsOnParts, setAsideUsaWaitsOnParts } from './fixtures/db'
 
 /**
  * Verificación en vivo de C6 en `/configuracion/flujos` (`docs/flujos-por-origen.md` §3.2, §3.5,
@@ -67,10 +68,15 @@ function cleanup(): void {
     delete from part_states where name like '${PREFIX}%';
     delete from china_unit_states where name like '${PREFIX}%';
   `)
+  // Las esperas de USA hacia Repuestos que trae el seed (createFixture las aparta).
+  restoreUsaWaitsOnParts()
 }
 
 function createFixture(): Fixture {
   cleanup()
+  // «Esperan a este flujo… (N)» cuenta también la espera de USA hacia Repuestos que trae el
+  // seed: el spec parte de «ninguna».
+  setAsideUsaWaitsOnParts()
   const ownerId = psql(
     `select id from profiles where email = 'owner@importadora.bo'`,
   )
