@@ -14,10 +14,7 @@ import type {
   VehicleStateHistory,
   VehicleTransport,
 } from '@/types/database'
-import {
-  approvedDocumentCounts,
-  approvedDocumentTypeIds,
-} from '@/features/logistica/lib/document-progress'
+import { approvedDocumentCounts } from '@/features/logistica/lib/document-progress'
 import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
 import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
 import {
@@ -271,7 +268,7 @@ export function VehicleLogisticsDetail({
   const elapsedDays = journeyElapsedDays(history, boardStateIds)
   const remaining = remainingSteps(steps)
 
-  const approvedTypeIds = approvedDocumentTypeIds(documents)
+  const approvedCounts = approvedDocumentCounts(documents)
 
   // El destino del camino feliz — UNA sola vez, para que el riel y la
   // tarjeta de decisión no puedan nombrar fases distintas para el mismo
@@ -289,7 +286,7 @@ export function VehicleLogisticsDetail({
     requirementsByDestination: nextState
       ? (requirementsByState[nextState.id] ?? [])
       : [],
-    approvedCounts: approvedDocumentCounts(documents),
+    approvedCounts,
     otherMissing: nextState
       ? (missingNonDocumentByState[nextState.id] ?? [])
       : [],
@@ -340,7 +337,7 @@ export function VehicleLogisticsDetail({
   const summaries: Record<DrawerKey, DrawerTileSummary> = {
     documentos: documentsTileSummary({
       requirementsByState,
-      approvedTypeIds,
+      approvedCounts,
       steps,
       currentState,
       documents,

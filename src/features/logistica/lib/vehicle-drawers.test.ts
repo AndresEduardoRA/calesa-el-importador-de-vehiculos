@@ -87,7 +87,10 @@ describe('documentsTileSummary', () => {
           },
         ],
       },
-      approvedTypeIds: new Set(['x1', 'x2']),
+      approvedCounts: new Map([
+        ['x1', 1],
+        ['x2', 1],
+      ]),
       steps: STEPS,
       currentState: STEPS[1]!.state,
       documents: [{ status: 'approved' }, { status: 'approved' }],
@@ -99,7 +102,7 @@ describe('documentsTileSummary', () => {
   it('sin nada esperado hasta la actual, "—" en vez de 0 de 0', () => {
     const out = documentsTileSummary({
       requirementsByState: {},
-      approvedTypeIds: new Set(),
+      approvedCounts: new Map(),
       steps: STEPS,
       currentState: STEPS[1]!.state,
       documents: [],
@@ -120,7 +123,7 @@ describe('documentsTileSummary', () => {
           },
         ],
       },
-      approvedTypeIds: new Set(),
+      approvedCounts: new Map(),
       steps: STEPS,
       currentState: null,
       documents: [],
@@ -131,7 +134,7 @@ describe('documentsTileSummary', () => {
   it('el hint cuenta los "uploaded", no los aprobados ni rechazados', () => {
     const out = documentsTileSummary({
       requirementsByState: {},
-      approvedTypeIds: new Set(),
+      approvedCounts: new Map(),
       steps: STEPS,
       currentState: null,
       documents: [
@@ -142,6 +145,29 @@ describe('documentsTileSummary', () => {
       ],
     })
     expect(out.hint).toBe('2 por revisar')
+  })
+
+  it('con mín. 2 y un solo aprobado cuenta 1 de 2, igual que el checklist', () => {
+    const requirementsByState = {
+      a: [
+        {
+          documentTypeId: 'x1',
+          documentTypeName: 'X1',
+          isBlocking: true,
+          minFiles: 2,
+          maxFiles: 4,
+        },
+      ],
+    }
+    const out = documentsTileSummary({
+      requirementsByState,
+      approvedCounts: new Map([['x1', 1]]),
+      steps: STEPS,
+      currentState: STEPS[0]!.state,
+      documents: [{ status: 'approved' }, { status: 'uploaded' }],
+    })
+    expect(out.value).toBe('1 de 2')
+    expect(out.hint).toBe('1 por revisar')
   })
 })
 

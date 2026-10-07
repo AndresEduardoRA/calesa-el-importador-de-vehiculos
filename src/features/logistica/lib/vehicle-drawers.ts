@@ -39,13 +39,14 @@ export interface MarginSummary {
  */
 export function documentsTileSummary({
   requirementsByState,
-  approvedTypeIds,
+  approvedCounts,
   steps,
   currentState,
   documents,
 }: {
   requirementsByState: Record<string, PhaseRequirement[]>
-  approvedTypeIds: Set<string>
+  /** Aprobados y vivos por tipo (`approvedDocumentCounts`), no presencia. */
+  approvedCounts: Map<string, number>
   steps: LogisticsStep[]
   currentState: VehicleState | null
   documents: { status: string }[]
@@ -58,9 +59,10 @@ export function documentsTileSummary({
         reqs.map((r) => ({
           state_id: stateId,
           document_type_id: r.documentTypeId,
+          min_files: r.minFiles,
         })),
     ),
-    approvedTypeIds,
+    approvedTypeIds: approvedCounts,
     stateSortOrder: new Map(steps.map((s) => [s.state.id, s.state.sort_order])),
     currentSortOrder: currentPhase?.sort_order ?? null,
   })
