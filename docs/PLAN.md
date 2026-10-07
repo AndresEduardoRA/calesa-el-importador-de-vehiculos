@@ -812,6 +812,28 @@ que la alerta de USA no cambia. **Qué falta (S):** alinear la rama `vehicles` d
 `src/app/api/sw/service-workers.test.ts` —que ya ejecuta las dos fuentes con un `self` falso y fija el destino de China, leads y agenda—
 con el caso `vehicles`. Mejor aún (M): que las dos salgan de una sola función de destinos en vez de dos copias a mano.
 
+## `e2e` — `networkidle` usado para esperar un refresh después de una acción
+
+`waitForLoadState('networkidle')` aparece 22 veces en 7 specs de `e2e/`. Donde se usa para esperar el `router.refresh()` que dispara una
+acción, no espera nada: después de la primera carga el estado ya cuenta como cumplido y vuelve en milisegundos, antes de que el refresh
+llegue (fue la causa de `flujos-requisitos`, donde un segundo clic caía sobre la pantalla vieja). **Qué falta (M):** revisar los 22 usos y
+cambiar los que siguen a una acción por una espera de lo que debe cambiar (una fila, un texto, la base); los que sólo esperan una carga
+inicial pueden quedar. _(sin verificar uso por uso)_
+
+## `vehiculos` — `setVehicleDocumentStatus` no detecta un UPDATE de 0 filas
+
+`vehiculos/queries/vehicle-documents.client.ts` hace el `update` de `status` sin `.select()`: si la política de UPDATE no deja pasar la
+fila, o el id ya no existe, PostgREST responde 204 sin error y el hook muestra «Documento aprobado» igual. No se vio ocurrir con los roles
+de hoy. **Qué falta (S):** pedir la fila de vuelta y tratar «ninguna» como error, con el mismo criterio de desambiguación que ya
+documenta `setVehicleDocumentClientVisible` (el `RETURNING` pasa por la política de SELECT).
+
+## `vehiculos` — «Aprobar» sigue habilitado sobre un documento ya aprobado hasta que llega el refresh
+
+En `useVehicleDocuments`, `handleReview` aplica el PATCH y deja que `router.refresh()` actualice la lista; mientras llega, la fila aprobada
+sigue mostrando «Por revisar» y su botón «Aprobar» habilitado (`reviewingId` se limpia al volver el PATCH). Un clic rápido lo aprueba dos
+veces: sin daño (el UPDATE es idempotente) salvo un toast doble. **Qué falta (S):** una actualización optimista del estado de la fila, o
+mantener deshabilitado el botón hasta que el refresh traiga el estado nuevo.
+
 ## Fuera de esta lista
 
 Se buscó `TODO`/`FIXME`/`XXX`/`HACK` como comentario real en todo

@@ -1,8 +1,10 @@
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import {
+  approvedVehicleDocumentCount,
   cleanupTestPhaseFixture,
   createTestPhaseFixture,
+  waitForVehicleState,
   type TestPhaseFixture,
 } from './fixtures/db'
 
@@ -79,6 +81,12 @@ test('un requisito de dato y uno de documento (PDF, 2 a 4) bloquean la fase y lu
   await page.getByRole('button', { name: 'Sí, que bloquee' }).click()
 
   await expect(reqSection.getByText('PDF · 2 a 4 archivos')).toBeVisible()
+  // Los dos quedaron BLOQUEANDO (el botón ofrece volver a «solo avisa»): el rótulo de arriba sólo
+  // dice que el DUI se agregó. Sin esta espera el goto de abajo puede abortar la server action que
+  // lo hace bloquear, y la ficha lee la fase con un solo requisito bloqueante.
+  await expect(
+    reqSection.getByRole('button', { name: 'Pasar a solo avisa' }),
+  ).toHaveCount(2)
 
   // ── 2. La ficha del vehículo anticipa lo que la fase pide ───────────────
   // `/logistica/vehiculo/[id]` (no `/vehiculos/usa/[id]`): el checklist
@@ -145,17 +153,22 @@ test('un requisito de dato y uno de documento (PDF, 2 a 4) bloquean la fase y lu
   const fileInput = historyHeading.locator(
     'xpath=following::input[@type="file"][1]',
   )
-  for (let i = 0; i < 2; i++) {
+  // `handleReview` dispara `router.refresh()`, que llega DESPUÉS del PATCH: hasta entonces la fila
+  // recién aprobada sigue diciendo «Por revisar» y un `.first()` volvería a aprobarla. Por eso cada
+  // vuelta ubica la fila que está por revisar (la única, porque la anterior ya se esperó en
+  // «Aprobado») y espera «Aprobado» en el recuento de filas, no un `networkidle`.
+  const rows = docsDrawer.locator('tr')
+  for (let i = 1; i <= 2; i++) {
     await typeSelect.selectOption({ label: 'DUI' })
     await fileInput.setInputFiles(fixturePdf)
-    await expect(docsDrawer.getByText('Por revisar').first()).toBeVisible()
-    await docsDrawer.getByRole('button', { name: 'Aprobar' }).first().click()
-    // `handleReview` dispara `router.refresh()`: dejar que el server
-    // component vuelva a renderizar antes de tocar los locators de nuevo,
-    // o la segunda vuelta corre contra un árbol a medio reemplazar.
-    await page.waitForLoadState('networkidle')
-    await expect(historyHeading).toBeVisible()
+    const pending = rows.filter({ hasText: 'Por revisar' })
+    await expect(pending).toHaveCount(1)
+    await pending.getByRole('button', { name: 'Aprobar' }).click()
+    await expect(rows.filter({ hasText: 'Aprobado' })).toHaveCount(i)
+    await expect(pending).toHaveCount(0)
   }
+  // Los dos aprobados DE VERDAD en la base: es lo que pide `min_files = 2`.
+  expect(approvedVehicleDocumentCount(fixture.vehicleId, 'DUI')).toBe(2)
   await page.keyboard.press('Escape')
 
   // ── 6. Ahora sí: la cadena y el avance respetan los dos requisitos ──────
@@ -169,7 +182,8 @@ test('un requisito de dato y uno de documento (PDF, 2 a 4) bloquean la fase y lu
   // llamar `onChange` — su botón es "Confirmar" (el default de
   // `ConfirmOptions`), no "Guardar" (eso es el modal de Transporte).
   await page.getByRole('button', { name: 'Confirmar' }).click()
-  await page.waitForLoadState('networkidle')
 
-  await expect(page.getByText(fixture.phaseName).first()).toBeVisible()
+  // El vehículo SE MOVIÓ: lo dice la base. Ver el nombre de la fase en la pantalla no prueba
+  // nada (el selector de destinos ya la lista).
+  await waitForVehicleState(fixture.vehicleId, fixture.phaseId)
 })

@@ -100,6 +100,46 @@ export function cleanupTestPhaseFixture(fixture: TestPhaseFixture): void {
   psql(`delete from vehicle_states where id = '${fixture.phaseId}'`)
 }
 
+/** Cuántos documentos APROBADOS y vivos de un tipo tiene un vehículo (lo que cuenta la base). */
+export function approvedVehicleDocumentCount(
+  vehicleId: string,
+  documentTypeName: string,
+): number {
+  return Number(
+    psql(`
+      select count(*) from vehicle_documents d
+        join document_types t on t.id = d.document_type_id
+       where d.vehicle_id = '${vehicleId}' and t.name = '${documentTypeName}'
+         and d.status = 'approved' and d.deleted_at is null`),
+  )
+}
+
+/**
+ * Espera a que `vehicles.current_state_id` sea la fase pedida y falla con lo que encontró si no
+ * llega. Es la comprobación de que un cambio de fase ocurrió DE VERDAD: ver el nombre de la fase
+ * en la pantalla se cumple igual con el vehículo sin mover (el selector la lista).
+ */
+export async function waitForVehicleState(
+  vehicleId: string,
+  stateId: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let current = ''
+  while (Date.now() < deadline) {
+    current = psql(
+      `select current_state_id from vehicles where id = '${vehicleId}'`,
+    )
+    if (current === stateId) {
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error(
+    `El vehículo ${vehicleId} no llegó a la fase ${stateId} en ${timeoutMs} ms: sigue en ${current}`,
+  )
+}
+
 export interface RoleGrantFixture {
   roleId: string
   roleName: string
