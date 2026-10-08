@@ -27,6 +27,10 @@ export const FLOW_FIELDS: FlowField[] = [
   { fieldKey: 'transport.booking_reference', label: 'Booking / BL' },
   { fieldKey: 'transport.departed_at', label: 'Fecha de salida' },
   { fieldKey: 'transport.eta', label: 'Llegada estimada' },
+  // Las dos llegadas REALES (fechas cargadas a mano en la tarjeta «Transporte»; no la llegada
+  // estimada ni la fecha en que el vehículo entró a una fase).
+  { fieldKey: 'transport.chile_arrived_at', label: 'Llegada a Chile' },
+  { fieldKey: 'transport.workshop_arrived_at', label: 'Llegada al chapista' },
   { fieldKey: 'vehicle.vin', label: 'VIN' },
   { fieldKey: 'vehicle.current_lead', label: 'Cliente vinculado' },
   // H8: las dos claves de aduana. Se cumplen leyendo la declaración (`_vehicle_customs_fact`):

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { boliviaToday } from '@/lib/dates'
+import { realArrivalDatesError } from '../lib/transport-real-dates'
 import type { ActionResult } from '../types'
 
 // Duplicado deliberado del mismo helper en otras actions de la feature: un
@@ -19,6 +21,8 @@ interface TransportFields {
   booking_reference: string | null
   departed_at: string | null
   eta: string | null
+  chile_arrived_at: string | null
+  workshop_arrived_at: string | null
   notes: string | null
 }
 
@@ -32,6 +36,16 @@ function parseTransportFields(
       error: 'La llegada estimada no puede ser anterior a la salida.',
     }
   }
+  const chileArrivedAt = s(formData.get('chile_arrived_at'))
+  const workshopArrivedAt = s(formData.get('workshop_arrived_at'))
+  // Espejo de `vehicle_transport_real_dates_guard`: la base es la que manda, esto avisa antes.
+  const arrivalsError = realArrivalDatesError(
+    { departedAt, chileArrivedAt, workshopArrivedAt },
+    boliviaToday(),
+  )
+  if (arrivalsError) {
+    return { error: arrivalsError }
+  }
 
   return {
     carrier_company_id: s(formData.get('carrier_company_id')),
@@ -41,6 +55,8 @@ function parseTransportFields(
     booking_reference: s(formData.get('booking_reference')),
     departed_at: departedAt,
     eta,
+    chile_arrived_at: chileArrivedAt,
+    workshop_arrived_at: workshopArrivedAt,
     notes: s(formData.get('notes')),
   }
 }
@@ -50,7 +66,9 @@ function parseTransportFields(
  * (PK = `vehicle_id`), así que no hay "crear" vs. "editar" del lado de la
  * base — `upsert` sobre esa PK cubre las dos. La RLS (`logistics.transport.write`)
  * es el candado real; esto sólo da un mensaje legible para el caso de fechas
- * invertidas antes de llegar a la base.
+ * invertidas antes de llegar a la base. Las dos llegadas reales se validan igual
+ * (`realArrivalDatesError`); si aun así la base las rechaza (23514, p. ej. otra
+ * pestaña cambió la salida), su mensaje ya viene legible y es el que se muestra.
  */
 export async function upsertVehicleTransport(
   vehicleId: string,

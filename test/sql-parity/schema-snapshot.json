@@ -1,11 +1,12 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:c133bd4ccc7722eef61dbf5832cfbb3b12bc4f1136a072d22275ef985c3ae0c4",
+  "migrationsDigest": "sha256:88ab7021473467748c5e488e916ee1c18a977177c1619dc9bc0ed954384d85eb",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
     "20261007120002_storage_y_cron.sql",
-    "20261008100000_vehicle_notes.sql"
+    "20261008100000_vehicle_notes.sql",
+    "20261008110000_llegadas_reales.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -285,7 +286,7 @@
       "securityDefiner": false
     },
     "_vehicle_field_is_set": {
-      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      WHEN 'customs.dui'                 THEN public._vehicle_customs_fact(v.id, 'customs.dui')\n      WHEN 'customs.taxes_paid'          THEN public._vehicle_customs_fact(v.id, 'customs.taxes_paid')\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'transport.chile_arrived_at'    THEN vt.chile_arrived_at IS NOT NULL\n      WHEN 'transport.workshop_arrived_at' THEN vt.workshop_arrived_at IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      WHEN 'customs.dui'                 THEN public._vehicle_customs_fact(v.id, 'customs.dui')\n      WHEN 'customs.taxes_paid'          THEN public._vehicle_customs_fact(v.id, 'customs.taxes_paid')\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
       "args": "p_vehicle_id uuid, p_field_key text",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -333,7 +334,7 @@
       "securityDefiner": false
     },
     "_vehicle_state_requirement_fields": {
-      "src": "\n  VALUES\n    ('transport.carrier',           'Naviera'),\n    ('transport.origin_port',       'Puerto de origen'),\n    ('transport.destination_port',  'Puerto de destino'),\n    ('transport.container_number',  'Contenedor'),\n    ('transport.booking_reference', 'Booking / BL'),\n    ('transport.departed_at',       'Fecha de salida'),\n    ('transport.eta',               'Llegada estimada'),\n    ('vehicle.vin',                 'VIN'),\n    ('vehicle.current_lead',        'Cliente vinculado'),\n    ('customs.dui',                 'Tiene DUI'),\n    ('customs.taxes_paid',          'Tributos pagados')\n",
+      "src": "\n  VALUES\n    ('transport.carrier',           'Naviera'),\n    ('transport.origin_port',       'Puerto de origen'),\n    ('transport.destination_port',  'Puerto de destino'),\n    ('transport.container_number',  'Contenedor'),\n    ('transport.booking_reference', 'Booking / BL'),\n    ('transport.departed_at',       'Fecha de salida'),\n    ('transport.eta',               'Llegada estimada'),\n    ('transport.chile_arrived_at',    'Llegada a Chile'),\n    ('transport.workshop_arrived_at', 'Llegada al chapista'),\n    ('vehicle.vin',                 'VIN'),\n    ('vehicle.current_lead',        'Cliente vinculado'),\n    ('customs.dui',                 'Tiene DUI'),\n    ('customs.taxes_paid',          'Tributos pagados')\n",
       "args": "",
       "config": [],
       "securityDefiner": false
@@ -1525,6 +1526,12 @@
       "args": "p_purpose text",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "vehicle_transport_real_dates_guard": {
+      "src": "\ndeclare\n  v_today date := (now() at time zone 'America/La_Paz')::date;\n  v_name  text;\n  v_lot   text;\n  v_who   text := '';\n  v_msg   text;\nbegin\n  if new.chile_arrived_at is null and new.workshop_arrived_at is null then\n    return new;\n  end if;\n\n  if new.chile_arrived_at is not null\n     and new.departed_at is not null\n     and new.chile_arrived_at < new.departed_at then\n    v_msg := format('La llegada a Chile (%s) no puede ser anterior a la salida (%s). Corregí la que esté mal.',\n                    to_char(new.chile_arrived_at, 'DD/MM/YYYY'), to_char(new.departed_at, 'DD/MM/YYYY'));\n  elsif new.workshop_arrived_at is not null\n        and new.chile_arrived_at is not null\n        and new.workshop_arrived_at < new.chile_arrived_at then\n    v_msg := format('La llegada al chapista (%s) no puede ser anterior a la llegada a Chile (%s). Corregí la que esté mal.',\n                    to_char(new.workshop_arrived_at, 'DD/MM/YYYY'), to_char(new.chile_arrived_at, 'DD/MM/YYYY'));\n  elsif new.chile_arrived_at is not null and new.chile_arrived_at > v_today then\n    v_msg := format('La llegada a Chile (%s) no puede ser posterior a hoy (%s). Para lo que viene está la llegada estimada.',\n                    to_char(new.chile_arrived_at, 'DD/MM/YYYY'), to_char(v_today, 'DD/MM/YYYY'));\n  elsif new.workshop_arrived_at is not null and new.workshop_arrived_at > v_today then\n    v_msg := format('La llegada al chapista (%s) no puede ser posterior a hoy (%s). Para lo que viene está la llegada estimada.',\n                    to_char(new.workshop_arrived_at, 'DD/MM/YYYY'), to_char(v_today, 'DD/MM/YYYY'));\n  end if;\n\n  if v_msg is null then\n    return new;\n  end if;\n\n  select v.name, v.lot into v_name, v_lot from public.vehicles v where v.id = new.vehicle_id;\n  if v_name is not null then\n    v_who := format(' Vehículo: «%s» (lote %s).', v_name, v_lot);\n  end if;\n  raise exception '%', v_msg || v_who using errcode = '23514';\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "vehicle_trash_wait_preview": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    return;\n  end if;\n\n  return query\n    select v.id, r.state_name, r.wait_state_name, r.items\n      from public.vehicles v\n     cross join lateral public._vehicle_trash_wait_lift_rows(v.id) r\n     where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n       and v.deleted_at is null\n     order by v.id, r.state_name, r.wait_state_name;\nend;\n",
@@ -3448,6 +3455,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "vehicle_phase_keep_before"
+    },
+    "trg_vehicle_transport_real_dates": {
+      "table": "vehicle_transport",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "vehicle_transport_real_dates_guard"
     },
     "trg_vehicles_phase_keep_a": {
       "table": "vehicles",
@@ -6045,6 +6059,12 @@
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
+    },
+    "public.vehicle_transport_real_dates_guard": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
     },
     "public.vehicle_trash_wait_preview": {
       "tables": ["vehicles"],
@@ -15266,6 +15286,146 @@
     "moveTooLongWroteNothing": true,
     "editMoveNoteKeepsHistory": true,
     "linkedDocumentVisibleAfterDocDelete": 0
+  },
+  "llegadasRealesProbe": {
+    "catalog": [
+      {
+        "label": "Llegada a Chile",
+        "fieldKey": "transport.chile_arrived_at"
+      },
+      {
+        "label": "Llegada al chapista",
+        "fieldKey": "transport.workshop_arrived_at"
+      }
+    ],
+    "columns": {
+      "chile_arrived_at": {
+        "type": "date",
+        "nullable": true
+      },
+      "workshop_arrived_at": {
+        "type": "date",
+        "nullable": true
+      }
+    },
+    "chileToday": {
+      "message": null,
+      "sqlstate": null
+    },
+    "fieldIsSet": {
+      "v2Empty": {
+        "chile": false,
+        "workshop": false
+      },
+      "v2Loaded": {
+        "chile": true,
+        "workshop": false
+      },
+      "unknownKey": false,
+      "noTransportRow": {
+        "chile": false,
+        "workshop": false
+      }
+    },
+    "messageStyle": "Faltan datos obligatorios para \"<fase>\": <etiqueta>",
+    "chileTomorrow": {
+      "message": "La llegada a Chile (MAÑANA) no puede ser posterior a hoy (HOY). Para lo que viene está la llegada estimada. Vehículo: «Sonda LR uno» (lote SONDALR1TAG).",
+      "sqlstate": "23514"
+    },
+    "clearArrivals": {
+      "message": null,
+      "sqlstate": null
+    },
+    "workshopToday": {
+      "message": null,
+      "sqlstate": null
+    },
+    "unrelatedUpdate": {
+      "message": null,
+      "sqlstate": null
+    },
+    "moveAfterLoading": {
+      "message": null,
+      "sqlstate": null
+    },
+    "moveBlockedChile": {
+      "message": "Faltan datos obligatorios para \"Sonda LR Chile\": Llegada a Chile",
+      "sqlstate": "P0001"
+    },
+    "requirementShape": {
+      "message": null,
+      "sqlstate": null
+    },
+    "workshopTomorrow": {
+      "message": "La llegada al chapista (MAÑANA) no puede ser posterior a hoy (HOY). Para lo que viene está la llegada estimada. Vehículo: «Sonda LR uno» (lote SONDALR1TAG).",
+      "sqlstate": "23514"
+    },
+    "moveBlockedWorkshop": {
+      "message": "Faltan datos obligatorios para \"Sonda LR Chaperio\": Llegada al chapista",
+      "sqlstate": "P0001"
+    },
+    "newColumnsStartNull": true,
+    "workshopBeforeChile": {
+      "message": "La llegada al chapista (05/10/2026) no puede ser anterior a la llegada a Chile (06/10/2026). Corregí la que esté mal. Vehículo: «Sonda LR uno» (lote SONDALR1TAG).",
+      "sqlstate": "23514"
+    },
+    "chileBeforeDeparture": {
+      "message": "La llegada a Chile (03/10/2026) no puede ser anterior a la salida (05/10/2026). Corregí la que esté mal. Vehículo: «Sonda LR uno» (lote SONDALR1TAG).",
+      "sqlstate": "23514"
+    },
+    "workshopWithoutChile": {
+      "message": null,
+      "sqlstate": null
+    },
+    "chileWithoutDeparture": {
+      "message": null,
+      "sqlstate": null
+    },
+    "clearWhatThePhaseAsks": {
+      "message": "El vehículo «Sonda LR dos» (lote SONDALR2TAG) está en «Sonda LR Chile», que pide el dato Llegada a Chile: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+      "sqlstate": "23514"
+    },
+    "groupPatchWithArrival": {
+      "message": "El transporte de un embarque no cambia «chile_arrived_at»; se acepta: naviera, puertos y fechas (carrier_company_id, origin_port_id, destination_port_id, departed_at, eta). La referencia es la del embarque y el contenedor es de cada vehículo.",
+      "sqlstate": "22023"
+    },
+    "changeWhatThePhaseAsks": {
+      "message": null,
+      "sqlstate": null
+    },
+    "workshopSameDayAsChile": {
+      "message": null,
+      "sqlstate": null
+    },
+    "chileSameDayAsDeparture": {
+      "message": null,
+      "sqlstate": null
+    },
+    "laterDepartureAfterChile": {
+      "message": "La llegada a Chile (06/10/2026) no puede ser anterior a la salida (07/10/2026). Corregí la que esté mal. Vehículo: «Sonda LR uno» (lote SONDALR1TAG).",
+      "sqlstate": "23514"
+    },
+    "moveBlockedNoTransportRow": {
+      "message": "Faltan datos obligatorios para \"Sonda LR Chile\": Llegada a Chile",
+      "sqlstate": "P0001"
+    },
+    "earlierDepartureAfterChile": {
+      "message": null,
+      "sqlstate": null
+    },
+    "groupDepartureAfterArrival": {
+      "message": "La llegada a Chile (03/10/2026) no puede ser anterior a la salida (05/10/2026). Corregí la que esté mal. Vehículo: «Sonda LR grupo uno» (lote SONDALRG1TAG).",
+      "sqlstate": "23514"
+    },
+    "upsertChileBeforeDeparture": {
+      "message": "La llegada a Chile (03/10/2026) no puede ser anterior a la salida (05/10/2026). Corregí la que esté mal. Vehículo: «Sonda LR uno» (lote SONDALR1TAG).",
+      "sqlstate": "23514"
+    },
+    "groupDepartureBeforeArrival": {
+      "message": null,
+      "sqlstate": null
+    },
+    "groupDepartureAfterArrivalWroteNothing": true
   },
   "partVehicleArrivalProbe": {
     "mark": {

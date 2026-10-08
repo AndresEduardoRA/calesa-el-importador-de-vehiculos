@@ -15,6 +15,10 @@ export interface VehicleTransportFacts {
   booking_reference: string | null
   departed_at: string | null
   eta: string | null
+  /** Llegada REAL a Chile (cargada a mano). */
+  chile_arrived_at: string | null
+  /** Llegada REAL al chapista (cargada a mano). */
+  workshop_arrived_at: string | null
 }
 
 /** Las columnas de `vehicles` que algún `field_key` necesita. */
@@ -66,6 +70,10 @@ export function isVehicleFieldSet(
       return transport?.departed_at != null
     case 'transport.eta':
       return transport?.eta != null
+    case 'transport.chile_arrived_at':
+      return transport?.chile_arrived_at != null
+    case 'transport.workshop_arrived_at':
+      return transport?.workshop_arrived_at != null
     case 'vehicle.vin':
       return !isBlank(vehicle.vin)
     case 'vehicle.current_lead':

@@ -10,6 +10,8 @@ const FULL_TRANSPORT = {
   booking_reference: 'BK-1',
   departed_at: '2026-01-01',
   eta: '2026-02-01',
+  chile_arrived_at: '2026-02-03',
+  workshop_arrived_at: '2026-02-10',
 }
 
 const EMPTY_VEHICLE = { vin: null, current_lead_id: null }
@@ -51,6 +53,70 @@ describe('isVehicleFieldSet (espejo de _vehicle_field_is_set)', () => {
     ).toBe(true)
   })
 
+  it('las dos llegadas reales (transport.chile_arrived_at / workshop_arrived_at) leen su propia columna', () => {
+    const onlyChile = { ...FULL_TRANSPORT, workshop_arrived_at: null }
+    const onlyWorkshop = { ...FULL_TRANSPORT, chile_arrived_at: null }
+    expect(
+      isVehicleFieldSet(
+        'transport.chile_arrived_at',
+        FULL_TRANSPORT,
+        EMPTY_VEHICLE,
+      ),
+    ).toBe(true)
+    expect(
+      isVehicleFieldSet(
+        'transport.workshop_arrived_at',
+        FULL_TRANSPORT,
+        EMPTY_VEHICLE,
+      ),
+    ).toBe(true)
+    expect(
+      isVehicleFieldSet('transport.chile_arrived_at', onlyChile, EMPTY_VEHICLE),
+    ).toBe(true)
+    expect(
+      isVehicleFieldSet(
+        'transport.workshop_arrived_at',
+        onlyChile,
+        EMPTY_VEHICLE,
+      ),
+    ).toBe(false)
+    expect(
+      isVehicleFieldSet(
+        'transport.chile_arrived_at',
+        onlyWorkshop,
+        EMPTY_VEHICLE,
+      ),
+    ).toBe(false)
+    expect(
+      isVehicleFieldSet(
+        'transport.workshop_arrived_at',
+        onlyWorkshop,
+        EMPTY_VEHICLE,
+      ),
+    ).toBe(true)
+  })
+
+  it('las llegadas reales no se confunden con la llegada estimada (eta)', () => {
+    const onlyEta = {
+      ...FULL_TRANSPORT,
+      chile_arrived_at: null,
+      workshop_arrived_at: null,
+    }
+    expect(isVehicleFieldSet('transport.eta', onlyEta, EMPTY_VEHICLE)).toBe(
+      true,
+    )
+    expect(
+      isVehicleFieldSet('transport.chile_arrived_at', onlyEta, EMPTY_VEHICLE),
+    ).toBe(false)
+    expect(
+      isVehicleFieldSet(
+        'transport.workshop_arrived_at',
+        onlyEta,
+        EMPTY_VEHICLE,
+      ),
+    ).toBe(false)
+  })
+
   it('vehicle.vin y vehicle.current_lead leen vehicles, no vehicle_transport', () => {
     expect(
       isVehicleFieldSet('vehicle.vin', null, {
@@ -72,6 +138,12 @@ describe('isVehicleFieldSet (espejo de _vehicle_field_is_set)', () => {
     )
     expect(
       isVehicleFieldSet('transport.container_number', null, EMPTY_VEHICLE),
+    ).toBe(false)
+    expect(
+      isVehicleFieldSet('transport.chile_arrived_at', null, EMPTY_VEHICLE),
+    ).toBe(false)
+    expect(
+      isVehicleFieldSet('transport.workshop_arrived_at', null, EMPTY_VEHICLE),
     ).toBe(false)
   })
 

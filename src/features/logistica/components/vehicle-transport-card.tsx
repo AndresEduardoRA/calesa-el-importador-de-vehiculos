@@ -127,6 +127,14 @@ export function VehicleTransportCardBody({
           )}
           <Row label="Fecha de salida" value={fmtDate(transport.departed_at)} />
           <Row label="Llegada estimada" value={fmtDate(transport.eta)} />
+          <Row
+            label="Llegada a Chile"
+            value={fmtDate(transport.chile_arrived_at)}
+          />
+          <Row
+            label="Llegada al chapista"
+            value={fmtDate(transport.workshop_arrived_at)}
+          />
           {transport.notes && (
             <div className="py-1.5 text-sm">
               <span className="text-(--color-ink-faint)">Notas</span>

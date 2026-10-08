@@ -46,7 +46,7 @@ export async function getVehicleFieldFacts(
       supabase
         .from('vehicle_transport')
         .select(
-          'vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, booking_reference, departed_at, eta',
+          'vehicle_id, carrier_company_id, origin_port_id, destination_port_id, container_number, booking_reference, departed_at, eta, chile_arrived_at, workshop_arrived_at',
         )
         .in('vehicle_id', vehicleIds),
       readWithRetry('vehicle_customs_facts', () =>

@@ -6397,3 +6397,34 @@ export function latestNoteId(vehicleId: string): string {
      where vehicle_id = '${vehicleId}' and deleted_at is null
      order by created_at desc limit 1`)
 }
+
+// ── Llegadas reales (paso 1 de chapería/llegadas/vencimientos) ───────────────────────────────
+
+export interface TransportDates {
+  departed: string | null
+  chile: string | null
+  workshop: string | null
+}
+
+/** Las tres fechas de `vehicle_transport` de un vehículo, como las guarda la base (`YYYY-MM-DD`). */
+export function vehicleTransportDates(vehicleId: string): TransportDates {
+  const [departed = '', chile = '', workshop = ''] = psql(`
+    select coalesce(departed_at::text, '') || '|' || coalesce(chile_arrived_at::text, '')
+           || '|' || coalesce(workshop_arrived_at::text, '')
+      from vehicle_transport where vehicle_id = '${vehicleId}'`).split('|')
+  return {
+    departed: departed || null,
+    chile: chile || null,
+    workshop: workshop || null,
+  }
+}
+
+/** Pone la llegada a Chile de un vehículo POR DETRÁS de la app (el trigger de la base igual la valida). */
+export function setChileArrivalBehindTheApp(
+  vehicleId: string,
+  date: string,
+): void {
+  psql(
+    `update vehicle_transport set chile_arrived_at = '${date}' where vehicle_id = '${vehicleId}'`,
+  )
+}

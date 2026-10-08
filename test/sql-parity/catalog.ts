@@ -35,6 +35,7 @@ import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
+import type { LlegadasRealesProbeSnapshot } from './llegadas-reales-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -296,6 +297,8 @@ export interface SchemaSnapshot {
   partItemCrudProbe: PartItemCrudProbeSnapshot
   /** S1: el bloc de notas de un vehículo USA, por comportamiento. */
   vehicleNotesProbe: VehicleNotesProbeSnapshot
+  /** Paso 1 de chapería/llegadas/vencimientos: las llegadas reales de vehicle_transport. */
+  llegadasRealesProbe: LlegadasRealesProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -729,6 +732,10 @@ export function partItemCrudProbe(): PartItemCrudProbeSnapshot {
 /** S1: el bloc de notas de un vehículo USA, por comportamiento. */
 export function vehicleNotesProbe(): VehicleNotesProbeSnapshot {
   return loadSnapshot().vehicleNotesProbe
+}
+
+export function llegadasRealesProbe(): LlegadasRealesProbeSnapshot {
+  return loadSnapshot().llegadasRealesProbe
 }
 
 /**

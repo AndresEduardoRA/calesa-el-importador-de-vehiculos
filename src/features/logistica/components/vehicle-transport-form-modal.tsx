@@ -243,6 +243,37 @@ export function VehicleTransportFormModal({
           </Field>
         </div>
 
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Llegada a Chile"
+            hint={lockHint(
+              'transport.chile_arrived_at',
+              transport?.chile_arrived_at,
+            )}
+          >
+            <DateTimePicker
+              mode="date"
+              name="chile_arrived_at"
+              defaultValue={parseDateOnly(transport?.chile_arrived_at ?? null)}
+            />
+          </Field>
+          <Field
+            label="Llegada al chapista"
+            hint={lockHint(
+              'transport.workshop_arrived_at',
+              transport?.workshop_arrived_at,
+            )}
+          >
+            <DateTimePicker
+              mode="date"
+              name="workshop_arrived_at"
+              defaultValue={parseDateOnly(
+                transport?.workshop_arrived_at ?? null,
+              )}
+            />
+          </Field>
+        </div>
+
         <Field label="Notas">
           <textarea
             name="notes"

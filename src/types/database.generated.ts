@@ -8437,6 +8437,7 @@ export type Database = {
         Row: {
           booking_reference: string | null
           carrier_company_id: string | null
+          chile_arrived_at: string | null
           container_number: string | null
           created_at: string
           departed_at: string | null
@@ -8447,10 +8448,12 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           vehicle_id: string
+          workshop_arrived_at: string | null
         }
         Insert: {
           booking_reference?: string | null
           carrier_company_id?: string | null
+          chile_arrived_at?: string | null
           container_number?: string | null
           created_at?: string
           departed_at?: string | null
@@ -8461,10 +8464,12 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           vehicle_id: string
+          workshop_arrived_at?: string | null
         }
         Update: {
           booking_reference?: string | null
           carrier_company_id?: string | null
+          chile_arrived_at?: string | null
           container_number?: string | null
           created_at?: string
           departed_at?: string | null
@@ -8475,6 +8480,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           vehicle_id?: string
+          workshop_arrived_at?: string | null
         }
         Relationships: [
           {

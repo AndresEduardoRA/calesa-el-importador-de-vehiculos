@@ -42,6 +42,8 @@ function transport(over: Partial<VehicleTransport> = {}): VehicleTransport {
     booking_reference: null,
     departed_at: null,
     eta: null,
+    chile_arrived_at: null,
+    workshop_arrived_at: null,
     notes: null,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',

@@ -2192,6 +2192,16 @@ leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la navie
   (`actions/vehicle-transport-actions.ts`) hace `upsert` por `vehicle_id`
   (fila 1:1, sin distinguir alta/edición) y rechaza una llegada estimada
   anterior a la salida con mensaje legible antes de tocar la base.
+  **Las dos llegadas REALES** (`chile_arrived_at` «Llegada a Chile» y `workshop_arrived_at` «Llegada al
+  chapista», `date`, se cargan a mano; no son la llegada estimada ni la fecha en que el vehículo entró
+  a una fase): dos filas en la tarjeta después de «Llegada estimada», dos selectores en el modal y dos
+  claves de dato (`transport.chile_arrived_at`, `transport.workshop_arrived_at`) que una fase puede pedir
+  en `/configuracion/flujos`. El trigger `vehicle_transport_real_dates_guard` rechaza (23514, con las dos
+  fechas en dd/mm/aaaa) una llegada a Chile anterior a la salida, una al chapista anterior a la de Chile y
+  cualquiera posterior a hoy **en La Paz**; con la salida vacía la llegada a Chile se permite. La action
+  repite la regla (`lib/transport-real-dates.ts`) para avisar antes. La edición en grupo
+  (`set_vehicle_shipment_transport`) no las aprende (lista blanca), pero el trigger rechaza una salida
+  posterior a una llegada ya cargada, nombrando el vehículo. `docs/DECISIONES.md`, 2026-10-08.
 - **La marca de fase «Se puede asignar contenedor» (H9)**: `vehicle_states.allows_container_assignment`
   (nace encendida en todas las fases) dice en qué fases se puede asignar un contenedor **y** la
   referencia de embarque (booking / BL) del vehículo; se enciende y apaga por fase desde el

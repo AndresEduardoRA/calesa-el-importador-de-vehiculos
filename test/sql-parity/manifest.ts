@@ -224,6 +224,12 @@ export const MANIFEST_FUNCTIONS = [
   // La nota automática de la subasta NO es editable: el cuerpo de process_ended_auctions no nombra vehicle_notes.
   'process_ended_auctions',
 
+  // logistica/lib/llegadas-reales.sql-parity.test.ts: paso 1 de chapería/llegadas/vencimientos
+  // (docs/DECISIONES.md, 2026-10-08) — el trigger de las dos llegadas reales de vehicle_transport
+  // y el catálogo cerrado de datos (el evaluador, _vehicle_field_is_set, ya está arriba).
+  'vehicle_transport_real_dates_guard',
+  '_vehicle_state_requirement_fields',
+
   // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
   // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
@@ -1319,6 +1325,8 @@ export const MANIFEST_TRIGGERS = [
   // contenedor. El de part_items tiene que dispararse DESPUÉS de trg_part_items_transport_follows
   // (T2) —el orden es el alfabético del nombre—: compara con lo que ese trigger deja en NEW.
   'trg_vehicle_transport_container_window',
+  // logistica/lib/llegadas-reales.sql-parity.test.ts
+  'trg_vehicle_transport_real_dates',
   'trg_china_unit_transport_container_window',
   'trg_part_items_window_container',
   // logistica/lib/customs-by-phase.sql-parity.test.ts (H8): la ventana de la declaración y la

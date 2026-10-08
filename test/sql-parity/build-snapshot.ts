@@ -138,6 +138,10 @@ import {
   vehicleNotesProbeSql,
 } from './vehicle-notes-probe'
 import {
+  llegadasRealesProbeSql,
+  parseLlegadasRealesProbe,
+} from './llegadas-reales-probe'
+import {
   parsePartItemStateProbe,
   partItemStateProbeSql,
 } from './part-item-state-probe'
@@ -702,6 +706,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // S1 (docs/DECISIONES.md, 2026-10-08): el bloc de notas de un vehículo USA — la
     // autoría, la papelera, los documentos de la nota y la nota del cambio de fase.
     vehicleNotesProbe: parseVehicleNotesProbe(psql(vehicleNotesProbeSql())),
+    // Paso 1 de chapería/llegadas/vencimientos (docs/DECISIONES.md, 2026-10-08): las llegadas reales
+    // de vehicle_transport — el trigger de fechas, la edición en grupo y las dos claves de dato.
+    llegadasRealesProbe: parseLlegadasRealesProbe(
+      psql(llegadasRealesProbeSql()),
+    ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.
