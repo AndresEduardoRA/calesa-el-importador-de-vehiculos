@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Clock, ExternalLink, Loader2, Lock, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { CharCounter } from '@/components/ui/char-counter'
 import { Drawer } from '@/components/ui/drawer'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import {
@@ -30,6 +31,7 @@ import {
   type AdvanceStepState,
 } from '../../lib/advance-panel'
 import type { DecisionRequirementRow } from '../../lib/decision-card'
+import { VEHICLE_NOTE_MAX_BODY } from '../../lib/vehicle-timeline'
 
 /**
  * El botón de una fila de requisito. En teléfono ocupa 44 px de alto y se
@@ -337,9 +339,18 @@ export function AdvancePanel({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={3}
+              maxLength={VEHICLE_NOTE_MAX_BODY}
+              aria-describedby={`${noteId}-count`}
               placeholder="Queda en el historial del vehículo."
               className="textarea"
             />
+            <div className="mt-1 text-right">
+              <CharCounter
+                id={`${noteId}-count`}
+                length={note.length}
+                max={VEHICLE_NOTE_MAX_BODY}
+              />
+            </div>
           </div>
         </div>
       </Drawer>

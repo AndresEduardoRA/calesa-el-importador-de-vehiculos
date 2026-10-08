@@ -121,4 +121,12 @@ describe('BulkStateChangeModal: la ventana de la nota', () => {
     expect(onApply).toHaveBeenCalledTimes(1)
     expect(onApply.mock.calls[0]?.[2]).toBeNull()
   })
+
+  it('la ventana de la nota lleva el tope de 2000 y su contador (una más larga rechazaría el cambio)', async () => {
+    await click(/Avanzar con 1/)
+    const input =
+      document.body.querySelector<HTMLInputElement>('input[type="text"]')
+    expect(input?.getAttribute('maxlength')).toBe('2000')
+    expect(document.body.textContent).toContain('0 / 2000')
+  })
 })

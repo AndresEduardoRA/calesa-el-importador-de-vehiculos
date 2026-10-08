@@ -232,4 +232,51 @@ describe('bitacoraTileSummary', () => {
     expect(out.value).toBe('0 pasos')
     expect(out.hint).toBe('Sin movimientos registrados')
   })
+
+  it('cuenta las notas del bloc (sueltas y de fase) además de lo de siempre', () => {
+    const out = bitacoraTileSummary({
+      history: [{ changed_at: '2026-09-03T18:00:00Z' }],
+      elapsedDays: 3,
+      notesCount: 4,
+    })
+    expect(out.value).toBe('1 paso')
+    expect(out.hint).toBe('3 d de recorrido · último el 03 sep · 4 notas')
+  })
+
+  it('singular con una nota, y «0 notas» cuando hay pasos pero ninguna nota', () => {
+    const history = [{ changed_at: '2026-09-03T18:00:00Z' }]
+    expect(
+      bitacoraTileSummary({ history, elapsedDays: null, notesCount: 1 }).hint,
+    ).toBe('último el 03 sep · 1 nota')
+    expect(
+      bitacoraTileSummary({ history, elapsedDays: null, notesCount: 0 }).hint,
+    ).toBe('último el 03 sep · 0 notas')
+  })
+
+  it('sin pasos pero con notas, la carátula dice cuántas', () => {
+    const out = bitacoraTileSummary({
+      history: [],
+      elapsedDays: null,
+      notesCount: 2,
+    })
+    expect(out.value).toBe('0 pasos')
+    expect(out.hint).toBe('2 notas')
+  })
+
+  it('sin pasos y sin notas no escribe «0 notas»: dice que no hay nada', () => {
+    const out = bitacoraTileSummary({
+      history: [],
+      elapsedDays: null,
+      notesCount: 0,
+    })
+    expect(out.hint).toBe('Sin movimientos registrados')
+  })
+
+  it('sin notesCount (una pantalla que no monta el bloc) queda como era', () => {
+    const out = bitacoraTileSummary({
+      history: [{ changed_at: '2026-09-03T18:00:00Z' }],
+      elapsedDays: 3,
+    })
+    expect(out.hint).toBe('3 d de recorrido · último el 03 sep')
+  })
 })

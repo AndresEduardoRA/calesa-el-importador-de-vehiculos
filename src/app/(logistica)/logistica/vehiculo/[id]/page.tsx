@@ -17,6 +17,9 @@ import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metric
 import { VehiclePartsCard } from '@/features/repuestos/components/vehiculo/vehicle-parts-card'
 import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { getVehicleTimeline } from '@/features/logistica/queries/vehicle-timeline'
+import { VehicleNotesBlock } from '@/features/logistica/components/vehicle-notes'
+import { countTimelineNotes } from '@/features/logistica/lib/vehicle-timeline'
 import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
 import {
   getDeclarationTaxDueLabel,
@@ -132,6 +135,7 @@ export default async function VehicleLogisticsPage({
     outOfRule,
     waitEntries,
     belongsTo,
+    timeline,
   ] = await Promise.all([
     getVehicleMargin(id, permissions.canReadMargin),
     getVehicleTransportCard(id, permissions.canWriteTransport),
@@ -147,7 +151,15 @@ export default async function VehicleLogisticsPage({
     // «Pertenece a»: su grupo de embarque (por la referencia de su transporte)
     // y su declaración activa. Dos lecturas por `vehicle_id`, con la RLS.
     getVehicleBelongsTo(id),
+    // El bloc de notas: la línea de tiempo (cambios de fase + notas sueltas, con documentos).
+    getVehicleTimeline(id),
   ])
+
+  // Las URL firmadas que `getVehicleLogisticsData` ya generó para el cajón Documentos: el bloc
+  // abre los archivos de una nota por el MISMO camino, sin firmar nada otra vez.
+  const documentUrls = Object.fromEntries(
+    logistics.documents.map((d) => [d.id, d.signedUrl]),
+  )
 
   // El plazo de tributos de la declaración que ampara al vehículo, para la fila
   // «Declaración de aduana» de `Pertenece a`. Sale de `taxDueLabel()`, la MISMA
@@ -249,6 +261,18 @@ export default async function VehicleLogisticsPage({
         waits={waitEntries}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
+        notesCount={countTimelineNotes(timeline.entries)}
+        notesBlock={
+          <VehicleNotesBlock
+            vehicleId={vehicle.id}
+            entries={timeline.entries}
+            documentTypes={logistics.documentTypes}
+            documentUrls={documentUrls}
+            // La página ya cortó con 404 si no ve la logística del vehículo: quien llega acá escribe.
+            canWrite={logistics.hasAccess}
+            canAttach={permissions.canWriteDocuments}
+          />
+        }
         customsCard={
           <VehicleCustomsCard
             vehicleId={vehicle.id}

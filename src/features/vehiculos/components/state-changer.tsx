@@ -7,6 +7,7 @@ import { StatePill } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { contrastText } from '@/lib/utils'
 import { usePrompt } from '@/components/ui/use-confirm'
+import { VEHICLE_NOTE_MAX_BODY } from '@/features/logistica/lib/vehicle-timeline'
 import type { VehicleState } from '@/types/database'
 
 export function StateChanger({
@@ -45,7 +46,7 @@ export function StateChanger({
     // opcional: «Mover sin nota» (o enviar vacío) devuelve `''`.
     const note = await promptText(
       `Nota para el cambio a "${target.name}" (opcional):`,
-      { skipLabel: 'Mover sin nota' },
+      { skipLabel: 'Mover sin nota', maxLength: VEHICLE_NOTE_MAX_BODY },
     )
     if (note == null) {
       return

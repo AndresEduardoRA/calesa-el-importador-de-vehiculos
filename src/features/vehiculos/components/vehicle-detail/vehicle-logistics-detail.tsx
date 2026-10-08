@@ -93,7 +93,7 @@ import { MarginCard } from './margin-card'
  * reescribirlos.** `DocumentChecklistPanel` + `DocumentHistoryPanel`
  * (*Documentos*), `ExpensesPanel` + `MarginCard` (*Plata*),
  * `VehicleRelationsSection` (*Relaciones*) y `LogisticsStepper` +
- * `VehicleStateHistoryCard` (*Bitácora*) — lo nuevo es
+ * `VehicleStateHistoryCard` (*Bitácora*; en la página de logística, el bloc de notas) — lo nuevo es
  * `VehicleDrawerGrid`, el contenedor, y los números de la carátula
  * (`lib/vehicle-drawers.ts`, puro, con test), no el contenido. `LogisticsStepper`
  * no se modificó: sigue siendo el mismo componente que comparten
@@ -179,6 +179,8 @@ export function VehicleLogisticsDetail({
   onSaveTransport,
   customsCard = null,
   partsCard,
+  notesBlock = null,
+  notesCount,
 }: {
   vehicleId: string
   hasAccess: boolean
@@ -259,6 +261,15 @@ export function VehicleLogisticsDetail({
    * Sin ella la ficha queda con la fila de sólo lectura de «Pertenece a».
    */
   customsCard?: React.ReactNode
+  /**
+   * El bloc de notas del vehículo (S2), ya montado por la página como `partsCard` y
+   * `customsCard`: es de `logistica`, que sabe armarlo. Con él, el cajón *Bitácora* muestra la
+   * línea de tiempo del bloc —que ya incluye los cambios de fase— EN VEZ de `VehicleStateHistoryCard`.
+   * Sin él (`null`) queda el historial de sólo lectura de siempre.
+   */
+  notesBlock?: React.ReactNode
+  /** Cuántas notas trae el bloc, para la carátula del cajón. Sin él la carátula no las cuenta. */
+  notesCount?: number
 }) {
   if (!hasAccess) {
     return (
@@ -351,7 +362,11 @@ export function VehicleLogisticsDetail({
     }),
     plata: plataTileSummary({ expensesTotalUsd, margin }),
     relaciones: relationsTileSummary(),
-    bitacora: bitacoraTileSummary({ history, elapsedDays }),
+    bitacora: bitacoraTileSummary({
+      history,
+      elapsedDays,
+      ...(notesCount != null ? { notesCount } : {}),
+    }),
   }
 
   const bodies: Record<DrawerKey, React.ReactNode> = {
@@ -396,7 +411,9 @@ export function VehicleLogisticsDetail({
           elapsedDays={elapsedDays}
           remaining={remaining}
         />
-        <VehicleStateHistoryCard history={history} allStates={allStates} />
+        {notesBlock ?? (
+          <VehicleStateHistoryCard history={history} allStates={allStates} />
+        )}
       </div>
     ),
   }

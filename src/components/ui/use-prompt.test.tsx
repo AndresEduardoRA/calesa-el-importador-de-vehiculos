@@ -111,4 +111,23 @@ describe('usePrompt', () => {
     await click('Cancelar')
     expect(results).toEqual([null])
   })
+
+  describe('maxLength (tope del texto)', () => {
+    const input = () => document.body.querySelector('input[type="text"]')!
+
+    it('sin «maxLength» el campo no tiene tope ni contador (los demás usos no cambian)', async () => {
+      await open()
+      expect(input().hasAttribute('maxlength')).toBe(false)
+      expect(document.body.textContent).not.toContain(' / ')
+    })
+
+    it('con «maxLength» el campo lo lleva y se ve el contador, enlazado al campo', async () => {
+      await open({ maxLength: 2000 })
+      expect(input().getAttribute('maxlength')).toBe('2000')
+      expect(document.body.querySelector('#prompt-counter')?.textContent).toBe(
+        '0 / 2000',
+      )
+      expect(input().getAttribute('aria-describedby')).toBe('prompt-counter')
+    })
+  })
 })

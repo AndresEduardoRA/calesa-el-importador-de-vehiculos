@@ -272,6 +272,16 @@ describe('AdvancePanel — nada se mueve hasta confirmar', () => {
     expect(fileLink?.getAttribute('href')).toBe('https://files.test/mic.pdf')
   })
 
+  it('el campo «Nota (opcional)» lleva el tope de 2000 y su contador', () => {
+    render([row('dui', 'DUI', false)], [], vi.fn())
+    act(() => buttonByText('Avanzar a En nacionalización').click())
+
+    const note = document.body.querySelector('textarea') as HTMLTextAreaElement
+    expect(note.getAttribute('maxlength')).toBe('2000')
+    expect(note.getAttribute('aria-describedby')).toBeTruthy()
+    expect(document.body.textContent).toContain('0 / 2000')
+  })
+
   it('sin nada que frene, confirma por la action con la nota; un rechazo del RPC no cierra ni borra la nota', async () => {
     const onConfirm = vi
       .fn(async () => ({}) as { ok?: boolean; error?: string })

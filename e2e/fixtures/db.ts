@@ -6237,3 +6237,163 @@ export function vehicleCustomsRemovedCount(vehicleId: string): number {
        where vehicle_id = '${vehicleId}' and removed_at is not null`),
   )
 }
+
+// ── El bloc de notas del vehículo (S2) ─────────────────────────────────────────────────────────
+
+const BN_PREFIX = 'E2E BN'
+const BN_LOT = 'E2E-BN-'
+
+export interface BlocNotasFixture {
+  vehicle: { id: string; name: string; lot: string }
+  /** Una fase de origen (donde está el vehículo) y una de destino, con la transición configurada. */
+  phases: { fromName: string; toName: string }
+  /** Otro perfil del seed, autor de las notas "ajenas". */
+  otherAuthorId: string
+}
+
+/** Todo lo que crea la fixture, por el prefijo `E2E BN` y el lote `E2E-BN-` (las notas se van con el vehículo). */
+export function cleanupBlocNotas(): void {
+  psql(`
+    delete from vehicles where lot like '${BN_LOT}%';
+    delete from vehicle_states where name like '${BN_PREFIX} %';
+  `)
+}
+
+/**
+ * Dos fases propias con una transición entre ellas (sin requisitos) y un vehículo del owner en la de
+ * origen. Aislado del seed: ninguna fase ni vehículo de la semilla se toca.
+ */
+export function createBlocNotas({
+  withHistory = true,
+}: { withHistory?: boolean } = {}): BlocNotasFixture {
+  cleanupBlocNotas()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const otherAuthorId = psql(
+    `select id from profiles where id <> '${ownerId}' and is_active and not is_blocked order by id limit 1`,
+  )
+  const phase = (suffix: string, sort: number): string =>
+    psql(`
+      insert into vehicle_states
+        (name, sort_order, is_active, is_final, is_logistics_phase, allowed_roles, created_by)
+      values
+        ('${BN_PREFIX} ${suffix} ${ts}', ${sort}, true, false, true,
+         array['owner','admin']::user_role[], '${ownerId}')
+      returning id`)
+  const fromId = phase('Origen', 9960)
+  const toId = phase('Destino', 9961)
+  psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${fromId}', '${toId}', '${ownerId}')`)
+  const lot = `${BN_LOT}${ts}`
+  const name = `${BN_PREFIX} Vehículo ${ts}`
+  const id = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('${lot}', '${name}', '${fromId}', '${ownerId}')
+    returning id`)
+  // Un vehículo real siempre tiene su entrada al flujo en el historial; sin ella no hay «fase en la que estaba».
+  if (withHistory) {
+    psql(`
+      insert into vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, changed_at)
+      values ('${id}', null, '${fromId}', '${ownerId}', now() - interval '1 day')`)
+  }
+  return {
+    vehicle: { id, name, lot },
+    phases: {
+      fromName: `${BN_PREFIX} Origen ${ts}`,
+      toName: `${BN_PREFIX} Destino ${ts}`,
+    },
+    otherAuthorId,
+  }
+}
+
+/** Una nota de OTRA persona, puesta por detrás de la app (por postgres: el autor lo elige la fixture). */
+export function addNoteBehindTheApp(
+  vehicleId: string,
+  authorId: string,
+  body: string,
+): string {
+  return psql(`
+    insert into vehicle_notes (vehicle_id, body, created_by)
+    values ('${vehicleId}', '${body}', '${authorId}')
+    returning id`)
+}
+
+/** Borra suave una nota por detrás de la app: lo que haría OTRA pestaña. */
+export function deleteNoteBehindTheApp(noteId: string): void {
+  psql(
+    `update vehicle_notes set deleted_at = now(), deleted_by = created_by where id = '${noteId}'`,
+  )
+}
+
+/** Lo que la base guardó del bloc de un vehículo, para comparar con lo que se ve. */
+export function blocNotasFacts(vehicleId: string): {
+  notes: string[]
+  deletedNotes: number
+  phaseNotes: number
+  historyNotes: string[]
+  documents: { filename: string; status: string; type: string }[]
+  linkedDocuments: number
+} {
+  const rows = (sql: string): string[] =>
+    psql(sql)
+      .split('\n')
+      .filter((l) => l !== '')
+  return {
+    notes: rows(
+      `select body from vehicle_notes where vehicle_id = '${vehicleId}' and deleted_at is null order by created_at`,
+    ),
+    deletedNotes: Number(
+      psql(
+        `select count(*) from vehicle_notes where vehicle_id = '${vehicleId}' and deleted_at is not null`,
+      ),
+    ),
+    phaseNotes: Number(
+      psql(
+        `select count(*) from vehicle_notes where vehicle_id = '${vehicleId}' and history_id is not null`,
+      ),
+    ),
+    historyNotes: rows(
+      `select coalesce(note, '') from vehicle_state_history where vehicle_id = '${vehicleId}' order by changed_at`,
+    ),
+    documents: rows(`
+      select d.filename || '|' || d.status || '|' || t.name
+        from vehicle_documents d join document_types t on t.id = d.document_type_id
+       where d.vehicle_id = '${vehicleId}' and d.deleted_at is null
+       order by d.created_at`).map((l) => {
+      const [filename = '', status = '', type = ''] = l.split('|')
+      return { filename, status, type }
+    }),
+    linkedDocuments: Number(
+      psql(`
+        select count(*) from vehicle_note_documents l
+          join vehicle_notes n on n.id = l.note_id
+         where n.vehicle_id = '${vehicleId}'`),
+    ),
+  }
+}
+
+/**
+ * Un cambio de fase con nota en `vehicle_state_history` SIN fila en `vehicle_notes`, puesto por detrás
+ * de la app: lo que traen los cambios anteriores al bloc y el automático de la subasta (sólo lectura).
+ */
+export function addHistoryNoteBehindTheApp(
+  vehicleId: string,
+  note: string,
+): void {
+  psql(`
+    insert into vehicle_state_history (vehicle_id, from_state_id, to_state_id, changed_by, note)
+    select '${vehicleId}', null, current_state_id,
+           (select id from profiles where email = 'owner@importadora.bo'), '${note}'
+      from vehicles where id = '${vehicleId}'`)
+}
+
+/** El id de la nota viva MÁS NUEVA del vehículo (para tocarla por detrás de la app). */
+export function latestNoteId(vehicleId: string): string {
+  return psql(`
+    select id from vehicle_notes
+     where vehicle_id = '${vehicleId}' and deleted_at is null
+     order by created_at desc limit 1`)
+}

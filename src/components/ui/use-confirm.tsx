@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import { CharCounter } from '@/components/ui/char-counter'
 import { Modal } from '@/components/ui/modal'
 
 interface ConfirmOptions {
@@ -91,6 +92,11 @@ interface PromptOptions extends Omit<ConfirmOptions, 'details'> {
    * «Cancelar» y cerrar la ventana nunca siguen adelante: resuelven `null`.
    */
   skipLabel?: string
+  /**
+   * Tope de caracteres del texto: el campo no deja escribir más y se muestra el contador.
+   * Sin pasarlo, el campo es como siempre (sin tope ni contador).
+   */
+  maxLength?: number
 }
 
 /**
@@ -140,8 +146,23 @@ export function usePrompt() {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={request.options?.placeholder}
+          {...(request.options?.maxLength != null
+            ? {
+                maxLength: request.options.maxLength,
+                'aria-describedby': 'prompt-counter',
+              }
+            : {})}
           className="mt-3 w-full rounded-lg border border-(--color-line) bg-(--color-paper) px-3 py-2 text-sm"
         />
+        {request.options?.maxLength != null && (
+          <div className="mt-1 text-right">
+            <CharCounter
+              id="prompt-counter"
+              length={value.length}
+              max={request.options.maxLength}
+            />
+          </div>
+        )}
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"

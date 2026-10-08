@@ -196,3 +196,16 @@ export function buildVehicleTimeline(
     return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
   })
 }
+
+/**
+ * Cuántas notas hay a la vista en la línea de tiempo: las sueltas y las de cada cambio de
+ * fase (editables o de sólo lectura). Es el número de la carátula del cajón *Bitácora*.
+ * La nota de fase que su autor borró no cuenta (la línea de tiempo ya la saca), y un cambio
+ * de fase sin nota tampoco.
+ */
+export function countTimelineNotes(entries: readonly TimelineEntry[]): number {
+  return entries.reduce(
+    (n, e) => n + (e.kind === 'note' ? 1 : e.note != null ? 1 : 0),
+    0,
+  )
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildVehicleTimeline,
+  countTimelineNotes,
   type RawMove,
   type RawNote,
   type TimelineDocument,
@@ -369,5 +370,40 @@ describe('buildVehicleTimeline: autoría y edición', () => {
     })
     expect(noteOf(entries, 'sin').editedAt).toBeNull()
     expect(noteOf(entries, 'con').editedAt).toBe('2026-09-11T15:00:00Z')
+  })
+})
+
+describe('countTimelineNotes', () => {
+  it('cuenta las sueltas y las de cada cambio de fase (editables y de sólo lectura); un cambio sin nota no suma', () => {
+    const entries = buildVehicleTimeline({
+      ...base,
+      moves: [
+        move({
+          id: 'm1',
+          changedAt: '2026-09-01T15:00:00Z',
+          note: 'sola en historial',
+        }),
+        move({ id: 'm2', changedAt: '2026-09-02T15:00:00Z', note: 'editable' }),
+        move({ id: 'm3', changedAt: '2026-09-03T15:00:00Z' }),
+      ],
+      notes: [
+        note({ id: 'n1', historyId: 'm2', createdAt: '2026-09-02T15:00:00Z' }),
+        note({ id: 'n2', createdAt: '2026-09-04T15:00:00Z' }),
+      ],
+    })
+    expect(countTimelineNotes(entries)).toBe(3)
+  })
+
+  it('una nota borrada (suelta o de fase) no cuenta, y sin nada son cero', () => {
+    const entries = buildVehicleTimeline({
+      ...base,
+      moves: [move({ id: 'm1', note: 'texto' })],
+      notes: [
+        note({ id: 'n1', historyId: 'm1', deletedAt: '2026-09-12T15:00:00Z' }),
+        note({ id: 'n2', deletedAt: '2026-09-12T15:00:00Z' }),
+      ],
+    })
+    expect(countTimelineNotes(entries)).toBe(0)
+    expect(countTimelineNotes([])).toBe(0)
   })
 })

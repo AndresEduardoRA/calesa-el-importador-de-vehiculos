@@ -6,6 +6,7 @@ import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import { usePrompt } from '@/components/ui/use-confirm'
+import { VEHICLE_NOTE_MAX_BODY } from '../../lib/vehicle-timeline'
 import { nameTransitionBlock } from '../../lib/state-transition'
 import type {
   BulkTransitionApplyInput,
@@ -177,7 +178,7 @@ export function BulkStateChangeModal({
     // opcional: «Mover sin nota» (o enviar vacío) devuelve `''`.
     const note = await promptText(
       `Nota para el cambio de estado de estos ${eligible.length} vehículo(s) (opcional):`,
-      { skipLabel: 'Mover sin nota' },
+      { skipLabel: 'Mover sin nota', maxLength: VEHICLE_NOTE_MAX_BODY },
     )
     if (note == null) {
       return

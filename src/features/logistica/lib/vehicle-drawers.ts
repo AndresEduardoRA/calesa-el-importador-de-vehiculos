@@ -120,28 +120,39 @@ export function relationsTileSummary(): DrawerTileSummary {
 }
 
 /**
- * *Bitácora* — pasos del recorrido, días acumulados, fecha del último.
+ * *Bitácora* — pasos del recorrido, días acumulados, fecha del último y, desde S2, cuántas
+ * notas hay en el bloc (sueltas y de cambio de fase: `countTimelineNotes`).
  *
  * `history` ya viene `changed_at desc` (mismo orden que pide
  * `getVehicleLogisticsPageData`), así que el primero es el último
- * movimiento — no hay que volver a ordenar acá.
+ * movimiento — no hay que volver a ordenar acá. `notesCount` es opcional: sin él
+ * (una pantalla que no monta el bloc) la carátula queda como era.
  */
 export function bitacoraTileSummary({
   history,
   elapsedDays,
+  notesCount,
 }: {
   history: { changed_at: string }[]
   elapsedDays: number | null
+  notesCount?: number
 }): DrawerTileSummary {
   const lastAt = history[0]?.changed_at ?? null
 
   const parts = [
     elapsedDays != null ? `${elapsedDays} d de recorrido` : null,
     lastAt ? `último el ${fmtDayMonth(lastAt)}` : null,
+    notesCount != null
+      ? `${notesCount} nota${notesCount === 1 ? '' : 's'}`
+      : null,
   ].filter((p): p is string => p != null)
 
   return {
     value: `${history.length} paso${history.length === 1 ? '' : 's'}`,
-    hint: parts.length > 0 ? parts.join(' · ') : 'Sin movimientos registrados',
+    // Un vehículo sin pasos ni notas no muestra «0 notas»: lo que dice es que no hay nada.
+    hint:
+      parts.length > 0 && !(history.length === 0 && !notesCount)
+        ? parts.join(' · ')
+        : 'Sin movimientos registrados',
   }
 }

@@ -2081,6 +2081,12 @@ actions—; **la pantalla no existe todavía**. El porqué de cada decisión y l
   (_editable_ si tiene fila en `vehicle_notes`; si no, la del historial, _de sólo lectura_; si la editable se
   borró, sin nota) y las notas sueltas ubicadas por su momento entre fases, con sus documentos. Los
   documentos viajan embebidos, sin firmar: la pantalla pide la URL del archivo al abrirlo.
+- **La pantalla (S2)**: `components/vehicle-notes/` (`VehicleNotesBlock`, cliente: dueño de qué nota se edita y del
+  borrado; formulario de nota nueva, edición en el lugar y filas de la línea de tiempo) dentro del cajón _Bitácora_
+  de `/logistica/vehiculo/[id]`, en lugar de `VehicleStateHistoryCard` (la ficha comercial lo conserva). Los
+  archivos se abren con las URL que la página ya firmó para _Documentos_; quitar un archivo de una nota queda
+  fuera. El tope de 2000 también está, con contador, en las notas de cambio de fase (`StateChanger`,
+  `BulkStateChangeModal`, `AdvancePanel`). e2e: `e2e/vehiculo-bloc-de-notas.spec.ts`.
 - **Qué mira cada red**: `lib/vehicle-notes.sql-parity.test.ts` (forma + conducta, desde
   `test/sql-parity/vehicle-notes-probe.ts`), `vehicle-timeline.test.ts`, `vehicle-note-files.test.ts`,
   `actions/vehicle-note-actions.test.ts` y `queries/vehicle-note-files.client.test.ts`.
