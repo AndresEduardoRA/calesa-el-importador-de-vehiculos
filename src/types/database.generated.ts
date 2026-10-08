@@ -7129,6 +7129,7 @@ export type Database = {
           deleted_at: string | null
           deleted_by: string | null
           document_type_id: string
+          expires_on: string | null
           filename: string | null
           id: string
           is_client_visible: boolean
@@ -7151,6 +7152,7 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           document_type_id: string
+          expires_on?: string | null
           filename?: string | null
           id?: string
           is_client_visible?: boolean
@@ -7173,6 +7175,7 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           document_type_id?: string
+          expires_on?: string | null
           filename?: string | null
           id?: string
           is_client_visible?: boolean

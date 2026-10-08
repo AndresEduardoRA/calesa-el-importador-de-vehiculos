@@ -2,6 +2,7 @@
 
 import { Check, Loader2, Lock, Trash2, X } from 'lucide-react'
 import { fmtDate } from '@/lib/dates'
+import { isDocumentInForce } from '@/features/logistica/lib/document-expiry'
 import {
   acceptForMimeTypes,
   formatMimeGroupsLabel,
@@ -10,6 +11,7 @@ import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
+import { DocumentExpiryTag } from '../document-expiry-tag'
 import { TypedUploadButton } from './typed-upload-button'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -67,7 +69,10 @@ export function MultiDocumentChecklistRow({
   embedded?: boolean
 }) {
   const isUploading = uploadingTypeId === requirement.documentTypeId
-  const approvedCount = documents.filter((d) => d.status === 'approved').length
+  // Paso 4: un aprobado vencido no cuenta, como en la base.
+  const approvedCount = documents.filter(
+    (d) => d.status === 'approved' && isDocumentInForce(d.expires_on),
+  ).length
   const format = formatMimeGroupsLabel(requirement.allowedMimeTypes)
   const accept = acceptForMimeTypes(requirement.allowedMimeTypes)
   const countLabel =
@@ -157,6 +162,12 @@ export function MultiDocumentChecklistRow({
                 <span className="text-[10.5px] text-(--color-ink-faint)">
                   {fmtDate(d.created_at)}
                   {d.status === 'rejected' && d.notes ? ` · ${d.notes}` : ''}
+                </span>
+                <span className="block">
+                  <DocumentExpiryTag
+                    expiresOn={d.expires_on}
+                    status={d.status}
+                  />
                 </span>
               </div>
 

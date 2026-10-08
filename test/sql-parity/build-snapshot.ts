@@ -147,6 +147,10 @@ import {
   parseChaperiaRequisitoProbe,
 } from './chaperia-requisito-probe'
 import {
+  documentosVencidosProbeSql,
+  parseDocumentosVencidosProbe,
+} from './documentos-vencidos-probe'
+import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
 } from './llegadas-reales-probe'
@@ -734,6 +738,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // presupuesto que sube, dólar paralelo) y la edición del umbral.
     chaperiaRequisitoProbe: parseChaperiaRequisitoProbe(
       psql(chaperiaRequisitoProbeSql()),
+    ),
+    // Paso 4 de chapería/llegadas/vencimientos (docs/DECISIONES.md, 2026-10-08): un documento vencido
+    // no cuenta — con todos los vencimientos en NULL todo da lo mismo que antes (contra un golden capturado
+    // antes de la migración), y con fecha: la RPC, «fuera de regla», los lectores, H2 y la auditoría.
+    documentosVencidosProbe: parseDocumentosVencidosProbe(
+      psql(documentosVencidosProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

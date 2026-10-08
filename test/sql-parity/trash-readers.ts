@@ -331,6 +331,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_payments'],
     why: 'Trigger de auditoría de su propia fila. Los pagos nunca se marcan (§2.2), así que la papelera no lo dispara.',
   },
+  'public.log_vehicle_document_expiry_change': {
+    kind: 'no-lee-filas',
+    tables: ['vehicle_documents'],
+    why: 'Trigger de auditoría de su propia fila (el vencimiento, 20261008150000): copia la fecha de antes y la de después a audit_logs y no lee otras filas. Mandar un vehículo a la papelera no escribe vehicle_documents (lo esconde la RESTRICTIVE), así que no lo dispara.',
+  },
   'public.log_vehicle_changes': {
     kind: 'no-lee-filas',
     tables: ['vehicles'],

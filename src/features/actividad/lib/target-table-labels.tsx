@@ -24,6 +24,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   office_vehicles: 'Vehículo (Oficina)',
   vehicle_payments: 'Pago de vehículo',
   vehicle_bodywork: 'Chapería del vehículo',
+  vehicle_documents: 'Documento de vehículo',
   vehicle_states: 'Estado de vehículo',
   vehicle_state_transitions: 'Transición de estado',
   vehicle_state_requirements: 'Requisito de fase',
@@ -101,6 +102,7 @@ export function TargetTableIcon({
     case 'china_quote_units':
     case 'china_unit_transport':
       return <Car size={size} className={className} />
+    case 'vehicle_documents':
     case 'vehicle_state_requirements':
     case 'part_state_requirements':
     case 'china_unit_state_requirements':

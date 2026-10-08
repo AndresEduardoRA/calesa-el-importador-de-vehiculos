@@ -49,6 +49,9 @@ export interface PendingNoteFile {
   file: File
   /** `''` = todavía sin elegir. */
   documentTypeId: string
+  /** «Vence el» (`YYYY-MM-DD`), opcional (paso 4 de chapería, llegadas y vencimientos). Sin
+   *  cargar = sin fecha. */
+  expiresOn?: string | null
 }
 
 /** ¿Se puede guardar? Todos los archivos tienen su tipo. */
@@ -58,5 +61,10 @@ export function filesHaveTypes(files: readonly PendingNoteFile[]): boolean {
 
 /** Lo que recibe `saveNoteWithFiles` / `attachFilesToNote`. */
 export function toNoteFileInputs(files: readonly PendingNoteFile[]) {
-  return files.map(({ file, documentTypeId }) => ({ file, documentTypeId }))
+  return files.map(({ file, documentTypeId, expiresOn }) => ({
+    file,
+    documentTypeId,
+    // Sólo si se cargó: sin fecha, el documento sube como siempre.
+    ...(expiresOn ? { expiresOn } : {}),
+  }))
 }

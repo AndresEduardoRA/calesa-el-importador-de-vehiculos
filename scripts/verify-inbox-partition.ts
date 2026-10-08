@@ -285,7 +285,9 @@ f as (
                  select 1 from public.vehicle_documents d
                   where d.vehicle_id = v.id
                     and d.document_type_id = r.document_type_id
-                    and d.status = 'approved' and d.deleted_at is null))) as is_blocked
+                    and d.status = 'approved' and d.deleted_at is null
+                    -- Paso 4: un vencido no cuenta (la misma línea que logistics_inbox_facts).
+                    and (d.expires_on is null or d.expires_on >= (now() at time zone 'America/La_Paz')::date)))) as is_blocked
     from v
 )
 select case

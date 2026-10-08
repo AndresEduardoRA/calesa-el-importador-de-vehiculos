@@ -563,6 +563,10 @@ export const MANIFEST_FUNCTIONS = [
   '_vehicle_trash_wait_lift_rows',
   'trg_vehicles_trash_wait_lift',
   'vehicle_trash_wait_preview',
+  // logistica/lib/documentos-vencidos.sql-parity.test.ts (paso 4 de chapería): la auditoría del
+  // vencimiento, y las tareas de documentos (nombran vehicle_documents y NO son la cuenta: no cambian).
+  'log_vehicle_document_expiry_change',
+  'logistics_document_task_facts',
 ] as const
 
 /**
@@ -1379,6 +1383,9 @@ export const MANIFEST_TRIGGERS = [
   'trg_vehicle_expenses_customs_keep_a',
   'trg_expense_categories_customs_keep_b',
   'trg_expense_categories_customs_keep_a',
+  // logistica/lib/documentos-vencidos.sql-parity.test.ts (paso 4 de chapería): cambiar un
+  // vencimiento se audita.
+  'trg_vehicle_documents_expiry_audit',
 ] as const
 
 /**
@@ -1388,6 +1395,8 @@ export const MANIFEST_TRIGGERS = [
  * hay dos con el mismo nombre en `public`.
  */
 export const MANIFEST_CHECK_CONSTRAINTS = [
+  // logistica/lib/documentos-vencidos.sql-parity.test.ts (paso 4): el vencimiento no es anterior a la emisión.
+  'vehicle_documents_expires_on_check',
   // logistica/lib/chaperia.sql-parity.test.ts (paso 2): el propósito cerrado de un pago y la moneda,
   // el monto y las notas del presupuesto de chapería.
   'vehicle_payments_purpose_chk',
@@ -1579,6 +1588,11 @@ export const MANIFEST_PROBES = [
   // tarjeta y el lector de TS). Un lector nuevo es rojo hasta que se decide
   // (chaperia-requisito.sql-parity.test.ts).
   '_vehicle_bodywork_fact',
+  // Paso 4 de chapería: quién nombra vehicle_documents (cada una, decidida: es la cuenta de aprobados
+  // vivos y lleva la línea del vencimiento, o no lo es) y quién nombra expires_on. Una función nueva
+  // en cualquiera de las dos listas es roja hasta que se decide (documentos-vencidos.sql-parity.test.ts).
+  'vehicle_documents',
+  'expires_on',
 ] as const
 
 /**

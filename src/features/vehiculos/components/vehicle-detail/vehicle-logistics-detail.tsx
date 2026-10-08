@@ -14,7 +14,10 @@ import type {
   VehicleStateHistory,
   VehicleTransport,
 } from '@/types/database'
-import { approvedDocumentCounts } from '@/features/logistica/lib/document-progress'
+import {
+  approvedDocumentCounts,
+  oneFileTypeIds,
+} from '@/features/logistica/lib/document-progress'
 import { nextBoardPhase } from '@/features/logistica/lib/next-phase'
 import { buildPhaseRailColumns } from '@/features/logistica/lib/phase-rail'
 import {
@@ -397,6 +400,9 @@ export function VehicleLogisticsDetail({
           documents={documents}
           documentTypes={documentTypes}
           canWrite={canWriteDocuments}
+          oneFileTypeIds={oneFileTypeIds(
+            Object.values(requirementsByState).flat(),
+          )}
         />
       </div>
     ),

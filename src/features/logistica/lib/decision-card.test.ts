@@ -224,11 +224,16 @@ describe('buildDecisionCard — cantidad de archivos', () => {
   const doc = (typeId: string, status: string) => ({
     document_type_id: typeId,
     status,
+    expires_on: null,
   })
 
   function cardFor(
     requirement: Pick<PhaseRequirement, 'minFiles' | 'maxFiles'>,
-    documents: { document_type_id: string; status: string }[],
+    documents: {
+      document_type_id: string
+      status: string
+      expires_on: string | null
+    }[],
   ) {
     return buildDecisionCard({
       target: nacionalizacion,

@@ -39,6 +39,7 @@ function makeDoc(
     size_bytes: 1024,
     issued_at: null,
     received_at: null,
+    expires_on: null,
     reviewed_at: null,
     notes: null,
     created_at: '2026-01-01T00:00:00Z',

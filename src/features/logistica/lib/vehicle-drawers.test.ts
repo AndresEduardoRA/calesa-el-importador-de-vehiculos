@@ -49,6 +49,15 @@ function step(
   }
 }
 
+/** Un documento de la carátula: su estado, su tipo y su vencimiento (paso 4). */
+function doc(
+  status: string,
+  documentTypeId = 'x',
+  expiresOn: string | null = null,
+) {
+  return { status, document_type_id: documentTypeId, expires_on: expiresOn }
+}
+
 describe('documentsTileSummary', () => {
   const STEPS = [
     step('a', 30, 'completo'),
@@ -93,7 +102,7 @@ describe('documentsTileSummary', () => {
       ]),
       steps: STEPS,
       currentState: STEPS[1]!.state,
-      documents: [{ status: 'approved' }, { status: 'approved' }],
+      documents: [doc('approved', 'x1'), doc('approved', 'x2')],
     })
     // x1 y x2 (hasta la actual) están aprobados; x3 (posterior) no cuenta.
     expect(out.value).toBe('2 de 2')
@@ -138,13 +147,51 @@ describe('documentsTileSummary', () => {
       steps: STEPS,
       currentState: null,
       documents: [
-        { status: 'uploaded' },
-        { status: 'uploaded' },
-        { status: 'approved' },
-        { status: 'rejected' },
+        doc('uploaded'),
+        doc('uploaded'),
+        doc('approved'),
+        doc('rejected'),
       ],
     })
     expect(out.hint).toBe('2 por revisar')
+  })
+
+  it('paso 4: suma «· 1 vencido» por tipo aprobado que venció sin un reemplazo vigente', () => {
+    const base = {
+      requirementsByState: {},
+      approvedCounts: new Map<string, number>(),
+      steps: STEPS,
+      currentState: null,
+    }
+    expect(
+      documentsTileSummary({
+        ...base,
+        documents: [
+          doc('approved', 'seguro', '2020-01-01'),
+          doc('approved', 'seguro', '2019-01-01'),
+          doc('uploaded', 'permiso'),
+        ],
+      }).hint,
+    ).toBe('1 por revisar · 1 vencido')
+    expect(
+      documentsTileSummary({
+        ...base,
+        documents: [
+          doc('approved', 'seguro', '2020-01-01'),
+          doc('approved', 'sat', '2020-01-01'),
+        ],
+      }).hint,
+    ).toBe('0 por revisar · 2 vencidos')
+    // Con un reemplazo vigente (o sin fecha), el tipo no está vencido.
+    expect(
+      documentsTileSummary({
+        ...base,
+        documents: [
+          doc('approved', 'seguro', '2020-01-01'),
+          doc('approved', 'seguro', null),
+        ],
+      }).hint,
+    ).toBe('0 por revisar')
   })
 
   it('con mín. 2 y un solo aprobado cuenta 1 de 2, igual que el checklist', () => {
@@ -164,7 +211,7 @@ describe('documentsTileSummary', () => {
       approvedCounts: new Map([['x1', 1]]),
       steps: STEPS,
       currentState: STEPS[0]!.state,
-      documents: [{ status: 'approved' }, { status: 'uploaded' }],
+      documents: [doc('approved', 'x1'), doc('uploaded', 'x1')],
     })
     expect(out.value).toBe('1 de 2')
     expect(out.hint).toBe('1 por revisar')

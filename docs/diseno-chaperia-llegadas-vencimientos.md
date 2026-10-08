@@ -1503,3 +1503,133 @@ ninguna fase lo pida, así que el vehículo sí puede cumplirlo. No se encontró
    viven en `chaperia-requisito-probe.ts`, que lee `vehicle_out_of_rule` y la RPC real. La sonda H3
    genérica (`phase-out-of-rule-probe.ts`) es una máquina de casos para los tres flujos con naviera y
    contenedor; meterle la chapería la deformaba.
+
+## 13. Revisión 2026-10-08: documento vencido
+
+> **El dueño decidió (2026-10-08, D6): un documento vencido cuenta como si faltara.** «Bloqueante» es el
+> interruptor de siempre de cada requisito: si el de la fase destino bloquea, el vencido frena; si sólo
+> avisa, avisa. Un documento que vence con el vehículo ya dentro de una fase que lo pide no mueve a nadie
+> ni rechaza nada: el vehículo queda «fuera de regla» (H3), que usa la misma cuenta. Son la alternativa
+> (a) de C1 y la (a) de C2 (§4.1); (b) y (c) de C2 quedan descartadas. Por defecto (§8): vence al
+> terminar el día D en hora de La Paz (D9), el motivo de rechazo no dice «(vencido)» (D11) y corregir un
+> vencimiento no dispara H2 (D12).
+>
+> **Paso 4 = la regla.** La columna, la línea en la cuenta, los lectores, el espejo TS, la auditoría y la
+> pantalla mínima (cargar, mostrar y corregir la fecha). La fecha es **opcional en cualquier documento**:
+> en este paso no existe «tipo que vence». Qué tipo vence, los avisos, «Pedir renovación» y la fecha
+> obligatoria al aprobar son el paso 5.
+>
+> **Estado: construido el 2026-10-08** en `supabase/migrations/20261008150000_documentos_vencidos.sql`
+> (sólo local; producción la aplica el dueño a mano, con los `SELECT` de la cabecera antes y después).
+> La lista de §13.2 se escribió antes de codear y es la final: no apareció ninguna copia más.
+
+### 13.1 La línea
+
+```sql
+and (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)
+```
+
+Idéntica (recortada) en cada copia que cambia. Sin `current_date`: es UTC y a las 20:00 de Bolivia ya es el
+día siguiente. Sin comentario adentro de la cuenta: `phase-permanence` compara el bloque del `count(` al
+`group by` sin quitar comentarios, y el diff contra el cuerpo anterior tiene que ser esa línea y nada más.
+
+### 13.2 Todas las copias de la cuenta, y qué se decidió de cada una
+
+Buscadas en el catálogo de la base local (todas las funciones y vistas que nombran `vehicle_documents`,
+en `public` y en `web`), en `src/` y en `scripts/`. Cuerpos vigentes verificados: `change_vehicle_state`,
+`logistics_chain_summary` y `logistics_inbox_facts` son los de `20261008130000_umbral_por_requisito.sql`
+(3a); el 3b (`20261008140000`) **no** los redefine (sólo los nombra en comentarios). Las demás son las del
+aplastado.
+
+**SQL — la cuenta de aprobados vivos. Cambian (la línea, nada más):**
+
+| #   | Función                                            | Dónde (cuerpo vigente)    | Qué es                                                                                  |
+| --- | -------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------- |
+| 1   | `change_vehicle_state`, CTE `doc_reqs`             | `20261008130000:306-322`  | La regla                                                                                |
+| 2   | `_vehicle_doc_requirement_counts`                  | `esquema.sql:2627-2647`   | H2 (`_vehicle_phase_kept`, `_vehicle_phase_keep_check`)                                 |
+| 3   | `_vehicle_doc_matching_count`                      | `esquema.sql:2598-2611`   | H3 (`_vehicle_out_of_rule_missing`, `_vehicle_requirement_unmet` → «cuántos quedarían») |
+| 4   | `logistics_admin_operations_facts`, CTE `approved` | `esquema.sql:11995-12004` | Panel de operaciones del admin (aprobados por tipo; el bloqueo lo decide TS)            |
+| 5   | `logistics_chain_summary`, CTE `approved`          | `20261008130000:565-571`  | La Cadena: aprobados/esperados                                                          |
+| 6   | `logistics_chain_summary`, CTE `blocked`           | `20261008130000:610-617`  | La Cadena: «bloqueado»                                                                  |
+| 7   | `logistics_document_coverage`, CTE `approved`      | `esquema.sql:12613-12620` | Cobertura documental por etapa (métrica #5)                                             |
+| 8   | `logistics_inbox_facts`, CTE `missing`             | `20261008130000:713-719`  | La Bandeja: «bloqueado» / «listo para avanzar»                                          |
+
+**Heredan sin redefinirse** (llaman a 1-3): `_vehicle_phase_kept`, `_vehicle_phase_keep_check`,
+`_vehicle_out_of_rule_missing`, `_vehicle_requirement_unmet`, `vehicle_requirement_impact`,
+`vehicle_out_of_rule` y `preview_vehicle_state_changes` (corre la RPC real). `_doc_requirement_shortfall`
+redacta con el número que le pasan y **no cambia** (D11: el mensaje es el de siempre, byte a byte).
+
+**SQL — nombran `vehicle_documents` pero NO son esa cuenta. No cambian:**
+
+| Función / vista                                                                                                                                                                      | Qué hace                                                                                                        | Por qué no                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logistics_document_task_facts` (`esquema.sql:12665`)                                                                                                                                | «Falta» = **no existe ninguna fila viva** del tipo (cualquier estado); «presente» = filas `uploaded`/`rejected` | No cuenta aprobados. Un aprobado vencido no es «falta» ni «presente»: no genera tarea. Pedir la renovación como tarea es el paso 5. No dice «listo para avanzar» de nadie |
+| vista `logistics_vehicles.pending_docs_count`                                                                                                                                        | Cuenta `uploaded`                                                                                               | Es «por revisar»                                                                                                                                                          |
+| `web.portal_snapshot`, `web.portal_document_path`                                                                                                                                    | Portal del cliente: lista y descarga                                                                            | El portal no cambia (§5, §9)                                                                                                                                              |
+| `trash_bulk_candidates`                                                                                                                                                              | «Tiene algún documento vivo»                                                                                    | Existencia, no requisito                                                                                                                                                  |
+| `delete_vehicle_document`, `delete_document_type`, `get_document_type_reference_counts`, `storage_object_refcount`, `_trash_purge_one`, `enforce_vehicle_note_document_same_vehicle` | Borrado, referencias, papelera                                                                                  | No evalúan requisitos                                                                                                                                                     |
+| `logistics_customs_tax_status`                                                                                                                                                       | Sólo lo nombra en un comentario                                                                                 | —                                                                                                                                                                         |
+| Repuestos y China (`change_part_item_state`, `change_china_unit_state` y sus `_*_doc_requirement_counts` / `_*_doc_matching_count`)                                                  | Otras tablas (`part_item_documents`, `china_unit_documents`), sin `expires_on`                                  | Extenderlo es otra decisión (§9). `part-item-documents.sql-parity.test.ts` declara la divergencia: la línea existe **sólo** en vehículos                                  |
+
+**TypeScript — espejos de la cuenta. Cambian:**
+
+| Dónde                                                                                                                  | Qué                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `src/features/logistica/lib/document-progress.ts:22-32, 137-150` (`approvedDocumentTypeIds`, `approvedDocumentCounts`) | El predicado con `boliviaToday()`; `expires_on` pasa a ser obligatorio en la entrada (un lector que no lo pida no compila) |
+| `src/features/logistica/queries/bulk-transition.ts:226-231` (vista previa del lote)                                    | **No lo listaba el diseño.** `.eq('status','approved')` + el mismo filtro de vigencia                                      |
+| `src/features/logistica/queries/entity-vehicle-readiness.ts:77-82` (embarque/declaración: «Listo para avanzar»)        | **No lo listaba el diseño.** Igual                                                                                         |
+| `src/features/logistica/queries/logistics-vehicles-list.ts:328-333` (columna de progreso y motivo de la lista)         | **No lo listaba el diseño.** Igual                                                                                         |
+| `src/features/logistica/lib/advance-panel.ts:150-152` (paso guiado: `approvedCount`)                                   | **No lo listaba el diseño.** Cuenta sólo vigentes                                                                          |
+| `src/features/vehiculos/components/vehicle-detail/document-checklist/document-checklist-row-multi.tsx:70`              | **No lo listaba el diseño.** La cuenta «N de M» de un requisito de varios                                                  |
+| `src/features/vehiculos/queries/vehicle-logistics.ts:150-155`, `vehicle-logistics-reference.ts:78`                     | Piden `expires_on` (lo exige el tipo de `document-progress`)                                                               |
+
+Heredan del SQL sin cambio: `admin-operations.ts` (hechos 4), `getDocumentCoverage` (7), `chain-summary.ts`
+(5-6) y la Bandeja (8). `document-task-buckets.ts` es el TS de `logistics_document_task_facts` y queda
+igual, por la misma razón que su SQL. `vehicle-logistics-summary.client.ts:52` cuenta «por revisar». El
+explorador de Archivos (`logistics-files.ts`) lista por estado y no evalúa requisitos: no cambia.
+
+**Scripts — oráculos que comparan contra los lectores. Cambian** (con el demo sin fechas la salida es la
+misma): `scripts/verify-inbox-partition.ts:283-288` (oráculo de `is_blocked`) y
+`scripts/verify-chain-scale.ts:720-722` (oráculo de `approved_types_count`). **No cambian:** la cuenta de
+F35 en `scripts/leak-guardrails-smoke.sql:7311` y `approvedVehicleDocumentCount` de `e2e/fixtures/db.ts:341`
+(cuentan lo que el propio test aprobó, no evalúan la regla).
+
+### 13.3 Permisos y auditoría
+
+- **`GRANT` de la columna: no hace falta.** `authenticated` tiene `INSERT` y `UPDATE` a nivel de tabla sobre
+  `vehicle_documents`, sin ACL por columna (`pg_attribute.attacl` vacío en las 20 columnas): la columna
+  nueva queda cubierta por las políticas de siempre (`logistics.document.write` + alcance del vehículo).
+  `rbac-smoke` no enumera columnas: su baseline no cambia.
+- **Auditoría:** `trg_vehicle_documents_expiry_audit`, `AFTER UPDATE OF expires_on … WHEN (old.expires_on IS
+DISTINCT FROM new.expires_on)`, escribe `vehicle_updated` con `target_table = 'vehicle_documents'` y la
+  fecha de antes y la de después. Cargar la fecha al subir (un `INSERT`) no se audita, como hoy no se audita
+  la subida.
+- **H2:** `expires_on` **no** entra en el `WHEN` de `trg_vehicle_documents_phase_keep_a/b` (D12).
+
+### 13.4 La pantalla: lo que el código real tiene y el diseño no
+
+- **No había «diálogo de aprobación»** (§4.4 lo daba por existente): aprobar era un clic directo. El diálogo
+  nuevo se abre **sólo cuando hay algo que mostrar**: el documento trae fecha, o hay que ofrecer «Archivar el
+  anterior». Un documento sin fecha y sin anterior se aprueba con un clic, como siempre: en producción
+  ninguno tiene fecha, y los e2e y tests que aprueban así siguen igual. Cargar la fecha a uno ya aprobado es
+  la misma acción que corregirla («Cargar vencimiento» / «Corregir vencimiento»).
+- **«Vence el» al subir** vive en el formulario del historial del cajón Documentos (el de tipo + archivo, al
+  lado de «Visible para el cliente») y en cada archivo que se adjunta desde el bloc. Los botones de un solo
+  gesto del checklist («Subir», «Reemplazar») no lo piden: la fecha se carga después con
+  «Cargar vencimiento».
+- **El paso guiado gana un estado, `vencido`.** Su fila decía «Falta» de un documento que existe y está
+  aprobado; ahora dice «Vencido el … · no cuenta para pasar de fase» y ofrece «Reemplazar».
+- **El aviso «fuera de regla» de la ficha** (`PhaseOutOfRuleNotice`, compartido por los tres flujos) no
+  distingue un vencido de un faltante: nombra el documento con la pista de siempre. El porqué lo dice el
+  cajón Documentos. Distinguirlo es pasarle al aviso qué documentos vencieron: queda para el paso 5.
+- **La Bandeja y la Cadena coinciden con la RPC en el vencido, no en todo.** Ya miraban la
+  **existencia** de un aprobado y no la cantidad, el formato ni el tope (lo dicen sus `COMMENT` desde A5b):
+  un vehículo con «hay 2, máx. 1» o «(1 de 2)» figura «listo» en la Bandeja y la RPC lo frena. Es de
+  antes y no cambia. Lo que este paso garantiza —y mide la sonda, caso por caso— es que un **vencido** no
+  cuenta en ninguna de las dos: donde la RPC frena por un vencido, la Bandeja y la Cadena dicen
+  «bloqueado».
+- **«fuera de regla» sumado a la sonda genérica H3 no se pudo:** `phase-out-of-rule.sql-parity.test.ts`
+  exige que los tres flujos corran los mismos casos, y Repuestos y China no tienen vencimiento. Los casos de
+  vencido (la RPC rechaza ⇔ el lector lo lista, con el mensaje byte a byte) viven en
+  `test/sql-parity/documentos-vencidos-probe.ts`, con la misma medida (`measure`) que la genérica — el
+  precedente es el 3b (§12.7, punto 5).

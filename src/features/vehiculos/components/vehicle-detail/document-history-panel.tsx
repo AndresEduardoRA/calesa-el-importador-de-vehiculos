@@ -1,13 +1,24 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Loader2, FileText, Upload, Check, X, Trash2 } from 'lucide-react'
+import {
+  CalendarClock,
+  Loader2,
+  FileText,
+  Upload,
+  Check,
+  X,
+  Trash2,
+} from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { Switch } from '@/components/ui/switch'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { serializeDateOnly } from '@/lib/dates'
 import { fmtDate } from '@/lib/utils'
 import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
 import type { VehicleDocumentRow } from '@/features/vehiculos/queries/vehicle-logistics'
 import type { DocumentType } from '@/types/database'
+import { DocumentExpiryTag } from './document-expiry-tag'
 
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Pendiente',
@@ -28,33 +39,45 @@ const STATUS_BADGE_CLASS: Record<string, string> = {
  * (la superficie principal de subida) se asienta. Sigue siendo la única
  * manera de subir un tipo de documento que ningún `vehicle_state_requirements`
  * pide todavía.
+ *
+ * Paso 4 de «chapería, llegadas y vencimientos»: la subida acepta «Vence el» (opcional, en
+ * cualquier tipo), cada documento con fecha la muestra bajo su estado, y un aprobado ofrece
+ * «Corregir vencimiento» (o «Cargar vencimiento», si no tenía).
  */
 export function DocumentHistoryPanel({
   vehicleId,
   documents,
   documentTypes,
   canWrite,
+  oneFileTypeIds,
 }: {
   vehicleId: string
   documents: VehicleDocumentRow[]
   documentTypes: DocumentType[]
   canWrite: boolean
+  /** Tipos con un requisito de un archivo: aprobar uno nuevo ofrece archivar el anterior. */
+  oneFileTypeIds?: ReadonlySet<string>
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [documentTypeId, setDocumentTypeId] = useState(
     documentTypes[0]?.id ?? '',
   )
   const [clientVisibleOnUpload, setClientVisibleOnUpload] = useState(false)
+  const [expiryOnUpload, setExpiryOnUpload] = useState<Date | null>(null)
   const {
     uploadingTypeId,
     reviewingId,
     deletingId,
     handleUpload,
     handleReview,
+    handleCorrectExpiry,
     handleSetClientVisible,
     handleDelete,
     dialog,
-  } = useVehicleDocuments(vehicleId)
+  } = useVehicleDocuments(vehicleId, undefined, {
+    documents,
+    ...(oneFileTypeIds ? { oneFileTypeIds } : {}),
+  })
   const uploading = uploadingTypeId != null
 
   return (
@@ -94,6 +117,14 @@ export function DocumentHistoryPanel({
                     >
                       {STATUS_LABEL[d.status] ?? d.status}
                     </span>
+                    {d.expires_on && (
+                      <span className="mt-1 block">
+                        <DocumentExpiryTag
+                          expiresOn={d.expires_on}
+                          status={d.status}
+                        />
+                      </span>
+                    )}
                   </td>
                   <td className="py-2 pr-3">
                     {d.signedUrl ? (
@@ -161,6 +192,25 @@ export function DocumentHistoryPanel({
                             </button>
                           </>
                         )}
+                        {d.status === 'approved' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCorrectExpiry(d.id)}
+                            className="btn btn-icon"
+                            title={
+                              d.expires_on
+                                ? 'Corregir vencimiento'
+                                : 'Cargar vencimiento'
+                            }
+                            aria-label={
+                              d.expires_on
+                                ? 'Corregir vencimiento'
+                                : 'Cargar vencimiento'
+                            }
+                          >
+                            <CalendarClock size={13} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleDelete(d.id)}
@@ -201,6 +251,20 @@ export function DocumentHistoryPanel({
               </select>
             </Field>
           </div>
+          {/* Paso 4: en su propia fila y a la izquierda. El calendario se abre desde el borde
+              izquierdo del campo; a la derecha de la fila, dentro del cajón, se salía de la pantalla. */}
+          <div className="basis-full">
+            <div className="max-w-60">
+              <Field label="Vence el (opcional)">
+                <DateTimePicker
+                  mode="date"
+                  value={expiryOnUpload}
+                  onChange={setExpiryOnUpload}
+                  placeholder="Sin vencimiento"
+                />
+              </Field>
+            </div>
+          </div>
           <label className="flex items-center gap-1.5 text-sm whitespace-nowrap text-(--color-ink-soft)">
             <input
               type="checkbox"
@@ -220,11 +284,13 @@ export function DocumentHistoryPanel({
                   documentTypeId,
                   file,
                   clientVisibleOnUpload,
+                  expiryOnUpload ? serializeDateOnly(expiryOnUpload) : null,
                 ).then(() => {
                   if (fileRef.current) {
                     fileRef.current.value = ''
                   }
                   setClientVisibleOnUpload(false)
+                  setExpiryOnUpload(null)
                 })
               }
             }}

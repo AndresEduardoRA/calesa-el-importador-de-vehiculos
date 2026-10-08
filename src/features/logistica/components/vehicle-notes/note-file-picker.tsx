@@ -2,6 +2,8 @@
 
 import { useId, useRef } from 'react'
 import { Paperclip, X } from 'lucide-react'
+import { DateTimePicker } from '@/components/ui/date-time-picker'
+import { parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { validateVehicleDocumentFile } from '@/features/vehiculos/queries/vehicle-documents.client'
 import {
   NOTE_FILE_ACCEPT,
@@ -16,8 +18,9 @@ export interface NoteDocumentTypeOption {
 /**
  * Los archivos que va a llevar una nota, todavía sin subir: el botón «Adjuntar archivo» y,
  * por cada elegido, su nombre, su TIPO de documento (se elige archivo por archivo: cada uno
- * es un documento del vehículo y aparece también en *Documentos*) y quitarlo. Presentacional:
- * el estado de la lista es de quien lo monta.
+ * es un documento del vehículo y aparece también en *Documentos*), su «Vence el» opcional
+ * (paso 4: vale todo ese día en La Paz) y quitarlo. Presentacional: el estado de la lista es
+ * de quien lo monta.
  *
  * Un formato o un tamaño que el bucket no acepta se avisa en la fila, pero no se bloquea el
  * guardado: la nota se guarda igual y el error de ese archivo lo dice después.
@@ -46,6 +49,7 @@ export function NoteFilePicker({
         key: crypto.randomUUID(),
         file,
         documentTypeId: '',
+        expiresOn: null,
       })),
     ])
     // Permite volver a elegir el mismo archivo después de quitarlo.
@@ -134,6 +138,29 @@ export function NoteFilePicker({
                     </option>
                   ))}
                 </select>
+                <span className="mt-1.5 block text-[12px] text-(--color-ink-soft)">
+                  Vence el (opcional)
+                </span>
+                <div className="mt-0.5">
+                  <DateTimePicker
+                    mode="date"
+                    value={parseDateOnly(f.expiresOn)}
+                    disabled={disabled}
+                    placeholder="Sin vencimiento"
+                    onChange={(d) =>
+                      onChange(
+                        files.map((x) =>
+                          x.key === f.key
+                            ? {
+                                ...x,
+                                expiresOn: d ? serializeDateOnly(d) : null,
+                              }
+                            : x,
+                        ),
+                      )
+                    }
+                  />
+                </div>
                 {problem && (
                   <p className="m-0 mt-1 text-[12px] text-(--color-rust-ink)">
                     No se va a poder subir: {problem}

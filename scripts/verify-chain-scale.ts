@@ -719,7 +719,9 @@ async function main() {
       (select count(*) from public.vehicle_documents vd
         where vd.vehicle_id = v.id and vd.status = 'uploaded' and vd.deleted_at is null) as pending_docs_count,
       (select count(distinct vd.document_type_id) from public.vehicle_documents vd
-        where vd.vehicle_id = v.id and vd.status = 'approved' and vd.deleted_at is null) as approved_types_count
+        where vd.vehicle_id = v.id and vd.status = 'approved' and vd.deleted_at is null
+          -- Paso 4: un vencido no cuenta (la misma línea que logistics_admin_operations_facts).
+          and (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)) as approved_types_count
     from public.vehicles v
     left join lateral (
       select hh.changed_at from public.vehicle_state_history hh

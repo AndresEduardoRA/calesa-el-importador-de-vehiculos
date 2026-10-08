@@ -1,3 +1,6 @@
+import { boliviaToday } from '@/lib/dates'
+import { isDocumentInForce } from './document-expiry'
+
 export interface DocumentProgress {
   approved: number
   expected: number
@@ -5,7 +8,11 @@ export interface DocumentProgress {
 
 /**
  * Los tipos de documento que cuentan como cubiertos: existe al menos un
- * `vehicle_document` aprobado y no borrado de ese tipo.
+ * `vehicle_document` aprobado, no borrado y **vigente** de ese tipo (sin
+ * `expires_on`, o con `expires_on` desde hoy en La Paz: paso 4 de «chapería,
+ * llegadas y vencimientos», el espejo de la línea que la base agrega a cada
+ * copia de la cuenta). `expires_on` es obligatorio en la entrada a propósito:
+ * un lector que no lo pida no compila, en vez de contar vencidos en silencio.
  *
  * Es el predicado ÚNICO del progreso documental. La alternativa que se
  * consideró —mirar solo el documento vigente de cada tipo (el más reciente) y
@@ -20,11 +27,16 @@ export interface DocumentProgress {
  * (el checklist y el drawer), para no re-derivar el predicado a mano.
  */
 export function approvedDocumentTypeIds(
-  documents: { document_type_id: string; status: string }[],
+  documents: {
+    document_type_id: string
+    status: string
+    expires_on: string | null
+  }[],
+  today: string = boliviaToday(),
 ): Set<string> {
   const ids = new Set<string>()
   for (const doc of documents) {
-    if (doc.status === 'approved') {
+    if (doc.status === 'approved' && isDocumentInForce(doc.expires_on, today)) {
       ids.add(doc.document_type_id)
     }
   }
@@ -132,14 +144,19 @@ export function latestDocumentByType<T extends { document_type_id: string }>(
  * Cuenta de aprobados **por tipo**, no sólo presencia — el `Map` que
  * `computeDocumentProgress` necesita para un requisito con `min_files > 1`
  * (A6: hasta acá nadie lo pasaba, siempre `approvedDocumentTypeIds`, que da
- * un `Set`).
+ * un `Set`). Cuenta sólo los vigentes, como la base (paso 4).
  */
 export function approvedDocumentCounts(
-  documents: { document_type_id: string; status: string }[],
+  documents: {
+    document_type_id: string
+    status: string
+    expires_on: string | null
+  }[],
+  today: string = boliviaToday(),
 ): Map<string, number> {
   const counts = new Map<string, number>()
   for (const doc of documents) {
-    if (doc.status === 'approved') {
+    if (doc.status === 'approved' && isDocumentInForce(doc.expires_on, today)) {
       counts.set(
         doc.document_type_id,
         (counts.get(doc.document_type_id) ?? 0) + 1,
@@ -195,6 +212,23 @@ export interface FileCountRule {
  */
 export function isMultiFileRequirement(req: FileCountRule): boolean {
   return !(req.minFiles === 1 && req.maxFiles === 1)
+}
+
+/**
+ * Los tipos de documento que algún requisito pide como «un archivo» (mín. 1, máx. 1): ahí, aprobar
+ * uno nuevo con otro aprobado y vigente del mismo tipo deja dos, y la base frena con «hay 2, máx. 1».
+ * El diálogo de aprobar lo usa para ofrecer «Archivar el anterior» (paso 4, renovación anticipada).
+ */
+export function oneFileTypeIds(
+  requirements: Iterable<FileCountRule & { documentTypeId: string }>,
+): Set<string> {
+  const ids = new Set<string>()
+  for (const req of requirements) {
+    if (!isMultiFileRequirement(req)) {
+      ids.add(req.documentTypeId)
+    }
+  }
+  return ids
 }
 
 /**

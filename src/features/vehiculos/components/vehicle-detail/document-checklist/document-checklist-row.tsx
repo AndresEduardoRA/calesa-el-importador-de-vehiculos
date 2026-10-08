@@ -1,7 +1,8 @@
 'use client'
 
-import { Check, Circle, Clock, Loader2, Lock, X } from 'lucide-react'
+import { CalendarX, Check, Circle, Clock, Loader2, Lock, X } from 'lucide-react'
 import { fmtDate } from '@/lib/dates'
+import { isDocumentInForce } from '@/features/logistica/lib/document-expiry'
 import {
   acceptForMimeTypes,
   formatMimeGroupsLabel,
@@ -10,10 +11,17 @@ import type {
   VehicleDocumentRequirement,
   VehicleDocumentRow,
 } from '@/features/vehiculos/queries/vehicle-logistics'
+import { DocumentExpiryTag } from '../document-expiry-tag'
 import { TypedUploadButton } from './typed-upload-button'
 
 type RowStatus =
-  'locked' | 'empty' | 'uploading' | 'uploaded' | 'approved' | 'rejected'
+  | 'locked'
+  | 'empty'
+  | 'uploading'
+  | 'uploaded'
+  | 'approved'
+  | 'expired'
+  | 'rejected'
 
 function StatusIcon({ status }: { status: RowStatus }) {
   switch (status) {
@@ -29,6 +37,8 @@ function StatusIcon({ status }: { status: RowStatus }) {
       return <Clock size={14} className="text-(--color-copper)" />
     case 'approved':
       return <Check size={14} className="text-(--color-pine)" />
+    case 'expired':
+      return <CalendarX size={14} className="text-(--color-rust)" />
     case 'rejected':
       return <X size={14} className="text-(--color-rust)" />
   }
@@ -72,7 +82,9 @@ export function DocumentChecklistRow({
       : !document
         ? 'empty'
         : document.status === 'approved'
-          ? 'approved'
+          ? isDocumentInForce(document.expires_on)
+            ? 'approved'
+            : 'expired'
           : document.status === 'rejected'
             ? 'rejected'
             : document.status === 'uploaded'
@@ -92,7 +104,9 @@ export function DocumentChecklistRow({
             ? 'Por revisar'
             : status === 'approved'
               ? `Aprobado${document?.reviewed_at ? ` · ${fmtDate(document.reviewed_at)}` : ''}`
-              : `Rechazado${document?.notes ? `: ${document.notes}` : ''}`
+              : status === 'expired'
+                ? null
+                : `Rechazado${document?.notes ? `: ${document.notes}` : ''}`
 
   return (
     <div className="flex items-center gap-3 border-b border-(--color-line)/60 py-2.5 last:border-b-0">
@@ -105,15 +119,25 @@ export function DocumentChecklistRow({
         <p className="text-sm font-medium lg:truncate">
           {requirement.documentTypeName}
         </p>
-        <p
-          className={
-            status === 'rejected'
-              ? 'text-xs text-(--color-rust) lg:truncate'
-              : 'text-xs text-(--color-ink-faint) lg:truncate'
-          }
-        >
-          {metaText}
-        </p>
+        {metaText != null && (
+          <p
+            className={
+              status === 'rejected'
+                ? 'text-xs text-(--color-rust) lg:truncate'
+                : 'text-xs text-(--color-ink-faint) lg:truncate'
+            }
+          >
+            {metaText}
+          </p>
+        )}
+        {/* Paso 4: el vencimiento, si lo tiene. Un aprobado vencido dice «Vencido el … · no
+            cuenta para pasar de fase» en vez de «Aprobado»: el rechazo de la base no lo dice. */}
+        {document && status !== 'locked' && status !== 'uploading' && (
+          <DocumentExpiryTag
+            expiresOn={document.expires_on}
+            status={document.status}
+          />
+        )}
       </div>
 
       {status === 'uploading' && (
@@ -168,7 +192,8 @@ export function DocumentChecklistRow({
         {canWrite &&
           (status === 'empty' ||
             status === 'rejected' ||
-            status === 'approved') && (
+            status === 'approved' ||
+            status === 'expired') && (
             <TypedUploadButton
               documentTypeId={requirement.documentTypeId}
               className="btn btn-ghost btn-sm h-11"

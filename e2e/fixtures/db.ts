@@ -328,6 +328,90 @@ export function cleanupTestPhaseFixture(fixture: TestPhaseFixture): void {
   psql(`delete from vehicle_states where id = '${fixture.phaseId}'`)
 }
 
+// ── Documentos vencidos (paso 4 de chapería, llegadas y vencimientos) ─────────
+
+export interface DocumentoVencidoFixture extends TestPhaseFixture {
+  /** Un tipo propio de la prueba, que la fase de prueba pide: un archivo, bloqueante. */
+  documentTypeName: string
+}
+
+/**
+ * La fase de prueba de siempre (`createTestPhaseFixture`) pidiendo un tipo de documento propio
+ * («E2E Seguro …»), de un archivo (mín. 1, máx. 1) y bloqueante. El requisito va por SQL: el spec
+ * prueba el vencimiento, no el alta de requisitos (eso lo hace `flujos-requisitos.spec.ts`).
+ */
+export function createDocumentoVencidoFixture(): DocumentoVencidoFixture {
+  const base = createTestPhaseFixture()
+  const documentTypeName = `E2E Seguro ${Date.now()}`
+  createDocumentTypeNamed(documentTypeName)
+  psql(`
+    insert into vehicle_state_requirements
+      (state_id, kind, document_type_id, is_blocking, min_files, max_files, created_by)
+    select '${base.phaseId}', 'document', t.id, true, 1, 1, p.id
+      from document_types t, profiles p
+     where t.name = '${documentTypeName}' and p.email = 'owner@importadora.bo'
+  `)
+  return { ...base, documentTypeName }
+}
+
+/** El vehículo primero (sus documentos caen con él), la fase, y recién después el tipo. */
+export function cleanupDocumentoVencidoFixture(
+  fixture: DocumentoVencidoFixture,
+): void {
+  cleanupTestPhaseFixture(fixture)
+  deleteDocumentTypeNamed(fixture.documentTypeName)
+}
+
+/** Los documentos vivos de un tipo de un vehículo, con su estado y su vencimiento, del más viejo al más nuevo. */
+export function vehicleDocumentExpiries(
+  vehicleId: string,
+  documentTypeName: string,
+): { status: string; expiresOn: string | null }[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object('status', d.status, 'expiresOn', d.expires_on)
+                    order by d.created_at), '[]'::json)
+      from vehicle_documents d
+      join document_types t on t.id = d.document_type_id
+     where d.vehicle_id = '${vehicleId}' and t.name = '${documentTypeName}'
+       and d.deleted_at is null`)
+  return JSON.parse(out) as { status: string; expiresOn: string | null }[]
+}
+
+/** La auditoría de los cambios de vencimiento de los documentos de un vehículo (antes → después). */
+export function documentExpiryAudits(
+  vehicleId: string,
+): { before: string | null; after: string | null }[] {
+  const out = psql(`
+    select coalesce(json_agg(json_build_object('before', a.old_data ->> 'expires_on',
+                                               'after', a.new_data ->> 'expires_on')
+                    order by a.id), '[]'::json)
+      from audit_logs a
+     where a.action = 'vehicle_updated' and a.target_table = 'vehicle_documents'
+       and a.new_data ->> 'vehicle_id' = '${vehicleId}'`)
+  return JSON.parse(out) as { before: string | null; after: string | null }[]
+}
+
+/**
+ * Pone al vehículo DIRECTO en la fase de prueba con un aprobado ya vencido del tipo que la fase
+ * pide (como si hubiera entrado cuando estaba vigente y después pasara el tiempo) y otro del mismo
+ * tipo, por revisar, que vence pronto. Es lo que el paso del tiempo deja en la base sin que nadie
+ * escriba: sirve para ver la pantalla.
+ */
+export function placeVehicleWithExpiredDocument(
+  fixture: DocumentoVencidoFixture,
+  dates: { expired: string; soon: string },
+): void {
+  psql(`
+    insert into vehicle_documents (vehicle_id, document_type_id, status, filename, mime_type, expires_on)
+    select '${fixture.vehicleId}', t.id, x.status, x.filename, 'application/pdf', x.expires_on::date
+      from document_types t,
+           (values ('approved', 'poliza-2025.pdf', '${dates.expired}'),
+                   ('uploaded', 'poliza-2026.pdf', '${dates.soon}')) x(status, filename, expires_on)
+     where t.name = '${fixture.documentTypeName}';
+    update vehicles set current_state_id = '${fixture.phaseId}' where id = '${fixture.vehicleId}';
+  `)
+}
+
 /** Cuántos documentos APROBADOS y vivos de un tipo tiene un vehículo (lo que cuenta la base). */
 export function approvedVehicleDocumentCount(
   vehicleId: string,

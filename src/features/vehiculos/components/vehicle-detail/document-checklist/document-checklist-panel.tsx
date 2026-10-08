@@ -14,6 +14,7 @@ import {
   documentsByType,
   isMultiFileRequirement,
   latestDocumentByType,
+  oneFileTypeIds,
 } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
 import type { VehicleState } from '@/types/database'
@@ -66,7 +67,12 @@ export function DocumentChecklistPanel({
     handleReview,
     handleDelete,
     dialog,
-  } = useVehicleDocuments(vehicleId, onChanged)
+  } = useVehicleDocuments(vehicleId, onChanged, {
+    documents,
+    // Paso 4: aprobar uno nuevo con otro vigente del mismo tipo, en un requisito de un archivo,
+    // ofrece archivar el anterior.
+    oneFileTypeIds: oneFileTypeIds(Object.values(requirementsByState).flat()),
+  })
 
   // `Infinity` a propósito y SOLO para el candado de las filas: un vehículo
   // fuera de la cadena logística ("Reservado", "Entregado") no debe quedarse

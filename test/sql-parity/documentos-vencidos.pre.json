@@ -1,0 +1,2351 @@
+{
+  "admin": [
+    {
+      "name": "Sonda DVE e037 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e038 completo",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE e039 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e040 sobreElTope",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE e041 formatoQueNoEs",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE e042 dosAprobados",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE e043 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e044 completo",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e045 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e046 sobreElTope",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e047 formatoQueNoEs",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e048 dosAprobados",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e049 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e050 completo",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE e051 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e052 sobreElTope",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE e053 formatoQueNoEs",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE e054 dosAprobados",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE e055 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e056 completo",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE e057 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE e058 sobreElTope",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE e059 formatoQueNoEs",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE e060 dosAprobados",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t001 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t002 completo",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t003 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t004 rechazado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t005 borrado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t006 sobreElTope",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t007 formatoQueNoEs",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t008 sinFormato",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t009 dosAprobados",
+      "approved": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t010 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t011 completo",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t012 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t013 rechazado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t014 borrado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t015 sobreElTope",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t016 formatoQueNoEs",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t017 sinFormato",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t018 dosAprobados",
+      "approved": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t019 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t020 completo",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t021 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t022 rechazado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t023 borrado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t024 sobreElTope",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t025 formatoQueNoEs",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t026 sinFormato",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t027 dosAprobados",
+      "approved": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t028 vacio",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t029 completo",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t030 porRevisar",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t031 rechazado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t032 borrado",
+      "approved": []
+    },
+    {
+      "name": "Sonda DVE t033 sobreElTope",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t034 formatoQueNoEs",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t035 sinFormato",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t036 dosAprobados",
+      "approved": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    }
+  ],
+  "chain": [
+    {
+      "state": "Cancelacion del pago",
+      "blocked": 0,
+      "approved": 4,
+      "expected": 12,
+      "vehicles": 6
+    },
+    {
+      "state": "Grua EEUU",
+      "blocked": 4,
+      "approved": 0,
+      "expected": 18,
+      "vehicles": 9
+    },
+    {
+      "state": "Pendiente de resultado",
+      "blocked": 4,
+      "approved": 0,
+      "expected": 0,
+      "vehicles": 9
+    },
+    {
+      "state": "Puerto de Chile",
+      "blocked": 0,
+      "approved": 8,
+      "expected": 42,
+      "vehicles": 6
+    },
+    {
+      "state": "Puerto EEUU",
+      "blocked": 0,
+      "approved": 12,
+      "expected": 30,
+      "vehicles": 6
+    },
+    {
+      "state": "Subasta ganada",
+      "blocked": 10,
+      "approved": 4,
+      "expected": 15,
+      "vehicles": 15
+    },
+    {
+      "state": "Traslado EEUU-Chile",
+      "blocked": 4,
+      "approved": 0,
+      "expected": 45,
+      "vehicles": 9
+    }
+  ],
+  "inbox": [
+    {
+      "name": "Sonda DVE e037 vacio",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e038 completo",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e039 porRevisar",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e040 sobreElTope",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e041 formatoQueNoEs",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e042 dosAprobados",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE e043 vacio",
+      "next": "Grua EEUU",
+      "state": "Cancelacion del pago",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e044 completo",
+      "next": "Grua EEUU",
+      "state": "Cancelacion del pago",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e045 porRevisar",
+      "next": "Grua EEUU",
+      "state": "Cancelacion del pago",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e046 sobreElTope",
+      "next": "Grua EEUU",
+      "state": "Cancelacion del pago",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e047 formatoQueNoEs",
+      "next": "Grua EEUU",
+      "state": "Cancelacion del pago",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e048 dosAprobados",
+      "next": "Grua EEUU",
+      "state": "Cancelacion del pago",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e049 vacio",
+      "next": "Traslado EEUU-Chile",
+      "state": "Puerto EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e050 completo",
+      "next": "Traslado EEUU-Chile",
+      "state": "Puerto EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e051 porRevisar",
+      "next": "Traslado EEUU-Chile",
+      "state": "Puerto EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e052 sobreElTope",
+      "next": "Traslado EEUU-Chile",
+      "state": "Puerto EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e053 formatoQueNoEs",
+      "next": "Traslado EEUU-Chile",
+      "state": "Puerto EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e054 dosAprobados",
+      "next": "Traslado EEUU-Chile",
+      "state": "Puerto EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e055 vacio",
+      "next": "Chaperio",
+      "state": "Puerto de Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e056 completo",
+      "next": "Chaperio",
+      "state": "Puerto de Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e057 porRevisar",
+      "next": "Chaperio",
+      "state": "Puerto de Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e058 sobreElTope",
+      "next": "Chaperio",
+      "state": "Puerto de Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e059 formatoQueNoEs",
+      "next": "Chaperio",
+      "state": "Puerto de Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE e060 dosAprobados",
+      "next": "Chaperio",
+      "state": "Puerto de Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t001 vacio",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": true,
+      "missing": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t002 completo",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t003 porRevisar",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": true,
+      "missing": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t004 rechazado",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": true,
+      "missing": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t005 borrado",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": true,
+      "missing": ["Invoice ganado"]
+    },
+    {
+      "name": "Sonda DVE t006 sobreElTope",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t007 formatoQueNoEs",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t008 sinFormato",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t009 dosAprobados",
+      "next": "Subasta ganada",
+      "state": "Pendiente de resultado",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t010 vacio",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t011 completo",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t012 porRevisar",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t013 rechazado",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t014 borrado",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"]
+    },
+    {
+      "name": "Sonda DVE t015 sobreElTope",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t016 formatoQueNoEs",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t017 sinFormato",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t018 dosAprobados",
+      "next": "Cancelacion del pago",
+      "state": "Subasta ganada",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t019 vacio",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": true,
+      "missing": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t020 completo",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t021 porRevisar",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": true,
+      "missing": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t022 rechazado",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": true,
+      "missing": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t023 borrado",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": true,
+      "missing": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile"
+      ]
+    },
+    {
+      "name": "Sonda DVE t024 sobreElTope",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t025 formatoQueNoEs",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t026 sinFormato",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t027 dosAprobados",
+      "next": "Puerto EEUU",
+      "state": "Grua EEUU",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t028 vacio",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": true,
+      "missing": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t029 completo",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t030 porRevisar",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": true,
+      "missing": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t031 rechazado",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": true,
+      "missing": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t032 borrado",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": true,
+      "missing": ["Fotos de vehículo después de entrar a puerto chile", "SAT"]
+    },
+    {
+      "name": "Sonda DVE t033 sobreElTope",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t034 formatoQueNoEs",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t035 sinFormato",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": false,
+      "missing": []
+    },
+    {
+      "name": "Sonda DVE t036 dosAprobados",
+      "next": "Puerto de Chile",
+      "state": "Traslado EEUU-Chile",
+      "blocked": false,
+      "missing": []
+    }
+  ],
+  "tasks": [
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE e037 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE e038 completo",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e039 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE e039 porRevisar",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE e040 sobreElTope",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE e041 formatoQueNoEs",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE e042 dosAprobados",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e045 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Autorización previa",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e051 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Certificación",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e051 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Fotos de vehículo antes de entrar a puerto chile",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e051 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Fotos de vehículo después de entrar a puerto chile",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e057 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "SAT",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE e057 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Invoice ganado",
+      "status": null,
+      "target": "Subasta ganada",
+      "vehicle": "Sonda DVE t001 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t003 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Invoice ganado",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t004 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "Invoice ganado",
+      "status": null,
+      "target": "Subasta ganada",
+      "vehicle": "Sonda DVE t005 borrado",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE t010 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t012 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t013 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "Invoice ganado pagado",
+      "status": null,
+      "target": "Cancelacion del pago",
+      "vehicle": "Sonda DVE t014 borrado",
+      "blocking": true
+    },
+    {
+      "type": "Autorización previa",
+      "status": null,
+      "target": "Puerto EEUU",
+      "vehicle": "Sonda DVE t019 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Certificación",
+      "status": null,
+      "target": "Puerto EEUU",
+      "vehicle": "Sonda DVE t019 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Fotos de vehículo antes de entrar a puerto chile",
+      "status": null,
+      "target": "Puerto EEUU",
+      "vehicle": "Sonda DVE t019 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Autorización previa",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t021 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Certificación",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t021 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Fotos de vehículo antes de entrar a puerto chile",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t021 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Autorización previa",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t022 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "Certificación",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t022 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "Fotos de vehículo antes de entrar a puerto chile",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t022 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "Autorización previa",
+      "status": null,
+      "target": "Puerto EEUU",
+      "vehicle": "Sonda DVE t023 borrado",
+      "blocking": true
+    },
+    {
+      "type": "Certificación",
+      "status": null,
+      "target": "Puerto EEUU",
+      "vehicle": "Sonda DVE t023 borrado",
+      "blocking": true
+    },
+    {
+      "type": "Fotos de vehículo antes de entrar a puerto chile",
+      "status": null,
+      "target": "Puerto EEUU",
+      "vehicle": "Sonda DVE t023 borrado",
+      "blocking": true
+    },
+    {
+      "type": "Fotos de vehículo después de entrar a puerto chile",
+      "status": null,
+      "target": "Puerto de Chile",
+      "vehicle": "Sonda DVE t028 vacio",
+      "blocking": true
+    },
+    {
+      "type": "SAT",
+      "status": null,
+      "target": "Puerto de Chile",
+      "vehicle": "Sonda DVE t028 vacio",
+      "blocking": true
+    },
+    {
+      "type": "Fotos de vehículo después de entrar a puerto chile",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t030 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "SAT",
+      "status": "uploaded",
+      "target": null,
+      "vehicle": "Sonda DVE t030 porRevisar",
+      "blocking": null
+    },
+    {
+      "type": "Fotos de vehículo después de entrar a puerto chile",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t031 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "SAT",
+      "status": "rejected",
+      "target": null,
+      "vehicle": "Sonda DVE t031 rechazado",
+      "blocking": null
+    },
+    {
+      "type": "Fotos de vehículo después de entrar a puerto chile",
+      "status": null,
+      "target": "Puerto de Chile",
+      "vehicle": "Sonda DVE t032 borrado",
+      "blocking": true
+    },
+    {
+      "type": "SAT",
+      "status": null,
+      "target": "Puerto de Chile",
+      "vehicle": "Sonda DVE t032 borrado",
+      "blocking": true
+    }
+  ],
+  "impact": {
+    "Puerto EEUU": {
+      "Certificación": {
+        "unmet": 3,
+        "checked": 6
+      },
+      "Autorización previa": {
+        "unmet": 4,
+        "checked": 6
+      },
+      "Fotos de vehículo antes de entrar a puerto chile": {
+        "unmet": 4,
+        "checked": 6
+      }
+    },
+    "Subasta ganada": {
+      "Invoice ganado": {
+        "unmet": 13,
+        "checked": 15
+      }
+    },
+    "Puerto de Chile": {
+      "SAT": {
+        "unmet": 4,
+        "checked": 6
+      },
+      "Fotos de vehículo después de entrar a puerto chile": {
+        "unmet": 2,
+        "checked": 6
+      }
+    },
+    "Cancelacion del pago": {
+      "Invoice ganado pagado": {
+        "unmet": 4,
+        "checked": 6
+      }
+    }
+  },
+  "inside": {
+    "Puerto EEUU": {
+      "vacio": {
+        "kept": {
+          "kept": ["Booking / BL"],
+          "state": "Puerto EEUU"
+        },
+        "unmet": {
+          "Certificación": "Certificación",
+          "Autorización previa": "Autorización previa",
+          "Fotos de vehículo antes de entrar a puerto chile": "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+        },
+        "missing": [
+          {
+            "missing_docs": [
+              "Autorización previa",
+              "Certificación",
+              "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+            ],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Certificación": null,
+          "Autorización previa": null,
+          "Fotos de vehículo antes de entrar a puerto chile": null
+        }
+      },
+      "completo": {
+        "kept": {
+          "kept": [
+            "Autorización previa",
+            "Booking / BL",
+            "Certificación",
+            "Fotos de vehículo antes de entrar a puerto chile"
+          ],
+          "state": "Puerto EEUU"
+        },
+        "unmet": {
+          "Certificación": null,
+          "Autorización previa": null,
+          "Fotos de vehículo antes de entrar a puerto chile": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Certificación": {
+            "message": "El vehículo «Sonda DVE e050 completo» (lote SONDADVEE50TAG) está en «Puerto EEUU», que exige el documento Certificación (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          },
+          "Autorización previa": {
+            "message": "El vehículo «Sonda DVE e050 completo» (lote SONDADVEE50TAG) está en «Puerto EEUU», que exige el documento Autorización previa (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          },
+          "Fotos de vehículo antes de entrar a puerto chile": {
+            "message": "El vehículo «Sonda DVE e050 completo» (lote SONDADVEE50TAG) está en «Puerto EEUU», que exige el documento Fotos de vehículo antes de entrar a puerto chile (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      },
+      "porRevisar": {
+        "kept": {
+          "kept": ["Booking / BL"],
+          "state": "Puerto EEUU"
+        },
+        "unmet": {
+          "Certificación": "Certificación",
+          "Autorización previa": "Autorización previa",
+          "Fotos de vehículo antes de entrar a puerto chile": "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+        },
+        "missing": [
+          {
+            "missing_docs": [
+              "Autorización previa",
+              "Certificación",
+              "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+            ],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Certificación": null,
+          "Autorización previa": null,
+          "Fotos de vehículo antes de entrar a puerto chile": null
+        }
+      },
+      "sobreElTope": {
+        "kept": {
+          "kept": [
+            "Autorización previa",
+            "Booking / BL",
+            "Certificación",
+            "Fotos de vehículo antes de entrar a puerto chile"
+          ],
+          "state": "Puerto EEUU"
+        },
+        "unmet": {
+          "Certificación": "Certificación (hay 5, máx. 4)",
+          "Autorización previa": "Autorización previa (hay 2, máx. 1)",
+          "Fotos de vehículo antes de entrar a puerto chile": "Fotos de vehículo antes de entrar a puerto chile (hay 11, máx. 10)"
+        },
+        "missing": [
+          {
+            "missing_docs": [
+              "Autorización previa (hay 2, máx. 1)",
+              "Certificación (hay 5, máx. 4)",
+              "Fotos de vehículo antes de entrar a puerto chile (hay 11, máx. 10)"
+            ],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Certificación": {
+            "message": null,
+            "sqlstate": null
+          },
+          "Autorización previa": {
+            "message": null,
+            "sqlstate": null
+          },
+          "Fotos de vehículo antes de entrar a puerto chile": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "dosAprobados": {
+        "kept": {
+          "kept": [
+            "Autorización previa",
+            "Booking / BL",
+            "Certificación",
+            "Fotos de vehículo antes de entrar a puerto chile"
+          ],
+          "state": "Puerto EEUU"
+        },
+        "unmet": {
+          "Certificación": null,
+          "Autorización previa": "Autorización previa (hay 2, máx. 1)",
+          "Fotos de vehículo antes de entrar a puerto chile": null
+        },
+        "missing": [
+          {
+            "missing_docs": ["Autorización previa (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Certificación": {
+            "message": null,
+            "sqlstate": null
+          },
+          "Autorización previa": {
+            "message": null,
+            "sqlstate": null
+          },
+          "Fotos de vehículo antes de entrar a puerto chile": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "formatoQueNoEs": {
+        "kept": {
+          "kept": ["Autorización previa", "Booking / BL", "Certificación"],
+          "state": "Puerto EEUU"
+        },
+        "unmet": {
+          "Certificación": null,
+          "Autorización previa": null,
+          "Fotos de vehículo antes de entrar a puerto chile": "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+        },
+        "missing": [
+          {
+            "missing_docs": [
+              "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+            ],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Certificación": {
+            "message": "El vehículo «Sonda DVE e053 formatoQueNoEs» (lote SONDADVEE53TAG) está en «Puerto EEUU», que exige el documento Certificación (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          },
+          "Autorización previa": {
+            "message": "El vehículo «Sonda DVE e053 formatoQueNoEs» (lote SONDADVEE53TAG) está en «Puerto EEUU», que exige el documento Autorización previa (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          },
+          "Fotos de vehículo antes de entrar a puerto chile": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      }
+    },
+    "Subasta ganada": {
+      "vacio": {
+        "kept": {
+          "kept": [],
+          "state": "Subasta ganada"
+        },
+        "unmet": {
+          "Invoice ganado": "Invoice ganado"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado": null
+        }
+      },
+      "completo": {
+        "kept": {
+          "kept": ["Invoice ganado"],
+          "state": "Subasta ganada"
+        },
+        "unmet": {
+          "Invoice ganado": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado": {
+            "message": "El vehículo «Sonda DVE e038 completo» (lote SONDADVEE38TAG) está en «Subasta ganada», que exige el documento Invoice ganado (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      },
+      "porRevisar": {
+        "kept": {
+          "kept": [],
+          "state": "Subasta ganada"
+        },
+        "unmet": {
+          "Invoice ganado": "Invoice ganado"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado": null
+        }
+      },
+      "sobreElTope": {
+        "kept": {
+          "kept": ["Invoice ganado"],
+          "state": "Subasta ganada"
+        },
+        "unmet": {
+          "Invoice ganado": "Invoice ganado (hay 2, máx. 1)"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "dosAprobados": {
+        "kept": {
+          "kept": ["Invoice ganado"],
+          "state": "Subasta ganada"
+        },
+        "unmet": {
+          "Invoice ganado": "Invoice ganado (hay 2, máx. 1)"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "formatoQueNoEs": {
+        "kept": {
+          "kept": ["Invoice ganado"],
+          "state": "Subasta ganada"
+        },
+        "unmet": {
+          "Invoice ganado": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado": {
+            "message": "El vehículo «Sonda DVE e041 formatoQueNoEs» (lote SONDADVEE41TAG) está en «Subasta ganada», que exige el documento Invoice ganado (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      }
+    },
+    "Puerto de Chile": {
+      "vacio": {
+        "kept": {
+          "kept": [],
+          "state": "Puerto de Chile"
+        },
+        "unmet": {
+          "SAT": "SAT",
+          "Fotos de vehículo después de entrar a puerto chile": "Fotos de vehículo después de entrar a puerto chile"
+        },
+        "missing": [
+          {
+            "missing_docs": [
+              "Fotos de vehículo después de entrar a puerto chile",
+              "SAT"
+            ],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "SAT": null,
+          "Fotos de vehículo después de entrar a puerto chile": null
+        }
+      },
+      "completo": {
+        "kept": {
+          "kept": ["Fotos de vehículo después de entrar a puerto chile", "SAT"],
+          "state": "Puerto de Chile"
+        },
+        "unmet": {
+          "SAT": null,
+          "Fotos de vehículo después de entrar a puerto chile": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "SAT": {
+            "message": "El vehículo «Sonda DVE e056 completo» (lote SONDADVEE56TAG) está en «Puerto de Chile», que exige el documento SAT (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          },
+          "Fotos de vehículo después de entrar a puerto chile": {
+            "message": "El vehículo «Sonda DVE e056 completo» (lote SONDADVEE56TAG) está en «Puerto de Chile», que exige el documento Fotos de vehículo después de entrar a puerto chile (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      },
+      "porRevisar": {
+        "kept": {
+          "kept": [],
+          "state": "Puerto de Chile"
+        },
+        "unmet": {
+          "SAT": "SAT",
+          "Fotos de vehículo después de entrar a puerto chile": "Fotos de vehículo después de entrar a puerto chile"
+        },
+        "missing": [
+          {
+            "missing_docs": [
+              "Fotos de vehículo después de entrar a puerto chile",
+              "SAT"
+            ],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "SAT": null,
+          "Fotos de vehículo después de entrar a puerto chile": null
+        }
+      },
+      "sobreElTope": {
+        "kept": {
+          "kept": ["Fotos de vehículo después de entrar a puerto chile", "SAT"],
+          "state": "Puerto de Chile"
+        },
+        "unmet": {
+          "SAT": "SAT (hay 2, máx. 1)",
+          "Fotos de vehículo después de entrar a puerto chile": null
+        },
+        "missing": [
+          {
+            "missing_docs": ["SAT (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "SAT": {
+            "message": null,
+            "sqlstate": null
+          },
+          "Fotos de vehículo después de entrar a puerto chile": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "dosAprobados": {
+        "kept": {
+          "kept": ["Fotos de vehículo después de entrar a puerto chile", "SAT"],
+          "state": "Puerto de Chile"
+        },
+        "unmet": {
+          "SAT": "SAT (hay 2, máx. 1)",
+          "Fotos de vehículo después de entrar a puerto chile": null
+        },
+        "missing": [
+          {
+            "missing_docs": ["SAT (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "SAT": {
+            "message": null,
+            "sqlstate": null
+          },
+          "Fotos de vehículo después de entrar a puerto chile": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "formatoQueNoEs": {
+        "kept": {
+          "kept": ["Fotos de vehículo después de entrar a puerto chile", "SAT"],
+          "state": "Puerto de Chile"
+        },
+        "unmet": {
+          "SAT": null,
+          "Fotos de vehículo después de entrar a puerto chile": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "SAT": {
+            "message": "El vehículo «Sonda DVE e059 formatoQueNoEs» (lote SONDADVEE59TAG) está en «Puerto de Chile», que exige el documento SAT (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          },
+          "Fotos de vehículo después de entrar a puerto chile": {
+            "message": "El vehículo «Sonda DVE e059 formatoQueNoEs» (lote SONDADVEE59TAG) está en «Puerto de Chile», que exige el documento Fotos de vehículo después de entrar a puerto chile (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      }
+    },
+    "Cancelacion del pago": {
+      "vacio": {
+        "kept": {
+          "kept": [],
+          "state": "Cancelacion del pago"
+        },
+        "unmet": {
+          "Invoice ganado pagado": "Invoice ganado pagado"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado pagado"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado pagado": null
+        }
+      },
+      "completo": {
+        "kept": {
+          "kept": ["Invoice ganado pagado"],
+          "state": "Cancelacion del pago"
+        },
+        "unmet": {
+          "Invoice ganado pagado": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado pagado": {
+            "message": "El vehículo «Sonda DVE e044 completo» (lote SONDADVEE44TAG) está en «Cancelacion del pago», que exige el documento Invoice ganado pagado (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      },
+      "porRevisar": {
+        "kept": {
+          "kept": [],
+          "state": "Cancelacion del pago"
+        },
+        "unmet": {
+          "Invoice ganado pagado": "Invoice ganado pagado"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado pagado"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado pagado": null
+        }
+      },
+      "sobreElTope": {
+        "kept": {
+          "kept": ["Invoice ganado pagado"],
+          "state": "Cancelacion del pago"
+        },
+        "unmet": {
+          "Invoice ganado pagado": "Invoice ganado pagado (hay 2, máx. 1)"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado pagado (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado pagado": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "dosAprobados": {
+        "kept": {
+          "kept": ["Invoice ganado pagado"],
+          "state": "Cancelacion del pago"
+        },
+        "unmet": {
+          "Invoice ganado pagado": "Invoice ganado pagado (hay 2, máx. 1)"
+        },
+        "missing": [
+          {
+            "missing_docs": ["Invoice ganado pagado (hay 2, máx. 1)"],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado pagado": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "formatoQueNoEs": {
+        "kept": {
+          "kept": ["Invoice ganado pagado"],
+          "state": "Cancelacion del pago"
+        },
+        "unmet": {
+          "Invoice ganado pagado": null
+        },
+        "missing": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "deleteFirst": {
+          "Invoice ganado pagado": {
+            "message": "El vehículo «Sonda DVE e047 formatoQueNoEs» (lote SONDADVEE47TAG) está en «Cancelacion del pago», que exige el documento Invoice ganado pagado (quedaría en 0 de 1): no se puede quitar mientras siga en esa fase. No se guardó el cambio. Subí el reemplazo y aprobalo antes de borrar este, o mové el vehículo de fase.",
+            "sqlstate": "23514"
+          }
+        }
+      }
+    }
+  },
+  "coverage": [
+    {
+      "scope": 60,
+      "state": "Cancelacion del pago",
+      "approved": 4,
+      "expected": 36,
+      "vehicles": 36
+    },
+    {
+      "scope": 60,
+      "state": "Puerto de Chile",
+      "approved": 8,
+      "expected": 12,
+      "vehicles": 6
+    },
+    {
+      "scope": 60,
+      "state": "Puerto EEUU",
+      "approved": 12,
+      "expected": 63,
+      "vehicles": 21
+    },
+    {
+      "scope": 60,
+      "state": "Subasta ganada",
+      "approved": 4,
+      "expected": 51,
+      "vehicles": 51
+    }
+  ],
+  "outOfRule": {
+    "Puerto EEUU": [
+      {
+        "total": 5,
+        "missing_docs": [
+          "Autorización previa",
+          "Certificación",
+          "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+        ],
+        "vehicle_name": "Sonda DVE e049 vacio",
+        "missing_fields": []
+      },
+      {
+        "total": 5,
+        "missing_docs": [
+          "Autorización previa",
+          "Certificación",
+          "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+        ],
+        "vehicle_name": "Sonda DVE e051 porRevisar",
+        "missing_fields": []
+      },
+      {
+        "total": 5,
+        "missing_docs": [
+          "Autorización previa (hay 2, máx. 1)",
+          "Certificación (hay 5, máx. 4)",
+          "Fotos de vehículo antes de entrar a puerto chile (hay 11, máx. 10)"
+        ],
+        "vehicle_name": "Sonda DVE e052 sobreElTope",
+        "missing_fields": []
+      },
+      {
+        "total": 5,
+        "missing_docs": [
+          "Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+        ],
+        "vehicle_name": "Sonda DVE e053 formatoQueNoEs",
+        "missing_fields": []
+      },
+      {
+        "total": 5,
+        "missing_docs": ["Autorización previa (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e054 dosAprobados",
+        "missing_fields": []
+      }
+    ],
+    "Subasta ganada": [
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE e037 vacio",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE e039 porRevisar",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e040 sobreElTope",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e042 dosAprobados",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t010 vacio",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t011 completo",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t012 porRevisar",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t013 rechazado",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t014 borrado",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t015 sobreElTope",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t016 formatoQueNoEs",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t017 sinFormato",
+        "missing_fields": []
+      },
+      {
+        "total": 13,
+        "missing_docs": ["Invoice ganado"],
+        "vehicle_name": "Sonda DVE t018 dosAprobados",
+        "missing_fields": []
+      }
+    ],
+    "Puerto de Chile": [
+      {
+        "total": 4,
+        "missing_docs": [
+          "Fotos de vehículo después de entrar a puerto chile",
+          "SAT"
+        ],
+        "vehicle_name": "Sonda DVE e055 vacio",
+        "missing_fields": []
+      },
+      {
+        "total": 4,
+        "missing_docs": [
+          "Fotos de vehículo después de entrar a puerto chile",
+          "SAT"
+        ],
+        "vehicle_name": "Sonda DVE e057 porRevisar",
+        "missing_fields": []
+      },
+      {
+        "total": 4,
+        "missing_docs": ["SAT (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e058 sobreElTope",
+        "missing_fields": []
+      },
+      {
+        "total": 4,
+        "missing_docs": ["SAT (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e060 dosAprobados",
+        "missing_fields": []
+      }
+    ],
+    "Cancelacion del pago": [
+      {
+        "total": 4,
+        "missing_docs": ["Invoice ganado pagado"],
+        "vehicle_name": "Sonda DVE e043 vacio",
+        "missing_fields": []
+      },
+      {
+        "total": 4,
+        "missing_docs": ["Invoice ganado pagado"],
+        "vehicle_name": "Sonda DVE e045 porRevisar",
+        "missing_fields": []
+      },
+      {
+        "total": 4,
+        "missing_docs": ["Invoice ganado pagado (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e046 sobreElTope",
+        "missing_fields": []
+      },
+      {
+        "total": 4,
+        "missing_docs": ["Invoice ganado pagado (hay 2, máx. 1)"],
+        "vehicle_name": "Sonda DVE e048 dosAprobados",
+        "missing_fields": []
+      }
+    ]
+  },
+  "seedTransitions": {
+    "Grua EEUU → Puerto EEUU": {
+      "vacio": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+          }
+        ]
+      },
+      "borrado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+          }
+        ]
+      },
+      "completo": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": null
+          }
+        ]
+      },
+      "rechazado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+          }
+        ]
+      },
+      "porRevisar": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+          }
+        ]
+      },
+      "sinFormato": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": null
+          }
+        ]
+      },
+      "sobreElTope": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa (hay 2, máx. 1), Certificación (hay 5, máx. 4), Fotos de vehículo antes de entrar a puerto chile (hay 11, máx. 10)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa (hay 2, máx. 1), Certificación (hay 5, máx. 4), Fotos de vehículo antes de entrar a puerto chile (hay 11, máx. 10)"
+          }
+        ]
+      },
+      "dosAprobados": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "formatoQueNoEs": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto EEUU",
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif)"
+          }
+        ]
+      }
+    },
+    "Subasta ganada → Cancelacion del pago": {
+      "vacio": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado"
+          }
+        ]
+      },
+      "borrado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado"
+          }
+        ]
+      },
+      "completo": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": null
+          }
+        ]
+      },
+      "rechazado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado"
+          }
+        ]
+      },
+      "porRevisar": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado"
+          }
+        ]
+      },
+      "sinFormato": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": null
+          }
+        ]
+      },
+      "sobreElTope": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "dosAprobados": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "formatoQueNoEs": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Cancelacion del pago",
+            "message": null
+          }
+        ]
+      }
+    },
+    "Traslado EEUU-Chile → Puerto de Chile": {
+      "vacio": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT"
+          }
+        ]
+      },
+      "borrado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT"
+          }
+        ]
+      },
+      "completo": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": null
+          }
+        ]
+      },
+      "rechazado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT"
+          }
+        ]
+      },
+      "porRevisar": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT"
+          }
+        ]
+      },
+      "sinFormato": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": null
+          }
+        ]
+      },
+      "sobreElTope": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": SAT (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": SAT (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "dosAprobados": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": SAT (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": SAT (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "formatoQueNoEs": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Puerto de Chile",
+            "message": null
+          }
+        ]
+      }
+    },
+    "Pendiente de resultado → Subasta ganada": {
+      "vacio": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado"
+          }
+        ]
+      },
+      "borrado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado"
+          }
+        ]
+      },
+      "completo": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": null
+          }
+        ]
+      },
+      "rechazado": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado"
+          }
+        ]
+      },
+      "porRevisar": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado"
+          }
+        ]
+      },
+      "sinFormato": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": null
+          }
+        ]
+      },
+      "sobreElTope": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "dosAprobados": {
+        "rpc": {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado (hay 2, máx. 1)",
+          "sqlstate": "P0001"
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado (hay 2, máx. 1)"
+          }
+        ]
+      },
+      "formatoQueNoEs": {
+        "rpc": {
+          "message": null,
+          "sqlstate": null
+        },
+        "preview": [
+          {
+            "to": "Subasta ganada",
+            "message": null
+          }
+        ]
+      }
+    }
+  }
+}

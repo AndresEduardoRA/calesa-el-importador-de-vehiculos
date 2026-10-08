@@ -13,6 +13,8 @@ export interface NoteFileInput {
   file: File
   /** Cada documento lleva su tipo, como cualquier otro documento del vehículo. */
   documentTypeId: string
+  /** «Vence el» (`YYYY-MM-DD`), opcional, como en cualquier subida (paso 4). */
+  expiresOn?: string
 }
 
 export interface NoteFilesOutcome {
@@ -51,11 +53,12 @@ export async function attachFilesToNote({
 }): Promise<NoteFilesOutcome> {
   const failures: FileFailure[] = []
   const documentIds: string[] = []
-  for (const { file, documentTypeId } of files) {
+  for (const { file, documentTypeId, expiresOn } of files) {
     const res = await uploadVehicleDocument({
       vehicleId,
       documentTypeId,
       file,
+      ...(expiresOn ? { expiresOn } : {}),
     })
     if (res.error != null || res.documentId == null) {
       failures.push({

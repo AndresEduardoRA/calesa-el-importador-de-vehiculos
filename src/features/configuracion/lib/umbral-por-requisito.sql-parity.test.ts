@@ -46,6 +46,8 @@ const S1 = '20261008100000_vehicle_notes.sql'
 const LLEGADAS = '20261008110000_llegadas_reales.sql'
 /** El paso 3b redefine dos de estas funciones (las claves de chapería): su cuerpo vigente es el de ahí. */
 const CHAPERIA_REQUISITO = '20261008140000_chaperia_requisito.sql'
+/** El paso 4 redefine tres (la línea del vencimiento en la cuenta de documentos). */
+const VENCIDOS = '20261008150000_documentos_vencidos.sql'
 const ESQUEMA = '20261007120000_esquema.sql'
 const migration = readMigration(FILE)
 /** Las del aplastado no están en `historyFiles()`: se leen directo. */
@@ -195,6 +197,10 @@ const CASES: Case[] = [
       'and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);',
       'and not public._vehicle_field_is_set(p_vehicle_id, req.field_key, req.threshold_pct);',
     ),
+    redefinedBy: {
+      file: VENCIDOS,
+      head: 'CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"(',
+    },
   },
   {
     fn: '_vehicle_field_is_set',
@@ -261,6 +267,10 @@ const CASES: Case[] = [
       'and not public._vehicle_field_is_set(v.vehicle_id, r.field_key))',
       'and not public._vehicle_field_is_set(v.vehicle_id, r.field_key, r.threshold_pct))',
     ),
+    redefinedBy: {
+      file: VENCIDOS,
+      head: 'CREATE OR REPLACE FUNCTION public.logistics_chain_summary(',
+    },
   },
   {
     fn: 'logistics_inbox_facts',
@@ -271,6 +281,10 @@ const CASES: Case[] = [
       'where not public._vehicle_field_is_set(v.vehicle_id, r.field_key)',
       'where not public._vehicle_field_is_set(v.vehicle_id, r.field_key, r.threshold_pct)',
     ),
+    redefinedBy: {
+      file: VENCIDOS,
+      head: 'CREATE OR REPLACE FUNCTION public.logistics_inbox_facts(',
+    },
   },
   {
     fn: 'enforce_vehicle_state_requirement_shape',

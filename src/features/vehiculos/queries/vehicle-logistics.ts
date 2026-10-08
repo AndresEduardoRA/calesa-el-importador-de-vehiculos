@@ -33,6 +33,8 @@ export interface VehicleDocumentRow {
   size_bytes: number | null
   issued_at: string | null
   received_at: string | null
+  /** Vence al terminar ese día en La Paz; después no cuenta para pasar de fase (paso 4). */
+  expires_on: string | null
   reviewed_at: string | null
   notes: string | null
   created_at: string
@@ -149,7 +151,7 @@ export async function getVehicleLogisticsData(
     supabase
       .from('vehicle_documents')
       .select(
-        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, reviewed_at, notes, created_at, is_client_visible, document_type:document_types(name, is_client_visible_allowed)',
+        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, expires_on, reviewed_at, notes, created_at, is_client_visible, document_type:document_types(name, is_client_visible_allowed)',
       )
       .eq('vehicle_id', vehicleId)
       .is('deleted_at', null)
@@ -218,6 +220,7 @@ export async function getVehicleLogisticsData(
         size_bytes: d.size_bytes,
         issued_at: d.issued_at,
         received_at: d.received_at,
+        expires_on: d.expires_on,
         reviewed_at: d.reviewed_at,
         notes: d.notes,
         created_at: d.created_at,

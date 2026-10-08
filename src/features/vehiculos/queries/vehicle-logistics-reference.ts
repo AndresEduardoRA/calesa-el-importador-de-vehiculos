@@ -76,7 +76,8 @@ export async function getVehicleLogisticsReference(
   ] = await Promise.all([
     supabase
       .from('vehicle_documents')
-      .select('status, document_type_id')
+      // `expires_on`: un vencido no cuenta (paso 4, `approvedDocumentCounts`).
+      .select('status, document_type_id, expires_on')
       .eq('vehicle_id', vehicleId)
       .is('deleted_at', null),
     supabase

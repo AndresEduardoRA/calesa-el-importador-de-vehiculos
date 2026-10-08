@@ -737,6 +737,12 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
    "Entregado") da `0/0`, que la UI pinta como "—" o "Sin fase logística: nada
    que medir". No tiene etapas "hasta la actual" que medir; contarle los
    requisitos de las 12 fases era un bug del medidor viejo del checklist.
+3. **Un aprobado vencido no cuenta** (paso 4 de «chapería, llegadas y vencimientos», 2026-10-08):
+   con `vehicle_documents.expires_on` anterior a hoy en La Paz el documento sale de la cuenta, en la
+   base (la misma línea en cada copia, `20261008150000`) y en su espejo (`lib/document-expiry.ts`:
+   `approvedDocumentTypeIds`/`approvedDocumentCounts` con `boliviaToday()`, e `inForceDocumentFilter`
+   en las lecturas que ya piden sólo aprobados). La fecha es opcional en cualquier documento: el
+   cajón Documentos la carga al subir, la muestra («Vence el», «Vence en N d», «Vencido») y la corrige.
 
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder

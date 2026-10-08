@@ -16,6 +16,8 @@ const FIELD_LABEL: Record<string, string> = {
   stage_id: 'Etapa',
   notes: 'Notas',
   note: 'Nota',
+  // Paso 4 de chapería, llegadas y vencimientos: «Corregir vencimiento» de un documento.
+  expires_on: 'Vence el',
   reason: 'Motivo',
   role: 'Rol',
   advisor: 'Asesor',

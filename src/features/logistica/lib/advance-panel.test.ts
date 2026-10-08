@@ -59,7 +59,7 @@ function row(
 }
 
 function doc(status: string, notes: string | null = null): AdvanceDocument {
-  return { status, notes }
+  return { status, notes, expires_on: null }
 }
 
 describe('buildAdvancePlan', () => {
@@ -99,6 +99,33 @@ describe('buildAdvancePlan', () => {
     expect(plan.steps[0]?.blocking).toBe(true)
     expect(plan.blockingCount).toBe(1)
     expect(plan.canConfirm).toBe(false)
+  })
+
+  it('paso 4: un aprobado vencido es «vencido», no «aprobado» ni «falta», y no cuenta', () => {
+    const vencido = {
+      status: 'approved',
+      notes: null,
+      expires_on: '2026-10-01',
+    }
+    const plan = buildAdvancePlan({
+      rows: [row('seguro', 'Seguro', true)],
+      latestByType: new Map([['seguro', vencido]]),
+      byType: new Map([['seguro', [vencido]]]),
+      today: '2026-10-08',
+    })
+    expect(plan.steps[0]?.state).toBe('vencido')
+    expect(plan.steps[0]?.approvedCount).toBe(0)
+    expect(plan.canConfirm).toBe(false)
+    // El mismo documento, vigente: cuenta.
+    const vigente = { ...vencido, expires_on: '2026-10-08' }
+    expect(
+      buildAdvancePlan({
+        rows: [row('seguro', 'Seguro', true)],
+        latestByType: new Map([['seguro', vigente]]),
+        byType: new Map([['seguro', [vigente]]]),
+        today: '2026-10-08',
+      }).steps[0]?.approvedCount,
+    ).toBe(1)
   })
 
   it('distingue nunca subido de rechazado, y conserva el motivo', () => {
@@ -223,6 +250,7 @@ describe('buildAdvancePlan — requisito de varios archivos', () => {
     document_type_id: 'fotos',
     status,
     notes,
+    expires_on: null,
   })
 
   /** La tarjeta resuelve «frena/no frena» y el paso guiado la lee: así se

@@ -264,17 +264,19 @@ describe('la migración', () => {
     expect(code).not.toMatch(
       /FUNCTION\s+"?public"?\."?set_vehicle_shipment_transport/i,
     )
-    // Y no está entre las que la redefinen: después de S1, la única es la del umbral por requisito
-    // (paso 3a), que parte del cuerpo de S1 (umbral-por-requisito.sql-parity.test.ts).
+    // Y no está entre las que la redefinen: después de S1, sólo la del umbral por requisito (paso 3a),
+    // que parte del cuerpo de S1 (umbral-por-requisito.sql-parity.test.ts), y la del documento vencido
+    // (paso 4), que parte del del 3a (documentos-vencidos.sql-parity.test.ts).
     const definers = historyFiles().filter((f) =>
       /CREATE OR REPLACE FUNCTION "public"\."change_vehicle_state"\(/.test(
         readMigration(f),
       ),
     )
     expect(definers).not.toContain(FILE)
-    expect(definers.slice(-2)).toEqual([
+    expect(definers.slice(-3)).toEqual([
       '20261008100000_vehicle_notes.sql',
       '20261008130000_umbral_por_requisito.sql',
+      '20261008150000_documentos_vencidos.sql',
     ])
   })
 

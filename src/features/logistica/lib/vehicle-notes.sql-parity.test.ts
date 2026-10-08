@@ -384,6 +384,8 @@ const PREVIOUS = '20261003200000_flow_waits_evaluation.sql'
 const CURRENT = '20261008100000_vehicle_notes.sql'
 /** La que la redefine después de S1, desde su cuerpo: el umbral por requisito (paso 3a de chapería). */
 const NEXT = '20261008130000_umbral_por_requisito.sql'
+/** La última, desde el cuerpo del 3a: el documento vencido (paso 4 de chapería). */
+const LAST = '20261008150000_documentos_vencidos.sql'
 const HEAD = 'CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"('
 
 function functionText(file: string): string {
@@ -464,13 +466,14 @@ describe('change_vehicle_state en S1: el cuerpo de E2 más la nota, y nada más'
   const after = lines(functionText(CURRENT))
   const diff = diffLines(before, after)
 
-  it('el cuerpo de partida es el vigente: S1 parte de E2, y la que la redefine después (la última) es la del umbral', () => {
+  it('el cuerpo de partida es el vigente: S1 parte de E2, y la redefinen después la del umbral y (la última) la del vencido', () => {
     const definers = historyFiles().filter((f) =>
       readMigration(f).includes(HEAD),
     )
-    expect(definers.at(-1)).toBe(NEXT)
-    expect(definers.at(-2)).toBe(CURRENT)
-    expect(definers.at(-3)).toBe(PREVIOUS)
+    expect(definers.at(-1)).toBe(LAST)
+    expect(definers.at(-2)).toBe(NEXT)
+    expect(definers.at(-3)).toBe(CURRENT)
+    expect(definers.at(-4)).toBe(PREVIOUS)
   })
 
   it('se quita UNA línea (el insert en el historial, que gana `returning`) y nada más: gate de rol, requisitos, auditoría y notificación quedan', () => {
@@ -512,8 +515,8 @@ describe('change_vehicle_state en S1: el cuerpo de E2 más la nota, y nada más'
     expect(sql).toContain(`GRANT ALL ON FUNCTION ${sig} TO "authenticated";`)
   })
 
-  it('el catálogo trae el cuerpo de la última que la define (la del umbral: S1 con una línea cambiada, umbral-por-requisito.sql-parity.test.ts)', () => {
-    const sql = readMigration(NEXT)
+  it('el catálogo trae el cuerpo de la última que la define (la del vencido: la del umbral con una línea más, documentos-vencidos.sql-parity.test.ts; y ésa, S1 con una línea cambiada, umbral-por-requisito.sql-parity.test.ts)', () => {
+    const sql = readMigration(LAST)
     const start = sql.indexOf(HEAD)
     const bodyStart = sql.indexOf('AS $$', start) + 'AS $$'.length
     const bodyEnd = sql.indexOf('\n$$;', start)

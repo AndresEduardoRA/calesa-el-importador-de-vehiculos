@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   approvedDocumentCounts,
+  approvedDocumentTypeIds,
   computeDocumentProgress,
   documentsByType,
   isDocumentRequirementCovered,
@@ -68,18 +69,100 @@ describe('computeDocumentProgress', () => {
 describe('approvedDocumentCounts (A6)', () => {
   it('cuenta aprobados por tipo, no sólo presencia', () => {
     const counts = approvedDocumentCounts([
-      { document_type_id: 'fotos', status: 'approved' },
-      { document_type_id: 'fotos', status: 'approved' },
-      { document_type_id: 'fotos', status: 'rejected' },
-      { document_type_id: 'dui', status: 'uploaded' },
+      { document_type_id: 'fotos', status: 'approved', expires_on: null },
+      { document_type_id: 'fotos', status: 'approved', expires_on: null },
+      { document_type_id: 'fotos', status: 'rejected', expires_on: null },
+      { document_type_id: 'dui', status: 'uploaded', expires_on: null },
     ])
     expect(counts).toEqual(new Map([['fotos', 2]]))
   })
 
   it('sin aprobados, da un mapa vacío', () => {
     expect(
-      approvedDocumentCounts([{ document_type_id: 'dui', status: 'uploaded' }]),
+      approvedDocumentCounts([
+        { document_type_id: 'dui', status: 'uploaded', expires_on: null },
+      ]),
     ).toEqual(new Map())
+  })
+})
+
+describe('un documento vencido no cuenta (paso 4: el espejo de la línea de la base)', () => {
+  const TODAY = '2026-10-08'
+  const approved = (expires_on: string | null) => ({
+    document_type_id: 'seguro',
+    status: 'approved',
+    expires_on,
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('sin fecha cuenta como siempre; vence hoy vale (todo el día); vence mañana vale; venció ayer no cuenta', () => {
+    expect(approvedDocumentCounts([approved(null)], TODAY)).toEqual(
+      new Map([['seguro', 1]]),
+    )
+    expect(approvedDocumentCounts([approved('2026-10-08')], TODAY)).toEqual(
+      new Map([['seguro', 1]]),
+    )
+    expect(approvedDocumentCounts([approved('2026-10-09')], TODAY)).toEqual(
+      new Map([['seguro', 1]]),
+    )
+    expect(approvedDocumentCounts([approved('2026-10-07')], TODAY)).toEqual(
+      new Map(),
+    )
+    expect(approvedDocumentTypeIds([approved('2026-10-07')], TODAY)).toEqual(
+      new Set(),
+    )
+    expect(approvedDocumentTypeIds([approved('2026-10-08')], TODAY)).toEqual(
+      new Set(['seguro']),
+    )
+  })
+
+  it('dos aprobados, el viejo vencido y el nuevo vigente: cuenta uno (un requisito de un archivo pasa)', () => {
+    const counts = approvedDocumentCounts(
+      [approved('2026-10-01'), approved('2027-10-01')],
+      TODAY,
+    )
+    expect(counts).toEqual(new Map([['seguro', 1]]))
+    expect(
+      isDocumentRequirementCovered(
+        { minFiles: 1, maxFiles: 1 },
+        counts.get('seguro') ?? 0,
+      ),
+    ).toBe(true)
+  })
+
+  it('por revisar o rechazado con fecha: no cuentan, igual que hoy', () => {
+    expect(
+      approvedDocumentCounts(
+        [
+          {
+            document_type_id: 'seguro',
+            status: 'uploaded',
+            expires_on: '2027-01-01',
+          },
+          {
+            document_type_id: 'seguro',
+            status: 'rejected',
+            expires_on: '2027-01-01',
+          },
+        ],
+        TODAY,
+      ),
+    ).toEqual(new Map())
+  })
+
+  it('el borde: de 20:00 a 24:00 de La Paz UTC ya es mañana, y el que vence hoy sigue contando (hoy es el de La Paz)', () => {
+    vi.useFakeTimers()
+    // 2026-10-08 23:30 en La Paz = 2026-10-09 03:30 UTC.
+    vi.setSystemTime(new Date('2026-10-09T03:30:00Z'))
+    expect(approvedDocumentCounts([approved('2026-10-08')])).toEqual(
+      new Map([['seguro', 1]]),
+    )
+    // 2026-10-09 00:00 en La Paz: ya venció.
+    vi.setSystemTime(new Date('2026-10-09T04:00:00Z'))
+    expect(approvedDocumentCounts([approved('2026-10-08')])).toEqual(new Map())
   })
 })
 

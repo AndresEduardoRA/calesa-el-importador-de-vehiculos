@@ -7,6 +7,7 @@ import {
   type ApprovedDocumentFacts,
 } from '../lib/state-transition'
 import { nextBoardPhase } from '../lib/next-phase'
+import { inForceDocumentFilter } from '../lib/document-expiry'
 import { getBoardTransitionContext } from './transition-context'
 import {
   getVehicleFieldFacts,
@@ -79,7 +80,9 @@ export async function getEntityVehiclesReadiness(
       .select('vehicle_id, document_type_id, mime_type')
       .in('vehicle_id', vehicleIds)
       .eq('status', 'approved')
-      .is('deleted_at', null),
+      .is('deleted_at', null)
+      // Paso 4: un vencido no cuenta (la misma línea que la base en change_vehicle_state).
+      .or(inForceDocumentFilter()),
     getVehicleFieldFacts(supabase, vehicleIds),
     // E2: las esperas a repuestos de los vehículos de ESTA entidad.
     getVehicleWaitFacts(supabase, vehicleIds),

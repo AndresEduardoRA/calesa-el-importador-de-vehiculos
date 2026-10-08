@@ -1,6 +1,7 @@
 import { fmtDayMonth } from '@/lib/dates'
 import { fmtUsd } from '@/lib/utils'
 import type { VehicleState } from '@/types/database'
+import { expiredDocumentTypeCount } from './document-expiry'
 import { computeDocumentProgress } from './document-progress'
 import type { LogisticsStep } from './stepper-status'
 import type { PhaseRequirement } from './vehicle-journey'
@@ -29,13 +30,17 @@ export interface MarginSummary {
 }
 
 /**
- * *Documentos* — «6 de 9» aprobados hasta la fase actual · N por revisar.
+ * *Documentos* — «6 de 9» aprobados hasta la fase actual · N por revisar · N vencidos.
  *
  * El «N de M» sale de `computeDocumentProgress`, la MISMA función que ya
  * alimenta el header de `DocumentChecklistPanel`, la columna de la lista y
  * el tab Resumen del drawer — ninguna regla nueva. `expected === 0` es
  * "—", igual que pinta `DocumentsProgressMeter` en su variante compacta:
  * una fase sin nada esperado no es un cero, es "nada que medir".
+ *
+ * Paso 4 de «chapería, llegadas y vencimientos»: suma «· 1 vencido» cuando hay tipos cuyos
+ * aprobados vencieron sin un reemplazo vigente (`expiredDocumentTypeCount`). Sin vencidos, la
+ * carátula queda como era. `approvedCounts` ya llega sin los vencidos (`approvedDocumentCounts`).
  */
 export function documentsTileSummary({
   requirementsByState,
@@ -49,7 +54,11 @@ export function documentsTileSummary({
   approvedCounts: Map<string, number>
   steps: LogisticsStep[]
   currentState: VehicleState | null
-  documents: { status: string }[]
+  documents: {
+    status: string
+    document_type_id: string
+    expires_on: string | null
+  }[]
 }): DrawerTileSummary {
   const currentPhase =
     steps.find((s) => s.state.id === currentState?.id)?.state ?? null
@@ -70,13 +79,17 @@ export function documentsTileSummary({
   const pendingReviewCount = documents.filter(
     (d) => d.status === 'uploaded',
   ).length
+  const expiredCount = expiredDocumentTypeCount(documents)
 
   return {
     value:
       progress.expected === 0
         ? '—'
         : `${progress.approved} de ${progress.expected}`,
-    hint: `${pendingReviewCount} por revisar`,
+    hint:
+      expiredCount > 0
+        ? `${pendingReviewCount} por revisar · ${expiredCount} vencido${expiredCount === 1 ? '' : 's'}`
+        : `${pendingReviewCount} por revisar`,
   }
 }
 

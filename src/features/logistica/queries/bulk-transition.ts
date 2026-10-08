@@ -9,6 +9,7 @@ import {
   type DocumentRequirementCheck,
   type FieldRequirementsByState,
 } from '../lib/state-transition'
+import { inForceDocumentFilter } from '../lib/document-expiry'
 import {
   getVehicleFieldFacts,
   getVehicleWaitFacts,
@@ -228,7 +229,9 @@ export async function buildBulkTransitionPreview(
       .select('vehicle_id, document_type_id, mime_type')
       .in('vehicle_id', vehicleIds)
       .eq('status', 'approved')
-      .is('deleted_at', null),
+      .is('deleted_at', null)
+      // Paso 4: un vencido no cuenta (la misma línea que la base en change_vehicle_state).
+      .or(inForceDocumentFilter()),
     getVehicleFieldFacts(supabase, vehicleIds),
     // E2: las esperas a repuestos de los vehículos del lote (el mismo gate que la base).
     getVehicleWaitFacts(supabase, vehicleIds),

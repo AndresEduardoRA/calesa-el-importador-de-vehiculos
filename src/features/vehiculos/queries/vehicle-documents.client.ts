@@ -16,6 +16,16 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/heif',
 ])
 
+/**
+ * El rechazo del CHECK `vehicle_documents_expires_on_check` (el vencimiento no puede ser anterior a
+ * la emisión), dicho como se lee. Cualquier otro error pasa tal cual.
+ */
+function documentWriteError(message: string): string {
+  return message.includes('vehicle_documents_expires_on_check')
+    ? 'El vencimiento no puede ser anterior a la fecha de emisión del documento.'
+    : message
+}
+
 /** Valida tipo y tamaño antes de subir. `null` = válido. */
 export function validateVehicleDocumentFile(file: File): string | null {
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
@@ -39,12 +49,16 @@ export async function uploadVehicleDocument({
   documentTypeId,
   file,
   isClientVisible = false,
+  expiresOn = null,
 }: {
   vehicleId: string
   documentTypeId: string
   file: File
   /** Arranca en `false` siempre: nadie lo prende por defecto. */
   isClientVisible?: boolean
+  /** «Vence el» (`YYYY-MM-DD`), opcional en cualquier documento (paso 4). Vale todo ese día en La
+   *  Paz; después no cuenta para pasar de fase. */
+  expiresOn?: string | null
 }): Promise<{ error?: string; documentId?: string }> {
   const invalid = validateVehicleDocumentFile(file)
   if (invalid) {
@@ -78,20 +92,27 @@ export async function uploadVehicleDocument({
     size_bytes: file.size,
     uploaded_by: user?.id ?? null,
     is_client_visible: isClientVisible,
+    ...(expiresOn ? { expires_on: expiresOn } : {}),
   })
   if (insErr) {
     // El archivo ya subió pero la fila falló (p. ej. RLS) — no dejarlo huérfano.
     await supabase.storage.from(BUCKET).remove([path])
-    return { error: insErr.message }
+    return { error: documentWriteError(insErr.message) }
   }
   return { documentId }
 }
 
-/** Aprueba o rechaza un documento ya subido. `notes` es el motivo de rechazo. */
+/**
+ * Aprueba o rechaza un documento ya subido. `notes` es el motivo de rechazo. `expiresOn`, cuando
+ * viene (también `null`, «sin fecha»), es el vencimiento corregido en el diálogo de aprobar: va en
+ * el MISMO `UPDATE`, y si cambia lo audita `trg_vehicle_documents_expiry_audit`. Sin pasarlo, la
+ * fecha no se toca.
+ */
 export async function setVehicleDocumentStatus(
   id: string,
   status: 'approved' | 'rejected',
   notes?: string,
+  expiresOn?: string | null,
 ): Promise<{ error?: string }> {
   const supabase = createClient()
   const {
@@ -104,9 +125,39 @@ export async function setVehicleDocumentStatus(
       reviewed_by: user?.id ?? null,
       reviewed_at: new Date().toISOString(),
       ...(notes != null ? { notes } : {}),
+      ...(expiresOn !== undefined ? { expires_on: expiresOn } : {}),
     })
     .eq('id', id)
-  return error ? { error: error.message } : {}
+  return error ? { error: documentWriteError(error.message) } : {}
+}
+
+/**
+ * «Corregir vencimiento» (o cargarlo, si no tenía): sólo `expires_on`. Lo audita la base
+ * (`trg_vehicle_documents_expiry_audit`, con la fecha de antes y la de después) y NO lo frena la
+ * permanencia de fase (H2), a propósito: corregir es revisar. Una fecha hacia atrás puede dejar al
+ * vehículo «fuera de regla». Escribe quien tiene `logistics.document.write` y ve la logística del
+ * vehículo (la RLS de siempre); sin eso, la fila no cambia y se dice.
+ */
+export async function setVehicleDocumentExpiry(
+  id: string,
+  expiresOn: string | null,
+): Promise<{ error?: string }> {
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('vehicle_documents')
+    .update({ expires_on: expiresOn })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+  if (error) {
+    return { error: documentWriteError(error.message) }
+  }
+  return data
+    ? {}
+    : {
+        error:
+          'No se guardó el vencimiento: no tenés permiso sobre este documento, o ya no existe.',
+      }
 }
 
 /**

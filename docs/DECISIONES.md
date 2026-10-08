@@ -12161,3 +12161,78 @@ Qué clave toma umbral se declara en una función aparte y no en una tercera col
   - la segunda dio 271/272: en `llegadas-reales.spec.ts` (paso 1) el toast de «anterior a la salida» no apareció en 5 s. Ese spec, solo, pasó 3 de 3. Este paso no toca el modal de transporte ni su acción. No se subió ningún tiempo de espera.
 
 **Fuera de este paso:** vencimientos, Finanzas, el bloc de notas, un aviso al cruzar el umbral y el seed (`03_flujos.sql` no pide ninguna clave nueva).
+
+## 2026-10-08 — Un documento vencido no cuenta (paso 4 de chapería, llegadas y vencimientos): la regla
+
+**La decisión del dueño (D6).** Un documento vencido cuenta **como si faltara**. «Bloqueante» es el interruptor de siempre de cada requisito: si el de la fase destino bloquea, el vencido frena con el mensaje de siempre; si sólo avisa, avisa. Un documento que vence con el vehículo ya adentro de una fase que lo pide no mueve a nadie ni rechaza nada (el paso del tiempo no es una escritura): el vehículo queda «fuera de regla» (H3), que usa la misma cuenta. Las alternativas (b) —un interruptor por tipo— y (c) —una rama que frena cualquier movimiento— quedan descartadas. Por defecto, corregibles: vence al terminar el día D en hora de La Paz (D9), el rechazo no dice «(vencido)» (D11) y corregir un vencimiento no dispara H2 (D12). La lista completa de copias de la cuenta y qué se decidió de cada una está en el §13 del [diseño](diseno-chaperia-llegadas-vencimientos.md), escrita antes de codear.
+
+**Qué entra** (`20261008150000_documentos_vencidos.sql`, sólo local; producción la aplica el dueño a mano, con los `SELECT` de la cabecera antes y después). **No cambia el comportamiento de ningún vehículo hasta que alguien cargue una fecha:** la columna nace NULL en todos los documentos.
+
+- `vehicle_documents.expires_on date`, NULL, sin DEFAULT ni backfill, con `CHECK (expires_on is null or issued_at is null or expires_on >= issued_at)`.
+- **Una línea, la misma en las ocho cuentas de siete funciones:** `and (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)`. Sin `current_date` (es UTC: a las 20:00 de Bolivia ya es mañana). Son `change_vehicle_state` (desde el cuerpo del 3a), `_vehicle_doc_requirement_counts` (H2), `_vehicle_doc_matching_count` (H3), `logistics_admin_operations_facts`, `logistics_document_coverage`, `logistics_chain_summary` (dos usos) y `logistics_inbox_facts`. Cada una cambia en esa línea y nada más. Quienes llaman a las de H2/H3 y la vista previa heredan la regla sin redefinirse.
+- **Auditoría:** `trg_vehicle_documents_expiry_audit` (AFTER UPDATE OF `expires_on`, sólo si cambió) escribe `vehicle_updated` sobre `vehicle_documents` con la fecha de antes y la de después. `expires_on` no entra en el `WHEN` de la permanencia (H2), igual que `status`.
+- **Sin GRANT nuevo:** `authenticated` escribe la tabla con el GRANT de tabla de siempre (no hay ACL por columna), bajo las políticas de siempre.
+
+**Las copias que el diseño no listaba** (decididas en el §13.2). En TypeScript, además de `document-progress.ts`, cambian:
+
+- las tres consultas que ya pedían sólo aprobados: la vista previa del lote, la lista de logística y la de un embarque o declaración (`inForceDocumentFilter`);
+- el `approvedCount` del paso guiado y el de la fila de varios archivos;
+- los dos oráculos de `scripts/`: `verify-inbox-partition` y `verify-chain-scale`.
+
+**No cambian**, porque no son esa cuenta:
+
+- `logistics_document_task_facts`: su «falta» es «no hay ninguna fila», así que un aprobado vencido no genera tarea; pedir la renovación es el paso 5;
+- `logistics_vehicles.pending_docs_count`, el portal del cliente, la papelera y los borrados;
+- Repuestos y China: es otra decisión (§9). `part-item-documents.sql-parity.test.ts` declara la divergencia.
+
+**La pantalla mínima** (`/logistica/vehiculo/[id]`, cajón Documentos):
+
+- **Subir.** «Vence el (opcional)» en el historial del cajón y en cada archivo que se adjunta desde el bloc. Los botones de un gesto del checklist no la piden: se carga después.
+- **Mostrar.**
+  - «Vence el 12/11/2026».
+  - «Vence en N d» con `badge-copper` a 30 días o menos. Es un valor fijo: la ventana por tipo es del paso 5.
+  - «Vencido» con `badge-rust`, y «Vencido el … · no cuenta para pasar de fase».
+  - La carátula suma «· 1 vencido»: cuenta los tipos con un aprobado vencido sin reemplazo vigente.
+  - El paso guiado gana el estado `vencido`; antes decía «Falta» de un documento que existe.
+- **Aprobar.** No había diálogo: el diseño lo daba por existente. Ahora se abre **sólo si hay algo que mostrar**. Si el documento trae fecha, la muestra y deja corregirla. Si hay otro aprobado vigente del mismo tipo en un requisito de un archivo, ofrece **«Archivar el anterior»** (`delete_vehicle_document`, después de aprobar el nuevo). Sin nada de eso, sigue siendo un clic, y los e2e y tests que aprueban así no cambian.
+- **Corregir.** «Corregir vencimiento» («Cargar vencimiento» si no tenía) en un aprobado. Queda auditado, no lo frena H2 y puede dejar al vehículo «fuera de regla».
+- En la Actividad, `vehicle_documents` se rotula «Documento de vehículo» y `expires_on` «Vence el».
+
+**Lo que salió al implementar.**
+
+- **El selector de fecha** abre el calendario desde el borde izquierdo del campo, sin medir su ancho. Con «Vence el» a la derecha de la fila del historial, el calendario se salía de la pantalla, y el e2e lo encontró. El campo va en su propia fila. El selector compartido no se tocó (29 usos).
+- **La Bandeja y la Cadena miran existencia**, no cantidad, formato ni tope (de antes, desde A5b): con «hay 2, máx. 1» dicen «listo» y la RPC frena. Con el vencido sí coinciden con la RPC: lo mide la sonda.
+- **Los casos de vencido no entraron en la sonda genérica H3**, porque su test exige los mismos casos en los tres flujos. Viven en `documentos-vencidos-probe.ts`, con la misma medida (figura ⇔ la RPC rechaza, mensaje byte a byte).
+- **El aviso «fuera de regla» de la ficha** (compartido por los tres flujos) nombra el documento con la pista de siempre; el porqué lo dice el cajón.
+
+**Medido** (`test/sql-parity/documentos-vencidos-probe.ts`):
+
+- **Mismo comportamiento con `expires_on` NULL.** La mitad «mismo comportamiento» se corrió **antes** de aplicar la migración, y quedó como golden en `documentos-vencidos.pre.json`. Recorre:
+  - las cuatro transiciones del seed que piden documentos, con nueve formas de documentación cada una;
+  - las cuatro fases del seed paradas adentro con seis formas: H2, H3, «cuántos quedarían» y borrar lo pedido;
+  - los cinco lectores: la Bandeja, la Cadena, la cobertura, el panel del admin y las tareas.
+
+  Después de la migración da **exactamente lo mismo**, y las 43 sondas que ya existían no cambiaron un byte en el snapshot.
+
+- **La regla.** 14 casos con la medida de «fuera de regla»: todos coinciden. Además:
+  - vence estando adentro, corregir hacia atrás (con la auditoría), renovar y archivar;
+  - el CHECK, el borde de las 20:00 de La Paz, el «cuántos quedarían» y la papelera.
+- **La red de texto.** `documentos-vencidos.sql-parity.test.ts` fija la diferencia exacta de cada función (una línea agregada, ninguna quitada). También fija quién nombra `vehicle_documents` y `expires_on` en todo el catálogo: una función nueva es roja. Se probó rompiéndola: sin la línea en la Bandeja, 2 rojos.
+
+**Tests existentes editados: 12 archivos.**
+
+- **Seis porque cambia «la última que redefine» o el gemelo:** `vehicle-notes`, `vehicle-transition-any`, `llegadas-reales`, `umbral-por-requisito` (`redefinedBy` en tres funciones), `chaperia-requisito` y `part-item-documents` (quita la línea antes de comparar, y un test nuevo afirma que existe sólo en vehículos).
+- **Seis porque las fixtures ganan `expires_on: null`** (el mismo tratamiento que el 3a con `threshold_pct`): `document-progress` (con casos nuevos), `vehicle-drawers` (con «· 1 vencido»), `advance-panel` (con el estado `vencido`), `decision-card`, `advance-panel.test.tsx` y `document-checklist-row-multi.test.tsx`.
+
+`phase-permanence` y `phase-out-of-rule` pasaron **sin tocarse**: las tres copias cambian juntas.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `pnpm gen:types`: sin cambios respecto del ya generado. `pnpm gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6590 verdes y 1 skip (el generador opt-in de siempre), 91 más que el 3b. `snapshot-freshness` en verde.
+- `rbac-smoke --check`, medido antes de cualquier e2e: **idéntico** (3445 líneas, FAIL=0, MISMATCH=0, las dos baselines iguales). La columna la cubre el GRANT de tabla; el trigger y su función no son tabla, política ni clave.
+- `pnpm verify:demo`: los siete en 0 FAIL; `verify:leaks` da 817 OK. La salida es **idéntica** a la de antes del paso, medida con la migración fuera, salvo un `now()` de `verify:chain-scale` y el uuid aleatorio de F19.
+- `pnpm test:e2e`: **275 de 275** en 12,6 min, en una sola corrida y sin reintentos (272 de antes más los tres de `documentos-vencidos.spec.ts`). Antes de correrla hubo que reiniciar `supabase_kong_ip`: después de los `db reset` de `verify:demo`, Kong daba 502 en auth, como en el 3b.
+
+**Fuera de este paso:** qué tipo vence, avisos, «Pedir renovación», fecha obligatoria al aprobar, repuestos, China, «Vencimiento AP» y el catálogo de documentos (paso 5).

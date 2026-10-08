@@ -2,7 +2,15 @@
 
 import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Clock, ExternalLink, Loader2, Lock, X } from 'lucide-react'
+import {
+  CalendarX,
+  Check,
+  Clock,
+  ExternalLink,
+  Loader2,
+  Lock,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { CharCounter } from '@/components/ui/char-counter'
 import { Drawer } from '@/components/ui/drawer'
@@ -24,6 +32,7 @@ import type { VehicleState } from '@/types/database'
 import {
   documentsByType,
   latestDocumentByType,
+  oneFileTypeIds,
 } from '../../lib/document-progress'
 import {
   buildAdvancePlan,
@@ -31,6 +40,10 @@ import {
   type AdvanceStepState,
 } from '../../lib/advance-panel'
 import type { DecisionRequirementRow } from '../../lib/decision-card'
+import {
+  documentExpiryStatus,
+  formatExpiryDate,
+} from '../../lib/document-expiry'
 import { VEHICLE_NOTE_MAX_BODY } from '../../lib/vehicle-timeline'
 
 /**
@@ -50,6 +63,7 @@ const STEP_ICON: Record<
   en_revision: Clock,
   rechazado: X,
   excedido: X,
+  vencido: CalendarX,
   falta: Lock,
 }
 
@@ -163,7 +177,12 @@ export function AdvancePanel({
     handleReview,
     handleDelete,
     dialog,
-  } = useVehicleDocuments(vehicleId)
+  } = useVehicleDocuments(vehicleId, undefined, {
+    documents,
+    // Paso 4: aprobar con fecha muestra la fecha y deja corregirla; con otro vigente en un requisito
+    // de un archivo, ofrece archivar el anterior.
+    oneFileTypeIds: oneFileTypeIds(rows.map((r) => r.requirement)),
+  })
 
   const plan = buildAdvancePlan({
     rows,
@@ -395,6 +414,14 @@ function stepNote(
         return `${progress} Hay uno rechazado; hay que volver a subir.`
       case 'excedido':
         return `Hay ${approvedCount} aprobados y el máximo es ${requirement.maxFiles}: el servidor rechaza el paso a ${targetName}. Quitá o rechazá ${approvedCount - (requirement.maxFiles ?? 0)}.`
+      case 'vencido': {
+        const expired = step.documents.filter(
+          (d) =>
+            d.status === 'approved' &&
+            documentExpiryStatus(d.expires_on).kind === 'expired',
+        ).length
+        return `${progress} Hay ${expired} vencido${expired === 1 ? '' : 's'}: no cuenta${expired === 1 ? '' : 'n'} para pasar de fase.`
+      }
       case 'falta':
         return `${progress} Faltan ${Math.max(requirement.minFiles - approvedCount, 0)}: sin ellos, el servidor rechaza el paso a ${targetName}.`
     }
@@ -410,6 +437,10 @@ function stepNote(
         : 'El anterior se rechazó. Hay que volver a subirlo.'
     case 'excedido':
       return `Hay ${approvedCount} aprobados y el máximo es ${requirement.maxFiles}: el servidor rechaza el paso a ${targetName}. Quitá los que sobran desde Documentos.`
+    case 'vencido':
+      return step.document?.expires_on
+        ? `Vencido el ${formatExpiryDate(step.document.expires_on)} · no cuenta para pasar de fase. Subí uno vigente, o corregí la fecha desde Documentos si estaba mal.`
+        : 'Vencido · no cuenta para pasar de fase.'
     case 'falta':
       return `Falta. Sin este documento aprobado, el servidor rechaza el paso a ${targetName}.`
   }
@@ -535,7 +566,7 @@ function AdvanceStepRow({
                 label={
                   step.state === 'rechazado'
                     ? 'Volver a subir'
-                    : step.state === 'en_revision'
+                    : step.state === 'en_revision' || step.state === 'vencido'
                       ? 'Reemplazar'
                       : 'Subir'
                 }

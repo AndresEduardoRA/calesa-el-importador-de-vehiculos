@@ -1,5 +1,7 @@
+import { boliviaToday } from '@/lib/dates'
 import type { VehicleState } from '@/types/database'
 import type { DecisionRequirementRow } from './decision-card'
+import { isDocumentInForce } from './document-expiry'
 import { isMultiFileRequirement } from './document-progress'
 import type { PhaseRequirement } from './vehicle-journey'
 
@@ -7,6 +9,8 @@ import type { PhaseRequirement } from './vehicle-journey'
 export interface AdvanceDocument {
   status: string
   notes: string | null
+  /** Paso 4: un aprobado vencido no cuenta, como en la base. */
+  expires_on: string | null
 }
 
 /**
@@ -22,10 +26,13 @@ export interface AdvanceDocument {
  *   espera revisión y alguno se rechazó); hay que volver a subir.
  * - `excedido` → hay MÁS aprobados que el tope. La base también lo rechaza
  *   («hay 3, máx. 2»): sobra quitar o rechazar.
+ * - `vencido` → el último (o, en uno de varios, alguno) está aprobado pero
+ *   venció: no cuenta, igual que en la base (paso 4). Hay que subir uno vigente
+ *   o corregir la fecha si estaba mal cargada.
  * - `falta` → nunca se subió ninguno de ese tipo, o los subidos no alcanzan.
  */
 export type AdvanceStepState =
-  'aprobado' | 'en_revision' | 'rechazado' | 'excedido' | 'falta'
+  'aprobado' | 'en_revision' | 'rechazado' | 'excedido' | 'vencido' | 'falta'
 
 export interface AdvanceStep<
   T extends PhaseRequirement,
@@ -71,6 +78,7 @@ function stepState({
   approvedCount,
   document,
   documents,
+  today,
 }: {
   blocking: boolean
   multi: boolean
@@ -78,7 +86,10 @@ function stepState({
   approvedCount: number
   document: AdvanceDocument | undefined
   documents: AdvanceDocument[]
+  today: string
 }): AdvanceStepState {
+  const isExpired = (d: AdvanceDocument | undefined) =>
+    d?.status === 'approved' && !isDocumentInForce(d.expires_on, today)
   // El orden importa: `blocking = false` gana sobre cualquier cosa que diga el
   // vigente. Una re-subida encima de un aprobado deja el vigente en `uploaded`
   // y el requisito sigue cubierto — es exactamente lo que ve el RPC, que pide
@@ -98,6 +109,9 @@ function stepState({
     if (documents.some((d) => d.status === 'rejected')) {
       return 'rechazado'
     }
+    if (documents.some(isExpired)) {
+      return 'vencido'
+    }
     return 'falta'
   }
   if (document?.status === 'uploaded') {
@@ -105,6 +119,9 @@ function stepState({
   }
   if (document?.status === 'rejected') {
     return 'rechazado'
+  }
+  if (isExpired(document)) {
+    return 'vencido'
   }
   return 'falta'
 }
@@ -134,6 +151,7 @@ export function buildAdvancePlan<
   latestByType,
   byType,
   otherMissing = [],
+  today = boliviaToday(),
 }: {
   rows: DecisionRequirementRow<T>[]
   /** Documento vigente por `document_type_id` (`latestDocumentByType`). */
@@ -142,13 +160,15 @@ export function buildAdvancePlan<
   byType: Map<string, D[]>
   /** `DecisionCardData.otherMissing`: datos y esperas que frenan y no son un documento. */
   otherMissing?: readonly string[]
+  /** Hoy en La Paz (`YYYY-MM-DD`): contra qué se decide si un aprobado venció. */
+  today?: string
 }): AdvancePlan<T, D> {
   const steps = rows.map((row) => {
     const typeId = row.requirement.documentTypeId
     const document = latestByType.get(typeId)
     const documents = byType.get(typeId) ?? []
     const approvedCount = documents.filter(
-      (d) => d.status === 'approved',
+      (d) => d.status === 'approved' && isDocumentInForce(d.expires_on, today),
     ).length
     const multi = isMultiFileRequirement(row.requirement)
     return {
@@ -161,6 +181,7 @@ export function buildAdvancePlan<
         approvedCount,
         document,
         documents,
+        today,
       }),
       multi,
       document,

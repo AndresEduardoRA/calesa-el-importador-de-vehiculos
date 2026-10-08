@@ -241,6 +241,10 @@ describe('change_part_item_state: la rama de documentos es el ÚNICO cambio', ()
   })
 })
 
+/** La línea del vencimiento (paso 4, 20261008150000), con una sola forma de espacios. */
+const VEHICLE_EXPIRY_LINE =
+  "and (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)"
+
 describe('el bloque de documentos ES el de change_vehicle_state, con los nombres de repuestos', () => {
   /** Del `with doc_reqs` al cierre del `where`, sin comentarios y con una sola forma de espacios. */
   function docBlock(src: string): string {
@@ -257,8 +261,15 @@ describe('el bloque de documentos ES el de change_vehicle_state, con los nombres
       .trim()
   }
 
-  it('mismo texto una vez traducidos los nombres de tablas, alias y parámetros', () => {
-    const vehicles = docBlock(sqlFunction('change_vehicle_state').src)
+  it('mismo texto una vez traducidos los nombres de tablas, alias y parámetros (salvo el vencimiento, que es sólo de vehículos)', () => {
+    // El paso 4 (20261008150000) agrega a vehículos la línea del vencimiento: es una divergencia
+    // DECLARADA, no un descuido (extenderla a repuestos y China es otra decisión, diseño §9). Se quita
+    // esa línea, exacta, antes de comparar; el test de abajo fija que existe sólo en vehículos.
+    const vehicles = docBlock(sqlFunction('change_vehicle_state').src).replace(
+      `${VEHICLE_EXPIRY_LINE} `,
+      '',
+    )
+    expect(vehicles).not.toContain('expires_on')
     const parts = docBlock(sqlFunction('change_part_item_state').src)
       .replace(/part_state_requirements/g, 'vehicle_state_requirements')
       .replace(/part_document_types/g, 'document_types')
@@ -267,6 +278,29 @@ describe('el bloque de documentos ES el de change_vehicle_state, con los nombres
       .replace(/p_item_id/g, 'p_vehicle_id')
       .replace(/\bitem_id\b/g, 'vehicle_id')
     expect(parts).toBe(vehicles)
+  })
+
+  it('la línea del vencimiento existe SÓLO en vehículos: una vez en cada copia de la cuenta, y en ninguna de repuestos ni de China', () => {
+    for (const fn of [
+      'change_vehicle_state',
+      '_vehicle_doc_requirement_counts',
+      '_vehicle_doc_matching_count',
+    ]) {
+      expect(
+        sqlFunction(fn).src.split(VEHICLE_EXPIRY_LINE).length - 1,
+        fn,
+      ).toBe(1)
+    }
+    for (const fn of [
+      'change_part_item_state',
+      '_part_item_doc_requirement_counts',
+      '_part_item_doc_matching_count',
+      'change_china_unit_state',
+      '_china_unit_doc_requirement_counts',
+      '_china_unit_doc_matching_count',
+    ]) {
+      expect(sqlFunction(fn).src, fn).not.toMatch(/expires_on/)
+    }
   })
 })
 

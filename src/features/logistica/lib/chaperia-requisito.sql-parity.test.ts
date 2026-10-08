@@ -44,6 +44,8 @@ const probe = chaperiaRequisitoProbe()
 const FILE = '20261008140000_chaperia_requisito.sql'
 const UMBRAL = '20261008130000_umbral_por_requisito.sql'
 const LLEGADAS = '20261008110000_llegadas_reales.sql'
+/** El paso 4 (documento vencido) va después y redefine change_vehicle_state desde el cuerpo del 3a. */
+const VENCIDOS = '20261008150000_documentos_vencidos.sql'
 const migration = readMigration(FILE)
 const umbral = readMigration(UMBRAL)
 const code = migration.replace(/^--.*$/gm, '')
@@ -91,10 +93,11 @@ function diffLines(before: string, after: string) {
 }
 
 describe('la migración', () => {
-  it('va justo después del 3a y es un solo BEGIN … COMMIT', () => {
+  it('va justo después del 3a (y antes del paso 4) y es un solo BEGIN … COMMIT', () => {
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.at(-2)).toBe(UMBRAL)
+    const at = files.indexOf(FILE)
+    expect(files[at - 1]).toBe(UMBRAL)
+    expect(files[at + 1]).toBe(VENCIDOS)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
   })
@@ -243,18 +246,19 @@ describe('el texto: cada cuerpo vigente de partida, más la diferencia literal',
     expect(sqlFunction('_vehicle_phase_kept').src.trim()).toBe(after.trim())
   })
 
-  it('change_vehicle_state NO cambió respecto del 3a: diferencia vacía', () => {
-    const atUmbral = bodyOf(
-      umbral,
-      'CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"(',
+  it('change_vehicle_state NO cambió en el 3b: la que la redefine después del 3a es la del paso 4, con una línea (documentos-vencidos.sql-parity.test.ts)', () => {
+    const head = 'CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"('
+    const atUmbral = bodyOf(umbral, head)
+    const atVencidos = bodyOf(readMigration(VENCIDOS), head)
+    expect(diffLines(atUmbral.trim(), atVencidos.trim())).toEqual({
+      added: [
+        "and (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)",
+      ],
+      removed: [],
+    })
+    expect(sqlFunction('change_vehicle_state').src.trim()).toBe(
+      atVencidos.trim(),
     )
-    expect(
-      diffLines(
-        atUmbral.trim(),
-        sqlFunction('change_vehicle_state').src.trim(),
-      ),
-    ).toEqual({ added: [], removed: [] })
-    expect(sqlFunction('change_vehicle_state').src.trim()).toBe(atUmbral.trim())
   })
 
   it('vehicle_bodywork tiene los mismos triggers genéricos de H2 que vehicle_transport', () => {
