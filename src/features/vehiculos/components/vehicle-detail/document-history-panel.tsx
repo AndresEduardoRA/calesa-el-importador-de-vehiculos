@@ -2,9 +2,11 @@
 
 import { useRef, useState } from 'react'
 import {
+  BellRing,
   CalendarClock,
   Loader2,
   FileText,
+  RefreshCw,
   Upload,
   Check,
   X,
@@ -13,9 +15,15 @@ import {
 import { Field } from '@/components/ui/ui'
 import { Switch } from '@/components/ui/switch'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
-import { serializeDateOnly } from '@/lib/dates'
+import { parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { fmtDate } from '@/lib/utils'
 import { useVehicleDocuments } from '@/features/vehiculos/hooks/use-vehicle-documents'
+import {
+  documentTypeExpiry,
+  documentTypeInfoMap,
+  suggestedExpiry,
+  type DocumentTypeExpiry,
+} from '@/features/logistica/lib/document-expiry'
 import type { VehicleDocumentRow } from '@/features/vehiculos/queries/vehicle-logistics'
 import type { DocumentType } from '@/types/database'
 import { DocumentExpiryTag } from './document-expiry-tag'
@@ -43,6 +51,11 @@ const STATUS_BADGE_CLASS: Record<string, string> = {
  * Paso 4 de «chapería, llegadas y vencimientos»: la subida acepta «Vence el» (opcional, en
  * cualquier tipo), cada documento con fecha la muestra bajo su estado, y un aprobado ofrece
  * «Corregir vencimiento» (o «Cargar vencimiento», si no tenía).
+ *
+ * Paso 5: si el tipo elegido vence, «Vence el» es obligatorio y viene prellenado con la vigencia
+ * sugerida desde «Emitido el» (o desde hoy en La Paz); sin fecha no se puede elegir el archivo. Un
+ * aprobado de un tipo «Renovar» ofrece «Renovar»; uno de un tipo «Pedir la renovación», «Pedir
+ * renovación».
  */
 export function DocumentHistoryPanel({
   vehicleId,
@@ -63,7 +76,13 @@ export function DocumentHistoryPanel({
     documentTypes[0]?.id ?? '',
   )
   const [clientVisibleOnUpload, setClientVisibleOnUpload] = useState(false)
-  const [expiryOnUpload, setExpiryOnUpload] = useState<Date | null>(null)
+  const expiryOf = (typeId: string): DocumentTypeExpiry | null =>
+    documentTypeExpiry(documentTypes.find((t) => t.id === typeId))
+  const [issuedOnUpload, setIssuedOnUpload] = useState<string | null>(null)
+  const [expiryOnUpload, setExpiryOnUpload] = useState<string | null>(() =>
+    suggestedExpiry(null, expiryOf(documentTypeId)?.validityDays ?? null),
+  )
+  const [expiryTouched, setExpiryTouched] = useState(false)
   const {
     uploadingTypeId,
     reviewingId,
@@ -71,14 +90,36 @@ export function DocumentHistoryPanel({
     handleUpload,
     handleReview,
     handleCorrectExpiry,
+    handleRenew,
+    handleRequestRenewal,
     handleSetClientVisible,
     handleDelete,
     dialog,
   } = useVehicleDocuments(vehicleId, undefined, {
     documents,
     ...(oneFileTypeIds ? { oneFileTypeIds } : {}),
+    types: documentTypeInfoMap({ documentTypes, documents }),
   })
   const uploading = uploadingTypeId != null
+  const selectedExpiry = expiryOf(documentTypeId)
+  const missingRequiredExpiry = selectedExpiry != null && !expiryOnUpload
+
+  /** Otro tipo elegido: la fecha vuelve a la sugerida del tipo nuevo (o vacía). */
+  function selectType(typeId: string) {
+    setDocumentTypeId(typeId)
+    setIssuedOnUpload(null)
+    setExpiryTouched(false)
+    setExpiryOnUpload(
+      suggestedExpiry(null, expiryOf(typeId)?.validityDays ?? null),
+    )
+  }
+
+  function changeIssued(next: string | null) {
+    setIssuedOnUpload(next)
+    if (!expiryTouched && selectedExpiry) {
+      setExpiryOnUpload(suggestedExpiry(next, selectedExpiry.validityDays))
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -117,11 +158,13 @@ export function DocumentHistoryPanel({
                     >
                       {STATUS_LABEL[d.status] ?? d.status}
                     </span>
-                    {d.expires_on && (
+                    {(d.expires_on ||
+                      (d.document_type_expiry && d.status === 'approved')) && (
                       <span className="mt-1 block">
                         <DocumentExpiryTag
                           expiresOn={d.expires_on}
                           status={d.status}
+                          typeExpiry={d.document_type_expiry}
                         />
                       </span>
                     )}
@@ -192,6 +235,32 @@ export function DocumentHistoryPanel({
                             </button>
                           </>
                         )}
+                        {d.status === 'approved' &&
+                          d.document_type_expiry?.mode === 'renew' && (
+                            <button
+                              type="button"
+                              onClick={() => handleRenew(d.document_type_id)}
+                              className="btn btn-icon"
+                              title="Renovar"
+                              aria-label={`Renovar ${d.document_type_name}`}
+                            >
+                              <RefreshCw size={13} />
+                            </button>
+                          )}
+                        {d.status === 'approved' &&
+                          d.document_type_expiry?.mode === 'request' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRequestRenewal(d.document_type_id)
+                              }
+                              className="btn btn-icon"
+                              title="Pedir renovación"
+                              aria-label={`Pedir renovación de ${d.document_type_name}`}
+                            >
+                              <BellRing size={13} />
+                            </button>
+                          )}
                         {d.status === 'approved' && (
                           <button
                             type="button"
@@ -240,7 +309,7 @@ export function DocumentHistoryPanel({
             <Field label="Tipo de documento">
               <select
                 value={documentTypeId}
-                onChange={(e) => setDocumentTypeId(e.target.value)}
+                onChange={(e) => selectType(e.target.value)}
                 className="select text-sm sm:w-auto"
               >
                 {documentTypes.map((dt) => (
@@ -254,16 +323,48 @@ export function DocumentHistoryPanel({
           {/* Paso 4: en su propia fila y a la izquierda. El calendario se abre desde el borde
               izquierdo del campo; a la derecha de la fila, dentro del cajón, se salía de la pantalla. */}
           <div className="basis-full">
-            <div className="max-w-60">
-              <Field label="Vence el (opcional)">
-                <DateTimePicker
-                  mode="date"
-                  value={expiryOnUpload}
-                  onChange={setExpiryOnUpload}
-                  placeholder="Sin vencimiento"
-                />
-              </Field>
+            <div className="flex max-w-full flex-wrap gap-2">
+              {selectedExpiry && (
+                <div className="w-60 max-w-full">
+                  <Field label="Emitido el (opcional)">
+                    <DateTimePicker
+                      mode="date"
+                      value={parseDateOnly(issuedOnUpload)}
+                      onChange={(d) =>
+                        changeIssued(d ? serializeDateOnly(d) : null)
+                      }
+                      placeholder="Sin fecha de emisión"
+                    />
+                  </Field>
+                </div>
+              )}
+              <div className="w-60 max-w-full">
+                <Field
+                  label={selectedExpiry ? 'Vence el *' : 'Vence el (opcional)'}
+                >
+                  <DateTimePicker
+                    mode="date"
+                    value={parseDateOnly(expiryOnUpload)}
+                    onChange={(d) => {
+                      setExpiryOnUpload(d ? serializeDateOnly(d) : null)
+                      setExpiryTouched(true)
+                    }}
+                    placeholder={
+                      selectedExpiry ? 'Elegí la fecha' : 'Sin vencimiento'
+                    }
+                  />
+                </Field>
+              </div>
             </div>
+            {selectedExpiry && (
+              <p className="m-0 mt-1 text-[12px] text-(--color-ink-faint)">
+                {missingRequiredExpiry
+                  ? 'Este tipo vence: cargá «Vence el» para poder subir el archivo.'
+                  : selectedExpiry.validityDays != null
+                    ? `Este tipo vence. Sugerida: ${selectedExpiry.validityDays} días desde la emisión (o desde hoy).`
+                    : 'Este tipo vence: la fecha es obligatoria.'}
+              </p>
+            )}
           </div>
           <label className="flex items-center gap-1.5 text-sm whitespace-nowrap text-(--color-ink-soft)">
             <input
@@ -284,17 +385,19 @@ export function DocumentHistoryPanel({
                   documentTypeId,
                   file,
                   clientVisibleOnUpload,
-                  expiryOnUpload ? serializeDateOnly(expiryOnUpload) : null,
+                  expiryOnUpload,
+                  issuedOnUpload,
                 ).then(() => {
                   if (fileRef.current) {
                     fileRef.current.value = ''
                   }
                   setClientVisibleOnUpload(false)
-                  setExpiryOnUpload(null)
+                  selectType(documentTypeId)
                 })
               }
             }}
-            disabled={uploading}
+            disabled={uploading || missingRequiredExpiry}
+            aria-label="Archivo del documento"
             className="min-w-0 max-w-full text-sm"
           />
           {uploading ? (

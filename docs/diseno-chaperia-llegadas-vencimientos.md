@@ -1,8 +1,9 @@
 # Chapería, llegadas reales y documentos con vencimiento — diseño
 
-> **Estado: propuesta del 2026-10-08. No hay nada construido.** Las decisiones de §8 son **propuestas
-> y quedan pendientes del dueño**. Este documento no cambia código, migraciones ni la base. Es el plano
-> para construir en cinco pasos chicos (§6), y cada paso deja el sistema consistente.
+> **Estado: los cinco pasos están construidos (2026-10-08).** Lo que sigue es la propuesta original,
+> escrita antes de codear; lo que cambió al construir está en §12 (umbral por fase), §13 (documento
+> vencido) y §14 (qué vence, avisos y pedir la renovación). Las decisiones de §8 las contestó el dueño
+> (D6 y D7 en §13 y §14); las «por defecto» siguen corregibles.
 >
 > **Notación.**
 >
@@ -1633,3 +1634,86 @@ DISTINCT FROM new.expires_on)`, escribe `vehicle_updated` con `target_table = 'v
   vencido (la RPC rechaza ⇔ el lector lo lista, con el mensaje byte a byte) viven en
   `test/sql-parity/documentos-vencidos-probe.ts`, con la misma medida (`measure`) que la genérica — el
   precedente es el 3b (§12.7, punto 5).
+
+---
+
+## 14. Revisión 2026-10-08: qué vence, avisos y pedir la renovación (paso 5)
+
+> **Estado: construido el 2026-10-08** en dos migraciones (sólo local; producción las aplica el dueño a
+> mano, en este orden, con los `SELECT` de sus cabeceras):
+>
+> 1. `20261008160000_notification_type_vencimientos.sql` — sólo `ALTER TYPE … ADD VALUE IF NOT EXISTS`
+>    de `document_expiring` y `document_renewal_requested` (`migration-atomicity`). No depende de nada.
+> 2. `20261008161000_documentos_vencimiento_config.sql` — depende de S1 (`vehicle_notes`), del paso 4
+>    (`expires_on`) y de la anterior; su `DO` aborta sin cualquiera de las tres.
+>
+> **No redefine `change_vehicle_state` ni ninguna cuenta del paso 4**, y **no programa avisos sobre
+> nada**: las tres columnas nacen NULL, ningún tipo vence al aplicarla (producción: 12 tipos, 32
+> documentos vivos, todos sin fecha) y el job no encuentra qué avisar hasta que el dueño marque un tipo.
+
+### 14.1 Lo que quedó
+
+- **Catálogo** (C4): `document_types.expiry_mode` (`renew` | `request`, NULL = no vence),
+  `default_validity_days` (> 0) y `expiry_warn_days` (>= 0); CHECK «sin modo no hay días». Se escriben con
+  `set_document_type_expiry(id, modo, vigencia, aviso, updated_at esperado)`: `DEFINER`, 42501 sin
+  `logistics.catalog.write`, PT409 con un `updated_at` viejo, idempotente, audita `document_type_updated`.
+  La vigencia y el aviso tienen `DEFAULT NULL` en la firma (omitirlos es «sin días»).
+- **La fecha obligatoria al aprobar** (C5, D10): `trg_vehicle_documents_expiry_required`, **`BEFORE INSERT
+OR UPDATE OF status`** (el diseño decía sólo `UPDATE`: el `INSERT` ya aprobado era una puerta lateral por
+  la API; ningún camino de la app lo usa). Sólo mira aprobaciones nuevas; los aprobados sin fecha de antes
+  siguen contando y la pantalla dice «Vencimiento sin cargar».
+- **El job**: `logistics-document-expiry`, `50 12 * * *` (08:50 en La Paz, después del de tributos de las
+  12:40; la franja de las 12:50 estaba libre en producción). `cron.schedule` es upsert por nombre.
+- **Pedir la renovación**: `request_vehicle_document_renewal(vehículo, tipo, destinatario, nota)` y el
+  lector de la pantalla `vehicle_document_renewal_recipients(vehículo)` comparten **una** definición de
+  alcance, `_document_renewal_recipient_ok` (activa, no bloqueada y con la logística del vehículo a su
+  alcance). La lista no incluye a quien pregunta y pone primero a quien registró el vehículo.
+
+### 14.2 A quién avisa y cuándo (lo que el diseño dejaba abierto)
+
+- **Destinatarios del aviso diario**: activos y no bloqueados con `logistics.document.write` **y**
+  `logistics.section.read` **y** la logística del vehículo a su alcance (`_user_has_permission`,
+  `_user_can_access_vehicle_logistics`, el criterio del aviso de tributos). En los tipos `request`, además,
+  quien registró el vehículo (sin pedirle claves: el aviso abre `/vehiculos/usa/:id`). Una notificación por
+  vehículo y persona; quien registró recibe sólo los tipos `request` de la lista.
+- **Las tres etapas** (D8), por tipo y con la MAYOR `expires_on` de los aprobados vivos: «ventana» mientras
+  falten entre 1 y `expiry_warn_days` días (avisa una vez, el primer día que la encuentra adentro: un
+  documento que se aprueba ya dentro de la ventana avisa igual), «vence hoy» y «venció ayer». Una etapa
+  está avisada si hay una notificación a esa persona por ese vehículo, desde el comienzo de la etapa, que
+  nombra el tipo entre `«»`. Renovar corre la fecha y los avisos se cortan solos.
+- **Anti-spam: por día de La Paz, no la ventana móvil de 24 h de tributos.** El job corre cada 24 h casi
+  exactas: con `created_at > now() - 24 h`, el aviso de «vence hoy» o el de «venció ayer» (caen en días
+  seguidos) se descartaba cada vez que el job arrancaba unos milisegundos antes que la víspera, y esas
+  dos etapas son de un solo día. El pedido de renovación sí usa 24 h (es manual).
+- **Fase final y papelera**: no avisan. Un vehículo sin fase tampoco.
+
+### 14.3 La pantalla
+
+- **Catálogo de documentos**: por tipo, «Vence», «Cuando vence: Renovar (subimos uno nuevo) / Pedir la
+  renovación (avisarle a alguien)», «Vigencia sugerida: N días desde la emisión», «Avisar N días antes», y
+  arriba la explicación de D6 (bloqueante / no bloqueante lo decide el requisito de cada fase). «Recargar»
+  en el mismo modal ante el PT409.
+- **Tarjeta del requisito**: «Vence · un vencido no cuenta», y «si falta o está vencido» en el texto.
+- **Subir**: el historial del cajón gana **«Emitido el (opcional)»** para los tipos que vencen —sin él no
+  había de dónde contar la vigencia, porque ninguna pantalla cargaba `issued_at`—; «Vence el *» se
+  prellena y, sin fecha, no se puede elegir el archivo. **Los botones de un gesto** (checklist, fila de
+  varios archivos, paso guiado) no suben un tipo que vence sin fecha: el archivo elegido espera en un
+  diálogo que la pide (`DocumentUploadDialog`). En el bloc, «Vence el *» se prellena desde hoy y no se
+  guarda sin ella.
+- **Aprobar** un tipo que vence siempre abre el diálogo, con la fecha prellenada desde la emisión.
+- **Badges**: la ventana de «Vence en N d» es la del tipo; una fecha cargada en un tipo que no vence sigue
+  con los 30 días del paso 4.
+- **«Renovar»** reemplaza a «Reemplazar» en el checklist de un tipo `renew`, y es un botón propio en el
+  historial (abre la subida sin archivo). **«Pedir renovación»** va como enlace bajo el texto en el
+  checklist (a 375 px no entra un tercer botón) y como botón en el historial.
+
+### 14.4 Lo que no se hizo (y queda escrito)
+
+- **El aviso «fuera de regla» de la ficha** (`PhaseOutOfRuleNotice`, compartido por los tres flujos)
+  **sigue sin distinguir un vencido de un faltante**: nombra el documento con la pista de siempre y el
+  porqué lo dice el cajón. Mejora pendiente: pasarle qué documentos vencieron. No se hizo en este paso.
+- **La subida de un documento común de embarque o declaración** (`common-document-upload.client.ts`) no
+  pide la fecha: crea N filas «por revisar» y la fecha se exige al aprobar cada una.
+- Un aprobado sin fecha de un tipo que vence no impide el aviso de otro aprobado con fecha del mismo tipo
+  (la mayor `expires_on` ignora los NULL), aunque el sin fecha siga contando.
+- Ni tareas de agenda, ni avisos a contactos externos, ni «Vencimiento AP», ni repuestos o China.

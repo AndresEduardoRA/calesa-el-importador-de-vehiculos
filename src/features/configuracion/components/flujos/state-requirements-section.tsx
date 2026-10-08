@@ -2,7 +2,15 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Check, Lock, Minus, Pencil, SlidersHorizontal, X } from 'lucide-react'
+import {
+  CalendarClock,
+  Check,
+  Lock,
+  Minus,
+  Pencil,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
@@ -920,20 +928,32 @@ function RequirementCard({
         </p>
       )}
 
+      {/* Paso 5: el tipo vence (se marca en el «Catálogo de documentos»). D6: un vencido cuenta como
+          si faltara, así que «bloquea / solo avisa» vale también para el vencido. */}
+      {r.documentTypeExpires && (
+        <p className="m-0 mb-1 flex items-center gap-1 text-[11px] text-(--color-copper-ink)">
+          <CalendarClock size={11} aria-hidden /> Vence · un vencido no cuenta
+        </p>
+      )}
+
       <p className="m-0 text-[11.5px] leading-relaxed text-(--color-ink-soft)">
         {r.wait
           ? describeWait(r.wait, r.isBlocking, flowKind, stateName, vehicles)
           : r.isBlocking
-            ? `${nounForms(flowKind).Ningun} ${caps.noun.one} entra a «${stateName}» sin ${
-                r.kind === 'document'
-                  ? 'este documento aprobado'
-                  : r.thresholdPct != null
-                    ? `al menos el ${formatThresholdPct(r.thresholdPct)} % del presupuesto de chapería pagado`
-                    : 'este dato cargado'
-              }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
+            ? r.documentTypeExpires
+              ? `${nounForms(flowKind).Ningun} ${caps.noun.one} entra a «${stateName}» si este documento falta o está vencido.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
+              : `${nounForms(flowKind).Ningun} ${caps.noun.one} entra a «${stateName}» sin ${
+                  r.kind === 'document'
+                    ? 'este documento aprobado'
+                    : r.thresholdPct != null
+                      ? `al menos el ${formatThresholdPct(r.thresholdPct)} % del presupuesto de chapería pagado`
+                      : 'este dato cargado'
+                }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
             : r.kind === 'document'
               ? flowKind === 'usa'
-                ? 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
+                ? r.documentTypeExpires
+                  ? 'Si falta o está vencido, aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
+                  : 'Aparece en el checklist del vehículo y en Archivos, pero no frena la fase.'
                 : 'Aparece como documento esperado del repuesto, pero no frena la fase.'
               : 'Aparece como dato esperado, pero no frena la fase.'}
       </p>

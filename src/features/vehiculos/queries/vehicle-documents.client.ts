@@ -50,6 +50,7 @@ export async function uploadVehicleDocument({
   file,
   isClientVisible = false,
   expiresOn = null,
+  issuedOn = null,
 }: {
   vehicleId: string
   documentTypeId: string
@@ -59,6 +60,9 @@ export async function uploadVehicleDocument({
   /** «Vence el» (`YYYY-MM-DD`), opcional en cualquier documento (paso 4). Vale todo ese día en La
    *  Paz; después no cuenta para pasar de fase. */
   expiresOn?: string | null
+  /** «Emitido el» (`YYYY-MM-DD`), opcional. Paso 5: la vigencia sugerida de un tipo que vence se
+   *  cuenta desde acá. */
+  issuedOn?: string | null
 }): Promise<{ error?: string; documentId?: string }> {
   const invalid = validateVehicleDocumentFile(file)
   if (invalid) {
@@ -93,6 +97,7 @@ export async function uploadVehicleDocument({
     uploaded_by: user?.id ?? null,
     is_client_visible: isClientVisible,
     ...(expiresOn ? { expires_on: expiresOn } : {}),
+    ...(issuedOn ? { issued_at: issuedOn } : {}),
   })
   if (insErr) {
     // El archivo ya subió pero la fila falló (p. ej. RLS) — no dejarlo huérfano.

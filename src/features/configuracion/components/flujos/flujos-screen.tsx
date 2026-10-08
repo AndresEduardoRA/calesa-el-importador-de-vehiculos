@@ -257,6 +257,18 @@ export interface FlujosActions {
     id: string,
     purpose: string | null,
   ) => Promise<ActionResult>
+  /**
+   * Qué vence de un tipo de documento (paso 5 de chapería, `set_document_type_expiry`): el modo
+   * (`null` = no vence), la vigencia sugerida y los días de aviso. `expectedUpdatedAt` es el
+   * `updated_at` del tipo que se leyó: PT409 si cambió.
+   */
+  onSetDocumentTypeExpiry?: (
+    id: string,
+    mode: 'renew' | 'request' | null,
+    validityDays: number | null,
+    warnDays: number | null,
+    expectedUpdatedAt: string,
+  ) => Promise<ActionResult>
   /** «Se usa como» de una categoría de gasto (H13, `set_expense_category_purpose`). */
   onSetExpenseCategoryPurpose?: (
     id: string,
@@ -1397,6 +1409,33 @@ export function FlujosScreen({
                 ),
             }
           : {})}
+        {...(actions.onSetDocumentTypeExpiry
+          ? {
+              onSetExpiry: (
+                doc: { id: string; updatedAt: string },
+                choice: {
+                  mode: 'renew' | 'request' | null
+                  validityDays: number | null
+                  warnDays: number | null
+                },
+              ) =>
+                runMutation(() =>
+                  (actions.onSetDocumentTypeExpiry ?? missingAction)(
+                    doc.id,
+                    choice.mode,
+                    choice.validityDays,
+                    choice.warnDays,
+                    doc.updatedAt,
+                  ),
+                ),
+            }
+          : {})}
+        stale={stale}
+        onReload={() => {
+          setError(null)
+          setStale(false)
+          router.refresh()
+        }}
       />
 
       {caps.customsDeclaration && data.expenseCategories && (

@@ -42,6 +42,7 @@ import {
 import type { DecisionRequirementRow } from '../../lib/decision-card'
 import {
   documentExpiryStatus,
+  documentTypeInfoMap,
   formatExpiryDate,
 } from '../../lib/document-expiry'
 import { VEHICLE_NOTE_MAX_BODY } from '../../lib/vehicle-timeline'
@@ -182,6 +183,11 @@ export function AdvancePanel({
     // Paso 4: aprobar con fecha muestra la fecha y deja corregirla; con otro vigente en un requisito
     // de un archivo, ofrece archivar el anterior.
     oneFileTypeIds: oneFileTypeIds(rows.map((r) => r.requirement)),
+    // Paso 5: subir un tipo que vence pide «Vence el»; aprobarlo la exige.
+    types: documentTypeInfoMap({
+      requirements: rows.map((r) => r.requirement),
+      documents,
+    }),
   })
 
   const plan = buildAdvancePlan({

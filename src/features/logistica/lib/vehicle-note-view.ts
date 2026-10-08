@@ -54,6 +54,30 @@ export interface PendingNoteFile {
   expiresOn?: string | null
 }
 
+/** Los tipos que vencen (`expiry_mode`) de una lista: sus archivos no se guardan sin «Vence el». */
+export function expiringTypeIds(
+  documentTypes: readonly { id: string; expiry_mode?: string | null }[],
+): ReadonlySet<string> {
+  return new Set(
+    documentTypes
+      .filter((t) => (t.expiry_mode ?? null) != null)
+      .map((t) => t.id),
+  )
+}
+
+/**
+ * Paso 5 de chapería, llegadas y vencimientos: los archivos de un tipo que VENCE sin «Vence el», por
+ * nombre. Vacío = se puede guardar. `expiringTypeIds` son los tipos con `expiry_mode`.
+ */
+export function filesMissingExpiry(
+  files: readonly PendingNoteFile[],
+  expiringTypeIds: ReadonlySet<string>,
+): string[] {
+  return files
+    .filter((f) => expiringTypeIds.has(f.documentTypeId) && !f.expiresOn)
+    .map((f) => f.file.name)
+}
+
 /** ¿Se puede guardar? Todos los archivos tienen su tipo. */
 export function filesHaveTypes(files: readonly PendingNoteFile[]): boolean {
   return files.every((f) => f.documentTypeId !== '')

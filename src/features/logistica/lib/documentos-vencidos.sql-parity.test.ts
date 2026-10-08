@@ -42,6 +42,11 @@ const FILE = '20261008150000_documentos_vencidos.sql'
 const UMBRAL = '20261008130000_umbral_por_requisito.sql'
 const CHAPERIA_REQUISITO = '20261008140000_chaperia_requisito.sql'
 const ESQUEMA = '20261007120000_esquema.sql'
+/** El paso 5 (qué vence, avisos y pedir la renovación): las únicas posteriores a ésta. */
+const PASO_5 = [
+  '20261008160000_notification_type_vencimientos.sql',
+  '20261008161000_documentos_vencimiento_config.sql',
+]
 const migration = readMigration(FILE)
 const code = migration.replace(/^--.*$/gm, '')
 /** Las del aplastado no están en `historyFiles()`: se leen directo. */
@@ -180,10 +185,12 @@ const CASES: Case[] = [
 ]
 
 describe('la migración', () => {
-  it('va después del 3b, es la última y es un solo BEGIN … COMMIT', () => {
+  it('va después del 3b, sólo la siguen las dos del paso 5 y es un solo BEGIN … COMMIT', () => {
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.at(-2)).toBe(CHAPERIA_REQUISITO)
+    const at = files.indexOf(FILE)
+    expect(files[at - 1]).toBe(CHAPERIA_REQUISITO)
+    // El paso 5 (documentos-renovacion.sql-parity.test.ts) no redefine ninguna de sus funciones.
+    expect(files.slice(at + 1)).toEqual(PASO_5)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)
@@ -343,16 +350,29 @@ describe('quién nombra vehicle_documents: la lista sale del catálogo y cada un
     'storage_object_refcount',
     'trash_bulk_candidates',
   ]
+  /**
+   * Paso 5 (documentos-renovacion.sql-parity.test.ts): leen la MAYOR fecha de los aprobados vivos de un
+   * tipo para avisar o para redactar el pedido. No son la cuenta y no deciden ninguna fase.
+   */
+  const PASO_5_READERS = [
+    'notify_document_expiry',
+    'request_vehicle_document_renewal',
+  ]
 
   it('son exactamente éstas: una función nueva que nombre la tabla es roja hasta que se decide', () => {
     expect(functionsMentioning('vehicle_documents')).toEqual(
-      [...COUNTS, ...NOT_THE_COUNT].sort(),
+      [...COUNTS, ...NOT_THE_COUNT, ...PASO_5_READERS].sort(),
     )
   })
 
-  it('las que nombran expires_on son las siete copias y la auditoría: nadie más mira el vencimiento', () => {
+  it('las que nombran expires_on son las siete copias, la auditoría y las del paso 5 (avisos, pedido y la fecha obligatoria al aprobar): ninguna otra mira el vencimiento', () => {
     expect(functionsMentioning('expires_on')).toEqual(
-      [...COUNTS, 'log_vehicle_document_expiry_change'].sort(),
+      [
+        ...COUNTS,
+        'log_vehicle_document_expiry_change',
+        ...PASO_5_READERS,
+        'enforce_vehicle_document_expiry_on_approve',
+      ].sort(),
     )
   })
 

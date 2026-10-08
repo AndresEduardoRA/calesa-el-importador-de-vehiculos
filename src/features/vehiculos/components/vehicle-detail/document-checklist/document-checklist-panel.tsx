@@ -17,6 +17,7 @@ import {
   oneFileTypeIds,
 } from '@/features/logistica/lib/document-progress'
 import type { LogisticsStep } from '@/features/logistica/lib/stepper-status'
+import { documentTypeInfoMap } from '@/features/logistica/lib/document-expiry'
 import type { VehicleState } from '@/types/database'
 import { DocumentChecklistRow } from './document-checklist-row'
 import { MultiDocumentChecklistRow } from './document-checklist-row-multi'
@@ -65,6 +66,7 @@ export function DocumentChecklistPanel({
     deletingId,
     handleUpload,
     handleReview,
+    handleRequestRenewal,
     handleDelete,
     dialog,
   } = useVehicleDocuments(vehicleId, onChanged, {
@@ -72,6 +74,11 @@ export function DocumentChecklistPanel({
     // Paso 4: aprobar uno nuevo con otro vigente del mismo tipo, en un requisito de un archivo,
     // ofrece archivar el anterior.
     oneFileTypeIds: oneFileTypeIds(Object.values(requirementsByState).flat()),
+    // Paso 5: qué tipos vencen — subirlos pide «Vence el» y aprobarlos la exige.
+    types: documentTypeInfoMap({
+      requirements: Object.values(requirementsByState).flat(),
+      documents,
+    }),
   })
 
   // `Infinity` a propósito y SOLO para el candado de las filas: un vehículo
@@ -204,6 +211,7 @@ export function DocumentChecklistPanel({
                           reviewingId={reviewingId}
                           onUpload={handleUpload}
                           onReview={handleReview}
+                          onRequestRenewal={handleRequestRenewal}
                         />
                       ),
                     )}

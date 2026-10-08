@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:d2bb6a26d547b5a2008c1eae609b994477482898a5a29ae8b86b46318eb0de2d",
+  "migrationsDigest": "sha256:7ed197e3145751306fe07b7ca975c2f63f332be20f0a7e54f331ab95ea63c9a4",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -10,7 +10,9 @@
     "20261008120000_chaperia.sql",
     "20261008130000_umbral_por_requisito.sql",
     "20261008140000_chaperia_requisito.sql",
-    "20261008150000_documentos_vencidos.sql"
+    "20261008150000_documentos_vencidos.sql",
+    "20261008160000_notification_type_vencimientos.sql",
+    "20261008161000_documentos_vencimiento_config.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -130,6 +132,12 @@
     "_doc_requirement_shortfall": {
       "src": "\n  select case\n    when p_n_matching < p_min_files or (p_max_files is not null and p_n_matching > p_max_files)\n      then p_doc_name || case\n             when p_max_files is not null and p_n_matching > p_max_files\n               then format(' (hay %s, máx. %s)', p_n_matching, p_max_files)\n             when p_allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(p_allowed_mime_types, '/'))\n             when p_min_files > 1\n               then format(' (%s de %s)', p_n_matching, p_min_files)\n             else ''\n           end\n  end\n",
       "args": "p_doc_name text, p_n_matching bigint, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_document_renewal_recipient_ok": {
+      "src": "\n  select exists (select 1 from public.profiles p\n                  where p.id = p_user_id and p.is_active and not p.is_blocked)\n     and public._user_can_access_vehicle_logistics(p_user_id, p_vehicle_id);\n",
+      "args": "p_user_id uuid, p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
@@ -853,6 +861,12 @@
       "config": [],
       "securityDefiner": false
     },
+    "enforce_vehicle_document_expiry_on_approve": {
+      "src": "\nbegin\n  if new.status = 'approved'\n     and (tg_op = 'INSERT' or old.status is distinct from 'approved')\n     and new.expires_on is null\n     and exists (select 1 from public.document_types dt\n                  where dt.id = new.document_type_id\n                    and dt.expiry_mode is not null) then\n    raise exception 'Cargá la fecha de vencimiento antes de aprobar.' using errcode = '23514';\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "enforce_vehicle_note_author": {
       "src": "\nbegin\n  if auth.uid() is not null\n     and (new.body is distinct from old.body\n          or new.deleted_at is distinct from old.deleted_at\n          or new.vehicle_id is distinct from old.vehicle_id\n          or new.history_id is distinct from old.history_id) then\n    if old.created_by is distinct from auth.uid() then\n      raise exception 'Una nota sólo la modifica o la borra quien la escribió.'\n        using errcode = '42501';\n    end if;\n    if old.deleted_at is not null then\n      raise exception 'La nota ya está borrada y no se modifica.'\n        using errcode = '23514';\n    end if;\n    if new.vehicle_id is distinct from old.vehicle_id\n       or new.history_id is distinct from old.history_id then\n      raise exception 'Una nota no cambia de vehículo ni de cambio de fase.'\n        using errcode = '42501';\n    end if;\n    if new.body is distinct from old.body then\n      new.updated_by := auth.uid();\n    end if;\n    if old.deleted_at is null and new.deleted_at is not null then\n      new.deleted_at := now();\n      new.deleted_by := auth.uid();\n      new.updated_by := auth.uid();\n    end if;\n  end if;\n  return new;\nend;\n",
       "args": "",
@@ -1006,6 +1020,12 @@
     "move_part_item_to_project": {
       "src": "\ndeclare\n  v_item      public.part_items;\n  v_target    public.part_projects;\n  v_note      text := nullif(btrim(coalesce(p_note, '')), '');\n  v_cname     text := nullif(btrim(coalesce(p_new_client_name, '')), '');\n  v_cphone    text := nullif(btrim(coalesce(p_new_client_phone, '')), '');\n  v_created   boolean := false;\n  v_is_sale   boolean;\n  v_moved     integer := 0;\n  v_dest_text text;\n  v_trace     text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if (p_target_project_id is null) = (v_cname is null) then\n    raise exception 'Elegí un proyecto existente o escribí el cliente de una venta suelta nueva (uno solo de los dos).'\n      using errcode = '22023';\n  end if;\n  if p_price is not null and p_price < 0 then\n    raise exception 'El precio no puede ser negativo.'\n      using errcode = '22023';\n  end if;\n  if p_price is null and p_price_currency is not null then\n    raise exception 'La moneda va con el precio: escribí el precio o dejá la moneda vacía.'\n      using errcode = '22023';\n  end if;\n  if p_price_currency is not null and p_price_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if v_note is not null and char_length(v_note) > 1000 then\n    raise exception 'La nota es demasiado larga (máximo 1000 caracteres).'\n      using errcode = '22023';\n  end if;\n\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_item_id\n      using errcode = '23503';\n  end if;\n\n  -- PT409 (no 40001): un valor esperado viejo no se resuelve reintentando.\n  if p_expected_project_id is distinct from v_item.project_id then\n    raise exception\n      'El repuesto cambió de proyecto mientras lo movías: ya no está donde lo veías. Recargá para ver dónde está ahora.'\n      using errcode = 'PT409';\n  end if;\n\n  if v_item.surplus_at is null then\n    raise exception 'Sólo se mueve un repuesto que está en stock. Pasalo a stock primero.'\n      using errcode = '23514';\n  end if;\n\n  v_is_sale := true;\n  if p_target_project_id is not null then\n    select * into v_target from public.part_projects where id = p_target_project_id for update;\n    if not found then\n      raise exception 'El proyecto elegido no existe: puede que ya lo hayan borrado.'\n        using errcode = '23503';\n    end if;\n    if v_target.closed_at is not null and v_target.id <> v_item.project_id then\n      raise exception 'El proyecto «%» está cerrado: reabrilo antes de mover un repuesto ahí.', v_target.vehicle_label\n        using errcode = '23514';\n    end if;\n    v_is_sale := v_target.kind = 'loose_sale' and v_target.id <> v_item.project_id;\n  end if;\n\n  -- Una venta suelta (existente o nueva) es una venta: sin precio no hay venta.\n  if v_is_sale and p_price is null then\n    raise exception 'Una venta suelta necesita el precio de la venta.'\n      using errcode = '22023';\n  end if;\n\n  if p_target_project_id is null then\n    insert into public.part_projects\n      (kind, vehicle_label, client_name, client_phone, created_by, updated_by)\n    values\n      ('loose_sale', 'Venta suelta', v_cname, v_cphone, auth.uid(), auth.uid())\n    returning * into v_target;\n    v_created := true;\n  end if;\n\n  -- El ítem primero, sus compras después (ver el encabezado).\n  update public.part_items\n     set project_id     = v_target.id,\n         surplus_at     = null,\n         surplus_note   = null,\n         price          = case when p_price is not null then p_price else price end,\n         price_currency = case when p_price is not null then coalesce(p_price_currency, price_currency) else price_currency end,\n         updated_by     = auth.uid()\n   where id = p_item_id;\n\n  if v_target.id <> v_item.project_id then\n    update public.part_purchases set project_id = v_target.id where item_id = p_item_id;\n    get diagnostics v_moved = row_count;\n  end if;\n\n  v_dest_text := case\n    when v_target.id = v_item.project_id then 'volvió a su proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n    when v_target.kind = 'loose_sale' then 'vendido suelto a ' || v_target.client_name\n    else 'reasignado al proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n  end;\n  v_trace := 'Salió del stock: ' || v_dest_text || coalesce('. ' || v_note, '');\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, v_item.current_state_id, auth.uid(), v_trace);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_project_moved', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('project_id', v_item.project_id,\n                       'surplus_note', v_item.surplus_note),\n    jsonb_build_object('project_id', v_target.id,\n                       'project_kind', v_target.kind,\n                       'created_project', v_created,\n                       'description', v_item.description,\n                       'note', v_note,\n                       'purchases_moved', v_moved)\n  );\n\n  -- Sólo con parts.cost.read se cuenta cuántas compras se movieron: la respuesta\n  -- de la RPC no devuelve nada de costos a quien no puede verlos.\n  return jsonb_build_object(\n    'project_id', v_target.id,\n    'created_project', v_created,\n    'purchases_moved', case when public.has_permission('parts.cost.read') then v_moved else null end\n  );\nend;\n",
       "args": "p_item_id uuid, p_expected_project_id uuid, p_target_project_id uuid, p_new_client_name text, p_new_client_phone text, p_note text, p_price numeric, p_price_currency text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "notify_document_expiry": {
+      "src": "\ndeclare\n  -- D9: el día es el de La Paz. current_date es UTC: a las 20:00 de Bolivia ya es mañana.\n  v_today  date := (now() at time zone 'America/La_Paz')::date;\n  v_row    record;\n  v_item   record;\n  v_parts  text[];\n  v_worst  int;\n  v_count  int;\n  v_title  text;\nbegin\n  for v_row in\n    with expiring as (\n      -- Por vehículo vivo en una fase NO final (D8) y por tipo que vence: la MAYOR fecha entre sus\n      -- aprobados vivos. Renovar (un aprobado nuevo con fecha más lejana) corre esa fecha y los avisos\n      -- se cortan solos. Un aprobado sin fecha no tiene cuándo vencer: no suma.\n      select v.id as vehicle_id, v.name as vehicle_name, v.created_by,\n             dt.id as type_id, dt.name as type_name, dt.expiry_mode,\n             coalesce(dt.expiry_warn_days, 0) as warn_days,\n             max(vd.expires_on) as expires_on\n        from public.vehicles v\n        join public.vehicle_states s on s.id = v.current_state_id and not s.is_final\n        join public.vehicle_documents vd\n          on vd.vehicle_id = v.id and vd.deleted_at is null and vd.status = 'approved'\n        join public.document_types dt\n          on dt.id = vd.document_type_id and dt.expiry_mode is not null\n       where v.deleted_at is null\n       group by v.id, v.name, v.created_by, dt.id, dt.name, dt.expiry_mode, dt.expiry_warn_days\n    ),\n    staged as (\n      -- Tres etapas (D8): 'window' mientras falten entre 1 y warn_days días (avisa una vez, al entrar\n      -- o al primer día que la encuentre adentro), 'today' el día que vence y 'after' el día siguiente.\n      -- stage_start = desde qué día una notificación ya cubre esa etapa.\n      select e.*,\n             case when e.expires_on = v_today - 1 then 3\n                  when e.expires_on = v_today then 2\n                  else 1 end as stage,\n             case when e.expires_on = v_today - 1 then e.expires_on + 1\n                  when e.expires_on = v_today then e.expires_on\n                  else e.expires_on - e.warn_days end as stage_start\n        from expiring e\n       where e.expires_on between v_today - 1 and v_today + e.warn_days\n    ),\n    targets as (\n      -- A quién: quien trabaja los documentos de ese vehículo —la clave de documentos, la de la\n      -- sección y la logística del vehículo a su alcance (el criterio del aviso de tributos)—, activo\n      -- y no bloqueado. En los tipos 'request', además, quien registró el vehículo.\n      select st.vehicle_id, st.vehicle_name, st.type_name, st.expires_on, st.stage, st.stage_start,\n             p.id as recipient_id\n        from staged st\n        join public.profiles p on p.is_active and not p.is_blocked\n       where public._user_has_permission(p.id, 'logistics.document.write')\n         and public._user_has_permission(p.id, 'logistics.section.read')\n         and public._user_can_access_vehicle_logistics(p.id, st.vehicle_id)\n      union\n      select st.vehicle_id, st.vehicle_name, st.type_name, st.expires_on, st.stage, st.stage_start,\n             p.id\n        from staged st\n        join public.profiles p on p.id = st.created_by and p.is_active and not p.is_blocked\n       where st.expiry_mode = 'request'\n    ),\n    due as (\n      -- Una etapa ya avisada no se repite: hay una notificación a esa persona por ese vehículo, desde\n      -- el comienzo de la etapa, que nombra el tipo entre comillas angulares.\n      select t.*\n        from targets t\n       where not exists (\n         select 1 from public.notifications n\n          where n.recipient_id = t.recipient_id\n            and n.type = 'document_expiring'\n            and n.ref_id = t.vehicle_id\n            and (n.created_at at time zone 'America/La_Paz')::date >= t.stage_start\n            and position('«' || t.type_name || '»' in coalesce(n.body, '')) > 0)\n    )\n    select d.vehicle_id, d.vehicle_name, d.recipient_id,\n           jsonb_agg(jsonb_build_object('name', d.type_name, 'expires_on', d.expires_on, 'stage', d.stage)\n                     order by d.expires_on, d.type_name) as items\n      from due d\n     group by d.vehicle_id, d.vehicle_name, d.recipient_id\n  loop\n    -- Anti-spam: a lo sumo un aviso por persona y vehículo por día de La Paz. No es la ventana móvil de\n    -- 24 h del aviso de tributos: el job corre cada 24 h casi exactas, y con esa ventana el aviso del\n    -- día que vence o el del día siguiente —que caen en días seguidos— se perdía cada vez que el job\n    -- arrancaba unos milisegundos antes que la víspera.\n    if exists (\n      select 1 from public.notifications n\n       where n.recipient_id = v_row.recipient_id\n         and n.type = 'document_expiring'\n         and n.ref_id = v_row.vehicle_id\n         and (n.created_at at time zone 'America/La_Paz')::date = v_today\n    ) then\n      continue;\n    end if;\n\n    v_parts := array[]::text[];\n    v_worst := 0;\n    v_count := 0;\n    for v_item in\n      select x.name, x.expires_on, x.stage\n        from jsonb_to_recordset(v_row.items) as x(name text, expires_on date, stage int)\n    loop\n      v_count := v_count + 1;\n      v_worst := greatest(v_worst, v_item.stage);\n      v_parts := v_parts || ('«' || v_item.name || '» ' ||\n        case v_item.stage\n          when 3 then 'venció ayer (' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ')'\n          when 2 then 'vence hoy (' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ')'\n          else 'vence el ' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ' (en ' ||\n               (v_item.expires_on - v_today) ||\n               case when v_item.expires_on - v_today = 1 then ' día)' else ' días)' end\n        end);\n    end loop;\n\n    v_title := case v_worst\n      when 3 then case when v_count = 1 then 'Documento vencido' else 'Documentos vencidos o por vencer' end\n      when 2 then case when v_count = 1 then 'Un documento vence hoy' else 'Documentos que vencen hoy o pronto' end\n      else case when v_count = 1 then 'Documento por vencer' else 'Documentos por vencer' end\n    end;\n\n    insert into public.notifications\n      (recipient_id, type, title, body, ref_table, ref_id)\n    values (\n      v_row.recipient_id, 'document_expiring', v_title,\n      'El vehículo \"' || v_row.vehicle_name || '\": ' || array_to_string(v_parts, '; ') || '.',\n      'vehicles', v_row.vehicle_id\n    );\n  end loop;\nend;\n",
+      "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1225,6 +1245,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "request_vehicle_document_renewal": {
+      "src": "\ndeclare\n  v_vehicle   public.vehicles;\n  v_type      public.document_types;\n  v_recipient text;\n  v_requester text;\n  v_expires   date;\n  v_today     date := (now() at time zone 'America/La_Paz')::date;\n  v_note      text := nullif(btrim(coalesce(p_note, ''), E' \\t\\r\\n'), '');\n  v_when      text := '';\n  v_when_full text := '';\n  v_note_body text;\n  v_note_id   uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.document.write') then\n    raise exception 'No tenés permiso para pedir la renovación de un documento.' using errcode = '42501';\n  end if;\n  select * into v_vehicle from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found or not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'El vehículo no existe o no está a tu alcance.' using errcode = '42501';\n  end if;\n\n  select * into v_type from public.document_types where id = p_document_type_id;\n  if not found or v_type.expiry_mode is distinct from 'request' then\n    raise exception 'Ese tipo de documento no se renueva pidiéndolo: en el catálogo tiene que estar marcado «Pedir la renovación».'\n      using errcode = '22023';\n  end if;\n  if p_recipient_id is null or not public._document_renewal_recipient_ok(p_recipient_id, p_vehicle_id) then\n    raise exception 'Esa persona no ve la logística de este vehículo: elegí a alguien del equipo que lo vea.'\n      using errcode = '22023';\n  end if;\n\n  select full_name into v_recipient from public.profiles where id = p_recipient_id;\n  select full_name into v_requester from public.profiles where id = auth.uid();\n\n  -- La fecha que se renueva: la mayor entre los aprobados vivos del tipo (la que lee el aviso).\n  select max(vd.expires_on) into v_expires\n    from public.vehicle_documents vd\n   where vd.vehicle_id = p_vehicle_id and vd.document_type_id = p_document_type_id\n     and vd.status = 'approved' and vd.deleted_at is null;\n  if v_expires is not null then\n    v_when := case when v_expires < v_today then ' (venció el ' else ' (vence el ' end\n              || to_char(v_expires, 'DD/MM') || ')';\n    v_when_full := case when v_expires < v_today then ' (venció el ' else ' (vence el ' end\n                   || to_char(v_expires, 'DD/MM/YYYY') || ')';\n  end if;\n\n  -- La nota del bloc: «Pedí la renovación de «Seguro» (vence el 12/11) a Juan: <nota>». El tope de\n  -- vehicle_notes (2000) es para el texto entero; se rechaza antes de escribir nada.\n  v_note_body := 'Pedí la renovación de «' || v_type.name || '»' || v_when || ' a '\n                 || coalesce(v_recipient, 'alguien del equipo') || coalesce(': ' || v_note, '');\n  if char_length(v_note_body) > 2000 then\n    raise exception 'La nota es demasiado larga: el pedido entero, con el documento y la persona, admite hasta 2000 caracteres.'\n      using errcode = '23514';\n  end if;\n\n  -- Dos pedidos iguales seguidos (misma persona, vehículo y tipo en 24 h) no duplican nada: ni la\n  -- notificación ni la nota.\n  if exists (\n    select 1 from public.notifications n\n     where n.recipient_id = p_recipient_id\n       and n.type = 'document_renewal_requested'\n       and n.ref_id = p_vehicle_id\n       and n.created_at > now() - interval '24 hours'\n       and position('«' || v_type.name || '»' in coalesce(n.body, '')) > 0\n  ) then\n    return jsonb_build_object('notified', false, 'note_id', null);\n  end if;\n\n  -- El autor lo pone trg_vehicle_notes_stamp con auth.uid(): dentro de esta DEFINER sigue siendo\n  -- quien pide (la sesión no cambia, sólo el rol).\n  insert into public.vehicle_notes (vehicle_id, body)\n  values (p_vehicle_id, v_note_body)\n  returning id into v_note_id;\n\n  insert into public.notifications\n    (recipient_id, type, title, body, ref_table, ref_id)\n  values (\n    p_recipient_id, 'document_renewal_requested', 'Te pidieron renovar un documento',\n    coalesce(v_requester, 'Alguien del equipo') || ' te pidió la renovación de «' || v_type.name || '»'\n      || v_when_full || ' del vehículo \"' || v_vehicle.name || '\"'\n      || coalesce(': ' || v_note, '.'),\n    'vehicles', p_vehicle_id\n  );\n\n  return jsonb_build_object('notified', true, 'note_id', v_note_id);\nend;\n",
+      "args": "p_vehicle_id uuid, p_document_type_id uuid, p_recipient_id uuid, p_note text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_china_container_transport": {
       "src": "\ndeclare\n  v_allowed       constant text[] := array[\n    'carrier_company_id', 'origin_port_id', 'destination_port_id',\n    'booking_reference', 'departed_at', 'eta'];\n  v_key           text;\n  v_norm          text := lower(btrim(coalesce(p_container, '')));\n  v_has_carrier   boolean;\n  v_has_origin    boolean;\n  v_has_dest      boolean;\n  v_has_booking   boolean;\n  v_has_departed  boolean;\n  v_has_eta       boolean;\n  v_carrier       uuid;\n  v_origin        uuid;\n  v_dest          uuid;\n  v_booking       text;\n  v_departed      date;\n  v_eta           date;\n  v_n             integer;\n  v_max           timestamptz;\n  v_written       integer := 0;\n  r               record;\n  n_carrier       uuid;\n  n_origin        uuid;\n  n_dest          uuid;\n  n_booking       text;\n  n_departed      date;\n  n_eta           date;\n  v_old           jsonb;\n  v_new           jsonb;\n  v_off_n         integer;\n  v_off_list      text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para editar el transporte de las unidades China.'\n      using errcode = '42501';\n  end if;\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China: sin verlas no se editan.'\n      using errcode = '42501';\n  end if;\n\n  if v_norm = '' then\n    raise exception 'Falta el número de contenedor.'\n      using errcode = '22023';\n  end if;\n  if p_expected_updated_at is null then\n    raise exception 'Falta la fecha de la última edición que viste del contenedor: sin ella no se puede saber si alguien lo cambió.'\n      using errcode = '22023';\n  end if;\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' or p_patch = '{}'::jsonb then\n    raise exception 'No hay nada que cambiar: el cambio viene vacío.'\n      using errcode = '22023';\n  end if;\n\n  for v_key in select jsonb_object_keys(p_patch) loop\n    if not (v_key = any (v_allowed)) then\n      raise exception 'El transporte de un contenedor no cambia «%»; se acepta: naviera, puertos, referencia y fechas (%).',\n        v_key, array_to_string(v_allowed, ', ')\n        using errcode = '22023';\n    end if;\n  end loop;\n\n  v_has_carrier  := p_patch ? 'carrier_company_id';\n  v_has_origin   := p_patch ? 'origin_port_id';\n  v_has_dest     := p_patch ? 'destination_port_id';\n  v_has_booking  := p_patch ? 'booking_reference';\n  v_has_departed := p_patch ? 'departed_at';\n  v_has_eta      := p_patch ? 'eta';\n\n  begin\n    if v_has_carrier then\n      v_carrier := nullif(btrim(p_patch ->> 'carrier_company_id'), '')::uuid;\n    end if;\n    if v_has_origin then\n      v_origin := nullif(btrim(p_patch ->> 'origin_port_id'), '')::uuid;\n    end if;\n    if v_has_dest then\n      v_dest := nullif(btrim(p_patch ->> 'destination_port_id'), '')::uuid;\n    end if;\n    if v_has_booking then\n      v_booking := nullif(btrim(p_patch ->> 'booking_reference'), '');\n    end if;\n    if v_has_departed then\n      v_departed := nullif(btrim(p_patch ->> 'departed_at'), '')::date;\n    end if;\n    if v_has_eta then\n      v_eta := nullif(btrim(p_patch ->> 'eta'), '')::date;\n    end if;\n  exception\n    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then\n      raise exception 'Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).'\n        using errcode = '22023';\n  end;\n\n  if v_carrier is not null\n     and not exists (select 1 from public.contact_companies c where c.id = v_carrier) then\n    raise exception 'La naviera elegida ya no existe.' using errcode = '23503';\n  end if;\n  if v_origin is not null\n     and not exists (select 1 from public.ports p where p.id = v_origin) then\n    raise exception 'El puerto de origen elegido ya no existe.' using errcode = '23503';\n  end if;\n  if v_dest is not null\n     and not exists (select 1 from public.ports p where p.id = v_dest) then\n    raise exception 'El puerto de destino elegido ya no existe.' using errcode = '23503';\n  end if;\n\n  -- Los candados de fila de TODO el grupo, en orden de unidad y de una vez: dos ediciones del\n  -- mismo contenedor se serializan acá, y nada se compara antes de tenerlos.\n  perform 1\n     from public.china_unit_transport tr\n     join public.china_units u on u.id = tr.unit_id\n     join public.china_unit_states s on s.id = u.current_state_id\n    where lower(btrim(tr.container_number)) = v_norm\n      and not s.is_final\n    order by tr.unit_id\n      for update of tr;\n\n  -- Sentencia aparte: en READ COMMITTED toma una foto nueva y ve lo que otra transacción dejó\n  -- antes de soltar sus candados.\n  select count(*), max(tr.updated_at)\n    into v_n, v_max\n    from public.china_unit_transport tr\n    join public.china_units u on u.id = tr.unit_id\n    join public.china_unit_states s on s.id = u.current_state_id\n   where lower(btrim(tr.container_number)) = v_norm\n     and not s.is_final;\n\n  -- PT409 (HTTP 409), nunca 40001: PostgREST reintenta toda transacción que termina en 40001 y\n  -- un valor esperado viejo no se resuelve reintentando. Nada se escribió todavía.\n  if v_n = 0 then\n    raise exception 'El contenedor \"%\" ya no tiene unidades en curso: cambió mientras lo editabas. Recargá la hoja.', btrim(p_container)\n      using errcode = 'PT409';\n  end if;\n  if v_max is distinct from p_expected_updated_at then\n    raise exception 'El contenedor \"%\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la hoja para ver cómo quedó.', btrim(p_container)\n      using errcode = 'PT409';\n  end if;\n\n  -- H9 (docs/auditoria-coherencia.md): editar el contenedor entero toca a TODAS sus unidades en\n  -- curso, así que ninguna puede estar en una fase donde no se asigna contenedor\n  -- (china_unit_states.allows_container_assignment). Se rechaza el cambio entero nombrando las\n  -- unidades y la fase; como todavía no se escribió nada, ninguna unidad queda tocada. Va DESPUÉS\n  -- del PT409: quien miraba una hoja vieja primero tiene que recargarla.\n  select count(*),\n         string_agg(x.label, ', ' order by x.unit_id) filter (where x.rn <= 3)\n    into v_off_n, v_off_list\n    from (\n      select tr.unit_id,\n             format('«%s»%s en «%s»', u.model_label,\n                    case when u.vin is null then '' else ' (VIN ' || u.vin || ')' end, s.name) as label,\n             row_number() over (order by tr.unit_id) as rn\n        from public.china_unit_transport tr\n        join public.china_units u on u.id = tr.unit_id\n        join public.china_unit_states s on s.id = u.current_state_id\n       where lower(btrim(tr.container_number)) = v_norm\n         and not s.is_final\n         and not s.allows_container_assignment\n    ) x;\n  if v_off_n > 0 then\n    raise exception 'No se pudo editar el contenedor \"%\": % en una fase donde no se asigna contenedor (%). Editarlo entero toca a todas sus unidades, y en esa fase el contenedor no se pone, no se cambia ni se vacía. No se cambió ninguna unidad. Pasá % a otra fase, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).',\n      btrim(p_container),\n      case when v_off_n = 1 then 'hay 1 unidad' else 'hay ' || v_off_n || ' unidades' end,\n      v_off_list || case when v_off_n > 3 then ' y ' || (v_off_n - 3) || ' más' else '' end,\n      case when v_off_n = 1 then 'esa unidad' else 'esas unidades' end\n      using errcode = '23514';\n  end if;\n\n  for r in\n    select tr.unit_id, tr.container_number, tr.carrier_company_id, tr.origin_port_id,\n           tr.destination_port_id, tr.booking_reference, tr.departed_at, tr.eta,\n           u.model_label, u.vin\n      from public.china_unit_transport tr\n      join public.china_units u on u.id = tr.unit_id\n      join public.china_unit_states s on s.id = u.current_state_id\n     where lower(btrim(tr.container_number)) = v_norm\n       and not s.is_final\n     order by tr.unit_id\n  loop\n    n_carrier  := case when v_has_carrier  then v_carrier  else r.carrier_company_id  end;\n    n_origin   := case when v_has_origin   then v_origin   else r.origin_port_id      end;\n    n_dest     := case when v_has_dest     then v_dest     else r.destination_port_id end;\n    n_booking  := case when v_has_booking  then v_booking  else r.booking_reference   end;\n    n_departed := case when v_has_departed then v_departed else r.departed_at         end;\n    n_eta      := case when v_has_eta      then v_eta      else r.eta                 end;\n\n    -- Sólo si el cambio TOCA una fecha: una unidad que ya tenía las fechas al revés no frena\n    -- un cambio de naviera.\n    if (v_has_departed or v_has_eta)\n       and n_departed is not null and n_eta is not null and n_eta < n_departed then\n      raise exception 'La llegada estimada no puede ser anterior a la salida: pasaría en «%»%. No se cambió ninguna unidad.',\n        r.model_label, case when r.vin is null then '' else ' (VIN ' || r.vin || ')' end\n        using errcode = '23514';\n    end if;\n\n    -- Una unidad que ya tiene lo pedido no se escribe ni se audita.\n    if n_carrier  is not distinct from r.carrier_company_id\n       and n_origin   is not distinct from r.origin_port_id\n       and n_dest     is not distinct from r.destination_port_id\n       and n_booking  is not distinct from r.booking_reference\n       and n_departed is not distinct from r.departed_at\n       and n_eta      is not distinct from r.eta then\n      continue;\n    end if;\n\n    -- La auditoría lleva el contenedor y SÓLO lo que cambió, con nombres (la fila de la\n    -- bitácora es una foto: un puerto que se borre después no la deja ilegible).\n    v_old := jsonb_build_object('container_number', r.container_number);\n    v_new := v_old;\n    if n_carrier is distinct from r.carrier_company_id then\n      v_old := v_old || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = r.carrier_company_id));\n      v_new := v_new || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = n_carrier));\n    end if;\n    if n_origin is distinct from r.origin_port_id then\n      v_old := v_old || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = r.origin_port_id));\n      v_new := v_new || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = n_origin));\n    end if;\n    if n_dest is distinct from r.destination_port_id then\n      v_old := v_old || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = r.destination_port_id));\n      v_new := v_new || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = n_dest));\n    end if;\n    if n_booking is distinct from r.booking_reference then\n      v_old := v_old || jsonb_build_object('booking_reference', r.booking_reference);\n      v_new := v_new || jsonb_build_object('booking_reference', n_booking);\n    end if;\n    if n_departed is distinct from r.departed_at then\n      v_old := v_old || jsonb_build_object('departed_at', r.departed_at);\n      v_new := v_new || jsonb_build_object('departed_at', n_departed);\n    end if;\n    if n_eta is distinct from r.eta then\n      v_old := v_old || jsonb_build_object('eta', r.eta);\n      v_new := v_new || jsonb_build_object('eta', n_eta);\n    end if;\n\n    update public.china_unit_transport\n       set carrier_company_id  = n_carrier,\n           origin_port_id      = n_origin,\n           destination_port_id = n_dest,\n           booking_reference   = n_booking,\n           departed_at         = n_departed,\n           eta                 = n_eta,\n           updated_by          = auth.uid()\n     where unit_id = r.unit_id;\n\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, old_data, new_data)\n    values\n      ('china_container_transport_updated', auth.uid(), 'china_unit_transport', r.unit_id,\n       v_old, v_new);\n\n    v_written := v_written + 1;\n  end loop;\n\n  return v_written;\nend;\n",
       "args": "p_container text, p_patch jsonb, p_expected_updated_at timestamp with time zone",
@@ -1258,6 +1284,12 @@
     "set_china_unit_state_requirement_shape": {
       "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\n  v_min_files  integer := coalesce(p_min_files, 1);\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_unit_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.kind <> 'document' then\n    raise exception 'Este requisito no pide un documento: no tiene cantidad ni formato para editar.'\n      using errcode = '22023';\n  end if;\n\n  if v_min_files < 1 then\n    raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n  end if;\n  if p_max_files is not null and p_max_files < v_min_files then\n    raise exception 'El máximo no puede ser menor que el mínimo.' using errcode = '23514';\n  end if;\n  if p_allowed_mime_types is not null and cardinality(p_allowed_mime_types) = 0 then\n    raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n      using errcode = '23514';\n  end if;\n\n  if v_old.min_files = v_min_files\n     and v_old.max_files is not distinct from p_max_files\n     and v_old.allowed_mime_types is not distinct from p_allowed_mime_types then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = v_old.state_id;\n  select name into v_doc_name   from public.china_document_types where id = v_old.document_type_id;\n\n  update public.china_unit_state_requirements\n     set min_files = v_min_files,\n         max_files = p_max_files,\n         allowed_mime_types = p_allowed_mime_types\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'china_unit_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_old.min_files, 'max_files', v_old.max_files,\n       'allowed_mime_types', v_old.allowed_mime_types),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'min_files', v_min_files, 'max_files', p_max_files,\n       'allowed_mime_types', p_allowed_mime_types));\nend;\n",
       "args": "p_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "set_document_type_expiry": {
+      "src": "\ndeclare\n  v_old  public.document_types;\n  v_mode text := nullif(btrim(coalesce(p_mode, '')), '');\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.catalog.write') then\n    raise exception 'No tenés permiso para editar el catálogo de documentos.' using errcode = '42501';\n  end if;\n  if v_mode is not null and v_mode not in ('renew', 'request') then\n    raise exception 'El modo de vencimiento «%» no existe.', v_mode using errcode = '22023';\n  end if;\n  if v_mode is null and (p_validity_days is not null or p_warn_days is not null) then\n    raise exception 'Un tipo que no vence no lleva vigencia ni días de aviso.' using errcode = '22023';\n  end if;\n  if p_validity_days is not null and p_validity_days <= 0 then\n    raise exception 'La vigencia sugerida tiene que ser de al menos un día.' using errcode = '23514';\n  end if;\n  if p_warn_days is not null and p_warn_days < 0 then\n    raise exception 'Los días de aviso no pueden ser negativos.' using errcode = '23514';\n  end if;\n\n  select * into v_old from public.document_types where id = p_id for update;\n  if not found then\n    raise exception 'El tipo de documento % no existe.', p_id using errcode = '23503';\n  end if;\n\n  -- PT409 (no 40001): un updated_at viejo no se resuelve reintentando.\n  if p_expected_updated_at is not null and v_old.updated_at is distinct from p_expected_updated_at then\n    raise exception 'Este tipo de documento cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la pantalla para ver cómo quedó.'\n      using errcode = 'PT409';\n  end if;\n\n  if v_old.expiry_mode is not distinct from v_mode\n     and v_old.default_validity_days is not distinct from p_validity_days\n     and v_old.expiry_warn_days is not distinct from p_warn_days then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  update public.document_types\n     set expiry_mode = v_mode,\n         default_validity_days = p_validity_days,\n         expiry_warn_days = p_warn_days,\n         updated_by = auth.uid()\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('document_type_updated', auth.uid(), 'document_types', p_id,\n     jsonb_build_object('name', v_old.name,\n                        'expiry_mode', v_old.expiry_mode,\n                        'default_validity_days', v_old.default_validity_days,\n                        'expiry_warn_days', v_old.expiry_warn_days),\n     jsonb_build_object('name', v_old.name,\n                        'expiry_mode', v_mode,\n                        'default_validity_days', p_validity_days,\n                        'expiry_warn_days', p_warn_days));\nend;\n",
+      "args": "p_id uuid, p_mode text, p_validity_days integer, p_warn_days integer, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1560,6 +1592,12 @@
       "args": "p_vehicle_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": false
+    },
+    "vehicle_document_renewal_recipients": {
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.document.write') then\n    raise exception 'No tenés permiso para pedir la renovación de un documento.' using errcode = '42501';\n  end if;\n  if not exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n     or not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'El vehículo no existe o no está a tu alcance.' using errcode = '42501';\n  end if;\n\n  return query\n    select p.id, p.full_name, (p.id = v.created_by) as is_vehicle_creator\n      from public.profiles p\n      join public.vehicles v on v.id = p_vehicle_id\n     where p.id is distinct from auth.uid()\n       and public._document_renewal_recipient_ok(p.id, p_vehicle_id)\n     order by (p.id = v.created_by) desc, p.full_name;\nend;\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "vehicle_out_of_rule": {
       "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n  with visible as materialized (\n    select v.id as vid, v.name as vname, v.lot as vlot, v.current_state_id as sid\n      from public.vehicles v\n     where v.deleted_at is null\n       and v.current_state_id is not null\n       and (p_state_id is null or v.current_state_id = p_state_id)\n       and (p_vehicle_ids is null or v.id = any (p_vehicle_ids))\n       and exists (\n         select 1\n           from public.vehicle_state_requirements req\n          where req.state_id = v.current_state_id\n            and req.is_blocking\n            and req.kind in ('field', 'document'))\n       and public.can_access_vehicle_logistics(v.id)\n  ), evaluated as (\n    select vis.sid, vis.vid, vis.vname, vis.vlot, o.missing_fields as mf, o.missing_docs as md\n      from visible vis\n     cross join lateral public._vehicle_out_of_rule_missing(vis.vid) o\n     where cardinality(o.missing_fields) > 0 or cardinality(o.missing_docs) > 0\n  ), ranked as (\n    select e.*,\n           count(*) over (partition by e.sid) as tot,\n           row_number() over (partition by e.sid order by e.vname, e.vlot, e.vid) as rn\n      from evaluated e\n  )\n  select r.sid, r.vid, r.vname, r.vlot, r.mf, r.md, r.tot\n    from ranked r\n   where p_limit is null or r.rn <= p_limit\n   order by r.sid, r.rn;\nend;\n",
@@ -3450,6 +3488,13 @@
       "enabled": true,
       "execFunction": "log_vehicle_document_expiry_change"
     },
+    "trg_vehicle_documents_expiry_required": {
+      "table": "vehicle_documents",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_document_expiry_on_approve"
+    },
     "trg_vehicle_documents_phase_keep_a": {
       "table": "vehicle_documents",
       "events": ["UPDATE"],
@@ -3691,6 +3736,22 @@
       "table": "contact_categories",
       "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
     },
+    "document_types_default_validity_days_check": {
+      "table": "document_types",
+      "definition": "CHECK (default_validity_days > 0)"
+    },
+    "document_types_expiry_days_need_mode_check": {
+      "table": "document_types",
+      "definition": "CHECK (expiry_mode IS NOT NULL OR default_validity_days IS NULL AND expiry_warn_days IS NULL)"
+    },
+    "document_types_expiry_mode_check": {
+      "table": "document_types",
+      "definition": "CHECK (expiry_mode = ANY (ARRAY['renew'::text, 'request'::text]))"
+    },
+    "document_types_expiry_warn_days_check": {
+      "table": "document_types",
+      "definition": "CHECK (expiry_warn_days >= 0)"
+    },
     "flow_settings_client_arrival_usa_chk": {
       "table": "flow_settings",
       "definition": "CHECK (client_arrival_state_id IS NULL OR flow_key = 'usa'::text)"
@@ -3891,11 +3952,14 @@
       "_vehicle_doc_matching_count",
       "_vehicle_doc_requirement_counts",
       "change_vehicle_state",
+      "enforce_vehicle_document_expiry_on_approve",
       "log_vehicle_document_expiry_change",
       "logistics_admin_operations_facts",
       "logistics_chain_summary",
       "logistics_document_coverage",
-      "logistics_inbox_facts"
+      "logistics_inbox_facts",
+      "notify_document_expiry",
+      "request_vehicle_document_renewal"
     ],
     "interval '3 months'": ["is_lead_dormant"],
     "is_lead_dormant": ["acquire_inactive_lead", "check_lead_phone"],
@@ -3932,7 +3996,9 @@
       "logistics_document_coverage",
       "logistics_document_task_facts",
       "logistics_inbox_facts",
+      "notify_document_expiry",
       "rename_document_type",
+      "request_vehicle_document_renewal",
       "storage_object_refcount",
       "trash_bulk_candidates"
     ]
@@ -6043,6 +6109,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public.notify_document_expiry": {
+      "tables": ["vehicle_documents", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.notify_expense_over_budget": {
       "tables": ["quotes", "vehicle_expenses", "vehicles"],
       "webRelations": [],
@@ -6111,6 +6183,12 @@
     },
     "public.report_quote": {
       "tables": ["quote_reports", "quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.request_vehicle_document_renewal": {
+      "tables": ["vehicle_documents", "vehicle_notes", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -6273,6 +6351,12 @@
       "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": false,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_document_renewal_recipients": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
       "mentionsDeletedAt": true
     },
     "public.vehicle_out_of_rule": {
@@ -20565,6 +20649,358 @@
             ]
           }
         }
+      }
+    }
+  },
+  "documentosRenovacionProbe": {
+    "acl": {
+      "public.notify_document_expiry()": {
+        "anon": false,
+        "serviceRole": true,
+        "authenticated": false
+      },
+      "public._document_renewal_recipient_ok(uuid,uuid)": {
+        "anon": false,
+        "serviceRole": true,
+        "authenticated": false
+      },
+      "public.vehicle_document_renewal_recipients(uuid)": {
+        "anon": false,
+        "serviceRole": true,
+        "authenticated": true
+      },
+      "public.enforce_vehicle_document_expiry_on_approve()": {
+        "anon": false,
+        "serviceRole": true,
+        "authenticated": true
+      },
+      "public.request_vehicle_document_renewal(uuid,uuid,uuid,text)": {
+        "anon": false,
+        "serviceRole": true,
+        "authenticated": true
+      },
+      "public.set_document_type_expiry(uuid,text,integer,integer,timestamp with time zone)": {
+        "anon": false,
+        "serviceRole": true,
+        "authenticated": true
+      }
+    },
+    "cron": {
+      "command": "SELECT public.notify_document_expiry();",
+      "schedule": "50 12 * * *",
+      "scheduled": true
+    },
+    "seed": {
+      "documentTypes": 11,
+      "typesThatExpire": 0,
+      "notificationsFromSeed": 0
+    },
+    "config": {
+      "row": {
+        "expiry_mode": "renew",
+        "expiry_warn_days": 30,
+        "default_validity_days": 365
+      },
+      "anon": {
+        "message": "permission denied for function set_document_type_expiry",
+        "sqlstate": "42501"
+      },
+      "audit": {
+        "new": {
+          "name": "SondaDrn Seguro",
+          "expiry_mode": "renew",
+          "expiry_warn_days": 30,
+          "default_validity_days": 365
+        },
+        "old": {
+          "name": "SondaDrn Seguro",
+          "expiry_mode": null,
+          "expiry_warn_days": null,
+          "default_validity_days": null
+        },
+        "count": 1
+      },
+      "first": {
+        "message": null,
+        "sqlstate": null
+      },
+      "stale": {
+        "message": "Este tipo de documento cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "badMode": {
+        "message": "El modo de vencimiento «expire» no existe.",
+        "sqlstate": "22023"
+      },
+      "cleared": {
+        "row": {
+          "expiry_mode": null,
+          "expiry_warn_days": null,
+          "default_validity_days": null
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "noChange": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "auditCount": 1
+      },
+      "notFound": {
+        "message": "El tipo de documento UUID no existe.",
+        "sqlstate": "23503"
+      },
+      "withoutKey": {
+        "message": "No tenés permiso para editar el catálogo de documentos.",
+        "sqlstate": "42501"
+      },
+      "checkBadMode": "new row for relation \"document_types\" violates check constraint \"document_types_expiry_mode_check\"",
+      "negativeWarn": {
+        "message": "Los días de aviso no pueden ser negativos.",
+        "sqlstate": "23514"
+      },
+      "zeroValidity": {
+        "message": "La vigencia sugerida tiene que ser de al menos un día.",
+        "sqlstate": "23514"
+      },
+      "daysWithoutMode": {
+        "message": "Un tipo que no vence no lleva vigencia ni días de aviso.",
+        "sqlstate": "22023"
+      },
+      "checkDaysWithoutMode": "new row for relation \"document_types\" violates check constraint \"document_types_expiry_days_need_mode_check\""
+    },
+    "impact": {
+      "unmet": 1,
+      "checked": 3
+    },
+    "notify": {
+      "types": ["document_expiring"],
+      "noWarn": {
+        "onDue": 1,
+        "beforeDue": 0
+      },
+      "twoTypes": {
+        "ownerBody": "El vehículo \"SondaDrn two\": «SondaDrn Seguro» vence el {hoy+10} (en 10 días); «SondaDrn Poliza» vence el {hoy+15} (en 15 días).",
+        "ownerCount": 1,
+        "creatorBody": "El vehículo \"SondaDrn two\": «SondaDrn Poliza» vence el {hoy+15} (en 15 días).",
+        "creatorCount": 1
+      },
+      "lifecycle": {
+        "dia0": 1,
+        "dia1": 1,
+        "vispera": 1,
+        "diaQueVence": 2,
+        "diezDiasMas": 3,
+        "diaSiguiente": 3,
+        "dosDiasDespues": 3,
+        "dia0SegundaCorrida": 1,
+        "diaQueVenceSegundaCorrida": 2
+      },
+      "refTables": ["vehicles"],
+      "perVehicle": {
+        "far": 0,
+        "req": 4,
+        "rpc": 0,
+        "two": 4,
+        "win": 3,
+        "keys": 4,
+        "trig": 0,
+        "final": 0,
+        "nosec": 3,
+        "trash": 0,
+        "legacy": 0,
+        "nowarn": 0,
+        "renewed": 0,
+        "impValid": 0,
+        "uploaded": 0,
+        "impLegacy": 0,
+        "impExpired": 0,
+        "renewAfter": 3,
+        "renewByCreator": 3
+      },
+      "recipients": {
+        "req": {
+          "owner": 1,
+          "admins": 2,
+          "advKeys": 0,
+          "advNoSec": 0,
+          "advOther": 0,
+          "advCreator": 1
+        },
+        "two": {
+          "owner": 1,
+          "admins": 2,
+          "advKeys": 0,
+          "advNoSec": 0,
+          "advOther": 0,
+          "advCreator": 1
+        },
+        "win": {
+          "owner": 1,
+          "admins": 2,
+          "advKeys": 0,
+          "advNoSec": 0,
+          "advOther": 0,
+          "advCreator": 0
+        },
+        "keys": {
+          "owner": 1,
+          "admins": 2,
+          "advKeys": 1,
+          "advNoSec": 0,
+          "advOther": 0,
+          "advCreator": 0
+        },
+        "nosec": {
+          "owner": 1,
+          "admins": 2,
+          "advKeys": 0,
+          "advNoSec": 0,
+          "advOther": 0,
+          "advCreator": 0
+        },
+        "renewByCreator": {
+          "owner": 1,
+          "admins": 2,
+          "advKeys": 0,
+          "advNoSec": 0,
+          "advOther": 0,
+          "advCreator": 0
+        }
+      },
+      "lifecycleBodies": [
+        "El vehículo \"SondaDrn win\": «SondaDrn Seguro» vence el {hoy+20} (en 20 días).",
+        "El vehículo \"SondaDrn win\": «SondaDrn Seguro» vence hoy ({hoy+0}).",
+        "El vehículo \"SondaDrn win\": «SondaDrn Seguro» venció ayer ({hoy-1})."
+      ],
+      "lifecycleTitles": [
+        "Documento por vencer",
+        "Un documento vence hoy",
+        "Documento vencido"
+      ],
+      "staffWithReadAll": 3,
+      "renewedAfterNotice": {
+        "onOldDueDate": 1,
+        "afterFirstRun": 1
+      }
+    },
+    "request": {
+      "ok": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "notified": true,
+        "hasNoteId": true
+      },
+      "anon": {
+        "message": "permission denied for function request_vehicle_document_renewal",
+        "sqlstate": "42501"
+      },
+      "note": {
+        "body": "Pedí la renovación de «SondaDrn Poliza» (vence el {hoy+20}) a Diego Vargas: Llamar a la aseguradora",
+        "count": 1,
+        "isLoose": true,
+        "seenByRecipient": 1,
+        "authorIsRequester": true
+      },
+      "repeat": {
+        "notes": 1,
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "notified": false,
+        "notifications": 1
+      },
+      "tooLong": {
+        "message": "La nota es demasiado larga: el pedido entero, con el documento y la persona, admite hasta 2000 caracteres.",
+        "sqlstate": "23514"
+      },
+      "trashed": {
+        "message": "El vehículo no existe o no está a tu alcance.",
+        "sqlstate": "42501"
+      },
+      "recipients": [
+        {
+          "name": "Diego Vargas",
+          "isCreator": true
+        },
+        {
+          "name": "Andrea Peñaloza",
+          "isCreator": false
+        },
+        {
+          "name": "Laura Quispe",
+          "isCreator": false
+        }
+      ],
+      "withoutNote": {
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        },
+        "notificationBody": "Carlos Mendoza te pidió la renovación de «SondaDrn Poliza» (vence el {hoy+20}) del vehículo \"SondaDrn rpc\"."
+      },
+      "notification": {
+        "body": "Carlos Mendoza te pidió la renovación de «SondaDrn Poliza» (vence el {hoy+20}) del vehículo \"SondaDrn rpc\": Llamar a la aseguradora",
+        "count": 1,
+        "title": "Te pidieron renovar un documento",
+        "refTable": "vehicles",
+        "seenByRecipient": 1
+      },
+      "typeNotRequest": {
+        "message": "Ese tipo de documento no se renueva pidiéndolo: en el catálogo tiene que estar marcado «Pedir la renovación».",
+        "sqlstate": "22023"
+      },
+      "callerOutOfScope": {
+        "message": "El vehículo no existe o no está a tu alcance.",
+        "sqlstate": "42501"
+      },
+      "callerWithoutKey": {
+        "message": "No tenés permiso para pedir la renovación de un documento.",
+        "sqlstate": "42501"
+      },
+      "recipientCannotSee": {
+        "message": "Esa persona no ve la logística de este vehículo: elegí a alguien del equipo que lo vea.",
+        "sqlstate": "22023"
+      },
+      "recipientsMismatch": 0,
+      "recipientsWithoutKey": {
+        "message": "No tenés permiso para pedir la renovación de un documento.",
+        "sqlstate": "42501"
+      }
+    },
+    "trigger": {
+      "approveWithDate": {
+        "message": null,
+        "sqlstate": null
+      },
+      "legacyEditNotes": {
+        "message": null,
+        "sqlstate": null
+      },
+      "legacyStillCounts": 1,
+      "approveWithoutDate": {
+        "message": "Cargá la fecha de vencimiento antes de aprobar.",
+        "sqlstate": "23514"
+      },
+      "legacyStillApproved": true,
+      "plainTypeWithoutDate": {
+        "message": null,
+        "sqlstate": null
+      },
+      "insertApprovedWithoutDate": {
+        "message": "Cargá la fecha de vencimiento antes de aprobar.",
+        "sqlstate": "23514"
+      },
+      "rejectedToApprovedWithoutDate": {
+        "message": "Cargá la fecha de vencimiento antes de aprobar.",
+        "sqlstate": "23514"
       }
     }
   },

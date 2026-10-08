@@ -77,6 +77,7 @@ import {
   setPhaseCustomsWindow,
 } from '@/features/configuracion/actions/customs-config-actions'
 import { previewRequirementImpact } from '@/features/configuracion/actions/requirement-impact-actions'
+import { setDocumentTypeExpiry } from '@/features/configuracion/actions/document-type-expiry-actions'
 import { setFlowTransportOffer } from '@/features/configuracion/actions/flow-transport-actions'
 import { getFlujosData } from '@/features/configuracion/queries/flujos'
 import { getFlujosAudit } from '@/features/configuracion/queries/flujos-audit'
@@ -243,6 +244,8 @@ async function UsaFlow({
           // H8 y H13: la ventana de la declaración y «Se usa como» de los dos catálogos.
           onSetCustomsWindow: setPhaseCustomsWindow,
           onSetDocumentTypePurpose: setDocumentTypePurpose,
+          // Paso 5 de chapería: qué vence de cada tipo, desde el «Catálogo de documentos».
+          onSetDocumentTypeExpiry: setDocumentTypeExpiry,
           onSetExpenseCategoryPurpose: setExpenseCategoryPurpose,
         }}
       />

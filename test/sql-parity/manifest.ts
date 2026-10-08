@@ -567,6 +567,14 @@ export const MANIFEST_FUNCTIONS = [
   // vencimiento, y las tareas de documentos (nombran vehicle_documents y NO son la cuenta: no cambian).
   'log_vehicle_document_expiry_change',
   'logistics_document_task_facts',
+  // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5 de chapería): qué vence, la fecha
+  // obligatoria al aprobar, los avisos y pedir la renovación.
+  'set_document_type_expiry',
+  'enforce_vehicle_document_expiry_on_approve',
+  'notify_document_expiry',
+  '_document_renewal_recipient_ok',
+  'vehicle_document_renewal_recipients',
+  'request_vehicle_document_renewal',
 ] as const
 
 /**
@@ -1386,6 +1394,8 @@ export const MANIFEST_TRIGGERS = [
   // logistica/lib/documentos-vencidos.sql-parity.test.ts (paso 4 de chapería): cambiar un
   // vencimiento se audita.
   'trg_vehicle_documents_expiry_audit',
+  // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5): aprobar un tipo que vence pide fecha.
+  'trg_vehicle_documents_expiry_required',
 ] as const
 
 /**
@@ -1397,6 +1407,11 @@ export const MANIFEST_TRIGGERS = [
 export const MANIFEST_CHECK_CONSTRAINTS = [
   // logistica/lib/documentos-vencidos.sql-parity.test.ts (paso 4): el vencimiento no es anterior a la emisión.
   'vehicle_documents_expires_on_check',
+  // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5): qué vence y con qué días.
+  'document_types_expiry_mode_check',
+  'document_types_default_validity_days_check',
+  'document_types_expiry_warn_days_check',
+  'document_types_expiry_days_need_mode_check',
   // logistica/lib/chaperia.sql-parity.test.ts (paso 2): el propósito cerrado de un pago y la moneda,
   // el monto y las notas del presupuesto de chapería.
   'vehicle_payments_purpose_chk',

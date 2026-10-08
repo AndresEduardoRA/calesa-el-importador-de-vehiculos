@@ -16,6 +16,10 @@ import {
   isDocumentRequirementCovered,
 } from '@/features/logistica/lib/document-progress'
 import { unmetWaitLabels } from '@/features/logistica/lib/vehicle-waits'
+import {
+  documentTypeExpiry,
+  type DocumentTypeExpiry,
+} from '@/features/logistica/lib/document-expiry'
 import type { DocumentType, ExpenseCategory } from '@/types/database'
 
 const BUCKET = 'vehicle-files'
@@ -35,6 +39,8 @@ export interface VehicleDocumentRow {
   received_at: string | null
   /** Vence al terminar ese día en La Paz; después no cuenta para pasar de fase (paso 4). */
   expires_on: string | null
+  /** Si su TIPO vence y cómo (paso 5, del catálogo). `null` = el tipo no vence. */
+  document_type_expiry: DocumentTypeExpiry | null
   reviewed_at: string | null
   notes: string | null
   created_at: string
@@ -52,6 +58,8 @@ export interface VehicleDocumentRequirement {
   maxFiles: number | null
   /** A6: subconjunto del bucket `vehicle-files`. `null` = lo que acepte el bucket. */
   allowedMimeTypes: string[] | null
+  /** Paso 5: si el tipo vence y cómo (del catálogo). Ausente o `null` = no vence. */
+  documentTypeExpiry?: DocumentTypeExpiry | null
 }
 
 export interface VehicleExpenseRow {
@@ -151,7 +159,7 @@ export async function getVehicleLogisticsData(
     supabase
       .from('vehicle_documents')
       .select(
-        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, expires_on, reviewed_at, notes, created_at, is_client_visible, document_type:document_types(name, is_client_visible_allowed)',
+        'id, document_type_id, status, storage_path, filename, mime_type, size_bytes, issued_at, received_at, expires_on, reviewed_at, notes, created_at, is_client_visible, document_type:document_types(name, is_client_visible_allowed, expiry_mode, default_validity_days, expiry_warn_days)',
       )
       .eq('vehicle_id', vehicleId)
       .is('deleted_at', null)
@@ -180,7 +188,7 @@ export async function getVehicleLogisticsData(
     supabase
       .from('vehicle_state_requirements')
       .select(
-        'state_id, document_type_id, is_blocking, min_files, max_files, allowed_mime_types, document_type:document_types(name)',
+        'state_id, document_type_id, is_blocking, min_files, max_files, allowed_mime_types, document_type:document_types(name, expiry_mode, default_validity_days, expiry_warn_days)',
       )
       .eq('kind', 'document'),
     supabase
@@ -221,6 +229,7 @@ export async function getVehicleLogisticsData(
         issued_at: d.issued_at,
         received_at: d.received_at,
         expires_on: d.expires_on,
+        document_type_expiry: documentTypeExpiry(docType),
         reviewed_at: d.reviewed_at,
         notes: d.notes,
         created_at: d.created_at,
@@ -328,6 +337,7 @@ export async function getVehicleLogisticsData(
       minFiles: req.min_files,
       maxFiles: req.max_files,
       allowedMimeTypes: req.allowed_mime_types,
+      documentTypeExpiry: documentTypeExpiry(docType),
     })
     requirementsByState[req.state_id] = list
   }

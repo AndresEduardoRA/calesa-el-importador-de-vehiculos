@@ -6,7 +6,9 @@ import type { NotificationRow } from '@/types/database'
  * mandar a un destino inventado.
  *
  * El aviso de demora de una unidad China (`china_units`, D1) abre su ficha; el de plazo de tributos
- * (`customs_declarations`) abre la declaración. Los dos service workers
+ * (`customs_declarations`) abre la declaración. Los dos del paso 5 de chapería —un documento que vence
+ * (`document_expiring`) y «Pedir la renovación» (`document_renewal_requested`)— apuntan a `vehicles`
+ * y abren la ficha del vehículo, como el cambio de fase. Los dos service workers
  * (`public/sw.js` y `/api/sw`) resuelven el mismo destino al hacer clic en el aviso del navegador:
  * lo fija `src/app/api/sw/service-workers.test.ts`.
  *

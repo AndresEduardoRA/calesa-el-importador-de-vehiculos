@@ -1931,7 +1931,10 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          default_validity_days: number | null
           description: string | null
+          expiry_mode: string | null
+          expiry_warn_days: number | null
           id: string
           is_active: boolean
           is_client_visible_allowed: boolean
@@ -1944,7 +1947,10 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          default_validity_days?: number | null
           description?: string | null
+          expiry_mode?: string | null
+          expiry_warn_days?: number | null
           id?: string
           is_active?: boolean
           is_client_visible_allowed?: boolean
@@ -1957,7 +1963,10 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          default_validity_days?: number | null
           description?: string | null
+          expiry_mode?: string | null
+          expiry_warn_days?: number | null
           id?: string
           is_active?: boolean
           is_client_visible_allowed?: boolean
@@ -10120,6 +10129,10 @@ export type Database = {
         }
         Returns: string
       }
+      _document_renewal_recipient_ok: {
+        Args: { p_user_id: string; p_vehicle_id: string }
+        Returns: boolean
+      }
       _flow_rule_default: {
         Args: { p_flow: string; p_rule: string }
         Returns: boolean
@@ -11256,6 +11269,7 @@ export type Database = {
       }
       notify_auctions_ending_soon: { Args: never; Returns: undefined }
       notify_customs_tax_due: { Args: never; Returns: undefined }
+      notify_document_expiry: { Args: never; Returns: undefined }
       notify_duplicate_lead_attempt: {
         Args: { p_caller: string; p_existing_lead_id: string }
         Returns: Json
@@ -11613,6 +11627,15 @@ export type Database = {
         Args: { p_quote_id: string; p_reason?: string }
         Returns: undefined
       }
+      request_vehicle_document_renewal: {
+        Args: {
+          p_document_type_id: string
+          p_note?: string
+          p_recipient_id: string
+          p_vehicle_id: string
+        }
+        Returns: Json
+      }
       revoke_lead_portal_access: {
         Args: { p_lead_id: string }
         Returns: undefined
@@ -11761,6 +11784,16 @@ export type Database = {
       }
       set_document_type_active: {
         Args: { p_id: string; p_is_active: boolean }
+        Returns: undefined
+      }
+      set_document_type_expiry: {
+        Args: {
+          p_expected_updated_at?: string
+          p_id: string
+          p_mode: string
+          p_validity_days?: number
+          p_warn_days?: number
+        }
         Returns: undefined
       }
       set_document_type_purpose: {
@@ -12068,6 +12101,14 @@ export type Database = {
           vehicle_id: string
         }[]
       }
+      vehicle_document_renewal_recipients: {
+        Args: { p_vehicle_id: string }
+        Returns: {
+          full_name: string
+          id: string
+          is_vehicle_creator: boolean
+        }[]
+      }
       vehicle_out_of_rule: {
         Args: {
           p_limit?: number
@@ -12340,6 +12381,8 @@ export type Database = {
         | 'web_contact_expiring'
         | 'web_contact_lost'
         | 'china_unit_stalled'
+        | 'document_expiring'
+        | 'document_renewal_requested'
       payment_method: 'cash' | 'transfer' | 'card' | 'check' | 'other'
       sale_status:
         | 'FUTURE'
@@ -12623,6 +12666,8 @@ export const Constants = {
         'web_contact_expiring',
         'web_contact_lost',
         'china_unit_stalled',
+        'document_expiring',
+        'document_renewal_requested',
       ],
       payment_method: ['cash', 'transfer', 'card', 'check', 'other'],
       sale_status: [

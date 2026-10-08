@@ -61,6 +61,7 @@ export function DocumentChecklistRow({
   reviewingId,
   onUpload,
   onReview,
+  onRequestRenewal,
 }: {
   requirement: VehicleDocumentRequirement
   /** El documento vivo más reciente de este tipo, si hay. */
@@ -72,7 +73,12 @@ export function DocumentChecklistRow({
   reviewingId: string | null
   onUpload: (documentTypeId: string, file: File) => void
   onReview: (id: string, status: 'approved' | 'rejected') => void
+  /** Paso 5: «Pedir renovación» de un tipo que vence en modo «Pedir la renovación». */
+  onRequestRenewal?: (documentTypeId: string) => void
 }) {
+  // Paso 5: si el tipo vence (del requisito; si no, del documento, que lo trae aunque esté jubilado).
+  const typeExpiry =
+    requirement.documentTypeExpiry ?? document?.document_type_expiry ?? null
   const isUploading = uploadingTypeId === requirement.documentTypeId
 
   const status: RowStatus = locked
@@ -136,8 +142,24 @@ export function DocumentChecklistRow({
           <DocumentExpiryTag
             expiresOn={document.expires_on}
             status={document.status}
+            typeExpiry={typeExpiry}
           />
         )}
+        {/* Paso 5: en un tipo «Pedir la renovación», el pedido a alguien del equipo. Va como enlace
+            bajo el texto y no como otro botón: a 375 px la fila no tiene lugar para un tercero. */}
+        {canWrite &&
+          onRequestRenewal &&
+          typeExpiry?.mode === 'request' &&
+          document?.status === 'approved' &&
+          status !== 'locked' && (
+            <button
+              type="button"
+              onClick={() => onRequestRenewal(requirement.documentTypeId)}
+              className="mt-0.5 block text-left text-xs font-medium text-(--color-copper-ink) hover:underline"
+            >
+              Pedir renovación
+            </button>
+          )}
       </div>
 
       {status === 'uploading' && (
@@ -209,6 +231,9 @@ export function DocumentChecklistRow({
                   </>
                 ) : status === 'rejected' ? (
                   'Volver a subir'
+                ) : typeExpiry?.mode === 'renew' ? (
+                  // Paso 5: el archivo elegido espera en el diálogo, que pide «Vence el».
+                  'Renovar'
                 ) : (
                   'Reemplazar'
                 )

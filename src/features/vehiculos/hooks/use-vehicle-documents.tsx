@@ -5,7 +5,12 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
 import { useConfirm, usePrompt } from '@/components/ui/use-confirm'
-import { isDocumentInForce } from '@/features/logistica/lib/document-expiry'
+import {
+  isDocumentInForce,
+  latestApprovedExpiry,
+  type DocumentTypeExpiry,
+  type DocumentTypeInfo,
+} from '@/features/logistica/lib/document-expiry'
 import {
   deleteVehicleDocument,
   setVehicleDocumentClientVisible,
@@ -13,13 +18,17 @@ import {
   setVehicleDocumentStatus,
   uploadVehicleDocument,
 } from '@/features/vehiculos/queries/vehicle-documents.client'
+import { requestDocumentRenewal } from '@/features/vehiculos/actions/document-renewal-actions'
 import { DocumentApproveDialog } from '@/features/vehiculos/components/vehicle-detail/document-approve-dialog'
 import { DocumentExpiryDialog } from '@/features/vehiculos/components/vehicle-detail/document-expiry-dialog'
+import { DocumentUploadDialog } from '@/features/vehiculos/components/vehicle-detail/document-upload-dialog'
+import { DocumentRenewalRequestDialog } from '@/features/vehiculos/components/vehicle-detail/document-renewal-request-dialog'
 import type { VehicleDocumentRow } from '@/features/vehiculos/queries/vehicle-logistics'
 
 /**
  * Lo que el hook necesita saber de la pantalla para decidir si aprobar abre un diálogo (paso 4 de
- * «chapería, llegadas y vencimientos»). Sin esto, aprobar es un clic, como siempre.
+ * «chapería, llegadas y vencimientos») y si subir pide la fecha (paso 5). Sin esto, aprobar y subir
+ * son un clic, como siempre.
  */
 export interface VehicleDocumentsContext {
   /** Los documentos vivos del vehículo, como los muestra la pantalla. */
@@ -27,6 +36,24 @@ export interface VehicleDocumentsContext {
   /** Tipos que algún requisito pide como «un archivo» (`oneFileTypeIds`): ahí, aprobar uno nuevo
    *  con otro vigente ofrece «Archivar el anterior». */
   oneFileTypeIds?: ReadonlySet<string>
+  /** Paso 5: los tipos por id, con su nombre y si vencen (`documentTypeInfoMap`). Subir un tipo que
+   *  vence sin fecha abre `DocumentUploadDialog`; aprobarlo exige la fecha. */
+  types?: ReadonlyMap<string, DocumentTypeInfo>
+}
+
+interface PendingUpload {
+  documentTypeId: string
+  documentTypeName: string
+  typeExpiry: DocumentTypeExpiry
+  file: File | null
+  isClientVisible: boolean
+  title: string
+}
+
+interface PendingRenewalRequest {
+  documentTypeId: string
+  documentTypeName: string
+  expiresOn: string | null
 }
 
 /**
@@ -41,6 +68,12 @@ export interface VehicleDocumentsContext {
  * Paso 4 (vencimientos): aprobar abre `DocumentApproveDialog` sólo cuando hay algo que mostrar —el
  * documento trae «Vence el», o hay otro aprobado y vigente del mismo tipo en un requisito de un
  * archivo—; si no, sigue siendo un clic. «Corregir vencimiento» abre `DocumentExpiryDialog`.
+ *
+ * Paso 5 (qué vence): subir un tipo que vence sin «Vence el» no sube todavía: abre
+ * `DocumentUploadDialog` con el archivo ya elegido y la fecha prellenada (así valen los botones de un
+ * gesto del checklist y del paso guiado). «Renovar» abre el mismo diálogo sin archivo; «Pedir
+ * renovación» abre `DocumentRenewalRequestDialog`. Aprobar un tipo que vence siempre pasa por el
+ * diálogo, con la fecha obligatoria (la base la exige igual).
  */
 export function useVehicleDocuments(
   vehicleId: string,
@@ -57,6 +90,10 @@ export function useVehicleDocuments(
   } | null>(null)
   const [correcting, setCorrecting] = useState<VehicleDocumentRow | null>(null)
   const [savingExpiry, setSavingExpiry] = useState(false)
+  const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(null)
+  const [renewalRequest, setRenewalRequest] =
+    useState<PendingRenewalRequest | null>(null)
+  const [requesting, setRequesting] = useState(false)
   const { confirm, dialog: confirmDialog } = useConfirm()
   const { promptText, dialog: promptDialog } = usePrompt()
 
@@ -68,12 +105,40 @@ export function useVehicleDocuments(
     }
   }
 
+  function typeInfo(documentTypeId: string): DocumentTypeInfo | null {
+    return (
+      context.types?.get(documentTypeId) ??
+      (() => {
+        const d = context.documents?.find(
+          (x) => x.document_type_id === documentTypeId,
+        )
+        return d
+          ? { name: d.document_type_name, expiry: d.document_type_expiry }
+          : null
+      })()
+    )
+  }
+
   async function handleUpload(
     documentTypeId: string,
     file: File,
     isClientVisible = false,
     expiresOn: string | null = null,
-  ) {
+    issuedOn: string | null = null,
+  ): Promise<{ error?: string; documentId?: string }> {
+    const info = typeInfo(documentTypeId)
+    // Paso 5: un tipo que vence no sube sin «Vence el». El archivo ya elegido espera en el diálogo.
+    if (!expiresOn && info?.expiry) {
+      setPendingUpload({
+        documentTypeId,
+        documentTypeName: info.name,
+        typeExpiry: info.expiry,
+        file,
+        isClientVisible,
+        title: 'Subir documento',
+      })
+      return {}
+    }
     setUploadingTypeId(documentTypeId)
     const res = await uploadVehicleDocument({
       vehicleId,
@@ -81,6 +146,7 @@ export function useVehicleDocuments(
       file,
       isClientVisible,
       ...(expiresOn ? { expiresOn } : {}),
+      ...(issuedOn ? { issuedOn } : {}),
     })
     setUploadingTypeId(null)
     if (res.error) {
@@ -90,6 +156,88 @@ export function useVehicleDocuments(
     toast.success('Documento subido')
     afterChange()
     return res
+  }
+
+  /** «Renovar» (tipos que vencen en modo «Renovar»): la subida con el tipo ya elegido. */
+  function handleRenew(documentTypeId: string) {
+    const info = typeInfo(documentTypeId)
+    if (!info?.expiry) {
+      return
+    }
+    setPendingUpload({
+      documentTypeId,
+      documentTypeName: info.name,
+      typeExpiry: info.expiry,
+      file: null,
+      isClientVisible: false,
+      title: 'Renovar documento',
+    })
+  }
+
+  async function confirmPendingUpload(choice: {
+    file: File
+    expiresOn: string
+    issuedOn: string | null
+  }) {
+    if (!pendingUpload) {
+      return
+    }
+    const res = await handleUpload(
+      pendingUpload.documentTypeId,
+      choice.file,
+      pendingUpload.isClientVisible,
+      choice.expiresOn,
+      choice.issuedOn,
+    )
+    if (!res.error) {
+      setPendingUpload(null)
+    }
+  }
+
+  /** «Pedir renovación» (tipos que vencen en modo «Pedir la renovación»). */
+  function handleRequestRenewal(documentTypeId: string) {
+    const info = typeInfo(documentTypeId)
+    if (info?.expiry?.mode !== 'request') {
+      return
+    }
+    setRenewalRequest({
+      documentTypeId,
+      documentTypeName: info.name,
+      expiresOn: latestApprovedExpiry(context.documents ?? [], documentTypeId),
+    })
+  }
+
+  async function confirmRenewalRequest(choice: {
+    recipientId: string
+    recipientName: string
+    note: string
+  }) {
+    if (!renewalRequest) {
+      return
+    }
+    setRequesting(true)
+    const res = await requestDocumentRenewal(
+      vehicleId,
+      renewalRequest.documentTypeId,
+      choice.recipientId,
+      choice.note,
+    )
+    setRequesting(false)
+    if ('error' in res) {
+      toast.error(res.error)
+      return
+    }
+    setRenewalRequest(null)
+    if (res.notified) {
+      toast.success(
+        `Le pediste la renovación a ${choice.recipientName} · quedó en la Bitácora`,
+      )
+    } else {
+      toast.info(
+        `Ya se lo habías pedido a ${choice.recipientName} en las últimas 24 h: no se repite el aviso.`,
+      )
+    }
+    afterChange()
   }
 
   /** El aprobado y vigente del mismo tipo que quedaría de más si se aprueba `document`. */
@@ -131,7 +279,12 @@ export function useVehicleDocuments(
     } else {
       const document = context.documents?.find((d) => d.id === id)
       const previous = document ? previousInForce(document) : null
-      if (document && (document.expires_on != null || previous)) {
+      if (
+        document &&
+        (document.expires_on != null ||
+          previous ||
+          document.document_type_expiry != null)
+      ) {
         setApproving({ document, previous })
         return
       }
@@ -248,6 +401,8 @@ export function useVehicleDocuments(
     handleUpload,
     handleReview,
     handleCorrectExpiry,
+    handleRenew,
+    handleRequestRenewal,
     handleSetClientVisible,
     handleDelete,
     dialog: (
@@ -258,6 +413,7 @@ export function useVehicleDocuments(
           <DocumentApproveDialog
             document={approving.document}
             previous={approving.previous}
+            typeExpiry={approving.document.document_type_expiry}
             busy={reviewingId === approving.document.id}
             onCancel={() => setApproving(null)}
             onConfirm={(choice) => void confirmApprove(choice)}
@@ -269,6 +425,27 @@ export function useVehicleDocuments(
             busy={savingExpiry}
             onCancel={() => setCorrecting(null)}
             onSave={(expiresOn) => void confirmExpiry(expiresOn)}
+          />
+        )}
+        {pendingUpload && (
+          <DocumentUploadDialog
+            title={pendingUpload.title}
+            documentTypeName={pendingUpload.documentTypeName}
+            typeExpiry={pendingUpload.typeExpiry}
+            initialFile={pendingUpload.file}
+            busy={uploadingTypeId === pendingUpload.documentTypeId}
+            onCancel={() => setPendingUpload(null)}
+            onUpload={(choice) => void confirmPendingUpload(choice)}
+          />
+        )}
+        {renewalRequest && (
+          <DocumentRenewalRequestDialog
+            vehicleId={vehicleId}
+            documentTypeName={renewalRequest.documentTypeName}
+            expiresOn={renewalRequest.expiresOn}
+            busy={requesting}
+            onCancel={() => setRenewalRequest(null)}
+            onConfirm={(choice) => void confirmRenewalRequest(choice)}
           />
         )}
       </>

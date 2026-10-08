@@ -15,6 +15,10 @@ import {
   type FlowField,
 } from './flow-fields'
 import { resolveFlowRules, type FlowRules } from './flow-rules'
+import {
+  documentTypeExpiry,
+  type DocumentTypeExpiry,
+} from '@/features/logistica/lib/document-expiry'
 import { buildCustomsAccessChecks } from './customs-access-check'
 import type { FlowRoleGrants } from './flow-role-rules'
 import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
@@ -254,6 +258,11 @@ export interface FlowRequirement {
    * se cambia con «Cambiar %» y viaja al «cuántos quedarían».
    */
   thresholdPct?: number
+  /**
+   * Paso 5 de chapería: el tipo de documento VENCE (`document_types.expiry_mode`). Un vencido cuenta
+   * como si faltara (D6): la tarjeta lo dice. Sólo en los de documento de USA.
+   */
+  documentTypeExpires?: true
 }
 
 /** La fase del otro flujo a la que espera un requisito `wait`. */
@@ -697,6 +706,10 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
           maxFiles: r.max_files,
           allowedMimeTypes: r.allowed_mime_types,
           ...(r.threshold_pct != null ? { thresholdPct: r.threshold_pct } : {}),
+          ...(r.document_type_id &&
+          docById.get(r.document_type_id)?.expiry_mode != null
+            ? { documentTypeExpires: true as const }
+            : {}),
         }
       })
       .sort(
@@ -1401,6 +1414,10 @@ export interface DocumentTypeUsage {
   documentCount: number
   /** Todas las filas, incluso las ocultas por RLS; cero permite borrar. */
   documentReferenceCount: number
+  /** Paso 5: si vence y cómo (`expiry_mode` y los días). `null` = no vence. */
+  expiry: DocumentTypeExpiry | null
+  /** El `updated_at` que se leyó: `set_document_type_expiry` responde PT409 si ya no es éste. */
+  updatedAt: string
 }
 
 /**
@@ -1468,6 +1485,8 @@ export function buildDocumentTypeCatalog(
       blockingPhaseCount: blockingCounts.get(d.id) ?? 0,
       documentCount: documentUsageCounts[d.id] ?? 0,
       documentReferenceCount: documentReferenceCounts[d.id] ?? 0,
+      expiry: documentTypeExpiry(d),
+      updatedAt: d.updated_at,
     }))
 }
 

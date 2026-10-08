@@ -166,6 +166,10 @@ export const notificationTypeLabel: Record<NotificationType, string> = {
   web_contact_assigned: 'Contacto web asignado',
   web_contact_expiring: 'Contacto web por vencer',
   web_contact_lost: 'Contacto web perdido',
+  // Paso 5 de chapería, llegadas y vencimientos (20261008160000): el aviso diario de un documento que
+  // vence y «Pedir la renovación».
+  document_expiring: 'Documento por vencer',
+  document_renewal_requested: 'Renovación pedida',
 }
 
 /**

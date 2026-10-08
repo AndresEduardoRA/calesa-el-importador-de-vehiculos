@@ -9,6 +9,8 @@ import { parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import {
   formatExpiryDate,
   isDocumentInForce,
+  suggestedExpiry,
+  type DocumentTypeExpiry,
 } from '@/features/logistica/lib/document-expiry'
 
 export interface ApproveDialogDocument {
@@ -16,13 +18,16 @@ export interface ApproveDialogDocument {
   document_type_name: string
   filename: string | null
   expires_on: string | null
+  /** Paso 5: desde acá se cuenta la vigencia sugerida si el tipo vence y no trae fecha. */
+  issued_at?: string | null
 }
 
 /**
  * Aprobar un documento cuando hay algo que decir al hacerlo (paso 4 de «chapería, llegadas y
  * vencimientos»): trae «Vence el» —se muestra y se puede corregir antes de aprobar— o hay otro
  * aprobado y vigente del mismo tipo en un requisito de un archivo, y entonces ofrece «Archivar el
- * anterior». Sin nada de eso, aprobar sigue siendo un clic (`useVehicleDocuments`).
+ * anterior». Sin nada de eso, aprobar sigue siendo un clic (`useVehicleDocuments`). Paso 5: un
+ * documento de un tipo que vence siempre pasa por acá, con «Vence el» obligatorio.
  *
  * El orden lo pone quien confirma: primero se aprueba el nuevo y DESPUÉS se archiva el anterior
  * (`delete_vehicle_document`, el borrado suave de siempre). Al revés, la permanencia de fase (H2)
@@ -31,11 +36,15 @@ export interface ApproveDialogDocument {
 export function DocumentApproveDialog({
   document,
   previous,
+  typeExpiry = null,
   busy,
   onCancel,
   onConfirm,
 }: {
   document: ApproveDialogDocument
+  /** Paso 5: si el tipo vence, «Vence el» es obligatorio (la base lo exige igual: «Cargá la fecha de
+   *  vencimiento antes de aprobar») y viene prellenado con la vigencia sugerida. */
+  typeExpiry?: DocumentTypeExpiry | null
   /** El aprobado y vigente del mismo tipo que quedaría de más («hay 2, máx. 1»). */
   previous: ApproveDialogDocument | null
   busy: boolean
@@ -45,8 +54,13 @@ export function DocumentApproveDialog({
     archivePreviousId: string | null
   }) => void
 }) {
-  const [expiry, setExpiry] = useState<Date | null>(
-    parseDateOnly(document.expires_on),
+  const [expiry, setExpiry] = useState<Date | null>(() =>
+    parseDateOnly(
+      document.expires_on ??
+        (typeExpiry
+          ? suggestedExpiry(document.issued_at ?? null, typeExpiry.validityDays)
+          : null),
+    ),
   )
   const [archive, setArchive] = useState(true)
   const expiresOn = expiry ? serializeDateOnly(expiry) : null
@@ -67,8 +81,12 @@ export function DocumentApproveDialog({
 
         <div>
           <Field
-            label="Vence el"
-            hint="Opcional. Vale todo ese día en hora de La Paz; desde el día siguiente no cuenta para pasar de fase."
+            label={typeExpiry ? 'Vence el *' : 'Vence el'}
+            hint={
+              typeExpiry
+                ? 'Obligatorio: este tipo de documento vence. Vale todo ese día en hora de La Paz; desde el día siguiente no cuenta para pasar de fase.'
+                : 'Opcional. Vale todo ese día en hora de La Paz; desde el día siguiente no cuenta para pasar de fase.'
+            }
           >
             <DateTimePicker
               mode="date"
@@ -124,7 +142,7 @@ export function DocumentApproveDialog({
           <button
             type="button"
             className="btn btn-copper btn-sm"
-            disabled={busy}
+            disabled={busy || (typeExpiry != null && expiresOn == null)}
             onClick={() =>
               onConfirm({
                 expiresOn,

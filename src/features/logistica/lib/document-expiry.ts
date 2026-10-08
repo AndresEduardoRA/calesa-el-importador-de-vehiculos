@@ -10,8 +10,79 @@ import { boliviaToday } from '@/lib/dates'
  * ese formato es el cronológico, y así no entra ningún huso horario en la cuenta.
  */
 
-/** Cuántos días antes se avisa «Vence en N d». Fijo en este paso: la ventana por tipo es del paso 5. */
+/**
+ * Cuántos días antes se avisa «Vence en N d» de un documento con fecha cuyo TIPO no vence (la fecha
+ * es opcional en cualquier documento desde el paso 4). En un tipo que vence manda su propia ventana
+ * (`expiry_warn_days`, paso 5): `warnWindowDays`.
+ */
 export const EXPIRY_WARN_DAYS = 30
+
+/**
+ * Lo que dice el catálogo de un tipo que vence (paso 5, `document_types.expiry_mode`,
+ * `default_validity_days`, `expiry_warn_days`). `null` = el tipo no vence.
+ *
+ * - `renew`: «Renovar» — el equipo sube uno nuevo.
+ * - `request`: «Pedir la renovación» — hay que avisarle a alguien del equipo.
+ */
+export type DocumentExpiryMode = 'renew' | 'request'
+
+export interface DocumentTypeExpiry {
+  mode: DocumentExpiryMode
+  /** Vigencia sugerida en días, para prellenar «Vence el». `null` = se carga a mano. */
+  validityDays: number | null
+  /** Cuántos días antes avisar. `null` = sólo el día que vence. */
+  warnDays: number | null
+}
+
+/** Las tres columnas del catálogo, como las devuelve la base (o `null` sin tipo). */
+export function documentTypeExpiry(
+  row:
+    | {
+        expiry_mode: string | null
+        default_validity_days: number | null
+        expiry_warn_days: number | null
+      }
+    | null
+    | undefined,
+): DocumentTypeExpiry | null {
+  if (row?.expiry_mode !== 'renew' && row?.expiry_mode !== 'request') {
+    return null
+  }
+  return {
+    mode: row.expiry_mode,
+    validityDays: row.default_validity_days,
+    warnDays: row.expiry_warn_days,
+  }
+}
+
+/**
+ * La ventana de «Vence en N d»: la del tipo si vence (`null` = sólo el día que vence, 0), o los 30
+ * días del paso 4 para una fecha cargada en un tipo que no vence.
+ */
+export function warnWindowDays(typeExpiry: DocumentTypeExpiry | null): number {
+  return typeExpiry ? (typeExpiry.warnDays ?? 0) : EXPIRY_WARN_DAYS
+}
+
+/** `date` (`YYYY-MM-DD`) más `days` días, sin huso. */
+export function addDays(date: string, days: number): string {
+  const ms = Date.parse(`${date}T00:00:00Z`) + days * 86_400_000
+  return new Date(ms).toISOString().slice(0, 10)
+}
+
+/**
+ * «Vence el» sugerido al subir un documento de un tipo que vence: la emisión (o, sin emisión, hoy en
+ * La Paz) más la vigencia del tipo. `null` sin vigencia configurada: la fecha se carga a mano.
+ */
+export function suggestedExpiry(
+  issuedOn: string | null,
+  validityDays: number | null,
+  today: string = boliviaToday(),
+): string | null {
+  if (validityDays == null) {
+    return null
+  }
+  return addDays(issuedOn ?? today, validityDays)
+}
 
 /**
  * ¿Cuenta hoy? El espejo de
@@ -50,9 +121,11 @@ export function formatExpiryDate(expiresOn: string): string {
  * Cómo está el vencimiento de UN documento, para pintarlo:
  *
  * - `none`: sin fecha.
- * - `ok`: vigente y faltan más de `EXPIRY_WARN_DAYS` días («Vence el 12/11/2026»).
- * - `soon`: vigente y faltan `EXPIRY_WARN_DAYS` o menos («Vence en N d»; `0` = vence hoy).
+ * - `ok`: vigente y faltan más de `warnDays` días («Vence el 12/11/2026»).
+ * - `soon`: vigente y faltan `warnDays` o menos («Vence en N d»; `0` = vence hoy).
  * - `expired`: ya no cuenta («Vencido el 02/10/2026»).
+ *
+ * `warnDays` es la ventana del tipo (`warnWindowDays`); sin pasarla, los 30 días del paso 4.
  */
 export type DocumentExpiryStatus =
   | { kind: 'none' }
@@ -63,6 +136,7 @@ export type DocumentExpiryStatus =
 export function documentExpiryStatus(
   expiresOn: string | null,
   today: string = boliviaToday(),
+  warnDays: number = EXPIRY_WARN_DAYS,
 ): DocumentExpiryStatus {
   if (expiresOn == null) {
     return { kind: 'none' }
@@ -71,7 +145,7 @@ export function documentExpiryStatus(
     return { kind: 'expired', expiresOn }
   }
   const daysLeft = daysBetween(today, expiresOn)
-  return daysLeft <= EXPIRY_WARN_DAYS
+  return daysLeft <= warnDays
     ? { kind: 'soon', expiresOn, daysLeft }
     : { kind: 'ok', expiresOn, daysLeft }
 }
@@ -109,4 +183,84 @@ export function expiredDocumentTypeCount(
     }
   }
   return n
+}
+
+/** Un tipo de documento como lo necesita el cajón: su nombre y si vence. */
+export interface DocumentTypeInfo {
+  name: string
+  expiry: DocumentTypeExpiry | null
+}
+
+/**
+ * Los tipos de documento por id, juntando lo que la pantalla tenga a mano: el catálogo
+ * (`document_types` activos), los requisitos de las fases y los documentos ya subidos (que traen su
+ * tipo aunque esté jubilado). El primero que lo nombra, gana; los tres salen de las mismas columnas.
+ */
+export function documentTypeInfoMap({
+  documentTypes = [],
+  requirements = [],
+  documents = [],
+}: {
+  documentTypes?: readonly {
+    id: string
+    name: string
+    expiry_mode: string | null
+    default_validity_days: number | null
+    expiry_warn_days: number | null
+  }[]
+  requirements?: readonly {
+    documentTypeId: string
+    documentTypeName: string
+    documentTypeExpiry?: DocumentTypeExpiry | null
+  }[]
+  documents?: readonly {
+    document_type_id: string
+    document_type_name: string
+    document_type_expiry: DocumentTypeExpiry | null
+  }[]
+}): ReadonlyMap<string, DocumentTypeInfo> {
+  const map = new Map<string, DocumentTypeInfo>()
+  for (const t of documentTypes) {
+    map.set(t.id, { name: t.name, expiry: documentTypeExpiry(t) })
+  }
+  for (const r of requirements) {
+    if (!map.has(r.documentTypeId)) {
+      map.set(r.documentTypeId, {
+        name: r.documentTypeName,
+        expiry: r.documentTypeExpiry ?? null,
+      })
+    }
+  }
+  for (const d of documents) {
+    if (!map.has(d.document_type_id)) {
+      map.set(d.document_type_id, {
+        name: d.document_type_name,
+        expiry: d.document_type_expiry,
+      })
+    }
+  }
+  return map
+}
+
+/** La mayor fecha entre los aprobados de un tipo: la que vence (y la que leen los avisos). */
+export function latestApprovedExpiry(
+  documents: readonly {
+    document_type_id: string
+    status: string
+    expires_on: string | null
+  }[],
+  documentTypeId: string,
+): string | null {
+  let latest: string | null = null
+  for (const d of documents) {
+    if (
+      d.document_type_id === documentTypeId &&
+      d.status === 'approved' &&
+      d.expires_on != null &&
+      (latest == null || d.expires_on > latest)
+    ) {
+      latest = d.expires_on
+    }
+  }
+  return latest
 }

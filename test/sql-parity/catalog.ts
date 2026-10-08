@@ -40,6 +40,7 @@ import type { ChaperiaProbeSnapshot } from './chaperia-probe'
 import type { UmbralPorRequisitoProbeSnapshot } from './umbral-por-requisito-probe'
 import type { ChaperiaRequisitoProbeSnapshot } from './chaperia-requisito-probe'
 import type { DocumentosVencidosProbeSnapshot } from './documentos-vencidos-probe'
+import type { DocumentosRenovacionProbeSnapshot } from './documentos-renovacion-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -311,6 +312,8 @@ export interface SchemaSnapshot {
   chaperiaRequisitoProbe: ChaperiaRequisitoProbeSnapshot
   /** Paso 4 de chapería/llegadas/vencimientos: un documento vencido no cuenta, por comportamiento. */
   documentosVencidosProbe: DocumentosVencidosProbeSnapshot
+  /** Paso 5 de chapería/llegadas/vencimientos: qué vence, avisos y pedir la renovación, por comportamiento. */
+  documentosRenovacionProbe: DocumentosRenovacionProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -768,6 +771,11 @@ export function chaperiaRequisitoProbe(): ChaperiaRequisitoProbeSnapshot {
 /** Paso 4 de chapería/llegadas/vencimientos: un documento vencido no cuenta, por comportamiento. */
 export function documentosVencidosProbe(): DocumentosVencidosProbeSnapshot {
   return loadSnapshot().documentosVencidosProbe
+}
+
+/** Paso 5 de chapería/llegadas/vencimientos: qué vence, avisos y pedir la renovación, por comportamiento. */
+export function documentosRenovacionProbe(): DocumentosRenovacionProbeSnapshot {
+  return loadSnapshot().documentosRenovacionProbe
 }
 
 /**

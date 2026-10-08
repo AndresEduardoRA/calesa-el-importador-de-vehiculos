@@ -151,6 +151,10 @@ import {
   parseDocumentosVencidosProbe,
 } from './documentos-vencidos-probe'
 import {
+  documentosRenovacionProbeSql,
+  parseDocumentosRenovacionProbe,
+} from './documentos-renovacion-probe'
+import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
 } from './llegadas-reales-probe'
@@ -744,6 +748,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // antes de la migración), y con fecha: la RPC, «fuera de regla», los lectores, H2 y la auditoría.
     documentosVencidosProbe: parseDocumentosVencidosProbe(
       psql(documentosVencidosProbeSql()),
+    ),
+    // Paso 5 de chapería/llegadas/vencimientos (docs/DECISIONES.md, 2026-10-08): qué vence
+    // (set_document_type_expiry), la fecha obligatoria al aprobar, los avisos de notify_document_expiry
+    // con el paso del tiempo simulado, y «Pedir la renovación» (la RPC y su lista de destinatarios).
+    documentosRenovacionProbe: parseDocumentosRenovacionProbe(
+      psql(documentosRenovacionProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

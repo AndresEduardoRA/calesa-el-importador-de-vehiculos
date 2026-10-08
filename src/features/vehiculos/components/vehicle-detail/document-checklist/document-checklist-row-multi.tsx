@@ -167,6 +167,7 @@ export function MultiDocumentChecklistRow({
                   <DocumentExpiryTag
                     expiresOn={d.expires_on}
                     status={d.status}
+                    typeExpiry={d.document_type_expiry}
                   />
                 </span>
               </div>

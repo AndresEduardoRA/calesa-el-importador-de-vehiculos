@@ -412,6 +412,120 @@ export function placeVehicleWithExpiredDocument(
   `)
 }
 
+// ── Pedir la renovación (paso 5 de chapería, llegadas y vencimientos) ─────────
+
+export interface RenovacionFixture {
+  vehicleId: string
+  vehicleName: string
+  /** Un tipo propio de la prueba; nace sin vencer (lo marca el spec desde la pantalla). */
+  documentTypeName: string
+  /** Quien registró el vehículo: el destinatario por defecto de «Pedir renovación». */
+  creatorEmail: string
+  creatorName: string
+}
+
+/**
+ * Un vehículo de prueba registrado por un asesor del seed (Diego, asesor3: lo ve por haberlo
+ * registrado, sin claves de logística) en la fase inicial, y un tipo de documento propio que todavía
+ * no vence. Ningún requisito lo pide: el spec prueba qué vence y el pedido, no la regla de la fase.
+ */
+export function createRenovacionFixture(): RenovacionFixture {
+  const ts = Date.now()
+  const documentTypeName = `E2E Póliza ${ts}`
+  const vehicleName = `Vehículo E2E renovación ${ts}`
+  createDocumentTypeNamed(documentTypeName)
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    select 'E2E-REN-${ts}', '${vehicleName}',
+           (select id from vehicle_states where is_initial limit 1), p.id
+      from profiles p where p.email = 'asesor3@importadora.bo'
+    returning id
+  `)
+  return {
+    vehicleId,
+    vehicleName,
+    documentTypeName,
+    creatorEmail: 'asesor3@importadora.bo',
+    creatorName: 'Diego Vargas',
+  }
+}
+
+/** Las notificaciones del vehículo, el vehículo (sus documentos y notas caen con él) y el tipo. */
+export function cleanupRenovacionFixture(fixture: RenovacionFixture): void {
+  psql(`delete from notifications where ref_id = '${fixture.vehicleId}'`)
+  psql(`delete from vehicles where id = '${fixture.vehicleId}'`)
+  deleteDocumentTypeNamed(fixture.documentTypeName)
+}
+
+/** Qué dice el catálogo de un tipo, y cuántas veces se auditó su configuración. */
+export function documentTypeExpiryOf(name: string): {
+  mode: string | null
+  validityDays: number | null
+  warnDays: number | null
+  audits: number
+} {
+  const out = psql(`
+    select json_build_object(
+             'mode', t.expiry_mode,
+             'validityDays', t.default_validity_days,
+             'warnDays', t.expiry_warn_days,
+             'audits', (select count(*) from audit_logs a
+                         where a.target_id = t.id and a.action = 'document_type_updated'))
+      from document_types t where t.name = '${name}'`)
+  return JSON.parse(out) as {
+    mode: string | null
+    validityDays: number | null
+    warnDays: number | null
+    audits: number
+  }
+}
+
+/** Los pedidos de renovación de un vehículo: las notificaciones (a quién) y las notas del bloc (de quién). */
+export function renewalRequestsOf(vehicleId: string): {
+  notifications: { to: string; title: string }[]
+  notes: { author: string; body: string }[]
+} {
+  const out = psql(`
+    select json_build_object(
+      'notifications', coalesce((
+        select json_agg(json_build_object('to', p.email, 'title', n.title) order by n.created_at)
+          from notifications n join profiles p on p.id = n.recipient_id
+         where n.ref_id = '${vehicleId}' and n.type = 'document_renewal_requested'), '[]'::json),
+      'notes', coalesce((
+        select json_agg(json_build_object('author', p.email, 'body', vn.body) order by vn.created_at)
+          from vehicle_notes vn join profiles p on p.id = vn.created_by
+         where vn.vehicle_id = '${vehicleId}' and vn.deleted_at is null), '[]'::json))`)
+  return JSON.parse(out) as {
+    notifications: { to: string; title: string }[]
+    notes: { author: string; body: string }[]
+  }
+}
+
+/**
+ * Para mirar la pantalla: el tipo de la prueba pasa a vencer («Renovar», 365 días, aviso a 30) y el
+ * vehículo queda con un aprobado «de antes» sin fecha (Vencimiento sin cargar), uno que vence pronto
+ * y uno por revisar. Directo por SQL: el aprobado sin fecha se inserta ANTES de marcar el tipo, como
+ * los de producción.
+ */
+export function placeRenovacionScreen(
+  fixture: RenovacionFixture,
+  soon: string,
+): void {
+  psql(`
+    insert into vehicle_documents (vehicle_id, document_type_id, status, filename, mime_type)
+    select '${fixture.vehicleId}', t.id, 'approved', 'poliza-2024.pdf', 'application/pdf'
+      from document_types t where t.name = '${fixture.documentTypeName}';
+    update document_types set expiry_mode = 'renew', default_validity_days = 365, expiry_warn_days = 30
+     where name = '${fixture.documentTypeName}';
+    insert into vehicle_documents (vehicle_id, document_type_id, status, filename, mime_type, expires_on)
+    select '${fixture.vehicleId}', t.id, x.status, x.filename, 'application/pdf', x.expires_on::date
+      from document_types t,
+           (values ('approved', 'poliza-2025.pdf', '${soon}'),
+                   ('uploaded', 'poliza-2026.pdf', '${soon}')) x(status, filename, expires_on)
+     where t.name = '${fixture.documentTypeName}';
+  `)
+}
+
 /** Cuántos documentos APROBADOS y vivos de un tipo tiene un vehículo (lo que cuenta la base). */
 export function approvedVehicleDocumentCount(
   vehicleId: string,

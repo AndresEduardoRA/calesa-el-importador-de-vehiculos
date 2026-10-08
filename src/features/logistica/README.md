@@ -743,6 +743,13 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
    `approvedDocumentTypeIds`/`approvedDocumentCounts` con `boliviaToday()`, e `inForceDocumentFilter`
    en las lecturas que ya piden sólo aprobados). La fecha es opcional en cualquier documento: el
    cajón Documentos la carga al subir, la muestra («Vence el», «Vence en N d», «Vencido») y la corrige.
+4. **Qué tipo vence, avisos y pedir la renovación** (paso 5, 2026-10-08, `20261008160000` +
+   `20261008161000`): el «Catálogo de documentos» marca un tipo como «Vence» (`renew` / `request`, con
+   vigencia sugerida y días de aviso; `set_document_type_expiry`, PT409). En esos tipos «Vence el» es
+   obligatorio al subir (prellenado) y al aprobar (la base lo exige: `trg_vehicle_documents_expiry_required`);
+   el job `logistics-document-expiry` (12:50 UTC, `notify_document_expiry`) avisa tres veces por vehículo
+   y destinatario, y «Pedir renovación» (`request_vehicle_document_renewal`) le avisa a una persona del
+   equipo y deja la nota en la Bitácora. No cambia la cuenta del punto 3.
 
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder
@@ -1786,6 +1793,17 @@ de push. Lo único que toca el front es `notificationTypeLabel`
 | `expense_over_budget` | trigger en `vehicle_expenses` (I/U)   | admin, owner | 24 h              | —(compara contra venta o cotización)                                                                                                           |
 | `customs_tax_due`     | cron diario 08:40 Bolivia (12:40 UTC) | admin, owner | 24 h              | `app_settings.logistics_tax_due_warn_days` (2)                                                                                                 |
 | `vehicle_stalled`     | cron diario 08:20 Bolivia             | admin, owner | 72 h              | `flow_stale_threshold('usa', stale_after_days)`: el propio, si NULL `logistics_stale_days_default` (15), y 0 —sin alerta— con la regla apagada |
+
+**`document_expiring` (paso 5 de chapería, 2026-10-08):** cron diario 08:50 Bolivia (12:50 UTC,
+`logistics-document-expiry` → `notify_document_expiry()`). Por vehículo vivo en fase no final y tipo que
+vence, la mayor `expires_on` de sus aprobados vivos: avisa al entrar en `expiry_warn_days`, el día que
+vence y el día siguiente —no a diario—, a quien tiene `logistics.document.write` + `logistics.section.read`
+y ve la logística del vehículo (y en los tipos `request`, a quien lo registró); una notificación por
+vehículo y persona con la lista de tipos. Anti-spam: una etapa avisada no se repite, y a lo sumo un aviso
+por persona y vehículo por día de La Paz (no la ventana móvil de 24 h: ver docs/DECISIONES.md
+2026-10-08). **`document_renewal_requested`**: lo inserta `request_vehicle_document_renewal` a la persona
+elegida (24 h por persona, vehículo y tipo). Los dos abren la ficha (`ref_table = vehicles`). Sonda:
+`test/sql-parity/documentos-renovacion-probe.ts`.
 
 **`shipment_eta_due` se retiró el 2026-10-05** (`20261005190000`): se borró `notify_shipment_eta_due()`,
 se desprogramó su job (`logistics-shipment-eta`, si existía) y la alerta no se reemplaza —la llegada

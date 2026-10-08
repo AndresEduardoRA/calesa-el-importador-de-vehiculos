@@ -6,7 +6,9 @@ import { toast } from 'sonner'
 import { CharCounter } from '@/components/ui/char-counter'
 import { saveNoteWithFiles } from '../../queries/vehicle-note-files.client'
 import {
+  expiringTypeIds,
   filesHaveTypes,
+  filesMissingExpiry,
   noteBodyProblem,
   toNoteFileInputs,
   type PendingNoteFile,
@@ -57,6 +59,16 @@ export function NoteComposeForm({
     }
     if (!filesHaveTypes(files)) {
       setError('Elegí el tipo de cada archivo.')
+      return
+    }
+    const withoutExpiry = filesMissingExpiry(
+      files,
+      expiringTypeIds(documentTypes),
+    )
+    if (withoutExpiry.length > 0) {
+      setError(
+        `Cargá «Vence el» de ${withoutExpiry.join(', ')}: su tipo de documento vence.`,
+      )
       return
     }
     setPending(true)

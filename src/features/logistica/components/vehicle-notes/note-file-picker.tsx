@@ -5,6 +5,7 @@ import { Paperclip, X } from 'lucide-react'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
 import { parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import { validateVehicleDocumentFile } from '@/features/vehiculos/queries/vehicle-documents.client'
+import { documentTypeExpiry, suggestedExpiry } from '../../lib/document-expiry'
 import {
   NOTE_FILE_ACCEPT,
   type PendingNoteFile,
@@ -13,6 +14,20 @@ import {
 export interface NoteDocumentTypeOption {
   id: string
   name: string
+  /** Paso 5: si el tipo vence (las columnas del catálogo). Sin ellas, no vence. */
+  expiry_mode?: string | null
+  default_validity_days?: number | null
+  expiry_warn_days?: number | null
+}
+
+function typeExpiryOf(t: NoteDocumentTypeOption | undefined) {
+  return t
+    ? documentTypeExpiry({
+        expiry_mode: t.expiry_mode ?? null,
+        default_validity_days: t.default_validity_days ?? null,
+        expiry_warn_days: t.expiry_warn_days ?? null,
+      })
+    : null
 }
 
 /**
@@ -21,6 +36,10 @@ export interface NoteDocumentTypeOption {
  * es un documento del vehículo y aparece también en *Documentos*), su «Vence el» opcional
  * (paso 4: vale todo ese día en La Paz) y quitarlo. Presentacional: el estado de la lista es
  * de quien lo monta.
+ *
+ * Paso 5: si el tipo elegido VENCE, «Vence el» pasa a ser obligatorio y se prellena con la
+ * vigencia sugerida desde hoy en La Paz (el bloc no pide la emisión); quien monta el selector no
+ * guarda mientras falte (`filesMissingExpiry`).
  *
  * Un formato o un tamaño que el bucket no acepta se avisa en la fila, pero no se bloquea el
  * guardado: la nota se guarda igual y el error de ese archivo lo dice después.
@@ -88,6 +107,9 @@ export function NoteFilePicker({
           {files.map((f) => {
             const problem = validateVehicleDocumentFile(f.file)
             const selectId = `${baseId}-${f.key}`
+            const typeExpiry = typeExpiryOf(
+              documentTypes.find((t) => t.id === f.documentTypeId),
+            )
             return (
               <li
                 key={f.key}
@@ -120,15 +142,28 @@ export function NoteFilePicker({
                   id={selectId}
                   value={f.documentTypeId}
                   disabled={disabled}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const next = typeExpiryOf(
+                      documentTypes.find((t) => t.id === e.target.value),
+                    )
                     onChange(
                       files.map((x) =>
                         x.key === f.key
-                          ? { ...x, documentTypeId: e.target.value }
+                          ? {
+                              ...x,
+                              documentTypeId: e.target.value,
+                              // Paso 5: un tipo que vence llega con la fecha sugerida, si no
+                              // se había cargado una.
+                              expiresOn:
+                                x.expiresOn ??
+                                (next
+                                  ? suggestedExpiry(null, next.validityDays)
+                                  : null),
+                            }
                           : x,
                       ),
                     )
-                  }
+                  }}
                   className="select mt-0.5 text-sm"
                 >
                   <option value="">Elegí el tipo…</option>
@@ -139,14 +174,16 @@ export function NoteFilePicker({
                   ))}
                 </select>
                 <span className="mt-1.5 block text-[12px] text-(--color-ink-soft)">
-                  Vence el (opcional)
+                  {typeExpiry ? 'Vence el *' : 'Vence el (opcional)'}
                 </span>
                 <div className="mt-0.5">
                   <DateTimePicker
                     mode="date"
                     value={parseDateOnly(f.expiresOn)}
                     disabled={disabled}
-                    placeholder="Sin vencimiento"
+                    placeholder={
+                      typeExpiry ? 'Elegí la fecha' : 'Sin vencimiento'
+                    }
                     onChange={(d) =>
                       onChange(
                         files.map((x) =>
@@ -161,6 +198,11 @@ export function NoteFilePicker({
                     }
                   />
                 </div>
+                {typeExpiry && !f.expiresOn && (
+                  <p className="m-0 mt-1 text-[12px] text-(--color-rust-ink)">
+                    Este tipo vence: cargá «Vence el».
+                  </p>
+                )}
                 {problem && (
                   <p className="m-0 mt-1 text-[12px] text-(--color-rust-ink)">
                     No se va a poder subir: {problem}

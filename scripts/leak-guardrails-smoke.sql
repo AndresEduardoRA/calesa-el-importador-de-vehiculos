@@ -10253,3 +10253,149 @@ end $$;
 drop function pg_temp.f45_assert(text, boolean, text);
 drop function pg_temp.f45_json(uuid, text);
 drop function pg_temp.f45_try(uuid, text);
+
+-- ═══ F46 · Vencimientos (paso 5): quién recibe el aviso, la renovación no abre alcance, anon nada ═══
+-- 20261008161000 (docs/DECISIONES.md, 2026-10-08). notify_document_expiry corre por cron como postgres y
+-- request_vehicle_document_renewal / vehicle_document_renewal_recipients son DEFINER: ninguna pasa por la
+-- RLS de vehicles. Riesgos medidos con los actores reales del seed:
+--   1. el aviso le llega a quien tiene logistics.document.write + logistics.section.read Y ve la logística
+--      del vehículo (por el lead, acá), y en un tipo 'request' a quien lo registró; NO a quien tiene las dos
+--      claves pero no ve el vehículo; y cada uno lee sólo sus notificaciones;
+--   2. pedir la renovación no deja elegir a quien no ve el vehículo (22023), ni pedir sobre un vehículo
+--      fuera del alcance de quien pide (42501), ni la lista de destinatarios nombra a quien no lo ve;
+--   3. la nota del bloc que deja el pedido la lee quien ve el vehículo y nadie más;
+--   4. anon no ejecuta ninguna de las funciones nuevas, y authenticated no ejecuta las internas.
+create function pg_temp.f46_try(p_actor uuid, p_sql text) returns jsonb
+language plpgsql as $f$
+declare
+  v_res text;
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  else
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+  end if;
+  begin
+    execute p_sql into v_res;
+    execute 'reset role';
+    return jsonb_build_object('sqlstate', null, 'result', v_res);
+  exception when others then
+    execute 'reset role';
+    return jsonb_build_object('sqlstate', sqlstate, 'result', null);
+  end;
+end $f$;
+
+create function pg_temp.f46_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F46|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F46|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';  -- las dos claves, ve el lead del vehículo
+  v_adv2   constant uuid := '00000000-0000-0000-0000-000000000004';  -- sin claves, registró el vehículo
+  v_adv3   constant uuid := '00000000-0000-0000-0000-000000000005';  -- las dos claves, no ve el vehículo
+  v_today  constant date := (now() at time zone 'America/La_Paz')::date;
+  v_role   uuid;
+  v_type   uuid;
+  v_lead   uuid;
+  v_veh    uuid;
+  v_r      jsonb;
+  v_note   uuid;
+  v_bad    text[];
+  v_fns    constant text[] := array[
+    'public.set_document_type_expiry(uuid,text,integer,integer,timestamp with time zone)',
+    'public.notify_document_expiry()',
+    'public._document_renewal_recipient_ok(uuid,uuid)',
+    'public.vehicle_document_renewal_recipients(uuid)',
+    'public.request_vehicle_document_renewal(uuid,uuid,uuid,text)'];
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  insert into public.roles (key, name) values ('leak_f46_docs', 'LEAK-PROBE F46 documentos') returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_role, 'logistics.document.write'), (v_role, 'logistics.section.read');
+  insert into public.user_roles (user_id, role_id) values (v_adv, v_role), (v_adv3, v_role);
+  insert into public.document_types (name, expiry_mode, default_validity_days, expiry_warn_days)
+  values ('LEAK-PROBE F46 Póliza', 'request', 365, 30) returning id into v_type;
+  insert into public.leads (full_name, primary_phone, type, created_by)
+  values ('LEAK-PROBE F46 lead', '+591 64600001', 'lead', v_adv) returning id into v_lead;
+  insert into public.vehicles (lot, name, created_by, current_lead_id, current_state_id)
+  values ('LEAK-F46-A', 'LEAK-PROBE F46 A', v_adv2, v_lead,
+          (select id from public.vehicle_states where not is_final and is_active order by sort_order limit 1))
+  returning id into v_veh;
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status, expires_on)
+  values (v_veh, v_type, 'approved', v_today + 5);
+
+  -- ───────── 1. El aviso, como desde pg_cron ─────────
+  perform set_config('request.jwt.claims', '', true);
+  perform public.notify_document_expiry();
+  perform pg_temp.f46_assert('el aviso le llega al asesor con las dos claves que ve el vehículo por su lead',
+    (select count(*) from public.notifications where ref_id = v_veh and type = 'document_expiring' and recipient_id = v_adv) = 1,
+    'no le llegó');
+  perform pg_temp.f46_assert('el aviso NO le llega al asesor con las dos claves que no ve el vehículo',
+    (select count(*) from public.notifications where ref_id = v_veh and type = 'document_expiring' and recipient_id = v_adv3) = 0,
+    'le llegó');
+  perform pg_temp.f46_assert('en un tipo de pedir, le llega a quien registró el vehículo aunque no tenga claves',
+    (select count(*) from public.notifications where ref_id = v_veh and type = 'document_expiring' and recipient_id = v_adv2) = 1,
+    'no le llegó');
+  perform pg_temp.f46_assert('control: dueño y admin lo reciben (read.all)',
+    (select count(*) from public.notifications where ref_id = v_veh and type = 'document_expiring' and recipient_id in (v_owner, v_admin)) = 2,
+    'no les llegó');
+  v_r := pg_temp.f46_try(v_adv3, format('select count(*) from public.notifications where ref_id = %L', v_veh));
+  perform pg_temp.f46_assert('cada uno lee sólo sus notificaciones: el asesor sin alcance no ve las de los demás',
+    v_r->>'result' = '0', v_r::text);
+  v_r := pg_temp.f46_try(v_adv, format('select count(*) from public.notifications where ref_id = %L', v_veh));
+  perform pg_temp.f46_assert('control: el asesor con alcance lee la suya y sólo la suya', v_r->>'result' = '1', v_r::text);
+
+  -- ───────── 2. Pedir la renovación no abre alcance ─────────
+  v_r := pg_temp.f46_try(v_owner, format(
+    'select public.request_vehicle_document_renewal(%L, %L, %L, null)::text', v_veh, v_type, v_adv3));
+  perform pg_temp.f46_assert('no se le puede pedir a quien no ve el vehículo (22023)', v_r->>'sqlstate' = '22023', v_r::text);
+  v_r := pg_temp.f46_try(v_adv3, format(
+    'select public.request_vehicle_document_renewal(%L, %L, %L, null)::text', v_veh, v_type, v_adv2));
+  perform pg_temp.f46_assert('con la clave pero sin alcance no se pide sobre el vehículo (42501)', v_r->>'sqlstate' = '42501', v_r::text);
+  v_r := pg_temp.f46_try(v_adv3, format(
+    'select count(*) from public.vehicle_document_renewal_recipients(%L)', v_veh));
+  perform pg_temp.f46_assert('con la clave pero sin alcance no se lee la lista de destinatarios (42501)', v_r->>'sqlstate' = '42501', v_r::text);
+  v_r := pg_temp.f46_try(v_owner, format(
+    'select count(*) from public.vehicle_document_renewal_recipients(%L) where id = %L', v_veh, v_adv3));
+  perform pg_temp.f46_assert('la lista de destinatarios no nombra a quien no ve el vehículo', v_r->>'result' = '0', v_r::text);
+  v_r := pg_temp.f46_try(v_adv2, format(
+    'select public.request_vehicle_document_renewal(%L, %L, %L, null)::text', v_veh, v_type, v_owner));
+  perform pg_temp.f46_assert('sin logistics.document.write no se pide (42501)', v_r->>'sqlstate' = '42501', v_r::text);
+
+  -- ───────── 3. La nota del bloc ─────────
+  v_r := pg_temp.f46_try(v_adv, format(
+    'select public.request_vehicle_document_renewal(%L, %L, %L, %L)::text', v_veh, v_type, v_adv2, 'LEAK-PROBE F46'));
+  v_note := ((v_r->>'result')::jsonb->>'note_id')::uuid;
+  perform pg_temp.f46_assert('control: el asesor con alcance le pide la renovación a quien registró el vehículo',
+    v_r->>'sqlstate' is null and v_note is not null, v_r::text);
+  perform pg_temp.f46_assert('la nota queda con autor quien pidió',
+    (select created_by from public.vehicle_notes where id = v_note) = v_adv, 'otro autor');
+  v_r := pg_temp.f46_try(v_adv2, format('select count(*) from public.vehicle_notes where id = %L', v_note));
+  perform pg_temp.f46_assert('la nota la lee quien ve el vehículo (el destinatario)', v_r->>'result' = '1', v_r::text);
+  v_r := pg_temp.f46_try(v_adv3, format('select count(*) from public.vehicle_notes where id = %L', v_note));
+  perform pg_temp.f46_assert('la nota NO la lee quien no ve el vehículo', v_r->>'result' = '0', v_r::text);
+
+  -- ───────── 4. anon y las internas ─────────
+  select array_agg(f) into v_bad from unnest(v_fns) f where has_function_privilege('anon', f, 'execute');
+  perform pg_temp.f46_assert('anon no ejecuta ninguna función de vencimientos', v_bad is null, array_to_string(v_bad, ', '));
+  perform pg_temp.f46_assert('authenticated no ejecuta el aviso ni la definición interna de a quién se le puede pedir',
+    not has_function_privilege('authenticated', 'public.notify_document_expiry()', 'execute')
+    and not has_function_privilege('authenticated', 'public._document_renewal_recipient_ok(uuid,uuid)', 'execute'),
+    'ejecuta alguna');
+end $$;
+
+drop function pg_temp.f46_assert(text, boolean, text);
+drop function pg_temp.f46_try(uuid, text);

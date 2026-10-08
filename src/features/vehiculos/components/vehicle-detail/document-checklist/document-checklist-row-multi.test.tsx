@@ -40,6 +40,7 @@ function makeDoc(
     issued_at: null,
     received_at: null,
     expires_on: null,
+    document_type_expiry: null,
     reviewed_at: null,
     notes: null,
     created_at: '2026-01-01T00:00:00Z',

@@ -12236,3 +12236,60 @@ Qué clave toma umbral se declara en una función aparte y no en una tercera col
 - `pnpm test:e2e`: **275 de 275** en 12,6 min, en una sola corrida y sin reintentos (272 de antes más los tres de `documentos-vencidos.spec.ts`). Antes de correrla hubo que reiniciar `supabase_kong_ip`: después de los `db reset` de `verify:demo`, Kong daba 502 en auth, como en el 3b.
 
 **Fuera de este paso:** qué tipo vence, avisos, «Pedir renovación», fecha obligatoria al aprobar, repuestos, China, «Vencimiento AP» y el catálogo de documentos (paso 5).
+
+## 2026-10-08 — Qué documentos vencen, avisos y pedir la renovación (paso 5 de chapería, llegadas y vencimientos)
+
+**Lo que manda.** D6 (paso 4): un vencido cuenta como si faltara, y «bloqueante» es el interruptor de cada requisito; este paso no toca esa regla ni `change_vehicle_state`. D7: «Pedir la renovación» le llega a **una persona del equipo** que elige quien pide, con aviso en la campanita y una nota en la Bitácora; sin tareas de agenda ni contactos externos. Por defecto: D8 (tres avisos, sólo fases no finales), D9 (vale todo el día D en La Paz), D10 (la fecha hace falta para aprobar; los aprobados sin fecha de antes siguen contando), D11 (el rechazo no dice «(vencido)»). El detalle está en el §14 del [diseño](diseno-chaperia-llegadas-vencimientos.md).
+
+**Qué entra** (sólo local; producción las aplica el dueño a mano, en este orden, con los `SELECT` de sus cabeceras):
+
+1. `20261008160000_notification_type_vencimientos.sql`: sólo `ADD VALUE IF NOT EXISTS` de `document_expiring` y `document_renewal_requested`. No depende de nada.
+2. `20261008161000_documentos_vencimiento_config.sql` (un `BEGIN … COMMIT`; su `DO` aborta sin S1, sin el paso 4 o sin la anterior):
+   - `document_types.expiry_mode` (`renew` | `request`), `default_validity_days`, `expiry_warn_days`, con sus CHECK; `set_document_type_expiry` (42501, PT409, idempotente, audita `document_type_updated`).
+   - `trg_vehicle_documents_expiry_required`: «Cargá la fecha de vencimiento antes de aprobar» (23514).
+   - `notify_document_expiry()` y el job **`logistics-document-expiry`, 12:50 UTC** (la franja libre después de tributos, 12:40).
+   - `request_vehicle_document_renewal` y `vehicle_document_renewal_recipients`, con una sola definición de alcance (`_document_renewal_recipient_ok`).
+
+   **No programa avisos sobre nada:** ningún tipo vence al aplicarla (producción: 12 tipos, 32 documentos vivos sin fecha).
+
+**A quién avisa.** El aviso diario: activos y no bloqueados con `logistics.document.write` y `logistics.section.read` que ven la logística del vehículo; en los tipos `request`, además quien lo registró. Una notificación por vehículo y persona, con la lista de tipos (`ref_table = vehicles`: abre la ficha). El pedido: la persona elegida, que tiene que ver la logística del vehículo (si no, 22023).
+
+**Lo que se decidió al construir.**
+
+- **El anti-spam del aviso es por día de La Paz, no la ventana móvil de 24 h de tributos.** El job corre cada 24 h casi exactas: con `created_at > now() - 24 h`, el aviso de «vence hoy» o el de «venció ayer» —que caen en días seguidos y duran un día cada uno— se perdía cada vez que el job arrancaba unos milisegundos antes que la víspera. Además, una etapa ya avisada no se repite: hay una notificación a esa persona por ese vehículo, desde el comienzo de la etapa, que nombra el tipo entre `«»`. La «ventana» avisa el primer día que encuentra el documento adentro, así que uno aprobado ya dentro de la ventana avisa igual. El pedido manual sí usa 24 h por persona, vehículo y tipo, y un pedido repetido no duplica ni la notificación ni la nota (`notified: false`).
+- **El trigger también mira el `INSERT` ya aprobado** (el diseño decía `UPDATE OF status`): ningún camino de la app inserta aprobados, y así la API directa no tiene puerta lateral.
+- **La nota del bloc la escribe la RPC `DEFINER`, con autor quien pide:** `stamp_vehicle_note` usa `auth.uid()`, que dentro de la `DEFINER` sigue siendo el de la sesión. El texto es «Pedí la renovación de «Seguro» (vence el 12/11) a Juan: <nota>», y el tope de 2000 se mide sobre el texto entero, antes de escribir nada.
+- **«Emitido el (opcional)»** se agregó al historial del cajón para los tipos que vencen: ninguna pantalla cargaba `issued_at`, y sin eso la vigencia sólo podía contarse desde hoy.
+- **Los botones de un gesto no suben un tipo que vence sin fecha.** El archivo elegido espera en un diálogo que pide «Vence el», prellenada (checklist, fila de varios archivos y paso guiado). Lo intercepta `useVehicleDocuments`, así que vale en todos.
+- La vigencia y el aviso tienen `DEFAULT NULL` en la firma de `set_document_type_expiry`: los tipos generados no aceptan `null`, y omitirlos es «sin días».
+
+**Pendiente, escrito y no hecho.** El aviso «fuera de regla» de la ficha (`PhaseOutOfRuleNotice`, de los tres flujos) sigue sin distinguir un vencido de un faltante: nombra el documento con la pista de siempre, y el porqué lo dice el cajón. La subida de documentos comunes de embarque o declaración no pide la fecha: se exige al aprobar cada fila.
+
+**Medido** (`test/sql-parity/documentos-renovacion-probe.ts`, con el paso del tiempo simulado: correr N días atrás los vencimientos y las notificaciones ya mandadas):
+
+- **Configurar:** se guarda y se audita; lo mismo otra vez no audita. PT409, 42501, 22023, 23514 y 23503, cada uno con su mensaje.
+- **El trigger:** aprobar sin fecha, insertar aprobado o pasar de rechazado a aprobado se rechazan. Un tipo que no vence se aprueba como siempre. El aprobado de antes sin fecha sigue contando.
+- **La vida de un aviso:** vence en 20 días con aviso de 30. Avisa una vez; la segunda corrida no duplica; calla hasta la víspera; avisa el día que vence y el día siguiente; después calla.
+- **Quién lo recibe:** por clave y alcance. Quien no ve el vehículo no lo recibe, ni quien no tiene la sección. Quien registró el vehículo lo recibe sólo en los tipos de pedir.
+- **Los demás casos:** dos tipos en un vehículo dan una sola notificación con la lista. Callan la fase final, la papelera, el renovado, el lejano, el sin fecha y el «por revisar». Sin días de aviso, avisa sólo el día que vence. Renovar después del primer aviso corta los demás.
+- **El pedido:** destinatario, tipo, 42501 (sin clave, fuera de alcance, papelera, anon) y tope de 2000. La nota queda suelta, con autor quien pide, y la ve el destinatario. La lista y la RPC no discrepan en ningún perfil.
+- **El «cuántos quedarían»:** sigue con la regla del paso 4.
+- **Que la red funciona:** sacar el filtro de fase final del aviso pone dos casos en rojo (el texto y la conducta).
+
+**Nada cambia hasta que el dueño marque un tipo.** La mitad «mismo comportamiento» de la sonda del paso 4, corrida sobre la base con esta migración, sigue igual a su golden (capturado antes del paso 4). En el seed, el aviso no inserta nada.
+
+**Tests existentes editados: 8 archivos.**
+
+- **`documentos-vencidos.sql-parity`:** la migración deja de ser «la última» y la siguen sólo las dos del paso 5. Las listas de quién nombra `vehicle_documents` y `expires_on` suman, decididas, `notify_document_expiry`, `request_vehicle_document_renewal` y el trigger.
+- **Siete porque las fixtures ganan las columnas nuevas:** `document_types` +3 en `flujos-screen-chaperia`, `flujos-screen-fuera-de-regla`, `state-requirements-section` y `flow-model`; `document_type_expiry: null` en `advance-panel`, `document-checklist-row-multi` y `document-history-panel`.
+
+Aparte, `trash-readers.ts` clasifica las tres `DEFINER` nuevas que leen vehículos (`filtra`).
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types`: sin cambios respecto del generado. `gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6678 verdes y 1 skip (el generador opt-in de siempre), 88 más que el paso 4. `snapshot-freshness` en verde.
+- `rbac-smoke --check`, medido antes de cualquier e2e: **idéntico** (3445 líneas, FAIL=0, MISMATCH=0, cero residuo). Son columnas, un trigger y funciones: ni tabla, ni política, ni clave.
+- `pnpm verify:demo`: los siete en 0 FAIL; `verify:leaks` da 834 OK (817 de antes más los 17 de la F46 nueva). Fuera de la F46, la salida es idéntica a la de antes del paso, salvo el uuid aleatorio de F19 y un `now()` de `verify:chain-scale`.
+- `pnpm test:e2e`: **278 de 278** en 13,7 min, en una sola corrida y sin reintentos (275 de antes más los tres de `documentos-renovacion.spec.ts`). Fue la segunda corrida completa, sobre un `db reset` nuevo. La primera dio 277 de 278: falló `repuestos-cotizador-config.spec.ts:237` (la tercera fila de «Tamaños de caja estándar» no apareció en 5 s), con el servidor tirando «The destination stream closed early» poco antes. No era un toast ni un 502 de Kong. Corrido solo, el spec dio 10 de 10, y el paso no toca Repuestos.

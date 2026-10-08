@@ -353,6 +353,21 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['customs_declaration_vehicles', 'vehicles'],
     why: 'Cron, sin usuario: JOIN al vehículo vivo en el conteo y en el EXISTS. Una DUI que sólo ampara vehículos de la papelera no se notifica (medido en trash-children-probe).',
   },
+  'public.notify_document_expiry': {
+    kind: 'filtra',
+    tables: ['vehicle_documents', 'vehicles'],
+    why: 'Cron, sin usuario (paso 5 de chapería): recorre sólo vehículos con deleted_at IS NULL y documentos vivos. Un vehículo en la papelera no recibe avisos (medido en documentos-renovacion-probe).',
+  },
+  'public.request_vehicle_document_renewal': {
+    kind: 'filtra',
+    tables: ['vehicle_documents', 'vehicle_notes', 'vehicles'],
+    why: 'Paso 5: rechaza (42501) un vehículo en la papelera antes de leer sus documentos o escribir la nota del bloc (medido en documentos-renovacion-probe).',
+  },
+  'public.vehicle_document_renewal_recipients': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Paso 5: a quién se le puede pedir la renovación; 42501 si el vehículo está en la papelera (deleted_at IS NULL en el gate).',
+  },
   'public.delete_vehicle_document': {
     kind: 'filtra',
     tables: ['vehicle_documents', 'vehicles'],

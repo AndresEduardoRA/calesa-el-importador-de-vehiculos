@@ -72,6 +72,10 @@ const FIELD_LABEL: Record<string, string> = {
   // catálogos (H13, `set_expense_category_purpose` / `set_document_type_purpose`).
   allows_customs_declaration: 'Se puede meter o sacar de una declaración',
   purpose_key: 'Se usa como',
+  // Qué vence de un tipo de documento (paso 5 de chapería, `set_document_type_expiry`).
+  expiry_mode: 'Cuando vence',
+  default_validity_days: 'Vigencia sugerida (días)',
+  expiry_warn_days: 'Días de aviso',
   is_client_visible: 'Visible para el cliente',
   client_label: 'Nombre para el cliente',
   client_description: 'Descripción para el cliente',

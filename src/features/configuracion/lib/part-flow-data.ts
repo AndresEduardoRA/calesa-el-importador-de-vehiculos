@@ -102,5 +102,9 @@ export function partDocumentTypeAsDocumentType(
     is_client_visible_allowed: false,
     // H13: «Se usa como» sólo existe en el catálogo de USA.
     purpose_key: null,
+    // Paso 5 de chapería: el vencimiento por tipo es sólo de USA.
+    expiry_mode: null,
+    default_validity_days: null,
+    expiry_warn_days: null,
   }
 }
