@@ -11975,3 +11975,19 @@ Antes, sobre 16.2.6 compilada, ×20: `repuestos-drawer-carrera:41` 20/20 fallos,
 - **Quién ve qué**: el formulario sale si se ve la logística del vehículo (la página ya corta con 404 si no); «Adjuntar archivo» con `logistics.document.write` (lo que la página ya carga); Editar y Borrar sólo en la nota propia. Un rol con acceso pero sin `logistics.document.write` escribe notas y no ve adjuntar.
 
 **Verificación.** Tests de componente del bloc y e2e (`e2e/vehiculo-bloc-de-notas.spec.ts`): escribir, cambiar de fase con nota y editarla, adjuntar y verlo en _Documentos_, borrar, dos pestañas, 375 px. La lista se actualiza con `router.refresh()` sin recargar a mano (las actions ya revalidan la ruta).
+
+## 2026-10-08 — Chapería, llegadas reales y documentos con vencimiento: diseño (propuesto, pendiente del dueño)
+
+**Qué es.** Un diseño sin código: [`docs/diseno-chaperia-llegadas-vencimientos.md`](diseno-chaperia-llegadas-vencimientos.md). Cubre:
+
+- **Chapería:** `vehicle_bodywork`, los pagos marcados con `purpose`, el % calculado y el umbral en `flow_settings`.
+- **Llegadas reales:** dos fechas en `vehicle_transport`.
+- **Vencimientos:** `vehicle_documents.expires_on`; un vencido no cuenta; avisos por `pg_cron`.
+
+Lo propone en cinco pasos, y sólo uno redefine `change_vehicle_state`.
+
+**Estado.** **Todas las decisiones de su §8 son propuestas, pendientes del dueño. Ninguna está decidida.**
+Eso incluye las «decididas por defecto», que son corregibles. El paso 1 (llegadas) no depende de ninguna.
+Las decisiones 1 a 3 (qué pagos cuentan, la moneda, y si la chapería se cobra aparte) bloquean el paso 2, y
+cada paso siguiente espera las suyas (tabla de su §8). Su §11 lista lo que el pedido choca con el código, y su §10 las consultas
+de solo lectura que hacen falta de producción.
