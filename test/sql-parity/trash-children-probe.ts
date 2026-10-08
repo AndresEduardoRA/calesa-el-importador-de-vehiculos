@@ -246,6 +246,9 @@ begin
     insert into public.vehicle_state_history (vehicle_id, to_state_id)
     values (v_id, v_state);
 
+    insert into public.vehicle_notes (vehicle_id, body)
+    values (v_id, 'SondaHijos' || v_tag);
+
     insert into public.shipment_vehicles (shipment_id, vehicle_id) values (v_ship, v_id);
 
     insert into public.vehicle_transport (vehicle_id) values (v_id);

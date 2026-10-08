@@ -34,6 +34,7 @@ import type { FlowTransportProbeSnapshot } from './flow-transport-probe'
 import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
+import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -293,6 +294,8 @@ export interface SchemaSnapshot {
   partVehicleArrivalProbe: PartVehicleArrivalProbeSnapshot
   /** B4b: borrar un repuesto sin historial y la autoría de las notas. */
   partItemCrudProbe: PartItemCrudProbeSnapshot
+  /** S1: el bloc de notas de un vehículo USA, por comportamiento. */
+  vehicleNotesProbe: VehicleNotesProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -721,6 +724,11 @@ export function chinaDocumentsProbe(): ChinaDocumentsProbeSnapshot {
 /** B4b: borrar un repuesto y la autoría de las notas, por comportamiento. */
 export function partItemCrudProbe(): PartItemCrudProbeSnapshot {
   return loadSnapshot().partItemCrudProbe
+}
+
+/** S1: el bloc de notas de un vehículo USA, por comportamiento. */
+export function vehicleNotesProbe(): VehicleNotesProbeSnapshot {
+  return loadSnapshot().vehicleNotesProbe
 }
 
 /**

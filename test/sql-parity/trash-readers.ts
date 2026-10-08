@@ -239,8 +239,13 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
   },
   'public.change_vehicle_state': {
     kind: 'filtra',
-    tables: ['vehicle_documents', 'vehicle_state_history', 'vehicles'],
-    why: 'Lee el vehículo con deleted_at IS NULL; los documentos, de ese vehículo.',
+    tables: [
+      'vehicle_documents',
+      'vehicle_notes',
+      'vehicle_state_history',
+      'vehicles',
+    ],
+    why: 'Lee el vehículo con deleted_at IS NULL; los documentos, de ese vehículo; y escribe la nota del cambio de fase (vehicle_notes) sólo sobre ese mismo vehículo vivo.',
   },
   'public.notify_auctions_ending_soon': {
     kind: 'filtra',

@@ -214,6 +214,16 @@ export const MANIFEST_FUNCTIONS = [
   'delete_part_item',
   'enforce_part_item_note_author',
 
+  // logistica/lib/vehicle-notes.sql-parity.test.ts: S1 (docs/DECISIONES.md, 2026-10-08) —
+  // el bloc de notas de un vehículo. Los tres triggers (SECURITY INVOKER) que ponen el autor,
+  // dejan la nota en manos de quien la escribió y exigen que el documento sea del vehículo.
+  // change_vehicle_state ya está arriba; el test fija lo que S1 le suma.
+  'stamp_vehicle_note',
+  'enforce_vehicle_note_author',
+  'enforce_vehicle_note_document_same_vehicle',
+  // La nota automática de la subasta NO es editable: el cuerpo de process_ended_auctions no nombra vehicle_notes.
+  'process_ended_auctions',
+
   // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
   // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
@@ -577,6 +587,7 @@ export const MANIFEST_POLICIES = [
   'vehicle_follow_ups: vehículo fuera de la papelera',
   'vehicle_expenses: vehículo fuera de la papelera',
   'vehicle_documents: vehículo fuera de la papelera',
+  'vehicle_notes: vehículo fuera de la papelera',
   'vehicle_state_history: vehículo fuera de la papelera',
   'shipment_vehicles: vehículo fuera de la papelera',
   'vehicle_transport: vehículo fuera de la papelera',
@@ -758,6 +769,14 @@ export const MANIFEST_POLICIES = [
   // USA repite a mano con can_access_vehicle_logistics (las de China y Repuestos ya están arriba).
   'vehicle_transport: leer',
   'vehicle_documents: leer',
+  // S1 (logistica/lib/vehicle-notes.sql-parity.test.ts): las notas del vehículo se leen con la
+  // MISMA regla que sus documentos (la de arriba, sin el filtro de borradas), y se escriben con
+  // can_access_vehicle_logistics.
+  'vehicle_notes: leer',
+  'vehicle_notes: insertar',
+  'vehicle_notes: editar',
+  'vehicle_note_documents: leer',
+  'vehicle_note_documents: insertar',
   // H8: lo que leen las dos claves de aduana, con la misma regla.
   'customs_declaration_vehicles: leer',
   'vehicle_expenses: leer',
@@ -770,6 +789,10 @@ export const MANIFEST_POLICIES = [
  * una RESTRICTIVE nueva con otro nombre pasaría por al lado.
  */
 export const MANIFEST_TABLE_POLICIES = [
+  // S1: las notas del vehículo y su vínculo con documentos. Sin política de DELETE (borrar es
+  // suave) y el vínculo sin UPDATE: una `FOR ALL` nueva, con cualquier nombre, las abriría.
+  'vehicle_notes',
+  'vehicle_note_documents',
   'flow_settings',
   'flow_transport_ports',
   'flow_transport_carriers',
@@ -858,6 +881,7 @@ export const TRASH_TABLES = {
     'vehicle_follow_ups',
     'vehicle_expenses',
     'vehicle_documents',
+    'vehicle_notes',
     'vehicle_state_history',
     'shipment_vehicles',
     'customs_declaration_vehicles',
@@ -944,6 +968,10 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
   'vehicle_documents.vehicle_id': {
     kind: 'restrictiva',
     policy: 'vehicle_documents: vehículo fuera de la papelera',
+  },
+  'vehicle_notes.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_notes: vehículo fuera de la papelera',
   },
   'vehicle_state_history.vehicle_id': {
     kind: 'restrictiva',
@@ -1155,6 +1183,9 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
   // por PATCH. H15: tampoco la identidad (`id`, `created_by`), la papelera (`deleted_*`,
   // `trash_batch_id`) ni lo que gobierna una RPC (subasta, lead, vitrina y su precio base).
   'vehicles',
+  // S1: de una nota sólo se edita el cuerpo y el borrado suave; ni autor, ni vehículo, ni cambio
+  // de fase (los sellan los triggers y change_vehicle_state).
+  'vehicle_notes',
 ] as const
 
 /**
@@ -1163,7 +1194,13 @@ export const MANIFEST_COLUMN_UPDATE_GRANTS = [
  * nacer (`id`, la papelera, la subasta, el lead, la vitrina). El INSERT por columna es lo único
  * que lo cierra: la política no distingue lo escrito de lo que dejó el DEFAULT.
  */
-export const MANIFEST_COLUMN_INSERT_GRANTS = ['vehicles'] as const
+export const MANIFEST_COLUMN_INSERT_GRANTS = [
+  'vehicles',
+  // S1: una nota nace con (vehículo, cuerpo) y el vínculo con (nota, documento): el autor, el
+  // sello y history_id no los escribe el cliente.
+  'vehicle_notes',
+  'vehicle_note_documents',
+] as const
 
 /** Triggers de `public`, por nombre. */
 export const MANIFEST_TRIGGERS = [
@@ -1217,6 +1254,11 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-item-crud.sql-parity.test.ts (B4b): una nota la modifica
   // o la borra sólo quien la escribió.
   'trg_part_item_notes_author',
+  // logistica/lib/vehicle-notes.sql-parity.test.ts (S1): el autor lo pone la base, una nota la
+  // modifica o la borra sólo quien la escribió, y un documento adjunto es del mismo vehículo.
+  'trg_vehicle_notes_stamp',
+  'trg_vehicle_notes_author',
+  'trg_vehicle_note_documents_same_vehicle',
   // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): quién subió y quién
   // revisó lo pone la base, no el cliente.
   'trg_part_item_documents_stamp',
@@ -1300,6 +1342,8 @@ export const MANIFEST_TRIGGERS = [
  * hay dos con el mismo nombre en `public`.
  */
 export const MANIFEST_CHECK_CONSTRAINTS = [
+  // logistica/lib/vehicle-notes.sql-parity.test.ts (S1): una nota no es vacía y tiene a lo sumo 2000 caracteres.
+  'vehicle_notes_body_chk',
   // test/sql-parity/portal-embarque.sql-parity.test.ts (H19): la regla de llegada sólo en USA.
   'flow_settings_client_arrival_usa_chk',
   // configuracion/lib/quote-exchange-mode-by-source.sql-parity.test.ts

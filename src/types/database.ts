@@ -192,6 +192,9 @@ export type ChinaCommissionRate = Tables<'china_commission_rates'>
 export type DocumentType = Tables<'document_types'>
 export type ExpenseCategory = Tables<'expense_categories'>
 export type VehicleDocument = Tables<'vehicle_documents'>
+/** Una nota del bloc de un vehículo USA (S1). `history_id` ≠ null = la nota de un cambio de fase. */
+export type VehicleNote = Tables<'vehicle_notes'>
+export type VehicleNoteDocument = Tables<'vehicle_note_documents'>
 export type VehicleExpense = Tables<'vehicle_expenses'>
 export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
 // `kind` es `text` + CHECK en la base (no un enum nativo), así que

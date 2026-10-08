@@ -84,6 +84,10 @@ logistica/
 │                                 #   BulkTransition*, Shipment*, CustomsDeclaration*, ActionResult
 ├── queries/
 │   ├── logistics-permissions.ts #   getLogisticsPermissions (proyecta getEffectivePermissions)
+│   ├── vehicle-timeline.ts      #   getVehicleTimeline — la línea de tiempo del bloc de notas de un
+│   │                             #   vehículo USA (S1): cambios de fase con su nota + notas sueltas + documentos
+│   ├── vehicle-note-files.client.ts # saveNoteWithFiles / attachFilesToNote — guardar una nota y subir
+│   │                             #   sus archivos desde el navegador (S1)
 │   ├── logistics-drawer-context.ts # getLogisticsDrawerContext — sesión, permisos y tipo de
 │   │                             #   cambio. ⚠ El nombre quedó del drawer que G11 retiró: hoy lo
 │   │                             #   consume la sección Relaciones de la página del vehículo
@@ -126,6 +130,8 @@ logistica/
 │   └── customs-documents.client.ts  #  uploadCustomsDocument (envoltorio delgado de uploadCommonDocument)
 ├── actions/
 │   ├── actions.ts               #   changeVehicleStatePhase (Avanzar de la Bandeja y de La cadena)
+│   ├── vehicle-note-actions.ts  #   add/update/deleteVehicleNote + attachVehicleNoteDocuments +
+│   │                             #   canAttachVehicleNoteDocuments — el bloc de notas del vehículo (S1)
 │   ├── shipment-group-actions.ts #  setVehicleShipmentReference (meter/sacar), saveShipmentGroupTransport,
 │   │                             #   prorateShipmentGroupFreight, preview/applyShipmentGroupTransition,
 │   │                             #   applyShipmentGroupArrival («Marcar llegó»)
@@ -135,6 +141,8 @@ logistica/
 ├── hooks/
 │   └── use-vehicle-phases.ts    #   useVehiclePhases — una lectura por lote de ids, no una por fila
 ├── lib/
+│   ├── vehicle-timeline.ts      #   buildVehicleTimeline — la línea de tiempo del bloc de notas (S1)
+│   ├── vehicle-note-files.ts    #   describeNoteFilesOutcome — qué se dice si un archivo falla tras guardar la nota
 │   ├── board-phases.ts          #   isBoardPhaseState — qué estados son las 12 fases de la cadena
 │   │                             #   ⚠ el "board" del nombre quedó del tablero que G11 retiró
 │   ├── document-progress.ts     #   computeDocumentProgress + approvedDocumentTypeIds — REGLA ÚNICA
@@ -2047,6 +2055,36 @@ y sin vehículos en la papelera ni en una fase final; la clasificación y el tex
 Cuando una acción de Repuestos destraba al vehículo, la bitácora de auditoría guarda `flow_wait_lifted` (migración
 `20261005180000_flow_waits_lifted_from_other_flow.sql`).
 
+## El bloc de notas del vehículo (S1)
+
+La BASE de un bloc de notas por vehículo USA para `/logistica/vehiculo/[id]` —tablas, políticas, query y
+actions—; **la pantalla no existe todavía**. El porqué de cada decisión y lo que puede sorprender:
+`docs/DECISIONES.md#2026-10-08--el-bloc-de-notas-del-vehículo-usa-s1-vehicle_notes-la-nota-de-fase-que-se-edita-y-el-vínculo-con-documentos`.
+
+- **`vehicle_notes`**: texto de 1 a 2000 caracteres con autor y fecha. Sólo su autor la edita o la borra
+  (borrado **suave**), y lo exige la base (trigger, 42501), no sólo la action. Se lee como
+  `vehicle_documents` (`logistics.read.all` o `can_access_vehicle_logistics`) y se escribe con
+  `can_access_vehicle_logistics` con el vehículo vivo: **no hay clave nueva** (hoy sólo owner y admin
+  abren la sección). Hija de `vehicles`: la esconde su RESTRICTIVE de papelera.
+- **La nota de un cambio de fase** (`change_vehicle_state`, también el lote de `BulkStateChangeModal`, que
+  llama a la misma RPC) queda **además** en `vehicle_notes`, con `history_id` = su fila de
+  `vehicle_state_history`, y desde ahí se edita. `vehicle_state_history.note` y `audit_logs` no se tocan
+  (son la evidencia). La nota automática de `process_ended_auctions` no es editable. Una nota de fase de
+  más de 2000 caracteres **rechaza el cambio** (23514).
+- **Documentos de una nota**: `vehicle_documents` normales (`uploadVehicleDocument`, mismo bucket y prefijo,
+  nacen «por revisar») vinculados por `vehicle_note_documents`. Adjuntar exige `logistics.document.write` y
+  ser el autor de la nota. Borrar la nota no borra el documento. La subida es del navegador:
+  `saveNoteWithFiles` guarda la nota, sube los archivos y los vincula; si algo falla después de guardar, **la
+  nota queda** y el error lo dice (`describeNoteFilesOutcome`). Sin `logistics.document.write` y con archivos no
+  se guarda nada.
+- **La línea de tiempo** (`getVehicleTimeline` → `buildVehicleTimeline`): cada cambio de fase con su nota
+  (_editable_ si tiene fila en `vehicle_notes`; si no, la del historial, _de sólo lectura_; si la editable se
+  borró, sin nota) y las notas sueltas ubicadas por su momento entre fases, con sus documentos. Los
+  documentos viajan embebidos, sin firmar: la pantalla pide la URL del archivo al abrirlo.
+- **Qué mira cada red**: `lib/vehicle-notes.sql-parity.test.ts` (forma + conducta, desde
+  `test/sql-parity/vehicle-notes-probe.ts`), `vehicle-timeline.test.ts`, `vehicle-note-files.test.ts`,
+  `actions/vehicle-note-actions.test.ts` y `queries/vehicle-note-files.client.test.ts`.
+
 ## Dependencias
 
 - **`@/features/configuracion`** (solo lectura, F1): el umbral de demora —`lib/stale-policy.ts`
@@ -2065,6 +2103,10 @@ Cuando una acción de Repuestos destraba al vehículo, la bitácora de auditorí
   una declaración. `EntityVehiclesPanel` le inyecta
   `searchLogisticsVehicles` para acotar las opciones a la cadena activa y usa
   `excludeIds` para no ofrecer vehículos ya asignados a otra entidad activa.
+- **`@/features/vehiculos/queries/vehicle-documents.client`** (`uploadVehicleDocument`): lo usa
+  `queries/vehicle-note-files.client.ts` para subir los archivos de una nota (S1), como ya lo hace el paso
+  guiado de la ficha. Es la dirección real (`logistica` consume lo que `vehiculos` expone a propósito); ahora
+  devuelve `documentId`.
 - **`vehiculos/queries/vehicle-documents.client.ts`**: `MAX_FILE_BYTES`/
   `ALLOWED_MIME_TYPES`/la validación de archivo están **duplicadas** en
   `common-document-upload.client.ts` a propósito — importarlas invertiría el

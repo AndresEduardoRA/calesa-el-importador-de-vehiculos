@@ -27,7 +27,13 @@ export function validateVehicleDocumentFile(file: File): string | null {
   return null
 }
 
-/** Sube el archivo al bucket y registra el documento del vehículo. */
+/**
+ * Sube el archivo al bucket y registra el documento del vehículo. Devuelve el
+ * `documentId` de la fila nueva: el id lo elige el cliente (no hay `.select()`
+ * tras el insert, que fallaría contra la RLS de lectura de quien puede escribir
+ * pero no leer y haría borrar un objeto cuya fila sí quedó) y lo usa quien
+ * necesita vincular el documento a otra cosa, como una nota del vehículo.
+ */
 export async function uploadVehicleDocument({
   vehicleId,
   documentTypeId,
@@ -39,7 +45,7 @@ export async function uploadVehicleDocument({
   file: File
   /** Arranca en `false` siempre: nadie lo prende por defecto. */
   isClientVisible?: boolean
-}): Promise<{ error?: string }> {
+}): Promise<{ error?: string; documentId?: string }> {
   const invalid = validateVehicleDocumentFile(file)
   if (invalid) {
     return { error: invalid }
@@ -60,7 +66,9 @@ export async function uploadVehicleDocument({
   const {
     data: { user },
   } = await supabase.auth.getUser()
+  const documentId = crypto.randomUUID()
   const { error: insErr } = await supabase.from('vehicle_documents').insert({
+    id: documentId,
     vehicle_id: vehicleId,
     document_type_id: documentTypeId,
     status: 'uploaded',
@@ -76,7 +84,7 @@ export async function uploadVehicleDocument({
     await supabase.storage.from(BUCKET).remove([path])
     return { error: insErr.message }
   }
-  return {}
+  return { documentId }
 }
 
 /** Aprueba o rechaza un documento ya subido. `notes` es el motivo de rechazo. */

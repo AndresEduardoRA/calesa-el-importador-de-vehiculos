@@ -113,9 +113,12 @@ describe('change_vehicle_state en R2: una rama nueva y nada más', () => {
     expect(at).toBeGreaterThan(0)
     expect(definers[at - 1]).toBe(PREVIOUS)
     // E2 (docs/flujos-por-origen.md §3.2) la redefine después, desde ESTE cuerpo y con sólo
-    // inserciones: flow-waits-evaluation-bodies.test.ts lo fija línea por línea. Ninguna otra.
+    // inserciones: flow-waits-evaluation-bodies.test.ts lo fija línea por línea. Y S1 (el bloc de
+    // notas, docs/DECISIONES.md 2026-10-08) la redefine desde el de E2: vehicle-notes.sql-parity.test.ts
+    // fija qué le agrega. Ninguna otra.
     expect(definers.slice(at + 1)).toEqual([
       '20261003200000_flow_waits_evaluation.sql',
+      '20261008100000_vehicle_notes.sql',
     ])
   })
 
@@ -171,8 +174,8 @@ describe('change_vehicle_state en R2: una rama nueva y nada más', () => {
     expect(sql).toContain(`GRANT ALL ON FUNCTION ${sig} TO "authenticated";`)
   })
 
-  it('el catálogo (la base de verdad) trae el cuerpo de la última migración que la define (E2, sólo inserciones sobre ésta)', () => {
-    const sql = read('20261003200000_flow_waits_evaluation.sql')
+  it('el catálogo (la base de verdad) trae el cuerpo de la última migración que la define (S1, sobre E2, que es sólo inserciones sobre ésta)', () => {
+    const sql = read('20261008100000_vehicle_notes.sql')
     const start = sql.indexOf(HEAD)
     const bodyStart = sql.indexOf('AS $$', start) + 'AS $$'.length
     const bodyEnd = sql.indexOf('\n$$;', start)

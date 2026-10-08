@@ -134,6 +134,10 @@ import {
   partItemCrudProbeSql,
 } from './part-item-crud-probe'
 import {
+  parseVehicleNotesProbe,
+  vehicleNotesProbeSql,
+} from './vehicle-notes-probe'
+import {
   parsePartItemStateProbe,
   partItemStateProbeSql,
 } from './part-item-state-probe'
@@ -695,6 +699,9 @@ export function buildSnapshot(): SchemaSnapshot {
     // B4b (docs/repuestos-y-flujos.md §6.2, §6.3): borrar un repuesto sólo si no
     // dejó historial, y una nota sólo la modifica quien la escribió.
     partItemCrudProbe: parsePartItemCrudProbe(psql(partItemCrudProbeSql())),
+    // S1 (docs/DECISIONES.md, 2026-10-08): el bloc de notas de un vehículo USA — la
+    // autoría, la papelera, los documentos de la nota y la nota del cambio de fase.
+    vehicleNotesProbe: parseVehicleNotesProbe(psql(vehicleNotesProbeSql())),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.

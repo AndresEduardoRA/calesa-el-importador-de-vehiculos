@@ -1,10 +1,11 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:e4ceb1f9e4ef11bef4cb6b75373fc5a578fee019732bb211945f50ef8899d98b",
+  "migrationsDigest": "sha256:c133bd4ccc7722eef61dbf5832cfbb3b12bc4f1136a072d22275ef985c3ae0c4",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
-    "20261007120002_storage_y_cron.sql"
+    "20261007120002_storage_y_cron.sql",
+    "20261008100000_vehicle_notes.sql"
   ],
   "functions": {
     "_china_quote_units_blocker": {
@@ -470,7 +471,7 @@
       "securityDefiner": true
     },
     "change_vehicle_state": {
-      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\n  v_missing_waits  text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    -- R2 (docs/flujos-por-origen.md §6.2): quien tiene logistics.state.transition.any\n    -- mueve a cualquier fase: no se le aplica ni la lista de la fase ni la de la\n    -- transición. El grafo (transición configurada, destino activo) y los\n    -- requisitos de más abajo SÍ valen igual. has_permission() resuelve los roles\n    -- REALES de auth.uid(), como el `exists` de A7: la perspectiva no llega acá.\n    -- Las líneas de adentro no se re-indentan: este cuerpo sólo recibe\n    -- inserciones (vehicle-transition-any.sql-parity.test.ts).\n    if not public.has_permission('logistics.state.transition.any') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las ESPERAS bloqueantes del destino. Una\n  -- espera a una fase de Repuestos se cumple cuando NINGUNO de los repuestos EN CURSO del\n  -- proyecto de este vehículo está pendiente de llegar a esa fase (los que terminaron sin\n  -- llegar, un «PERDIDO», no frenan: no van a llegar nunca). Sin proyecto, con el proyecto\n  -- cerrado o sin repuestos en curso la espera no aplica y se cumple. Corre como DEFINER y\n  -- cuenta TODO (no le pide parts.project.read a quien mueve el vehículo); el motivo trae\n  -- sólo números, nunca descripciones, precios ni proveedores. Va ANTES de los tres\n  -- mensajes de siempre, que no cambian: sin esperas sin cumplir ni se entra a esta rama.\n  select string_agg(\n           public._parts_wait_label(ps.name, w.total, w.arrived, w.ended),\n           ', ' order by ps.name\n         )\n    into v_missing_waits\n    from public.vehicle_state_requirements req\n    join public.part_states ps on ps.id = req.wait_part_state_id\n   cross join lateral public._vehicle_parts_wait_facts(p_vehicle_id, req.wait_part_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.applies\n     and w.pending > 0;\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
+      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\n  v_missing_waits  text;\n  v_history_id     uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  -- S1: la nota de la fase se guarda también en vehicle_notes (tope 2000, como\n  -- el CHECK de la tabla): se rechaza ACÁ, antes de escribir nada, con un mensaje\n  -- legible y no con el de una restricción que abortaría el movimiento a mitad.\n  if p_note is not null and char_length(btrim(p_note, E' \\t\\r\\n')) > 2000 then\n    raise exception 'La nota admite hasta 2000 caracteres.' using errcode = '23514';\n  end if;\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    -- R2 (docs/flujos-por-origen.md §6.2): quien tiene logistics.state.transition.any\n    -- mueve a cualquier fase: no se le aplica ni la lista de la fase ni la de la\n    -- transición. El grafo (transición configurada, destino activo) y los\n    -- requisitos de más abajo SÍ valen igual. has_permission() resuelve los roles\n    -- REALES de auth.uid(), como el `exists` de A7: la perspectiva no llega acá.\n    -- Las líneas de adentro no se re-indentan: este cuerpo sólo recibe\n    -- inserciones (vehicle-transition-any.sql-parity.test.ts).\n    if not public.has_permission('logistics.state.transition.any') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las ESPERAS bloqueantes del destino. Una\n  -- espera a una fase de Repuestos se cumple cuando NINGUNO de los repuestos EN CURSO del\n  -- proyecto de este vehículo está pendiente de llegar a esa fase (los que terminaron sin\n  -- llegar, un «PERDIDO», no frenan: no van a llegar nunca). Sin proyecto, con el proyecto\n  -- cerrado o sin repuestos en curso la espera no aplica y se cumple. Corre como DEFINER y\n  -- cuenta TODO (no le pide parts.project.read a quien mueve el vehículo); el motivo trae\n  -- sólo números, nunca descripciones, precios ni proveedores. Va ANTES de los tres\n  -- mensajes de siempre, que no cambian: sin esperas sin cumplir ni se entra a esta rama.\n  select string_agg(\n           public._parts_wait_label(ps.name, w.total, w.arrived, w.ended),\n           ', ' order by ps.name\n         )\n    into v_missing_waits\n    from public.vehicle_state_requirements req\n    join public.part_states ps on ps.id = req.wait_part_state_id\n   cross join lateral public._vehicle_parts_wait_facts(p_vehicle_id, req.wait_part_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.applies\n     and w.pending > 0;\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note)\n  returning id into v_history_id;\n\n  -- S1: la nota que se escribe al cambiar de fase queda en vehicle_notes, vinculada a\n  -- su fila del historial, y desde ahí se edita. vehicle_state_history.note y el\n  -- audit_logs de abajo NO cambian: son la evidencia de lo que se escribió. El autor\n  -- lo pone el trigger de la tabla (auth.uid()); sin nota (o en blanco) no hay fila.\n  if p_note is not null and p_note ~ '\\S' then\n    insert into public.vehicle_notes (vehicle_id, history_id, body)\n    values (p_vehicle_id, v_history_id, btrim(p_note, E' \\t\\r\\n'));\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
       "args": "p_vehicle_id uuid, p_to_state_id uuid, p_note text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -817,6 +818,18 @@
       "config": [],
       "securityDefiner": false
     },
+    "enforce_vehicle_note_author": {
+      "src": "\nbegin\n  if auth.uid() is not null\n     and (new.body is distinct from old.body\n          or new.deleted_at is distinct from old.deleted_at\n          or new.vehicle_id is distinct from old.vehicle_id\n          or new.history_id is distinct from old.history_id) then\n    if old.created_by is distinct from auth.uid() then\n      raise exception 'Una nota sólo la modifica o la borra quien la escribió.'\n        using errcode = '42501';\n    end if;\n    if old.deleted_at is not null then\n      raise exception 'La nota ya está borrada y no se modifica.'\n        using errcode = '23514';\n    end if;\n    if new.vehicle_id is distinct from old.vehicle_id\n       or new.history_id is distinct from old.history_id then\n      raise exception 'Una nota no cambia de vehículo ni de cambio de fase.'\n        using errcode = '42501';\n    end if;\n    if new.body is distinct from old.body then\n      new.updated_by := auth.uid();\n    end if;\n    if old.deleted_at is null and new.deleted_at is not null then\n      new.deleted_at := now();\n      new.deleted_by := auth.uid();\n      new.updated_by := auth.uid();\n    end if;\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "enforce_vehicle_note_document_same_vehicle": {
+      "src": "\nbegin\n  if not exists (\n    select 1\n      from public.vehicle_notes n\n      join public.vehicle_documents d on d.vehicle_id = n.vehicle_id\n     where n.id = new.note_id\n       and n.deleted_at is null\n       and d.id = new.document_id\n       and d.deleted_at is null\n  ) then\n    raise exception 'El documento tiene que ser del mismo vehículo que la nota, y ninguno de los dos puede estar borrado.'\n      using errcode = '23514';\n  end if;\n  if auth.uid() is not null then\n    new.created_by := auth.uid();\n  end if;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "enforce_vehicle_state_requirement_shape": {
       "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._vehicle_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una espera no tiene cantidad ni formato.\n  -- Los defaults ya lo cumplen; esto es para quien inserta directo (la política\n  -- «gestionar» es FOR ALL, y este trigger es la única puerta que no se saltea).\n  -- Que la fase esperada exista lo hace la FK; que `kind = 'wait'` y la columna\n  -- wait_* vayan juntas, el CHECK.\n  IF NEW.kind = 'wait' AND (\n       NEW.min_files <> 1 OR NEW.max_files IS NOT NULL OR NEW.allowed_mime_types IS NOT NULL\n     ) THEN\n    RAISE EXCEPTION 'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.'\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- v_bucket_mimes NULL (bucket sin lista, o fila no encontrada) = acepta\n    -- cualquier formato: no hay nada contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
@@ -1056,6 +1069,12 @@
       "args": "p_vehicle_id uuid, p_to_state_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": false
+    },
+    "process_ended_auctions": {
+      "src": "\ndeclare\n  v_vehicle record;\n  v_owner_id uuid := public.get_owner_id();\nbegin\n  for v_vehicle in\n    select v.*\n    from public.vehicles v\n    where v.auction_end_at <= now()\n      and v.auction_processed_at is null          -- FIX [L]: nunca reprocesar\n      and v.auction_auto_state_id is not null\n      and v.deleted_at is null\n  loop\n    if exists (\n      select 1 from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id\n        and to_state_id   = v_vehicle.auction_auto_state_id\n    ) then\n      update public.vehicles\n        set current_state_id   = v_vehicle.auction_auto_state_id,\n            auction_processed_at = now(),          -- FIX [L]: marcar como procesado\n            updated_by           = null\n        where id = v_vehicle.id;\n\n      insert into public.vehicle_state_history\n        (vehicle_id, from_state_id, to_state_id, changed_by, note)\n      values (\n        v_vehicle.id,\n        v_vehicle.current_state_id,\n        v_vehicle.auction_auto_state_id,\n        v_owner_id,                                -- FIX [D]: determinístico\n        'Cambio automático al vencer la subasta'\n      );\n\n      insert into public.audit_logs\n        (action, actor_id, target_table, target_id, old_data, new_data)\n      values (\n        'vehicle_state_changed',\n        null,\n        'vehicles',\n        v_vehicle.id,\n        jsonb_build_object('state_id', v_vehicle.current_state_id),\n        jsonb_build_object(\n          'state_id', v_vehicle.auction_auto_state_id,\n          'note', 'Automático: subasta concluida'\n        )\n      );\n\n      perform public.notify_auction_ended(v_vehicle.id);\n    end if;\n  end loop;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "quote_card_template_discard_draft": {
       "src": "\ndeclare\n  v_role user_role := public.get_my_role();\n  v_draft public.quote_card_template_versions;\n  v_current_published_id uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if v_role not in ('admin','owner') then\n    raise exception 'Sin permisos';\n  end if;\n\n  select * into v_draft\n  from public.quote_card_template_versions\n  where id = p_draft_id and status = 'draft'\n  for update;\n\n  if not found then\n    raise exception 'Borrador no encontrado: %', p_draft_id;\n  end if;\n\n  select id into v_current_published_id\n  from public.quote_card_template_versions\n  where import_source = v_draft.import_source and status = 'published'\n  for update;\n\n  if v_current_published_id is distinct from p_expected_published_id then\n    raise exception 'La versión publicada de % cambió desde que se abrió el borrador (esperada %, vigente %). Recargá antes de descartar.',\n      v_draft.import_source, p_expected_published_id, v_current_published_id;\n  end if;\n\n  delete from public.quote_card_template_versions where id = v_draft.id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values (\n    'quote_card_template_updated', auth.uid(), 'quote_card_template_versions', v_draft.id,\n    jsonb_build_object('op', 'discard_draft', 'import_source', v_draft.import_source)\n  );\nend;\n",
@@ -1323,6 +1342,12 @@
     },
     "stamp_part_quote_config_row": {
       "src": "\nbegin\n  if tg_op = 'INSERT' then\n    new.created_by := coalesce(auth.uid(), new.created_by);\n    new.updated_by := coalesce(auth.uid(), new.updated_by);\n    return new;\n  end if;\n\n  new.created_by := old.created_by;\n  new.updated_by := coalesce(auth.uid(), new.updated_by);\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "stamp_vehicle_note": {
+      "src": "\nbegin\n  if auth.uid() is not null then\n    new.created_by := auth.uid();\n    new.updated_by := auth.uid();\n  end if;\n  new.deleted_at := null;\n  new.deleted_by := null;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -2633,6 +2658,54 @@
       "withCheck": null,
       "permissive": "RESTRICTIVE"
     },
+    "vehicle_note_documents: insertar": {
+      "roles": ["authenticated"],
+      "table": "vehicle_note_documents",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "(( SELECT has_permission('logistics.document.write'::text) AS has_permission) AND (EXISTS ( SELECT 1\n   FROM vehicle_notes n\n  WHERE ((n.id = vehicle_note_documents.note_id) AND (n.created_by = ( SELECT auth.uid() AS uid)) AND (n.deleted_at IS NULL) AND can_access_vehicle_logistics(n.vehicle_id)))))",
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_note_documents: leer": {
+      "roles": ["authenticated"],
+      "table": "vehicle_note_documents",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicle_notes n\n  WHERE (n.id = vehicle_note_documents.note_id)))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_notes: editar": {
+      "roles": ["authenticated"],
+      "table": "vehicle_notes",
+      "using": "(can_access_vehicle_logistics(vehicle_id) AND (EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL)))))",
+      "command": "UPDATE",
+      "withCheck": "(can_access_vehicle_logistics(vehicle_id) AND (EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL)))))",
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_notes: insertar": {
+      "roles": ["authenticated"],
+      "table": "vehicle_notes",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "(can_access_vehicle_logistics(vehicle_id) AND (EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL)))))",
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_notes: leer": {
+      "roles": ["authenticated"],
+      "table": "vehicle_notes",
+      "using": "(( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_notes: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_notes",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "vehicle_payments: vehículo fuera de la papelera": {
       "roles": ["public"],
       "table": "vehicle_payments",
@@ -2796,6 +2869,7 @@
     "part_quotes": ["notes", "warehouse_company_id"],
     "part_type_box_rates": ["amount", "currency"],
     "tasks": ["description", "due_at", "status", "title"],
+    "vehicle_notes": ["body", "deleted_at"],
     "vehicles": [
       "auction_date",
       "auction_end_at",
@@ -2849,6 +2923,8 @@
     ]
   },
   "columnInsertGrants": {
+    "vehicle_note_documents": ["document_id", "note_id"],
+    "vehicle_notes": ["body", "vehicle_id"],
     "vehicles": [
       "auction_date",
       "auction_end_at",
@@ -3296,6 +3372,27 @@
       "enabled": true,
       "execFunction": "customs_keep_before"
     },
+    "trg_vehicle_note_documents_same_vehicle": {
+      "table": "vehicle_note_documents",
+      "events": ["INSERT"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_note_document_same_vehicle"
+    },
+    "trg_vehicle_notes_author": {
+      "table": "vehicle_notes",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "enforce_vehicle_note_author"
+    },
+    "trg_vehicle_notes_stamp": {
+      "table": "vehicle_notes",
+      "events": ["INSERT"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_vehicle_note"
+    },
     "trg_vehicle_state_allowed_roles_not_system": {
       "table": "vehicle_state_allowed_roles",
       "events": ["INSERT", "UPDATE"],
@@ -3594,6 +3691,10 @@
     "quotes_exchange_mode_chk": {
       "table": "quotes",
       "definition": "CHECK (exchange_mode IS NULL OR (exchange_mode = ANY (ARRAY['official'::text, 'blue'::text, 'unified'::text, 'both'::text])))"
+    },
+    "vehicle_notes_body_chk": {
+      "table": "vehicle_notes",
+      "definition": "CHECK (body ~ '\\S'::text AND char_length(body) <= 2000)"
     },
     "vehicle_state_requirements_allowed_mime_types_check": {
       "table": "vehicle_state_requirements",
@@ -5235,6 +5336,40 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "vehicle_note_documents": [
+      {
+        "name": "vehicle_note_documents: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_note_documents: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "vehicle_notes": [
+      {
+        "name": "vehicle_notes: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_notes: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_notes: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_notes: vehículo fuera de la papelera",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
+      }
+    ],
     "vehicle_state_allowed_roles": [
       {
         "name": "vehicle_state_allowed_roles: leer",
@@ -5425,7 +5560,12 @@
       "mentionsDeletedAt": false
     },
     "public.change_vehicle_state": {
-      "tables": ["vehicle_documents", "vehicle_state_history", "vehicles"],
+      "tables": [
+        "vehicle_documents",
+        "vehicle_notes",
+        "vehicle_state_history",
+        "vehicles"
+      ],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -5525,6 +5665,12 @@
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": false
+    },
+    "public.enforce_vehicle_note_document_same_vehicle": {
+      "tables": ["vehicle_documents", "vehicle_notes"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
     },
     "public.get_analytics": {
       "tables": ["quotes", "vehicle_payments", "vehicles"],
@@ -6202,6 +6348,13 @@
       "notNull": true,
       "onDelete": "CASCADE"
     },
+    "vehicle_notes.vehicle_id": {
+      "table": "vehicle_notes",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
     "vehicle_payments.vehicle_id": {
       "table": "vehicle_payments",
       "column": "vehicle_id",
@@ -6580,6 +6733,16 @@
           "after": false
         }
       },
+      "vehicle_notes": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
       "vehicle_payments": {
         "live": {
           "before": true,
@@ -6653,6 +6816,11 @@
         "trashedParentRowsHidden": true
       },
       "vehicle_interests": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_notes": {
         "compared": true,
         "liveParentRowsHidden": false,
         "trashedParentRowsHidden": true
@@ -14853,6 +15021,252 @@
       "sqlstate": "23514"
     }
   },
+  "vehicleNotesProbe": {
+    "read": {
+      "owner": 2,
+      "advisorA": 2,
+      "advisorB": 0,
+      "ownerTrashedVehicle": 0
+    },
+    "attach": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "auction": {
+      "noteRows": 0,
+      "historyRows": 1
+    },
+    "tooLong": {
+      "rows": null,
+      "message": "new row for relation \"vehicle_notes\" violates check constraint \"vehicle_notes_body_chk\"",
+      "sqlstate": "23514"
+    },
+    "linkRead": {
+      "advisorA": 1,
+      "advisorB": 0
+    },
+    "moveNote": {
+      "body": "Llegó al puerto",
+      "rows": 1,
+      "auditNote": "  Llegó al puerto  ",
+      "historyNote": "  Llegó al puerto  ",
+      "authorIsMover": true,
+      "linkedToHistory": true
+    },
+    "undelete": {
+      "rows": null,
+      "message": "La nota ya está borrada y no se modifica.",
+      "sqlstate": "23514"
+    },
+    "blankBody": {
+      "rows": null,
+      "message": "new row for relation \"vehicle_notes\" violates check constraint \"vehicle_notes_body_chk\"",
+      "sqlstate": "23514"
+    },
+    "editStamp": {
+      "bodyChanged": true,
+      "updatedByAuthor": true
+    },
+    "emptyBody": {
+      "rows": null,
+      "message": "new row for relation \"vehicle_notes\" violates check constraint \"vehicle_notes_body_chk\"",
+      "sqlstate": "23514"
+    },
+    "noSession": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "structure": {
+      "linkTriggers": ["trg_vehicle_note_documents_same_vehicle"],
+      "notesTriggers": [
+        "trg_vehicle_notes_author",
+        "trg_vehicle_notes_stamp",
+        "trg_vehicle_notes_upd"
+      ],
+      "historyIdUniqueIndex": true
+    },
+    "attachTwice": {
+      "rows": null,
+      "message": "duplicate key value violates unique constraint \"vehicle_note_documents_pkey\"",
+      "sqlstate": "23505"
+    },
+    "deleteStamp": {
+      "deleted": true,
+      "rowStillThere": true,
+      "deletedByAuthor": true
+    },
+    "editByOther": {
+      "rows": null,
+      "message": "Una nota sólo la modifica o la borra quien la escribió.",
+      "sqlstate": "42501"
+    },
+    "exactly2000": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "moveTooLong": {
+      "rows": null,
+      "message": "La nota admite hasta 2000 caracteres.",
+      "sqlstate": "23514"
+    },
+    "ownerInsert": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "attachDelete": {
+      "rows": null,
+      "message": "permission denied for table vehicle_note_documents",
+      "sqlstate": "42501"
+    },
+    "attachUpdate": {
+      "rows": null,
+      "message": "permission denied for table vehicle_note_documents",
+      "sqlstate": "42501"
+    },
+    "directDelete": {
+      "rows": null,
+      "message": "permission denied for table vehicle_notes",
+      "sqlstate": "42501"
+    },
+    "editByAuthor": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "editMoveNote": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "forgedAuthor": {
+      "rows": null,
+      "message": "permission denied for table vehicle_notes",
+      "sqlstate": "42501"
+    },
+    "moveWithNote": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "noAccessEdit": {
+      "rows": 0,
+      "message": null,
+      "sqlstate": null
+    },
+    "advisorInsert": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "deleteByOther": {
+      "rows": null,
+      "message": "Una nota sólo la modifica o la borra quien la escribió.",
+      "sqlstate": "42501"
+    },
+    "forgedHistory": {
+      "rows": null,
+      "message": "permission denied for table vehicle_notes",
+      "sqlstate": "42501"
+    },
+    "moveBlankNote": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "rewriteAuthor": {
+      "rows": null,
+      "message": "permission denied for table vehicle_notes",
+      "sqlstate": "42501"
+    },
+    "setNullPasses": true,
+    "deleteByAuthor": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "noAccessInsert": {
+      "rows": null,
+      "message": "new row violates row-level security policy for table \"vehicle_notes\"",
+      "sqlstate": "42501"
+    },
+    "afterNoteDelete": {
+      "linkThere": true,
+      "documentAlive": true
+    },
+    "editAfterDelete": {
+      "rows": null,
+      "message": "La nota ya está borrada y no se modifica.",
+      "sqlstate": "23514"
+    },
+    "moveExactly2000": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "moveWithoutNote": {
+      "rows": 1,
+      "message": null,
+      "sqlstate": null
+    },
+    "ownerNoteAuthor": {
+      "createdBy": true,
+      "updatedBy": true,
+      "notDeleted": true
+    },
+    "reassignVehicle": {
+      "rows": null,
+      "message": "permission denied for table vehicle_notes",
+      "sqlstate": "42501"
+    },
+    "attachWithoutKey": {
+      "rows": null,
+      "message": "new row violates row-level security policy for table \"vehicle_note_documents\"",
+      "sqlstate": "42501"
+    },
+    "blankHistoryNote": " \t\n ",
+    "advisorNoteAuthor": true,
+    "attachByNonAuthor": {
+      "rows": null,
+      "message": "new row violates row-level security policy for table \"vehicle_note_documents\"",
+      "sqlstate": "42501"
+    },
+    "moveBlankNoteRows": 0,
+    "attachForgedAuthor": {
+      "rows": null,
+      "message": "permission denied for table vehicle_note_documents",
+      "sqlstate": "42501"
+    },
+    "attachToDeletedNote": {
+      "rows": null,
+      "message": "El documento tiene que ser del mismo vehículo que la nota, y ninguno de los dos puede estar borrado.",
+      "sqlstate": "23514"
+    },
+    "moveWithoutNoteRows": 0,
+    "previewWritesNothing": true,
+    "trashedVehicleInsert": {
+      "rows": null,
+      "message": "new row violates row-level security policy for table \"vehicle_notes\"",
+      "sqlstate": "42501"
+    },
+    "attachOtherVehicleDoc": {
+      "rows": null,
+      "message": "El documento tiene que ser del mismo vehículo que la nota, y ninguno de los dos puede estar borrado.",
+      "sqlstate": "23514"
+    },
+    "moveExactly2000Length": 2000,
+    "secondNoteSameHistory": {
+      "rows": null,
+      "message": null,
+      "sqlstate": "23505"
+    },
+    "moveTooLongWroteNothing": true,
+    "editMoveNoteKeepsHistory": true,
+    "linkedDocumentVisibleAfterDocDelete": 0
+  },
   "partVehicleArrivalProbe": {
     "mark": {
       "first": {
@@ -19212,31 +19626,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 148,
+        "checked": 150,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 148,
+        "checked": 150,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 148,
+        "checked": 150,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 148,
+        "checked": 150,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 148,
+        "checked": 150,
         "skipped": 1
       }
     },

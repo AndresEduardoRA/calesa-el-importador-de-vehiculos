@@ -1,9 +1,9 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,356,-,-,-
+meta,-,policies_public,count,ok,362,-,-,-
 meta,-,policies_storage,count,ok,48,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
-meta,-,rls_tables_public,count,ok,129,-,-,-
-meta,-,rls_tables_swept,count,ok,131,-,-,-
+meta,-,rls_tables_public,count,ok,131,-,-,-
+meta,-,rls_tables_swept,count,ok,133,-,-,-
 actors,owner,00000000-0000-0000-0000-000000000001,resolve,ok,00000000-0000-0000-0000-000000000001,-,-,authenticated
 actors,admin,00000000-0000-0000-0000-000000000002,resolve,ok,00000000-0000-0000-0000-000000000002,-,-,authenticated
 actors,advisor,00000000-0000-0000-0000-000000000003,resolve,ok,00000000-0000-0000-0000-000000000003,-,-,authenticated
@@ -2209,6 +2209,46 @@ rls_sweep,anon,public.vehicle_leads,select,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_leads,insert,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_leads,update,no_grant,-,0,42501,rls=not_reached
 rls_sweep,anon,public.vehicle_leads,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_note_documents,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.vehicle_note_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_note_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_note_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_note_documents,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.vehicle_note_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_note_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_note_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_note_documents,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.vehicle_note_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_note_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_note_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_note_documents,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.vehicle_note_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_note_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_note_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_note_documents,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_note_documents,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_note_documents,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_note_documents,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_notes,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.vehicle_notes,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_notes,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.vehicle_notes,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_notes,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.vehicle_notes,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_notes,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.vehicle_notes,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_notes,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.vehicle_notes,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_notes,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.vehicle_notes,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_notes,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.vehicle_notes,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_notes,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.vehicle_notes,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_notes,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_notes,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_notes,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.vehicle_notes,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.vehicle_payments,select,ok,0,0,-,rls=allow
 rls_sweep,owner,public.vehicle_payments,insert,blocked_other,-,0,23502,rls=allow
 rls_sweep,owner,public.vehicle_payments,update,ok,0,0,-,rls=undetermined_empty_table
@@ -3228,6 +3268,8 @@ coverage,-,public.vehicle_expenses,partial,empty_table,0,0,-,sin filas: update/d
 coverage,-,public.vehicle_follow_ups,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_interests,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_leads,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.vehicle_note_documents,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.vehicle_notes,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_payments,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_reservations,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_state_allowed_roles,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -3350,6 +3392,8 @@ residue,-,public.vehicle_expenses,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_follow_ups,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_interests,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_leads,rowcount_after_probes,ok,0,-,-,-
+residue,-,public.vehicle_note_documents,rowcount_after_probes,ok,0,-,-,-
+residue,-,public.vehicle_notes,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_payments,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_reservations,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.vehicle_state_allowed_roles,rowcount_after_probes,ok,0,-,-,-

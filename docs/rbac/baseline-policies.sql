@@ -113,6 +113,8 @@ ALTER TABLE public.vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_follow_ups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_interests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_note_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_reservations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_state_allowed_roles ENABLE ROW LEVEL SECURITY;
@@ -2475,6 +2477,61 @@ CREATE POLICY "vehicle_leads: leer"
   FOR SELECT
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(lead_id)));
+
+CREATE POLICY "vehicle_note_documents: insertar"
+  ON public.vehicle_note_documents
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((( SELECT has_permission('logistics.document.write'::text) AS has_permission) AND (EXISTS ( SELECT 1
+   FROM vehicle_notes n
+  WHERE ((n.id = vehicle_note_documents.note_id) AND (n.created_by = ( SELECT auth.uid() AS uid)) AND (n.deleted_at IS NULL) AND can_access_vehicle_logistics(n.vehicle_id))))));
+
+CREATE POLICY "vehicle_note_documents: leer"
+  ON public.vehicle_note_documents
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((EXISTS ( SELECT 1
+   FROM vehicle_notes n
+  WHERE (n.id = vehicle_note_documents.note_id))));
+
+CREATE POLICY "vehicle_notes: editar"
+  ON public.vehicle_notes
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING ((can_access_vehicle_logistics(vehicle_id) AND (EXISTS ( SELECT 1
+   FROM vehicles v
+  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL))))))
+  WITH CHECK ((can_access_vehicle_logistics(vehicle_id) AND (EXISTS ( SELECT 1
+   FROM vehicles v
+  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL))))));
+
+CREATE POLICY "vehicle_notes: insertar"
+  ON public.vehicle_notes
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK ((can_access_vehicle_logistics(vehicle_id) AND (EXISTS ( SELECT 1
+   FROM vehicles v
+  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL))))));
+
+CREATE POLICY "vehicle_notes: leer"
+  ON public.vehicle_notes
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_notes: vehículo fuera de la papelera"
+  ON public.vehicle_notes
+  AS RESTRICTIVE
+  FOR SELECT
+  TO public
+  USING ((EXISTS ( SELECT 1
+   FROM vehicles v
+  WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL)))));
 
 CREATE POLICY "vehicle_payments: editar solo owner"
   ON public.vehicle_payments
