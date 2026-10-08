@@ -75,6 +75,8 @@ const FLOWS = [
     kept: '_vehicle_phase_kept',
     check: '_vehicle_phase_keep_check',
     evaluator: '_vehicle_field_is_set',
+    // El umbral del requisito (20261008130000, umbral-por-requisito.sql-parity.test.ts): sólo USA lo tiene.
+    rowThreshold: ', req.threshold_pct',
     entity: 'p_vehicle_id',
   },
   {
@@ -84,6 +86,7 @@ const FLOWS = [
     kept: '_china_unit_phase_kept',
     check: '_china_unit_phase_keep_check',
     evaluator: '_china_unit_field_is_set',
+    rowThreshold: '',
     entity: 'p_unit_id',
   },
   {
@@ -93,6 +96,7 @@ const FLOWS = [
     kept: '_part_item_phase_kept',
     check: '_part_item_phase_keep_check',
     evaluator: '_part_item_field_is_set',
+    rowThreshold: '',
     entity: 'p_item_id',
   },
 ] as const
@@ -111,7 +115,7 @@ describe.each(FLOWS)('H2 — $name', (flow) => {
   it('el snapshot de lo que se cumple llama al evaluador de la RPC y a la cuenta de documentos, sobre requisitos bloqueantes', () => {
     const src = sqlFunction(flow.kept).src
     expect(src).toContain(
-      `public.${flow.evaluator}(${flow.entity}, req.field_key)`,
+      `public.${flow.evaluator}(${flow.entity}, req.field_key${flow.rowThreshold})`,
     )
     expect(src).toContain(`public.${flow.counts}(${flow.entity}, v_state)`)
     expect(src).toContain('and req.is_blocking')

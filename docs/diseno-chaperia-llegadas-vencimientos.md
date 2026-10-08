@@ -1093,6 +1093,7 @@ Son **propuestas y quedan pendientes**. Cada una trae la recomendación y qué c
    - **Recomendación:** uno por flujo, en «Reglas».
    - **Si es por fase:** una columna en requisitos y la redefinición de `change_vehicle_state` y de cuatro
      funciones de H2/H3. El paso 3 pasa de «sin tocar la RPC» al tamaño del paso 4.
+   - **Contestada el 2026-10-08: por fase.** El plan y lo que el código real agrega están en §12.
 6. **Qué hace un documento vencido.**
    - **Recomendación:** frena como si faltara en las fases que lo piden de forma bloqueante, y avisa donde
      el requisito sólo avisa. «Bloqueante» significa lo mismo que hoy.
@@ -1282,3 +1283,150 @@ Está dicho acá, no resuelto en silencio:
     fases sin esa clave ve el catálogo y no lo edita. Hoy son las mismas personas (dueño y admin).
 11. **S1 todavía no está aplicada en producción** (DECISIONES, 2026-10-08), y los pasos 4 y 5 dependen de
     ella.
+
+---
+
+## 12. Revisión 2026-10-08: umbral por requisito
+
+> **El dueño decidió (2026-10-08) que el umbral de «chapería pagada» sea POR FASE** (decisión 5 de §8,
+> contestada al revés de la recomendación): cada fase que lo pida lleva su propio %, por ejemplo 50 % para
+> entrar a «Chaperio» y 100 % para otra. Es la alternativa (b) de §2.1 A3. `flow_settings.bodywork_paid_threshold_pct`
+> se descarta. El paso 3 se parte en dos: **3a** (esta sección) hace sólo la plomería para que un requisito
+> de dato lleve un número, sin cambiar el comportamiento de nada; **3b** agrega las claves de chapería, el
+> control del % en `/configuracion/flujos`, la exclusión de permanencia y «Revisar».
+>
+> **Estado: 3a construido el 2026-10-08** en `supabase/migrations/20261008130000_umbral_por_requisito.sql`
+> (sólo local: producción la aplica el dueño a mano). Antes de escribir código se frenó por lo de §12.3 (la
+> regla del pedido: «si el plan toca más funciones que las que lista el diseño, parás»), y el dueño eligió
+> las tres recomendaciones de §12.5. Lo que salió al implementar está en §12.6.
+
+### 12.1 El plan
+
+| Pieza                        | Qué                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Columna                      | `vehicle_state_requirements.threshold_pct numeric(5,2)`, NULL. Dos `CHECK`: `threshold_pct IS NULL OR (threshold_pct > 0 AND threshold_pct <= 100)` y `threshold_pct IS NULL OR kind = 'field'`. En producción nace NULL en todas las filas: sin backfill.                                                                                                                                                                                                                              |
+| Qué clave toma umbral        | Una función fija nueva, `_vehicle_state_requirement_threshold_fields()` (`RETURNS TABLE(field_key text)`), al lado del catálogo. **En 3a no devuelve ninguna clave**; 3b le suma `bodywork.threshold_paid`.                                                                                                                                                                                                                                                                             |
+| Trigger de forma             | `enforce_vehicle_state_requirement_shape` gana dos rechazos (23514) para `kind = 'field'`: umbral en una clave que no lo toma, y una clave que lo toma sin umbral. Lo demás (umbral fuera de rango, umbral en un documento o una espera) lo rechazan los `CHECK`.                                                                                                                                                                                                                       |
+| Evaluador                    | `_vehicle_field_is_set(p_vehicle_id uuid, p_field_key text, p_threshold numeric DEFAULT NULL)`: `DROP` de la firma vieja y `CREATE` de la nueva en el mismo archivo, sigue `SECURITY INVOKER`, mismo `CASE` (el cuerpo vigente es el del paso 1, `20261008110000_llegadas_reales.sql:131`, no el del aplastado). Una clave que no usa el umbral lo ignora. ACL: la de hoy (`authenticated` y `service_role`, nunca `anon`).                                                             |
+| Las que tienen la fila       | `change_vehicle_state` (desde el cuerpo de S1), `_vehicle_phase_kept`, `_vehicle_out_of_rule_missing`, `logistics_chain_summary` y `logistics_inbox_facts`: **una línea cada una**, la llamada al evaluador gana `, req.threshold_pct` (o `, r.threshold_pct`).                                                                                                                                                                                                                         |
+| Las que evalúan un candidato | `_vehicle_requirement_unmet` y `vehicle_requirement_impact` ganan `p_threshold_pct numeric DEFAULT NULL` al final (`DROP` + `CREATE`, la firma cambia) y lo pasan al evaluador.                                                                                                                                                                                                                                                                                                         |
+| El alta                      | `add_state_requirement` gana `p_threshold_pct numeric DEFAULT NULL` al final, con los mensajes legibles de siempre antes del `CHECK` crudo. Sus gemelas de Repuestos y China ganan el mismo parámetro y rechazan uno no nulo (22023): §12.5 (b1).                                                                                                                                                                                                                                       |
+| Edición                      | No hay RPC que edite un requisito de dato (`set_state_requirement_shape` rechaza `kind = 'field'` con 22023): no se inventa una.                                                                                                                                                                                                                                                                                                                                                        |
+| Sonda «mismo comportamiento» | Una sonda nueva que corre **igual antes y después** (sólo usa llamadas válidas con las dos firmas): cada transición del seed (y la entrada inicial) con un vehículo vacío y uno completo, cada clave del catálogo como dato bloqueante, H2, «fuera de regla», «cuántos quedarían», la vista previa, la Bandeja y la Cadena. Se captura **antes** de la migración como golden (`*.pre.json`, el precedente es `trash-parts.pre-b11.json`) y después tiene que dar lo mismo, byte a byte. |
+| Sonda «el umbral llega»      | Dentro de su `ROLLBACK`, suma al catálogo una clave de prueba que toma umbral (`sonda.umbral`) y le inyecta al evaluador real una rama que depende de `p_threshold`. Mide que el valor de la fila (o del candidato) llega desde cada función (la RPC, la vista previa, H2, H3, el «cuántos quedarían», la Bandeja y la Cadena), y los rechazos del `CHECK`, del trigger y de las tres altas.                                                                                            |
+
+### 12.2 Cómo viaja el parámetro: tres formas
+
+| Forma                                                                                                | Costo                                                                                                                                                                                                                           | Por qué sí / por qué no                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **(A) Tercer argumento del evaluador, `p_threshold numeric DEFAULT NULL`** — elegida                 | `DROP` + `CREATE` del evaluador. Las tres que tienen la fila cambian **un token**; las dos de candidato, la firma. Las llamadas de dos argumentos (scripts, sondas, los dos lectores de §12.3) siguen andando por el `DEFAULT`. | **Un solo evaluador**: lo que significa una clave con umbral vive entero en `_vehicle_field_is_set`, como pidió el dueño para H2/H3 («mismo evaluador, no una copia»). Es la más chica que no parte la regla.                                                          |
+| (B) Un predicado aparte, `_vehicle_field_threshold_met(v, key, pct)`, en conjunción con el evaluador | El evaluador no se toca. Cada lugar que evalúa un dato suma `and _vehicle_field_threshold_met(…)`.                                                                                                                              | Deja verdes, sin editarlos, los cuatro tests que fijan la llamada literal (§12.3, punto 3), **pero los vacía**: siguen diciendo «llama al evaluador una vez» mientras la decisión queda partida en dos funciones que cada lugar tiene que recordar juntar. Descartada. |
+| (C) El id del requisito en vez del umbral (`p_requirement_id`), y el evaluador lee la fila           | Igual que (A) en firmas.                                                                                                                                                                                                        | Un candidato (el «cuántos quedarían» del alta) no tiene id. Y el evaluador `INVOKER` pasaría a leer `vehicle_state_requirements`. Descartada.                                                                                                                          |
+
+**Dónde se declara qué clave toma umbral:** una función aparte (elegida) o una tercera columna del catálogo.
+La columna obliga a `DROP` + `CREATE` del catálogo (cambia su `RETURNS TABLE`), que lo leen el trigger, el
+alta, el `set_state_requirement_blocking`, la RPC, H2, H3 y la Bandeja, y rompe la forma de pares que fija
+`vehicle-state-requirement-kind.sql-parity.test.ts`. La función aparte es aditiva y deja el catálogo intacto.
+
+### 12.3 Lo que el código real tiene y el diseño no
+
+Verificado contra el código vigente (`143730b9`). Las líneas que cita el diseño están donde dice
+(S1:239-458 y :385; `esquema.sql:2703`, `:2852`, `:2943`, `:3946`, `:10464`, `:15937`, `:26175`, `:33140`),
+y ninguna migración posterior a S1 redefine `change_vehicle_state` (el paso 1 y el paso 2 sólo la nombran
+en comentarios).
+
+1. **`_vehicle_field_is_set` tiene seis llamadores en SQL, no cuatro.** Los del diseño (la RPC, H2, y las
+   dos internas de H3) y además **`logistics_chain_summary`** (`esquema.sql:12269`) y
+   **`logistics_inbox_facts`** (`:12937`), los dos `LANGUAGE sql` `INVOKER`, que cuentan «bloqueado» para la
+   Cadena y la Bandeja. Con el `DEFAULT NULL` quedan **byte a byte iguales** y dan lo mismo mientras
+   ninguna clave tome umbral. Pero en cuanto 3b sume `bodywork.threshold_paid`, evaluarían con umbral NULL
+   («no cumple») y dirían «bloqueado» de un vehículo que la RPC deja pasar. Fuera de las migraciones lo
+   llaman, con dos argumentos, `scripts/rbac-smoke.sql:686`, `scripts/leak-guardrails-smoke.sql` (F6) y
+   `test/sql-parity/llegadas-reales-probe.ts`: siguen andando por el `DEFAULT`. No hay dependencias en
+   `pg_depend` ni cuerpos `BEGIN ATOMIC`: el `DROP` no arrastra nada.
+2. **Tres tests, no dos, nombran «la última migración que redefine `change_vehicle_state`»**: además de
+   `vehicle-notes.sql-parity.test.ts` y `vehicle-transition-any.sql-parity.test.ts`,
+   `llegadas-reales.sql-parity.test.ts:267-275`.
+3. **Cuatro de los siete tests de copias textuales fijan la llamada literal al evaluador**, con el
+   paréntesis cerrado. Con cualquier forma que lleve el umbral al evaluador (A o C) cambian **un token**
+   (agregar `, req.threshold_pct` o `, p_threshold_pct` a la cadena esperada); la copia del CTE `doc_reqs`
+   que fijan no se toca:
+   - `vehicle-state-requirement-evaluation.sql-parity.test.ts:68` (la RPC);
+   - `part-item-state-twins.sql-parity.test.ts:179` (la RPC);
+   - `phase-permanence.sql-parity.test.ts:113-115` (`_vehicle_phase_kept`);
+   - `phase-out-of-rule.sql-parity.test.ts:171-173` y `:193-195` (las dos internas de H3).
+
+   `part-item-documents`, `vehicle-transition-roles` y `flow-waits-evaluation` pasan sin tocarse.
+
+4. **`add_state_requirement` es gemela exacta de `add_part_state_requirement` y
+   `add_china_unit_state_requirement`**: `flow-config-twins.sql-parity.test.ts:40-50` y
+   `china-flow-config.sql-parity.test.ts:59, 87-91` exigen las tres firmas iguales («la pantalla no adapta
+   nada»), y `vehicle-state-requirement-ui.sql-parity.test.ts:29-35` fija los 9 parámetros. Sumarle el umbral
+   sólo a la de USA rompe la regla de las gemelas; sumárselo a las tres toca dos funciones de otros flujos.
+5. **TypeScript:** `VehicleStateRequirement` es el tipo generado, así que gana `threshold_pct` y cuatro
+   archivos de test con fixtures `satisfies VehicleStateRequirement` necesitan `threshold_pct: null`
+   (`flujos-screen-esperas.test.tsx`, `flujos-screen-fuera-de-regla.test.tsx`,
+   `state-requirements-section.test.tsx`, `flow-model.test.ts`). `FlowRequirementRow` (la fila común a los
+   tres flujos) lo declara opcional, como las columnas de espera: así los conversores de China y Repuestos
+   no cambian. `previewRequirementImpact` manda los mismos argumentos a las tres RPC de impacto: el umbral
+   va sólo a la de USA.
+
+### 12.4 Funciones y tests que cambian (lo que se hizo)
+
+- **Funciones:** la columna y sus `CHECK`; `_vehicle_state_requirement_threshold_fields` (nueva);
+  `enforce_vehicle_state_requirement_shape`; `_vehicle_field_is_set`; `change_vehicle_state`;
+  `_vehicle_phase_kept`; `_vehicle_out_of_rule_missing`; `_vehicle_requirement_unmet`;
+  `vehicle_requirement_impact`; `add_state_requirement`; **y, según §12.5:** `logistics_chain_summary` y
+  `logistics_inbox_facts` (un token cada una), `add_part_state_requirement` y
+  `add_china_unit_state_requirement` (el parámetro, siempre NULL en esos flujos).
+- **Tests que se editan:** los tres de «la última migración» (§12.3, 2); los cuatro de la llamada literal
+  (§12.3, 3), un token cada uno; `vehicle-state-requirement-ui.sql-parity.test.ts` (9 → 10 parámetros); los
+  dos de cuerpos que declaran una redefinición posterior con su `redefinedBy` (§12.6, 1); y las cuatro
+  fixtures de TS (§12.3, 5).
+- **Tests nuevos:** la diferencia exacta de cada función redefinida contra su cuerpo anterior (estilo
+  `ADDED_BY_S1`: una línea cambiada por función, ninguna quitada); las dos sondas de §12.1; y una red que
+  falla si `_vehicle_state_requirement_threshold_fields()` devuelve una clave mientras algún llamador del
+  evaluador con una fila de requisito no le pasa el umbral.
+
+### 12.5 Lo que decidió el dueño (2026-10-08): las tres recomendaciones
+
+**(a) Los cuatro tests que fijan la llamada literal al evaluador.** Recomendación: aceptar la edición de un
+token en cada uno (forma A). La única forma de no tocarlos es (B), que los deja verdes pero sin sentido.
+**Elegida: editarlos.**
+
+**(b) El alta (`add_state_requirement`) y sus gemelas.**
+
+| Opción                                                                                                          | Toca                                                                                          | Tests                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **(b1) Las tres gemelas ganan `p_threshold_pct`**; Repuestos y China rechazan uno no nulo (22023) — recomendada | +2 funciones en producción (`add_part_state_requirement`, `add_china_unit_state_requirement`) | Las gemelas siguen verdes sin tocarse. Se edita sólo el de los 9 parámetros                                        |
+| (b2) Sólo la de USA gana el parámetro                                                                           | Nada más                                                                                      | Se editan los dos de gemelas (declarar la divergencia) y el de los 9                                               |
+| (b3) El alta no cambia en 3a; 3b decide                                                                         | Nada más                                                                                      | Ninguno. En 3a un umbral sólo se escribe por la API directa (la política «gestionar»), con el `CHECK` y el trigger |
+
+**Elegida: (b1).**
+
+**(c) La Cadena y la Bandeja** (`logistics_chain_summary`, `logistics_inbox_facts`).
+
+| Opción                                                                                        | Costo                                                                                                 |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **(c1) Redefinirlas en 3a**, un token cada una (`r.field_key, r.threshold_pct`) — recomendada | +2 funciones `INVOKER` en producción. La plomería queda completa: 3b ya no toca nada vecino de la RPC |
+| (c2) No tocarlas en 3a                                                                        | Una red que falla en 3b si suma una clave con umbral sin redefinirlas. 3b carga con las dos           |
+
+**Elegida: (c1).**
+
+### 12.6 Lo que salió al implementar
+
+1. **Dos tests de cuerpos más declaran la redefinición**, con el mecanismo que ya tienen para eso
+   (`redefinedBy`): `flow-waits-bodies.test.ts` fija que E1 es la última definición del trigger de forma, y
+   `china-documents-bodies.test.ts` que C5 es la última del alta de China. Las dos siguen midiendo lo de
+   antes; lo que esta migración les agrega lo fija `umbral-por-requisito.sql-parity.test.ts`. Por eso la
+   cabecera del alta de China va entre comillas y con `OR REPLACE` después del `DROP`, como la escribió C5:
+   así el test de su historial ve esta redefinición en vez de no enterarse.
+2. **`FlujosData.requirements` y `buildDocumentTypeCatalog` reciben `FlowRequirementRow`**, no
+   `VehicleStateRequirement`: llevan los requisitos de los tres flujos, y sólo USA tiene `threshold_pct`.
+3. **Un `DO` al principio aborta la migración** si falta S1, llegadas o chapería. `change_vehicle_state` es
+   plpgsql: sin S1, el `CREATE OR REPLACE` pasaría igual y cada cambio de fase con nota fallaría recién al
+   ejecutarse.
+4. **La auditoría del alta suma `threshold_pct` sólo si lo hay.** La bitácora muestra todas las claves de
+   `new_data` (`audit-detail-drawer.tsx`): sumarla en NULL a todo requisito nuevo cambiaba lo que se ve.
+5. **El golden de la sonda depende del seed** (`03_flujos.sql`, la foto de producción). Si el seed cambia,
+   se vuelve a capturar corriendo la sonda sobre una base sin esta migración; no se edita a mano.

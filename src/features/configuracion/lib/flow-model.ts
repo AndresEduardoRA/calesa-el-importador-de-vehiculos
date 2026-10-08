@@ -248,6 +248,11 @@ export interface FlowRequirement {
   minFiles: number
   maxFiles: number | null
   allowedMimeTypes: string[] | null
+  /**
+   * El umbral de un requisito de dato (`threshold_pct`, 20261008130000), sólo si lo tiene: hoy ninguna
+   * clave del catálogo lo toma. La pantalla todavía no lo muestra; viaja para el «cuántos quedarían».
+   */
+  thresholdPct?: number
 }
 
 /** La fase del otro flujo a la que espera un requisito `wait`. */
@@ -548,8 +553,14 @@ export function buildClientArrivalChecks(
  * Un requisito con las columnas de espera: `wait_part_state_id` (las de USA y de China hacia
  * Repuestos) y, sólo en la fila de repuestos, `wait_vehicle_state_id` (hacia USA) y
  * `wait_china_state_id` (hacia China, C6): exactamente una de las tres en una espera.
+ * `threshold_pct` (el umbral de un dato, 20261008130000) es sólo de USA: las filas de China y de
+ * Repuestos no lo traen.
  */
-export type FlowRequirementRow = VehicleStateRequirement &
+export type FlowRequirementRow = Omit<
+  VehicleStateRequirement,
+  'threshold_pct'
+> &
+  Partial<Pick<VehicleStateRequirement, 'threshold_pct'>> &
   Partial<
     Pick<PartStateRequirement, 'wait_vehicle_state_id' | 'wait_china_state_id'>
   >
@@ -684,6 +695,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
           minFiles: r.min_files,
           maxFiles: r.max_files,
           allowedMimeTypes: r.allowed_mime_types,
+          ...(r.threshold_pct != null ? { thresholdPct: r.threshold_pct } : {}),
         }
       })
       .sort(
@@ -1416,7 +1428,7 @@ export function canDeleteDocumentType(doc: DocumentTypeUsage): boolean {
  */
 export function buildDocumentTypeCatalog(
   documentTypes: DocumentType[],
-  requirements: VehicleStateRequirement[],
+  requirements: FlowRequirementRow[],
   documentUsageCounts: Record<string, number>,
   documentReferenceCounts: Record<string, number> = documentUsageCounts,
 ): DocumentTypeUsage[] {

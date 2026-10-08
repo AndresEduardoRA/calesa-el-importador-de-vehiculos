@@ -26,10 +26,10 @@ import { sqlFunction } from '../../../../test/sql-parity/catalog'
  */
 
 describe('add_state_requirement admite kind/field_key/min_files/max_files/allowed_mime_types (A6)', () => {
-  it('firma nueva: 9 parámetros, con kind justo después de state_id', () => {
+  it('firma nueva: 9 parámetros, con kind justo después de state_id (y el umbral al final desde 20261008130000)', () => {
     const { args } = sqlFunction('add_state_requirement')
     expect(args).toBe(
-      'p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]',
+      'p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric',
     )
   })
 

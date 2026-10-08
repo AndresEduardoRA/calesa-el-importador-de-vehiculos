@@ -70,6 +70,7 @@ function makeReq(
     created_at: '2026-01-01T00:00:00Z',
     created_by: null,
     wait_part_state_id: null,
+    threshold_pct: null,
     ...over,
   } satisfies VehicleStateRequirement
 }

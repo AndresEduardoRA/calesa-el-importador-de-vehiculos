@@ -37,6 +37,7 @@ import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
 import type { LlegadasRealesProbeSnapshot } from './llegadas-reales-probe'
 import type { ChaperiaProbeSnapshot } from './chaperia-probe'
+import type { UmbralPorRequisitoProbeSnapshot } from './umbral-por-requisito-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -302,6 +303,8 @@ export interface SchemaSnapshot {
   llegadasRealesProbe: LlegadasRealesProbeSnapshot
   /** Paso 2 de chapería/llegadas/vencimientos: la chapería, por comportamiento. */
   chaperiaProbe: ChaperiaProbeSnapshot
+  /** Paso 3a de chapería/llegadas/vencimientos: el umbral por requisito, por comportamiento. */
+  umbralPorRequisitoProbe: UmbralPorRequisitoProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -744,6 +747,11 @@ export function llegadasRealesProbe(): LlegadasRealesProbeSnapshot {
 /** Paso 2 de chapería/llegadas/vencimientos: la chapería, por comportamiento. */
 export function chaperiaProbe(): ChaperiaProbeSnapshot {
   return loadSnapshot().chaperiaProbe
+}
+
+/** Paso 3a de chapería/llegadas/vencimientos: el umbral por requisito, por comportamiento. */
+export function umbralPorRequisitoProbe(): UmbralPorRequisitoProbeSnapshot {
+  return loadSnapshot().umbralPorRequisitoProbe
 }
 
 /**

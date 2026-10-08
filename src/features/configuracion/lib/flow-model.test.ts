@@ -104,6 +104,7 @@ function makeRequirement(
     max_files: null,
     allowed_mime_types: null,
     wait_part_state_id: null,
+    threshold_pct: null,
   }
 }
 

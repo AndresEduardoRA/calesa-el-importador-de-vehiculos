@@ -158,6 +158,9 @@ const CASES: Case[] = [
     head: 'CREATE OR REPLACE FUNCTION public.enforce_vehicle_state_requirement_shape()',
     previous: '20261001160000_vehicle_state_requirement_evaluation.sql',
     added: SHAPE_TRIGGER_ADDED,
+    // El umbral por requisito (paso 3a de chapería) le suma la regla del umbral desde ESTE cuerpo:
+    // umbral-por-requisito.sql-parity.test.ts fija qué agrega.
+    redefinedBy: '20261008130000_umbral_por_requisito.sql',
   },
   {
     fn: 'enforce_part_state_requirement_shape',

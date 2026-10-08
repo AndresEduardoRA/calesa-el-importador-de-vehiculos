@@ -12047,3 +12047,54 @@ de solo lectura que hacen falta de producción.
 - De paso, en la ficha comercial: la columna lateral no tenía `min-w-0` y a 375 px la tabla de Pagos ensanchaba la página (384 px antes de este paso, 400 con la columna de acciones nueva); ahora queda en 375 y la tabla se desplaza dentro de su caja. Y las filas del panel de pagos llevan `key` en su fragmento (React avisaba).
 
 **Defecto que ya existía y no se arregla acá:** sólo el **dueño** escribe pagos por RLS de rol; el admin ve «Registrar pago» y «Marcar como chapería» y la base se lo niega. El cambio de propósito ahora lo dice en vez de callar (un `UPDATE` sin filas): «sólo el dueño edita pagos».
+
+## 2026-10-08 — Umbral por requisito (paso 3a de chapería, llegadas y vencimientos): la plomería para que un dato lleve un porcentaje
+
+**La decisión del dueño.** El umbral de «chapería pagada» es **por fase**, no uno por flujo: cada fase que lo pida lleva su propio % (por ejemplo, 50 % para entrar a «Chaperio» y 100 % para otra). Es la alternativa (b) de §2.1 A3 del [diseño](diseno-chaperia-llegadas-vencimientos.md) y contesta su decisión 5 al revés de la recomendación. `flow_settings.bodywork_paid_threshold_pct` se descarta: el umbral vive en la fila del requisito. El paso 3 se parte en dos. **3a** (esta entrada) es sólo la plomería y no cambia el comportamiento de nada. **3b** agrega las claves de chapería, el control del % en `/configuracion/flujos`, la exclusión de permanencia y «Revisar». Detalle en el §12 del diseño.
+
+**Qué entra** (`20261008130000_umbral_por_requisito.sql`, sólo local; producción la aplica el dueño a mano, con la consulta de solo lectura de la cabecera antes y después):
+
+- `vehicle_state_requirements.threshold_pct numeric(5,2)`, NULL, con dos `CHECK`: el valor tiene que ser mayor que 0 y como mucho 100, y sólo lo puede llevar un requisito de dato.
+- `_vehicle_state_requirement_threshold_fields()` lista las claves del catálogo que toman umbral. **Nace vacía.** El trigger de forma exige el umbral en una clave que lo toma y lo rechaza en una que no (23514).
+- El evaluador gana un tercer argumento: `_vehicle_field_is_set(p_vehicle_id, p_field_key, p_threshold numeric DEFAULT NULL)`. Es un `DROP` + `CREATE` con el mismo cuerpo, sigue `INVOKER` y conserva el ACL. Una clave que no usa el umbral lo ignora.
+- Las seis funciones que lo llaman le pasan el umbral. Cinco lo toman de la fila: `change_vehicle_state` (desde el cuerpo de S1), `_vehicle_phase_kept`, `_vehicle_out_of_rule_missing`, `logistics_chain_summary` y `logistics_inbox_facts`; **cada una cambia una sola línea**. La sexta, `_vehicle_requirement_unmet`, recibe el umbral del candidato a través de `vehicle_requirement_impact`; las dos ganan `p_threshold_pct`.
+- `add_state_requirement` gana `p_threshold_pct`, con mensajes legibles antes del `CHECK` crudo: 22023, 23502 y 23514. La auditoría lo suma sólo si lo hay, así que sin umbral guarda las mismas claves de siempre. Sus gemelas de Repuestos y China ganan el mismo parámetro y rechazan uno no nulo (22023); las tres firmas siguen siendo iguales.
+- **No hay RPC de edición.** Un requisito de dato no se edita (`set_state_requirement_shape` lo rechaza), así que no se inventó una.
+- En TS: `FlowRequirement.thresholdPct` (sólo si lo hay), el candidato del «cuántos quedarían» y los inputs del alta. Nada en pantalla. `isVehicleFieldSet` y `getVehicleFieldFacts` no cambian.
+
+**Cómo viaja el parámetro: tres formas comparadas.**
+
+- **(A) Elegida: un tercer argumento del evaluador.** Es la más chica que mantiene **un solo evaluador**: lo que significa una clave con umbral vive entero en `_vehicle_field_is_set`.
+- **(B) Descartada: un predicado aparte en conjunción.** Dejaba verdes, sin tocarlos, los tests que fijan la llamada literal, pero los vaciaba: la decisión quedaba partida en dos funciones que cada lugar tenía que acordarse de juntar.
+- **(C) Descartada: pasar el id del requisito.** Un candidato no tiene id.
+
+Qué clave toma umbral se declara en una función aparte y no en una tercera columna del catálogo. Esa columna obligaba a hacer `DROP` del catálogo, que leen ocho funciones, y rompía la forma de pares que fija su test de paridad.
+
+**Lo que el código real tenía y el diseño no.** El paso se frenó antes de escribir código para preguntar, y el dueño eligió las tres recomendaciones:
+
+- **El evaluador tenía dos llamadores más:** la Cadena y la Bandeja. Con el `DEFAULT` seguían andando, pero en 3b habrían dicho «bloqueado» de un vehículo que la RPC deja pasar. **Se redefinieron en 3a**, un token cada una.
+- **Cuatro de los tests de copias textuales fijan la llamada literal** al evaluador: `vehicle-state-requirement-evaluation`, `part-item-state-twins`, `phase-permanence` y `phase-out-of-rule`. **Se editaron, un token cada uno.** Ahora además fijan que el umbral sale de la fila.
+- **El alta tiene la firma gemela exacta** de las de Repuestos y China. **Las tres ganaron el parámetro.**
+- **Tres tests, no dos, nombraban «la última que redefine `change_vehicle_state`»:** `vehicle-notes`, `vehicle-transition-any` y `llegadas-reales`. Los tres pasan a nombrar esta migración, con S1 como la anterior.
+
+**Medido.**
+
+- **La misma sonda antes y después.** `test/sql-parity/umbral-por-requisito-probe.ts` se corrió **antes** de aplicar la migración y su resultado quedó como golden en `umbral-por-requisito.pre.json`, como con `trash-parts.pre-b11.json`. Después da **exactamente lo mismo**. Cubre:
+  - las 12 transiciones del seed, cada una con un vehículo vacío y uno completo, más la entrada inicial;
+  - las 13 claves del catálogo como dato bloqueante;
+  - la vista previa, H2, H3 y el «cuántos quedarían»;
+  - la Bandeja y la Cadena.
+- **El umbral llega.** Con una clave de prueba que toma umbral, inyectada en el evaluador real dentro del `ROLLBACK`, el valor de la fila o del candidato llega desde las siete funciones. También se miden los rechazos del `CHECK`, del trigger y de las tres altas.
+- **Las sondas que ya existían, intactas.** Ninguna de las 41 cambió un byte en el snapshot (matriz de transiciones, roles, «fuera de regla», esperas, llegadas, chapería, bloc de notas, papelera…).
+- **La red nueva.** `umbral-por-requisito.sql-parity.test.ts` fija la diferencia exacta de cada una de las 12 funciones contra su cuerpo anterior. La lista de quién llama al evaluador sale del catálogo, y cada llamada tiene que pasar el umbral: un llamador nuevo es rojo. Se probó rompiéndola: si se le saca el umbral a la Cadena, el test da 3 rojos.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `pnpm gen:types`: sin cambios respecto del archivo commiteado. `pnpm gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6416 verdes y 1 skip, el generador opt-in de siempre. Son 65 tests más; `snapshot-freshness` incluido.
+- `rbac-smoke --check`, medido antes de cualquier e2e: **idéntico** (3445 líneas, 0 FAIL, las dos baselines iguales).
+- `pnpm verify:demo`: los siete en 0 FAIL; `verify:leaks` da 804 OK. La salida es la misma que antes del paso, salvo un uuid aleatorio de F19 y un `now()` de `verify:inbox`, que cambian en cada corrida.
+- `pnpm test:e2e`: **271 de 271** en 12,1 min, una sola corrida, sin reintentos.
+
+**Fuera de este paso:** las claves de chapería, el control del %, la exclusión de permanencia, «Revisar», `vehicle_bodywork`, vencimientos, Finanzas y el bloc de notas.

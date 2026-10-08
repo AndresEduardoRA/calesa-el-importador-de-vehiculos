@@ -61,6 +61,8 @@ export interface AddRequirementInput {
   minFiles?: number
   maxFiles?: number | null
   allowedMimeTypes?: string[] | null
+  /** El umbral (%) de un dato cuya clave lo toma (20261008130000). Hoy ninguna lo toma. */
+  thresholdPct?: number
 }
 
 /**
@@ -99,6 +101,9 @@ export async function addRequirement(
     ...(input.maxFiles != null ? { p_max_files: input.maxFiles } : {}),
     ...(input.allowedMimeTypes
       ? { p_allowed_mime_types: input.allowedMimeTypes }
+      : {}),
+    ...(input.thresholdPct != null
+      ? { p_threshold_pct: input.thresholdPct }
       : {}),
   })
   if (error) {

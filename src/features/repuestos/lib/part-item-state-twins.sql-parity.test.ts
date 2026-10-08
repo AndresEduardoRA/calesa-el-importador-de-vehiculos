@@ -175,8 +175,9 @@ describe('por texto: los mismos mensajes, con las mismas palabras y en el mismo 
       expect(src).toMatch(/kind = 'field'/)
       expect(src).toMatch(/string_agg\(cat\.label, ', ' order by cat\.label\)/)
     }
+    // Vehículos le pasa además el umbral del requisito (20261008130000); repuestos no tiene umbral.
     expect(vehicles).toMatch(
-      /_vehicle_field_is_set\(p_vehicle_id, req\.field_key\)/,
+      /_vehicle_field_is_set\(p_vehicle_id, req\.field_key, req\.threshold_pct\)/,
     )
     expect(parts).toMatch(
       /_part_item_field_is_set\(p_item_id, req\.field_key\)/,

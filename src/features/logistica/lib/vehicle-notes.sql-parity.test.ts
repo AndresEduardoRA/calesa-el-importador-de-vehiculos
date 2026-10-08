@@ -382,6 +382,8 @@ describe('vehicle_note_documents: los documentos de una nota', () => {
 
 const PREVIOUS = '20261003200000_flow_waits_evaluation.sql'
 const CURRENT = '20261008100000_vehicle_notes.sql'
+/** La que la redefine después de S1, desde su cuerpo: el umbral por requisito (paso 3a de chapería). */
+const NEXT = '20261008130000_umbral_por_requisito.sql'
 const HEAD = 'CREATE OR REPLACE FUNCTION "public"."change_vehicle_state"('
 
 function functionText(file: string): string {
@@ -462,12 +464,13 @@ describe('change_vehicle_state en S1: el cuerpo de E2 más la nota, y nada más'
   const after = lines(functionText(CURRENT))
   const diff = diffLines(before, after)
 
-  it('el cuerpo de partida es el vigente: S1 es la última que la redefine, y la anterior es E2', () => {
+  it('el cuerpo de partida es el vigente: S1 parte de E2, y la que la redefine después (la última) es la del umbral', () => {
     const definers = historyFiles().filter((f) =>
       readMigration(f).includes(HEAD),
     )
-    expect(definers.at(-1)).toBe(CURRENT)
-    expect(definers.at(-2)).toBe(PREVIOUS)
+    expect(definers.at(-1)).toBe(NEXT)
+    expect(definers.at(-2)).toBe(CURRENT)
+    expect(definers.at(-3)).toBe(PREVIOUS)
   })
 
   it('se quita UNA línea (el insert en el historial, que gana `returning`) y nada más: gate de rol, requisitos, auditoría y notificación quedan', () => {
@@ -509,8 +512,8 @@ describe('change_vehicle_state en S1: el cuerpo de E2 más la nota, y nada más'
     expect(sql).toContain(`GRANT ALL ON FUNCTION ${sig} TO "authenticated";`)
   })
 
-  it('el catálogo trae el cuerpo de esta migración', () => {
-    const sql = readMigration(CURRENT)
+  it('el catálogo trae el cuerpo de la última que la define (la del umbral: S1 con una línea cambiada, umbral-por-requisito.sql-parity.test.ts)', () => {
+    const sql = readMigration(NEXT)
     const start = sql.indexOf(HEAD)
     const bodyStart = sql.indexOf('AS $$', start) + 'AS $$'.length
     const bodyEnd = sql.indexOf('\n$$;', start)

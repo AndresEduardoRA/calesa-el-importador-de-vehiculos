@@ -240,6 +240,11 @@ export const MANIFEST_FUNCTIONS = [
   'vehicle_bodywork_status',
   'vehicle_bodywork_shop_options',
 
+  // configuracion/lib/umbral-por-requisito.sql-parity.test.ts: paso 3a de chapería/llegadas/vencimientos
+  // (docs/DECISIONES.md, 2026-10-08) — qué claves del catálogo toman un umbral por requisito. El
+  // evaluador, quienes lo llaman y las tres altas gemelas ya están arriba.
+  '_vehicle_state_requirement_threshold_fields',
+
   // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
   // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
@@ -1420,6 +1425,10 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   // (A5b): una lista vacía se rechaza, no se normaliza a NULL en silencio —
   // docs/DECISIONES.md.
   'vehicle_state_requirements_allowed_mime_types_check',
+  // configuracion/lib/umbral-por-requisito.sql-parity.test.ts (paso 3a de chapería): el umbral de un
+  // requisito, entre 0 (excluido) y 100, y sólo en un requisito de dato.
+  'vehicle_state_requirements_threshold_pct_check',
+  'vehicle_state_requirements_threshold_pct_kind_check',
   // configuracion/lib/part-flow-config.sql-parity.test.ts (B2a): la misma forma
   // en las tablas de repuestos, desde el día uno.
   'part_state_requirements_kind_check',
@@ -1552,6 +1561,9 @@ export const MANIFEST_PROBES = [
   '_vehicle_bodywork_truth',
   // Y el tipo de cambio de la chapería se lee en UN lugar: _app_bob_per_usd.
   '_app_bob_per_usd',
+  // Paso 3a de chapería: quién llama al evaluador de datos de USA. Cada uno le pasa el umbral del
+  // requisito; un llamador nuevo es rojo hasta que se decide (umbral-por-requisito.sql-parity.test.ts).
+  'public._vehicle_field_is_set(',
 ] as const
 
 /**

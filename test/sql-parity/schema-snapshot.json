@@ -1,13 +1,14 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:1840d35230fd98021c4c0139de06d325322235696956256f7702d5155778fdbe",
+  "migrationsDigest": "sha256:bd0341f2f1339fabf31dffd11e02a5ec89f3d1e983a19299eb9782b48825c770",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
     "20261007120002_storage_y_cron.sql",
     "20261008100000_vehicle_notes.sql",
     "20261008110000_llegadas_reales.sql",
-    "20261008120000_chaperia.sql"
+    "20261008120000_chaperia.sql",
+    "20261008130000_umbral_por_requisito.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -300,12 +301,12 @@
     },
     "_vehicle_field_is_set": {
       "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'transport.chile_arrived_at'    THEN vt.chile_arrived_at IS NOT NULL\n      WHEN 'transport.workshop_arrived_at' THEN vt.workshop_arrived_at IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      WHEN 'customs.dui'                 THEN public._vehicle_customs_fact(v.id, 'customs.dui')\n      WHEN 'customs.taxes_paid'          THEN public._vehicle_customs_fact(v.id, 'customs.taxes_paid')\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
-      "args": "p_vehicle_id uuid, p_field_key text",
+      "args": "p_vehicle_id uuid, p_field_key text, p_threshold numeric",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
     "_vehicle_out_of_rule_missing": {
-      "src": "\n  select\n    coalesce((\n      select array_agg(cat.label order by cat.label)\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v.current_state_id\n         and req.is_blocking\n         and req.kind = 'field'\n         and not public._vehicle_field_is_set(v.id, req.field_key)\n    ), '{}'::text[]),\n    coalesce((\n      select array_agg(\n               public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types)\n               order by dc.doc_name)\n        from public._vehicle_doc_requirement_counts(v.id, v.current_state_id) dc\n       where public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types) is not null\n    ), '{}'::text[])\n    from public.vehicles v\n   where v.id = p_vehicle_id\n     and v.deleted_at is null\n     and v.current_state_id is not null\n",
+      "src": "\n  select\n    coalesce((\n      select array_agg(cat.label order by cat.label)\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v.current_state_id\n         and req.is_blocking\n         and req.kind = 'field'\n         and not public._vehicle_field_is_set(v.id, req.field_key, req.threshold_pct)\n    ), '{}'::text[]),\n    coalesce((\n      select array_agg(\n               public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types)\n               order by dc.doc_name)\n        from public._vehicle_doc_requirement_counts(v.id, v.current_state_id) dc\n       where public._doc_requirement_shortfall(dc.doc_name, dc.n_matching, dc.min_files, dc.max_files, dc.allowed_mime_types) is not null\n    ), '{}'::text[])\n    from public.vehicles v\n   where v.id = p_vehicle_id\n     and v.deleted_at is null\n     and v.current_state_id is not null\n",
       "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -329,7 +330,7 @@
       "securityDefiner": true
     },
     "_vehicle_phase_kept": {
-      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select v.current_state_id into v_state\n    from public.vehicles v\n   where v.id = p_vehicle_id and v.deleted_at is null;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and public._vehicle_field_is_set(p_vehicle_id, req.field_key)\n      union all\n      select dc.requirement_id\n        from public._vehicle_doc_requirement_counts(p_vehicle_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
+      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select v.current_state_id into v_state\n    from public.vehicles v\n   where v.id = p_vehicle_id and v.deleted_at is null;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and public._vehicle_field_is_set(p_vehicle_id, req.field_key, req.threshold_pct)\n      union all\n      select dc.requirement_id\n        from public._vehicle_doc_requirement_counts(p_vehicle_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
       "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -341,13 +342,19 @@
       "securityDefiner": false
     },
     "_vehicle_requirement_unmet": {
-      "src": "\n  select case p_kind\n    when 'field' then (\n      select cat.label\n        from public._vehicle_state_requirement_fields() cat\n       where cat.field_key = p_field_key\n         and not public._vehicle_field_is_set(p_vehicle_id, p_field_key)\n    )\n    when 'document' then (\n      select public._doc_requirement_shortfall(\n               dt.name,\n               public._vehicle_doc_matching_count(p_vehicle_id, dt.id, p_allowed_mime_types),\n               p_min_files, p_max_files, p_allowed_mime_types)\n        from public.document_types dt\n       where dt.id = p_document_type_id\n    )\n  end\n",
-      "args": "p_vehicle_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "src": "\n  select case p_kind\n    when 'field' then (\n      select cat.label\n        from public._vehicle_state_requirement_fields() cat\n       where cat.field_key = p_field_key\n         and not public._vehicle_field_is_set(p_vehicle_id, p_field_key, p_threshold_pct)\n    )\n    when 'document' then (\n      select public._doc_requirement_shortfall(\n               dt.name,\n               public._vehicle_doc_matching_count(p_vehicle_id, dt.id, p_allowed_mime_types),\n               p_min_files, p_max_files, p_allowed_mime_types)\n        from public.document_types dt\n       where dt.id = p_document_type_id\n    )\n  end\n",
+      "args": "p_vehicle_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric",
       "config": ["search_path=public"],
       "securityDefiner": false
     },
     "_vehicle_state_requirement_fields": {
       "src": "\n  VALUES\n    ('transport.carrier',           'Naviera'),\n    ('transport.origin_port',       'Puerto de origen'),\n    ('transport.destination_port',  'Puerto de destino'),\n    ('transport.container_number',  'Contenedor'),\n    ('transport.booking_reference', 'Booking / BL'),\n    ('transport.departed_at',       'Fecha de salida'),\n    ('transport.eta',               'Llegada estimada'),\n    ('transport.chile_arrived_at',    'Llegada a Chile'),\n    ('transport.workshop_arrived_at', 'Llegada al chapista'),\n    ('vehicle.vin',                 'VIN'),\n    ('vehicle.current_lead',        'Cliente vinculado'),\n    ('customs.dui',                 'Tiene DUI'),\n    ('customs.taxes_paid',          'Tributos pagados')\n",
+      "args": "",
+      "config": [],
+      "securityDefiner": false
+    },
+    "_vehicle_state_requirement_threshold_fields": {
+      "src": "\n  -- Ninguna todavía: el paso 3b suma las de chapería.\n  SELECT NULL::text WHERE false\n",
       "args": "",
       "config": [],
       "securityDefiner": false
@@ -371,8 +378,8 @@
       "securityDefiner": true
     },
     "add_china_unit_state_requirement": {
-      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.china_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor aprobados/esperados.\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.china_unit_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'china_unit_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
-      "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  -- 20261008130000: la firma es la de su gemela de USA (add_state_requirement), que ganó el umbral de\n  -- un requisito de dato; en este flujo ninguna clave lo toma.\n  if p_threshold_pct is not null then\n    raise exception 'Un requisito de este flujo no lleva umbral.' using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.china_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor aprobados/esperados.\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.china_unit_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'china_unit_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -389,8 +396,8 @@
       "securityDefiner": true
     },
     "add_part_state_requirement": {
-      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.part_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.part_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor\n    -- aprobados/esperados.\n    if exists (select 1 from public.part_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.part_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.part_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'part_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
-      "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.parts.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  -- 20261008130000: la firma es la de su gemela de USA (add_state_requirement), que ganó el umbral de\n  -- un requisito de dato; en este flujo ninguna clave lo toma.\n  if p_threshold_pct is not null then\n    raise exception 'Un requisito de este flujo no lleva umbral.' using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.part_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.part_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor\n    -- aprobados/esperados.\n    if exists (select 1 from public.part_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._part_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo de repuestos.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.part_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.part_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'part_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -407,8 +414,8 @@
       "securityDefiner": true
     },
     "add_state_requirement": {
-      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompe el medidor\n    -- aprobados/esperados (§C.3 regla 2, comentario original de esta RPC).\n    if exists (select 1 from public.vehicle_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.vehicle_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.vehicle_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'vehicle_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
-      "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    -- 20261008130000: un documento no lleva umbral (también lo dice el CHECK de la tabla).\n    if p_threshold_pct is not null then\n      raise exception 'Un requisito de documento no lleva umbral.' using errcode = '22023';\n    end if;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompe el medidor\n    -- aprobados/esperados (§C.3 regla 2, comentario original de esta RPC).\n    if exists (select 1 from public.vehicle_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.vehicle_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- 20261008130000: el umbral, sólo en un dato cuya clave lo toma, y mayor que 0 y hasta 100.\n    if exists (select 1 from public._vehicle_state_requirement_threshold_fields() t\n                where t.field_key = v_field_key) then\n      if p_threshold_pct is null then\n        raise exception '«%» pide un umbral: un porcentaje mayor que 0 y hasta 100.', v_doc_name\n          using errcode = '23502';\n      end if;\n      if round(p_threshold_pct, 2) <= 0 or round(p_threshold_pct, 2) > 100 then\n        raise exception 'El umbral tiene que ser mayor que 0 y como mucho 100.' using errcode = '23514';\n      end if;\n    elsif p_threshold_pct is not null then\n      raise exception '«%» no lleva umbral.', v_doc_name using errcode = '22023';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.vehicle_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, threshold_pct, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, round(p_threshold_pct, 2), auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'vehicle_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes)\n     -- 20261008130000: el umbral, sólo si lo hay (sin umbral, las claves de siempre).\n     || case when p_threshold_pct is not null\n             then jsonb_build_object('threshold_pct', round(p_threshold_pct, 2))\n             else '{}'::jsonb end);\n\n  return v_id;\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -485,7 +492,7 @@
       "securityDefiner": true
     },
     "change_vehicle_state": {
-      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\n  v_missing_waits  text;\n  v_history_id     uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  -- S1: la nota de la fase se guarda también en vehicle_notes (tope 2000, como\n  -- el CHECK de la tabla): se rechaza ACÁ, antes de escribir nada, con un mensaje\n  -- legible y no con el de una restricción que abortaría el movimiento a mitad.\n  if p_note is not null and char_length(btrim(p_note, E' \\t\\r\\n')) > 2000 then\n    raise exception 'La nota admite hasta 2000 caracteres.' using errcode = '23514';\n  end if;\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    -- R2 (docs/flujos-por-origen.md §6.2): quien tiene logistics.state.transition.any\n    -- mueve a cualquier fase: no se le aplica ni la lista de la fase ni la de la\n    -- transición. El grafo (transición configurada, destino activo) y los\n    -- requisitos de más abajo SÍ valen igual. has_permission() resuelve los roles\n    -- REALES de auth.uid(), como el `exists` de A7: la perspectiva no llega acá.\n    -- Las líneas de adentro no se re-indentan: este cuerpo sólo recibe\n    -- inserciones (vehicle-transition-any.sql-parity.test.ts).\n    if not public.has_permission('logistics.state.transition.any') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key);\n\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las ESPERAS bloqueantes del destino. Una\n  -- espera a una fase de Repuestos se cumple cuando NINGUNO de los repuestos EN CURSO del\n  -- proyecto de este vehículo está pendiente de llegar a esa fase (los que terminaron sin\n  -- llegar, un «PERDIDO», no frenan: no van a llegar nunca). Sin proyecto, con el proyecto\n  -- cerrado o sin repuestos en curso la espera no aplica y se cumple. Corre como DEFINER y\n  -- cuenta TODO (no le pide parts.project.read a quien mueve el vehículo); el motivo trae\n  -- sólo números, nunca descripciones, precios ni proveedores. Va ANTES de los tres\n  -- mensajes de siempre, que no cambian: sin esperas sin cumplir ni se entra a esta rama.\n  select string_agg(\n           public._parts_wait_label(ps.name, w.total, w.arrived, w.ended),\n           ', ' order by ps.name\n         )\n    into v_missing_waits\n    from public.vehicle_state_requirements req\n    join public.part_states ps on ps.id = req.wait_part_state_id\n   cross join lateral public._vehicle_parts_wait_facts(p_vehicle_id, req.wait_part_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.applies\n     and w.pending > 0;\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note)\n  returning id into v_history_id;\n\n  -- S1: la nota que se escribe al cambiar de fase queda en vehicle_notes, vinculada a\n  -- su fila del historial, y desde ahí se edita. vehicle_state_history.note y el\n  -- audit_logs de abajo NO cambian: son la evidencia de lo que se escribió. El autor\n  -- lo pone el trigger de la tabla (auth.uid()); sin nota (o en blanco) no hay fila.\n  if p_note is not null and p_note ~ '\\S' then\n    insert into public.vehicle_notes (vehicle_id, history_id, body)\n    values (p_vehicle_id, v_history_id, btrim(p_note, E' \\t\\r\\n'));\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
+      "src": "\ndeclare\n  v_vehicle       public.vehicles;\n  v_dest          public.vehicle_states;\n  v_transition    public.vehicle_state_transitions;\n  v_allowed_roles user_role[];\n  v_caller_role   user_role := public.get_my_role();\n  v_missing_docs   text;\n  v_missing_fields text;\n  v_grants_from_transition boolean := false;\n  v_missing_waits  text;\n  v_history_id     uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  -- S1: la nota de la fase se guarda también en vehicle_notes (tope 2000, como\n  -- el CHECK de la tabla): se rechaza ACÁ, antes de escribir nada, con un mensaje\n  -- legible y no con el de una restricción que abortaría el movimiento a mitad.\n  if p_note is not null and char_length(btrim(p_note, E' \\t\\r\\n')) > 2000 then\n    raise exception 'La nota admite hasta 2000 caracteres.' using errcode = '23514';\n  end if;\n  select * into v_vehicle\n    from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found then raise exception 'Vehículo no encontrado'; end if;\n\n  select * into v_dest from public.vehicle_states where id = p_to_state_id;\n  if not found then raise exception 'Estado destino no encontrado'; end if;\n\n  if not v_dest.is_active then\n    raise exception 'El estado \"%\" está inactivo y ya no puede usarse como destino', v_dest.name;\n  end if;\n\n  if v_vehicle.current_state_id is not null then\n    select * into v_transition\n      from public.vehicle_state_transitions\n      where from_state_id = v_vehicle.current_state_id and to_state_id = p_to_state_id;\n    if not found then\n      raise exception 'Transición no permitida entre esos estados';\n    end if;\n    v_allowed_roles := coalesce(v_transition.allowed_roles, v_dest.allowed_roles);\n    v_grants_from_transition := v_transition.allowed_roles is not null;\n  else\n    if not v_dest.is_initial then\n      raise exception 'Este estado no puede ser el estado inicial del vehículo';\n    end if;\n    v_allowed_roles := v_dest.allowed_roles;\n  end if;\n\n  -- Owner y admin siempre pueden; advisor debe estar en allowed_roles.\n  -- A7 (docs/repuestos-y-flujos.md §4.2): o tener un rol adicional concedido\n  -- donde manda la regla — en la transición si tiene lista propia, si no en\n  -- la fase destino (el mismo `coalesce` de arriba, ahora para las tablas\n  -- puente). Los roles son los REALES de auth.uid(): la perspectiva es\n  -- simulación de UI y no llega a la base. Con las dos tablas vacías (así\n  -- nacen en producción) el `exists` es falso y el rechazo es el de siempre.\n  if v_caller_role not in ('owner', 'admin') then\n    -- R2 (docs/flujos-por-origen.md §6.2): quien tiene logistics.state.transition.any\n    -- mueve a cualquier fase: no se le aplica ni la lista de la fase ni la de la\n    -- transición. El grafo (transición configurada, destino activo) y los\n    -- requisitos de más abajo SÍ valen igual. has_permission() resuelve los roles\n    -- REALES de auth.uid(), como el `exists` de A7: la perspectiva no llega acá.\n    -- Las líneas de adentro no se re-indentan: este cuerpo sólo recibe\n    -- inserciones (vehicle-transition-any.sql-parity.test.ts).\n    if not public.has_permission('logistics.state.transition.any') then\n    if not (v_caller_role = any(v_allowed_roles)) then\n      if not exists (\n        select 1\n          from public.user_roles ur\n         where ur.user_id = auth.uid()\n           and case\n                 when v_grants_from_transition then exists (\n                   select 1 from public.vehicle_state_transition_allowed_roles g\n                    where g.transition_id = v_transition.id and g.role_id = ur.role_id)\n                 else exists (\n                   select 1 from public.vehicle_state_allowed_roles g\n                    where g.state_id = p_to_state_id and g.role_id = ur.role_id)\n               end\n      ) then\n        raise exception 'Tu rol no tiene permiso para esta transición';\n      end if;\n    end if;\n    end if;\n  end if;\n\n  -- Requisitos bloqueantes del estado destino: documentos (cantidad y\n  -- formato) y datos (A5b, docs/repuestos-y-flujos.md §2.2). Sólo al ENTRAR\n  -- a la fase destino — rechazar un documento o vaciar un dato después no\n  -- hace retroceder a nadie, igual que siempre.\n  --\n  -- doc_reqs cuenta, por requisito, los vehicle_documents aprobados y vivos\n  -- cuyo mime_type matchea `allowed_mime_types` (NULL en la columna O en el\n  -- requisito = cuenta igual — ver DECISIÓN de mime_type NULL en la cabecera\n  -- de esta migración). Para un requisito de la forma de hoy (min_files = 1,\n  -- max_files NULL, allowed_mime_types NULL) el CASE de abajo da siempre ''\n  -- y el WHERE se reduce a «n_matching < 1», exactamente el `not exists` que\n  -- change_vehicle_state usaba antes de A5b — el mensaje para ese caso queda\n  -- byte a byte igual.\n  with doc_reqs as (\n    select req.id, req.min_files, req.max_files, req.allowed_mime_types,\n           dt.name as doc_name,\n           count(vd.id) filter (\n             where vd.status = 'approved' and vd.deleted_at is null\n               and (req.allowed_mime_types is null\n                    or vd.mime_type is null\n                    or vd.mime_type = any(req.allowed_mime_types))\n           ) as n_matching\n      from public.vehicle_state_requirements req\n      join public.document_types dt on dt.id = req.document_type_id\n      left join public.vehicle_documents vd\n             on vd.vehicle_id = p_vehicle_id\n            and vd.document_type_id = req.document_type_id\n     where req.state_id = p_to_state_id\n       and req.is_blocking\n       and req.kind = 'document'\n     group by req.id, req.min_files, req.max_files, req.allowed_mime_types, dt.name\n  )\n  select string_agg(\n           doc_name || case\n             -- Prioridad cuando varias faltas aplican a la vez: tope\n             -- excedido primero (es el único caso donde SUBIR más empeora\n             -- las cosas), después formato (la causa más probable de un\n             -- conteo en cero), después cantidad.\n             when max_files is not null and n_matching > max_files\n               then format(' (hay %s, máx. %s)', n_matching, max_files)\n             when allowed_mime_types is not null\n               then format(' (sólo %s)', array_to_string(allowed_mime_types, '/'))\n             when min_files > 1\n               then format(' (%s de %s)', n_matching, min_files)\n             else ''\n           end,\n           ', ' order by doc_name\n         )\n    into v_missing_docs\n    from doc_reqs\n   where n_matching < min_files or (max_files is not null and n_matching > max_files);\n\n  select string_agg(cat.label, ', ' order by cat.label)\n    into v_missing_fields\n    from public.vehicle_state_requirements req\n    join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'field'\n     and not public._vehicle_field_is_set(p_vehicle_id, req.field_key, req.threshold_pct);\n\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las ESPERAS bloqueantes del destino. Una\n  -- espera a una fase de Repuestos se cumple cuando NINGUNO de los repuestos EN CURSO del\n  -- proyecto de este vehículo está pendiente de llegar a esa fase (los que terminaron sin\n  -- llegar, un «PERDIDO», no frenan: no van a llegar nunca). Sin proyecto, con el proyecto\n  -- cerrado o sin repuestos en curso la espera no aplica y se cumple. Corre como DEFINER y\n  -- cuenta TODO (no le pide parts.project.read a quien mueve el vehículo); el motivo trae\n  -- sólo números, nunca descripciones, precios ni proveedores. Va ANTES de los tres\n  -- mensajes de siempre, que no cambian: sin esperas sin cumplir ni se entra a esta rama.\n  select string_agg(\n           public._parts_wait_label(ps.name, w.total, w.arrived, w.ended),\n           ', ' order by ps.name\n         )\n    into v_missing_waits\n    from public.vehicle_state_requirements req\n    join public.part_states ps on ps.id = req.wait_part_state_id\n   cross join lateral public._vehicle_parts_wait_facts(p_vehicle_id, req.wait_part_state_id) w\n   where req.state_id = p_to_state_id\n     and req.is_blocking\n     and req.kind = 'wait'\n     and w.applies\n     and w.pending > 0;\n\n  if v_missing_waits is not null then\n    if v_missing_docs is not null and v_missing_fields is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_fields, v_missing_waits;\n    elsif v_missing_docs is not null then\n      raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_docs, v_missing_waits;\n    elsif v_missing_fields is not null then\n      raise exception 'Faltan datos obligatorios para \"%\": %. Faltan esperas obligatorias: %', v_dest.name, v_missing_fields, v_missing_waits;\n    else\n      raise exception 'Faltan esperas obligatorias para \"%\": %', v_dest.name, v_missing_waits;\n    end if;\n  end if;\n\n  if v_missing_docs is not null and v_missing_fields is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %. Faltan datos obligatorios: %', v_dest.name, v_missing_docs, v_missing_fields;\n  elsif v_missing_docs is not null then\n    raise exception 'Faltan documentos obligatorios para \"%\": %', v_dest.name, v_missing_docs;\n  elsif v_missing_fields is not null then\n    raise exception 'Faltan datos obligatorios para \"%\": %', v_dest.name, v_missing_fields;\n  end if;\n\n  update public.vehicles\n    set current_state_id = p_to_state_id, updated_by = auth.uid()\n    where id = p_vehicle_id;\n\n  insert into public.vehicle_state_history\n    (vehicle_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_vehicle_id, v_vehicle.current_state_id, p_to_state_id, auth.uid(), p_note)\n  returning id into v_history_id;\n\n  -- S1: la nota que se escribe al cambiar de fase queda en vehicle_notes, vinculada a\n  -- su fila del historial, y desde ahí se edita. vehicle_state_history.note y el\n  -- audit_logs de abajo NO cambian: son la evidencia de lo que se escribió. El autor\n  -- lo pone el trigger de la tabla (auth.uid()); sin nota (o en blanco) no hay fila.\n  if p_note is not null and p_note ~ '\\S' then\n    insert into public.vehicle_notes (vehicle_id, history_id, body)\n    values (p_vehicle_id, v_history_id, btrim(p_note, E' \\t\\r\\n'));\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'vehicle_state_changed', auth.uid(), 'vehicles', p_vehicle_id,\n    jsonb_build_object('state_id', v_vehicle.current_state_id),\n    jsonb_build_object('state_id', p_to_state_id, 'note', p_note)\n  );\n\n  perform public.notify_vehicle_state_change(p_vehicle_id, v_vehicle.current_state_id, p_to_state_id);\nend;\n",
       "args": "p_vehicle_id uuid, p_to_state_id uuid, p_note text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -845,7 +852,7 @@
       "securityDefiner": false
     },
     "enforce_vehicle_state_requirement_shape": {
-      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._vehicle_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una espera no tiene cantidad ni formato.\n  -- Los defaults ya lo cumplen; esto es para quien inserta directo (la política\n  -- «gestionar» es FOR ALL, y este trigger es la única puerta que no se saltea).\n  -- Que la fase esperada exista lo hace la FK; que `kind = 'wait'` y la columna\n  -- wait_* vayan juntas, el CHECK.\n  IF NEW.kind = 'wait' AND (\n       NEW.min_files <> 1 OR NEW.max_files IS NOT NULL OR NEW.allowed_mime_types IS NOT NULL\n     ) THEN\n    RAISE EXCEPTION 'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.'\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- v_bucket_mimes NULL (bucket sin lista, o fila no encontrada) = acepta\n    -- cualquier formato: no hay nada contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
+      "src": "\nDECLARE\n  v_bucket_mimes text[];\nBEGIN\n  IF NEW.kind = 'field' AND NOT EXISTS (\n    SELECT 1 FROM public._vehicle_state_requirement_fields() f\n     WHERE f.field_key = NEW.field_key\n  ) THEN\n    RAISE EXCEPTION 'El campo \"%\" no existe en el catálogo de requisitos del flujo de vehículos.', NEW.field_key\n      USING ERRCODE = '23514';\n  END IF;\n\n  -- 20261008130000 (umbral por requisito): un requisito de dato lleva umbral si y sólo si su clave lo\n  -- toma (_vehicle_state_requirement_threshold_fields()). El rango y que sólo un dato lo lleve los\n  -- dicen los CHECK de la tabla.\n  IF NEW.kind = 'field' THEN\n    IF EXISTS (SELECT 1 FROM public._vehicle_state_requirement_threshold_fields() t\n                WHERE t.field_key = NEW.field_key) THEN\n      IF NEW.threshold_pct IS NULL THEN\n        RAISE EXCEPTION 'El dato «%» pide un umbral: un porcentaje mayor que 0 y hasta 100.',\n          (SELECT f.label FROM public._vehicle_state_requirement_fields() f WHERE f.field_key = NEW.field_key)\n          USING ERRCODE = '23514';\n      END IF;\n    ELSIF NEW.threshold_pct IS NOT NULL THEN\n      RAISE EXCEPTION 'El dato «%» no lleva umbral.',\n        (SELECT f.label FROM public._vehicle_state_requirement_fields() f WHERE f.field_key = NEW.field_key)\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una espera no tiene cantidad ni formato.\n  -- Los defaults ya lo cumplen; esto es para quien inserta directo (la política\n  -- «gestionar» es FOR ALL, y este trigger es la única puerta que no se saltea).\n  -- Que la fase esperada exista lo hace la FK; que `kind = 'wait'` y la columna\n  -- wait_* vayan juntas, el CHECK.\n  IF NEW.kind = 'wait' AND (\n       NEW.min_files <> 1 OR NEW.max_files IS NOT NULL OR NEW.allowed_mime_types IS NOT NULL\n     ) THEN\n    RAISE EXCEPTION 'Una espera no tiene cantidad ni formato: sólo nombra la fase del otro flujo que hay que esperar.'\n      USING ERRCODE = '23514';\n  END IF;\n\n  IF NEW.allowed_mime_types IS NOT NULL THEN\n    SELECT b.allowed_mime_types INTO v_bucket_mimes\n      FROM storage.buckets b WHERE b.id = 'vehicle-files';\n\n    -- v_bucket_mimes NULL (bucket sin lista, o fila no encontrada) = acepta\n    -- cualquier formato: no hay nada contra qué comparar, no se rechaza.\n    IF v_bucket_mimes IS NOT NULL AND NOT (NEW.allowed_mime_types <@ v_bucket_mimes) THEN\n      RAISE EXCEPTION 'Los formatos admitidos tienen que ser un subconjunto de los del bucket vehicle-files.'\n        USING ERRCODE = '23514';\n    END IF;\n  END IF;\n\n  RETURN NEW;\nEND;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -941,7 +948,7 @@
       "securityDefiner": false
     },
     "logistics_chain_summary": {
-      "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(\n             p_scoped, p_q, p_min_days, p_shipment_id,\n             p_declaration_id, p_aforo, p_pending_docs_only, p_state_ids) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz: la fase de tablero alcanzable con el menor\n    -- sort_order mayor al actual. Espeja lib/next-phase.ts. `to_id` NULL = fin\n    -- de la cadena (o sin transición hacia adelante configurada), que NO es lo\n    -- mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  reqs as (\n    -- El catálogo completo, bloqueantes y no: «lo esperado» es el checklist\n    -- entero, igual que computeDocumentProgress, que a propósito no filtra por\n    -- is_blocking. Acotado a fases de tablero, que es lo que cubre el\n    -- `stateSortOrder` que esa función recibe.\n    -- document_type_id is not null (A5a, docs/repuestos-y-flujos.md §2.6):\n    -- un requisito `kind = 'field'` no es un documento esperado — contarlo acá\n    -- inflaría expected_docs con algo que nunca se aprueba por esta vía.\n    select r.id, r.document_type_id, b.sort_order\n      from public.vehicle_state_requirements r\n      join board b on b.id = r.state_id\n     where r.document_type_id is not null\n  ),\n  approved as (\n    -- «Aprobado» = existe ALGÚN documento aprobado y no borrado de ese tipo.\n    -- Predicado único del progreso documental (lib/document-progress.ts) y el\n    -- mismo que valida change_vehicle_state(). Una re-subida encima de un\n    -- aprobado no des-aprueba lo ya revisado.\n    -- ⚠ Qué documentos entran acá lo decide la RLS de vehicle_documents, o sea\n    -- `has_permission('logistics.read.all') OR can_access_vehicle_logistics()`,\n    -- porque estas funciones son SECURITY INVOKER. Para un asesor ese conjunto\n    -- NO es idéntico al de logistics_vehicles_scoped: la vista tiene la rama\n    -- `created_by = auth.uid()` y can_access_vehicle_logistics() no (§E.3 del\n    -- rediseño). Un vehículo que el asesor registró pero cuyo lead no le\n    -- pertenece quedaría dentro de sus filas y fuera de sus documentos, y\n    -- contaría 0 aprobados. Hoy es inalcanzable —el layout de (logistica) no\n    -- deja entrar a ningún asesor— y unificar los dos conjuntos es una\n    -- decisión de proyecto, no un parche acá; queda medido en\n    -- scripts/verify-chain-scale.ts.\n    select vd.vehicle_id, vd.document_type_id\n      from public.vehicle_documents vd\n     where vd.status = 'approved'\n       and vd.deleted_at is null\n       and vd.vehicle_id in (select v.vehicle_id from veh v)\n     group by vd.vehicle_id, vd.document_type_id\n  ),\n  cover as (\n    -- Un requisito de la etapa S cuenta para el vehículo V si\n    -- `S.sort_order <= sort_order del estado actual de V`. Se cuenta POR FILA\n    -- de requisito y no por tipo distinto: dos filas del mismo document_type\n    -- en fases distintas suman dos, exactamente como el `for` de\n    -- computeDocumentProgress. El `join board` deja afuera a los vehículos en\n    -- estado jubilado, que dan 0/0 a propósito (la UI lo pinta «—»).\n    select v.vehicle_id as cover_vehicle_id,\n           count(rq.id)        as expected,\n           count(a.vehicle_id) as approved\n      from veh v\n      join board bs on bs.id = v.vehicle_state_id\n      left join reqs rq on rq.sort_order <= bs.sort_order\n      left join approved a\n             on a.vehicle_id = v.vehicle_id\n            and a.document_type_id = rq.document_type_id\n     group by v.vehicle_id\n  ),\n  blocked as (\n    -- «Bloqueado» = no puede avanzar al destino del camino feliz porque le\n    -- falta un requisito BLOQUEANTE de ESE destino. Es el mismo orden de\n    -- validación que change_vehicle_state() y el mismo criterio que\n    -- computeTransitionBlock(), así que el conteo del encabezado de grupo y el\n    -- motivo que muestra cada fila son el mismo número. A5b: se evalúa tanto\n    -- un documento (existencia, no cantidad/formato) como un dato\n    -- (_vehicle_field_is_set()).\n    select v.vehicle_id as blocked_vehicle_id\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id\n     where np.to_id is not null\n       and (\n         exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.document_type_id is not null\n              and not exists (\n                select 1\n                  from public.vehicle_documents vd\n                 where vd.vehicle_id = v.vehicle_id\n                   and vd.document_type_id = r.document_type_id\n                   and vd.status = 'approved'\n                   and vd.deleted_at is null))\n         or exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.kind = 'field'\n              and not public._vehicle_field_is_set(v.vehicle_id, r.field_key))\n         -- E2 (docs/flujos-por-origen.md §3.2, §3.4): una espera bloqueante a repuestos sin\n         -- cumplir también bloquea. La cuenta es la de _vehicle_parts_wait (con el gate de\n         -- quien mira, sólo números); una espera que no aplica no devuelve fila.\n         or exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.kind = 'wait'\n              and exists (\n                select 1\n                  from public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n                 where w.applies and w.pending > 0))\n       )\n  )\n  select\n    g.group_state_id                     as state_id,\n    count(*)::bigint                     as vehicle_count,\n    count(bl.blocked_vehicle_id)::bigint as blocked_count,\n    coalesce(sum(c.expected), 0)::bigint as expected_docs,\n    coalesce(sum(c.approved), 0)::bigint as approved_docs\n  from (\n    select v.vehicle_id,\n           case when exists (select 1 from board b where b.id = v.vehicle_state_id)\n                then v.vehicle_state_id\n           end as group_state_id\n      from veh v\n  ) g\n  left join cover   c  on c.cover_vehicle_id    = g.vehicle_id\n  left join blocked bl on bl.blocked_vehicle_id = g.vehicle_id\n  group by g.group_state_id;\n",
+      "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(\n             p_scoped, p_q, p_min_days, p_shipment_id,\n             p_declaration_id, p_aforo, p_pending_docs_only, p_state_ids) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz: la fase de tablero alcanzable con el menor\n    -- sort_order mayor al actual. Espeja lib/next-phase.ts. `to_id` NULL = fin\n    -- de la cadena (o sin transición hacia adelante configurada), que NO es lo\n    -- mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  reqs as (\n    -- El catálogo completo, bloqueantes y no: «lo esperado» es el checklist\n    -- entero, igual que computeDocumentProgress, que a propósito no filtra por\n    -- is_blocking. Acotado a fases de tablero, que es lo que cubre el\n    -- `stateSortOrder` que esa función recibe.\n    -- document_type_id is not null (A5a, docs/repuestos-y-flujos.md §2.6):\n    -- un requisito `kind = 'field'` no es un documento esperado — contarlo acá\n    -- inflaría expected_docs con algo que nunca se aprueba por esta vía.\n    select r.id, r.document_type_id, b.sort_order\n      from public.vehicle_state_requirements r\n      join board b on b.id = r.state_id\n     where r.document_type_id is not null\n  ),\n  approved as (\n    -- «Aprobado» = existe ALGÚN documento aprobado y no borrado de ese tipo.\n    -- Predicado único del progreso documental (lib/document-progress.ts) y el\n    -- mismo que valida change_vehicle_state(). Una re-subida encima de un\n    -- aprobado no des-aprueba lo ya revisado.\n    -- ⚠ Qué documentos entran acá lo decide la RLS de vehicle_documents, o sea\n    -- `has_permission('logistics.read.all') OR can_access_vehicle_logistics()`,\n    -- porque estas funciones son SECURITY INVOKER. Para un asesor ese conjunto\n    -- NO es idéntico al de logistics_vehicles_scoped: la vista tiene la rama\n    -- `created_by = auth.uid()` y can_access_vehicle_logistics() no (§E.3 del\n    -- rediseño). Un vehículo que el asesor registró pero cuyo lead no le\n    -- pertenece quedaría dentro de sus filas y fuera de sus documentos, y\n    -- contaría 0 aprobados. Hoy es inalcanzable —el layout de (logistica) no\n    -- deja entrar a ningún asesor— y unificar los dos conjuntos es una\n    -- decisión de proyecto, no un parche acá; queda medido en\n    -- scripts/verify-chain-scale.ts.\n    select vd.vehicle_id, vd.document_type_id\n      from public.vehicle_documents vd\n     where vd.status = 'approved'\n       and vd.deleted_at is null\n       and vd.vehicle_id in (select v.vehicle_id from veh v)\n     group by vd.vehicle_id, vd.document_type_id\n  ),\n  cover as (\n    -- Un requisito de la etapa S cuenta para el vehículo V si\n    -- `S.sort_order <= sort_order del estado actual de V`. Se cuenta POR FILA\n    -- de requisito y no por tipo distinto: dos filas del mismo document_type\n    -- en fases distintas suman dos, exactamente como el `for` de\n    -- computeDocumentProgress. El `join board` deja afuera a los vehículos en\n    -- estado jubilado, que dan 0/0 a propósito (la UI lo pinta «—»).\n    select v.vehicle_id as cover_vehicle_id,\n           count(rq.id)        as expected,\n           count(a.vehicle_id) as approved\n      from veh v\n      join board bs on bs.id = v.vehicle_state_id\n      left join reqs rq on rq.sort_order <= bs.sort_order\n      left join approved a\n             on a.vehicle_id = v.vehicle_id\n            and a.document_type_id = rq.document_type_id\n     group by v.vehicle_id\n  ),\n  blocked as (\n    -- «Bloqueado» = no puede avanzar al destino del camino feliz porque le\n    -- falta un requisito BLOQUEANTE de ESE destino. Es el mismo orden de\n    -- validación que change_vehicle_state() y el mismo criterio que\n    -- computeTransitionBlock(), así que el conteo del encabezado de grupo y el\n    -- motivo que muestra cada fila son el mismo número. A5b: se evalúa tanto\n    -- un documento (existencia, no cantidad/formato) como un dato\n    -- (_vehicle_field_is_set()).\n    select v.vehicle_id as blocked_vehicle_id\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id\n     where np.to_id is not null\n       and (\n         exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.document_type_id is not null\n              and not exists (\n                select 1\n                  from public.vehicle_documents vd\n                 where vd.vehicle_id = v.vehicle_id\n                   and vd.document_type_id = r.document_type_id\n                   and vd.status = 'approved'\n                   and vd.deleted_at is null))\n         or exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.kind = 'field'\n              and not public._vehicle_field_is_set(v.vehicle_id, r.field_key, r.threshold_pct))\n         -- E2 (docs/flujos-por-origen.md §3.2, §3.4): una espera bloqueante a repuestos sin\n         -- cumplir también bloquea. La cuenta es la de _vehicle_parts_wait (con el gate de\n         -- quien mira, sólo números); una espera que no aplica no devuelve fila.\n         or exists (\n           select 1\n             from public.vehicle_state_requirements r\n            where r.state_id = np.to_id\n              and r.is_blocking\n              and r.kind = 'wait'\n              and exists (\n                select 1\n                  from public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n                 where w.applies and w.pending > 0))\n       )\n  )\n  select\n    g.group_state_id                     as state_id,\n    count(*)::bigint                     as vehicle_count,\n    count(bl.blocked_vehicle_id)::bigint as blocked_count,\n    coalesce(sum(c.expected), 0)::bigint as expected_docs,\n    coalesce(sum(c.approved), 0)::bigint as approved_docs\n  from (\n    select v.vehicle_id,\n           case when exists (select 1 from board b where b.id = v.vehicle_state_id)\n                then v.vehicle_state_id\n           end as group_state_id\n      from veh v\n  ) g\n  left join cover   c  on c.cover_vehicle_id    = g.vehicle_id\n  left join blocked bl on bl.blocked_vehicle_id = g.vehicle_id\n  group by g.group_state_id;\n",
       "args": "p_scoped boolean, p_q text, p_min_days integer, p_shipment_id text, p_declaration_id text, p_aforo text[], p_pending_docs_only boolean, p_state_ids uuid[]",
       "config": [],
       "securityDefiner": false
@@ -959,7 +966,7 @@
       "securityDefiner": false
     },
     "logistics_inbox_facts": {
-      "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(p_scoped) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz. Es EL MISMO CTE que logistics_chain_summary(),\n    -- que a su vez espeja lib/next-phase.ts (`nextBoardPhase`): la fase de\n    -- tablero alcanzable con el menor sort_order mayor al actual, desempatada\n    -- por id. G6 comparte esta resolución con G4, no la forkea.\n    -- `to_id` NULL = fin de la cadena, que NO es lo mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  missing as (\n    -- Los requisitos BLOQUEANTES del destino que no tienen un documento\n    -- aprobado y no borrado. `r.is_blocking` es lo que garantiza que los 5\n    -- requisitos que sembró G3 —todos is_blocking = false— no puedan mandar a\n    -- nadie al grupo de bloqueados: no llegan hasta acá.\n    -- Mismo criterio y mismo orden de validación que change_vehicle_state() y\n    -- que computeTransitionBlock(), así que el conteo del encabezado y el\n    -- motivo que muestra la fila son el mismo hecho.\n    select v.vehicle_id as mv_id,\n           array_agg(dt.name order by dt.name) as docs\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking\n      join public.document_types dt on dt.id = r.document_type_id\n     where not exists (\n             select 1\n               from public.vehicle_documents vd\n              where vd.vehicle_id = v.vehicle_id\n                and vd.document_type_id = r.document_type_id\n                and vd.status = 'approved'\n                and vd.deleted_at is null)\n     group by v.vehicle_id\n  ),\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las esperas bloqueantes del destino a\n  -- repuestos, no cumplidas. La cuenta es la de _vehicle_parts_wait (gate de quien mira, sólo\n  -- números) y la etiqueta la de _parts_wait_label; una espera que no aplica no devuelve fila.\n  missing_waits as (\n    select v.vehicle_id as mv_id,\n           array_agg(public._parts_wait_label(ps.name, w.total, w.arrived, w.ended) order by ps.name) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'wait'\n      join public.part_states ps on ps.id = r.wait_part_state_id\n     cross join lateral public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n     where w.applies and w.pending > 0\n     group by v.vehicle_id\n  ),\n  -- A5b: requisitos de dato bloqueantes del destino, no satisfechos. El\n  -- `missing` de arriba ya deja afuera una fila `kind = 'field'` por su\n  -- INNER JOIN a document_types (document_type_id NULL nunca matchea) —\n  -- este CTE es el complemento que SÍ la evalúa.\n  missing_fields as (\n    select v.vehicle_id as mv_id,\n           array_agg(cat.label order by cat.label) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'field'\n      join public._vehicle_state_requirement_fields() cat on cat.field_key = r.field_key\n     where not public._vehicle_field_is_set(v.vehicle_id, r.field_key)\n     group by v.vehicle_id\n  )\n  select\n    lv.id,\n    lv.lot,\n    lv.name,\n    lv.current_state_id,\n    vs.name,\n    vs.color,\n    lv.state_entered_at,\n    (b.id is not null)                                      as in_chain,\n    (np.to_id is not null)                                  as has_next,\n    np.to_id,\n    nb.name,\n    coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])\n                                                          || coalesce(mw.labels, '{}'::text[])\n                                                             as missing_blocking_docs,\n    (cardinality(coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])) > 0)\n    or cardinality(coalesce(mw.labels, '{}'::text[])) > 0\n                                                             as is_blocked\n  from veh v\n  join public.logistics_vehicles lv on lv.id = v.vehicle_id\n  join public.vehicle_states vs     on vs.id = lv.current_state_id\n  left join board b                 on b.id = lv.current_state_id\n  left join next_phase np           on np.from_id = lv.current_state_id\n  left join public.vehicle_states nb on nb.id = np.to_id\n  left join missing m                on m.mv_id = lv.id\n  left join missing_fields mf        on mf.mv_id = lv.id\n  left join missing_waits mw         on mw.mv_id = lv.id;\n",
+      "src": "\n  with veh as (\n    select s.vehicle_id, s.vehicle_state_id\n      from public.logistics_chain_scope(p_scoped) s\n  ),\n  board as (\n    select vs.id, vs.sort_order\n      from public.vehicle_states vs\n     where vs.is_logistics_phase and vs.is_active and not vs.is_final\n  ),\n  next_phase as (\n    -- Destino del camino feliz. Es EL MISMO CTE que logistics_chain_summary(),\n    -- que a su vez espeja lib/next-phase.ts (`nextBoardPhase`): la fase de\n    -- tablero alcanzable con el menor sort_order mayor al actual, desempatada\n    -- por id. G6 comparte esta resolución con G4, no la forkea.\n    -- `to_id` NULL = fin de la cadena, que NO es lo mismo que estar bloqueado.\n    select b.id as from_id,\n           ( select t.id\n               from public.vehicle_state_transitions tr\n               join board t on t.id = tr.to_state_id\n              where tr.from_state_id = b.id\n                and t.sort_order > b.sort_order\n              order by t.sort_order, t.id\n              limit 1 ) as to_id\n      from board b\n  ),\n  missing as (\n    -- Los requisitos BLOQUEANTES del destino que no tienen un documento\n    -- aprobado y no borrado. `r.is_blocking` es lo que garantiza que los 5\n    -- requisitos que sembró G3 —todos is_blocking = false— no puedan mandar a\n    -- nadie al grupo de bloqueados: no llegan hasta acá.\n    -- Mismo criterio y mismo orden de validación que change_vehicle_state() y\n    -- que computeTransitionBlock(), así que el conteo del encabezado y el\n    -- motivo que muestra la fila son el mismo hecho.\n    select v.vehicle_id as mv_id,\n           array_agg(dt.name order by dt.name) as docs\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking\n      join public.document_types dt on dt.id = r.document_type_id\n     where not exists (\n             select 1\n               from public.vehicle_documents vd\n              where vd.vehicle_id = v.vehicle_id\n                and vd.document_type_id = r.document_type_id\n                and vd.status = 'approved'\n                and vd.deleted_at is null)\n     group by v.vehicle_id\n  ),\n  -- E2 (docs/flujos-por-origen.md §3.2, §3.4): las esperas bloqueantes del destino a\n  -- repuestos, no cumplidas. La cuenta es la de _vehicle_parts_wait (gate de quien mira, sólo\n  -- números) y la etiqueta la de _parts_wait_label; una espera que no aplica no devuelve fila.\n  missing_waits as (\n    select v.vehicle_id as mv_id,\n           array_agg(public._parts_wait_label(ps.name, w.total, w.arrived, w.ended) order by ps.name) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'wait'\n      join public.part_states ps on ps.id = r.wait_part_state_id\n     cross join lateral public._vehicle_parts_wait(v.vehicle_id, r.wait_part_state_id) w\n     where w.applies and w.pending > 0\n     group by v.vehicle_id\n  ),\n  -- A5b: requisitos de dato bloqueantes del destino, no satisfechos. El\n  -- `missing` de arriba ya deja afuera una fila `kind = 'field'` por su\n  -- INNER JOIN a document_types (document_type_id NULL nunca matchea) —\n  -- este CTE es el complemento que SÍ la evalúa.\n  missing_fields as (\n    select v.vehicle_id as mv_id,\n           array_agg(cat.label order by cat.label) as labels\n      from veh v\n      join next_phase np on np.from_id = v.vehicle_state_id and np.to_id is not null\n      join public.vehicle_state_requirements r on r.state_id = np.to_id and r.is_blocking and r.kind = 'field'\n      join public._vehicle_state_requirement_fields() cat on cat.field_key = r.field_key\n     where not public._vehicle_field_is_set(v.vehicle_id, r.field_key, r.threshold_pct)\n     group by v.vehicle_id\n  )\n  select\n    lv.id,\n    lv.lot,\n    lv.name,\n    lv.current_state_id,\n    vs.name,\n    vs.color,\n    lv.state_entered_at,\n    (b.id is not null)                                      as in_chain,\n    (np.to_id is not null)                                  as has_next,\n    np.to_id,\n    nb.name,\n    coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])\n                                                          || coalesce(mw.labels, '{}'::text[])\n                                                             as missing_blocking_docs,\n    (cardinality(coalesce(m.docs, '{}'::text[]) || coalesce(mf.labels, '{}'::text[])) > 0)\n    or cardinality(coalesce(mw.labels, '{}'::text[])) > 0\n                                                             as is_blocked\n  from veh v\n  join public.logistics_vehicles lv on lv.id = v.vehicle_id\n  join public.vehicle_states vs     on vs.id = lv.current_state_id\n  left join board b                 on b.id = lv.current_state_id\n  left join next_phase np           on np.from_id = lv.current_state_id\n  left join public.vehicle_states nb on nb.id = np.to_id\n  left join missing m                on m.mv_id = lv.id\n  left join missing_fields mf        on mf.mv_id = lv.id\n  left join missing_waits mw         on mw.mv_id = lv.id;\n",
       "args": "p_scoped boolean, p_today date, p_eta_warn_days integer",
       "config": [],
       "securityDefiner": false
@@ -1535,8 +1542,8 @@
       "securityDefiner": true
     },
     "vehicle_requirement_impact": {
-      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if p_kind is distinct from 'field' and p_kind is distinct from 'document' then\n    raise exception 'El requisito tiene que ser de dato o de documento.'\n      using errcode = '22023';\n  end if;\n\n  return query\n  select count(*)::bigint,\n         (count(*) filter (\n            where public._vehicle_requirement_unmet(\n                    v.id, p_kind, p_field_key, p_document_type_id,\n                    p_min_files, p_max_files, p_allowed_mime_types) is not null))::bigint\n    from public.vehicles v\n   where v.current_state_id = p_state_id\n     and v.deleted_at is null\n     and public.can_access_vehicle_logistics(v.id);\nend;\n",
-      "args": "p_state_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[]",
+      "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  if p_kind is distinct from 'field' and p_kind is distinct from 'document' then\n    raise exception 'El requisito tiene que ser de dato o de documento.'\n      using errcode = '22023';\n  end if;\n\n  return query\n  select count(*)::bigint,\n         (count(*) filter (\n            where public._vehicle_requirement_unmet(\n                    v.id, p_kind, p_field_key, p_document_type_id,\n                    p_min_files, p_max_files, p_allowed_mime_types, p_threshold_pct) is not null))::bigint\n    from public.vehicles v\n   where v.current_state_id = p_state_id\n     and v.deleted_at is null\n     and public.can_access_vehicle_logistics(v.id);\nend;\n",
+      "args": "p_state_id uuid, p_kind text, p_field_key text, p_document_type_id uuid, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -3789,6 +3796,14 @@
       "table": "vehicle_state_requirements",
       "definition": "CHECK (kind = ANY (ARRAY['document'::text, 'field'::text, 'wait'::text]))"
     },
+    "vehicle_state_requirements_threshold_pct_check": {
+      "table": "vehicle_state_requirements",
+      "definition": "CHECK (threshold_pct IS NULL OR threshold_pct > 0::numeric AND threshold_pct <= 100::numeric)"
+    },
+    "vehicle_state_requirements_threshold_pct_kind_check": {
+      "table": "vehicle_state_requirements",
+      "definition": "CHECK (threshold_pct IS NULL OR kind = 'field'::text)"
+    },
     "vehicle_state_requirements_wait_check": {
       "table": "vehicle_state_requirements",
       "definition": "CHECK ((kind = 'wait'::text) = (wait_part_state_id IS NOT NULL))"
@@ -3806,6 +3821,14 @@
       "_vehicle_customs_truth",
       "logistics_customs_overdue_count",
       "notify_customs_tax_due"
+    ],
+    "public._vehicle_field_is_set(": [
+      "_vehicle_out_of_rule_missing",
+      "_vehicle_phase_kept",
+      "_vehicle_requirement_unmet",
+      "change_vehicle_state",
+      "logistics_chain_summary",
+      "logistics_inbox_facts"
     ],
     "purpose = 'bodywork'": ["_vehicle_bodywork_truth"],
     "purpose_key = 'customs_taxes'": ["_customs_tax_category_id"],
@@ -16024,6 +16047,1037 @@
     },
     "insertWithoutPurpose": "vehicle",
     "preexistingPaymentsPurpose": ["vehicle", "vehicle"]
+  },
+  "umbralPorRequisitoProbe": {
+    "umbral": {
+      "add": {
+        "cero": {
+          "message": "El umbral tiene que ser mayor que 0 y como mucho 100.",
+          "sqlstate": "23514"
+        },
+        "china": {
+          "message": "Un requisito de este flujo no lleva umbral.",
+          "sqlstate": "22023"
+        },
+        "conUmbral": {
+          "message": null,
+          "sqlstate": null
+        },
+        "documento": {
+          "message": "Un requisito de documento no lleva umbral.",
+          "sqlstate": "22023"
+        },
+        "repuestos": {
+          "message": "Un requisito de este flujo no lleva umbral.",
+          "sqlstate": "22023"
+        },
+        "sinUmbral": {
+          "message": "«Sonda umbral» pide un umbral: un porcentaje mayor que 0 y hasta 100.",
+          "sqlstate": "23502"
+        },
+        "cientoCincuenta": {
+          "message": "El umbral tiene que ser mayor que 0 y como mucho 100.",
+          "sqlstate": "23514"
+        },
+        "claveQueNoLoToma": {
+          "message": "«Naviera» no lleva umbral.",
+          "sqlstate": "22023"
+        }
+      },
+      "rpc": {
+        "aU50": {
+          "message": null,
+          "sqlstate": null
+        },
+        "aU50SinContenedor": {
+          "message": "Faltan datos obligatorios para \"Sonda UPR u50\": Sonda umbral",
+          "sqlstate": "P0001"
+        }
+      },
+      "kept": {
+        "enU50": {
+          "kept": ["Sonda umbral"],
+          "state": "Sonda UPR u50"
+        },
+        "enU80": {
+          "kept": [],
+          "state": "Sonda UPR u80"
+        }
+      },
+      "chain": [
+        {
+          "state": "Sonda UPR u0",
+          "blocked": 1,
+          "vehicles": 3
+        }
+      ],
+      "inbox": [
+        {
+          "name": "Sonda UPR umbral con contenedor",
+          "next": "Sonda UPR u50",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR umbral en u80",
+          "next": "Sonda UPR u50",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR umbral sin contenedor",
+          "next": "Sonda UPR u50",
+          "blocked": true,
+          "missing": ["Sonda umbral"]
+        }
+      ],
+      "shape": {
+        "cero": {
+          "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_threshold_pct_check\"",
+          "sqlstate": "23514"
+        },
+        "cien": {
+          "message": null,
+          "sqlstate": null
+        },
+        "enEspera": {
+          "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_threshold_pct_kind_check\"",
+          "sqlstate": "23514"
+        },
+        "negativo": {
+          "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_threshold_pct_check\"",
+          "sqlstate": "23514"
+        },
+        "masDeCien": {
+          "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_threshold_pct_check\"",
+          "sqlstate": "23514"
+        },
+        "enDocumento": {
+          "message": "new row for relation \"vehicle_state_requirements\" violates check constraint \"vehicle_state_requirements_threshold_pct_kind_check\"",
+          "sqlstate": "23514"
+        },
+        "unCentesimo": {
+          "message": null,
+          "sqlstate": null
+        },
+        "claveQueNoLoToma": {
+          "message": "El dato «Naviera» no lleva umbral.",
+          "sqlstate": "23514"
+        },
+        "quitarleElUmbral": {
+          "message": "El dato «Sonda umbral» pide un umbral: un porcentaje mayor que 0 y hasta 100.",
+          "sqlstate": "23514"
+        },
+        "cambiarleElUmbral": {
+          "message": null,
+          "sqlstate": null
+        },
+        "claveQueLoExigeSinUmbral": {
+          "message": "El dato «Sonda umbral» pide un umbral: un porcentaje mayor que 0 y hasta 100.",
+          "sqlstate": "23514"
+        }
+      },
+      "unmet": {
+        "con50": null,
+        "con80": "Sonda umbral"
+      },
+      "impact": {
+        "con50": {
+          "unmet": 1,
+          "checked": 3
+        },
+        "con80": {
+          "unmet": 3,
+          "checked": 3
+        },
+        "sinUmbral": {
+          "unmet": 3,
+          "checked": 3
+        }
+      },
+      "rpcU80": {
+        "message": "Faltan datos obligatorios para \"Sonda UPR u80\": Sonda umbral",
+        "sqlstate": "P0001"
+      },
+      "missing": {
+        "enU50": [
+          {
+            "missing_docs": [],
+            "missing_fields": []
+          }
+        ],
+        "enU80": [
+          {
+            "missing_docs": [],
+            "missing_fields": ["Sonda umbral"]
+          }
+        ]
+      },
+      "preview": [
+        {
+          "to": "Sonda UPR u50",
+          "message": "Faltan datos obligatorios para \"Sonda UPR u50\": Sonda umbral"
+        },
+        {
+          "to": "Sonda UPR u80",
+          "message": null
+        }
+      ],
+      "addAudit": {
+        "name": "Sonda umbral → Sonda UPR u0",
+        "threshold_pct": 50
+      },
+      "addSaved": 50,
+      "outOfRule": [
+        {
+          "vehicle_name": "Sonda UPR umbral en u80",
+          "missing_fields": ["Sonda umbral"]
+        }
+      ],
+      "fieldIsSet": {
+        "con50": true,
+        "con80": false,
+        "sinUmbral": false,
+        "sinContenedorCon50": false,
+        "claveQueNoLoUsaIgnoraElUmbral": true
+      },
+      "permanence": {
+        "vaciarEnU50": {
+          "message": "El vehículo «Sonda UPR umbral con contenedor» (lote SONDAUPRWTAG) está en «Sonda UPR u50», que pide el dato Sonda umbral: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+          "sqlstate": "23514"
+        },
+        "vaciarEnU80": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "realThresholdFields": [],
+      "realCatalogHasProbeKey": false,
+      "addAuditWithoutThreshold": [
+        "allowed_mime_types",
+        "document_type_id",
+        "document_type_name",
+        "field_key",
+        "field_label",
+        "is_blocking",
+        "kind",
+        "max_files",
+        "min_files",
+        "name",
+        "notes",
+        "state_id",
+        "state_name"
+      ],
+      "existingRequirementsAllNull": true
+    },
+    "mismoComportamiento": {
+      "rpc": {
+        "vacioATodo": {
+          "message": "Faltan datos obligatorios para \"Sonda UPR todo\": Booking / BL, Cliente vinculado, Contenedor, Fecha de salida, Llegada a Chile, Llegada al chapista, Llegada estimada, Naviera, Puerto de destino, Puerto de origen, Tiene DUI, Tributos pagados, VIN",
+          "sqlstate": "P0001"
+        },
+        "vacioAAvisa": {
+          "message": null,
+          "sqlstate": null
+        },
+        "completoATodo": {
+          "message": "Faltan datos obligatorios para \"Sonda UPR todo\": Tiene DUI, Tributos pagados",
+          "sqlstate": "P0001"
+        }
+      },
+      "kept": {
+        "dentroVacio": {
+          "kept": [],
+          "state": "Sonda UPR todo"
+        },
+        "dentroCompleto": {
+          "kept": [
+            "Booking / BL",
+            "Cliente vinculado",
+            "Contenedor",
+            "Fecha de salida",
+            "Llegada a Chile",
+            "Llegada al chapista",
+            "Llegada estimada",
+            "Naviera",
+            "Puerto de destino",
+            "Puerto de origen",
+            "VIN"
+          ],
+          "state": "Sonda UPR todo"
+        }
+      },
+      "chain": [
+        {
+          "state": "Cancelacion del pago",
+          "blocked": 0,
+          "approved": 0,
+          "expected": 4,
+          "vehicles": 2
+        },
+        {
+          "state": "Chaperio",
+          "blocked": 0,
+          "approved": 0,
+          "expected": 14,
+          "vehicles": 2
+        },
+        {
+          "state": "Grua EEUU",
+          "blocked": 1,
+          "approved": 0,
+          "expected": 4,
+          "vehicles": 2
+        },
+        {
+          "state": "Pendiente de resultado",
+          "blocked": 5,
+          "approved": 0,
+          "expected": 0,
+          "vehicles": 6
+        },
+        {
+          "state": "Puerto de Chile",
+          "blocked": 0,
+          "approved": 0,
+          "expected": 14,
+          "vehicles": 2
+        },
+        {
+          "state": "Puerto EEUU",
+          "blocked": 0,
+          "approved": 0,
+          "expected": 10,
+          "vehicles": 2
+        },
+        {
+          "state": "Sonda UPR origen",
+          "blocked": 2,
+          "approved": 0,
+          "expected": 14,
+          "vehicles": 2
+        },
+        {
+          "state": "Sonda UPR todo",
+          "blocked": 0,
+          "approved": 0,
+          "expected": 14,
+          "vehicles": 2
+        },
+        {
+          "state": "Subasta ganada",
+          "blocked": 1,
+          "approved": 0,
+          "expected": 2,
+          "vehicles": 2
+        },
+        {
+          "state": "Traslado EEUU-Chile",
+          "blocked": 1,
+          "approved": 0,
+          "expected": 10,
+          "vehicles": 2
+        }
+      ],
+      "inbox": [
+        {
+          "name": "Sonda UPR 03 completo",
+          "next": "Subasta ganada",
+          "blocked": true,
+          "missing": ["Invoice ganado"]
+        },
+        {
+          "name": "Sonda UPR 03 vacío",
+          "next": "Subasta ganada",
+          "blocked": true,
+          "missing": ["Invoice ganado"]
+        },
+        {
+          "name": "Sonda UPR 04 completo",
+          "next": "Subasta ganada",
+          "blocked": true,
+          "missing": ["Invoice ganado"]
+        },
+        {
+          "name": "Sonda UPR 04 vacío",
+          "next": "Subasta ganada",
+          "blocked": true,
+          "missing": ["Invoice ganado"]
+        },
+        {
+          "name": "Sonda UPR 05 completo",
+          "next": "Subasta ganada",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 05 vacío",
+          "next": "Subasta ganada",
+          "blocked": true,
+          "missing": ["Invoice ganado"]
+        },
+        {
+          "name": "Sonda UPR 06 completo",
+          "next": "Cancelacion del pago",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 06 vacío",
+          "next": "Cancelacion del pago",
+          "blocked": true,
+          "missing": ["Invoice ganado pagado"]
+        },
+        {
+          "name": "Sonda UPR 07 completo",
+          "next": "Grua EEUU",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 07 vacío",
+          "next": "Grua EEUU",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 08 completo",
+          "next": "Puerto EEUU",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 08 vacío",
+          "next": "Puerto EEUU",
+          "blocked": true,
+          "missing": [
+            "Autorización previa",
+            "Certificación",
+            "Fotos de vehículo antes de entrar a puerto chile",
+            "Booking / BL"
+          ]
+        },
+        {
+          "name": "Sonda UPR 09 completo",
+          "next": "Traslado EEUU-Chile",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 09 vacío",
+          "next": "Traslado EEUU-Chile",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 10 completo",
+          "next": "Puerto de Chile",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 10 vacío",
+          "next": "Puerto de Chile",
+          "blocked": true,
+          "missing": [
+            "Fotos de vehículo después de entrar a puerto chile",
+            "SAT"
+          ]
+        },
+        {
+          "name": "Sonda UPR 11 completo",
+          "next": "Chaperio",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 11 vacío",
+          "next": "Chaperio",
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 12 completo",
+          "next": null,
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR 12 vacío",
+          "next": null,
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR dato completo",
+          "next": "Sonda UPR todo",
+          "blocked": true,
+          "missing": ["Tiene DUI", "Tributos pagados"]
+        },
+        {
+          "name": "Sonda UPR dato vacío",
+          "next": "Sonda UPR todo",
+          "blocked": true,
+          "missing": [
+            "Booking / BL",
+            "Cliente vinculado",
+            "Contenedor",
+            "Fecha de salida",
+            "Llegada a Chile",
+            "Llegada al chapista",
+            "Llegada estimada",
+            "Naviera",
+            "Puerto de destino",
+            "Puerto de origen",
+            "Tiene DUI",
+            "Tributos pagados",
+            "VIN"
+          ]
+        },
+        {
+          "name": "Sonda UPR dentro completo",
+          "next": null,
+          "blocked": false,
+          "missing": []
+        },
+        {
+          "name": "Sonda UPR dentro vacío",
+          "next": null,
+          "blocked": false,
+          "missing": []
+        }
+      ],
+      "unmet": {
+        "customs.dui": {
+          "vacio": "Tiene DUI",
+          "completo": "Tiene DUI"
+        },
+        "vehicle.vin": {
+          "vacio": "VIN",
+          "completo": null
+        },
+        "transport.eta": {
+          "vacio": "Llegada estimada",
+          "completo": null
+        },
+        "transport.carrier": {
+          "vacio": "Naviera",
+          "completo": null
+        },
+        "customs.taxes_paid": {
+          "vacio": "Tributos pagados",
+          "completo": "Tributos pagados"
+        },
+        "vehicle.current_lead": {
+          "vacio": "Cliente vinculado",
+          "completo": null
+        },
+        "transport.departed_at": {
+          "vacio": "Fecha de salida",
+          "completo": null
+        },
+        "transport.origin_port": {
+          "vacio": "Puerto de origen",
+          "completo": null
+        },
+        "transport.chile_arrived_at": {
+          "vacio": "Llegada a Chile",
+          "completo": null
+        },
+        "transport.container_number": {
+          "vacio": "Contenedor",
+          "completo": null
+        },
+        "transport.destination_port": {
+          "vacio": "Puerto de destino",
+          "completo": null
+        },
+        "transport.booking_reference": {
+          "vacio": "Booking / BL",
+          "completo": null
+        },
+        "transport.workshop_arrived_at": {
+          "vacio": "Llegada al chapista",
+          "completo": null
+        }
+      },
+      "impact": {
+        "customs.dui": {
+          "todo": {
+            "unmet": 2,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 2,
+            "checked": 2
+          }
+        },
+        "vehicle.vin": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.eta": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.carrier": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "customs.taxes_paid": {
+          "todo": {
+            "unmet": 2,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 2,
+            "checked": 2
+          }
+        },
+        "vehicle.current_lead": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.departed_at": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.origin_port": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.chile_arrived_at": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.container_number": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.destination_port": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.booking_reference": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        },
+        "transport.workshop_arrived_at": {
+          "todo": {
+            "unmet": 1,
+            "checked": 2
+          },
+          "origen": {
+            "unmet": 1,
+            "checked": 2
+          }
+        }
+      },
+      "missing": {
+        "dentroVacio": [
+          {
+            "missing_docs": [],
+            "missing_fields": [
+              "Booking / BL",
+              "Cliente vinculado",
+              "Contenedor",
+              "Fecha de salida",
+              "Llegada a Chile",
+              "Llegada al chapista",
+              "Llegada estimada",
+              "Naviera",
+              "Puerto de destino",
+              "Puerto de origen",
+              "Tiene DUI",
+              "Tributos pagados",
+              "VIN"
+            ]
+          }
+        ],
+        "dentroCompleto": [
+          {
+            "missing_docs": [],
+            "missing_fields": ["Tiene DUI", "Tributos pagados"]
+          }
+        ]
+      },
+      "preview": [
+        {
+          "to": "Sonda UPR avisa",
+          "message": null
+        },
+        {
+          "to": "Sonda UPR todo",
+          "message": "Faltan datos obligatorios para \"Sonda UPR todo\": Booking / BL, Cliente vinculado, Contenedor, Fecha de salida, Llegada a Chile, Llegada al chapista, Llegada estimada, Naviera, Puerto de destino, Puerto de origen, Tiene DUI, Tributos pagados, VIN"
+        }
+      ],
+      "outOfRule": [
+        {
+          "total": 2,
+          "missing_docs": [],
+          "vehicle_name": "Sonda UPR dentro completo",
+          "missing_fields": ["Tiene DUI", "Tributos pagados"]
+        },
+        {
+          "total": 2,
+          "missing_docs": [],
+          "vehicle_name": "Sonda UPR dentro vacío",
+          "missing_fields": [
+            "Booking / BL",
+            "Cliente vinculado",
+            "Contenedor",
+            "Fecha de salida",
+            "Llegada a Chile",
+            "Llegada al chapista",
+            "Llegada estimada",
+            "Naviera",
+            "Puerto de destino",
+            "Puerto de origen",
+            "Tiene DUI",
+            "Tributos pagados",
+            "VIN"
+          ]
+        }
+      ],
+      "fieldIsSet": {
+        "customs.dui": {
+          "vacio": false,
+          "completo": false
+        },
+        "vehicle.vin": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.eta": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.carrier": {
+          "vacio": false,
+          "completo": true
+        },
+        "customs.taxes_paid": {
+          "vacio": false,
+          "completo": false
+        },
+        "vehicle.current_lead": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.departed_at": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.origin_port": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.chile_arrived_at": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.container_number": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.destination_port": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.booking_reference": {
+          "vacio": false,
+          "completo": true
+        },
+        "transport.workshop_arrived_at": {
+          "vacio": false,
+          "completo": true
+        }
+      },
+      "permanence": {
+        "borrarTransporte": {
+          "message": "El vehículo «Sonda UPR dentro completo» (lote SONDAUPRICTAG) está en «Sonda UPR todo», que pide los datos Booking / BL, Contenedor, Fecha de salida, Llegada a Chile, Llegada al chapista, Llegada estimada, Naviera, Puerto de destino, Puerto de origen: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+          "sqlstate": "23514"
+        },
+        "vaciarContenedor": {
+          "message": "El vehículo «Sonda UPR dentro completo» (lote SONDAUPRICTAG) está en «Sonda UPR todo», que pide el dato Contenedor: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+          "sqlstate": "23514"
+        },
+        "cambiarContenedor": {
+          "message": null,
+          "sqlstate": null
+        },
+        "vaciarLlegadaChile": {
+          "message": "El vehículo «Sonda UPR dentro completo» (lote SONDAUPRICTAG) está en «Sonda UPR todo», que pide el dato Llegada a Chile: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+          "sqlstate": "23514"
+        }
+      },
+      "seedInitial": {
+        "En subasta": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      },
+      "seedTransitions": {
+        "En subasta → Relist": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Relist",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Chaperio → Grua EEUU": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Grua EEUU",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Grua EEUU → Puerto EEUU": {
+          "vacio": {
+            "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif). Faltan datos obligatorios: Booking / BL",
+            "sqlstate": "P0001"
+          },
+          "preview": [
+            {
+              "to": "Puerto EEUU",
+              "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif). Faltan datos obligatorios: Booking / BL"
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Puerto de Chile → Chaperio": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Chaperio",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Pendiente de resultado → Relist": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Relist",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Cancelacion del pago → Grua EEUU": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Grua EEUU",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Puerto EEUU → Traslado EEUU-Chile": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Traslado EEUU-Chile",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "En subasta → Pendiente de resultado": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "Pendiente de resultado",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Pendiente de resultado → En subasta": {
+          "vacio": {
+            "message": null,
+            "sqlstate": null
+          },
+          "preview": [
+            {
+              "to": "En subasta",
+              "message": null
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Subasta ganada → Cancelacion del pago": {
+          "vacio": {
+            "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+            "sqlstate": "P0001"
+          },
+          "preview": [
+            {
+              "to": "Cancelacion del pago",
+              "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado"
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Traslado EEUU-Chile → Puerto de Chile": {
+          "vacio": {
+            "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+            "sqlstate": "P0001"
+          },
+          "preview": [
+            {
+              "to": "Puerto de Chile",
+              "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT"
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        },
+        "Pendiente de resultado → Subasta ganada": {
+          "vacio": {
+            "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+            "sqlstate": "P0001"
+          },
+          "preview": [
+            {
+              "to": "Subasta ganada",
+              "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado"
+            }
+          ],
+          "completo": {
+            "message": null,
+            "sqlstate": null
+          }
+        }
+      }
+    }
   },
   "partVehicleArrivalProbe": {
     "mark": {

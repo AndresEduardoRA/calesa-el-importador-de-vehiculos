@@ -1,7 +1,10 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
-import type { FlowConnectionsInput } from '@/features/configuracion/lib/flow-model'
+import type {
+  FlowConnectionsInput,
+  FlowRequirementRow,
+} from '@/features/configuracion/lib/flow-model'
 import type {
   OutOfRuleByPhase,
   OutOfRuleVisibility,
@@ -32,7 +35,8 @@ export interface PhaseDuration {
 export interface FlujosData {
   states: VehicleState[]
   transitions: VehicleStateTransition[]
-  requirements: VehicleStateRequirement[]
+  /** La fila común a los tres flujos (`threshold_pct` sólo la trae USA). */
+  requirements: FlowRequirementRow[]
   documentTypes: DocumentType[]
   /** Vehículos vivos por `current_state_id`. Clave ausente = cero. */
   vehicleCounts: Record<string, number>

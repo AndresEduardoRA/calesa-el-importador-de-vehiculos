@@ -674,7 +674,13 @@ vehículos, en código y no en la base: espejo exacto de
 los compara. Lo usan los lectores de `logistica`/`dashboard`/`vehiculos` para
 mostrar la etiqueta de un dato faltante (p. ej. «Naviera») sin ir a la base —
 agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
-una fila acá, una migración), nunca una fila de datos.
+una fila acá, una migración), nunca una fila de datos. **Un requisito de dato
+puede llevar un umbral** (`vehicle_state_requirements.threshold_pct`, 20261008130000:
+cada fase pide el suyo, decisión del dueño del 2026-10-08): sólo las claves que
+lista `_vehicle_state_requirement_threshold_fields()` lo toman —hoy ninguna; las de
+chapería llegan en el paso 3b— y el evaluador lo recibe como tercer argumento. Viaja
+en `FlowRequirement.thresholdPct` y en el candidato del «cuántos quedarían», pero la
+pantalla todavía no lo muestra ni lo pide (DECISIONES, 2026-10-08, «umbral por requisito»).
 
 **`PART_FLOW_FIELDS`: nació vacío en B2a y B3b lo llenó.** El flujo de
 repuestos tiene su propio catálogo de datos evaluables,

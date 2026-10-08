@@ -1,0 +1,805 @@
+{
+  "chain": [
+    {
+      "approved": 0,
+      "blocked": 0,
+      "expected": 4,
+      "state": "Cancelacion del pago",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 0,
+      "expected": 14,
+      "state": "Chaperio",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 1,
+      "expected": 4,
+      "state": "Grua EEUU",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 5,
+      "expected": 0,
+      "state": "Pendiente de resultado",
+      "vehicles": 6
+    },
+    {
+      "approved": 0,
+      "blocked": 0,
+      "expected": 14,
+      "state": "Puerto de Chile",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 0,
+      "expected": 10,
+      "state": "Puerto EEUU",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 2,
+      "expected": 14,
+      "state": "Sonda UPR origen",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 0,
+      "expected": 14,
+      "state": "Sonda UPR todo",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 1,
+      "expected": 2,
+      "state": "Subasta ganada",
+      "vehicles": 2
+    },
+    {
+      "approved": 0,
+      "blocked": 1,
+      "expected": 10,
+      "state": "Traslado EEUU-Chile",
+      "vehicles": 2
+    }
+  ],
+  "fieldIsSet": {
+    "customs.dui": {
+      "completo": false,
+      "vacio": false
+    },
+    "customs.taxes_paid": {
+      "completo": false,
+      "vacio": false
+    },
+    "transport.booking_reference": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.carrier": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.chile_arrived_at": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.container_number": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.departed_at": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.destination_port": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.eta": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.origin_port": {
+      "completo": true,
+      "vacio": false
+    },
+    "transport.workshop_arrived_at": {
+      "completo": true,
+      "vacio": false
+    },
+    "vehicle.current_lead": {
+      "completo": true,
+      "vacio": false
+    },
+    "vehicle.vin": {
+      "completo": true,
+      "vacio": false
+    }
+  },
+  "impact": {
+    "customs.dui": {
+      "origen": {
+        "checked": 2,
+        "unmet": 2
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 2
+      }
+    },
+    "customs.taxes_paid": {
+      "origen": {
+        "checked": 2,
+        "unmet": 2
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 2
+      }
+    },
+    "transport.booking_reference": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.carrier": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.chile_arrived_at": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.container_number": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.departed_at": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.destination_port": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.eta": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.origin_port": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "transport.workshop_arrived_at": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "vehicle.current_lead": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    },
+    "vehicle.vin": {
+      "origen": {
+        "checked": 2,
+        "unmet": 1
+      },
+      "todo": {
+        "checked": 2,
+        "unmet": 1
+      }
+    }
+  },
+  "inbox": [
+    {
+      "blocked": true,
+      "missing": ["Invoice ganado"],
+      "name": "Sonda UPR 03 completo",
+      "next": "Subasta ganada"
+    },
+    {
+      "blocked": true,
+      "missing": ["Invoice ganado"],
+      "name": "Sonda UPR 03 vacío",
+      "next": "Subasta ganada"
+    },
+    {
+      "blocked": true,
+      "missing": ["Invoice ganado"],
+      "name": "Sonda UPR 04 completo",
+      "next": "Subasta ganada"
+    },
+    {
+      "blocked": true,
+      "missing": ["Invoice ganado"],
+      "name": "Sonda UPR 04 vacío",
+      "next": "Subasta ganada"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 05 completo",
+      "next": "Subasta ganada"
+    },
+    {
+      "blocked": true,
+      "missing": ["Invoice ganado"],
+      "name": "Sonda UPR 05 vacío",
+      "next": "Subasta ganada"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 06 completo",
+      "next": "Cancelacion del pago"
+    },
+    {
+      "blocked": true,
+      "missing": ["Invoice ganado pagado"],
+      "name": "Sonda UPR 06 vacío",
+      "next": "Cancelacion del pago"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 07 completo",
+      "next": "Grua EEUU"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 07 vacío",
+      "next": "Grua EEUU"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 08 completo",
+      "next": "Puerto EEUU"
+    },
+    {
+      "blocked": true,
+      "missing": [
+        "Autorización previa",
+        "Certificación",
+        "Fotos de vehículo antes de entrar a puerto chile",
+        "Booking / BL"
+      ],
+      "name": "Sonda UPR 08 vacío",
+      "next": "Puerto EEUU"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 09 completo",
+      "next": "Traslado EEUU-Chile"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 09 vacío",
+      "next": "Traslado EEUU-Chile"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 10 completo",
+      "next": "Puerto de Chile"
+    },
+    {
+      "blocked": true,
+      "missing": ["Fotos de vehículo después de entrar a puerto chile", "SAT"],
+      "name": "Sonda UPR 10 vacío",
+      "next": "Puerto de Chile"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 11 completo",
+      "next": "Chaperio"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 11 vacío",
+      "next": "Chaperio"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 12 completo",
+      "next": null
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR 12 vacío",
+      "next": null
+    },
+    {
+      "blocked": true,
+      "missing": ["Tiene DUI", "Tributos pagados"],
+      "name": "Sonda UPR dato completo",
+      "next": "Sonda UPR todo"
+    },
+    {
+      "blocked": true,
+      "missing": [
+        "Booking / BL",
+        "Cliente vinculado",
+        "Contenedor",
+        "Fecha de salida",
+        "Llegada a Chile",
+        "Llegada al chapista",
+        "Llegada estimada",
+        "Naviera",
+        "Puerto de destino",
+        "Puerto de origen",
+        "Tiene DUI",
+        "Tributos pagados",
+        "VIN"
+      ],
+      "name": "Sonda UPR dato vacío",
+      "next": "Sonda UPR todo"
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR dentro completo",
+      "next": null
+    },
+    {
+      "blocked": false,
+      "missing": [],
+      "name": "Sonda UPR dentro vacío",
+      "next": null
+    }
+  ],
+  "kept": {
+    "dentroCompleto": {
+      "kept": [
+        "Booking / BL",
+        "Cliente vinculado",
+        "Contenedor",
+        "Fecha de salida",
+        "Llegada a Chile",
+        "Llegada al chapista",
+        "Llegada estimada",
+        "Naviera",
+        "Puerto de destino",
+        "Puerto de origen",
+        "VIN"
+      ],
+      "state": "Sonda UPR todo"
+    },
+    "dentroVacio": {
+      "kept": [],
+      "state": "Sonda UPR todo"
+    }
+  },
+  "missing": {
+    "dentroCompleto": [
+      {
+        "missing_docs": [],
+        "missing_fields": ["Tiene DUI", "Tributos pagados"]
+      }
+    ],
+    "dentroVacio": [
+      {
+        "missing_docs": [],
+        "missing_fields": [
+          "Booking / BL",
+          "Cliente vinculado",
+          "Contenedor",
+          "Fecha de salida",
+          "Llegada a Chile",
+          "Llegada al chapista",
+          "Llegada estimada",
+          "Naviera",
+          "Puerto de destino",
+          "Puerto de origen",
+          "Tiene DUI",
+          "Tributos pagados",
+          "VIN"
+        ]
+      }
+    ]
+  },
+  "outOfRule": [
+    {
+      "missing_docs": [],
+      "missing_fields": ["Tiene DUI", "Tributos pagados"],
+      "total": 2,
+      "vehicle_name": "Sonda UPR dentro completo"
+    },
+    {
+      "missing_docs": [],
+      "missing_fields": [
+        "Booking / BL",
+        "Cliente vinculado",
+        "Contenedor",
+        "Fecha de salida",
+        "Llegada a Chile",
+        "Llegada al chapista",
+        "Llegada estimada",
+        "Naviera",
+        "Puerto de destino",
+        "Puerto de origen",
+        "Tiene DUI",
+        "Tributos pagados",
+        "VIN"
+      ],
+      "total": 2,
+      "vehicle_name": "Sonda UPR dentro vacío"
+    }
+  ],
+  "permanence": {
+    "borrarTransporte": {
+      "message": "El vehículo «Sonda UPR dentro completo» (lote SONDAUPRICTAG) está en «Sonda UPR todo», que pide los datos Booking / BL, Contenedor, Fecha de salida, Llegada a Chile, Llegada al chapista, Llegada estimada, Naviera, Puerto de destino, Puerto de origen: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+      "sqlstate": "23514"
+    },
+    "cambiarContenedor": {
+      "message": null,
+      "sqlstate": null
+    },
+    "vaciarContenedor": {
+      "message": "El vehículo «Sonda UPR dentro completo» (lote SONDAUPRICTAG) está en «Sonda UPR todo», que pide el dato Contenedor: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+      "sqlstate": "23514"
+    },
+    "vaciarLlegadaChile": {
+      "message": "El vehículo «Sonda UPR dentro completo» (lote SONDAUPRICTAG) está en «Sonda UPR todo», que pide el dato Llegada a Chile: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+      "sqlstate": "23514"
+    }
+  },
+  "preview": [
+    {
+      "message": null,
+      "to": "Sonda UPR avisa"
+    },
+    {
+      "message": "Faltan datos obligatorios para \"Sonda UPR todo\": Booking / BL, Cliente vinculado, Contenedor, Fecha de salida, Llegada a Chile, Llegada al chapista, Llegada estimada, Naviera, Puerto de destino, Puerto de origen, Tiene DUI, Tributos pagados, VIN",
+      "to": "Sonda UPR todo"
+    }
+  ],
+  "rpc": {
+    "completoATodo": {
+      "message": "Faltan datos obligatorios para \"Sonda UPR todo\": Tiene DUI, Tributos pagados",
+      "sqlstate": "P0001"
+    },
+    "vacioAAvisa": {
+      "message": null,
+      "sqlstate": null
+    },
+    "vacioATodo": {
+      "message": "Faltan datos obligatorios para \"Sonda UPR todo\": Booking / BL, Cliente vinculado, Contenedor, Fecha de salida, Llegada a Chile, Llegada al chapista, Llegada estimada, Naviera, Puerto de destino, Puerto de origen, Tiene DUI, Tributos pagados, VIN",
+      "sqlstate": "P0001"
+    }
+  },
+  "seedInitial": {
+    "En subasta": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    }
+  },
+  "seedTransitions": {
+    "Cancelacion del pago → Grua EEUU": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Grua EEUU"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "Chaperio → Grua EEUU": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Grua EEUU"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "En subasta → Pendiente de resultado": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Pendiente de resultado"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "En subasta → Relist": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Relist"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "Grua EEUU → Puerto EEUU": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif). Faltan datos obligatorios: Booking / BL",
+          "to": "Puerto EEUU"
+        }
+      ],
+      "vacio": {
+        "message": "Faltan documentos obligatorios para \"Puerto EEUU\": Autorización previa, Certificación, Fotos de vehículo antes de entrar a puerto chile (sólo image/jpeg/image/png/image/webp/image/heic/image/heif). Faltan datos obligatorios: Booking / BL",
+        "sqlstate": "P0001"
+      }
+    },
+    "Pendiente de resultado → En subasta": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "En subasta"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "Pendiente de resultado → Relist": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Relist"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "Pendiente de resultado → Subasta ganada": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+          "to": "Subasta ganada"
+        }
+      ],
+      "vacio": {
+        "message": "Faltan documentos obligatorios para \"Subasta ganada\": Invoice ganado",
+        "sqlstate": "P0001"
+      }
+    },
+    "Puerto EEUU → Traslado EEUU-Chile": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Traslado EEUU-Chile"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "Puerto de Chile → Chaperio": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": null,
+          "to": "Chaperio"
+        }
+      ],
+      "vacio": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "Subasta ganada → Cancelacion del pago": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+          "to": "Cancelacion del pago"
+        }
+      ],
+      "vacio": {
+        "message": "Faltan documentos obligatorios para \"Cancelacion del pago\": Invoice ganado pagado",
+        "sqlstate": "P0001"
+      }
+    },
+    "Traslado EEUU-Chile → Puerto de Chile": {
+      "completo": {
+        "message": null,
+        "sqlstate": null
+      },
+      "preview": [
+        {
+          "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+          "to": "Puerto de Chile"
+        }
+      ],
+      "vacio": {
+        "message": "Faltan documentos obligatorios para \"Puerto de Chile\": Fotos de vehículo después de entrar a puerto chile, SAT",
+        "sqlstate": "P0001"
+      }
+    }
+  },
+  "unmet": {
+    "customs.dui": {
+      "completo": "Tiene DUI",
+      "vacio": "Tiene DUI"
+    },
+    "customs.taxes_paid": {
+      "completo": "Tributos pagados",
+      "vacio": "Tributos pagados"
+    },
+    "transport.booking_reference": {
+      "completo": null,
+      "vacio": "Booking / BL"
+    },
+    "transport.carrier": {
+      "completo": null,
+      "vacio": "Naviera"
+    },
+    "transport.chile_arrived_at": {
+      "completo": null,
+      "vacio": "Llegada a Chile"
+    },
+    "transport.container_number": {
+      "completo": null,
+      "vacio": "Contenedor"
+    },
+    "transport.departed_at": {
+      "completo": null,
+      "vacio": "Fecha de salida"
+    },
+    "transport.destination_port": {
+      "completo": null,
+      "vacio": "Puerto de destino"
+    },
+    "transport.eta": {
+      "completo": null,
+      "vacio": "Llegada estimada"
+    },
+    "transport.origin_port": {
+      "completo": null,
+      "vacio": "Puerto de origen"
+    },
+    "transport.workshop_arrived_at": {
+      "completo": null,
+      "vacio": "Llegada al chapista"
+    },
+    "vehicle.current_lead": {
+      "completo": null,
+      "vacio": "Cliente vinculado"
+    },
+    "vehicle.vin": {
+      "completo": null,
+      "vacio": "VIN"
+    }
+  }
+}

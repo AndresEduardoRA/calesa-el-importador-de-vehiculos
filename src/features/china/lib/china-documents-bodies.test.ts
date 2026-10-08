@@ -174,6 +174,9 @@ const CHANGES: Record<string, BodyChange> = {
   },
   add_china_unit_state_requirement: {
     previous: '20261003210000_china_flow_config.sql',
+    // El umbral por requisito (paso 3a de chapería) le suma el parámetro de su gemela de USA, que rechaza:
+    // umbral-por-requisito.sql-parity.test.ts fija qué agrega.
+    redefinedBy: '20261008130000_umbral_por_requisito.sql',
     removed: [
       'v_label text;',
       `raise exception 'Una fase de China todavía no puede pedir un documento: los documentos de las unidades China no existen aún. Pedí un dato o una espera a una fase de otro flujo.'`,

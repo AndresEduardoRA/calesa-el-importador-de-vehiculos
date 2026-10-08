@@ -45,6 +45,10 @@ const FLOWS = [
     reader: 'vehicle_out_of_rule',
     impact: 'vehicle_requirement_impact',
     evaluator: '_vehicle_field_is_set',
+    // El umbral del requisito (20261008130000, umbral-por-requisito.sql-parity.test.ts): sólo USA lo
+    // tiene, y el evaluador lo recibe de la fila (`req`) o del candidato (`p_`).
+    rowThreshold: ', req.threshold_pct',
+    candidateThreshold: ', p_threshold_pct',
     catalog: '_vehicle_state_requirement_fields',
     entity: 'p_vehicle_id',
     docTypes: 'document_types',
@@ -61,6 +65,8 @@ const FLOWS = [
     reader: 'china_unit_out_of_rule',
     impact: 'china_unit_requirement_impact',
     evaluator: '_china_unit_field_is_set',
+    rowThreshold: '',
+    candidateThreshold: '',
     catalog: '_china_unit_state_requirement_fields',
     entity: 'p_unit_id',
     docTypes: 'china_document_types',
@@ -77,6 +83,8 @@ const FLOWS = [
     reader: 'part_item_out_of_rule',
     impact: 'part_item_requirement_impact',
     evaluator: '_part_item_field_is_set',
+    rowThreshold: '',
+    candidateThreshold: '',
     catalog: '_part_state_requirement_fields',
     entity: 'p_item_id',
     docTypes: 'part_document_types',
@@ -169,7 +177,7 @@ describe.each(FLOWS)('H3 — $name: el evaluador es el de la RPC', (flow) => {
   it('la lista de lo que falta llama al evaluador de datos y a la cuenta de H2, sobre requisitos bloqueantes, y redacta con el criterio de la RPC', () => {
     const src = sqlFunction(flow.missing).src
     expect(src).toContain(
-      `public.${flow.evaluator}(${flow.entity === 'p_vehicle_id' ? 'v' : flow.entity === 'p_unit_id' ? 'u' : 'i'}.id, req.field_key)`,
+      `public.${flow.evaluator}(${flow.entity === 'p_vehicle_id' ? 'v' : flow.entity === 'p_unit_id' ? 'u' : 'i'}.id, req.field_key${flow.rowThreshold})`,
     )
     expect(src).toContain(`public.${flow.counts}(`)
     expect(src).toContain('req.is_blocking')
@@ -191,7 +199,7 @@ describe.each(FLOWS)('H3 — $name: el evaluador es el de la RPC', (flow) => {
   it('el «cuántos quedarían» evalúa con el mismo evaluador y la misma cuenta por tipo', () => {
     const src = sqlFunction(flow.unmet).src
     expect(src).toContain(
-      `public.${flow.evaluator}(${flow.entity}, p_field_key)`,
+      `public.${flow.evaluator}(${flow.entity}, p_field_key${flow.candidateThreshold})`,
     )
     expect(src).toContain(
       `public.${flow.matching}(${flow.entity}, dt.id, p_allowed_mime_types)`,

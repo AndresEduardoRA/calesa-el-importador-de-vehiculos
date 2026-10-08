@@ -18,7 +18,7 @@ import {
 
 /** El requisito por el que se pregunta: uno que ya existe o uno que todavía no. */
 export type RequirementCandidate =
-  | { kind: 'field'; fieldKey: string }
+  | { kind: 'field'; fieldKey: string; thresholdPct?: number }
   | {
       kind: 'document'
       documentTypeId: string
@@ -36,7 +36,11 @@ export interface RequirementImpact {
 /** El candidato de un requisito que ya existe (con la forma que tiene hoy). Una espera no tiene. */
 export function candidateOf(r: FlowRequirement): RequirementCandidate | null {
   if (r.kind === 'field' && r.fieldKey != null) {
-    return { kind: 'field', fieldKey: r.fieldKey }
+    return {
+      kind: 'field',
+      fieldKey: r.fieldKey,
+      ...(r.thresholdPct != null ? { thresholdPct: r.thresholdPct } : {}),
+    }
   }
   if (r.kind === 'document' && r.documentTypeId != null) {
     return {

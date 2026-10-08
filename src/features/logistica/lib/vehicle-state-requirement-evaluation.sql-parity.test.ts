@@ -65,7 +65,10 @@ describe('change_vehicle_state evalúa cantidad, formato y dato (A5b)', () => {
   it('evalúa datos vía _vehicle_field_is_set, sólo requisitos kind = field bloqueantes', () => {
     const { src } = sqlFunction('change_vehicle_state')
     expect(src).toMatch(/kind = 'field'/)
-    expect(src).toMatch(/_vehicle_field_is_set\(p_vehicle_id, req\.field_key\)/)
+    // Con el umbral del requisito desde 20261008130000 (umbral-por-requisito.sql-parity.test.ts).
+    expect(src).toMatch(
+      /_vehicle_field_is_set\(p_vehicle_id, req\.field_key, req\.threshold_pct\)/,
+    )
   })
 
   it('_vehicle_field_is_set es SECURITY INVOKER (20261001170000) y filtra deleted_at', () => {

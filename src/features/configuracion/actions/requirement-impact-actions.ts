@@ -50,7 +50,13 @@ export async function previewRequirementImpact(
     p_state_id: stateId,
     p_kind: candidate.kind,
     ...(candidate.kind === 'field'
-      ? { p_field_key: candidate.fieldKey }
+      ? {
+          p_field_key: candidate.fieldKey,
+          // El umbral de un dato existe sólo en USA (vehicle_requirement_impact).
+          ...(flow === 'usa' && candidate.thresholdPct != null
+            ? { p_threshold_pct: candidate.thresholdPct }
+            : {}),
+        }
       : {
           p_document_type_id: candidate.documentTypeId,
           p_min_files: candidate.minFiles,

@@ -139,6 +139,10 @@ import {
 } from './vehicle-notes-probe'
 import { chaperiaProbeSql, parseChaperiaProbe } from './chaperia-probe'
 import {
+  parseUmbralPorRequisitoProbe,
+  umbralPorRequisitoProbeSql,
+} from './umbral-por-requisito-probe'
+import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
 } from './llegadas-reales-probe'
@@ -715,6 +719,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // Paso 2 de chapería/llegadas/vencimientos (docs/DECISIONES.md, 2026-10-08): la chapería — la
     // RPC, la definición única de «pagado» con la conversión por el dólar paralelo, y quién ve montos.
     chaperiaProbe: parseChaperiaProbe(psql(chaperiaProbeSql())),
+    // Paso 3a de chapería/llegadas/vencimientos (docs/DECISIONES.md, 2026-10-08): el umbral por
+    // requisito — con la columna en NULL todo da lo mismo que antes (contra un golden capturado antes de
+    // la migración), y el umbral de una clave de prueba llega al evaluador desde cada función.
+    umbralPorRequisitoProbe: parseUmbralPorRequisitoProbe(
+      psql(umbralPorRequisitoProbeSql()),
+    ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.

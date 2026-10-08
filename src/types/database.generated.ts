@@ -8243,6 +8243,7 @@ export type Database = {
           min_files: number
           notes: string | null
           state_id: string
+          threshold_pct: number | null
           wait_part_state_id: string | null
         }
         Insert: {
@@ -8258,6 +8259,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id: string
+          threshold_pct?: number | null
           wait_part_state_id?: string | null
         }
         Update: {
@@ -8273,6 +8275,7 @@ export type Database = {
           min_files?: number
           notes?: string | null
           state_id?: string
+          threshold_pct?: number | null
           wait_part_state_id?: string | null
         }
         Relationships: [
@@ -10321,7 +10324,11 @@ export type Database = {
         }[]
       }
       _vehicle_field_is_set: {
-        Args: { p_field_key: string; p_vehicle_id: string }
+        Args: {
+          p_field_key: string
+          p_threshold?: number
+          p_vehicle_id: string
+        }
         Returns: boolean
       }
       _vehicle_out_of_rule_missing: {
@@ -10372,6 +10379,7 @@ export type Database = {
           p_kind: string
           p_max_files: number
           p_min_files: number
+          p_threshold_pct?: number
           p_vehicle_id: string
         }
         Returns: string
@@ -10381,6 +10389,12 @@ export type Database = {
         Returns: {
           field_key: string
           label: string
+        }[]
+      }
+      _vehicle_state_requirement_threshold_fields: {
+        Args: never
+        Returns: {
+          field_key: string
         }[]
       }
       _vehicle_trash_wait_lift_rows: {
@@ -10411,6 +10425,7 @@ export type Database = {
           p_min_files?: number
           p_notes?: string
           p_state_id: string
+          p_threshold_pct?: number
         }
         Returns: string
       }
@@ -10438,6 +10453,7 @@ export type Database = {
           p_min_files?: number
           p_notes?: string
           p_state_id: string
+          p_threshold_pct?: number
         }
         Returns: string
       }
@@ -10465,6 +10481,7 @@ export type Database = {
           p_min_files?: number
           p_notes?: string
           p_state_id: string
+          p_threshold_pct?: number
         }
         Returns: string
       }
@@ -12044,6 +12061,7 @@ export type Database = {
           p_max_files?: number
           p_min_files?: number
           p_state_id: string
+          p_threshold_pct?: number
         }
         Returns: {
           checked: number

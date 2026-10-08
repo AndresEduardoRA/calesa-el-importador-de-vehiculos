@@ -264,15 +264,18 @@ describe('la migración', () => {
     expect(code).not.toMatch(
       /FUNCTION\s+"?public"?\."?set_vehicle_shipment_transport/i,
     )
-    // Y la última que redefine change_vehicle_state sigue siendo S1.
-    const last = historyFiles()
-      .filter((f) =>
-        /CREATE OR REPLACE FUNCTION "public"\."change_vehicle_state"\(/.test(
-          readMigration(f),
-        ),
-      )
-      .at(-1)
-    expect(last).toBe('20261008100000_vehicle_notes.sql')
+    // Y no está entre las que la redefinen: después de S1, la única es la del umbral por requisito
+    // (paso 3a), que parte del cuerpo de S1 (umbral-por-requisito.sql-parity.test.ts).
+    const definers = historyFiles().filter((f) =>
+      /CREATE OR REPLACE FUNCTION "public"\."change_vehicle_state"\(/.test(
+        readMigration(f),
+      ),
+    )
+    expect(definers).not.toContain(FILE)
+    expect(definers.slice(-2)).toEqual([
+      '20261008100000_vehicle_notes.sql',
+      '20261008130000_umbral_por_requisito.sql',
+    ])
   })
 
   it('la cabecera trae la consulta de solo lectura para producción', () => {
