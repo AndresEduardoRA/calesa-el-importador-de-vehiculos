@@ -141,6 +141,10 @@ select
   -- se aplique la tabla no existe en producción y nombrarla acá abortaría el script entero (la misma
   -- lección del 2026-09-18). Si se vuelve a medir con ella aplicada, descomentar la línea:
   --   coalesce((select count(*) from public.vehicle_notes n where n.vehicle_id = v.id), 0) as notas_total,
+  -- public.vehicle_bodywork (paso 2 de chapería, 20261008120000) nace después de esta medición, por la
+  -- misma razón que vehicle_notes: hasta que esa migración se aplique, nombrarla abortaría el script.
+  -- Con ella aplicada, descomentar:
+  --   coalesce((select count(*) from public.vehicle_bodywork b where b.vehicle_id = v.id), 0) as chaperia_total,
   coalesce((select count(*) from public.vehicle_follow_ups f where f.vehicle_id = v.id), 0) as seguimientos_total,
   coalesce((select count(*) from public.vehicle_follow_ups f where f.vehicle_id = v.id and f.deleted_at is null), 0) as seguimientos_activos,
   coalesce(rpv.reportes_total, 0) as reportes_total,

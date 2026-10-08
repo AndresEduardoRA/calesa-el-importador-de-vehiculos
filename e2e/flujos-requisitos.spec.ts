@@ -122,9 +122,10 @@ test('un requisito de dato y uno de documento (PDF, 2 a 4) bloquean la fase y lu
   await page.keyboard.press('Escape')
 
   // ── 4. Cumplir el requisito de dato: cargar la Naviera en «Transporte» ──
+  // Acotado a la tarjeta: desde el paso 2 la ficha tiene también el «Editar» de «Chapería».
   await page
+    .getByTestId('transport-card')
     .getByRole('button', { name: /Completar transporte|Editar/ })
-    .last()
     .click()
   const carrierSelect = page.locator('select[name="carrier_company_id"]')
   await carrierSelect.selectOption({ index: 1 })

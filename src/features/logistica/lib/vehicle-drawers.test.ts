@@ -195,6 +195,24 @@ describe('plataTileSummary', () => {
     expect(out.value).toBe('$4,819')
     expect(out.hint).toBe('')
   })
+
+  it('con chapería: suma «Chapería 30 %» al margen, sin «de umbral» (paso 2)', () => {
+    const out = plataTileSummary({
+      expensesTotalUsd: 4819,
+      margin: { quotedTotalUsd: 5240, marginUsd: 23665 },
+      bodyworkHint: 'Chapería 30 %',
+    })
+    expect(out.hint).toBe('margen $23,665 · Chapería 30 %')
+  })
+
+  it('con chapería y sin margen: sólo la chapería', () => {
+    const out = plataTileSummary({
+      expensesTotalUsd: 4819,
+      margin: null,
+      bodyworkHint: 'Chapería 30 %',
+    })
+    expect(out.hint).toBe('Chapería 30 %')
+  })
 })
 
 describe('relationsTileSummary', () => {

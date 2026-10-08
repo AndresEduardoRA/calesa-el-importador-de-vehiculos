@@ -484,7 +484,8 @@ begin
         (11,'rbac.role.write'),
         (12,'rbac.user_role.write'),
         (13,'rbac.smoke.nonexistent.key'),
-        (14,'logistics.section.read')
+        (14,'logistics.section.read'),
+        (15,'logistics.bodywork.write')
       ) v(ord, key) order by v.ord
     loop
       v_res   := null;

@@ -81,20 +81,26 @@ export function documentsTileSummary({
 }
 
 /**
- * *Plata* — gastado de presupuestado · margen.
+ * *Plata* — gastado de presupuestado · margen · chapería.
  *
  * `margin: null` cubre DOS casos que se pintan igual a propósito: sin
  * `logistics.margin.read` (RLS/permiso) y con permiso pero sin cotización
  * activa (nada que presupuestar todavía). En los dos, la carátula muestra
  * solo lo gastado — nunca "$0" de margen, que leería como "no ganamos nada"
  * en vez de "no sé".
+ *
+ * `bodyworkHint` («Chapería 30 %», de `plataBodyworkHint`) llega sólo con
+ * presupuesto de chapería y a quien lee los pagos; si no, `null` y la carátula
+ * queda como era. Sin umbral todavía (paso 3): no dice «de 50 %».
  */
 export function plataTileSummary({
   expensesTotalUsd,
   margin,
+  bodyworkHint = null,
 }: {
   expensesTotalUsd: number
   margin: MarginSummary | null
+  bodyworkHint?: string | null
 }): DrawerTileSummary {
   const value =
     margin?.quotedTotalUsd != null
@@ -103,7 +109,12 @@ export function plataTileSummary({
 
   return {
     value,
-    hint: margin?.marginUsd != null ? `margen ${fmtUsd(margin.marginUsd)}` : '',
+    hint: [
+      margin?.marginUsd != null ? `margen ${fmtUsd(margin.marginUsd)}` : null,
+      bodyworkHint,
+    ]
+      .filter((p): p is string => p != null)
+      .join(' · '),
   }
 }
 

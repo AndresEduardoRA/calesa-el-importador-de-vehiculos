@@ -54,6 +54,7 @@ export type PermissionKey =
   | 'logistics.document.write'
   | 'logistics.expense.write'
   | 'logistics.transport.write'
+  | 'logistics.bodywork.write'
   | 'logistics.customs.write'
   | 'logistics.catalog.write'
   | 'logistics.margin.read'
@@ -195,6 +196,10 @@ export type VehicleDocument = Tables<'vehicle_documents'>
 /** Una nota del bloc de un vehículo USA (S1). `history_id` ≠ null = la nota de un cambio de fase. */
 export type VehicleNote = Tables<'vehicle_notes'>
 export type VehicleNoteDocument = Tables<'vehicle_note_documents'>
+/** La chapería de un vehículo USA (paso 2): presupuesto, moneda y chapista. Se escribe por `set_vehicle_bodywork`. */
+export type VehicleBodywork = Tables<'vehicle_bodywork'>
+/** `vehicle_payments.purpose` es `text` + CHECK: sólo los `'bodywork'` cuentan para la chapería. */
+export type VehiclePaymentPurpose = 'vehicle' | 'bodywork'
 export type VehicleExpense = Tables<'vehicle_expenses'>
 export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
 // `kind` es `text` + CHECK en la base (no un enum nativo), así que

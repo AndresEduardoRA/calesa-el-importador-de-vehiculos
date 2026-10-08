@@ -101,6 +101,10 @@ INSERT INTO public.role_permissions (role_id, permission_key, granted_by, grante
   ('8622a3bb-6ba6-4d20-af65-206cd19b78d1', 'logistics.state_config.write', NULL, '2026-09-14 09:41:31.116719+00'),
   ('d343b8f9-a97f-4533-87dd-d477bf5e2a3e', 'logistics.transport.write', NULL, '2026-10-06 03:05:39.949359+00'),
   ('8622a3bb-6ba6-4d20-af65-206cd19b78d1', 'logistics.transport.write', NULL, '2026-10-06 03:05:39.949359+00'),
+  -- logistics.bodywork.write: la siembra 20261008120000_chaperia.sql en producción (a cada rol con
+  -- logistics.transport.write); acá se repite porque este archivo trunca role_permissions.
+  ('d343b8f9-a97f-4533-87dd-d477bf5e2a3e', 'logistics.bodywork.write', NULL, '2026-10-08 12:00:00+00'),
+  ('8622a3bb-6ba6-4d20-af65-206cd19b78d1', 'logistics.bodywork.write', NULL, '2026-10-08 12:00:00+00'),
   ('d343b8f9-a97f-4533-87dd-d477bf5e2a3e', 'parts.project.read', NULL, '2026-10-06 03:37:23.497168+00'),
   ('d343b8f9-a97f-4533-87dd-d477bf5e2a3e', 'parts.catalog.write', NULL, '2026-10-06 03:37:23.497168+00'),
   ('8622a3bb-6ba6-4d20-af65-206cd19b78d1', 'parts.project.read', NULL, '2026-10-06 03:37:23.497168+00'),

@@ -6428,3 +6428,72 @@ export function setChileArrivalBehindTheApp(
     `update vehicle_transport set chile_arrived_at = '${date}' where vehicle_id = '${vehicleId}'`,
   )
 }
+
+// ── Chapería (paso 2 de chapería/llegadas/vencimientos) ──────────────────────────────────────
+
+export interface BodyworkFixture {
+  vehicleId: string
+  leadId: string
+  vehicleName: string
+}
+
+/**
+ * Un vehículo USA con un cliente (lead del dueño, `current_lead_id`), sin fila de chapería y sin
+ * fase: la tarjeta «Chapería» arranca en «Sin presupuesto» y el acordeón «Pagos» de la ficha
+ * comercial deja registrar pagos.
+ */
+export function createBodyworkFixture(): BodyworkFixture {
+  const stamp = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const leadId = psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('E2E Chapería cliente ${stamp}', '+591 6${String(stamp).slice(-7)}', '${ownerId}')
+    returning id`)
+  const vehicleName = `E2E Chapería ${stamp}`
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, created_by, current_lead_id)
+    values ('E2E-CHAP-${stamp}', '${vehicleName}', '${ownerId}', '${leadId}')
+    returning id`)
+  return { vehicleId, leadId, vehicleName }
+}
+
+/** Borra lo creado: los pagos y el vehículo (la chapería cascadea con él) y después el lead. */
+export function cleanupBodyworkFixture(fixture: BodyworkFixture): void {
+  psql(`delete from vehicle_payments where vehicle_id = '${fixture.vehicleId}'`)
+  psql(`delete from vehicles where id = '${fixture.vehicleId}'`)
+  psql(`delete from lead_advisors where lead_id = '${fixture.leadId}'`)
+  psql(`delete from leads where id = '${fixture.leadId}'`)
+}
+
+/** Un pago CONFIRMADO del vehículo, cargado por detrás de la app (como el que ya existía en producción). */
+export function insertConfirmedVehiclePayment(
+  fixture: BodyworkFixture,
+  concept: string,
+  amountUsd: number,
+): string {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  return psql(`
+    insert into vehicle_payments (vehicle_id, lead_id, concept, amount_usd, is_confirmed, created_by)
+    values ('${fixture.vehicleId}', '${fixture.leadId}', '${concept}', ${amountUsd}, true, '${ownerId}')
+    returning id`)
+}
+
+/** La fila de `vehicle_bodywork` como la guarda la base: `presupuesto|moneda|taller`. */
+export function bodyworkRow(vehicleId: string): string {
+  return psql(`
+    select coalesce(b.budget_amount::text, '') || '|' || b.budget_currency || '|' || coalesce(c.name, '')
+      from vehicle_bodywork b left join contact_companies c on c.id = b.shop_company_id
+     where b.vehicle_id = '${vehicleId}'`)
+}
+
+/** Los propósitos de los pagos de un vehículo, por concepto: `concepto=propósito`, ordenados. */
+export function paymentPurposes(vehicleId: string): string[] {
+  const out = psql(`
+    select string_agg(concept || '=' || purpose, ',' order by concept)
+      from vehicle_payments where vehicle_id = '${vehicleId}' and deleted_at is null`)
+  return out ? out.split(',') : []
+}

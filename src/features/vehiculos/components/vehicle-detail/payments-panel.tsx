@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Wallet, RotateCcw } from 'lucide-react'
+import { Loader2, Wallet, RotateCcw, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { fmtUsd, fmtBob, fmtDate, paymentMethodLabel } from '@/lib/utils'
-import type { VehiclePayment } from '@/types/database'
+import type { VehiclePayment, VehiclePaymentPurpose } from '@/types/database'
 import type { ActionResult } from '@/features/vehiculos/types'
 import { AddPayment } from './add-payment'
 
@@ -31,16 +31,48 @@ export function PaymentsPanel({
   isAdminOrOwner,
   onAddPayment,
   onSetRefund,
+  onSetPurpose,
+  bodyworkLine = null,
 }: {
   payments: VehiclePayment[]
   leadId: string | null
   isAdminOrOwner: boolean
   onAddPayment: (fd: FormData) => Promise<ActionResult>
   onSetRefund?: (paymentId: string, fd: FormData) => Promise<ActionResult>
+  /** Marca o desmarca un pago como de chapería (hoy sólo el dueño, por la RLS de pagos). */
+  onSetPurpose?: (
+    paymentId: string,
+    purpose: VehiclePaymentPurpose,
+  ) => Promise<ActionResult>
+  /** «Chapería: pagado $300 de $1,000», ya redactado (`bodyworkPaidLine`); `null` = no se muestra. */
+  bodyworkLine?: string | null
 }) {
   const router = useRouter()
   const [managingRefund, setManagingRefund] = useState<string | null>(null)
   const [refundBusy, setRefundBusy] = useState(false)
+  const [purposeBusy, setPurposeBusy] = useState<string | null>(null)
+
+  async function togglePurpose(p: VehiclePayment) {
+    if (!onSetPurpose) {
+      return
+    }
+    setPurposeBusy(p.id)
+    const res = await onSetPurpose(
+      p.id,
+      p.purpose === 'bodywork' ? 'vehicle' : 'bodywork',
+    )
+    setPurposeBusy(null)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success(
+      p.purpose === 'bodywork'
+        ? 'El pago ya no cuenta para la chapería'
+        : 'Pago marcado como de chapería',
+    )
+    router.refresh()
+  }
 
   const paidUsd = payments
     .filter((p) => p.is_confirmed)
@@ -82,6 +114,16 @@ export function PaymentsPanel({
         </h2>
         {leadId && <AddPayment action={onAddPayment} leadId={leadId} />}
       </div>
+
+      {bodyworkLine && (
+        <p
+          className="flex items-center gap-1.5 text-sm text-(--color-ink-soft)"
+          data-testid="bodywork-paid-line"
+        >
+          <Wrench size={14} className="text-(--color-copper-ink)" />
+          {bodyworkLine}
+        </p>
+      )}
 
       {!leadId ? (
         <p className="text-sm text-(--color-ink-faint)">
@@ -127,7 +169,7 @@ export function PaymentsPanel({
                   const netBob =
                     (p.amount_bob ?? 0) - (p.refund_amount_bob ?? 0)
                   return (
-                    <>
+                    <Fragment key={p.id}>
                       <tr
                         key={p.id}
                         className="border-b border-(--color-line)/60"
@@ -135,6 +177,11 @@ export function PaymentsPanel({
                         <td className="py-2 pr-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {p.concept}
+                            {p.purpose === 'bodywork' && (
+                              <span className="badge badge-copper">
+                                Chapería
+                              </span>
+                            )}
                             {!p.is_confirmed && (
                               <span className="text-xs text-(--color-rust)">
                                 pendiente
@@ -295,17 +342,32 @@ export function PaymentsPanel({
                           className="border-b border-(--color-line)/40"
                         >
                           <td colSpan={5} className="pb-2 pt-0">
-                            <button
-                              type="button"
-                              onClick={() => setManagingRefund(p.id)}
-                              className="flex items-center gap-1 text-xs text-(--color-ink-faint) hover:text-(--color-copper)"
-                            >
-                              <RotateCcw size={11} /> Gestionar devolución
-                            </button>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <button
+                                type="button"
+                                onClick={() => setManagingRefund(p.id)}
+                                className="flex items-center gap-1 text-xs text-(--color-ink-faint) hover:text-(--color-copper)"
+                              >
+                                <RotateCcw size={11} /> Gestionar devolución
+                              </button>
+                              {onSetPurpose && (
+                                <button
+                                  type="button"
+                                  disabled={purposeBusy === p.id}
+                                  onClick={() => togglePurpose(p)}
+                                  className="flex items-center gap-1 text-xs text-(--color-ink-faint) hover:text-(--color-copper)"
+                                >
+                                  <Wrench size={11} />{' '}
+                                  {p.purpose === 'bodywork'
+                                    ? 'No es de chapería'
+                                    : 'Marcar como chapería'}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   )
                 })}
               </tbody>

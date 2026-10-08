@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { boliviaToday } from '@/lib/dates'
+import type { VehiclePaymentPurpose } from '@/types/database'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
 
@@ -136,12 +137,50 @@ export async function addVehiclePayment(vehicleId: string, formData: FormData) {
     reference: s(formData.get('reference')),
     note: s(formData.get('note')),
     is_confirmed: formData.get('is_confirmed') === 'on',
+    // «Es pago de chapería»: sólo los marcados cuentan para el % de la chapería del vehículo.
+    purpose: formData.get('is_bodywork') === 'on' ? 'bodywork' : 'vehicle',
     created_by: user.id,
   })
   if (error) {
     return { error: error.message }
   }
   revalidatePath(`/vehiculos/usa/${vehicleId}`)
+  revalidatePath(`/logistica/vehiculo/${vehicleId}`)
+  return { ok: true }
+}
+
+/**
+ * Marca (o desmarca) un pago ya registrado como de chapería. Hace falta para los que se cargaron
+ * antes de que existiera la casilla. Escribe directo bajo la RLS de `vehicle_payments` (hoy, sólo
+ * el dueño edita pagos) y lo audita `log_payment_changes`. Si la RLS no deja tocar la fila el
+ * UPDATE no da error, sólo 0 filas: se pide la fila de vuelta para decirlo en vez de callar.
+ */
+export async function setVehiclePaymentPurpose(
+  vehicleId: string,
+  paymentId: string,
+  purpose: VehiclePaymentPurpose,
+) {
+  if (purpose !== 'vehicle' && purpose !== 'bodywork') {
+    return { error: 'Propósito de pago inválido.' }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('vehicle_payments')
+    .update({ purpose })
+    .eq('id', paymentId)
+    .eq('vehicle_id', vehicleId)
+    .select('id')
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    return {
+      error:
+        'No se pudo cambiar el pago: sólo el dueño edita pagos, y el pago tiene que seguir vivo.',
+    }
+  }
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
+  revalidatePath(`/logistica/vehiculo/${vehicleId}`)
   return { ok: true }
 }
 

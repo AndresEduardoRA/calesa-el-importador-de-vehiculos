@@ -96,6 +96,16 @@ export function AddPayment({
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="is_confirmed" /> Confirmado
           </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="is_bodywork" className="mt-0.5" />
+            <span>
+              Es pago de chapería
+              <span className="block text-xs text-(--color-ink-faint)">
+                Sólo los pagos marcados así cuentan para el % pagado de la
+                chapería. Siguen sumando al total del vehículo.
+              </span>
+            </span>
+          </label>
           <div className="flex gap-2 border-t border-(--color-line) pt-3">
             <button
               type="submit"

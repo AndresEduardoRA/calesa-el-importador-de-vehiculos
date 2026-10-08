@@ -7047,6 +7047,82 @@ export type Database = {
           },
         ]
       }
+      vehicle_bodywork: {
+        Row: {
+          budget_amount: number | null
+          budget_currency: string
+          created_at: string
+          notes: string | null
+          shop_company_id: string | null
+          updated_at: string
+          updated_by: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          budget_amount?: number | null
+          budget_currency?: string
+          created_at?: string
+          notes?: string | null
+          shop_company_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          budget_amount?: number | null
+          budget_currency?: string
+          created_at?: string
+          notes?: string | null
+          shop_company_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'vehicle_bodywork_shop_company_id_fkey'
+            columns: ['shop_company_id']
+            isOneToOne: false
+            referencedRelation: 'contact_companies'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_bodywork_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_bodywork_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'logistics_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_bodywork_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'logistics_vehicles_scoped'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_bodywork_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'quote_picker_vehicles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'vehicle_bodywork_vehicle_id_fkey'
+            columns: ['vehicle_id']
+            isOneToOne: true
+            referencedRelation: 'vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       vehicle_documents: {
         Row: {
           created_at: string
@@ -7717,6 +7793,7 @@ export type Database = {
           note: string | null
           payment_date: string
           payment_method: Database['public']['Enums']['payment_method']
+          purpose: string
           reference: string | null
           refund_amount_bob: number | null
           refund_amount_usd: number | null
@@ -7745,6 +7822,7 @@ export type Database = {
           note?: string | null
           payment_date?: string
           payment_method?: Database['public']['Enums']['payment_method']
+          purpose?: string
           reference?: string | null
           refund_amount_bob?: number | null
           refund_amount_usd?: number | null
@@ -7773,6 +7851,7 @@ export type Database = {
           note?: string | null
           payment_date?: string
           payment_method?: Database['public']['Enums']['payment_method']
+          purpose?: string
           reference?: string | null
           refund_amount_bob?: number | null
           refund_amount_usd?: number | null
@@ -9919,6 +9998,7 @@ export type Database = {
       }
     }
     Functions: {
+      _app_bob_per_usd: { Args: never; Returns: number }
       _china_quote_units_blocker: {
         Args: {
           p_import_source: string
@@ -10197,6 +10277,21 @@ export type Database = {
       _user_has_permission: {
         Args: { p_key: string; p_user_id: string }
         Returns: boolean
+      }
+      _vehicle_bodywork_truth: {
+        Args: { p_vehicle_id: string }
+        Returns: {
+          bob_per_usd: number
+          budget_amount: number
+          budget_currency: string
+          converted_count: number
+          converted_source_amount: number
+          paid_amount: number
+          paid_pct: number
+          payer_lead_ids: string[]
+          unconverted_count: number
+          unconverted_source_amount: number
+        }[]
       }
       _vehicle_customs_fact: {
         Args: { p_key: string; p_vehicle_id: string }
@@ -11743,6 +11838,17 @@ export type Database = {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
       }
+      set_vehicle_bodywork: {
+        Args: {
+          p_budget_amount?: number
+          p_budget_currency?: string
+          p_expected_updated_at?: string
+          p_notes?: string
+          p_shop_company_id?: string
+          p_vehicle_id: string
+        }
+        Returns: undefined
+      }
       set_vehicle_shipment_transport: {
         Args: {
           p_expected_updated_at: string
@@ -11872,6 +11978,38 @@ export type Database = {
       validate_quote_formula_params: {
         Args: { p_params: Json; p_source: string }
         Returns: string
+      }
+      vehicle_bodywork_shop_options: {
+        Args: never
+        Returns: {
+          id: string
+          name: string
+          phone: string
+        }[]
+      }
+      vehicle_bodywork_status: {
+        Args: { p_vehicle_ids: string[] }
+        Returns: {
+          bob_per_usd: number
+          budget_amount: number
+          budget_currency: string
+          can_read_amounts: boolean
+          converted_count: number
+          converted_source_amount: number
+          has_row: boolean
+          meets_threshold: boolean
+          notes: string
+          paid_amount: number
+          paid_pct: number
+          shop_company_id: string
+          shop_name: string
+          shop_phone: string
+          unconverted_count: number
+          unconverted_source_amount: number
+          updated_at: string
+          vehicle_id: string
+          workshop_arrived_at: string
+        }[]
       }
       vehicle_customs_facts: {
         Args: { p_vehicle_ids: string[] }

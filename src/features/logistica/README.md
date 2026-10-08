@@ -2202,6 +2202,17 @@ leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la navie
   repite la regla (`lib/transport-real-dates.ts`) para avisar antes. La edición en grupo
   (`set_vehicle_shipment_transport`) no las aprende (lista blanca), pero el trigger rechaza una salida
   posterior a una llegada ya cargada, nombrando el vehículo. `docs/DECISIONES.md`, 2026-10-08.
+- **La tarjeta «Chapería» (paso 2, 2026-10-08)**, debajo de «Transporte» en `/logistica/vehiculo/[id]`
+  (`components/vehicle-bodywork-card.tsx`, montada por la página como `customsCard`): presupuesto y moneda
+  (USD | BOB), el chapista (empresa de Contactos con categoría `taller`; nombre y teléfono LEÍDOS de
+  Contactos, no copiados), «Pagado X %» sólo a quien lee los pagos del vehículo, la llegada al chapista de
+  sólo lectura y los avisos de conversión. Se escribe sólo por `set_vehicle_bodywork` (DEFINER,
+  `logistics.bodywork.write`, PT409, auditada; `actions/vehicle-bodywork-actions.ts`) y se lee por
+  `vehicle_bodywork_status` (`queries/vehicle-bodywork.ts`). Lo pagado lo define UNA función,
+  `_vehicle_bodywork_truth`: pagos con `purpose = 'bodywork'`, confirmados, sin devolución y vivos; los de
+  la otra moneda, convertidos con el dólar paralelo de la app (`quote_blue_dollar`, fuente fija). La
+  casilla «Es pago de chapería» y el cambio de propósito viven en el panel de Pagos de la ficha comercial.
+  Sin umbral todavía (paso 3). `docs/DECISIONES.md`, 2026-10-08.
 - **La marca de fase «Se puede asignar contenedor» (H9)**: `vehicle_states.allows_container_assignment`
   (nace encendida en todas las fases) dice en qué fases se puede asignar un contenedor **y** la
   referencia de embarque (booking / BL) del vehículo; se enciende y apaga por fase desde el

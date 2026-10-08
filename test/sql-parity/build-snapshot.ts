@@ -137,6 +137,7 @@ import {
   parseVehicleNotesProbe,
   vehicleNotesProbeSql,
 } from './vehicle-notes-probe'
+import { chaperiaProbeSql, parseChaperiaProbe } from './chaperia-probe'
 import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
@@ -711,6 +712,9 @@ export function buildSnapshot(): SchemaSnapshot {
     llegadasRealesProbe: parseLlegadasRealesProbe(
       psql(llegadasRealesProbeSql()),
     ),
+    // Paso 2 de chapería/llegadas/vencimientos (docs/DECISIONES.md, 2026-10-08): la chapería — la
+    // RPC, la definición única de «pagado» con la conversión por el dólar paralelo, y quién ve montos.
+    chaperiaProbe: parseChaperiaProbe(psql(chaperiaProbeSql())),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.

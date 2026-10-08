@@ -17,6 +17,10 @@ import { getAvgDaysByPhase } from '@/features/logistica/queries/logistics-metric
 import { VehiclePartsCard } from '@/features/repuestos/components/vehiculo/vehicle-parts-card'
 import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-card'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { getVehicleBodyworkCard } from '@/features/logistica/queries/vehicle-bodywork'
+import { saveVehicleBodywork } from '@/features/logistica/actions/vehicle-bodywork-actions'
+import { plataBodyworkHint } from '@/features/logistica/lib/bodywork'
+import { getPerspective } from '@/lib/layout/perspective'
 import { getVehicleTimeline } from '@/features/logistica/queries/vehicle-timeline'
 import { VehicleNotesBlock } from '@/features/logistica/components/vehicle-notes'
 import { countTimelineNotes } from '@/features/logistica/lib/vehicle-timeline'
@@ -34,7 +38,10 @@ import {
   removeVehicleFromCustomsDeclaration,
   updateCustomsDeclaration,
 } from '@/features/logistica/actions/customs-actions'
-import { VehicleCustomsCard } from '@/features/logistica/components'
+import {
+  VehicleBodyworkCard,
+  VehicleCustomsCard,
+} from '@/features/logistica/components'
 import { daysSince } from '@/features/logistica/lib/days-in-state'
 import { VehicleRelationsSection } from '@/features/logistica/components/vehicle-page'
 import { changeVehicleStatePhase } from '@/features/logistica/actions/actions'
@@ -85,16 +92,19 @@ export default async function VehicleLogisticsPage({
   // `getLogisticsPermissions()` ya intersecta el rol real con la perspectiva
   // simulada (permisos_efectivos = permisos(rol_real) ∩ permisos(perspectiva)),
   // así que no hace falta repetir esa lógica acá.
-  const [flow, permissions, drawerContext, phaseDurations] = await Promise.all([
-    getVehicleFlow(id, roleSubjects),
-    getLogisticsPermissions(),
-    getLogisticsDrawerContext(),
-    // Vista PRE-AGREGADA, una fila por fase: se consulta entera y sin acotar
-    // por ids, que es la excepción que `CLAUDE.md` contempla. Alimenta el
-    // denominador de "N d · lo normal acá son M": contra el promedio real, no
-    // contra `stale_after_days`, que está en NULL en las 12 fases.
-    getAvgDaysByPhase(),
-  ])
+  const [flow, permissions, drawerContext, phaseDurations, perspective] =
+    await Promise.all([
+      getVehicleFlow(id, roleSubjects),
+      getLogisticsPermissions(),
+      getLogisticsDrawerContext(),
+      // Vista PRE-AGREGADA, una fila por fase: se consulta entera y sin acotar
+      // por ids, que es la excepción que `CLAUDE.md` contempla. Alimenta el
+      // denominador de "N d · lo normal acá son M": contra el promedio real, no
+      // contra `stale_after_days`, que está en NULL en las 12 fases.
+      getAvgDaysByPhase(),
+      // Admin y dueño administran Contactos: el «cargalo en Contactos» de la chapería va con enlace.
+      getPerspective(),
+    ])
   if (!flow || !flow.logistics.hasAccess) {
     notFound()
   }
@@ -136,6 +146,7 @@ export default async function VehicleLogisticsPage({
     waitEntries,
     belongsTo,
     timeline,
+    bodyworkCard,
   ] = await Promise.all([
     getVehicleMargin(id, permissions.canReadMargin),
     getVehicleTransportCard(id, permissions.canWriteTransport),
@@ -153,6 +164,9 @@ export default async function VehicleLogisticsPage({
     getVehicleBelongsTo(id),
     // El bloc de notas: la línea de tiempo (cambios de fase + notas sueltas, con documentos).
     getVehicleTimeline(id),
+    // La chapería (`vehicle_bodywork_status`): los montos sólo a quien lee los pagos; los talleres
+    // del selector sólo con `logistics.bodywork.write`.
+    getVehicleBodyworkCard(id, permissions.canWriteBodywork),
   ])
 
   // Las URL firmadas que `getVehicleLogisticsData` ya generó para el cajón Documentos: el bloc
@@ -272,6 +286,20 @@ export default async function VehicleLogisticsPage({
             canWrite={logistics.hasAccess}
             canAttach={permissions.canWriteDocuments}
           />
+        }
+        bodyworkHint={plataBodyworkHint(bodyworkCard.status)}
+        bodyworkCard={
+          bodyworkCard.status ? (
+            <VehicleBodyworkCard
+              status={bodyworkCard.status}
+              shopOptions={bodyworkCard.shopOptions}
+              canWrite={permissions.canWriteBodywork}
+              canEditContacts={
+                perspective.role === 'admin' || perspective.role === 'owner'
+              }
+              onSave={saveVehicleBodywork.bind(null, id)}
+            />
+          ) : null
         }
         customsCard={
           <VehicleCustomsCard

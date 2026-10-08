@@ -1,14 +1,21 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:88ab7021473467748c5e488e916ee1c18a977177c1619dc9bc0ed954384d85eb",
+  "migrationsDigest": "sha256:1840d35230fd98021c4c0139de06d325322235696956256f7702d5155778fdbe",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
     "20261007120002_storage_y_cron.sql",
     "20261008100000_vehicle_notes.sql",
-    "20261008110000_llegadas_reales.sql"
+    "20261008110000_llegadas_reales.sql",
+    "20261008120000_chaperia.sql"
   ],
   "functions": {
+    "_app_bob_per_usd": {
+      "src": "\n  select case when s.quote_blue_dollar > 0 then s.quote_blue_dollar end\n    from public.app_settings s\n   where s.id = 1;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "_china_quote_units_blocker": {
       "src": "\n  SELECT CASE\n    WHEN p_import_source IS DISTINCT FROM 'china'\n      THEN 'no es una venta China (sólo esas crean unidades China)'\n    WHEN p_kind IS DISTINCT FROM 'final'\n      THEN 'todavía es preliminar: las unidades se crean cuando la venta es final'\n    WHEN p_status = 'invalid'\n      THEN 'está invalidada'\n    WHEN p_status IS DISTINCT FROM 'active'\n      THEN 'está reportada'\n    WHEN p_office_vehicle_id IS NOT NULL\n      THEN 'es de una unidad de Oficina (ya tiene un vehículo físico y no viaja desde China)'\n  END\n",
       "args": "p_import_source text, p_kind text, p_status text, p_office_vehicle_id uuid",
@@ -260,6 +267,12 @@
       "args": "p_batch_id uuid, p_actor uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "_vehicle_bodywork_truth": {
+      "src": "\n#variable_conflict use_column\ndeclare\n  v_b   public.vehicle_bodywork;\n  v_pay record;\nbegin\n  bob_per_usd               := public._app_bob_per_usd();\n  converted_count           := 0;\n  converted_source_amount   := 0;\n  unconverted_count         := 0;\n  unconverted_source_amount := 0;\n  payer_lead_ids            := '{}'::uuid[];\n\n  select * into v_b from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id;\n  if not found then\n    return next;  -- sin fila: sin presupuesto ni moneda, nada que medir (una fila, contadores en 0)\n    return;\n  end if;\n\n  budget_amount   := v_b.budget_amount;\n  budget_currency := v_b.budget_currency;\n  paid_amount     := 0;\n\n  -- Cuentan: marcados chapería, confirmados, sin ninguna devolución y vivos. Una reserva o una cuota\n  -- del mismo vehículo (purpose = 'vehicle') no suman; la reserva perdedora de confirm_reservation\n  -- nace con refund_status = 'pending' y tampoco.\n  for v_pay in\n    select p.lead_id, p.amount_usd, p.amount_bob\n      from public.vehicle_payments p\n     where p.vehicle_id = p_vehicle_id\n       and p.purpose = 'bodywork'\n       and p.is_confirmed\n       and p.refund_status = 'none'\n       and p.deleted_at is null\n  loop\n    if not (v_pay.lead_id = any (payer_lead_ids)) then\n      payer_lead_ids := payer_lead_ids || v_pay.lead_id;\n    end if;\n\n    if budget_currency = 'USD' then\n      if v_pay.amount_usd is not null then\n        paid_amount := paid_amount + v_pay.amount_usd;           -- su columna: tal cual\n      elsif bob_per_usd is not null then\n        paid_amount := paid_amount + v_pay.amount_bob / bob_per_usd;\n        converted_count := converted_count + 1;\n        converted_source_amount := converted_source_amount + v_pay.amount_bob;\n      else\n        unconverted_count := unconverted_count + 1;              -- sin tasa: no cuenta\n        unconverted_source_amount := unconverted_source_amount + v_pay.amount_bob;\n      end if;\n    else\n      if v_pay.amount_bob is not null then\n        paid_amount := paid_amount + v_pay.amount_bob;\n      elsif bob_per_usd is not null then\n        paid_amount := paid_amount + v_pay.amount_usd * bob_per_usd;\n        converted_count := converted_count + 1;\n        converted_source_amount := converted_source_amount + v_pay.amount_usd;\n      else\n        unconverted_count := unconverted_count + 1;\n        unconverted_source_amount := unconverted_source_amount + v_pay.amount_usd;\n      end if;\n    end if;\n  end loop;\n\n  -- Sin presupuesto (NULL) o sin chapería (0): no hay % que medir.\n  if budget_amount > 0 then\n    paid_pct := paid_amount * 100 / budget_amount;\n  end if;\n  return next;\nend;\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "_vehicle_customs_fact": {
       "src": "\n  select public.can_access_vehicle_logistics(p_vehicle_id)\n         and public._vehicle_customs_truth(p_vehicle_id, p_key)\n",
@@ -1293,6 +1306,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_vehicle_bodywork": {
+      "src": "\ndeclare\n  v_row      public.vehicle_bodywork;\n  v_found    boolean;\n  v_notes    text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_currency text := p_budget_currency;\n  v_old_shop text;\n  v_new_shop text;\n  v_inserted integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.bodywork.write') then\n    raise exception 'No tenés permiso para editar la chapería del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  -- El vehículo: vivo y al alcance de quien edita. Un vehículo en la papelera, inexistente o ajeno da\n  -- el mismo mensaje: la RPC no confirma que exista.\n  if not exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n     or not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'No podés editar la chapería de este vehículo: no existe, está en la papelera o no ves su logística.'\n      using errcode = '42501';\n  end if;\n\n  if v_currency is null or v_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda del presupuesto tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if p_budget_amount is not null and (p_budget_amount < 0 or p_budget_amount >= 10000000000) then\n    raise exception 'El presupuesto tiene que ser un monto entre 0 y 9.999.999.999,99 (0 = no lleva chapería).'\n      using errcode = '22023';\n  end if;\n  if v_notes is not null and char_length(v_notes) > 2000 then\n    raise exception 'Las notas de la chapería tienen como máximo 2000 caracteres.'\n      using errcode = '22023';\n  end if;\n\n  select * into v_row from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id for update;\n  v_found := found;\n\n  -- Sin fila se espera NULL: dos pestañas que cargan la chapería por primera vez no se pisan.\n  if (case when v_found then v_row.updated_at end) is distinct from p_expected_updated_at then\n    raise exception 'La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.'\n      using errcode = 'PT409';\n  end if;\n\n  -- El chapista: una empresa con una categoría «taller». Sólo se valida cuando cambia, para no frenar\n  -- otra edición si el taller ya guardado dejó de estar marcado.\n  if p_shop_company_id is not null\n     and p_shop_company_id is distinct from (case when v_found then v_row.shop_company_id end)\n     and not exists (\n       select 1\n         from public.contact_company_categories ccc\n         join public.contact_categories cc on cc.id = ccc.category_id\n        where ccc.company_id = p_shop_company_id\n          and cc.purpose_key = 'taller'\n     ) then\n    raise exception 'La empresa elegida no es un taller: en Contactos tiene que tener una categoría marcada como «Talleres».'\n      using errcode = '22023';\n  end if;\n\n  if v_found\n     and v_row.budget_amount is not distinct from p_budget_amount\n     and v_row.budget_currency = v_currency\n     and v_row.shop_company_id is not distinct from p_shop_company_id\n     and v_row.notes is not distinct from v_notes then\n    return;  -- idempotente: nada cambia, nada se escribe ni se audita\n  end if;\n\n  if v_found then\n    update public.vehicle_bodywork b\n       set budget_amount   = p_budget_amount,\n           budget_currency = v_currency,\n           shop_company_id = p_shop_company_id,\n           notes           = v_notes,\n           updated_by      = auth.uid(),\n           updated_at      = now()\n     where b.vehicle_id = p_vehicle_id;\n  else\n    insert into public.vehicle_bodywork\n      (vehicle_id, budget_amount, budget_currency, shop_company_id, notes, updated_by, updated_at)\n    values\n      (p_vehicle_id, p_budget_amount, v_currency, p_shop_company_id, v_notes, auth.uid(), now())\n    on conflict (vehicle_id) do nothing;\n    get diagnostics v_inserted = row_count;\n    if v_inserted = 0 then\n      -- Otra pestaña creó la fila entre la lectura y el INSERT.\n      raise exception 'La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.'\n        using errcode = 'PT409';\n    end if;\n  end if;\n\n  -- Por NOMBRE además del id: se lee años después y un nombre dice más que un uuid.\n  select c.name into v_old_shop from public.contact_companies c\n   where c.id = (case when v_found then v_row.shop_company_id end);\n  select c.name into v_new_shop from public.contact_companies c where c.id = p_shop_company_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('vehicle_updated', auth.uid(), 'vehicle_bodywork', p_vehicle_id,\n          case when v_found then jsonb_build_object(\n            'budget_amount', v_row.budget_amount,\n            'budget_currency', v_row.budget_currency,\n            'shop_company_id', v_row.shop_company_id,\n            'shop_name', v_old_shop,\n            'notes', v_row.notes) end,\n          jsonb_build_object(\n            'budget_amount', p_budget_amount,\n            'budget_currency', v_currency,\n            'shop_company_id', p_shop_company_id,\n            'shop_name', v_new_shop,\n            'notes', v_notes));\nend;\n",
+      "args": "p_vehicle_id uuid, p_budget_amount numeric, p_budget_currency text, p_shop_company_id uuid, p_notes text, p_expected_updated_at timestamp with time zone",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_vehicle_shipment_transport": {
       "src": "\ndeclare\n  v_allowed       constant text[] := array[\n    'carrier_company_id', 'origin_port_id', 'destination_port_id', 'departed_at', 'eta'];\n  v_key           text;\n  v_norm          text := lower(btrim(coalesce(p_reference, '')));\n  v_has_carrier   boolean;\n  v_has_origin    boolean;\n  v_has_dest      boolean;\n  v_has_departed  boolean;\n  v_has_eta       boolean;\n  v_carrier       uuid;\n  v_origin        uuid;\n  v_dest          uuid;\n  v_departed      date;\n  v_eta           date;\n  v_n             integer;\n  v_max           timestamptz;\n  v_hidden        integer;\n  v_off_n         integer;\n  v_off_list      text;\n  v_written       integer := 0;\n  r               record;\n  n_carrier       uuid;\n  n_origin        uuid;\n  n_dest          uuid;\n  n_departed      date;\n  n_eta           date;\n  v_old           jsonb;\n  v_new           jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.transport.write') then\n    raise exception 'No tenés permiso para editar el transporte de los vehículos.'\n      using errcode = '42501';\n  end if;\n\n  if v_norm = '' then\n    raise exception 'Falta la referencia del embarque.'\n      using errcode = '22023';\n  end if;\n  if p_expected_updated_at is null then\n    raise exception 'Falta la fecha de la última edición que viste del embarque: sin ella no se puede saber si alguien lo cambió.'\n      using errcode = '22023';\n  end if;\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' or p_patch = '{}'::jsonb then\n    raise exception 'No hay nada que cambiar: el cambio viene vacío.'\n      using errcode = '22023';\n  end if;\n\n  for v_key in select jsonb_object_keys(p_patch) loop\n    if not (v_key = any (v_allowed)) then\n      raise exception 'El transporte de un embarque no cambia «%»; se acepta: naviera, puertos y fechas (%). La referencia es la del embarque y el contenedor es de cada vehículo.',\n        v_key, array_to_string(v_allowed, ', ')\n        using errcode = '22023';\n    end if;\n  end loop;\n\n  v_has_carrier  := p_patch ? 'carrier_company_id';\n  v_has_origin   := p_patch ? 'origin_port_id';\n  v_has_dest     := p_patch ? 'destination_port_id';\n  v_has_departed := p_patch ? 'departed_at';\n  v_has_eta      := p_patch ? 'eta';\n\n  begin\n    if v_has_carrier then\n      v_carrier := nullif(btrim(p_patch ->> 'carrier_company_id'), '')::uuid;\n    end if;\n    if v_has_origin then\n      v_origin := nullif(btrim(p_patch ->> 'origin_port_id'), '')::uuid;\n    end if;\n    if v_has_dest then\n      v_dest := nullif(btrim(p_patch ->> 'destination_port_id'), '')::uuid;\n    end if;\n    if v_has_departed then\n      v_departed := nullif(btrim(p_patch ->> 'departed_at'), '')::date;\n    end if;\n    if v_has_eta then\n      v_eta := nullif(btrim(p_patch ->> 'eta'), '')::date;\n    end if;\n  exception\n    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then\n      raise exception 'Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).'\n        using errcode = '22023';\n  end;\n\n  if v_carrier is not null\n     and not exists (select 1 from public.contact_companies c where c.id = v_carrier) then\n    raise exception 'La naviera elegida ya no existe.' using errcode = '23503';\n  end if;\n  if v_origin is not null\n     and not exists (select 1 from public.ports p where p.id = v_origin) then\n    raise exception 'El puerto de origen elegido ya no existe.' using errcode = '23503';\n  end if;\n  if v_dest is not null\n     and not exists (select 1 from public.ports p where p.id = v_dest) then\n    raise exception 'El puerto de destino elegido ya no existe.' using errcode = '23503';\n  end if;\n\n  -- Los candados de fila de TODO el grupo, en orden de vehículo y de una vez: dos ediciones del\n  -- mismo embarque se serializan acá, y nada se compara antes de tenerlos.\n  perform 1\n     from public.vehicle_transport vt\n     join public.vehicles v on v.id = vt.vehicle_id\n     join public.vehicle_states s on s.id = v.current_state_id\n    where lower(btrim(vt.booking_reference)) = v_norm\n      and v.deleted_at is null\n      and not s.is_final\n    order by vt.vehicle_id\n      for update of vt;\n\n  -- Sentencia aparte: en READ COMMITTED toma una foto nueva y ve lo que otra transacción dejó\n  -- antes de soltar sus candados.\n  select count(*), max(vt.updated_at),\n         count(*) filter (where not public.can_access_vehicle_logistics(v.id))\n    into v_n, v_max, v_hidden\n    from public.vehicle_transport vt\n    join public.vehicles v on v.id = vt.vehicle_id\n    join public.vehicle_states s on s.id = v.current_state_id\n   where lower(btrim(vt.booking_reference)) = v_norm\n     and v.deleted_at is null\n     and not s.is_final;\n\n  -- Quien escribe también tiene que ver: en USA la lectura es por vehículo.\n  if v_hidden > 0 then\n    raise exception 'No se pudo editar el embarque \"%\": tiene % que no podés ver, y editarlo entero los tocaría. No se cambió ningún vehículo.',\n      btrim(p_reference),\n      case when v_hidden = 1 then '1 vehículo en curso' else v_hidden || ' vehículos en curso' end\n      using errcode = '42501';\n  end if;\n\n  -- PT409 (HTTP 409), nunca 40001: PostgREST reintenta toda transacción que termina en 40001 y\n  -- un valor esperado viejo no se resuelve reintentando. Nada se escribió todavía.\n  if v_n = 0 then\n    raise exception 'El embarque \"%\" ya no tiene vehículos en curso: cambió mientras lo editabas. Recargá la página.', btrim(p_reference)\n      using errcode = 'PT409';\n  end if;\n  if v_max is distinct from p_expected_updated_at then\n    raise exception 'El embarque \"%\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la página para ver cómo quedó.', btrim(p_reference)\n      using errcode = 'PT409';\n  end if;\n\n  -- H9 (docs/auditoria-coherencia.md): editar el embarque entero toca a TODOS sus vehículos en\n  -- curso, así que ninguno puede estar en una fase donde no se asigna contenedor ni referencia\n  -- (vehicle_states.allows_container_assignment). Se rechaza el cambio entero nombrando los\n  -- vehículos y la fase, como set_china_container_transport; ninguno queda tocado.\n  select count(*),\n         string_agg(x.label, ', ' order by x.vehicle_id) filter (where x.rn <= 3)\n    into v_off_n, v_off_list\n    from (\n      select vt.vehicle_id,\n             format('«%s» (lote %s) en «%s»', v.name, v.lot, s.name) as label,\n             row_number() over (order by vt.vehicle_id) as rn\n        from public.vehicle_transport vt\n        join public.vehicles v on v.id = vt.vehicle_id\n        join public.vehicle_states s on s.id = v.current_state_id\n       where lower(btrim(vt.booking_reference)) = v_norm\n         and v.deleted_at is null\n         and not s.is_final\n         and not s.allows_container_assignment\n    ) x;\n  if v_off_n > 0 then\n    raise exception 'No se pudo editar el embarque \"%\": % en una fase donde no se asigna contenedor ni referencia (%). Editarlo entero toca a todos sus vehículos en curso. No se cambió ningún vehículo. Pasá % a otra fase, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).',\n      btrim(p_reference),\n      case when v_off_n = 1 then 'hay 1 vehículo' else 'hay ' || v_off_n || ' vehículos' end,\n      v_off_list || case when v_off_n > 3 then ' y ' || (v_off_n - 3) || ' más' else '' end,\n      case when v_off_n = 1 then 'ese vehículo' else 'esos vehículos' end\n      using errcode = '23514';\n  end if;\n\n  for r in\n    select vt.vehicle_id, vt.booking_reference, vt.carrier_company_id, vt.origin_port_id,\n           vt.destination_port_id, vt.departed_at, vt.eta, v.name, v.lot\n      from public.vehicle_transport vt\n      join public.vehicles v on v.id = vt.vehicle_id\n      join public.vehicle_states s on s.id = v.current_state_id\n     where lower(btrim(vt.booking_reference)) = v_norm\n       and v.deleted_at is null\n       and not s.is_final\n     order by vt.vehicle_id\n  loop\n    n_carrier  := case when v_has_carrier  then v_carrier  else r.carrier_company_id  end;\n    n_origin   := case when v_has_origin   then v_origin   else r.origin_port_id      end;\n    n_dest     := case when v_has_dest     then v_dest     else r.destination_port_id end;\n    n_departed := case when v_has_departed then v_departed else r.departed_at         end;\n    n_eta      := case when v_has_eta      then v_eta      else r.eta                 end;\n\n    -- Sólo si el cambio TOCA una fecha: un vehículo que ya tenía las fechas al revés no frena un\n    -- cambio de naviera.\n    if (v_has_departed or v_has_eta)\n       and n_departed is not null and n_eta is not null and n_eta < n_departed then\n      raise exception 'La llegada estimada no puede ser anterior a la salida: pasaría en «%» (lote %). No se cambió ningún vehículo.',\n        r.name, r.lot\n        using errcode = '23514';\n    end if;\n\n    -- Un vehículo que ya tiene lo pedido no se escribe ni se audita.\n    if n_carrier  is not distinct from r.carrier_company_id\n       and n_origin   is not distinct from r.origin_port_id\n       and n_dest     is not distinct from r.destination_port_id\n       and n_departed is not distinct from r.departed_at\n       and n_eta      is not distinct from r.eta then\n      continue;\n    end if;\n\n    -- La auditoría lleva la referencia y SÓLO lo que cambió, con nombres (la fila de la bitácora es\n    -- una foto: un puerto que se borre después no la deja ilegible).\n    v_old := jsonb_build_object('booking_reference', r.booking_reference);\n    v_new := v_old;\n    if n_carrier is distinct from r.carrier_company_id then\n      v_old := v_old || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = r.carrier_company_id));\n      v_new := v_new || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = n_carrier));\n    end if;\n    if n_origin is distinct from r.origin_port_id then\n      v_old := v_old || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = r.origin_port_id));\n      v_new := v_new || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = n_origin));\n    end if;\n    if n_dest is distinct from r.destination_port_id then\n      v_old := v_old || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = r.destination_port_id));\n      v_new := v_new || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = n_dest));\n    end if;\n    if n_departed is distinct from r.departed_at then\n      v_old := v_old || jsonb_build_object('departed_at', r.departed_at);\n      v_new := v_new || jsonb_build_object('departed_at', n_departed);\n    end if;\n    if n_eta is distinct from r.eta then\n      v_old := v_old || jsonb_build_object('eta', r.eta);\n      v_new := v_new || jsonb_build_object('eta', n_eta);\n    end if;\n\n    -- H2: los triggers de permanencia de vehicle_transport se disparan con este UPDATE. Si la fase\n    -- del vehículo pide de forma bloqueante un dato que el cambio vacía, rechazan con su mensaje y\n    -- la transacción entera se deshace: ningún vehículo queda escrito.\n    update public.vehicle_transport\n       set carrier_company_id  = n_carrier,\n           origin_port_id      = n_origin,\n           destination_port_id = n_dest,\n           departed_at         = n_departed,\n           eta                 = n_eta,\n           updated_by          = auth.uid()\n     where vehicle_id = r.vehicle_id;\n\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, old_data, new_data)\n    values\n      ('vehicle_shipment_transport_updated', auth.uid(), 'vehicle_transport', r.vehicle_id,\n       v_old, v_new);\n\n    v_written := v_written + 1;\n  end loop;\n\n  return v_written;\nend;\n",
       "args": "p_reference text, p_patch jsonb, p_expected_updated_at timestamp with time zone",
@@ -1472,6 +1491,18 @@
       "args": "p_source text, p_definition jsonb",
       "config": [],
       "securityDefiner": false
+    },
+    "vehicle_bodywork_shop_options": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.bodywork.write') then\n    raise exception 'No tenés permiso para editar la chapería del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select c.id, c.name, nullif(btrim(c.phone), '')\n      from public.contact_companies c\n     where c.visibility = 'shared'\n       and exists (\n         select 1\n           from public.contact_company_categories ccc\n           join public.contact_categories cc on cc.id = ccc.category_id\n          where ccc.company_id = c.id\n            and cc.purpose_key = 'taller'\n       )\n     order by c.name, c.id;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_bodywork_status": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n    with vis as (\n      select v.id, v.current_lead_id\n        from public.vehicles v\n       where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n         and v.deleted_at is null\n         and (public.has_permission('logistics.read.all') or public.can_access_vehicle_logistics(v.id))\n    )\n    select vis.id,\n           b.vehicle_id is not null,\n           b.budget_amount,\n           b.budget_currency,\n           b.shop_company_id,\n           c.name,\n           nullif(btrim(c.phone), ''),\n           b.notes,\n           b.updated_at,\n           vt.workshop_arrived_at,\n           a.ok,\n           case when a.ok then round(t.paid_amount, 2) end,\n           case when a.ok then round(t.paid_pct, 2) end,\n           t.bob_per_usd,\n           case when a.ok then t.converted_count end,\n           case when a.ok then round(t.converted_source_amount, 2) end,\n           case when a.ok then t.unconverted_count end,\n           case when a.ok then round(t.unconverted_source_amount, 2) end,\n           -- El umbral llega en el paso 3: hasta entonces nadie «cumple» ni «no cumple».\n           null::boolean\n      from vis\n      left join public.vehicle_bodywork b on b.vehicle_id = vis.id\n      left join public.contact_companies c on c.id = b.shop_company_id\n      left join public.vehicle_transport vt on vt.vehicle_id = vis.id\n     cross join lateral public._vehicle_bodywork_truth(vis.id) t\n     -- Los montos, sólo a quien hoy lee esos pagos (la política de lectura de los pagos del cliente):\n     -- admin y dueño, o quien ve el lead actual del vehículo Y el lead de cada pago que entra en la suma.\n     cross join lateral (\n       select coalesce(\n                public.get_my_role() in ('admin'::public.user_role, 'owner'::public.user_role)\n                or (vis.current_lead_id is not null\n                    and public.can_access_lead(vis.current_lead_id)\n                    and not exists (select 1 from unnest(t.payer_lead_ids) l(lead_id)\n                                     where not public.can_access_lead(l.lead_id))),\n                false) as ok\n     ) a\n     order by vis.id;\nend;\n",
+      "args": "p_vehicle_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "vehicle_container_window": {
       "src": "\ndeclare\n  v_vehicle uuid;\n  v_old_c   text;\n  v_new_c   text;\n  v_old_b   text;\n  v_new_b   text;\n  v_actions text[] := '{}';\n  v_verb    text;\n  v_name    text;\n  v_lot     text;\n  v_state   text;\n  v_allows  boolean;\nbegin\n  -- Una acción referencial (el CASCADE del vehículo, el SET NULL de un puerto) corre dentro de otro\n  -- trigger: no es «asignar un contenedor».\n  if pg_trigger_depth() > 1 then\n    if tg_op = 'DELETE' then\n      return old;\n    end if;\n    return new;\n  end if;\n\n  if tg_op = 'INSERT' then\n    v_vehicle := new.vehicle_id;\n    -- Un upsert (INSERT … ON CONFLICT DO UPDATE, lo que hace «Guardar» en la tarjeta de transporte)\n    -- dispara ESTE BEFORE con la fila propuesta aunque la fila ya exista: lo que importa entonces es\n    -- el BEFORE UPDATE de la fila vigente, que compara con lo que tenía. Acá sólo cuenta el alta.\n    if exists (select 1 from public.vehicle_transport t where t.vehicle_id = new.vehicle_id) then\n      return new;\n    end if;\n    v_new_c := new.container_number;\n    v_new_b := new.booking_reference;\n  elsif tg_op = 'UPDATE' then\n    v_vehicle := new.vehicle_id;\n    v_old_c := old.container_number;\n    v_old_b := old.booking_reference;\n    v_new_c := new.container_number;\n    v_new_b := new.booking_reference;\n  else\n    v_vehicle := old.vehicle_id;\n    v_old_c := old.container_number;\n    v_old_b := old.booking_reference;\n  end if;\n\n  v_verb := public._container_window_verb(v_old_c, v_new_c);\n  if v_verb is not null then\n    v_actions := v_actions || (v_verb || ' el contenedor');\n  end if;\n  v_verb := public._container_window_verb(v_old_b, v_new_b);\n  if v_verb is not null then\n    v_actions := v_actions || (v_verb || ' la referencia (booking / BL)');\n  end if;\n\n  if cardinality(v_actions) > 0 then\n    -- Un vehículo en la papelera o sin fase no tiene marca que leer.\n    select v.name, v.lot, s.name, s.allows_container_assignment\n      into v_name, v_lot, v_state, v_allows\n      from public.vehicles v\n      join public.vehicle_states s on s.id = v.current_state_id\n     where v.id = v_vehicle and v.deleted_at is null;\n    if found and not v_allows then\n      raise exception '%', public._container_window_message(\n        format('El vehículo «%s» (lote %s)', v_name, v_lot), v_state, v_actions, 'lo')\n        using errcode = '23514';\n    end if;\n  end if;\n\n  if tg_op = 'DELETE' then\n    return old;\n  end if;\n  return new;\nend;\n",
@@ -2593,6 +2624,22 @@
       "withCheck": null,
       "permissive": "PERMISSIVE"
     },
+    "vehicle_bodywork: leer": {
+      "roles": ["authenticated"],
+      "table": "vehicle_bodywork",
+      "using": "(( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_bodywork: vehículo fuera de la papelera": {
+      "roles": ["public"],
+      "table": "vehicle_bodywork",
+      "using": "(EXISTS ( SELECT 1\n   FROM vehicles v\n  WHERE ((v.id = vehicle_bodywork.vehicle_id) AND (v.deleted_at IS NULL))))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "RESTRICTIVE"
+    },
     "vehicle_documents: leer": {
       "roles": ["authenticated"],
       "table": "vehicle_documents",
@@ -3706,9 +3753,25 @@
       "table": "quotes",
       "definition": "CHECK (exchange_mode IS NULL OR (exchange_mode = ANY (ARRAY['official'::text, 'blue'::text, 'unified'::text, 'both'::text])))"
     },
+    "vehicle_bodywork_budget_amount_chk": {
+      "table": "vehicle_bodywork",
+      "definition": "CHECK (budget_amount >= 0::numeric)"
+    },
+    "vehicle_bodywork_budget_currency_chk": {
+      "table": "vehicle_bodywork",
+      "definition": "CHECK (budget_currency = ANY (ARRAY['USD'::text, 'BOB'::text]))"
+    },
+    "vehicle_bodywork_notes_chk": {
+      "table": "vehicle_bodywork",
+      "definition": "CHECK (char_length(notes) <= 2000)"
+    },
     "vehicle_notes_body_chk": {
       "table": "vehicle_notes",
       "definition": "CHECK (body ~ '\\S'::text AND char_length(body) <= 2000)"
+    },
+    "vehicle_payments_purpose_chk": {
+      "table": "vehicle_payments",
+      "definition": "CHECK (purpose = ANY (ARRAY['vehicle'::text, 'bodywork'::text]))"
     },
     "vehicle_state_requirements_allowed_mime_types_check": {
       "table": "vehicle_state_requirements",
@@ -3733,7 +3796,9 @@
   },
   "probes": {
     "'40001'": [],
+    "_app_bob_per_usd": ["_vehicle_bodywork_truth"],
     "_customs_tax_category_id": ["logistics_customs_tax_status"],
+    "_vehicle_bodywork_truth": ["vehicle_bodywork_status"],
     "e2000000-0000-0000-0000-000000000011": [],
     "interval '3 months'": ["is_lead_dormant"],
     "is_lead_dormant": ["acquire_inactive_lead", "check_lead_phone"],
@@ -3742,6 +3807,7 @@
       "logistics_customs_overdue_count",
       "notify_customs_tax_due"
     ],
+    "purpose = 'bodywork'": ["_vehicle_bodywork_truth"],
     "purpose_key = 'customs_taxes'": ["_customs_tax_category_id"],
     "serialization_failure": [],
     "shipment_vehicles": ["_trash_purge_one"]
@@ -5350,6 +5416,18 @@
         "permissive": "PERMISSIVE"
       }
     ],
+    "vehicle_bodywork": [
+      {
+        "name": "vehicle_bodywork: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_bodywork: vehículo fuera de la papelera",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
+      }
+    ],
     "vehicle_note_documents": [
       {
         "name": "vehicle_note_documents: insertar",
@@ -5488,6 +5566,12 @@
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": false
+    },
+    "public._vehicle_bodywork_truth": {
+      "tables": ["vehicle_bodywork", "vehicle_payments"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": true
     },
     "public._vehicle_customs_truth": {
       "tables": ["customs_declaration_vehicles"],
@@ -5924,6 +6008,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public.set_vehicle_bodywork": {
+      "tables": ["vehicle_bodywork", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.set_vehicle_shipment_transport": {
       "tables": ["vehicle_transport", "vehicles"],
       "webRelations": [],
@@ -6014,6 +6104,12 @@
     },
     "public.unlink_vehicle_from_lead": {
       "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_bodywork_status": {
+      "tables": ["vehicle_bodywork", "vehicle_transport", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -6328,6 +6424,13 @@
     },
     "shipment_vehicles.vehicle_id": {
       "table": "shipment_vehicles",
+      "column": "vehicle_id",
+      "parent": "vehicles",
+      "notNull": true,
+      "onDelete": "CASCADE"
+    },
+    "vehicle_bodywork.vehicle_id": {
+      "table": "vehicle_bodywork",
       "column": "vehicle_id",
       "parent": "vehicles",
       "notNull": true,
@@ -6713,6 +6816,16 @@
           "after": false
         }
       },
+      "vehicle_bodywork": {
+        "live": {
+          "before": true,
+          "after": true
+        },
+        "trashed": {
+          "before": true,
+          "after": false
+        }
+      },
       "vehicle_documents": {
         "live": {
           "before": true,
@@ -6816,6 +6929,11 @@
         "trashedParentRowsHidden": true
       },
       "shipment_vehicles": {
+        "compared": true,
+        "liveParentRowsHidden": false,
+        "trashedParentRowsHidden": true
+      },
+      "vehicle_bodywork": {
         "compared": true,
         "liveParentRowsHidden": false,
         "trashedParentRowsHidden": true
@@ -15427,6 +15545,486 @@
     },
     "groupDepartureAfterArrivalWroteNothing": true
   },
+  "chaperiaProbe": {
+    "rpc": {
+      "anon": {
+        "message": "permission denied for function set_vehicle_bodywork",
+        "sqlstate": "42501"
+      },
+      "noKey": {
+        "message": "No tenés permiso para editar la chapería del vehículo.",
+        "sqlstate": "42501"
+      },
+      "noChange": {
+        "message": null,
+        "sqlstate": null
+      },
+      "firstWrite": {
+        "message": null,
+        "sqlstate": null
+      },
+      "notATaller": {
+        "message": "La empresa elegida no es un taller: en Contactos tiene que tener una categoría marcada como «Talleres».",
+        "sqlstate": "22023"
+      },
+      "badCurrency": {
+        "message": "La moneda del presupuesto tiene que ser USD o BOB.",
+        "sqlstate": "22023"
+      },
+      "shopDeleted": {
+        "message": null,
+        "sqlstate": null
+      },
+      "tooLongNotes": {
+        "message": "Las notas de la chapería tienen como máximo 2000 caracteres.",
+        "sqlstate": "22023"
+      },
+      "staleExpected": {
+        "message": "La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "currencyChange": {
+        "message": null,
+        "sqlstate": null
+      },
+      "negativeBudget": {
+        "message": "El presupuesto tiene que ser un monto entre 0 y 9.999.999.999,99 (0 = no lleva chapería).",
+        "sqlstate": "22023"
+      },
+      "trashedVehicle": {
+        "message": "No podés editar la chapería de este vehículo: no existe, está en la papelera o no ves su logística.",
+        "sqlstate": "42501"
+      },
+      "unknownCompany": {
+        "message": "La empresa elegida no es un taller: en Contactos tiene que tener una categoría marcada como «Talleres».",
+        "sqlstate": "22023"
+      },
+      "firstWriteAudit": {
+        "newData": {
+          "notes": "nota",
+          "shop_name": "Sonda Taller TAG",
+          "budget_amount": 500,
+          "budget_currency": "USD"
+        },
+        "oldData": null
+      },
+      "shopWithoutPhone": {
+        "message": null,
+        "sqlstate": null
+      },
+      "lowercaseCurrency": {
+        "message": "La moneda del presupuesto tiene que ser USD o BOB.",
+        "sqlstate": "22023"
+      },
+      "shopIdAfterDelete": null,
+      "withKeyOwnVehicle": {
+        "message": null,
+        "sqlstate": null
+      },
+      "currencyChangeAudit": {
+        "newCurrency": "BOB",
+        "oldCurrency": "USD"
+      },
+      "emptyNotesStoredNull": true,
+      "noChangeWroteNothing": true,
+      "withKeyForeignVehicle": {
+        "message": "No podés editar la chapería de este vehículo: no existe, está en la papelera o no ves su logística.",
+        "sqlstate": "42501"
+      },
+      "shopWithoutPhoneStatus": {
+        "row": {
+          "pct": 0,
+          "paid": 0,
+          "hasRow": true,
+          "shopName": "Sonda Taller sin teléfono TAG",
+          "shopPhone": null,
+          "budgetAmount": 500,
+          "budgetCurrency": "USD",
+          "canReadAmounts": true,
+          "convertedCount": 0,
+          "meetsThreshold": null,
+          "unconvertedCount": 0
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "firstWriteExpectingARow": {
+        "message": "La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "trashedVehicleStatusRows": 0,
+      "currencyChangeRecalculates": {
+        "pctAfter": 300,
+        "pctBefore": 25
+      }
+    },
+    "vBob": {
+      "pct": 15,
+      "paid": 1800,
+      "rate": 12,
+      "budgetAmount": 12000,
+      "budgetCurrency": "BOB",
+      "convertedCount": 1,
+      "convertedSource": 100,
+      "unconvertedCount": 0,
+      "unconvertedSource": 0
+    },
+    "noRow": {
+      "pct": null,
+      "paid": null,
+      "rate": 12,
+      "budgetAmount": null,
+      "budgetCurrency": null,
+      "convertedCount": 0,
+      "convertedSource": 0,
+      "unconvertedCount": 0,
+      "unconvertedSource": 0
+    },
+    "steps": [
+      {
+        "pct": 20,
+        "paid": 200,
+        "step": "confirmado, sin devolución, vivo, USD 200: cuenta"
+      },
+      {
+        "pct": 20,
+        "paid": 200,
+        "step": "sin confirmar, USD 100: no cuenta"
+      },
+      {
+        "pct": 20,
+        "paid": 200,
+        "step": "partial, pending, forfeited y refunded, USD 100 cada uno: no cuentan"
+      },
+      {
+        "pct": 20,
+        "paid": 200,
+        "step": "borrado, USD 100: no cuenta"
+      },
+      {
+        "pct": 20,
+        "paid": 200,
+        "step": "reserva y cuota del mismo vehículo (purpose vehicle): no cuentan"
+      },
+      {
+        "pct": 30,
+        "paid": 300,
+        "step": "sólo BOB 1200 contra presupuesto USD: se convierte con la tasa"
+      },
+      {
+        "pct": 35,
+        "paid": 350,
+        "step": "USD 50 y BOB 9999 en el mismo pago: usa sólo USD"
+      }
+    ],
+    "status": {
+      "anon": {
+        "row": null,
+        "outcome": {
+          "message": "permission denied for function vehicle_bodywork_status",
+          "sqlstate": "42501"
+        }
+      },
+      "admin": {
+        "row": {
+          "pct": 35,
+          "paid": 350,
+          "hasRow": true,
+          "shopName": "Sonda Taller TAG",
+          "shopPhone": "+591 70000001",
+          "budgetAmount": 1000,
+          "budgetCurrency": "USD",
+          "canReadAmounts": true,
+          "convertedCount": 1,
+          "meetsThreshold": null,
+          "unconvertedCount": 0
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "owner": {
+        "row": {
+          "pct": 35,
+          "paid": 350,
+          "hasRow": true,
+          "shopName": "Sonda Taller TAG",
+          "shopPhone": "+591 70000001",
+          "budgetAmount": 1000,
+          "budgetCurrency": "USD",
+          "canReadAmounts": true,
+          "convertedCount": 1,
+          "meetsThreshold": null,
+          "unconvertedCount": 0
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "advOwn": {
+        "row": {
+          "pct": null,
+          "paid": null,
+          "hasRow": true,
+          "shopName": "Sonda Taller TAG",
+          "shopPhone": "+591 70000001",
+          "budgetAmount": 1000,
+          "budgetCurrency": "USD",
+          "canReadAmounts": false,
+          "convertedCount": null,
+          "meetsThreshold": null,
+          "unconvertedCount": null
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "advLead": {
+        "row": {
+          "pct": 35,
+          "paid": 350,
+          "hasRow": true,
+          "shopName": "Sonda Taller TAG",
+          "shopPhone": "+591 70000001",
+          "budgetAmount": 1000,
+          "budgetCurrency": "USD",
+          "canReadAmounts": true,
+          "convertedCount": 1,
+          "meetsThreshold": null,
+          "unconvertedCount": 0
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "advNone": {
+        "row": null,
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "ownerNoRow": {
+        "row": {
+          "pct": null,
+          "paid": null,
+          "hasRow": false,
+          "shopName": null,
+          "shopPhone": null,
+          "budgetAmount": null,
+          "budgetCurrency": null,
+          "canReadAmounts": true,
+          "convertedCount": 0,
+          "meetsThreshold": null,
+          "unconvertedCount": 0
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      },
+      "advLeadMixed": {
+        "row": {
+          "pct": null,
+          "paid": null,
+          "hasRow": true,
+          "shopName": null,
+          "shopPhone": null,
+          "budgetAmount": 1000,
+          "budgetCurrency": "USD",
+          "canReadAmounts": false,
+          "convertedCount": null,
+          "meetsThreshold": null,
+          "unconvertedCount": null
+        },
+        "outcome": {
+          "message": null,
+          "sqlstate": null
+        }
+      }
+    },
+    "columns": {
+      "notes": {
+        "type": "text",
+        "default": null,
+        "nullable": true
+      },
+      "created_at": {
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "nullable": false
+      },
+      "updated_at": {
+        "type": "timestamp with time zone",
+        "default": "now()",
+        "nullable": false
+      },
+      "updated_by": {
+        "type": "uuid",
+        "default": null,
+        "nullable": true
+      },
+      "vehicle_id": {
+        "type": "uuid",
+        "default": null,
+        "nullable": false
+      },
+      "budget_amount": {
+        "type": "numeric",
+        "default": null,
+        "nullable": true
+      },
+      "budget_currency": {
+        "type": "text",
+        "default": "'USD'::text",
+        "nullable": false
+      },
+      "shop_company_id": {
+        "type": "uuid",
+        "default": null,
+        "nullable": true
+      }
+    },
+    "keyRoles": ["admin", "owner"],
+    "rateNull": {
+      "vUsd": {
+        "pct": 25,
+        "paid": 250,
+        "rate": null,
+        "budgetAmount": 1000,
+        "budgetCurrency": "USD",
+        "convertedCount": 0,
+        "convertedSource": 0,
+        "unconvertedCount": 1,
+        "unconvertedSource": 1200
+      }
+    },
+    "rateRead": {
+      "seed": 12,
+      "zero": null,
+      "negative": null,
+      "nullValue": null
+    },
+    "rateZero": {
+      "vBob": {
+        "pct": 5,
+        "paid": 600,
+        "rate": null,
+        "budgetAmount": 12000,
+        "budgetCurrency": "BOB",
+        "convertedCount": 0,
+        "convertedSource": 0,
+        "unconvertedCount": 1,
+        "unconvertedSource": 100
+      },
+      "vUsd": {
+        "pct": 25,
+        "paid": 250,
+        "rate": null,
+        "budgetAmount": 1000,
+        "budgetCurrency": "USD",
+        "convertedCount": 0,
+        "convertedSource": 0,
+        "unconvertedCount": 1,
+        "unconvertedSource": 1200
+      }
+    },
+    "vUsdFinal": {
+      "pct": 35,
+      "paid": 350,
+      "rate": 12,
+      "budgetAmount": 1000,
+      "budgetCurrency": "USD",
+      "convertedCount": 1,
+      "convertedSource": 1200,
+      "unconvertedCount": 0,
+      "unconvertedSource": 0
+    },
+    "budgetNull": {
+      "pct": null,
+      "paid": 100,
+      "rate": 12,
+      "budgetAmount": null,
+      "budgetCurrency": "USD",
+      "convertedCount": 0,
+      "convertedSource": 0,
+      "unconvertedCount": 0,
+      "unconvertedSource": 0
+    },
+    "budgetZero": {
+      "pct": null,
+      "paid": 100,
+      "rate": 12,
+      "budgetAmount": 0,
+      "budgetCurrency": "USD",
+      "convertedCount": 0,
+      "convertedSource": 0,
+      "unconvertedCount": 0,
+      "unconvertedSource": 0
+    },
+    "modeChange": {
+      "modeAfter": "official",
+      "modeBefore": "unified",
+      "crossedAfter": 15,
+      "crossedBefore": 15
+    },
+    "rateChange": {
+      "nativeAfter": 25,
+      "crossedAfter": 13.33,
+      "nativeBefore": 25,
+      "crossedBefore": 15
+    },
+    "shopOptions": {
+      "anon": {
+        "message": "permission denied for function vehicle_bodywork_shop_options",
+        "sqlstate": "42501"
+      },
+      "owner": {
+        "names": ["Sonda Taller TAG", "Sonda Taller sin teléfono TAG"],
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor": {
+        "message": "No tenés permiso para editar la chapería del vehículo.",
+        "sqlstate": "42501"
+      }
+    },
+    "directInsert": {
+      "message": "permission denied for table vehicle_bodywork",
+      "sqlstate": "42501"
+    },
+    "directUpdate": {
+      "message": "permission denied for table vehicle_bodywork",
+      "sqlstate": "42501"
+    },
+    "purposeColumn": {
+      "type": "text",
+      "default": "'vehicle'::text",
+      "nullable": false
+    },
+    "internalsFromApi": {
+      "rate": {
+        "message": "permission denied for function _app_bob_per_usd",
+        "sqlstate": "42501"
+      },
+      "truth": {
+        "message": "permission denied for function _vehicle_bodywork_truth",
+        "sqlstate": "42501"
+      }
+    },
+    "purposeOutsideList": {
+      "message": "new row for relation \"vehicle_payments\" violates check constraint \"vehicle_payments_purpose_chk\"",
+      "sqlstate": "23514"
+    },
+    "insertWithoutPurpose": "vehicle",
+    "preexistingPaymentsPurpose": ["vehicle", "vehicle"]
+  },
   "partVehicleArrivalProbe": {
     "mark": {
       "first": {
@@ -19786,31 +20384,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 150,
+        "checked": 151,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 150,
+        "checked": 151,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 150,
+        "checked": 151,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 150,
+        "checked": 151,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 150,
+        "checked": 151,
         "skipped": 1
       }
     },

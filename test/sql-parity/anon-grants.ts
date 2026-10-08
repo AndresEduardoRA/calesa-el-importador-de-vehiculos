@@ -514,6 +514,12 @@ export const RESTRICTIVE_PUBLIC_EXCEPTIONS: readonly RestrictivePublicException[
       motivo:
         'hijo RESTRICTIVE de vehicles (papelera §2.2): restringe a todos, anon incluido; el texto exacto lo fija trash-policies.sql-parity',
     },
+    {
+      policy: 'vehicle_bodywork: vehículo fuera de la papelera',
+      table: 'vehicle_bodywork',
+      motivo:
+        'hijo RESTRICTIVE de vehicles (papelera §2.2): restringe a todos, anon incluido; el texto exacto lo fija trash-policies.sql-parity',
+    },
   ]
 
 function checkPolicy(

@@ -36,6 +36,7 @@ import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
 import type { LlegadasRealesProbeSnapshot } from './llegadas-reales-probe'
+import type { ChaperiaProbeSnapshot } from './chaperia-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -299,6 +300,8 @@ export interface SchemaSnapshot {
   vehicleNotesProbe: VehicleNotesProbeSnapshot
   /** Paso 1 de chapería/llegadas/vencimientos: las llegadas reales de vehicle_transport. */
   llegadasRealesProbe: LlegadasRealesProbeSnapshot
+  /** Paso 2 de chapería/llegadas/vencimientos: la chapería, por comportamiento. */
+  chaperiaProbe: ChaperiaProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -736,6 +739,11 @@ export function vehicleNotesProbe(): VehicleNotesProbeSnapshot {
 
 export function llegadasRealesProbe(): LlegadasRealesProbeSnapshot {
   return loadSnapshot().llegadasRealesProbe
+}
+
+/** Paso 2 de chapería/llegadas/vencimientos: la chapería, por comportamiento. */
+export function chaperiaProbe(): ChaperiaProbeSnapshot {
+  return loadSnapshot().chaperiaProbe
 }
 
 /**

@@ -12,6 +12,9 @@ export interface LogisticsPermissions {
   /** Editar la tarjeta «Transporte» (`vehicle_transport`): naviera, puertos,
    *  contenedor, booking, fechas. Sin ella la tarjeta es de solo lectura. */
   canWriteTransport: boolean
+  /** Editar la tarjeta «Chapería» (`vehicle_bodywork`, por `set_vehicle_bodywork`): presupuesto,
+   *  moneda, chapista y notas. No registra pagos. */
+  canWriteBodywork: boolean
 }
 
 export type ActionResult = { ok?: boolean; error?: string }

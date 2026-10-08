@@ -189,7 +189,7 @@ export function VehicleTransportCardBody({
  *  que no envuelven sus bloques en un `AccordionSection` (`/logistica/vehiculo/[id]`). */
 export function VehicleTransportCard(props: VehicleTransportCardProps) {
   return (
-    <div className="card p-5">
+    <div className="card p-5" data-testid="transport-card">
       <h3 className="mb-3 flex items-center gap-2 font-semibold">
         <Ship size={16} className="text-(--color-copper-ink)" />
         Transporte

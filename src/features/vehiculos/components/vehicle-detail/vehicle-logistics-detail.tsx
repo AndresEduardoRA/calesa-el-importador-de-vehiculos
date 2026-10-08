@@ -178,6 +178,8 @@ export function VehicleLogisticsDetail({
   canWriteTransport,
   onSaveTransport,
   customsCard = null,
+  bodyworkCard = null,
+  bodyworkHint = null,
   partsCard,
   notesBlock = null,
   notesCount,
@@ -261,6 +263,13 @@ export function VehicleLogisticsDetail({
    * Sin ella la ficha queda con la fila de sólo lectura de «Pertenece a».
    */
   customsCard?: React.ReactNode
+  /**
+   * La tarjeta «Chapería» (paso 2 de chapería/llegadas/vencimientos), ya montada por la página como
+   * `customsCard`: es de `logistica`, que sabe armarla. Va debajo de «Transporte».
+   */
+  bodyworkCard?: React.ReactNode
+  /** «Chapería 30 %» para la carátula de *Plata*; `null` sin presupuesto o a quien no lee los pagos. */
+  bodyworkHint?: string | null
   /**
    * El bloc de notas del vehículo (S2), ya montado por la página como `partsCard` y
    * `customsCard`: es de `logistica`, que sabe armarlo. Con él, el cajón *Bitácora* muestra la
@@ -360,7 +369,7 @@ export function VehicleLogisticsDetail({
       currentState,
       documents,
     }),
-    plata: plataTileSummary({ expensesTotalUsd, margin }),
+    plata: plataTileSummary({ expensesTotalUsd, margin, bodyworkHint }),
     relaciones: relationsTileSummary(),
     bitacora: bitacoraTileSummary({
       history,
@@ -460,6 +469,8 @@ export function VehicleLogisticsDetail({
         canWrite={canWriteTransport}
         onSave={onSaveTransport}
       />
+
+      {bodyworkCard}
 
       {customsCard}
 

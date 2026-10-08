@@ -425,6 +425,12 @@ del chapista llegan por un lector `DEFINER` con el gate del vehículo, como `veh
 
 #### Definición única de «pagado»
 
+> **Corregido por el dueño el 2026-10-08 (paso 2):** la comparación **convierte** con el tipo de cambio
+> de la app (`app_settings.quote_blue_dollar`, dólar paralelo, fuente fija). Un pago que trae la columna
+> de la moneda del presupuesto se usa tal cual; uno que sólo trae la otra se convierte; sin tasa legible
+> no cuenta. Lo de abajo («sin conversión», «Moneda distinta» en §2.5) quedó reemplazado. Detalle y
+> efecto en `docs/DECISIONES.md`, 2026-10-08, «Chapería, primera mitad».
+
 Una sola función, `_vehicle_bodywork_truth(vehicle)`. La usan el requisito y la pantalla:
 
 ```sql

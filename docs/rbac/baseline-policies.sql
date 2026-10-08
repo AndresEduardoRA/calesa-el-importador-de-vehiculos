@@ -108,6 +108,7 @@ ALTER TABLE public.transport_rates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.trash_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vehicle_bodywork ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vehicle_follow_ups ENABLE ROW LEVEL SECURITY;
@@ -2312,6 +2313,22 @@ CREATE POLICY "user_roles: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "vehicle_bodywork: leer"
+  ON public.vehicle_bodywork
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_bodywork: vehículo fuera de la papelera"
+  ON public.vehicle_bodywork
+  AS RESTRICTIVE
+  FOR SELECT
+  TO public
+  USING ((EXISTS ( SELECT 1
+   FROM vehicles v
+  WHERE ((v.id = vehicle_bodywork.vehicle_id) AND (v.deleted_at IS NULL)))));
 
 CREATE POLICY "vehicle_documents: editar"
   ON public.vehicle_documents

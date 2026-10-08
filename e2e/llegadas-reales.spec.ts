@@ -137,9 +137,10 @@ test.describe('USA: pedir «Llegada a Chile» como requisito de una fase', () =>
     await page.keyboard.press('Escape')
 
     // ── 3. Cargarla en «Transporte» (el vehículo ni tenía fila; la salida queda vacía) ──
+    // Acotado a la tarjeta: desde el paso 2 la ficha tiene también el «Editar» de «Chapería».
     await page
+      .getByTestId('transport-card')
       .getByRole('button', { name: /Completar transporte|Editar/ })
-      .last()
       .click()
     await pickLastMonthDay(page, 'Llegada a Chile', chile)
     await page.getByRole('button', { name: 'Guardar', exact: true }).click()
@@ -150,12 +151,14 @@ test.describe('USA: pedir «Llegada a Chile» como requisito de una fase', () =>
       workshop: null,
     })
     await page.waitForLoadState('networkidle')
-    // La tarjeta muestra las dos filas nuevas después de «Llegada estimada».
+    // La tarjeta muestra las dos filas nuevas después de «Llegada estimada». Acotado a «Transporte»:
+    // desde el paso 2 la tarjeta «Chapería» repite «Llegada al chapista» en sólo lectura.
+    const transport = page.getByTestId('transport-card')
     await expect(
-      page.getByText('Llegada a Chile', { exact: true }),
+      transport.getByText('Llegada a Chile', { exact: true }),
     ).toBeVisible()
     await expect(
-      page.getByText('Llegada al chapista', { exact: true }),
+      transport.getByText('Llegada al chapista', { exact: true }),
     ).toBeVisible()
 
     // ── 4. Ahora pasa ──────────────────────────────────────────────────────
@@ -172,7 +175,10 @@ test.describe('USA: pedir «Llegada a Chile» como requisito de una fase', () =>
     const openEditor = async () => {
       await page.goto(`/logistica/vehiculo/${fixture.vehicleId}`)
       await page.waitForLoadState('networkidle')
-      await page.getByRole('button', { name: 'Editar', exact: true }).click()
+      await page
+        .getByTestId('transport-card')
+        .getByRole('button', { name: 'Editar', exact: true })
+        .click()
     }
 
     // 5a. Una salida posterior a la llegada a Chile ya cargada.

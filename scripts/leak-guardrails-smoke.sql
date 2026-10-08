@@ -9872,3 +9872,203 @@ drop function pg_temp.f43_scalar(uuid, text);
 drop function pg_temp.f43_ids(uuid, text);
 drop function pg_temp.f43_probe(uuid, text);
 drop function pg_temp.f43_assert(text, boolean, text);
+
+-- ═══ F44 · Chapería (paso 2): los montos sólo a quien lee los pagos, la tabla sin puerta lateral, anon nada ═══
+-- 20261008120000 (docs/DECISIONES.md, 2026-10-08). vehicle_bodywork_status es DEFINER: lee contact_companies (que un
+-- asesor no lee) y los pagos del cliente (que sólo leen admin, dueño y quien ve el lead de cada pago). Riesgos medidos
+-- con los actores reales del seed:
+--   1. los montos (pagado, %, conversiones) llegan al dueño, al admin y al asesor que ve el lead; al asesor que REGISTRÓ
+--      el vehículo pero no ve su lead le llega el estado SIN cifras; a uno sin acceso, ninguna fila; un pago de un lead
+--      que el asesor no ve le quita las cifras aunque vea el lead actual;
+--   2. la tabla no tiene puerta de escritura fuera de set_vehicle_bodywork (sin GRANT de INSERT/UPDATE/DELETE), y la
+--      RPC no la abre a un asesor sin la clave ni a un vehículo en la papelera;
+--   3. el selector de talleres (contact_companies) no se abre sin la clave;
+--   4. anon no tiene ningún privilegio sobre la tabla ni EXECUTE sobre las funciones, y authenticated no ejecuta las
+--      internas (_vehicle_bodywork_truth, _app_bob_per_usd).
+create function pg_temp.f44_try(p_actor uuid, p_sql text) returns text
+language plpgsql as $f$
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  else
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+  end if;
+  begin
+    execute p_sql;
+    execute 'reset role';
+    return 'ok';
+  exception when others then
+    execute 'reset role';
+    return sqlstate;
+  end;
+end $f$;
+
+-- Una fila de vehicle_bodywork_status para ese actor, como jsonb (NULL = no le llega).
+create function pg_temp.f44_status(p_actor uuid, p_vehicle uuid) returns jsonb
+language plpgsql as $f$
+declare
+  v_row jsonb;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  select to_jsonb(s) into v_row from public.vehicle_bodywork_status(array[p_vehicle]) s;
+  execute 'reset role';
+  return v_row;
+end $f$;
+
+create function pg_temp.f44_count(p_actor uuid, p_sql text) returns bigint
+language plpgsql as $f$
+declare
+  v_n bigint;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute format('select count(*) from (%s) t', p_sql) into v_n;
+  exception when others then
+    v_n := -1;
+  end;
+  execute 'reset role';
+  return v_n;
+end $f$;
+
+create function pg_temp.f44_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F44|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F44|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin  constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';  -- ve el lead
+  v_adv2   constant uuid := '00000000-0000-0000-0000-000000000004';  -- registró el vehículo, no ve su lead
+  v_adv3   constant uuid := '00000000-0000-0000-0000-000000000005';  -- sin acceso
+  v_lead   uuid;
+  v_lead2  uuid;
+  v_veh    uuid;
+  v_mixed  uuid;
+  v_trash  uuid;
+  v_batch  uuid;
+  v_s      jsonb;
+  v_bad    text[];
+  v_fns    constant text[] := array[
+    'public.set_vehicle_bodywork(uuid,numeric,text,uuid,text,timestamp with time zone)',
+    'public.vehicle_bodywork_status(uuid[])',
+    'public.vehicle_bodywork_shop_options()',
+    'public._vehicle_bodywork_truth(uuid)',
+    'public._app_bob_per_usd()'];
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  insert into public.leads (full_name, primary_phone, type, created_by)
+  values ('LEAK-PROBE F44 lead', '+591 64400001', 'lead', v_adv) returning id into v_lead;
+  insert into public.leads (full_name, primary_phone, type, created_by)
+  values ('LEAK-PROBE F44 lead ajeno', '+591 64400002', 'lead', v_adv3) returning id into v_lead2;
+  -- Lo registró el asesor 2, pero su lead es del asesor 1: el 2 ve la logística (created_by) y no los pagos.
+  insert into public.vehicles (lot, name, created_by, current_lead_id) values ('LEAK-F44-A', 'LEAK-PROBE F44 A', v_adv2, v_lead) returning id into v_veh;
+  insert into public.vehicles (lot, name, created_by, current_lead_id) values ('LEAK-F44-M', 'LEAK-PROBE F44 M', v_owner, v_lead) returning id into v_mixed;
+  insert into public.vehicles (lot, name, created_by, current_lead_id) values ('LEAK-F44-T', 'LEAK-PROBE F44 T', v_owner, v_lead) returning id into v_trash;
+  insert into public.vehicle_bodywork (vehicle_id, budget_amount, budget_currency) values (v_veh, 1000, 'USD'), (v_mixed, 1000, 'USD'), (v_trash, 1000, 'USD');
+  insert into public.vehicle_payments (vehicle_id, lead_id, concept, amount_usd, is_confirmed, created_by, purpose)
+  values (v_veh, v_lead, 'LEAK-PROBE F44', 300, true, v_owner, 'bodywork'),
+         (v_mixed, v_lead, 'LEAK-PROBE F44', 100, true, v_owner, 'bodywork'),
+         (v_mixed, v_lead2, 'LEAK-PROBE F44 otro lead', 100, true, v_owner, 'bodywork');
+  insert into public.trash_batches (kind, note, created_by, purge_after)
+  values ('single', 'LEAK-PROBE F44', v_owner, now() + interval '30 days') returning id into v_batch;
+  update public.vehicles set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch where id = v_trash;
+
+  -- ───────── 1. Los montos, por actor ─────────
+  v_s := pg_temp.f44_status(v_owner, v_veh);
+  perform pg_temp.f44_assert('control positivo: el dueño ve pagado 300 y 30 %',
+    (v_s->>'can_read_amounts')::boolean and (v_s->>'paid_amount')::numeric = 300 and (v_s->>'paid_pct')::numeric = 30,
+    coalesce(v_s::text, 'sin fila'));
+  v_s := pg_temp.f44_status(v_admin, v_veh);
+  perform pg_temp.f44_assert('el admin ve los montos',
+    (v_s->>'can_read_amounts')::boolean and (v_s->>'paid_amount')::numeric = 300, coalesce(v_s::text, 'sin fila'));
+  v_s := pg_temp.f44_status(v_adv, v_veh);
+  perform pg_temp.f44_assert('el asesor que ve el lead ve los montos',
+    (v_s->>'can_read_amounts')::boolean and (v_s->>'paid_amount')::numeric = 300, coalesce(v_s::text, 'sin fila'));
+  v_s := pg_temp.f44_status(v_adv2, v_veh);
+  perform pg_temp.f44_assert('el asesor que registró el vehículo sin ver su lead: el presupuesto sí, ninguna cifra de pagos',
+    v_s is not null and (v_s->>'budget_amount')::numeric = 1000 and not (v_s->>'can_read_amounts')::boolean
+    and v_s->'paid_amount' = 'null'::jsonb and v_s->'paid_pct' = 'null'::jsonb
+    and v_s->'converted_count' = 'null'::jsonb and v_s->'unconverted_count' = 'null'::jsonb
+    and v_s->'converted_source_amount' = 'null'::jsonb and v_s->'unconverted_source_amount' = 'null'::jsonb,
+    coalesce(v_s::text, 'sin fila'));
+  perform pg_temp.f44_assert('un asesor sin acceso al vehículo no recibe la fila',
+    pg_temp.f44_status(v_adv3, v_veh) is null, 'recibió la fila');
+  v_s := pg_temp.f44_status(v_adv, v_mixed);
+  perform pg_temp.f44_assert('un pago de un lead que el asesor no ve le quita las cifras aunque vea el lead actual',
+    v_s is not null and not (v_s->>'can_read_amounts')::boolean and v_s->'paid_amount' = 'null'::jsonb,
+    coalesce(v_s::text, 'sin fila'));
+  perform pg_temp.f44_assert('la papelera: ni el dueño recibe la fila de un vehículo borrado, ni la lee directo',
+    pg_temp.f44_status(v_owner, v_trash) is null
+    and pg_temp.f44_count(v_owner, format('select 1 from public.vehicle_bodywork where vehicle_id = %L', v_trash)) = 0,
+    'la vio');
+  perform pg_temp.f44_assert('la tabla directo: el asesor sin acceso lee 0 filas; el que registró el vehículo, 1',
+    pg_temp.f44_count(v_adv3, format('select 1 from public.vehicle_bodywork where vehicle_id = %L', v_veh)) = 0
+    and pg_temp.f44_count(v_adv2, format('select 1 from public.vehicle_bodywork where vehicle_id = %L', v_veh)) = 1,
+    'no coincide');
+
+  -- ───────── 2. Sin puerta lateral de escritura ─────────
+  perform pg_temp.f44_assert('authenticated no tiene INSERT, UPDATE ni DELETE sobre vehicle_bodywork (sólo SELECT)',
+    not has_table_privilege('authenticated', 'public.vehicle_bodywork', 'insert')
+    and not has_table_privilege('authenticated', 'public.vehicle_bodywork', 'update')
+    and not has_table_privilege('authenticated', 'public.vehicle_bodywork', 'delete')
+    and has_table_privilege('authenticated', 'public.vehicle_bodywork', 'select'),
+    'tiene escritura o perdió la lectura');
+  perform pg_temp.f44_assert('ni el dueño escribe directo (42501): la única puerta es la RPC',
+    pg_temp.f44_try(v_owner, format('update public.vehicle_bodywork set budget_amount = 1 where vehicle_id = %L', v_veh)) = '42501'
+    and pg_temp.f44_try(v_owner, format('insert into public.vehicle_bodywork (vehicle_id) values (%L)', v_mixed)) = '42501',
+    'pudo escribir');
+  perform pg_temp.f44_assert('un asesor sin la clave no escribe por la RPC, ni sobre el vehículo que registró (42501)',
+    pg_temp.f44_try(v_adv2, format('select public.set_vehicle_bodywork(%L, 1, %L, null, null, %L)', v_veh, 'USD',
+      (select updated_at from public.vehicle_bodywork where vehicle_id = v_veh))) = '42501',
+    'pudo escribir');
+  perform pg_temp.f44_assert('el dueño no escribe la chapería de un vehículo en la papelera (42501)',
+    pg_temp.f44_try(v_owner, format('select public.set_vehicle_bodywork(%L, 1, %L, null, null, %L)', v_trash, 'USD',
+      (select updated_at from public.vehicle_bodywork where vehicle_id = v_trash))) = '42501',
+    'pudo escribir');
+  -- Sólo los roles de SISTEMA: este script corre entero en una transacción y otras secciones (F22) crean roles de
+  -- prueba con logistics.transport.write que la siembra de la migración, claro, no vio.
+  perform pg_temp.f44_assert('la clave la tienen dueño y admin entre los roles de sistema; el asesor no',
+    (select array_agg(r.key order by r.key) from public.role_permissions rp join public.roles r on r.id = rp.role_id
+      where rp.permission_key = 'logistics.bodywork.write' and r.is_system) = array['admin', 'owner'],
+    coalesce((select array_agg(r.key order by r.key)::text from public.role_permissions rp join public.roles r on r.id = rp.role_id
+      where rp.permission_key = 'logistics.bodywork.write' and r.is_system), 'ninguno'));
+
+  -- ───────── 3. El selector de talleres ─────────
+  perform pg_temp.f44_assert('el selector de talleres (contact_companies) no se abre sin la clave (42501); el dueño sí',
+    pg_temp.f44_try(v_adv, 'select * from public.vehicle_bodywork_shop_options()') = '42501'
+    and pg_temp.f44_try(v_owner, 'select * from public.vehicle_bodywork_shop_options()') = 'ok',
+    'no coincide');
+
+  -- ───────── 4. anon y las internas ─────────
+  select array_agg(f) into v_bad from unnest(v_fns) f where has_function_privilege('anon', f, 'execute');
+  perform pg_temp.f44_assert('anon no ejecuta ninguna función de la chapería', v_bad is null, array_to_string(v_bad, ', '));
+  perform pg_temp.f44_assert('anon no tiene ningún privilegio sobre vehicle_bodywork',
+    not has_table_privilege('anon', 'public.vehicle_bodywork', 'select,insert,update,delete,truncate,references,trigger'),
+    'tiene alguno');
+  perform pg_temp.f44_assert('un SELECT como anon sobre vehicle_bodywork y la RPC de estado fallan con 42501',
+    pg_temp.f44_try(null, 'select * from public.vehicle_bodywork') = '42501'
+    and pg_temp.f44_try(null, format('select * from public.vehicle_bodywork_status(array[%L]::uuid[])', v_veh)) = '42501',
+    'no fallaron');
+  perform pg_temp.f44_assert('authenticated no ejecuta las internas (la definición de «pagado» y la tasa)',
+    not has_function_privilege('authenticated', 'public._vehicle_bodywork_truth(uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public._app_bob_per_usd()', 'execute'),
+    'las ejecuta');
+end $$;
+
+drop function pg_temp.f44_try(uuid, text);
+drop function pg_temp.f44_status(uuid, uuid);
+drop function pg_temp.f44_count(uuid, text);
+drop function pg_temp.f44_assert(text, boolean, text);

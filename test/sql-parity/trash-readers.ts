@@ -93,6 +93,16 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_transport', 'vehicles'],
     why: 'No resuelve el nombre de la naviera de un vehículo en la papelera: la tarjeta de transporte no se muestra para un vehículo escondido.',
   },
+  'public.set_vehicle_bodywork': {
+    kind: 'filtra',
+    tables: ['vehicle_bodywork', 'vehicles'],
+    why: 'La única puerta de escritura de la chapería: rechaza (42501) un vehículo en la papelera antes de leer o escribir su fila.',
+  },
+  'public.vehicle_bodywork_status': {
+    kind: 'filtra',
+    tables: ['vehicle_bodywork', 'vehicle_transport', 'vehicles'],
+    why: 'La tarjeta «Chapería»: sólo devuelve vehículos fuera de la papelera (vehicles.deleted_at explícito), y la chapería, la llegada al chapista y los pagos (vía _vehicle_bodywork_truth, que filtra el borrado suave de cada pago) son de ese vehículo vivo.',
+  },
   'public.vehicle_waits': {
     kind: 'filtra',
     tables: ['vehicles'],

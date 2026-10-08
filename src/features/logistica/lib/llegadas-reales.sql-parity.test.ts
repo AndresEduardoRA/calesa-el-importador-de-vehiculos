@@ -223,10 +223,14 @@ describe('una fase que las pide como requisito de dato', () => {
 })
 
 describe('la migración', () => {
-  it('es la última, va en un solo BEGIN … COMMIT y es posterior a S1', () => {
+  it('va justo después de S1 y en un solo BEGIN … COMMIT', () => {
+    // Era «es la última»: dejó de serlo con el paso 2 (20261008120000_chaperia.sql). Lo que importa
+    // es el orden respecto de S1, no que no venga nada después.
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.at(-2)).toBe('20261008100000_vehicle_notes.sql')
+    expect(files.indexOf(FILE)).toBeGreaterThan(-1)
+    expect(files[files.indexOf(FILE) - 1]).toBe(
+      '20261008100000_vehicle_notes.sql',
+    )
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
   })

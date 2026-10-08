@@ -14,3 +14,4 @@ export {
   VehicleTransportCard,
   VehicleTransportCardBody,
 } from './vehicle-transport-card'
+export { VehicleBodyworkCard } from './vehicle-bodywork-card'

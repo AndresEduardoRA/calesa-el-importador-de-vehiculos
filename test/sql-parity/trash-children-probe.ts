@@ -253,6 +253,8 @@ begin
 
     insert into public.vehicle_transport (vehicle_id) values (v_id);
 
+    insert into public.vehicle_bodywork (vehicle_id, budget_amount) values (v_id, 100);
+
     insert into public.customs_declaration_vehicles (declaration_id, vehicle_id) values (v_decl, v_id);
 
     insert into public.vehicle_interests (vehicle_id, lead_id, advisor_id)

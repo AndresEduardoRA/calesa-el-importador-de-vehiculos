@@ -230,6 +230,16 @@ export const MANIFEST_FUNCTIONS = [
   'vehicle_transport_real_dates_guard',
   '_vehicle_state_requirement_fields',
 
+  // logistica/lib/chaperia.sql-parity.test.ts: paso 2 de chapería/llegadas/vencimientos
+  // (docs/DECISIONES.md, 2026-10-08) — la única puerta de escritura, la definición única de
+  // «pagado», el tipo de cambio de la app (dólar paralelo, fuente fija), el lector de la tarjeta y
+  // el selector de talleres.
+  'set_vehicle_bodywork',
+  '_vehicle_bodywork_truth',
+  '_app_bob_per_usd',
+  'vehicle_bodywork_status',
+  'vehicle_bodywork_shop_options',
+
   // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
   // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
@@ -597,6 +607,7 @@ export const MANIFEST_POLICIES = [
   'vehicle_state_history: vehículo fuera de la papelera',
   'shipment_vehicles: vehículo fuera de la papelera',
   'vehicle_transport: vehículo fuera de la papelera',
+  'vehicle_bodywork: vehículo fuera de la papelera',
   'customs_declaration_vehicles: vehículo fuera de la papelera',
   'vehicle_interests: vehículo fuera de la papelera',
   'quote_reports: cotización fuera de la papelera',
@@ -783,6 +794,9 @@ export const MANIFEST_POLICIES = [
   'vehicle_notes: editar',
   'vehicle_note_documents: leer',
   'vehicle_note_documents: insertar',
+  // Paso 2 de chapería (logistica/lib/chaperia.sql-parity.test.ts): la chapería se lee con la MISMA
+  // regla que vehicle_transport, y no tiene política de escritura (la única puerta es la RPC).
+  'vehicle_bodywork: leer',
   // H8: lo que leen las dos claves de aduana, con la misma regla.
   'customs_declaration_vehicles: leer',
   'vehicle_expenses: leer',
@@ -795,6 +809,9 @@ export const MANIFEST_POLICIES = [
  * una RESTRICTIVE nueva con otro nombre pasaría por al lado.
  */
 export const MANIFEST_TABLE_POLICIES = [
+  // Paso 2 de chapería: SÓLO lectura (la de vehicle_transport) y la RESTRICTIVE de la papelera. Una
+  // política de INSERT/UPDATE/DELETE nueva, con cualquier nombre, abriría una segunda puerta.
+  'vehicle_bodywork',
   // S1: las notas del vehículo y su vínculo con documentos. Sin política de DELETE (borrar es
   // suave) y el vínculo sin UPDATE: una `FOR ALL` nueva, con cualquier nombre, las abriría.
   'vehicle_notes',
@@ -893,6 +910,7 @@ export const TRASH_TABLES = {
     'customs_declaration_vehicles',
     'vehicle_interests',
     'vehicle_transport',
+    'vehicle_bodywork',
   ],
   china: [
     'catalog_vehicles',
@@ -990,6 +1008,10 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
   'vehicle_transport.vehicle_id': {
     kind: 'restrictiva',
     policy: 'vehicle_transport: vehículo fuera de la papelera',
+  },
+  'vehicle_bodywork.vehicle_id': {
+    kind: 'restrictiva',
+    policy: 'vehicle_bodywork: vehículo fuera de la papelera',
   },
   'customs_declaration_vehicles.vehicle_id': {
     kind: 'restrictiva',
@@ -1350,6 +1372,12 @@ export const MANIFEST_TRIGGERS = [
  * hay dos con el mismo nombre en `public`.
  */
 export const MANIFEST_CHECK_CONSTRAINTS = [
+  // logistica/lib/chaperia.sql-parity.test.ts (paso 2): el propósito cerrado de un pago y la moneda,
+  // el monto y las notas del presupuesto de chapería.
+  'vehicle_payments_purpose_chk',
+  'vehicle_bodywork_budget_currency_chk',
+  'vehicle_bodywork_budget_amount_chk',
+  'vehicle_bodywork_notes_chk',
   // logistica/lib/vehicle-notes.sql-parity.test.ts (S1): una nota no es vacía y tiene a lo sumo 2000 caracteres.
   'vehicle_notes_body_chk',
   // test/sql-parity/portal-embarque.sql-parity.test.ts (H19): la regla de llegada sólo en USA.
@@ -1518,6 +1546,12 @@ export const MANIFEST_PROBES = [
   // H19: quién sigue leyendo el embarque congelado (`shipments`/`shipment_vehicles`, sin escrituras
   // desde 20261005140000). Un lector nuevo en `public` es rojo hasta que se decide.
   'shipment_vehicles',
+  // Paso 2 de chapería: «pagado» se define UNA vez. El filtro de los pagos de chapería vive sólo en
+  // _vehicle_bodywork_truth, y quien necesita el % delega en ella (hoy, vehicle_bodywork_status).
+  "purpose = 'bodywork'",
+  '_vehicle_bodywork_truth',
+  // Y el tipo de cambio de la chapería se lee en UN lugar: _app_bob_per_usd.
+  '_app_bob_per_usd',
 ] as const
 
 /**

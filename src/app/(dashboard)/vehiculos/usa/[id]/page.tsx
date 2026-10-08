@@ -56,10 +56,13 @@ import {
   releaseVehicleReservation,
   notifyReservationWin,
   setPaymentRefund,
+  setVehiclePaymentPurpose,
 } from '@/features/vehiculos/actions/actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
+import { getVehicleBodyworkStatus } from '@/features/logistica/queries/vehicle-bodywork'
+import { bodyworkPaidLine } from '@/features/logistica/lib/bodywork'
 import { getVehicleOutOfRule } from '@/features/logistica/queries/vehicle-out-of-rule'
 import { getVehicleWaitEntries } from '@/features/logistica/queries/vehicle-wait-status'
 import { PhaseOutOfRuleNotice } from '@/components/ui/phase-out-of-rule-notice'
@@ -144,6 +147,9 @@ export default async function VehicleDetailPage({
   )
   // `null` sin `parts.project.read` (ya con la perspectiva): no se monta nada.
   const partsCard = await getVehiclePartsCard(id)
+  // «Chapería: pagado X de Y» en la cabecera de Pagos, que sólo ven admin y dueño (los dos leen los
+  // pagos, así que la RPC les trae los montos). A los demás no se les pide.
+  const bodywork = isAdminOrOwner ? await getVehicleBodyworkStatus(id) : null
 
   // Espeja el `WHERE` de `web.vehiculos_usa`: publicar el vehículo y marcar su
   // fase como vitrina son DOS cosas, y se hacen en dos pantallas distintas.
@@ -317,7 +323,9 @@ export default async function VehicleDetailPage({
         </div>
 
         {/* Columna lateral: ficha resumida */}
-        <div className="space-y-4">
+        {/* `min-w-0`: sin él, un ítem de grid no se achica por debajo de su contenido y la tabla de
+            Pagos (que ya tiene su propio scroll horizontal) ensanchaba la página a 375 px. */}
+        <div className="min-w-0 space-y-4">
           <VehicleAuctionSummaryCard
             vehicle={vehicle}
             estimate={estimate}
@@ -449,6 +457,8 @@ export default async function VehicleDetailPage({
                 isAdminOrOwner={isAdminOrOwner}
                 onAddPayment={addVehiclePayment.bind(null, id)}
                 onSetRefund={setPaymentRefund.bind(null, id)}
+                onSetPurpose={setVehiclePaymentPurpose.bind(null, id)}
+                bodyworkLine={bodyworkPaidLine(bodywork)}
               />
             </AccordionSection>
           )}
