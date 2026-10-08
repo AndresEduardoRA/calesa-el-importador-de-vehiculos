@@ -6497,3 +6497,105 @@ export function paymentPurposes(vehicleId: string): string[] {
       from vehicle_payments where vehicle_id = '${vehicleId}' and deleted_at is null`)
   return out ? out.split(',') : []
 }
+
+// ── Chapería como requisito (paso 3b de chapería/llegadas/vencimientos) ──────────────────────
+
+export interface BodyworkRequirementFixture {
+  phaseId: string
+  phaseName: string
+  fromStateId: string
+  /** En la fase inicial, con presupuesto USD 2.000 y un pago de chapería confirmado de USD 600 (30 %). */
+  vehicleId: string
+  leadId: string
+  /** Ya adentro de la fase de prueba, sin chapería: es el que «quedaría fuera de regla». */
+  insideVehicleId: string
+}
+
+/**
+ * Una fase de prueba aislada de la cadena real (una sola transición de entrada, desde la fase inicial
+ * de verdad, como `createTestPhaseFixture`) y dos vehículos: uno en la inicial con su chapería al 30 %
+ * y otro que ya está adentro de la fase, sin chapería. El dueño es quien registra pagos (RLS).
+ */
+export function createBodyworkRequirementFixture(): BodyworkRequirementFixture {
+  const stamp = Date.now()
+  const phaseName = `E2E Chapería umbral ${stamp}`
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const fromStateId = psql(
+    `select id from vehicle_states where is_initial limit 1`,
+  )
+  const fromSortOrder = Number(
+    psql(`select sort_order from vehicle_states where id = '${fromStateId}'`),
+  )
+  const phaseId = psql(`
+    insert into vehicle_states
+      (name, sort_order, is_active, is_final, is_logistics_phase, allowed_roles, created_by)
+    values
+      ('${phaseName}', ${fromSortOrder + 1}, true, false, true, array['owner','admin']::user_role[], '${ownerId}')
+    returning id`)
+  psql(`
+    insert into vehicle_state_transitions (from_state_id, to_state_id, created_by)
+    values ('${fromStateId}', '${phaseId}', '${ownerId}')`)
+  const leadId = psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('E2E Chapería umbral cliente ${stamp}', '+591 7${String(stamp).slice(-7)}', '${ownerId}')
+    returning id`)
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by, current_lead_id)
+    values ('E2E-CHU-${stamp}', 'E2E Chapería umbral ${stamp}', '${fromStateId}', '${ownerId}', '${leadId}')
+    returning id`)
+  const insideVehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-CHI-${stamp}', 'E2E Chapería adentro ${stamp}', '${phaseId}', '${ownerId}')
+    returning id`)
+  psql(`
+    insert into vehicle_bodywork (vehicle_id, budget_amount, budget_currency)
+    values ('${vehicleId}', 2000, 'USD')`)
+  psql(`
+    insert into vehicle_payments (vehicle_id, lead_id, concept, amount_usd, is_confirmed, created_by, purpose)
+    values ('${vehicleId}', '${leadId}', 'Anticipo chapería', 600, true, '${ownerId}', 'bodywork')`)
+  return { phaseId, phaseName, fromStateId, vehicleId, leadId, insideVehicleId }
+}
+
+/** En orden de FK: pagos, vehículos (chapería e historial cascadean), el lead y la fase. */
+export function cleanupBodyworkRequirementFixture(
+  fixture: BodyworkRequirementFixture,
+): void {
+  psql(`delete from vehicle_payments where vehicle_id = '${fixture.vehicleId}'`)
+  psql(
+    `delete from vehicles where id in ('${fixture.vehicleId}', '${fixture.insideVehicleId}')`,
+  )
+  psql(`delete from lead_advisors where lead_id = '${fixture.leadId}'`)
+  psql(`delete from leads where id = '${fixture.leadId}'`)
+  psql(`delete from vehicle_states where id = '${fixture.phaseId}'`)
+}
+
+/** El requisito de la fase de prueba como lo guarda la base: `clave|umbral|bloquea`. */
+export function phaseRequirementRow(phaseId: string): string {
+  return psql(`
+    select field_key || '|' || coalesce(threshold_pct::text, '') || '|' || is_blocking
+      from vehicle_state_requirements where state_id = '${phaseId}'`)
+}
+
+/**
+ * Llama a una RPC de USA como `email` (rol `authenticated`, como la app) y devuelve el mensaje con
+ * el que la base la rechazó, o `null` si pasó. Para leer el mensaje de la base tal cual, sin la
+ * pantalla en el medio.
+ */
+export function usaRpcError(email: string, call: string): string | null {
+  return chinaRpcError(email, call)
+}
+
+/** Lo que dice `vehicle_out_of_rule` de un vehículo, como el dueño: sus datos faltantes. */
+export function vehicleOutOfRuleFields(vehicleId: string): string {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  // `set_config` también imprime su valor: la respuesta es la última línea.
+  const out = psql(`
+    begin;
+    ${asUser(ownerId, `select '=' || coalesce(string_agg(f, ',' order by f), '') from public.vehicle_out_of_rule(null, array['${vehicleId}']::uuid[], null) o, unnest(o.missing_fields) f;`)}
+    rollback;`)
+  return (out.split('\n').at(-1) ?? '').replace(/^=/, '')
+}

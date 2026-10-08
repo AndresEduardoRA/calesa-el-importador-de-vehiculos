@@ -8,7 +8,7 @@
  * exactamente con su función.
  *
  * Las claves llevan prefijo de origen (§2.3) y los dos vocabularios no se
- * pisan: `transport.*`, `vehicle.*` y `customs.*` son de vehículos; `item.*` es de repuestos
+ * pisan: `transport.*`, `vehicle.*`, `customs.*` y `bodywork.*` son de vehículos; `item.*` es de repuestos
  * (y `project.*` desde B5/B7). Por eso `flowFieldLabel` puede resolver las de los dos
  * flujos con un solo lookup, y el test de paridad exige que no se solapen.
  *
@@ -37,7 +37,45 @@ export const FLOW_FIELDS: FlowField[] = [
   // «Tiene DUI» = activo en una declaración con número; «Tributos pagados» = su DUI pagada entera.
   { fieldKey: 'customs.dui', label: 'Tiene DUI' },
   { fieldKey: 'customs.taxes_paid', label: 'Tributos pagados' },
+  // Paso 3b de chapería (20261008140000): se cumplen leyendo la chapería del vehículo
+  // (`_vehicle_bodywork_fact`). «Chapería pagada (umbral)» es la única que toma un umbral por
+  // requisito: cada fase que la pide dice su propio % (`FLOW_THRESHOLD_FIELD_KEYS`).
+  { fieldKey: 'bodywork.budget', label: 'Presupuesto de chapería' },
+  { fieldKey: 'bodywork.shop', label: 'Chapista' },
+  { fieldKey: 'bodywork.threshold_paid', label: 'Chapería pagada (umbral)' },
 ]
+
+/**
+ * Las claves de `FLOW_FIELDS` que toman un umbral (%) por requisito: espejo de
+ * `_vehicle_state_requirement_threshold_fields()` (SQL, 20261008140000), que
+ * `chaperia-requisito.sql-parity.test.ts` fija. Una clave de acá se pide con su % (el alta lo
+ * exige: trigger de forma y `add_state_requirement`); una que no está, sin él.
+ */
+export const FLOW_THRESHOLD_FIELD_KEYS: ReadonlySet<string> = new Set([
+  'bodywork.threshold_paid',
+])
+
+export function fieldTakesThreshold(fieldKey: string | null): boolean {
+  return fieldKey != null && FLOW_THRESHOLD_FIELD_KEYS.has(fieldKey)
+}
+
+/**
+ * El umbral que se tipeó, si es válido: mayor que 0 y hasta 100 (lo mismo que exige la base),
+ * redondeado a dos decimales como lo guarda `threshold_pct numeric(5,2)`. `null` = no sirve.
+ */
+export function parseThresholdPct(text: string): number | null {
+  const trimmed = text.trim().replace(',', '.')
+  if (trimmed === '') {
+    return null
+  }
+  const value = Math.round(Number(trimmed) * 100) / 100
+  return Number.isFinite(value) && value > 0 && value <= 100 ? value : null
+}
+
+/** Un umbral para mostrar: «50», «50,5». */
+export function formatThresholdPct(pct: number): string {
+  return pct.toLocaleString('es', { maximumFractionDigits: 2 })
+}
 
 /**
  * Datos evaluables del flujo de repuestos: las 14 claves `item.*` de §2.3 y

@@ -65,7 +65,7 @@ function status(
     updatedAt: '2026-10-08T16:46:03.605304+00:00',
     workshopArrivedAt: null,
     amounts: amounts(),
-    meetsThreshold: null,
+    thresholds: [],
     ...over,
   }
 }

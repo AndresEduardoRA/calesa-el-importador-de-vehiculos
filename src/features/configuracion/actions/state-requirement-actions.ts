@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { conflictFlag } from '@/lib/db-conflict'
 import { createClient } from '@/lib/supabase/server'
 import {
   denyUnlessCanConfigStates,
@@ -43,6 +44,8 @@ function revalidateFlujos() {
 export interface RequirementActionResult {
   ok?: boolean
   error?: string
+  /** `PT409`: otra pestaña cambió lo que se estaba editando (hoy, sólo el umbral). */
+  conflict?: true
 }
 
 /**
@@ -61,7 +64,10 @@ export interface AddRequirementInput {
   minFiles?: number
   maxFiles?: number | null
   allowedMimeTypes?: string[] | null
-  /** El umbral (%) de un dato cuya clave lo toma (20261008130000). Hoy ninguna lo toma. */
+  /**
+   * El umbral (%) de un dato cuya clave lo toma (20261008130000): hoy «Chapería pagada (umbral)»
+   * (`fieldTakesThreshold`, 20261008140000). Obligatorio para ella, prohibido para las demás.
+   */
   thresholdPct?: number
 }
 
@@ -187,6 +193,37 @@ export async function setRequirementShape(
   })
   if (error) {
     return { error: error.message }
+  }
+
+  revalidateFlujos()
+  return { ok: true }
+}
+
+/**
+ * Cambia el % de un requisito con umbral (`set_state_requirement_threshold`, paso 3b de
+ * chapería). `expectedThresholdPct` es el % que la pantalla mostraba: si otra pestaña lo cambió,
+ * la base contesta `PT409` y la pantalla pide recargar. No mueve a nadie de fase: un vehículo que
+ * ya está adentro y deja de cumplir queda «fuera de regla». El «cuántos quedarían» lo pregunta la
+ * pantalla antes de llamar acá.
+ */
+export async function setRequirementThreshold(
+  requirementId: string,
+  thresholdPct: number,
+  expectedThresholdPct: number,
+): Promise<RequirementActionResult> {
+  const denied = await denyUnlessCanConfigStates()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_state_requirement_threshold', {
+    p_id: requirementId,
+    p_threshold_pct: thresholdPct,
+    p_expected_threshold_pct: expectedThresholdPct,
+  })
+  if (error) {
+    return { error: error.message, ...conflictFlag(error) }
   }
 
   revalidateFlujos()

@@ -242,7 +242,10 @@ describe('«pagado»: una sola definición (_vehicle_bodywork_truth)', () => {
     expect(functionsMentioning("purpose = 'bodywork'")).toEqual([
       '_vehicle_bodywork_truth',
     ])
+    // Paso 3b: el hecho del requisito y la regla de quién lee los montos también delegan en ella.
     expect(functionsMentioning('_vehicle_bodywork_truth')).toEqual([
+      '_vehicle_bodywork_amounts_visible',
+      '_vehicle_bodywork_fact',
       'vehicle_bodywork_status',
     ])
     const src = sqlFunction('_vehicle_bodywork_truth').src
@@ -433,7 +436,7 @@ describe('vehicle_bodywork_status: montos sólo a quien lee los pagos', () => {
         paid: 350,
         pct: 35,
         convertedCount: 1,
-        meetsThreshold: null,
+        thresholds: [],
       })
     }
   })
@@ -450,7 +453,7 @@ describe('vehicle_bodywork_status: montos sólo a quien lee los pagos', () => {
       pct: null,
       convertedCount: null,
       unconvertedCount: null,
-      meetsThreshold: null,
+      thresholds: [],
     })
   })
 
@@ -476,8 +479,8 @@ describe('vehicle_bodywork_status: montos sólo a quien lee los pagos', () => {
     })
   })
 
-  it('el umbral todavía no existe: meets_threshold es NULL para todos', () => {
-    expect(sqlFunction('vehicle_bodywork_status').src).toMatch(/null::boolean/)
+  it('ninguna fase pide el umbral a estos vehículos: thresholds vacío (el paso 3b lo mide en chaperia-requisito.sql-parity.test.ts)', () => {
+    expect(probe.status.owner.row?.thresholds).toEqual([])
   })
 
   it('es DEFINER y filtra la papelera explícito', () => {

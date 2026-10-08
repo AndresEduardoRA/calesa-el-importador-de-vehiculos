@@ -68,4 +68,27 @@ describe('PhaseOutOfRuleNotice', () => {
     expect(el.textContent).toContain('se puede editar con normalidad')
     expect(el.querySelector('button')).toBeNull()
   })
+
+  it('paso 3b: un dato con detalle (el umbral de chapería) lo dice en vez de «falta, cargalo»', () => {
+    act(() =>
+      root.render(
+        <PhaseOutOfRuleNotice
+          outOfRule={{
+            phaseName: 'Chaperio',
+            fields: ['Chapería pagada (umbral)', 'Naviera'],
+            docs: [],
+          }}
+          fieldDetails={{
+            'Chapería pagada (umbral)':
+              'Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)',
+          }}
+        />,
+      ),
+    )
+    const text = container.textContent ?? ''
+    expect(text).toContain(
+      'Chapería pagada (umbral): Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)',
+    )
+    expect(text).toContain('Naviera: falta, cargalo')
+  })
 })

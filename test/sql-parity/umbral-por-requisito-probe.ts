@@ -303,8 +303,12 @@ begin
   values ('Sonda UPR avisa', '{owner,admin}', v_owner, 9992, true) returning id into v_warn;
   insert into public.vehicle_state_transitions (from_state_id, to_state_id, created_by)
   values (v_r, v_all, v_owner), (v_r, v_warn, v_owner);
+  -- Las claves de chapería (paso 3b, 20261008140000) no están: el golden es la conducta de ANTES, y
+  -- «nada cambia hasta que el dueño las pida» es justamente que las de siempre den lo mismo. Su
+  -- conducta la mide chaperia-requisito-probe.ts.
   insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking, created_by)
-  select v_all, 'field', c.field_key, true, v_owner from public._vehicle_state_requirement_fields() c;
+  select v_all, 'field', c.field_key, true, v_owner from public._vehicle_state_requirement_fields() c
+   where c.field_key not like 'bodywork.%';
   insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking, created_by)
   values (v_warn, 'field', 'transport.carrier', false, v_owner);
 
@@ -323,7 +327,8 @@ begin
   values (v_dc, v_co, v_p1, v_p2, 'SONDACONT', 'SONDABK', '2026-09-01', '2026-09-20', '2026-09-25', '2026-09-28'),
          (v_ic, v_co, v_p1, v_p2, 'SONDACONT', 'SONDABK', '2026-09-01', '2026-09-20', '2026-09-25', '2026-09-28');
 
-  for k in select field_key, label from public._vehicle_state_requirement_fields() order by field_key loop
+  for k in select field_key, label from public._vehicle_state_requirement_fields()
+            where field_key not like 'bodywork.%' order by field_key loop
     v_fis := v_fis || jsonb_build_object(k.field_key, jsonb_build_object(
       'vacio', pg_temp.json_as(v_owner, format('select to_jsonb(public._vehicle_field_is_set(%L::uuid, %L))', v_dv, k.field_key)),
       'completo', pg_temp.json_as(v_owner, format('select to_jsonb(public._vehicle_field_is_set(%L::uuid, %L))', v_dc, k.field_key))));
@@ -380,7 +385,8 @@ begin
               where table_schema = 'public' and table_name = 'vehicle_state_requirements'
                 and column_name = 'threshold_pct') then
     v_umbral := jsonb_build_object(
-      -- En 3a ninguna clave real toma umbral; el catálogo real no la conoce.
+      -- En 3a ninguna clave real tomaba umbral; desde 3b, bodywork.threshold_paid. El catálogo real no
+      -- conoce la de prueba.
       'realThresholdFields', (select coalesce(jsonb_agg(field_key order by field_key), '[]'::jsonb)
                                 from public._vehicle_state_requirement_threshold_fields()),
       'realCatalogHasProbeKey', exists (select 1 from public._vehicle_state_requirement_fields() where field_key = 'sonda.umbral'),

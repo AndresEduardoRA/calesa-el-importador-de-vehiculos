@@ -677,10 +677,17 @@ agregar una clave sigue siendo código (una rama en `_vehicle_field_is_set()`,
 una fila acá, una migración), nunca una fila de datos. **Un requisito de dato
 puede llevar un umbral** (`vehicle_state_requirements.threshold_pct`, 20261008130000:
 cada fase pide el suyo, decisión del dueño del 2026-10-08): sólo las claves que
-lista `_vehicle_state_requirement_threshold_fields()` lo toman —hoy ninguna; las de
-chapería llegan en el paso 3b— y el evaluador lo recibe como tercer argumento. Viaja
-en `FlowRequirement.thresholdPct` y en el candidato del «cuántos quedarían», pero la
-pantalla todavía no lo muestra ni lo pide (DECISIONES, 2026-10-08, «umbral por requisito»).
+lista `_vehicle_state_requirement_threshold_fields()` lo toman —hoy «Chapería pagada
+(umbral)», espejada en `FLOW_THRESHOLD_FIELD_KEYS`— y el evaluador lo recibe como tercer
+argumento. **Paso 3b (20261008140000):** el catálogo suma `bodywork.budget`, `bodywork.shop`
+y `bodywork.threshold_paid`. Al elegir «Chapería pagada (umbral)» en «Qué pide para
+entrar» → «Dato» aparece «Mínimo pagado (%)», obligatorio (0 < x ≤ 100), que viaja como
+`thresholdPct`; el «cuántos quedarían» del alta y de «Hacer que bloquee» cuenta con ese %.
+La tarjeta lo muestra «· al menos 50 %» y «Cambiar %» lo edita por
+`set_state_requirement_threshold` (sólo USA, PT409 con el % que se veía; subirlo en uno que
+bloquea cuenta antes cuántos quedarían fuera y pide confirmar). «Revisar» no suma ningún
+chequeo: el trigger de forma ya exige el % al crear, y el presupuesto se puede cargar sin
+que ninguna fase lo pida (DECISIONES, 2026-10-08, «chapería como requisito»).
 
 **`PART_FLOW_FIELDS`: nació vacío en B2a y B3b lo llenó.** El flujo de
 repuestos tiene su propio catálogo de datos evaluables,

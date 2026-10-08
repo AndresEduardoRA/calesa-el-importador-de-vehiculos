@@ -98,6 +98,7 @@ export function FlowInspector({
   onAddRequirement,
   onSetRequirementBlocking,
   onSetRequirementShape,
+  onSetRequirementThreshold,
   onRemoveRequirement,
   onRenameDocumentType,
   onSavePhaseRule,
@@ -180,6 +181,8 @@ export function FlowInspector({
   onAddRequirement: (stateId: string, input: AddRequirementInput) => void
   onSetRequirementBlocking: (id: string, isBlocking: boolean) => void
   onSetRequirementShape: (id: string, input: RequirementShapeInput) => void
+  /** Cambiar el % de un requisito con umbral (sólo USA). Sin esto la tarjeta no ofrece «Cambiar %». */
+  onSetRequirementThreshold?: (id: string, thresholdPct: number) => void
   onRemoveRequirement: (r: FlowRequirement) => void
   onRenameDocumentType: (id: string, name: string) => void
   onSavePhaseRule: (vm: FlowStateVM, draft: RoleRuleDraft) => void
@@ -523,6 +526,9 @@ export function FlowInspector({
         onAdd={(input) => onAddRequirement(state.id, input)}
         onSetBlocking={onSetRequirementBlocking}
         onEditShape={onSetRequirementShape}
+        {...(onSetRequirementThreshold
+          ? { onSetThreshold: onSetRequirementThreshold }
+          : {})}
         onRemove={onRemoveRequirement}
         onRenameDocumentType={onRenameDocumentType}
         waitOffer={waitOffer}

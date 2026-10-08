@@ -183,7 +183,7 @@ export async function getVehicleLogisticsData(
       .eq('kind', 'document'),
     supabase
       .from('vehicle_state_requirements')
-      .select('state_id, field_key')
+      .select('state_id, field_key, threshold_pct')
       .eq('kind', 'field')
       .eq('is_blocking', true),
     getVehicleFieldFacts(supabase, [vehicleId]),
@@ -264,7 +264,10 @@ export async function getVehicleLogisticsData(
   const missingContainerStateIds = new Set<string>()
   const isFieldSet = fieldFactsByVehicle.get(vehicleId)
   for (const req of fieldRequirements ?? []) {
-    if (req.field_key == null || (isFieldSet?.(req.field_key) ?? false)) {
+    if (
+      req.field_key == null ||
+      (isFieldSet?.(req.field_key, req.threshold_pct) ?? false)
+    ) {
       continue
     }
     const label = flowFieldLabel(req.field_key)

@@ -39,6 +39,33 @@ export interface VehicleCustomsFacts {
   taxes_paid: boolean
 }
 
+/**
+ * Las tres claves de chapería de un vehículo (paso 3b), **ya decididas por la base**:
+ * `vehicle_bodywork_facts()` las devuelve como las ve quien pregunta (`_vehicle_bodywork_fact`,
+ * sin oráculo). `threshold_met` trae el bit de «Chapería pagada (umbral)» por cada umbral
+ * configurado en alguna fase, con la clave como la escribe Postgres (`numeric(5,2)`: «50.00»). Acá
+ * no se vuelve a calcular el % pagado: un umbral que no está en el mapa da `false`, como la base.
+ */
+export interface VehicleBodyworkFacts {
+  has_budget: boolean
+  has_shop: boolean
+  threshold_met: Record<string, boolean>
+}
+
+/** La clave de `threshold_met` para un umbral: `numeric(5,2)` como texto (50 → «50.00»). */
+export function bodyworkThresholdKey(pct: number): string {
+  return pct.toFixed(2)
+}
+
+/**
+ * «¿Este dato está cargado para ESTE vehículo?». El segundo argumento es el umbral del requisito
+ * (`threshold_pct`): sólo lo usa la clave que lo toma, y sin él no se cumple (como la base).
+ */
+export type VehicleFieldPredicate = (
+  fieldKey: string,
+  thresholdPct?: number | null,
+) => boolean
+
 function isBlank(text: string | null | undefined): boolean {
   return text == null || text.trim() === ''
 }
@@ -54,6 +81,10 @@ export function isVehicleFieldSet(
   vehicle: VehicleIdentityFacts,
   /** `null`/ausente = no se leyó (o no se ve): las dos claves de aduana dan `false`, igual que la base. */
   customs?: VehicleCustomsFacts | null,
+  /** `null`/ausente = no se leyó (o no se ve): las tres claves de chapería dan `false`, igual que la base. */
+  bodywork?: VehicleBodyworkFacts | null,
+  /** El umbral del requisito (`threshold_pct`); sólo lo usa `bodywork.threshold_paid`. */
+  thresholdPct?: number | null,
 ): boolean {
   switch (fieldKey) {
     case 'transport.carrier':
@@ -82,6 +113,15 @@ export function isVehicleFieldSet(
       return customs?.has_dui === true
     case 'customs.taxes_paid':
       return customs?.taxes_paid === true
+    case 'bodywork.budget':
+      return bodywork?.has_budget === true
+    case 'bodywork.shop':
+      return bodywork?.has_shop === true
+    case 'bodywork.threshold_paid':
+      return (
+        thresholdPct != null &&
+        bodywork?.threshold_met[bodyworkThresholdKey(thresholdPct)] === true
+      )
     default:
       return false
   }

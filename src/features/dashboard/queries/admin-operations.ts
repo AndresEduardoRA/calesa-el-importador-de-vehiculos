@@ -156,7 +156,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
       .eq('kind', 'document'),
     supabase
       .from('vehicle_state_requirements')
-      .select('state_id, field_key')
+      .select('state_id, field_key, threshold_pct')
       .in('state_id', stateIds)
       .eq('is_blocking', true)
       .eq('kind', 'field'),
@@ -199,6 +199,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
     list.push({
       field_key: req.field_key,
       label: flowFieldLabel(req.field_key),
+      threshold_pct: req.threshold_pct,
     })
     fieldRequirementsByState.set(req.state_id, list)
   }

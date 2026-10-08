@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
+// Paso 3b: el aviso de fase del modal sale de la misma lectura que el de Transporte.
+vi.mock('./vehicle-transport', () => ({
+  getVehiclePhaseGuards: vi.fn(() =>
+    Promise.resolve({
+      phaseLock: { phaseName: 'Chaperio', fieldKeys: ['bodywork.budget'] },
+      containerWindow: null,
+    }),
+  ),
+}))
 
 import {
   type createClient,
@@ -37,7 +46,7 @@ function row(over: Record<string, unknown> = {}): Row {
     converted_source_amount: 1200,
     unconverted_count: 0,
     unconverted_source_amount: 0,
-    meets_threshold: null,
+    thresholds: [],
     ...over,
   } as unknown as Row
 }
@@ -66,7 +75,7 @@ describe('toBodyworkStatus', () => {
         unconvertedCount: 0,
         unconvertedSource: 0,
       },
-      meetsThreshold: null,
+      thresholds: [],
     })
   })
 
@@ -115,6 +124,7 @@ describe('getVehicleBodyworkCard', () => {
     const rpc = supabase([row()])
     const card = await getVehicleBodyworkCard('v1', false)
     expect(card.shopOptions).toBeNull()
+    expect(card.phaseLock).toBeNull()
     expect(rpc).toHaveBeenCalledTimes(1)
     expect(rpc).toHaveBeenCalledWith('vehicle_bodywork_status', {
       p_vehicle_ids: ['v1'],
@@ -126,5 +136,9 @@ describe('getVehicleBodyworkCard', () => {
     const card = await getVehicleBodyworkCard('v1', true)
     expect(card.status).toBeNull()
     expect(card.shopOptions).toEqual([{ id: 's1', name: 'ALEJO', phone: null }])
+    expect(card.phaseLock).toEqual({
+      phaseName: 'Chaperio',
+      fieldKeys: ['bodywork.budget'],
+    })
   })
 })

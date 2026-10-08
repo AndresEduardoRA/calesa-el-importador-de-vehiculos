@@ -10072,3 +10072,184 @@ drop function pg_temp.f44_try(uuid, text);
 drop function pg_temp.f44_status(uuid, uuid);
 drop function pg_temp.f44_count(uuid, text);
 drop function pg_temp.f44_assert(text, boolean, text);
+
+-- ═══ F45 · Chapería como requisito (paso 3b): el hecho sin oráculo, por actor ═══
+-- 20261008140000 (docs/DECISIONES.md, 2026-10-08). Tres claves de dato nuevas que se cumplen leyendo la chapería
+-- (_vehicle_bodywork_fact, DEFINER). El riesgo es el de H17: que el mensaje de rechazo, el evaluador o un lector le
+-- digan a quien NO ve la logística del vehículo si tiene presupuesto, chapista o cuánto pagó; y, para quien ve la
+-- logística pero no los pagos, que pedir el bit con un umbral cualquiera (1 %, 2 %, …) le diga el % pagado. Medido
+-- con los actores reales del seed:
+--   1. sin acceso (asesor 3): el hecho, el evaluador y el lector de TS dan false / ninguna fila aunque el dato esté,
+--      y el mensaje de change_vehicle_state es el mismo con el dato cargado y sin él (control: el dueño pasa);
+--   2. ve la logística, no los pagos (asesor 2, registró el vehículo): el bit de los umbrales CONFIGURADOS sí; un
+--      umbral que ninguna fase pide, false (el dueño sí lo recibe); la tarjeta le da el bit sin el % de la fase;
+--   3. cambiar el % de un requisito sin logistics.state_config.write: 42501;
+--   4. anon no ejecuta ninguna función nueva, y authenticated no ejecuta la interna de quién lee los montos.
+create function pg_temp.f45_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F45|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F45|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+-- Un valor (jsonb) de una consulta, como ese actor.
+create function pg_temp.f45_json(p_actor uuid, p_sql text) returns jsonb
+language plpgsql as $f$
+declare
+  v_res jsonb;
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql into v_res;
+  exception when others then
+    v_res := jsonb_build_object('sqlstate', sqlstate);
+  end;
+  execute 'reset role';
+  return v_res;
+end $f$;
+
+-- El SQLSTATE y el mensaje de una sentencia como ese actor, deshecha siempre.
+create function pg_temp.f45_try(p_actor uuid, p_sql text) returns jsonb
+language plpgsql as $f$
+declare
+  v_res jsonb := jsonb_build_object('sqlstate', null, 'message', null);
+begin
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql;
+    raise exception 'f45 rollback' using errcode = 'RB000';
+  exception
+    when sqlstate 'RB000' then null;
+    when others then v_res := jsonb_build_object('sqlstate', sqlstate, 'message', sqlerrm);
+  end;
+  execute 'reset role';
+  return v_res;
+end $f$;
+
+do $$
+declare
+  v_owner  constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_adv    constant uuid := '00000000-0000-0000-0000-000000000003';  -- ve el lead del vehículo
+  v_adv2   constant uuid := '00000000-0000-0000-0000-000000000004';  -- registró el vehículo, no ve su lead
+  v_adv3   constant uuid := '00000000-0000-0000-0000-000000000005';  -- sin acceso
+  v_lead   uuid;
+  v_shop   uuid;
+  v_r0     uuid;
+  v_p50    uuid;
+  v_pbs    uuid;
+  v_full   uuid;
+  v_empty  uuid;
+  v_req    uuid;
+  v_a      jsonb;
+  v_b      jsonb;
+  v_bad    text[];
+  v_fns    constant text[] := array[
+    'public._vehicle_bodywork_fact(uuid,text,numeric)',
+    'public._vehicle_bodywork_amounts_visible(uuid)',
+    'public.vehicle_bodywork_facts(uuid[])',
+    'public.set_state_requirement_threshold(uuid,numeric,numeric)'];
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  insert into public.leads (full_name, primary_phone, type, created_by)
+  values ('LEAK-PROBE F45 lead', '+591 64500001', 'lead', v_adv) returning id into v_lead;
+  insert into public.contact_companies (name, visibility, owner_id) values ('LEAK-PROBE F45 taller', 'shared', v_owner) returning id into v_shop;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase)
+  values ('LEAK-PROBE F45 R0', '{owner,admin,advisor}', v_owner, 9970, true) returning id into v_r0;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase)
+  values ('LEAK-PROBE F45 P50', '{owner,admin,advisor}', v_owner, 9971, true) returning id into v_p50;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase)
+  values ('LEAK-PROBE F45 PBS', '{owner,admin,advisor}', v_owner, 9972, true) returning id into v_pbs;
+  insert into public.vehicle_state_transitions (from_state_id, to_state_id, created_by)
+  values (v_r0, v_p50, v_owner), (v_r0, v_pbs, v_owner);
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking, threshold_pct, created_by)
+  values (v_p50, 'field', 'bodywork.threshold_paid', true, 50, v_owner) returning id into v_req;
+  insert into public.vehicle_state_requirements (state_id, kind, field_key, is_blocking, created_by)
+  values (v_pbs, 'field', 'bodywork.budget', true, v_owner), (v_pbs, 'field', 'bodywork.shop', true, v_owner);
+  -- Los dos los registró el asesor 2 (ve su logística), con el lead del asesor 1 (el 2 no lee sus pagos).
+  insert into public.vehicles (lot, name, created_by, current_lead_id, current_state_id)
+  values ('LEAK-F45-F', 'LEAK-PROBE F45 completo', v_adv2, v_lead, v_r0) returning id into v_full;
+  insert into public.vehicles (lot, name, created_by, current_lead_id, current_state_id)
+  values ('LEAK-F45-E', 'LEAK-PROBE F45 vacío', v_adv2, v_lead, v_r0) returning id into v_empty;
+  insert into public.vehicle_bodywork (vehicle_id, budget_amount, budget_currency, shop_company_id)
+  values (v_full, 1000, 'USD', v_shop);
+  insert into public.vehicle_payments (vehicle_id, lead_id, concept, amount_usd, is_confirmed, created_by, purpose)
+  values (v_full, v_lead, 'LEAK-PROBE F45', 600, true, v_owner, 'bodywork');
+
+  -- ───────── 1. Sin acceso: nada ─────────
+  v_a := pg_temp.f45_json(v_adv3, format(
+    'select jsonb_build_object(''b'', public._vehicle_bodywork_fact(%1$L, ''bodywork.budget''),
+                              ''s'', public._vehicle_bodywork_fact(%1$L, ''bodywork.shop''),
+                              ''p'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 50),
+                              ''eb'', public._vehicle_field_is_set(%1$L, ''bodywork.budget''),
+                              ''ep'', public._vehicle_field_is_set(%1$L, ''bodywork.threshold_paid'', 50))', v_full));
+  v_b := pg_temp.f45_json(v_owner, format(
+    'select jsonb_build_object(''b'', public._vehicle_bodywork_fact(%1$L, ''bodywork.budget''),
+                              ''s'', public._vehicle_bodywork_fact(%1$L, ''bodywork.shop''),
+                              ''p'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 50))', v_full));
+  perform pg_temp.f45_assert('control positivo: para el dueño el vehículo tiene presupuesto, chapista y el 60 % pagado',
+    v_b = '{"b": true, "s": true, "p": true}'::jsonb, v_b::text);
+  perform pg_temp.f45_assert('sin acceso a la logística: el hecho y el evaluador dan false en las tres claves',
+    v_a = '{"b": false, "s": false, "p": false, "eb": false, "ep": false}'::jsonb, v_a::text);
+  v_a := pg_temp.f45_try(v_adv3, format('select public.change_vehicle_state(%L, %L, null)', v_full, v_pbs));
+  v_b := pg_temp.f45_try(v_adv3, format('select public.change_vehicle_state(%L, %L, null)', v_empty, v_pbs));
+  perform pg_temp.f45_assert('sin acceso: el rechazo dice lo mismo con el presupuesto y el chapista cargados que sin ellos',
+    v_a = v_b and v_a->>'sqlstate' = 'P0001', v_a::text || ' / ' || v_b::text);
+  perform pg_temp.f45_assert('control: el dueño mueve el vehículo completo a la fase que pide presupuesto y chapista',
+    (pg_temp.f45_try(v_owner, format('select public.change_vehicle_state(%L, %L, null)', v_full, v_pbs)))->>'sqlstate' is null,
+    'lo rechazó');
+  v_a := pg_temp.f45_try(v_adv3, format('select public.change_vehicle_state(%L, %L, null)', v_full, v_p50));
+  v_b := pg_temp.f45_try(v_adv3, format('select public.change_vehicle_state(%L, %L, null)', v_empty, v_p50));
+  perform pg_temp.f45_assert('sin acceso: el rechazo por el umbral es el mismo pague o no, y no trae cifras',
+    v_a = v_b and v_a->>'message' not like '%\%%' and v_a->>'message' like '%Chapería pagada (umbral)%',
+    v_a::text || ' / ' || v_b::text);
+  perform pg_temp.f45_assert('sin acceso: el lector de TS y la tarjeta no le devuelven ninguna fila',
+    (pg_temp.f45_json(v_adv3, format('select to_jsonb(count(*)) from public.vehicle_bodywork_facts(array[%L]::uuid[])', v_full)))::text = '0'
+    and (pg_temp.f45_json(v_adv3, format('select to_jsonb(count(*)) from public.vehicle_bodywork_status(array[%L]::uuid[])', v_full)))::text = '0',
+    'le llegó alguna');
+
+  -- ───────── 2. Ve la logística, no los pagos: sólo el bit de lo configurado ─────────
+  v_a := pg_temp.f45_json(v_adv2, format(
+    'select jsonb_build_object(''c50'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 50),
+                              ''u37'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 37),
+                              ''u59'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 59),
+                              ''e37'', public._vehicle_field_is_set(%1$L, ''bodywork.threshold_paid'', 37))', v_full));
+  perform pg_temp.f45_assert('ve la logística sin los pagos: el bit del umbral configurado (50 %) sí; uno que ninguna fase pide, false',
+    v_a = '{"c50": true, "u37": false, "u59": false, "e37": false}'::jsonb, v_a::text);
+  v_b := pg_temp.f45_json(v_owner, format(
+    'select jsonb_build_object(''u37'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 37),
+                              ''u61'', public._vehicle_bodywork_fact(%1$L, ''bodywork.threshold_paid'', 61))', v_full));
+  perform pg_temp.f45_assert('control: el dueño (lee los pagos) sí recibe el bit de un umbral no configurado',
+    v_b = '{"u37": true, "u61": false}'::jsonb, v_b::text);
+  perform pg_temp.f45_assert('el «cuántos quedarían» con un % arbitrario no le cuenta a quien ve la logística sin los pagos (cuenta false)',
+    (pg_temp.f45_json(v_adv2, format(
+      'select to_jsonb(r.unmet) from public.vehicle_requirement_impact(%L::uuid, ''field'', ''bodywork.threshold_paid'', p_threshold_pct => 37) r', v_r0)))::text = '2',
+    'contó distinto');
+  v_a := pg_temp.f45_json(v_adv2, format(
+    'select jsonb_agg(jsonb_build_object(''pct'', e->''threshold_pct'', ''meets'', e->''meets'', ''amounts'', s.can_read_amounts, ''paid'', s.paid_pct))
+       from public.vehicle_bodywork_status(array[%L]::uuid[]) s, jsonb_array_elements(s.thresholds) e', v_full));
+  perform pg_temp.f45_assert('la tarjeta: el bit de la fase que sigue, sin el % que pide ni el pagado',
+    v_a = '[{"pct": null, "meets": true, "amounts": false, "paid": null}]'::jsonb, coalesce(v_a::text, 'sin filas'));
+
+  -- ───────── 3. Cambiar el % sin la clave ─────────
+  perform pg_temp.f45_assert('un asesor no cambia el % de un requisito (42501)',
+    (pg_temp.f45_try(v_adv, format('select public.set_state_requirement_threshold(%L, 10, 50)', v_req)))->>'sqlstate' = '42501',
+    'pudo');
+
+  -- ───────── 4. anon y la interna ─────────
+  select array_agg(f) into v_bad from unnest(v_fns) f where has_function_privilege('anon', f, 'execute');
+  perform pg_temp.f45_assert('anon no ejecuta ninguna función de la chapería como requisito', v_bad is null, array_to_string(v_bad, ', '));
+  perform pg_temp.f45_assert('authenticated no ejecuta la interna de quién lee los montos',
+    not has_function_privilege('authenticated', 'public._vehicle_bodywork_amounts_visible(uuid)', 'execute'),
+    'la ejecuta');
+end $$;
+
+drop function pg_temp.f45_assert(text, boolean, text);
+drop function pg_temp.f45_json(uuid, text);
+drop function pg_temp.f45_try(uuid, text);

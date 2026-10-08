@@ -2212,7 +2212,18 @@ leer autenticado` es abierta, sin RPC; sólo para NOMBRAR lo guardado), la navie
   `_vehicle_bodywork_truth`: pagos con `purpose = 'bodywork'`, confirmados, sin devolución y vivos; los de
   la otra moneda, convertidos con el dólar paralelo de la app (`quote_blue_dollar`, fuente fija). La
   casilla «Es pago de chapería» y el cambio de propósito viven en el panel de Pagos de la ficha comercial.
-  Sin umbral todavía (paso 3). `docs/DECISIONES.md`, 2026-10-08.
+  `docs/DECISIONES.md`, 2026-10-08.
+- **Chapería como requisito (paso 3b, 2026-10-08).** Tres claves de dato: «Presupuesto de chapería»,
+  «Chapista» y «Chapería pagada (umbral)», ésta con el % **de cada fase** (la fila del requisito). Las
+  decide `_vehicle_bodywork_fact` (DEFINER, sin oráculo: sin la logística del vehículo, `false`; con la
+  logística y sin los pagos, sólo el bit de los umbrales configurados). Los espejos de TS leen
+  `vehicle_bodywork_facts` (`queries/vehicle-field-facts.ts`) y el predicado recibe el umbral de la fila
+  (`VehicleFieldPredicate`). Presupuesto y chapista están protegidos por H2 (los triggers genéricos sobre
+  `vehicle_bodywork`, con el aviso de fase en el modal); el umbral **no**: una devolución, un presupuesto
+  que sube o un cambio del dólar paralelo dejan al vehículo «fuera de regla» sin moverlo. La tarjeta dice
+  «Pagado X % · umbral Y %» y lista cada fase que lo pide (con cifras sólo a quien lee los pagos); junto al
+  motivo de un cambio frenado, la ficha dice «Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)»
+  (`lib/bodywork.ts`, `withBodyworkDetail`).
 - **La marca de fase «Se puede asignar contenedor» (H9)**: `vehicle_states.allows_container_assignment`
   (nace encendida en todas las fases) dice en qué fases se puede asignar un contenedor **y** la
   referencia de embarque (booking / BL) del vehículo; se enciende y apaga por fase desde el

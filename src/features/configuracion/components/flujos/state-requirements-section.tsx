@@ -11,6 +11,11 @@ import {
   MIME_GROUPS,
 } from '@/features/configuracion/lib/document-mime-groups'
 import {
+  fieldTakesThreshold,
+  formatThresholdPct,
+  parseThresholdPct,
+} from '@/features/configuracion/lib/flow-fields'
+import {
   distinctFlows,
   FLOW_LABEL,
   FLOW_STRUCTURE,
@@ -91,6 +96,42 @@ function shapeFromDraft(draft: ShapeDraft): RequirementShapeInput {
       ? mimeTypesForGroups([...draft.mimeGroups])
       : null,
   }
+}
+
+const THRESHOLD_ERROR =
+  'Poné el mínimo pagado: un porcentaje mayor que 0 y hasta 100.'
+
+/** El campo «Mínimo pagado (%)» de un dato con umbral: en el alta y al cambiarlo. */
+function ThresholdField({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (next: string) => void
+}) {
+  return (
+    <label className="mb-2 block">
+      <span className="mb-1 block text-[10.5px] text-(--color-ink-faint)">
+        Mínimo pagado (%)
+      </span>
+      <input
+        type="number"
+        inputMode="decimal"
+        min={0.01}
+        max={100}
+        step="any"
+        required
+        placeholder="50"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="input w-full !h-8 !text-[12.5px]"
+      />
+      <span className="mt-1 block text-[10.5px] leading-snug text-(--color-ink-faint)">
+        Del presupuesto de chapería, cuánto tiene que estar pagado (pagos de
+        chapería confirmados y sin devolución) para entrar a esta fase.
+      </span>
+    </label>
+  )
 }
 
 /** Dos `<input type="number">` + checkboxes de formato apilados (390px, §7). */
@@ -235,6 +276,7 @@ export function StateRequirementsSection({
   onAdd,
   onSetBlocking,
   onEditShape,
+  onSetThreshold,
   onRemove,
   onRenameDocumentType,
   waitOffer = null,
@@ -256,6 +298,8 @@ export function StateRequirementsSection({
   onAdd: (input: AddRequirementInput) => void
   onSetBlocking: (requirementId: string, isBlocking: boolean) => void
   onEditShape: (requirementId: string, input: RequirementShapeInput) => void
+  /** Cambiar el % de un requisito con umbral (sólo USA). Sin esto no se ofrece «Cambiar %». */
+  onSetThreshold?: (requirementId: string, thresholdPct: number) => void
   onRemove: (requirement: FlowRequirement) => void
   onRenameDocumentType: (documentTypeId: string, name: string) => void
   /**
@@ -284,6 +328,8 @@ export function StateRequirementsSection({
   const [fieldKey, setFieldKey] = useState('')
   const [waitStateId, setWaitStateId] = useState('')
   const [shape, setShape] = useState<ShapeDraft>(emptyShapeDraft())
+  // El umbral de un dato que lo toma («Chapería pagada (umbral)»): obligatorio, sin valor de entrada.
+  const [thresholdDraft, setThresholdDraft] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   // H3: cuántos quedarían fuera de regla con el candidato del formulario. `key` identifica el candidato
   // por el que se preguntó: una respuesta que llega tarde, de otro candidato, se descarta.
@@ -297,10 +343,17 @@ export function StateRequirementsSection({
     docId: string,
     field: string,
     draft: ShapeDraft,
+    pctText: string = thresholdDraft,
   ) {
+    // Un dato con umbral se cuenta con el % que se tipeó; sin un % válido, no se cuenta nada.
+    const pct = fieldTakesThreshold(field) ? parseThresholdPct(pctText) : null
     const candidate: RequirementCandidate | null =
       nextKind === 'field' && field
-        ? { kind: 'field', fieldKey: field }
+        ? fieldTakesThreshold(field)
+          ? pct != null
+            ? { kind: 'field', fieldKey: field, thresholdPct: pct }
+            : null
+          : { kind: 'field', fieldKey: field }
         : nextKind === 'document' && docId && validateShape(draft) === null
           ? {
               kind: 'document',
@@ -377,6 +430,7 @@ export function StateRequirementsSection({
     setFieldKey(fieldCandidates[0]?.fieldKey ?? '')
     setWaitStateId(waitCandidates[0]?.id ?? '')
     setShape(emptyShapeDraft())
+    setThresholdDraft('')
     setFormError(null)
     setAdding(true)
     const firstKind = hasDocuments
@@ -389,6 +443,7 @@ export function StateRequirementsSection({
       docCandidates[0]?.id ?? '',
       fieldCandidates[0]?.fieldKey ?? '',
       emptyShapeDraft(),
+      '',
     )
   }
 
@@ -415,7 +470,16 @@ export function StateRequirementsSection({
         setFormError('Elegí un dato.')
         return
       }
-      onAdd({ kind: 'field', fieldKey })
+      if (fieldTakesThreshold(fieldKey)) {
+        const thresholdPct = parseThresholdPct(thresholdDraft)
+        if (thresholdPct == null) {
+          setFormError(THRESHOLD_ERROR)
+          return
+        }
+        onAdd({ kind: 'field', fieldKey, thresholdPct })
+      } else {
+        onAdd({ kind: 'field', fieldKey })
+      }
     }
     setAdding(false)
     setFormError(null)
@@ -568,21 +632,40 @@ export function StateRequirementsSection({
               Ya pediste todos los datos del catálogo en esta fase.
             </p>
           ) : (
-            <select
-              value={fieldKey}
-              onChange={(e) => {
-                setFieldKey(e.target.value)
-                refreshImpact('field', documentTypeId, e.target.value, shape)
-              }}
-              className="select mb-2 w-full text-xs"
-              aria-label="Dato"
-            >
-              {fieldCandidates.map((f) => (
-                <option key={f.fieldKey} value={f.fieldKey}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={fieldKey}
+                onChange={(e) => {
+                  setFieldKey(e.target.value)
+                  setFormError(null)
+                  refreshImpact('field', documentTypeId, e.target.value, shape)
+                }}
+                className="select mb-2 w-full text-xs"
+                aria-label="Dato"
+              >
+                {fieldCandidates.map((f) => (
+                  <option key={f.fieldKey} value={f.fieldKey}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              {fieldTakesThreshold(fieldKey) && (
+                <ThresholdField
+                  value={thresholdDraft}
+                  onChange={(next) => {
+                    setThresholdDraft(next)
+                    setFormError(null)
+                    refreshImpact(
+                      'field',
+                      documentTypeId,
+                      fieldKey,
+                      shape,
+                      next,
+                    )
+                  }}
+                />
+              )}
+            </>
           )}
 
           {impact?.value &&
@@ -649,6 +732,7 @@ export function StateRequirementsSection({
             busy={busy}
             onSetBlocking={onSetBlocking}
             onEditShape={onEditShape}
+            {...(onSetThreshold ? { onSetThreshold } : {})}
             onRemove={onRemove}
             onRename={onRenameDocumentType}
           />
@@ -684,6 +768,7 @@ function RequirementCard({
   busy,
   onSetBlocking,
   onEditShape,
+  onSetThreshold,
   onRemove,
   onRename,
 }: {
@@ -695,6 +780,7 @@ function RequirementCard({
   busy: boolean
   onSetBlocking: (id: string, isBlocking: boolean) => void
   onEditShape: (id: string, input: RequirementShapeInput) => void
+  onSetThreshold?: (id: string, thresholdPct: number) => void
   onRemove: (r: FlowRequirement) => void
   onRename: (documentTypeId: string, name: string) => void
 }) {
@@ -706,8 +792,16 @@ function RequirementCard({
     shapeDraftFromRequirement(r),
   )
   const [shapeError, setShapeError] = useState<string | null>(null)
+  const [editingThreshold, setEditingThreshold] = useState(false)
+  const [thresholdDraft, setThresholdDraft] = useState('')
+  const [thresholdError, setThresholdError] = useState<string | null>(null)
 
   const name = requirementName(r)
+  // «Chapería pagada (umbral) · al menos 50 %»: el % es de ESTA fase (cada fase pide el suyo).
+  const displayName =
+    r.thresholdPct != null
+      ? `${name} · al menos ${formatThresholdPct(r.thresholdPct)} %`
+      : name
   const formatLabel =
     r.kind === 'document' ? formatMimeGroupsLabel(r.allowedMimeTypes) : null
   const countLabel =
@@ -721,6 +815,24 @@ function RequirementCard({
           : 'sin tope de archivos'
       : null
   const shapeCaption = [formatLabel, countLabel].filter(Boolean).join(' · ')
+
+  function openEditThreshold() {
+    setThresholdDraft(r.thresholdPct != null ? String(r.thresholdPct) : '')
+    setThresholdError(null)
+    setEditingThreshold(true)
+  }
+
+  function submitThreshold() {
+    const pct = parseThresholdPct(thresholdDraft)
+    if (pct == null) {
+      setThresholdError(THRESHOLD_ERROR)
+      return
+    }
+    setEditingThreshold(false)
+    if (pct !== r.thresholdPct) {
+      onSetThreshold?.(r.id, pct)
+    }
+  }
 
   function openEditShape() {
     setShape(shapeDraftFromRequirement(r))
@@ -781,8 +893,14 @@ function RequirementCard({
             aria-label="Nombre del tipo de documento"
           />
         ) : (
-          <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-(--color-ink)">
-            {name}
+          <span
+            className={cn(
+              'min-w-0 flex-1 text-[12.5px] font-semibold text-(--color-ink)',
+              // Con el % no se trunca: «· al menos 50 %» es lo que distingue esta fase (375 px).
+              r.thresholdPct != null ? 'break-words' : 'truncate',
+            )}
+          >
+            {displayName}
           </span>
         )}
 
@@ -809,7 +927,9 @@ function RequirementCard({
             ? `${nounForms(flowKind).Ningun} ${caps.noun.one} entra a «${stateName}» sin ${
                 r.kind === 'document'
                   ? 'este documento aprobado'
-                  : 'este dato cargado'
+                  : r.thresholdPct != null
+                    ? `al menos el ${formatThresholdPct(r.thresholdPct)} % del presupuesto de chapería pagado`
+                    : 'este dato cargado'
               }.${vehicles > 0 ? ` Hoy hay ${vehicles} adentro.` : ''}`
             : r.kind === 'document'
               ? flowKind === 'usa'
@@ -858,6 +978,44 @@ function RequirementCard({
         </div>
       )}
 
+      {editingThreshold && (
+        <div className="mt-2 rounded-lg border border-(--color-line) bg-(--color-paper) p-2">
+          <ThresholdField
+            value={thresholdDraft}
+            onChange={(next) => {
+              setThresholdDraft(next)
+              setThresholdError(null)
+            }}
+          />
+          <p className="m-0 mb-2 text-[10.5px] leading-snug text-(--color-ink-faint)">
+            Cambiarlo no saca de la fase a los {caps.noun.many} que ya están
+            adentro: los que dejen de cumplir quedan fuera de regla.
+          </p>
+          {thresholdError && (
+            <p className="m-0 mb-2 text-[11.5px] text-(--color-rust-ink)">
+              {thresholdError}
+            </p>
+          )}
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={submitThreshold}
+              className="btn btn-copper btn-sm"
+            >
+              <Check size={13} /> Guardar
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingThreshold(false)}
+              className="btn btn-ghost btn-sm"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
       {canWrite && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <button
@@ -876,6 +1034,15 @@ function RequirementCard({
               </>
             )}
           </button>
+          {r.thresholdPct != null && onSetThreshold && (
+            <button
+              type="button"
+              onClick={openEditThreshold}
+              className="btn btn-ghost btn-sm !text-[11.5px]"
+            >
+              <SlidersHorizontal size={12} /> Cambiar %
+            </button>
+          )}
           {r.kind === 'document' && (
             <>
               {caps.documentCatalog === 'modal' && (

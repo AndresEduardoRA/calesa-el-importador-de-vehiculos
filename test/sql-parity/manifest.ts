@@ -245,6 +245,14 @@ export const MANIFEST_FUNCTIONS = [
   // evaluador, quienes lo llaman y las tres altas gemelas ya están arriba.
   '_vehicle_state_requirement_threshold_fields',
 
+  // logistica/lib/chaperia-requisito.sql-parity.test.ts: paso 3b de chapería/llegadas/vencimientos
+  // (docs/DECISIONES.md, 2026-10-08) — el hecho sin oráculo de las tres claves de chapería, quién lee
+  // los montos (la regla de la tarjeta, en un lugar), el lector de los espejos de TS y la edición del %.
+  '_vehicle_bodywork_fact',
+  '_vehicle_bodywork_amounts_visible',
+  'vehicle_bodywork_facts',
+  'set_state_requirement_threshold',
+
   // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
   // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
@@ -1336,6 +1344,9 @@ export const MANIFEST_TRIGGERS = [
   // fuera de regla, H3).
   'trg_vehicle_transport_phase_keep_b',
   'trg_vehicle_transport_phase_keep_a',
+  // Paso 3b de chapería: el presupuesto y el chapista que la fase pide no se vacían (H2).
+  'trg_vehicle_bodywork_phase_keep_b',
+  'trg_vehicle_bodywork_phase_keep_a',
   'trg_vehicles_phase_keep_b',
   'trg_vehicles_phase_keep_a',
   'trg_vehicle_documents_phase_keep_b',
@@ -1564,6 +1575,10 @@ export const MANIFEST_PROBES = [
   // Paso 3a de chapería: quién llama al evaluador de datos de USA. Cada uno le pasa el umbral del
   // requisito; un llamador nuevo es rojo hasta que se decide (umbral-por-requisito.sql-parity.test.ts).
   'public._vehicle_field_is_set(',
+  // Paso 3b de chapería: quién delega en el hecho sin oráculo de las tres claves (el evaluador, la
+  // tarjeta y el lector de TS). Un lector nuevo es rojo hasta que se decide
+  // (chaperia-requisito.sql-parity.test.ts).
+  '_vehicle_bodywork_fact',
 ] as const
 
 /**

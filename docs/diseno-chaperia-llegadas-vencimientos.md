@@ -1430,3 +1430,76 @@ token en cada uno (forma A). La única forma de no tocarlos es (B), que los deja
    `new_data` (`audit-detail-drawer.tsx`): sumarla en NULL a todo requisito nuevo cambiaba lo que se ve.
 5. **El golden de la sonda depende del seed** (`03_flujos.sql`, la foto de producción). Si el seed cambia,
    se vuelve a capturar corriendo la sonda sobre una base sin esta migración; no se edita a mano.
+
+### 12.7 Paso 3b: lo que se resolvió (chapería como requisito)
+
+> **Construido el 2026-10-08** en `supabase/migrations/20261008140000_chaperia_requisito.sql` (sólo local;
+> producción la aplica el dueño a mano, con los `SELECT` de la cabecera antes y después). Donde §2.1 A3,
+> §2.3 y §6 dicen «el umbral del flujo», vale «el umbral del requisito de esa fase»: no hay
+> `flow_settings.bodywork_paid_threshold_pct` ni `set_flow_bodywork_threshold`.
+
+**Lo que entró, tal como lo pide §2.2:** las tres claves en el catálogo (16 en total), la lista de claves
+con umbral con `bodywork.threshold_paid`, `_vehicle_bodywork_fact` (DEFINER, gate
+`can_access_vehicle_logistics`, vehículo vivo, «pagado» de `_vehicle_bodywork_truth`, comparación
+`pagado × 100 ≥ presupuesto × umbral` sin redondeo), las tres ramas del evaluador (sigue `INVOKER` y del
+alias `v` sólo lee `id`), la exclusión de `bodywork.threshold_paid` en `_vehicle_phase_kept` y los dos
+triggers genéricos de H2 sobre `vehicle_bodywork`. **`change_vehicle_state` no se redefinió**: el mensaje
+conserva «Chapería pagada (umbral)» sin cifras.
+
+**La forma de los umbrales en `vehicle_bodywork_status`.** La columna `meets_threshold boolean` (un
+placeholder NULL desde el paso 2) se reemplaza por **una** columna `thresholds jsonb` (DROP + CREATE: cambia
+el `RETURNS TABLE`):
+
+```
+[{ state_id, state_name, is_current, is_blocking, threshold_pct, meets }]
+```
+
+- Entran los requisitos `bodywork.threshold_paid` de la fase **actual** y de las fases **activas a las que
+  puede pasar** (sus transiciones; sin fase, las iniciales). La actual va primero; después, por
+  `sort_order`. Ninguna fase lo pide: `[]`.
+- `meets` sale de `_vehicle_bodywork_fact`: el mismo bit que da la RPC de cambio de fase.
+- `threshold_pct` llega **sólo a quien lee los montos**; a los demás, NULL (sólo el bit).
+- Es la forma más chica: una columna, sin una función por fase ni una fila por umbral. La regla de quién
+  lee los montos, que el paso 2 tenía escrita adentro de la tarjeta, pasó a una función interna
+  (`_vehicle_bodywork_amounts_visible`) porque ahora también la usa el hecho.
+
+**Cambiar el % de un requisito: las dos alternativas.**
+
+| Alternativa                                                                                              | Costo                                                                                                                                                                                                                                                                                                                              | Por qué sí / por qué no                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **(a) RPC `set_state_requirement_threshold(p_id, p_threshold_pct, p_expected_threshold_pct)`** — elegida | Una función (DEFINER) y un control («Cambiar %» en la tarjeta del requisito). 42501 sin `logistics.state_config.write`, 22023 si no lleva umbral, 23502/23514 con los mensajes del alta, `PT409` si el % esperado ya no es el de la fila, idempotente, auditada como `state_requirement_updated` con el % de antes y el de después | La tabla **no tiene `updated_at`**: el control de concurrencia compara el **valor** esperado, como ya hace `p_expected_state_id`. Sumar la columna habría sido tocar la tabla por un control. Subir el % de uno que bloquea pide antes el «cuántos quedarían» con el % nuevo (`vehicle_requirement_impact`, ya con el umbral desde el 3a) y confirma sólo si alguien quedaría afuera, como «Editar formatos» |
+| (b) Borrar y volver a crear                                                                              | Nada en la base                                                                                                                                                                                                                                                                                                                    | Pierde el «bloquea» (el alta nace «sólo avisa»): entre las dos acciones la fase deja pasar a cualquiera. La auditoría dice «se quitó» y «se agregó» en vez de «cambió de 50 a 60»                                                                                                                                                                                                                            |
+
+La RPC quedó en una función y un control; es sólo de USA (ninguna clave de Repuestos ni de China toma
+umbral), así que no es gemela de nadie y `flow-config-twins` no la lista.
+
+**«Revisar».** El chequeo de §2.3 («la fase pide la clave y el flujo no tiene umbral») ya no aplica: el
+trigger de forma del 3a exige el % al crear. Se evaluó «la fase pide `bodywork.threshold_paid` y ninguna
+fase anterior pide `bodywork.budget`» y **no se agregó**: el presupuesto se carga en la tarjeta sin que
+ninguna fase lo pida, así que el vehículo sí puede cumplirlo. No se encontró un chequeo con valor real.
+
+**Lo que salió al implementar.**
+
+1. **Un oráculo del % pagado que §2.2 no nombraba.** `_vehicle_bodywork_fact` tiene que ser ejecutable por
+   `authenticated` (la Cadena y la Bandeja llaman al evaluador como `INVOKER`), y recibe el umbral como
+   argumento. Quien ve la logística del vehículo pero no sus pagos podía preguntar 1 %, 2 %, … y deducir el
+   % pagado (también por el «cuántos quedarían» con un candidato arbitrario). Se cierra adentro del hecho:
+   con un umbral que **ningún requisito tiene configurado**, el bit sólo se le contesta a quien lee los
+   montos; a los demás, `false`. Los umbrales configurados (los que ya ve cualquiera en la tarjeta) dan el
+   bit de siempre. Lo mide la sección F45 de `verify:leaks`, probada contra una mutación (sin el gate y sin
+   este chequeo: 5 FAIL; revertida: 0).
+2. **El hecho también filtra la papelera** (`vehicles.deleted_at`), aunque quien lo llama ya lo haga: es
+   DEFINER y nombra `vehicle_bodywork`, así que `trash-readers` lo exige.
+3. **El lector de los espejos de TS es aparte de la tarjeta:** `vehicle_bodywork_facts(ids)` devuelve
+   `has_budget`, `has_shop` y `threshold_met = {"50.00": true, …}` por cada umbral configurado. El
+   predicado de `getVehicleFieldFacts` recibe el umbral de la fila (`VehicleFieldPredicate`), y los cinco
+   lectores que arman requisitos de dato (`transition-context`, `bulk-transition`, `admin-operations`,
+   `vehicle-logistics`, `vehicle-logistics-reference`) piden `threshold_pct` y lo pasan.
+4. **«Mismo comportamiento»** no tiene golden nuevo: la mitad «mismo comportamiento» de
+   `umbral-por-requisito-probe.ts` recorre sólo las claves que existían antes (las `bodywork.*` no estaban
+   en el golden del 3a) y sigue dando byte a byte `umbral-por-requisito.pre.json`. La conducta de las
+   claves nuevas la mide `chaperia-requisito-probe.ts`.
+5. **Los casos de «fuera de regla»** (devolución, presupuesto que sube, cambio del dólar, pago desmarcado)
+   viven en `chaperia-requisito-probe.ts`, que lee `vehicle_out_of_rule` y la RPC real. La sonda H3
+   genérica (`phase-out-of-rule-probe.ts`) es una máquina de casos para los tres flujos con naviera y
+   contenedor; meterle la chapería la deformaba.

@@ -8,6 +8,7 @@ import { getAdvisorVehicleScope } from '../lib/vehicle-scope'
 import { isBoardPhaseState } from '../lib/board-phases'
 import { nextBoardPhase } from '../lib/next-phase'
 import type { VehicleWaitFact } from '../lib/vehicle-waits'
+import type { VehicleFieldPredicate } from '../lib/vehicle-field-status'
 import {
   computeTransitionBlock,
   nameTransitionBlock,
@@ -379,7 +380,7 @@ export async function getLogisticsVehiclesList(
   const nextFor = (
     stateId: string,
     approvedDocsForVehicle: ApprovedDocumentFacts[],
-    isFieldSet: ((fieldKey: string) => boolean) | undefined,
+    isFieldSet: VehicleFieldPredicate | undefined,
     waits: VehicleWaitFact[] | undefined,
   ): Pick<LogisticsVehicleRow, 'nextState' | 'nextBlockedReason'> => {
     if (!transitionContext) {

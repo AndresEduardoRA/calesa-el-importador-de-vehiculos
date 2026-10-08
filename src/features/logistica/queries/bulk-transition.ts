@@ -219,7 +219,7 @@ export async function buildBulkTransitionPreview(
       .eq('kind', 'document'),
     supabase
       .from('vehicle_state_requirements')
-      .select('field_key')
+      .select('field_key, threshold_pct')
       .eq('state_id', toStateId)
       .eq('is_blocking', true)
       .eq('kind', 'field'),
@@ -267,10 +267,14 @@ export async function buildBulkTransitionPreview(
 
   const fieldRequirementsByState: FieldRequirementsByState = new Map()
   const fieldReqList = (fieldRequirements ?? [])
-    .filter((r): r is { field_key: string } => r.field_key != null)
+    .filter(
+      (r): r is { field_key: string; threshold_pct: number | null } =>
+        r.field_key != null,
+    )
     .map((r) => ({
       field_key: r.field_key,
       label: flowFieldLabel(r.field_key),
+      threshold_pct: r.threshold_pct,
     }))
   if (fieldReqList.length > 0) {
     fieldRequirementsByState.set(toStateId, fieldReqList)

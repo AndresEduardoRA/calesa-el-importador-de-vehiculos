@@ -159,6 +159,12 @@ describe('H2 — lo que sólo es de Repuestos y de USA', () => {
     expect(src).toContain('i.surplus_at is null')
   })
 
+  it('un vehículo no evalúa «Chapería pagada (umbral)»: un hecho de los pagos, que queda fuera de regla (H3), como los project.* de repuestos', () => {
+    expect(sqlFunction('_vehicle_phase_kept').src).toContain(
+      "and req.field_key <> 'bodywork.threshold_paid'",
+    )
+  })
+
   it('un vehículo en la papelera o borrado no tiene fase que mantener', () => {
     expect(sqlFunction('_vehicle_phase_kept').src).toContain(
       'v.deleted_at is null',
@@ -195,6 +201,14 @@ describe('H2 — los triggers', () => {
       {
         name: `trg_vehicle_transport_phase_keep_${s}`,
         table: 'vehicle_transport',
+        timing,
+        events: ['UPDATE', 'DELETE'],
+        fn: `vehicle_phase_keep_${suffix}`,
+      },
+      // Paso 3b de chapería (20261008140000): el presupuesto y el chapista que la fase pide.
+      {
+        name: `trg_vehicle_bodywork_phase_keep_${s}`,
+        table: 'vehicle_bodywork',
         timing,
         events: ['UPDATE', 'DELETE'],
         fn: `vehicle_phase_keep_${suffix}`,

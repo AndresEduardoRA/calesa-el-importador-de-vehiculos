@@ -249,8 +249,9 @@ export interface FlowRequirement {
   maxFiles: number | null
   allowedMimeTypes: string[] | null
   /**
-   * El umbral de un requisito de dato (`threshold_pct`, 20261008130000), sólo si lo tiene: hoy ninguna
-   * clave del catálogo lo toma. La pantalla todavía no lo muestra; viaja para el «cuántos quedarían».
+   * El umbral de un requisito de dato (`threshold_pct`, 20261008130000), sólo si lo tiene: hoy sólo
+   * «Chapería pagada (umbral)» lo toma (20261008140000). La tarjeta lo muestra («· al menos 50 %»),
+   * se cambia con «Cambiar %» y viaja al «cuántos quedarían».
    */
   thresholdPct?: number
 }

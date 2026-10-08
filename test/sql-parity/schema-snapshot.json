@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:bd0341f2f1339fabf31dffd11e02a5ec89f3d1e983a19299eb9782b48825c770",
+  "migrationsDigest": "sha256:bee2b8a81423b41dd82d1e0f28fd62086e5c1afd2318864da5570cd05db4d3dc",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -8,7 +8,8 @@
     "20261008100000_vehicle_notes.sql",
     "20261008110000_llegadas_reales.sql",
     "20261008120000_chaperia.sql",
-    "20261008130000_umbral_por_requisito.sql"
+    "20261008130000_umbral_por_requisito.sql",
+    "20261008140000_chaperia_requisito.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -269,6 +270,18 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "_vehicle_bodywork_amounts_visible": {
+      "src": "\n  select coalesce((\n    select public.get_my_role() in ('admin'::public.user_role, 'owner'::public.user_role)\n           or (v.current_lead_id is not null\n               and public.can_access_lead(v.current_lead_id)\n               and not exists (select 1 from unnest(t.payer_lead_ids) l(lead_id)\n                                where not public.can_access_lead(l.lead_id)))\n      from public.vehicles v\n     cross join lateral public._vehicle_bodywork_truth(v.id) t\n     where v.id = p_vehicle_id\n  ), false)\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "_vehicle_bodywork_fact": {
+      "src": "\n  select public.can_access_vehicle_logistics(p_vehicle_id)\n         -- Un vehículo en la papelera no cumple nada (la DEFINER no confía en que la RLS lo esconda).\n         and exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n         and coalesce(case p_field_key\n           when 'bodywork.budget' then (\n             select b.budget_amount is not null\n               from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id)\n           when 'bodywork.shop' then (\n             select b.shop_company_id is not null\n               from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id)\n           when 'bodywork.threshold_paid' then (\n             select case\n                      when t.budget_amount is null or p_threshold is null then false\n                      when t.budget_amount = 0 then true\n                      -- Un umbral que ningún requisito tiene: sólo a quien lee los montos (sin oráculo del %).\n                      when not (exists (select 1 from public.vehicle_state_requirements r\n                                         where r.kind = 'field'\n                                           and r.field_key = 'bodywork.threshold_paid'\n                                           and r.threshold_pct = p_threshold)\n                                or public._vehicle_bodywork_amounts_visible(p_vehicle_id)) then false\n                      else t.paid_amount * 100 >= t.budget_amount * p_threshold\n                    end\n               from public._vehicle_bodywork_truth(p_vehicle_id) t)\n         end, false)\n",
+      "args": "p_vehicle_id uuid, p_field_key text, p_threshold numeric",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "_vehicle_bodywork_truth": {
       "src": "\n#variable_conflict use_column\ndeclare\n  v_b   public.vehicle_bodywork;\n  v_pay record;\nbegin\n  bob_per_usd               := public._app_bob_per_usd();\n  converted_count           := 0;\n  converted_source_amount   := 0;\n  unconverted_count         := 0;\n  unconverted_source_amount := 0;\n  payer_lead_ids            := '{}'::uuid[];\n\n  select * into v_b from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id;\n  if not found then\n    return next;  -- sin fila: sin presupuesto ni moneda, nada que medir (una fila, contadores en 0)\n    return;\n  end if;\n\n  budget_amount   := v_b.budget_amount;\n  budget_currency := v_b.budget_currency;\n  paid_amount     := 0;\n\n  -- Cuentan: marcados chapería, confirmados, sin ninguna devolución y vivos. Una reserva o una cuota\n  -- del mismo vehículo (purpose = 'vehicle') no suman; la reserva perdedora de confirm_reservation\n  -- nace con refund_status = 'pending' y tampoco.\n  for v_pay in\n    select p.lead_id, p.amount_usd, p.amount_bob\n      from public.vehicle_payments p\n     where p.vehicle_id = p_vehicle_id\n       and p.purpose = 'bodywork'\n       and p.is_confirmed\n       and p.refund_status = 'none'\n       and p.deleted_at is null\n  loop\n    if not (v_pay.lead_id = any (payer_lead_ids)) then\n      payer_lead_ids := payer_lead_ids || v_pay.lead_id;\n    end if;\n\n    if budget_currency = 'USD' then\n      if v_pay.amount_usd is not null then\n        paid_amount := paid_amount + v_pay.amount_usd;           -- su columna: tal cual\n      elsif bob_per_usd is not null then\n        paid_amount := paid_amount + v_pay.amount_bob / bob_per_usd;\n        converted_count := converted_count + 1;\n        converted_source_amount := converted_source_amount + v_pay.amount_bob;\n      else\n        unconverted_count := unconverted_count + 1;              -- sin tasa: no cuenta\n        unconverted_source_amount := unconverted_source_amount + v_pay.amount_bob;\n      end if;\n    else\n      if v_pay.amount_bob is not null then\n        paid_amount := paid_amount + v_pay.amount_bob;\n      elsif bob_per_usd is not null then\n        paid_amount := paid_amount + v_pay.amount_usd * bob_per_usd;\n        converted_count := converted_count + 1;\n        converted_source_amount := converted_source_amount + v_pay.amount_usd;\n      else\n        unconverted_count := unconverted_count + 1;\n        unconverted_source_amount := unconverted_source_amount + v_pay.amount_usd;\n      end if;\n    end if;\n  end loop;\n\n  -- Sin presupuesto (NULL) o sin chapería (0): no hay % que medir.\n  if budget_amount > 0 then\n    paid_pct := paid_amount * 100 / budget_amount;\n  end if;\n  return next;\nend;\n",
       "args": "p_vehicle_id uuid",
@@ -300,7 +313,7 @@
       "securityDefiner": false
     },
     "_vehicle_field_is_set": {
-      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'transport.chile_arrived_at'    THEN vt.chile_arrived_at IS NOT NULL\n      WHEN 'transport.workshop_arrived_at' THEN vt.workshop_arrived_at IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      WHEN 'customs.dui'                 THEN public._vehicle_customs_fact(v.id, 'customs.dui')\n      WHEN 'customs.taxes_paid'          THEN public._vehicle_customs_fact(v.id, 'customs.taxes_paid')\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
+      "src": "\n  SELECT COALESCE((\n    SELECT CASE p_field_key\n      WHEN 'transport.carrier'           THEN vt.carrier_company_id IS NOT NULL\n      WHEN 'transport.origin_port'       THEN vt.origin_port_id IS NOT NULL\n      WHEN 'transport.destination_port'  THEN vt.destination_port_id IS NOT NULL\n      WHEN 'transport.container_number'  THEN NULLIF(BTRIM(vt.container_number), '') IS NOT NULL\n      WHEN 'transport.booking_reference' THEN NULLIF(BTRIM(vt.booking_reference), '') IS NOT NULL\n      WHEN 'transport.departed_at'       THEN vt.departed_at IS NOT NULL\n      WHEN 'transport.eta'               THEN vt.eta IS NOT NULL\n      WHEN 'transport.chile_arrived_at'    THEN vt.chile_arrived_at IS NOT NULL\n      WHEN 'transport.workshop_arrived_at' THEN vt.workshop_arrived_at IS NOT NULL\n      WHEN 'vehicle.vin'                 THEN NULLIF(BTRIM(v.vin), '') IS NOT NULL\n      WHEN 'vehicle.current_lead'        THEN v.current_lead_id IS NOT NULL\n      WHEN 'customs.dui'                 THEN public._vehicle_customs_fact(v.id, 'customs.dui')\n      WHEN 'customs.taxes_paid'          THEN public._vehicle_customs_fact(v.id, 'customs.taxes_paid')\n      WHEN 'bodywork.budget'             THEN public._vehicle_bodywork_fact(v.id, 'bodywork.budget')\n      WHEN 'bodywork.shop'               THEN public._vehicle_bodywork_fact(v.id, 'bodywork.shop')\n      WHEN 'bodywork.threshold_paid'     THEN public._vehicle_bodywork_fact(v.id, 'bodywork.threshold_paid', p_threshold)\n      ELSE false\n    END\n    FROM public.vehicles v\n    LEFT JOIN public.vehicle_transport vt ON vt.vehicle_id = v.id\n    WHERE v.id = p_vehicle_id\n      AND v.deleted_at IS NULL\n  ), false)\n",
       "args": "p_vehicle_id uuid, p_field_key text, p_threshold numeric",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -330,7 +343,7 @@
       "securityDefiner": true
     },
     "_vehicle_phase_kept": {
-      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select v.current_state_id into v_state\n    from public.vehicles v\n   where v.id = p_vehicle_id and v.deleted_at is null;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and public._vehicle_field_is_set(p_vehicle_id, req.field_key, req.threshold_pct)\n      union all\n      select dc.requirement_id\n        from public._vehicle_doc_requirement_counts(p_vehicle_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
+      "src": "\ndeclare\n  v_state uuid;\n  v_kept  uuid[];\nbegin\n  select v.current_state_id into v_state\n    from public.vehicles v\n   where v.id = p_vehicle_id and v.deleted_at is null;\n  if not found or v_state is null then\n    return null;\n  end if;\n  select coalesce(array_agg(k.id order by k.id), '{}') into v_kept\n    from (\n      select req.id\n        from public.vehicle_state_requirements req\n        join public._vehicle_state_requirement_fields() cat on cat.field_key = req.field_key\n       where req.state_id = v_state\n         and req.is_blocking\n         and req.kind = 'field'\n         and req.field_key <> 'bodywork.threshold_paid'\n         and public._vehicle_field_is_set(p_vehicle_id, req.field_key, req.threshold_pct)\n      union all\n      select dc.requirement_id\n        from public._vehicle_doc_requirement_counts(p_vehicle_id, v_state) dc\n       where dc.n_matching >= dc.min_files\n    ) k;\n  return jsonb_build_object('state', v_state, 'kept', to_jsonb(v_kept));\nend;\n",
       "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -348,13 +361,13 @@
       "securityDefiner": false
     },
     "_vehicle_state_requirement_fields": {
-      "src": "\n  VALUES\n    ('transport.carrier',           'Naviera'),\n    ('transport.origin_port',       'Puerto de origen'),\n    ('transport.destination_port',  'Puerto de destino'),\n    ('transport.container_number',  'Contenedor'),\n    ('transport.booking_reference', 'Booking / BL'),\n    ('transport.departed_at',       'Fecha de salida'),\n    ('transport.eta',               'Llegada estimada'),\n    ('transport.chile_arrived_at',    'Llegada a Chile'),\n    ('transport.workshop_arrived_at', 'Llegada al chapista'),\n    ('vehicle.vin',                 'VIN'),\n    ('vehicle.current_lead',        'Cliente vinculado'),\n    ('customs.dui',                 'Tiene DUI'),\n    ('customs.taxes_paid',          'Tributos pagados')\n",
+      "src": "\n  VALUES\n    ('transport.carrier',           'Naviera'),\n    ('transport.origin_port',       'Puerto de origen'),\n    ('transport.destination_port',  'Puerto de destino'),\n    ('transport.container_number',  'Contenedor'),\n    ('transport.booking_reference', 'Booking / BL'),\n    ('transport.departed_at',       'Fecha de salida'),\n    ('transport.eta',               'Llegada estimada'),\n    ('transport.chile_arrived_at',    'Llegada a Chile'),\n    ('transport.workshop_arrived_at', 'Llegada al chapista'),\n    ('vehicle.vin',                 'VIN'),\n    ('vehicle.current_lead',        'Cliente vinculado'),\n    ('customs.dui',                 'Tiene DUI'),\n    ('customs.taxes_paid',          'Tributos pagados'),\n    ('bodywork.budget',             'Presupuesto de chapería'),\n    ('bodywork.shop',               'Chapista'),\n    ('bodywork.threshold_paid',     'Chapería pagada (umbral)')\n",
       "args": "",
       "config": [],
       "securityDefiner": false
     },
     "_vehicle_state_requirement_threshold_fields": {
-      "src": "\n  -- Ninguna todavía: el paso 3b suma las de chapería.\n  SELECT NULL::text WHERE false\n",
+      "src": "\n  VALUES ('bodywork.threshold_paid')\n",
       "args": "",
       "config": [],
       "securityDefiner": false
@@ -1313,6 +1326,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_state_requirement_threshold": {
+      "src": "\ndeclare\n  v_old        public.vehicle_state_requirements;\n  v_state_name text;\n  v_label      text;\n  v_new        numeric := round(p_threshold_pct, 2);\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id for update;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.kind <> 'field' or not exists (\n       select 1 from public._vehicle_state_requirement_threshold_fields() t\n        where t.field_key = v_old.field_key) then\n    raise exception 'Este requisito no lleva umbral.' using errcode = '22023';\n  end if;\n\n  if p_threshold_pct is null then\n    raise exception 'El umbral es obligatorio: un porcentaje mayor que 0 y hasta 100.' using errcode = '23502';\n  end if;\n  if v_new <= 0 or v_new > 100 then\n    raise exception 'El umbral tiene que ser mayor que 0 y como mucho 100.' using errcode = '23514';\n  end if;\n\n  -- PT409 (no 40001): un % esperado viejo no se resuelve reintentando.\n  if v_old.threshold_pct is distinct from round(p_expected_threshold_pct, 2) then\n    raise exception 'El umbral de este requisito cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la pantalla para ver cómo quedó.'\n      using errcode = 'PT409';\n  end if;\n\n  if v_old.threshold_pct = v_new then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n  select label into v_label from public._vehicle_state_requirement_fields() where field_key = v_old.field_key;\n\n  update public.vehicle_state_requirements\n     set threshold_pct = v_new\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_label, v_old.field_key) || ' → ' || coalesce(v_state_name, '?'),\n       'threshold_pct', v_old.threshold_pct),\n     jsonb_build_object(\n       'name', coalesce(v_label, v_old.field_key) || ' → ' || coalesce(v_state_name, '?'),\n       'threshold_pct', v_new));\nend;\n",
+      "args": "p_id uuid, p_threshold_pct numeric, p_expected_threshold_pct numeric",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_vehicle_bodywork": {
       "src": "\ndeclare\n  v_row      public.vehicle_bodywork;\n  v_found    boolean;\n  v_notes    text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_currency text := p_budget_currency;\n  v_old_shop text;\n  v_new_shop text;\n  v_inserted integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.bodywork.write') then\n    raise exception 'No tenés permiso para editar la chapería del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  -- El vehículo: vivo y al alcance de quien edita. Un vehículo en la papelera, inexistente o ajeno da\n  -- el mismo mensaje: la RPC no confirma que exista.\n  if not exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n     or not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'No podés editar la chapería de este vehículo: no existe, está en la papelera o no ves su logística.'\n      using errcode = '42501';\n  end if;\n\n  if v_currency is null or v_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda del presupuesto tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if p_budget_amount is not null and (p_budget_amount < 0 or p_budget_amount >= 10000000000) then\n    raise exception 'El presupuesto tiene que ser un monto entre 0 y 9.999.999.999,99 (0 = no lleva chapería).'\n      using errcode = '22023';\n  end if;\n  if v_notes is not null and char_length(v_notes) > 2000 then\n    raise exception 'Las notas de la chapería tienen como máximo 2000 caracteres.'\n      using errcode = '22023';\n  end if;\n\n  select * into v_row from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id for update;\n  v_found := found;\n\n  -- Sin fila se espera NULL: dos pestañas que cargan la chapería por primera vez no se pisan.\n  if (case when v_found then v_row.updated_at end) is distinct from p_expected_updated_at then\n    raise exception 'La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.'\n      using errcode = 'PT409';\n  end if;\n\n  -- El chapista: una empresa con una categoría «taller». Sólo se valida cuando cambia, para no frenar\n  -- otra edición si el taller ya guardado dejó de estar marcado.\n  if p_shop_company_id is not null\n     and p_shop_company_id is distinct from (case when v_found then v_row.shop_company_id end)\n     and not exists (\n       select 1\n         from public.contact_company_categories ccc\n         join public.contact_categories cc on cc.id = ccc.category_id\n        where ccc.company_id = p_shop_company_id\n          and cc.purpose_key = 'taller'\n     ) then\n    raise exception 'La empresa elegida no es un taller: en Contactos tiene que tener una categoría marcada como «Talleres».'\n      using errcode = '22023';\n  end if;\n\n  if v_found\n     and v_row.budget_amount is not distinct from p_budget_amount\n     and v_row.budget_currency = v_currency\n     and v_row.shop_company_id is not distinct from p_shop_company_id\n     and v_row.notes is not distinct from v_notes then\n    return;  -- idempotente: nada cambia, nada se escribe ni se audita\n  end if;\n\n  if v_found then\n    update public.vehicle_bodywork b\n       set budget_amount   = p_budget_amount,\n           budget_currency = v_currency,\n           shop_company_id = p_shop_company_id,\n           notes           = v_notes,\n           updated_by      = auth.uid(),\n           updated_at      = now()\n     where b.vehicle_id = p_vehicle_id;\n  else\n    insert into public.vehicle_bodywork\n      (vehicle_id, budget_amount, budget_currency, shop_company_id, notes, updated_by, updated_at)\n    values\n      (p_vehicle_id, p_budget_amount, v_currency, p_shop_company_id, v_notes, auth.uid(), now())\n    on conflict (vehicle_id) do nothing;\n    get diagnostics v_inserted = row_count;\n    if v_inserted = 0 then\n      -- Otra pestaña creó la fila entre la lectura y el INSERT.\n      raise exception 'La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.'\n        using errcode = 'PT409';\n    end if;\n  end if;\n\n  -- Por NOMBRE además del id: se lee años después y un nombre dice más que un uuid.\n  select c.name into v_old_shop from public.contact_companies c\n   where c.id = (case when v_found then v_row.shop_company_id end);\n  select c.name into v_new_shop from public.contact_companies c where c.id = p_shop_company_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('vehicle_updated', auth.uid(), 'vehicle_bodywork', p_vehicle_id,\n          case when v_found then jsonb_build_object(\n            'budget_amount', v_row.budget_amount,\n            'budget_currency', v_row.budget_currency,\n            'shop_company_id', v_row.shop_company_id,\n            'shop_name', v_old_shop,\n            'notes', v_row.notes) end,\n          jsonb_build_object(\n            'budget_amount', p_budget_amount,\n            'budget_currency', v_currency,\n            'shop_company_id', p_shop_company_id,\n            'shop_name', v_new_shop,\n            'notes', v_notes));\nend;\n",
       "args": "p_vehicle_id uuid, p_budget_amount numeric, p_budget_currency text, p_shop_company_id uuid, p_notes text, p_expected_updated_at timestamp with time zone",
@@ -1499,6 +1518,12 @@
       "config": [],
       "securityDefiner": false
     },
+    "vehicle_bodywork_facts": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n    select v.id,\n           public._vehicle_bodywork_fact(v.id, 'bodywork.budget'),\n           public._vehicle_bodywork_fact(v.id, 'bodywork.shop'),\n           coalesce((\n             select jsonb_object_agg(u.pct::text, public._vehicle_bodywork_fact(v.id, 'bodywork.threshold_paid', u.pct))\n               from (select distinct r.threshold_pct as pct\n                       from public.vehicle_state_requirements r\n                      where r.kind = 'field'\n                        and r.field_key = 'bodywork.threshold_paid'\n                        and r.threshold_pct is not null) u\n           ), '{}'::jsonb)\n      from public.vehicles v\n     where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n       and v.deleted_at is null\n       and public.can_access_vehicle_logistics(v.id)\n     order by v.id;\nend;\n",
+      "args": "p_vehicle_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "vehicle_bodywork_shop_options": {
       "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.bodywork.write') then\n    raise exception 'No tenés permiso para editar la chapería del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  return query\n    select c.id, c.name, nullif(btrim(c.phone), '')\n      from public.contact_companies c\n     where c.visibility = 'shared'\n       and exists (\n         select 1\n           from public.contact_company_categories ccc\n           join public.contact_categories cc on cc.id = ccc.category_id\n          where ccc.company_id = c.id\n            and cc.purpose_key = 'taller'\n       )\n     order by c.name, c.id;\nend;\n",
       "args": "",
@@ -1506,7 +1531,7 @@
       "securityDefiner": true
     },
     "vehicle_bodywork_status": {
-      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n    with vis as (\n      select v.id, v.current_lead_id\n        from public.vehicles v\n       where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n         and v.deleted_at is null\n         and (public.has_permission('logistics.read.all') or public.can_access_vehicle_logistics(v.id))\n    )\n    select vis.id,\n           b.vehicle_id is not null,\n           b.budget_amount,\n           b.budget_currency,\n           b.shop_company_id,\n           c.name,\n           nullif(btrim(c.phone), ''),\n           b.notes,\n           b.updated_at,\n           vt.workshop_arrived_at,\n           a.ok,\n           case when a.ok then round(t.paid_amount, 2) end,\n           case when a.ok then round(t.paid_pct, 2) end,\n           t.bob_per_usd,\n           case when a.ok then t.converted_count end,\n           case when a.ok then round(t.converted_source_amount, 2) end,\n           case when a.ok then t.unconverted_count end,\n           case when a.ok then round(t.unconverted_source_amount, 2) end,\n           -- El umbral llega en el paso 3: hasta entonces nadie «cumple» ni «no cumple».\n           null::boolean\n      from vis\n      left join public.vehicle_bodywork b on b.vehicle_id = vis.id\n      left join public.contact_companies c on c.id = b.shop_company_id\n      left join public.vehicle_transport vt on vt.vehicle_id = vis.id\n     cross join lateral public._vehicle_bodywork_truth(vis.id) t\n     -- Los montos, sólo a quien hoy lee esos pagos (la política de lectura de los pagos del cliente):\n     -- admin y dueño, o quien ve el lead actual del vehículo Y el lead de cada pago que entra en la suma.\n     cross join lateral (\n       select coalesce(\n                public.get_my_role() in ('admin'::public.user_role, 'owner'::public.user_role)\n                or (vis.current_lead_id is not null\n                    and public.can_access_lead(vis.current_lead_id)\n                    and not exists (select 1 from unnest(t.payer_lead_ids) l(lead_id)\n                                     where not public.can_access_lead(l.lead_id))),\n                false) as ok\n     ) a\n     order by vis.id;\nend;\n",
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n    with vis as (\n      select v.id, v.current_state_id\n        from public.vehicles v\n       where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n         and v.deleted_at is null\n         and (public.has_permission('logistics.read.all') or public.can_access_vehicle_logistics(v.id))\n    )\n    select vis.id,\n           b.vehicle_id is not null,\n           b.budget_amount,\n           b.budget_currency,\n           b.shop_company_id,\n           c.name,\n           nullif(btrim(c.phone), ''),\n           b.notes,\n           b.updated_at,\n           vt.workshop_arrived_at,\n           a.ok,\n           case when a.ok then round(t.paid_amount, 2) end,\n           case when a.ok then round(t.paid_pct, 2) end,\n           t.bob_per_usd,\n           case when a.ok then t.converted_count end,\n           case when a.ok then round(t.converted_source_amount, 2) end,\n           case when a.ok then t.unconverted_count end,\n           case when a.ok then round(t.unconverted_source_amount, 2) end,\n           th.list\n      from vis\n      left join public.vehicle_bodywork b on b.vehicle_id = vis.id\n      left join public.contact_companies c on c.id = b.shop_company_id\n      left join public.vehicle_transport vt on vt.vehicle_id = vis.id\n     cross join lateral public._vehicle_bodywork_truth(vis.id) t\n     -- Los montos, sólo a quien hoy lee esos pagos (la política de lectura de los pagos del cliente).\n     cross join lateral (select public._vehicle_bodywork_amounts_visible(vis.id) as ok) a\n     -- Los umbrales que importan: el de la fase actual, si lo pide, y los de las fases a las que puede\n     -- pasar (sus transiciones; sin fase, las iniciales), activas. El bit, con el mismo hecho que la\n     -- RPC de cambio de fase; el % del umbral, sólo a quien lee los montos.\n     cross join lateral (\n       select coalesce(jsonb_agg(jsonb_build_object(\n                'state_id', s.id,\n                'state_name', s.name,\n                'is_current', s.id is not distinct from vis.current_state_id,\n                'is_blocking', r.is_blocking,\n                'threshold_pct', case when a.ok then r.threshold_pct end,\n                'meets', public._vehicle_bodywork_fact(vis.id, 'bodywork.threshold_paid', r.threshold_pct))\n              order by (s.id is not distinct from vis.current_state_id) desc, s.sort_order, s.name, s.id), '[]'::jsonb) as list\n         from public.vehicle_state_requirements r\n         join public.vehicle_states s on s.id = r.state_id\n        where r.kind = 'field'\n          and r.field_key = 'bodywork.threshold_paid'\n          and (s.id is not distinct from vis.current_state_id\n               or (s.is_active\n                   and case when vis.current_state_id is null then s.is_initial\n                            else exists (select 1 from public.vehicle_state_transitions tr\n                                          where tr.from_state_id = vis.current_state_id\n                                            and tr.to_state_id = s.id) end))\n     ) th\n     order by vis.id;\nend;\n",
       "args": "p_vehicle_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -3384,6 +3409,20 @@
       "enabled": true,
       "execFunction": "quotes_set_updated_at"
     },
+    "trg_vehicle_bodywork_phase_keep_a": {
+      "table": "vehicle_bodywork",
+      "events": ["DELETE", "UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_after"
+    },
+    "trg_vehicle_bodywork_phase_keep_b": {
+      "table": "vehicle_bodywork",
+      "events": ["DELETE", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "vehicle_phase_keep_before"
+    },
     "trg_vehicle_documents_client_visible_guard": {
       "table": "vehicle_documents",
       "events": ["INSERT", "UPDATE"],
@@ -3813,7 +3852,16 @@
     "'40001'": [],
     "_app_bob_per_usd": ["_vehicle_bodywork_truth"],
     "_customs_tax_category_id": ["logistics_customs_tax_status"],
-    "_vehicle_bodywork_truth": ["vehicle_bodywork_status"],
+    "_vehicle_bodywork_fact": [
+      "_vehicle_field_is_set",
+      "vehicle_bodywork_facts",
+      "vehicle_bodywork_status"
+    ],
+    "_vehicle_bodywork_truth": [
+      "_vehicle_bodywork_amounts_visible",
+      "_vehicle_bodywork_fact",
+      "vehicle_bodywork_status"
+    ],
     "e2000000-0000-0000-0000-000000000011": [],
     "interval '3 months'": ["is_lead_dormant"],
     "is_lead_dormant": ["acquire_inactive_lead", "check_lead_phone"],
@@ -5590,6 +5638,18 @@
       "securityDefiner": true,
       "mentionsDeletedAt": false
     },
+    "public._vehicle_bodywork_amounts_visible": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
+    },
+    "public._vehicle_bodywork_fact": {
+      "tables": ["vehicle_bodywork", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public._vehicle_bodywork_truth": {
       "tables": ["vehicle_bodywork", "vehicle_payments"],
       "webRelations": [],
@@ -6126,6 +6186,12 @@
       "mentionsDeletedAt": true
     },
     "public.unlink_vehicle_from_lead": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_bodywork_facts": {
       "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": true,
@@ -15661,11 +15727,11 @@
           "hasRow": true,
           "shopName": "Sonda Taller sin teléfono TAG",
           "shopPhone": null,
+          "thresholds": [],
           "budgetAmount": 500,
           "budgetCurrency": "USD",
           "canReadAmounts": true,
           "convertedCount": 0,
-          "meetsThreshold": null,
           "unconvertedCount": 0
         },
         "outcome": {
@@ -15757,11 +15823,11 @@
           "hasRow": true,
           "shopName": "Sonda Taller TAG",
           "shopPhone": "+591 70000001",
+          "thresholds": [],
           "budgetAmount": 1000,
           "budgetCurrency": "USD",
           "canReadAmounts": true,
           "convertedCount": 1,
-          "meetsThreshold": null,
           "unconvertedCount": 0
         },
         "outcome": {
@@ -15776,11 +15842,11 @@
           "hasRow": true,
           "shopName": "Sonda Taller TAG",
           "shopPhone": "+591 70000001",
+          "thresholds": [],
           "budgetAmount": 1000,
           "budgetCurrency": "USD",
           "canReadAmounts": true,
           "convertedCount": 1,
-          "meetsThreshold": null,
           "unconvertedCount": 0
         },
         "outcome": {
@@ -15795,11 +15861,11 @@
           "hasRow": true,
           "shopName": "Sonda Taller TAG",
           "shopPhone": "+591 70000001",
+          "thresholds": [],
           "budgetAmount": 1000,
           "budgetCurrency": "USD",
           "canReadAmounts": false,
           "convertedCount": null,
-          "meetsThreshold": null,
           "unconvertedCount": null
         },
         "outcome": {
@@ -15814,11 +15880,11 @@
           "hasRow": true,
           "shopName": "Sonda Taller TAG",
           "shopPhone": "+591 70000001",
+          "thresholds": [],
           "budgetAmount": 1000,
           "budgetCurrency": "USD",
           "canReadAmounts": true,
           "convertedCount": 1,
-          "meetsThreshold": null,
           "unconvertedCount": 0
         },
         "outcome": {
@@ -15840,11 +15906,11 @@
           "hasRow": false,
           "shopName": null,
           "shopPhone": null,
+          "thresholds": [],
           "budgetAmount": null,
           "budgetCurrency": null,
           "canReadAmounts": true,
           "convertedCount": 0,
-          "meetsThreshold": null,
           "unconvertedCount": 0
         },
         "outcome": {
@@ -15859,11 +15925,11 @@
           "hasRow": true,
           "shopName": null,
           "shopPhone": null,
+          "thresholds": [],
           "budgetAmount": 1000,
           "budgetCurrency": "USD",
           "canReadAmounts": false,
           "convertedCount": null,
-          "meetsThreshold": null,
           "unconvertedCount": null
         },
         "outcome": {
@@ -16251,7 +16317,7 @@
           "sqlstate": null
         }
       },
-      "realThresholdFields": [],
+      "realThresholdFields": ["bodywork.threshold_paid"],
       "realCatalogHasProbeKey": false,
       "addAuditWithoutThreshold": [
         "allowed_mime_types",
@@ -17078,6 +17144,396 @@
         }
       }
     }
+  },
+  "chaperiaRequisitoProbe": {
+    "two": {
+      "toP50": {
+        "message": null,
+        "sqlstate": null
+      },
+      "toP100": {
+        "message": "Faltan datos obligatorios para \"Sonda CR P100\": Chapería pagada (umbral)",
+        "sqlstate": "P0001"
+      },
+      "fieldIsSet50": true,
+      "fieldIsSet100": false
+    },
+    "main": {
+      "at30": {
+        "message": "Faltan datos obligatorios para \"Sonda CR P50\": Chapería pagada (umbral)",
+        "sqlstate": "P0001"
+      },
+      "at50": {
+        "message": null,
+        "sqlstate": null
+      },
+      "refund": {
+        "message": null,
+        "sqlstate": null
+      },
+      "factsAt30": {
+        "has_shop": true,
+        "has_budget": true,
+        "threshold_met": {
+          "50.00": false,
+          "100.00": false
+        }
+      },
+      "statusAt30": [
+        {
+          "meets": false,
+          "is_current": false,
+          "state_name": "Sonda CR P50",
+          "is_blocking": true,
+          "threshold_pct": 50
+        },
+        {
+          "meets": false,
+          "is_current": false,
+          "state_name": "Sonda CR P100",
+          "is_blocking": true,
+          "threshold_pct": 100
+        }
+      ],
+      "toP100At50": {
+        "message": "Faltan datos obligatorios para \"Sonda CR P100\": Chapería pagada (umbral)",
+        "sqlstate": "P0001"
+      },
+      "previewAt30": [
+        {
+          "to": "Sonda CR P100",
+          "message": "Faltan datos obligatorios para \"Sonda CR P100\": Chapería pagada (umbral)"
+        },
+        {
+          "to": "Sonda CR P50",
+          "message": "Faltan datos obligatorios para \"Sonda CR P50\": Chapería pagada (umbral)"
+        }
+      ],
+      "stateAfter50": "Sonda CR P50",
+      "stateAfterRefund": "Sonda CR P50",
+      "statusAfterRefund": [
+        {
+          "meets": false,
+          "is_current": true,
+          "state_name": "Sonda CR P50",
+          "is_blocking": true,
+          "threshold_pct": 50
+        },
+        {
+          "meets": false,
+          "is_current": false,
+          "state_name": "Sonda CR P100",
+          "is_blocking": true,
+          "threshold_pct": 100
+        }
+      ],
+      "toP100AfterRefund": {
+        "message": "Faltan datos obligatorios para \"Sonda CR P100\": Chapería pagada (umbral)",
+        "sqlstate": "P0001"
+      },
+      "missingAfterRefund": [
+        {
+          "missing_docs": [],
+          "missing_fields": ["Chapería pagada (umbral)"]
+        }
+      ],
+      "outOfRuleAfterRefund": [
+        {
+          "vehicle_name": "Sonda CR main",
+          "missing_fields": ["Chapería pagada (umbral)"]
+        }
+      ]
+    },
+    "rate": {
+      "rateUpdate": {
+        "message": null,
+        "sqlstate": null
+      },
+      "enteredNative": {
+        "message": null,
+        "sqlstate": null
+      },
+      "enteredCrossed": {
+        "message": null,
+        "sqlstate": null
+      },
+      "crossedPctAfter": 43.75,
+      "nativeOutOfRule": [],
+      "crossedOutOfRule": ["Chapería pagada (umbral)"],
+      "crossedPctBefore": 50
+    },
+    "chain": [
+      {
+        "state": "Sonda CR C0",
+        "blocked": 1,
+        "vehicles": 1
+      }
+    ],
+    "facts": {
+      "sinFila": {
+        "shop": false,
+        "budget": false,
+        "paid50": false,
+        "paidNull": false
+      },
+      "pagado60": {
+        "shop": true,
+        "budget": true,
+        "paid50": true,
+        "paidNull": false
+      },
+      "presupuestoCero": {
+        "shop": false,
+        "budget": true,
+        "paid50": true,
+        "paidNull": false
+      },
+      "presupuestoNull": {
+        "shop": true,
+        "budget": false,
+        "paid50": false,
+        "paidNull": false
+      },
+      "chapistaSinTelefono": {
+        "shop": true,
+        "budget": true,
+        "paid50": false,
+        "paidNull": false
+      }
+    },
+    "inbox": [
+      {
+        "name": "Sonda CR cadena",
+        "next": "Sonda CR C50",
+        "blocked": true,
+        "missing": ["Chapería pagada (umbral)"]
+      }
+    ],
+    "raise": {
+      "entered": {
+        "message": null,
+        "sqlstate": null
+      },
+      "raiseAudit": {
+        "new": 2000,
+        "old": 1000
+      },
+      "lowerBudget": {
+        "message": null,
+        "sqlstate": null
+      },
+      "raiseBudget": {
+        "message": null,
+        "sqlstate": null
+      },
+      "emptyBudgetInP50": {
+        "message": null,
+        "sqlstate": null
+      },
+      "outOfRuleAfterLower": [],
+      "outOfRuleAfterRaise": ["Chapería pagada (umbral)"]
+    },
+    "shape": {
+      "altaPagada50": {
+        "message": null,
+        "sqlstate": null
+      },
+      "pagadaSinUmbral": {
+        "message": "El dato «Chapería pagada (umbral)» pide un umbral: un porcentaje mayor que 0 y hasta 100.",
+        "sqlstate": "23514"
+      },
+      "umbralEnChapista": {
+        "message": "El dato «Chapista» no lleva umbral.",
+        "sqlstate": "23514"
+      },
+      "altaPagadaCiento10": {
+        "message": "El umbral tiene que ser mayor que 0 y como mucho 100.",
+        "sqlstate": "23514"
+      },
+      "altaPagadaSinUmbral": {
+        "message": "«Chapería pagada (umbral)» pide un umbral: un porcentaje mayor que 0 y hasta 100.",
+        "sqlstate": "23502"
+      },
+      "umbralEnPresupuesto": {
+        "message": "El dato «Presupuesto de chapería» no lleva umbral.",
+        "sqlstate": "23514"
+      },
+      "altaUmbralEnPresupuesto": {
+        "message": "«Presupuesto de chapería» no lleva umbral.",
+        "sqlstate": "22023"
+      },
+      "altaPresupuestoSinUmbral": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "impact": {
+      "p50Con50": {
+        "unmet": 3,
+        "checked": 4
+      },
+      "p50Con100": {
+        "unmet": 4,
+        "checked": 4
+      },
+      "p50Presupuesto": {
+        "unmet": 0,
+        "checked": 4
+      }
+    },
+    "oracle": {
+      "noAccessFacts": {
+        "shop": false,
+        "budget": false,
+        "paid50": false
+      },
+      "noAccessReader": 0,
+      "noAccessStatus": 0,
+      "ownerMessageFull": {
+        "message": null,
+        "sqlstate": null
+      },
+      "noAccessEvaluator": {
+        "shop": false,
+        "budget": false,
+        "paid50": false
+      },
+      "logisticsOnlyReader": {
+        "50.00": true,
+        "100.00": false
+      },
+      "logisticsOnlyStatus": [
+        {
+          "meets": true,
+          "is_current": false,
+          "state_name": "Sonda CR P50",
+          "is_blocking": true,
+          "threshold_pct": null
+        },
+        {
+          "meets": false,
+          "is_current": false,
+          "state_name": "Sonda CR P100",
+          "is_blocking": true,
+          "threshold_pct": null
+        }
+      ],
+      "noAccessMessageFull": {
+        "message": "Faltan datos obligatorios para \"Sonda CR PBS\": Chapista, Presupuesto de chapería",
+        "sqlstate": "P0001"
+      },
+      "ownerUnconfigured37": true,
+      "noAccessMessageEmpty": {
+        "message": "Faltan datos obligatorios para \"Sonda CR PBS\": Chapista, Presupuesto de chapería",
+        "sqlstate": "P0001"
+      },
+      "logisticsOnlyConfigured": {
+        "at50": true,
+        "at100": false
+      },
+      "logisticsOnlyCanReadAmounts": false,
+      "logisticsOnlyUnconfigured37": false
+    },
+    "permanence": {
+      "vaciarChapista": {
+        "message": "El vehículo «Sonda CR bs» (lote SONDACRbsTAG) está en «Sonda CR PBS», que pide el dato Chapista: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+        "sqlstate": "23514"
+      },
+      "cambiarChapista": {
+        "message": null,
+        "sqlstate": null
+      },
+      "presupuestoACero": {
+        "message": null,
+        "sqlstate": null
+      },
+      "vaciarPresupuesto": {
+        "message": "El vehículo «Sonda CR bs» (lote SONDACRbsTAG) está en «Sonda CR PBS», que pide el dato Presupuesto de chapería: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.",
+        "sqlstate": "23514"
+      },
+      "cambiarPresupuesto": {
+        "message": null,
+        "sqlstate": null
+      },
+      "desmarcarPagoEnP50": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "catalogSize": 16,
+    "setThreshold": {
+      "cero": {
+        "message": "El umbral tiene que ser mayor que 0 y como mucho 100.",
+        "sqlstate": "23514"
+      },
+      "igual": {
+        "message": null,
+        "sqlstate": null
+      },
+      "asesor": {
+        "message": "No tenés permiso para configurar los requisitos de una fase.",
+        "sqlstate": "42501"
+      },
+      "cambiar": {
+        "message": null,
+        "sqlstate": null
+      },
+      "ciento10": {
+        "message": "El umbral tiene que ser mayor que 0 y como mucho 100.",
+        "sqlstate": "23514"
+      },
+      "guardado": 60,
+      "noExiste": "23503",
+      "auditoria": {
+        "new": {
+          "name": "Chapería pagada (umbral) → Sonda CR P100",
+          "threshold_pct": 60
+        },
+        "old": {
+          "name": "Chapería pagada (umbral) → Sonda CR P100",
+          "threshold_pct": 100
+        },
+        "action": "state_requirement_updated"
+      },
+      "sinUmbral": {
+        "message": "El umbral es obligatorio: un porcentaje mayor que 0 y hasta 100.",
+        "sqlstate": "23502"
+      },
+      "enPresupuesto": {
+        "message": "Este requisito no lleva umbral.",
+        "sqlstate": "22023"
+      },
+      "esperadoViejo": {
+        "message": "El umbral de este requisito cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la pantalla para ver cómo quedó.",
+        "sqlstate": "PT409"
+      },
+      "igualNoAudita": true,
+      "antesDeCambiar": {
+        "message": "Faltan datos obligatorios para \"Sonda CR P100\": Chapería pagada (umbral)",
+        "sqlstate": "P0001"
+      },
+      "despuesDeCambiar": {
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "catalogBodywork": [
+      {
+        "label": "Presupuesto de chapería",
+        "field_key": "bodywork.budget"
+      },
+      {
+        "label": "Chapista",
+        "field_key": "bodywork.shop"
+      },
+      {
+        "label": "Chapería pagada (umbral)",
+        "field_key": "bodywork.threshold_paid"
+      }
+    ],
+    "thresholdFields": ["bodywork.threshold_paid"],
+    "unmarkedOutOfRule": ["Chapería pagada (umbral)"],
+    "evaluatorWithoutThreshold": false
   },
   "partVehicleArrivalProbe": {
     "mark": {

@@ -1,5 +1,6 @@
 import { joinWithY } from './decision-card'
 import { unmetWaitLabels, type VehicleWaitFact } from './vehicle-waits'
+import type { VehicleFieldPredicate } from './vehicle-field-status'
 
 /**
  * Motivo por el que un vehículo NO puede pasar de `fromStateId` a `toStateId`,
@@ -14,10 +15,13 @@ import { unmetWaitLabels, type VehicleWaitFact } from './vehicle-waits'
  * embarques y declaraciones. Nació duplicado dentro del tablero de operaciones,
  * que G11 retiró; el helper sobrevive porque nunca fue del tablero.
  */
-/** stateId destino -> un requisito de dato bloqueante que exige. */
+/**
+ * stateId destino -> un requisito de dato bloqueante que exige. `threshold_pct` es el umbral de
+ * la fila (paso 3b: sólo «Chapería pagada (umbral)» lo tiene); viaja al predicado como en la base.
+ */
 export type FieldRequirementsByState = Map<
   string,
-  { field_key: string; label: string }[]
+  { field_key: string; label: string; threshold_pct?: number | null }[]
 >
 
 /** Un requisito de documento bloqueante del destino, con su cantidad y
@@ -85,8 +89,8 @@ export function computeTransitionBlock({
    * bloqueo documental, nunca un bloqueo fantasma.
    */
   fieldRequirementsByState?: FieldRequirementsByState
-  /** Si ESTE vehículo tiene cargado el dato de `field_key` (A5b). */
-  isFieldSet?: (fieldKey: string) => boolean
+  /** Si ESTE vehículo tiene cargado el dato de `field_key` (A5b), con el umbral de la fila (3b). */
+  isFieldSet?: VehicleFieldPredicate
   /**
    * Las esperas de ESTE vehículo a sus repuestos (E2, docs/flujos-por-origen.md §3.4):
    * lo que devuelve `vehicle_waits()`, con los números y el motivo que ya redactó la
@@ -118,7 +122,7 @@ export function computeTransitionBlock({
     },
   )
   const missingFields = (fieldRequirementsByState?.get(toStateId) ?? [])
-    .filter((r) => !(isFieldSet?.(r.field_key) ?? false))
+    .filter((r) => !(isFieldSet?.(r.field_key, r.threshold_pct) ?? false))
     .map((r) => r.label)
   // E2: las esperas van al final, como en el mensaje de la base (documentos, datos, esperas).
   const missingWaits = unmetWaitLabels(waits, toStateId)

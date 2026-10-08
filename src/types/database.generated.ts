@@ -10281,6 +10281,18 @@ export type Database = {
         Args: { p_key: string; p_user_id: string }
         Returns: boolean
       }
+      _vehicle_bodywork_amounts_visible: {
+        Args: { p_vehicle_id: string }
+        Returns: boolean
+      }
+      _vehicle_bodywork_fact: {
+        Args: {
+          p_field_key: string
+          p_threshold?: number
+          p_vehicle_id: string
+        }
+        Returns: boolean
+      }
       _vehicle_bodywork_truth: {
         Args: { p_vehicle_id: string }
         Returns: {
@@ -11851,6 +11863,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_state_requirement_threshold: {
+        Args: {
+          p_expected_threshold_pct: number
+          p_id: string
+          p_threshold_pct: number
+        }
+        Returns: undefined
+      }
       set_user_blocked: {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
         Returns: undefined
@@ -11996,6 +12016,15 @@ export type Database = {
         Args: { p_params: Json; p_source: string }
         Returns: string
       }
+      vehicle_bodywork_facts: {
+        Args: { p_vehicle_ids: string[] }
+        Returns: {
+          has_budget: boolean
+          has_shop: boolean
+          threshold_met: Json
+          vehicle_id: string
+        }[]
+      }
       vehicle_bodywork_shop_options: {
         Args: never
         Returns: {
@@ -12014,13 +12043,13 @@ export type Database = {
           converted_count: number
           converted_source_amount: number
           has_row: boolean
-          meets_threshold: boolean
           notes: string
           paid_amount: number
           paid_pct: number
           shop_company_id: string
           shop_name: string
           shop_phone: string
+          thresholds: Json
           unconverted_count: number
           unconverted_source_amount: number
           updated_at: string

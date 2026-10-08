@@ -60,6 +60,7 @@ import {
   type RequirementImpact,
 } from '@/features/configuracion/lib/phase-out-of-rule'
 import type { RequirementImpactResult } from '@/features/configuracion/actions/requirement-impact-actions'
+import { formatThresholdPct } from '@/features/configuracion/lib/flow-fields'
 import {
   hasAdvisor,
   ownerAdminOnlyWarnings,
@@ -157,6 +158,16 @@ export interface FlujosActions {
   onSetRequirementShape: (
     id: string,
     input: RequirementShapeInput,
+  ) => Promise<ActionResult>
+  /**
+   * Cambiar el % de un requisito con umbral (`set_state_requirement_threshold`, paso 3b de
+   * chapería). **Sólo USA**: ninguna clave de Repuestos ni de China toma umbral. El tercer
+   * argumento es el % que la pantalla mostraba (`PT409` si ya no es el de la fila).
+   */
+  onSetRequirementThreshold?: (
+    id: string,
+    thresholdPct: number,
+    expectedThresholdPct: number,
   ) => Promise<ActionResult>
   onRemoveRequirement: (id: string) => Promise<ActionResult>
   /**
@@ -598,6 +609,43 @@ export function FlujosScreen({
       }
     }
     runMutation(() => actions.onSetRequirementShape(id, input))
+  }
+
+  /**
+   * Cambiar el % de un requisito con umbral. Bajarlo no deja a nadie afuera; SUBIRLO en uno que
+   * bloquea puede dejar fuera de regla a los que ya están adentro: H3 los cuenta con el % nuevo
+   * antes y pide confirmar sólo si alguien quedaría afuera (como «Editar formatos»).
+   */
+  async function handleSetThreshold(id: string, thresholdPct: number) {
+    const req = selected?.requirements.find((r) => r.id === id)
+    // Un requisito con umbral siempre lo tiene (el trigger de forma lo exige).
+    const current = req?.thresholdPct
+    if (!req || current == null) {
+      return
+    }
+    if (req.isBlocking && selected && thresholdPct > current) {
+      const candidate = candidateOf({ ...req, thresholdPct })
+      const impact = candidate
+        ? await previewImpact(selected.state.id, candidate)
+        : null
+      if (impact && impact.unmet > 0) {
+        const sentence = impactSentence(kind, impact) ?? ''
+        const ok = await confirm(
+          `Con ${formatThresholdPct(thresholdPct)} %, ${sentence.charAt(0).toLowerCase()}${sentence.slice(1)} ¿Guardar igual?`,
+          { title: 'Cambiar el mínimo pagado', confirmLabel: 'Sí, guardar' },
+        )
+        if (!ok) {
+          return
+        }
+      }
+    }
+    runMutation(() =>
+      (actions.onSetRequirementThreshold ?? missingAction)(
+        id,
+        thresholdPct,
+        current,
+      ),
+    )
   }
 
   /**
@@ -1272,6 +1320,13 @@ export function FlujosScreen({
                 void handleSetBlocking(id, isBlocking)
               }}
               onSetRequirementShape={handleEditShape}
+              {...(actions.onSetRequirementThreshold
+                ? {
+                    onSetRequirementThreshold: (id: string, pct: number) => {
+                      void handleSetThreshold(id, pct)
+                    },
+                  }
+                : {})}
               onRemoveRequirement={(r) => {
                 void handleRemoveRequirement(r)
               }}

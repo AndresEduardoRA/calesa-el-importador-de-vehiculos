@@ -57,7 +57,8 @@ export interface ChapStatusView {
     pct: number | null
     convertedCount: number | null
     unconvertedCount: number | null
-    meetsThreshold: boolean | null
+    /** Paso 3b: los umbrales de la fase actual y de las que siguen (ninguno en esta sonda). */
+    thresholds: unknown[]
   } | null
 }
 
@@ -275,7 +276,7 @@ begin
              'hasRow', s.has_row, 'budgetAmount', s.budget_amount, 'budgetCurrency', s.budget_currency,
              'shopName', s.shop_name, 'shopPhone', s.shop_phone, 'canReadAmounts', s.can_read_amounts,
              'paid', s.paid_amount, 'pct', s.paid_pct, 'convertedCount', s.converted_count,
-             'unconvertedCount', s.unconverted_count, 'meetsThreshold', s.meets_threshold)
+             'unconvertedCount', s.unconverted_count, 'thresholds', s.thresholds)
       into v_row
       from public.vehicle_bodywork_status(array[p_vehicle]) s;
   exception when others then

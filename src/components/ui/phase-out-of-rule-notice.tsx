@@ -20,9 +20,15 @@ import {
  */
 export function PhaseOutOfRuleNotice({
   outOfRule,
+  fieldDetails = {},
   className,
 }: {
   outOfRule: EntityOutOfRule
+  /**
+   * Etiqueta de un dato → lo que la ficha sabe decir de él en vez de «falta, cargalo» (USA: el
+   * detalle del umbral de chapería, «Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)»).
+   */
+  fieldDetails?: Readonly<Record<string, string>>
   className?: string
 }) {
   const { phaseName, fields, docs } = outOfRule
@@ -53,7 +59,7 @@ export function PhaseOutOfRuleNotice({
         {fields.map((label) => (
           <li key={`f-${label}`} className="text-[12.5px] text-(--color-ink)">
             <span className="font-medium text-(--color-rust-ink)">{label}</span>
-            : {FIELD_HINT}
+            : {fieldDetails[label] ?? FIELD_HINT}
           </li>
         ))}
         {docs.map((doc) => (

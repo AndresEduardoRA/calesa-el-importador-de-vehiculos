@@ -19,7 +19,12 @@ import { getVehiclePartsCard } from '@/features/repuestos/queries/vehicle-parts-
 import { getVehicleTransportCard } from '@/features/logistica/queries/vehicle-transport'
 import { getVehicleBodyworkCard } from '@/features/logistica/queries/vehicle-bodywork'
 import { saveVehicleBodywork } from '@/features/logistica/actions/vehicle-bodywork-actions'
-import { plataBodyworkHint } from '@/features/logistica/lib/bodywork'
+import {
+  BODYWORK_THRESHOLD_LABEL,
+  bodyworkThresholdDetails,
+  plataBodyworkHint,
+  withBodyworkDetail,
+} from '@/features/logistica/lib/bodywork'
 import { getPerspective } from '@/lib/layout/perspective'
 import { getVehicleTimeline } from '@/features/logistica/queries/vehicle-timeline'
 import { VehicleNotesBlock } from '@/features/logistica/components/vehicle-notes'
@@ -186,6 +191,14 @@ export default async function VehicleLogisticsPage({
     ? await getDeclarationTaxDueLabel(belongsTo.declaration)
     : null
 
+  // Paso 3b: junto a «Chapería pagada (umbral)» va el porqué de esa fase —con cifras sólo a quien
+  // lee los pagos («Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)»), si no, el bit—, leído de
+  // la misma `vehicle_bodywork_status` que la tarjeta. El motivo lo sigue decidiendo la base.
+  const bodyworkDetails = bodyworkThresholdDetails(bodyworkCard.status)
+  const currentBodyworkDetail = currentState
+    ? bodyworkDetails[currentState.id]
+    : undefined
+
   const subtitle = [
     vehicle.year != null ? String(vehicle.year) : null,
     vehicle.vin ? `VIN ${vehicle.vin}` : null,
@@ -223,7 +236,7 @@ export default async function VehicleLogisticsPage({
           <StateChanger
             current={currentState}
             targets={targets}
-            blockedReasons={blockedReasons}
+            blockedReasons={withBodyworkDetail(blockedReasons, bodyworkDetails)}
             onChange={changeVehicleStatePhase.bind(null, id)}
           />
         </div>
@@ -244,7 +257,10 @@ export default async function VehicleLogisticsPage({
         documents={logistics.documents}
         documentTypes={logistics.documentTypes}
         requirementsByState={logistics.requirementsByState}
-        missingNonDocumentByState={logistics.missingNonDocumentByState}
+        missingNonDocumentByState={withBodyworkDetail(
+          logistics.missingNonDocumentByState,
+          bodyworkDetails,
+        )}
         missingContainerStateIds={logistics.missingContainerStateIds ?? []}
         expenses={logistics.expenses}
         expenseCategories={logistics.expenseCategories}
@@ -272,6 +288,13 @@ export default async function VehicleLogisticsPage({
         phaseLock={transportCard.phaseLock}
         containerWindow={transportCard.containerWindow}
         outOfRule={outOfRule}
+        {...(currentBodyworkDetail
+          ? {
+              outOfRuleFieldDetails: {
+                [BODYWORK_THRESHOLD_LABEL]: currentBodyworkDetail,
+              },
+            }
+          : {})}
         waits={waitEntries}
         canWriteTransport={permissions.canWriteTransport}
         onSaveTransport={upsertVehicleTransport.bind(null, id)}
@@ -298,6 +321,7 @@ export default async function VehicleLogisticsPage({
                 perspective.role === 'admin' || perspective.role === 'owner'
               }
               onSave={saveVehicleBodywork.bind(null, id)}
+              phaseLock={bodyworkCard.phaseLock}
             />
           ) : null
         }

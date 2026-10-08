@@ -12098,3 +12098,66 @@ Qué clave toma umbral se declara en una función aparte y no en una tercera col
 - `pnpm test:e2e`: **271 de 271** en 12,1 min, una sola corrida, sin reintentos.
 
 **Fuera de este paso:** las claves de chapería, el control del %, la exclusión de permanencia, «Revisar», `vehicle_bodywork`, vencimientos, Finanzas y el bloc de notas.
+
+## 2026-10-08 — Chapería como requisito (paso 3b de chapería, llegadas y vencimientos): tres claves de dato, el % por fase en la pantalla y «fuera de regla» sin rechazar
+
+**Qué entra** (`20261008140000_chaperia_requisito.sql`, sólo local; producción la aplica el dueño a mano, con los `SELECT` de la cabecera antes y después). El umbral es **por fase** (entrada anterior): vive en la fila del requisito, no en `flow_settings`.
+
+- **Tres claves** en el catálogo cerrado (16 en total): «Presupuesto de chapería» (`bodywork.budget`), «Chapista» (`bodywork.shop`) y «Chapería pagada (umbral)» (`bodywork.threshold_paid`), la única que toma umbral. El trigger de forma del 3a se lo exige a ella y se lo rechaza a las otras.
+- **El hecho, `_vehicle_bodywork_fact`** (DEFINER, molde de aduana): sin la logística del vehículo, `false` siempre. «Pagado» sale de `_vehicle_bodywork_truth`. Presupuesto 0 cumple. Presupuesto NULL, sin fila o sin umbral no cumplen. Si no, `pagado × 100 ≥ presupuesto × umbral`, sin redondeo.
+- **El evaluador** suma tres ramas que delegan en el hecho; sigue `INVOKER` y del alias `v` sólo lee `id`.
+- **`change_vehicle_state` no se redefinió.** El rechazo dice «Faltan datos obligatorios para "X": Chapería pagada (umbral)», sin cifras.
+- **Permanencia (D4).** `bodywork.threshold_paid` queda fuera de `_vehicle_phase_kept` (una línea): una devolución, un presupuesto que sube o un cambio del dólar paralelo no se rechazan, y el vehículo queda «fuera de regla». Presupuesto y chapista sí se protegen: `vehicle_bodywork` gana los dos triggers genéricos de H2 que ya tiene `vehicle_transport`.
+- **`vehicle_bodywork_status`** cambia `meets_threshold` por `thresholds jsonb`: los umbrales de la fase actual y de las fases a las que puede pasar, con el bit, y el % de la fase sólo a quien lee los pagos. La regla de quién lee los montos pasó a una interna (`_vehicle_bodywork_amounts_visible`).
+- **`vehicle_bodywork_facts(ids)`**: el lector de los espejos de TS, con el mismo gate.
+- **`set_state_requirement_threshold(id, %, % esperado)`**: cambiar el % de un requisito existente.
+
+**Cambiar el %: RPC y no borrar y recrear.** Borrar y recrear deja la fase en «sólo avisa» entre las dos acciones y audita «se quitó / se agregó». La RPC es una función y un control. La tabla no tiene `updated_at`, así que el `PT409` compara el **valor** esperado, como `p_expected_state_id`. Subir el % de un requisito que bloquea pregunta antes cuántos quedarían fuera, con el % nuevo.
+
+**Un oráculo que el diseño no nombraba.** El hecho tiene que ser ejecutable por `authenticated`, porque la Cadena y la Bandeja llaman al evaluador como `INVOKER`. Quien ve la logística pero no los pagos podía preguntar por 1 %, 2 %, … y deducir el % pagado, también por el «cuántos quedarían». Con un umbral que **ningún requisito tiene configurado**, el bit ahora sólo se contesta a quien lee los montos. Los configurados dan el bit de siempre.
+
+**«Revisar» no suma chequeos.** El trigger ya exige el %. «Pide el umbral y ninguna fase anterior pide el presupuesto» no es un error: el presupuesto se carga sin que nadie lo pida.
+
+**Pantallas.**
+
+- `/configuracion/flujos`: al elegir «Chapería pagada (umbral)» aparece «Mínimo pagado (%)», obligatorio. La tarjeta dice «· al menos 50 %» y ofrece «Cambiar %».
+- `/logistica/vehiculo/[id]`:
+  - junto al motivo (`StateChanger`, paso guiado y aviso de «fuera de regla»): «Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)», o sólo «No cumple el pago mínimo de chapería» a quien no lee pagos;
+  - la tarjeta: «Pagado X % · umbral Y %», con cada fase y su bit;
+  - Plata: «Chapería 30 % de 50 %»;
+  - el modal de chapería avisa junto al presupuesto y al chapista que la fase pide.
+- La ficha comercial y el lote no cambian: usan los mismos lectores, ya con el umbral.
+
+**Medido.**
+
+- `chaperia-requisito-probe.ts`:
+  - el caso del pedido (30 % frena, 50 % pasa, la devolución no se rechaza y deja fuera de regla);
+  - dos fases con 50 % y 100 %;
+  - el presupuesto que sube y baja (auditado con el valor de antes);
+  - el dólar de 7 a 8: el pago cruzado pasa a 43,75 % y queda fuera, el nativo no se mueve;
+  - H2, el oráculo, el «cuántos quedarían», la edición del %, la Bandeja y la Cadena.
+- **Nada cambia hasta que el dueño pida la clave.** La mitad «mismo comportamiento» de la sonda del 3a, con las claves de antes, sigue dando byte a byte su golden.
+- **`verify:leaks` F45** (13 chequeos por actor), probada contra una mutación: sin el gate y sin el chequeo de umbral configurado da 5 FAIL; revertida, 0.
+
+**Tests existentes editados (5 archivos de test y 2 sondas):**
+
+- `umbral-por-requisito.sql-parity.test.ts`: decía «es la última migración» y «la lista de claves con umbral nace vacía». Ahora usa `redefinedBy` para las dos funciones que el 3b redefine.
+- `chaperia.sql-parity.test.ts`: `meets_threshold` → `thresholds`, y quién delega en `_vehicle_bodywork_truth`.
+- `phase-permanence.sql-parity.test.ts`: `vehicle_bodywork` entra a las tablas vigiladas, más la exclusión.
+- Las fixtures de `bodywork.test.ts`, `vehicle-bodywork-card.test.tsx` y `vehicle-bodywork.test.ts` (`meetsThreshold` → `thresholds`). La última, además, mockea `getVehiclePhaseGuards`.
+- Las sondas `umbral-por-requisito-probe.ts` (la mitad «mismo comportamiento» recorre las claves de antes) y `chaperia-probe.ts` (lee `thresholds`).
+
+`vehicle-state-requirement-kind.sql-parity.test.ts` pasó sin tocarse (16 pares).
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `pnpm gen:types` y `pnpm gen:sql-snapshot`: el snapshot es idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6499 verdes y 1 skip (el generador opt-in de siempre).
+- `rbac-smoke --check`, medido antes de cualquier e2e: **idéntico** (3445 líneas, FAIL=0, MISMATCH=0). La RPC nueva es una función: no agrega tabla, política ni clave. `snapshot-freshness` en verde.
+- `pnpm verify:demo`: los siete en 0 FAIL; `verify:leaks` da 817 OK (804 + los 13 de F45).
+- `pnpm test:e2e`: **272 de 272** en 13,6 min, en una sola corrida y sin reintentos. Dos corridas anteriores no llegaron:
+  - la primera no ejecutó ningún test: el último `db reset` de `verify:demo` reinició auth, Kong siguió apuntando al contenedor viejo y el login dio 502 (se reinició `supabase_kong_ip`);
+  - la segunda dio 271/272: en `llegadas-reales.spec.ts` (paso 1) el toast de «anterior a la salida» no apareció en 5 s. Ese spec, solo, pasó 3 de 3. Este paso no toca el modal de transporte ni su acción. No se subió ningún tiempo de espera.
+
+**Fuera de este paso:** vencimientos, Finanzas, el bloc de notas, un aviso al cruzar el umbral y el seed (`03_flujos.sql` no pide ninguna clave nueva).

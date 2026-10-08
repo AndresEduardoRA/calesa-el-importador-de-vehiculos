@@ -54,6 +54,7 @@ import {
   setDocumentTypeActive,
   setRequirementBlocking,
   setRequirementShape,
+  setRequirementThreshold,
   swapDocumentTypeOrder,
 } from '@/features/configuracion/actions/state-requirement-actions'
 import {
@@ -225,6 +226,7 @@ async function UsaFlow({
           onAddWait: addVehicleStateWait,
           onSetRequirementBlocking: setRequirementBlocking,
           onSetRequirementShape: setRequirementShape,
+          onSetRequirementThreshold: setRequirementThreshold,
           onRemoveRequirement: removeRequirement,
           onRenameDocumentType: renameDocumentType,
           onCreateDocumentType: createDocumentType,

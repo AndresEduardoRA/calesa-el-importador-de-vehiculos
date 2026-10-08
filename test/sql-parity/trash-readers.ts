@@ -103,6 +103,16 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_bodywork', 'vehicle_transport', 'vehicles'],
     why: 'La tarjeta «Chapería»: sólo devuelve vehículos fuera de la papelera (vehicles.deleted_at explícito), y la chapería, la llegada al chapista y los pagos (vía _vehicle_bodywork_truth, que filtra el borrado suave de cada pago) son de ese vehículo vivo.',
   },
+  'public._vehicle_bodywork_fact': {
+    kind: 'filtra',
+    tables: ['vehicle_bodywork', 'vehicles'],
+    why: 'Paso 3b de chapería: una clave de chapería como la ve quien pregunta. Un vehículo en la papelera da false (vehicles.deleted_at explícito), aunque quien la llama (el evaluador, la tarjeta, el lector de TS) ya lo filtre.',
+  },
+  'public.vehicle_bodywork_facts': {
+    kind: 'filtra',
+    tables: ['vehicles'],
+    why: 'Paso 3b de chapería: el lector de los espejos de TS. Sólo devuelve vehículos fuera de la papelera (vehicles.deleted_at explícito); la DEFINER no confía en que la RLS esconda uno borrado.',
+  },
   'public.vehicle_waits': {
     kind: 'filtra',
     tables: ['vehicles'],

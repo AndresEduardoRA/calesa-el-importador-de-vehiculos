@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { phaseLockHintFor, type PhaseLock } from '@/lib/phase-lock'
 import {
   BODYWORK_CURRENCIES,
   type BodyworkShop,
@@ -22,6 +23,11 @@ import type { SaveBodyworkResult } from '../actions/vehicle-bodywork-actions'
  * Las opciones del chapista son los talleres compartidos de Contactos MÁS el ya guardado si no está
  * entre ellos (pasó a privado, perdió la categoría): si no se suma, guardar sin tocar el campo lo
  * vaciaría porque el navegador no puede seleccionar un `<option>` que no existe.
+ *
+ * Paso 3b: junto al presupuesto o al chapista que la fase ACTUAL pide de forma bloqueante aparece
+ * «Lo pide la fase «X»: no se puede dejar vacío» (`phaseLock`, como en Transporte). Quien rechaza
+ * es la base (H2); esto sólo adelanta su mensaje. «Chapería pagada (umbral)» no avisa acá: un
+ * presupuesto que sube no se frena, deja al vehículo fuera de regla.
  */
 export function VehicleBodyworkFormModal({
   open,
@@ -30,6 +36,7 @@ export function VehicleBodyworkFormModal({
   status,
   shopOptions,
   action,
+  phaseLock = null,
 }: {
   open: boolean
   onClose: () => void
@@ -38,8 +45,20 @@ export function VehicleBodyworkFormModal({
   status: VehicleBodyworkStatus | null
   shopOptions: readonly BodyworkShop[]
   action: (fd: FormData) => Promise<SaveBodyworkResult>
+  /** Lo que la fase actual pide de forma bloqueante (`null` sin fase o sin nada que pedir). */
+  phaseLock?: PhaseLock | null
 }) {
   const [saving, setSaving] = useState(false)
+  const budgetLock = phaseLockHintFor(
+    phaseLock,
+    'bodywork.budget',
+    status?.budgetAmount != null,
+  )
+  const shopLock = phaseLockHintFor(
+    phaseLock,
+    'bodywork.shop',
+    status?.shop != null,
+  )
   const [conflict, setConflict] = useState<string | null>(null)
 
   const saved = status?.shop ?? null
@@ -79,7 +98,11 @@ export function VehicleBodyworkFormModal({
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <Field
             label="Presupuesto"
-            hint="Vacío = todavía sin presupuesto. 0 = no lleva chapería."
+            hint={
+              budgetLock
+                ? `${budgetLock} 0 = no lleva chapería.`
+                : 'Vacío = todavía sin presupuesto. 0 = no lleva chapería.'
+            }
           >
             <input
               name="budget_amount"
@@ -109,9 +132,10 @@ export function VehicleBodyworkFormModal({
         <Field
           label="Chapista"
           hint={
-            options.length === 0
+            shopLock ??
+            (options.length === 0
               ? 'No hay talleres en Contactos: marcá una categoría como «Talleres» y sumale las empresas.'
-              : undefined
+              : undefined)
           }
         >
           <select

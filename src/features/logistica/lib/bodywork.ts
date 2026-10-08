@@ -1,4 +1,8 @@
 import { fmtBob, fmtUsd } from '@/lib/utils'
+import {
+  flowFieldLabel,
+  formatThresholdPct,
+} from '@/features/configuracion/lib/flow-fields'
 
 /**
  * La chapería de un vehículo USA, como la devuelve `vehicle_bodywork_status` (paso 2 de
@@ -32,6 +36,22 @@ export interface BodyworkAmounts {
   unconvertedSource: number
 }
 
+/**
+ * Un umbral de «Chapería pagada (umbral)» que importa a este vehículo (paso 3b): el de su fase
+ * actual, si lo pide, y los de las fases a las que puede pasar. Lo arma `vehicle_bodywork_status`.
+ */
+export interface BodyworkThreshold {
+  stateId: string
+  stateName: string
+  /** La fase en la que está el vehículo (si no, es una a la que puede pasar). */
+  isCurrent: boolean
+  isBlocking: boolean
+  /** El % que pide la fase; `null` = quien mira no lee los pagos (le llega sólo el bit). */
+  thresholdPct: number | null
+  /** Lo decide la base, con el mismo hecho que la RPC de cambio de fase. */
+  meets: boolean
+}
+
 export interface BodyworkShop {
   id: string
   name: string
@@ -54,8 +74,8 @@ export interface VehicleBodyworkStatus {
   workshopArrivedAt: string | null
   /** `null` = quien mira no lee los pagos de este vehículo: ve el estado sin cifras. */
   amounts: BodyworkAmounts | null
-  /** Cumple el umbral: `null` mientras no haya umbral (paso 3). */
-  meetsThreshold: boolean | null
+  /** Los umbrales de la fase actual y de las que siguen (la actual primero); `[]` si ninguna lo pide. */
+  thresholds: BodyworkThreshold[]
 }
 
 /** Qué dice la tarjeta según el presupuesto. */
@@ -145,8 +165,20 @@ export function bodyworkUnconvertedNotice(
 }
 
 /**
- * La carátula del cajón *Plata*: «Chapería 30 %». Sólo con presupuesto (> 0) y a quien lee los
- * pagos; si no, `null` y la carátula queda como era.
+ * El umbral que se nombra en la barra y en la carátula: el de la fase actual si lo pide; si no, el
+ * de la primera fase a la que puede pasar que lo pida. `null` si ninguna.
+ */
+export function primaryBodyworkThreshold(
+  status: Pick<VehicleBodyworkStatus, 'thresholds'> | null,
+): BodyworkThreshold | null {
+  const list = status?.thresholds ?? []
+  return list.find((t) => t.isCurrent) ?? list[0] ?? null
+}
+
+/**
+ * La carátula del cajón *Plata*: «Chapería 30 %», o «Chapería 30 % de 50 %» cuando una fase (la
+ * actual o una que sigue) pide un mínimo pagado. Sólo con presupuesto (> 0) y a quien lee los pagos;
+ * si no, `null` y la carátula queda como era.
  */
 export function plataBodyworkHint(
   status: VehicleBodyworkStatus | null,
@@ -158,7 +190,104 @@ export function plataBodyworkHint(
   ) {
     return null
   }
-  return `Chapería ${fmtPaidPct(status.amounts.paidPct)}`
+  const pct = primaryBodyworkThreshold(status)?.thresholdPct
+  return pct != null
+    ? `Chapería ${fmtPaidPct(status.amounts.paidPct)} de ${formatThresholdPct(pct)} %`
+    : `Chapería ${fmtPaidPct(status.amounts.paidPct)}`
+}
+
+/** La etiqueta del requisito, la que la base pone en el mensaje de rechazo. */
+export const BODYWORK_THRESHOLD_LABEL = flowFieldLabel(
+  'bodywork.threshold_paid',
+)
+
+const PLAIN_MONEY = new Intl.NumberFormat('es-BO', {
+  maximumFractionDigits: 2,
+})
+
+/** «USD 600», «Bs 4.200»: el monto del detalle del umbral, con la moneda escrita. */
+export function fmtThresholdMoney(
+  amount: number | null | undefined,
+  currency: BodyworkCurrency,
+): string {
+  return `${currency === 'USD' ? 'USD' : 'Bs'} ${PLAIN_MONEY.format(amount ?? 0)}`
+}
+
+/**
+ * Por qué un vehículo no cumple el umbral de UNA fase, para mostrarlo junto al motivo:
+ *  · a quien lee los pagos: «Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)», o «Sin
+ *    presupuesto de chapería · esta fase pide 50 %»;
+ *  · a los demás: «No cumple el pago mínimo de chapería» (el bit, sin cifras).
+ * `null` si lo cumple. Las cifras vienen de la base (`vehicle_bodywork_status`): el «cumple» no se
+ * recalcula acá.
+ */
+export function bodyworkThresholdDetail(
+  status: VehicleBodyworkStatus,
+  threshold: BodyworkThreshold,
+): string | null {
+  if (threshold.meets) {
+    return null
+  }
+  // El % de la fase llega sólo a quien lee los pagos: sin él, el bit.
+  if (threshold.thresholdPct == null) {
+    return 'No cumple el pago mínimo de chapería'
+  }
+  const asked = `esta fase pide ${formatThresholdPct(threshold.thresholdPct)} %`
+  // Sin fila o sin presupuesto no hay montos que mostrar, pero quien lee los pagos sabe por qué.
+  if (status.budgetAmount == null) {
+    return `Sin presupuesto de chapería · ${asked}`
+  }
+  const amounts = status.amounts
+  const currency = status.budgetCurrency
+  if (!amounts || currency == null) {
+    return 'No cumple el pago mínimo de chapería'
+  }
+  return `Pagado ${fmtPaidPct(amounts.paidPct ?? 0)} · ${asked} (${fmtThresholdMoney(amounts.paid, currency)} de ${PLAIN_MONEY.format(status.budgetAmount)})`
+}
+
+/** El detalle de cada fase cuyo umbral el vehículo no cumple: stateId → texto. */
+export function bodyworkThresholdDetails(
+  status: VehicleBodyworkStatus | null,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const t of status?.thresholds ?? []) {
+    const detail = bodyworkThresholdDetail(status as VehicleBodyworkStatus, t)
+    if (detail) {
+      out[t.stateId] = detail
+    }
+  }
+  return out
+}
+
+/** «Chapería pagada (umbral)» → «Chapería pagada (umbral) — Pagado 30 % · esta fase pide 50 % (…)». */
+function annotate(text: string, detail: string): string {
+  return text.replace(
+    BODYWORK_THRESHOLD_LABEL,
+    `${BODYWORK_THRESHOLD_LABEL} — ${detail}`,
+  )
+}
+
+/**
+ * Los motivos por fase (el `StateChanger`, el paso guiado) con el detalle del umbral junto a la
+ * etiqueta, sólo donde la fase la nombra. Lo demás queda igual.
+ */
+export function withBodyworkDetail<T extends string | string[]>(
+  byState: Record<string, T>,
+  details: Record<string, string>,
+): Record<string, T> {
+  const out: Record<string, T> = { ...byState }
+  for (const [stateId, detail] of Object.entries(details)) {
+    const value = out[stateId]
+    if (value == null) {
+      continue
+    }
+    out[stateId] = (
+      Array.isArray(value)
+        ? value.map((v) => annotate(v, detail))
+        : annotate(value, detail)
+    ) as T
+  }
+  return out
 }
 
 /**

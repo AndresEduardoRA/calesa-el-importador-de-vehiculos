@@ -1,15 +1,44 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import type { PhaseLock } from '@/lib/phase-lock'
 import type { Database } from '@/types/database'
 import {
   isBodyworkCurrency,
   type BodyworkShop,
+  type BodyworkThreshold,
   type VehicleBodyworkStatus,
 } from '../lib/bodywork'
+import { getVehiclePhaseGuards } from './vehicle-transport'
 
 type StatusRow =
   Database['public']['Functions']['vehicle_bodywork_status']['Returns'][number]
+
+/**
+ * `thresholds` llega como jsonb (`[{state_id, state_name, is_current, is_blocking, threshold_pct,
+ * meets}]`, paso 3b): se toma sólo lo que tiene la forma esperada. `threshold_pct` llega NULL a quien
+ * no lee los pagos.
+ */
+function toThresholds(raw: unknown): BodyworkThreshold[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return raw.flatMap((t: Record<string, unknown>) =>
+    typeof t.state_id === 'string' && typeof t.state_name === 'string'
+      ? [
+          {
+            stateId: t.state_id,
+            stateName: t.state_name,
+            isCurrent: t.is_current === true,
+            isBlocking: t.is_blocking === true,
+            thresholdPct:
+              typeof t.threshold_pct === 'number' ? t.threshold_pct : null,
+            meets: t.meets === true,
+          },
+        ]
+      : [],
+  )
+}
 
 /** La fila cruda de `vehicle_bodywork_status` → lo que pinta la tarjeta. Exportada para los tests. */
 export function toBodyworkStatus(row: StatusRow): VehicleBodyworkStatus {
@@ -43,7 +72,7 @@ export function toBodyworkStatus(row: StatusRow): VehicleBodyworkStatus {
             unconvertedSource: r.unconverted_source_amount ?? 0,
           }
         : null,
-    meetsThreshold: r.meets_threshold,
+    thresholds: toThresholds(r.thresholds),
   }
 }
 
@@ -81,6 +110,11 @@ export interface VehicleBodyworkCardData {
   status: VehicleBodyworkStatus | null
   /** `null` sin permiso de editar: la página no pide la RPC si no hace falta. */
   shopOptions: BodyworkShop[] | null
+  /**
+   * Lo que la fase actual pide de forma bloqueante (H2), para avisar junto al presupuesto y al
+   * chapista en el modal. Sólo con permiso de editar; `null` sin fase o sin nada que pedir.
+   */
+  phaseLock: PhaseLock | null
 }
 
 /** Lo que necesita la tarjeta «Chapería» de `/logistica/vehiculo/[id]`. */
@@ -88,9 +122,10 @@ export async function getVehicleBodyworkCard(
   vehicleId: string,
   canWrite: boolean,
 ): Promise<VehicleBodyworkCardData> {
-  const [status, shopOptions] = await Promise.all([
+  const [status, shopOptions, guards] = await Promise.all([
     getVehicleBodyworkStatus(vehicleId),
     canWrite ? getBodyworkShopOptions() : Promise.resolve(null),
+    canWrite ? getVehiclePhaseGuards(vehicleId) : Promise.resolve(null),
   ])
-  return { status, shopOptions }
+  return { status, shopOptions, phaseLock: guards?.phaseLock ?? null }
 }

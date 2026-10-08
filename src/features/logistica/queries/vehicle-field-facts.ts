@@ -4,7 +4,9 @@ import type { createClient } from '@/lib/supabase/server'
 import { readWithRetry } from '@/lib/supabase/read-retry'
 import {
   isVehicleFieldSet,
+  type VehicleBodyworkFacts,
   type VehicleCustomsFacts,
+  type VehicleFieldPredicate,
 } from '../lib/vehicle-field-status'
 import {
   groupWaitsByVehicle,
@@ -27,18 +29,23 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
  * llamada por POST, acotada a los mismos ids), que contesta con el mismo
  * evaluador que la RPC de cambio de fase. Un fallo ahí no es «no tiene DUI»:
  * se reintenta una vez y, si sigue, lanza.
+ *
+ * Las tres de chapería (paso 3b, `bodywork.*`) tampoco se leen de las tablas: las decide
+ * `vehicle_bodywork_facts()` (DEFINER, el gate de la logística del vehículo, sin oráculo), con el bit
+ * de «Chapería pagada (umbral)» por cada umbral configurado. El predicado recibe el umbral del
+ * requisito como segundo argumento.
  */
 export async function getVehicleFieldFacts(
   supabase: SupabaseServerClient,
   vehicleIds: string[],
-): Promise<Map<string, (fieldKey: string) => boolean>> {
-  const out = new Map<string, (fieldKey: string) => boolean>()
+): Promise<Map<string, VehicleFieldPredicate>> {
+  const out = new Map<string, VehicleFieldPredicate>()
   if (vehicleIds.length === 0) {
     return out
   }
 
-  const [{ data: vehicles }, { data: transports }, customs] = await Promise.all(
-    [
+  const [{ data: vehicles }, { data: transports }, customs, bodywork] =
+    await Promise.all([
       supabase
         .from('vehicles')
         .select('id, vin, current_lead_id')
@@ -52,13 +59,25 @@ export async function getVehicleFieldFacts(
       readWithRetry('vehicle_customs_facts', () =>
         supabase.rpc('vehicle_customs_facts', { p_vehicle_ids: vehicleIds }),
       ),
-    ],
-  )
+      readWithRetry('vehicle_bodywork_facts', () =>
+        supabase.rpc('vehicle_bodywork_facts', { p_vehicle_ids: vehicleIds }),
+      ),
+    ])
 
   const customsByVehicle = new Map<string, VehicleCustomsFacts>(
     (customs ?? []).map((c) => [
       c.vehicle_id,
       { has_dui: c.has_dui, taxes_paid: c.taxes_paid },
+    ]),
+  )
+  const bodyworkByVehicle = new Map<string, VehicleBodyworkFacts>(
+    (bodywork ?? []).map((b) => [
+      b.vehicle_id,
+      {
+        has_budget: b.has_budget,
+        has_shop: b.has_shop,
+        threshold_met: (b.threshold_met ?? {}) as Record<string, boolean>,
+      },
     ]),
   )
   const transportByVehicle = new Map(
@@ -67,8 +86,15 @@ export async function getVehicleFieldFacts(
 
   for (const v of vehicles ?? []) {
     const transport = transportByVehicle.get(v.id) ?? null
-    out.set(v.id, (fieldKey: string) =>
-      isVehicleFieldSet(fieldKey, transport, v, customsByVehicle.get(v.id)),
+    out.set(v.id, (fieldKey, thresholdPct) =>
+      isVehicleFieldSet(
+        fieldKey,
+        transport,
+        v,
+        customsByVehicle.get(v.id),
+        bodyworkByVehicle.get(v.id),
+        thresholdPct,
+      ),
     )
   }
 

@@ -88,7 +88,7 @@ export async function getVehicleLogisticsReference(
       .eq('kind', 'document'),
     supabase
       .from('vehicle_state_requirements')
-      .select('state_id, field_key')
+      .select('state_id, field_key, threshold_pct')
       .eq('is_blocking', true)
       .eq('kind', 'field'),
     getVehicleFieldFacts(supabase, [vehicleId]),
@@ -126,7 +126,10 @@ export async function getVehicleLogisticsReference(
   // documental (docs/repuestos-y-flujos.md §2.2).
   const isFieldSet = fieldFactsByVehicle.get(vehicleId)
   for (const req of fieldRequirements ?? []) {
-    if (req.field_key == null || (isFieldSet?.(req.field_key) ?? false)) {
+    if (
+      req.field_key == null ||
+      (isFieldSet?.(req.field_key, req.threshold_pct) ?? false)
+    ) {
       continue
     }
     const list = missingRequirementsByState[req.state_id] ?? []

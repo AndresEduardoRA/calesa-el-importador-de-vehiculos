@@ -44,6 +44,8 @@ import { candidateOf } from './phase-out-of-rule'
 const FILE = '20261008130000_umbral_por_requisito.sql'
 const S1 = '20261008100000_vehicle_notes.sql'
 const LLEGADAS = '20261008110000_llegadas_reales.sql'
+/** El paso 3b redefine dos de estas funciones (las claves de chapería): su cuerpo vigente es el de ahí. */
+const CHAPERIA_REQUISITO = '20261008140000_chaperia_requisito.sql'
 const ESQUEMA = '20261007120000_esquema.sql'
 const migration = readMigration(FILE)
 /** Las del aplastado no están en `historyFiles()`: se leen directo. */
@@ -179,6 +181,8 @@ interface Case {
   head: string
   removed: string[]
   added: string[]
+  /** Una migración posterior que la vuelve a definir (su cabecera ahí): lo que mide su propio test. */
+  redefinedBy?: { file: string; head: string }
 }
 
 const CASES: Case[] = [
@@ -199,6 +203,10 @@ const CASES: Case[] = [
     head: 'CREATE FUNCTION public._vehicle_field_is_set(',
     removed: [],
     added: [],
+    redefinedBy: {
+      file: CHAPERIA_REQUISITO,
+      head: 'CREATE OR REPLACE FUNCTION public._vehicle_field_is_set(',
+    },
   },
   {
     fn: '_vehicle_phase_kept',
@@ -209,6 +217,10 @@ const CASES: Case[] = [
       'and public._vehicle_field_is_set(p_vehicle_id, req.field_key)',
       'and public._vehicle_field_is_set(p_vehicle_id, req.field_key, req.threshold_pct)',
     ),
+    redefinedBy: {
+      file: CHAPERIA_REQUISITO,
+      head: 'CREATE OR REPLACE FUNCTION public._vehicle_phase_kept(',
+    },
   },
   {
     fn: '_vehicle_out_of_rule_missing',
@@ -296,10 +308,11 @@ const CASES: Case[] = [
 ]
 
 describe('la migración', () => {
-  it('es la última, va después de los pasos 1 y 2 y es un solo BEGIN … COMMIT', () => {
+  it('va después de los pasos 1 y 2 (y antes del 3b) y es un solo BEGIN … COMMIT', () => {
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.slice(-4, -1)).toEqual([
+    const at = files.indexOf(FILE)
+    expect(files[at + 1]).toBe(CHAPERIA_REQUISITO)
+    expect(files.slice(at - 3, at)).toEqual([
       S1,
       LLEGADAS,
       '20261008120000_chaperia.sql',
@@ -379,13 +392,16 @@ describe('la migración', () => {
     )
   })
 
-  it('ninguna clave existente toma umbral todavía: la lista nace vacía (las de chapería son del paso 3b)', () => {
+  it('ninguna clave existente tomaba umbral: la lista nació vacía, y la única que la llena es la de chapería (paso 3b)', () => {
     expect(
-      sqlFunction('_vehicle_state_requirement_threshold_fields').src,
+      bodyOf(
+        migration,
+        'CREATE FUNCTION public._vehicle_state_requirement_threshold_fields(',
+      ),
     ).not.toMatch(/'[a-z]+\.[a-z_]+'/)
-    expect(umbralPorRequisitoProbe().umbral?.['realThresholdFields']).toEqual(
-      [],
-    )
+    expect(umbralPorRequisitoProbe().umbral?.['realThresholdFields']).toEqual([
+      'bodywork.threshold_paid',
+    ])
   })
 })
 
@@ -405,10 +421,11 @@ describe.each(CASES)(
       expect([...diff.added].sort()).toEqual([...c.added].sort())
     })
 
-    it('el catálogo (la base de verdad) trae el cuerpo de esta migración', () => {
-      expect(sqlFunction(c.fn).src.trim()).toBe(
-        bodyOf(migration, c.head).trim(),
-      )
+    it('el catálogo (la base de verdad) trae el cuerpo de esta migración (o el de la que la redefine)', () => {
+      const current = c.redefinedBy
+        ? bodyOf(readMigration(c.redefinedBy.file), c.redefinedBy.head)
+        : bodyOf(migration, c.head)
+      expect(sqlFunction(c.fn).src.trim()).toBe(current.trim())
     })
   },
 )
