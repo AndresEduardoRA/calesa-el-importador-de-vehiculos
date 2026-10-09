@@ -105,6 +105,7 @@ export default async function NuevoPage({
             : {}),
           title: sp.title ?? sp.vehicle_name ?? undefined,
           purchase_china: num(sp.purchase_china ?? sp.fob_or_msrp),
+          msrp: num(sp.msrp),
           transport: num(sp.transport),
           blue_dollar: num(sp.blue_dollar),
           official_dollar: num(sp.official_dollar),

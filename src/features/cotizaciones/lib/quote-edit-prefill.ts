@@ -92,6 +92,7 @@ export function buildChinaEditPrefill(
   }
 
   const purchase = num('purchase_china')
+  const msrp = num('msrp')
   const transport = num('transport')
   const blue = num('blue_dollar')
   const official = num('official_dollar')
@@ -110,6 +111,7 @@ export function buildChinaEditPrefill(
     ...(Object.keys(constants).length ? { constants } : {}),
     ...(quote.title ? { title: quote.title } : {}),
     ...(purchase !== undefined ? { purchase_china: purchase } : {}),
+    ...(msrp !== undefined ? { msrp } : {}),
     ...(transport !== undefined ? { transport } : {}),
     ...(blue !== undefined ? { blue_dollar: blue } : {}),
     ...(official !== undefined ? { official_dollar: official } : {}),

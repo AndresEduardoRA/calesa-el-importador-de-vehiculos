@@ -127,6 +127,12 @@ export function buildChinaPrefillParams(
     }
   }
   setNum('purchase_china', 'purchase_china')
+  // El MSRP (base de la póliza) sólo viaja si el snapshot lo trae, o sea si
+  // difiere de la compra. Sin la clave el prefill lo deja igual a la compra.
+  // `snapNum` devuelve 0 para las ausentes, por eso la presencia se mira aparte.
+  if (typeof (cs as Record<string, unknown> | null)?.['msrp'] === 'number') {
+    setNum('msrp', 'msrp')
+  }
   setNum('transport', 'transport')
   setNum('blue_dollar', 'tc_paralelo')
   setNum('official_dollar', 'tc_oficial')

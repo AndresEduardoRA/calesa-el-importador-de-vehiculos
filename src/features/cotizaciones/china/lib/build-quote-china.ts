@@ -13,9 +13,12 @@ import type {
 /**
  * Motor de cálculo de cotizaciones China — espejo de `quote.ts`, con deltas.
  *
- * - La **póliza** reutiliza el motor de USA (`computeQuote`) con base = compra
- *   China (FOB = compra × factor DP, seguro, CIF, GA/IVA/ICE, despacho). Es la
- *   parte que se paga al TC oficial.
+ * - La **póliza** reutiliza el motor de USA (`computeQuote`) con base = MSRP
+ *   (FOB = MSRP × factor DP, seguro, CIF, GA/IVA/ICE, despacho). Es la parte
+ *   que se paga al TC oficial.
+ * - La **compra** en China es lo que se paga de verdad: base de la
+ *   transferencia y, con el resto de componentes, va al TC paralelo. Es el MSRP
+ *   mientras no se desvincule (`purchase_china: null`).
  * - El resto de componentes (compra, documentos exportación, transferencia,
  *   grúa, transporte, comisión logística, documentos de ingreso) se pagan al
  *   TC paralelo.
@@ -26,7 +29,17 @@ const round = (n: number) => Math.round(n * 100) / 100
 // ── Inputs editables (mismos coeficientes que USA + componentes China) ──────
 export interface ChinaInputs {
   // Referencia / TC
-  fob_or_msrp: number // compra China (también base de la póliza)
+  /**
+   * MSRP: la base de la póliza, siempre (FOB = MSRP × factor DP → CIF →
+   * GA/IVA/ICE). Es también la compra mientras `purchase_china` sea `null`.
+   */
+  fob_or_msrp: number
+  /**
+   * Compra en China (lo que se paga, al TC paralelo; base de la transferencia).
+   * `null` = vinculada al MSRP: la compra vale `fob_or_msrp`. Con valor, mover
+   * la compra no mueve la póliza. Ver `chinaPurchase`.
+   */
+  purchase_china: number | null
   blue_dollar: number // TC paralelo
   official_dollar: number // TC oficial
   gasoline_dp_factor: number
@@ -85,6 +98,7 @@ export function defaultChinaInputs(
 ): ChinaInputs {
   return {
     fob_or_msrp: 0,
+    purchase_china: null,
     blue_dollar: rates.blue_dollar,
     official_dollar: rates.official_dollar,
     gasoline_dp_factor: p.quote_gasoline_dp_factor,
@@ -131,6 +145,11 @@ export interface ChinaSnapshot {
   total_bob: number
   constants_used: Record<string, number>
   /**
+   * MSRP, la base de la póliza. Sólo existe cuando difiere de `purchase_china`;
+   * ausente = igual a la compra, que es el caso de toda cotización anterior.
+   */
+  msrp?: number
+  /**
    * Sólo existe (y vale `true`) cuando `policy_usd` es la póliza manual. Con
    * póliza por fórmula la clave no se escribe: el snapshot queda idéntico al
    * de antes de que existiera la póliza manual.
@@ -151,7 +170,7 @@ export interface ChinaComputed {
 }
 
 /**
- * Construye los inputs de `computeQuote` para la póliza (base = compra).
+ * Construye los inputs de `computeQuote` para la póliza (base = MSRP).
  *
  * OJO — LOS COEFICIENTES QUE VIAJAN ACÁ SON LOS DE **CHINA**, NO LOS DE USA.
  *
@@ -332,6 +351,45 @@ export function chinaNominalTotalUsd(
 }
 
 /**
+ * Compra en China vigente: la fijada (`purchase_china`) o, vinculada, el MSRP.
+ * `!= null` también cubre a un cliente que no mande el campo.
+ */
+export function chinaPurchase(
+  i: Pick<ChinaInputs, 'fob_or_msrp' | 'purchase_china'>,
+): number {
+  return i.purchase_china ?? i.fob_or_msrp
+}
+
+/**
+ * Mensaje de error si el MSRP o la compra fijada no son válidos, `null` si lo
+ * son. Un MSRP en 0 sólo vale con póliza manual: con fórmula la póliza se
+ * calcularía sobre nada y la cotización saldría sin póliza sin avisar. Las
+ * actions lo corren antes de calcular: el motor es puro y no rechaza nada.
+ */
+export function chinaPricesError(
+  inputs: Pick<
+    ChinaInputs,
+    'fob_or_msrp' | 'purchase_china' | 'policy_manual_usd'
+  >,
+): string | null {
+  const msrp: unknown = inputs.fob_or_msrp
+  if (typeof msrp !== 'number' || !Number.isFinite(msrp) || msrp < 0) {
+    return 'El MSRP debe ser un número mayor o igual a 0.'
+  }
+  const purchase: unknown = inputs.purchase_china
+  if (
+    purchase != null &&
+    (typeof purchase !== 'number' || !Number.isFinite(purchase) || purchase < 0)
+  ) {
+    return 'La compra en China debe ser un número mayor o igual a 0.'
+  }
+  if (msrp === 0 && inputs.policy_manual_usd == null) {
+    return 'El MSRP no puede ser 0 si la póliza se calcula por fórmula: ingresa el MSRP o fija la póliza a mano.'
+  }
+  return null
+}
+
+/**
  * Mensaje de error si `policy_manual_usd` no es válida, `null` si lo es.
  * `null`/`undefined` = póliza por fórmula. Las actions lo corren antes de
  * calcular: el motor es puro y no rechaza nada.
@@ -352,8 +410,11 @@ export function chinaPolicyManualError(
 export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
   const poliza = computeQuote(toPolizaInputs(i))
 
+  // La compra es lo que se paga; el MSRP sólo es la base de la póliza.
+  const purchase = chinaPurchase(i)
+
   // La transferencia es el % sobre (compra China + documentos de exportación).
-  const transfer = round((i.fob_or_msrp + i.export_docs) * i.transfer_percent)
+  const transfer = round((purchase + i.export_docs) * i.transfer_percent)
 
   // Impuestos + póliza (USD oficiales). La manual reemplaza a la fórmula tal
   // cual, sin redondear; `poliza` se sigue calculando igual pero ya no decide
@@ -375,11 +436,11 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     i.entry_docs
 
   // Total en Bs:
-  // FOB/MSRP -> paralelo
+  // Compra -> paralelo
   // Extras -> paralelo
   // Póliza -> oficial
   const total_bob = round(
-    i.fob_or_msrp * i.blue_dollar +
+    purchase * i.blue_dollar +
       parallel_total * i.blue_dollar +
       poliza_usd * i.official_dollar,
   )
@@ -390,7 +451,7 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
   const total_usd_blue = total_usd
 
   const snapshot: ChinaSnapshot = {
-    purchase_china: i.fob_or_msrp,
+    purchase_china: purchase,
     export_docs: i.export_docs,
     transfer,
     crane: i.crane,
@@ -413,6 +474,7 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
       ]),
     ),
     ...(policyManual ? { policy_manual: true as const } : {}),
+    ...(i.fob_or_msrp !== purchase ? { msrp: i.fob_or_msrp } : {}),
   }
 
   return {
@@ -486,7 +548,8 @@ export function chinaQuoteRow(
     exchange_mode: links.exchange_mode ?? null,
     show_bob: links.show_bob ?? false,
     formula_version_id: links.formula_version_id ?? null,
-    fob_or_msrp: inputs.fob_or_msrp,
+    // La columna es la compra en China, no el MSRP: el MSRP vive en el snapshot.
+    fob_or_msrp: computed.snapshot.purchase_china,
     transport: inputs.transport,
     blue_dollar: inputs.blue_dollar,
     official_dollar: inputs.official_dollar,

@@ -9,7 +9,13 @@ export interface ChinaPrefill {
   catalog_vehicle_id: string | null
   office_vehicle_id?: string | null | undefined
   title?: string | undefined
+  /** Compra en China (`quotes.fob_or_msrp`, `china_snapshot.purchase_china`). */
   purchase_china?: number | undefined
+  /**
+   * MSRP, la base de la póliza (`china_snapshot.msrp`). Ausente = igual a la
+   * compra.
+   */
+  msrp?: number | undefined
   transport?: number | undefined
   blue_dollar?: number | undefined
   official_dollar?: number | undefined
@@ -47,10 +53,6 @@ export type ChinaState = ChinaInputs & {
   /** Vehículo del catálogo Oficina vinculado (venta en plaza). */
   office_vehicle_id: string | null
   kind: ChinaKind
-  /** Precio negociado: cuando está desvinculado reemplaza al MSRP en el cálculo. */
-  negotiated_price: number
-  /** true = sincronizado con el MSRP de tabla (`fob_or_msrp`). */
-  negotiated_linked: boolean
   // Datos de la factura DEL PROVEEDOR, igual que en USA. Sólo se persisten
   // cuando `kind === 'final'`.
   invoice_number: string

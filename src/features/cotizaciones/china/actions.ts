@@ -8,6 +8,7 @@ import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queri
 import { quoteUpdateMissReason } from '@/features/cotizaciones/queries/quote-update-miss'
 import {
   chinaPolicyManualError,
+  chinaPricesError,
   chinaQuoteRow,
   computeChinaQuote,
   type ChinaInputs,
@@ -32,6 +33,11 @@ export async function saveChinaQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'china', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badPrices = chinaPricesError(inputs)
+  if (badPrices) {
+    return { error: badPrices }
   }
 
   const badPolicy = chinaPolicyManualError(inputs)
@@ -112,6 +118,11 @@ export async function updateChinaQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'china', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badPrices = chinaPricesError(inputs)
+  if (badPrices) {
+    return { error: badPrices }
   }
 
   const badPolicy = chinaPolicyManualError(inputs)

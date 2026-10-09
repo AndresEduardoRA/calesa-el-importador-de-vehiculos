@@ -131,7 +131,7 @@ export function ChinaQuote({
     state,
     update,
     // setKind,
-    setPurchase,
+    setMsrp,
     effectivePurchase,
     computed,
     taxBaseAfterGa,
@@ -500,8 +500,7 @@ export function ChinaQuote({
                 onChange={(v) =>
                   update({
                     fob_or_msrp: v,
-                    negotiated_price: v,
-                    negotiated_linked: true,
+                    purchase_china: null,
                   })
                 }
                 color="yellow"
@@ -535,25 +534,18 @@ export function ChinaQuote({
             <div>
               <XCell
                 label="Compra en china"
-                value={state.negotiated_price}
-                onChange={(v) =>
-                  update({ negotiated_price: v, negotiated_linked: false })
-                }
+                value={effectivePurchase}
+                onChange={(v) => update({ purchase_china: v })}
                 color="orange"
               />
-              {!state.negotiated_linked && (
+              {state.purchase_china !== null && (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-orange-600 dark:text-orange-400">
                   <span>
                     Ahora se usa el precio de compra en China en lugar del MSRP.
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      update({
-                        negotiated_price: state.fob_or_msrp,
-                        negotiated_linked: true,
-                      })
-                    }
+                    onClick={() => update({ purchase_china: null })}
                     className="font-medium underline hover:text-orange-700 dark:hover:text-orange-300"
                   >
                     Volver a usar MSRP
@@ -685,7 +677,9 @@ export function ChinaQuote({
               manual={policyManual}
               onMakeManual={(v) => update({ policy_manual_usd: v })}
               onAdjustPurchase={(newTotal) => {
-                const newFob = solvePurchaseFromPoliza({
+                // El despeje da la base de la póliza: el MSRP. La compra lo
+                // sigue sólo si está vinculada (`setMsrp`).
+                const newMsrp = solvePurchaseFromPoliza({
                   newTotal,
                   policyTotal: computed.poliza.computed_policy,
                   gaPercent: state.ga_percent,
@@ -698,8 +692,8 @@ export function ChinaQuote({
                   utility: state.utility,
                   surePercent: state.sure_percent,
                 })
-                if (newFob !== null) {
-                  setPurchase(newFob)
+                if (newMsrp !== null) {
+                  setMsrp(newMsrp)
                 }
               }}
               onRecalculate={() => update({ policy_manual_usd: null })}

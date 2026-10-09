@@ -4,6 +4,7 @@ import {
   computeChinaQuote,
   type ChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { chinaPricesFromPrefill } from '@/features/cotizaciones/china/lib/china-prices'
 import { buildChinaPrefillParams } from '@/features/cotizaciones/list/lib/prefill-params'
 import { buildChinaEditPrefill } from '@/features/cotizaciones/lib/quote-edit-prefill'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
@@ -34,6 +35,7 @@ const INPUTS: ChinaInputs = {
   policy_gas_and_sao: 70,
   policy_sales_invoice: 300,
   policy_storage: 160,
+  purchase_china: null,
   policy_manual_usd: null,
 }
 
@@ -101,5 +103,63 @@ describe('póliza manual — snapshot → params → prefill', () => {
 
   it('policy_manual_usd no es una constante de fórmula', () => {
     expect(Object.keys(CHINA_CONSTANT_KEYS)).not.toContain('policy_manual_usd')
+  })
+})
+
+describe('MSRP y compra — snapshot → params → prefill', () => {
+  const rebuild = (prefill: ReturnType<typeof buildChinaEditPrefill>) => ({
+    ...INPUTS,
+    ...(prefill.constants ?? {}),
+    ...chinaPricesFromPrefill(prefill),
+    transport: prefill.transport ?? 0,
+    blue_dollar: prefill.blue_dollar ?? 0,
+    official_dollar: prefill.official_dollar ?? 0,
+    policy_manual_usd: prefill.policy_manual_usd ?? null,
+  })
+
+  it('con MSRP distinto de la compra, ida y vuelta conserva los dos y el mismo total', () => {
+    const original = { ...INPUTS, purchase_china: 8000 }
+    const quote = quoteFrom(original)
+
+    const params = buildChinaPrefillParams(quote, 'blue')
+    expect(params.get('purchase_china')).toBe('8000')
+    expect(params.get('msrp')).toBe('10000')
+
+    const prefill = buildChinaEditPrefill(quote, 'blue')
+    expect(prefill.purchase_china).toBe(8000)
+    expect(prefill.msrp).toBe(10000)
+
+    const rebuilt = rebuild(prefill)
+    expect(rebuilt.fob_or_msrp).toBe(10000)
+    expect(rebuilt.purchase_china).toBe(8000)
+    expect(computeChinaQuote(rebuilt)).toEqual(computeChinaQuote(original))
+  })
+
+  it('con póliza manual y MSRP distinto, conserva también la póliza', () => {
+    const original = {
+      ...INPUTS,
+      purchase_china: 8000,
+      policy_manual_usd: 3210.55,
+    }
+    const prefill = buildChinaEditPrefill(quoteFrom(original), 'blue')
+    expect(prefill.policy_manual_usd).toBe(3210.55)
+    expect(computeChinaQuote(rebuild(prefill))).toEqual(
+      computeChinaQuote(original),
+    )
+  })
+
+  it('un snapshot viejo (sin msrp) no emite msrp y reabre con MSRP = compra y el mismo total', () => {
+    const quote = quoteFrom(INPUTS)
+    // Una cotización anterior: el snapshot nunca tuvo la clave.
+    expect('msrp' in (quote.china_snapshot as object)).toBe(false)
+
+    expect(buildChinaPrefillParams(quote, 'blue').has('msrp')).toBe(false)
+    const prefill = buildChinaEditPrefill(quote, 'blue')
+    expect(prefill).not.toHaveProperty('msrp')
+
+    const rebuilt = rebuild(prefill)
+    expect(rebuilt.fob_or_msrp).toBe(INPUTS.fob_or_msrp)
+    expect(rebuilt.purchase_china).toBeNull()
+    expect(computeChinaQuote(rebuilt)).toEqual(computeChinaQuote(INPUTS))
   })
 })

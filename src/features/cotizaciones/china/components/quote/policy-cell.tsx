@@ -25,7 +25,7 @@ export function policyManualCellProps(manual: boolean): {
  * - Póliza por fórmula: editar la celda NO aplica nada todavía; abre un modal
  *   que pregunta si la póliza pasa a ser independiente. «Sí» → `onMakeManual`;
  *   «No» → `onAdjustPurchase` (el comportamiento de siempre: despejar la
- *   compra). Cerrar el modal (X, Escape, clic afuera) no aplica nada.
+ *   base de la fórmula, que ahora es el MSRP). Cerrar el modal (X, Escape, clic afuera) no aplica nada.
  * - Póliza manual: editar actualiza el valor directo, sin modal, y debajo va el
  *   aviso con «Volver a calcular póliza».
  */
@@ -41,7 +41,7 @@ export function PolicyCell({
   manual: boolean
   /** «Sí» del modal, o editar la celda estando ya en manual. */
   onMakeManual: (v: number) => void
-  /** «No» del modal: despejar la compra para que la fórmula dé ese valor. */
+  /** «No» del modal: despejar el MSRP para que la fórmula dé ese valor. */
   onAdjustPurchase: (v: number) => void
   /** «Volver a calcular póliza». */
   onRecalculate: () => void

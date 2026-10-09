@@ -3,6 +3,8 @@ import {
   chinaInputsFromSnapshot,
   chinaNominalTotalUsd,
   chinaPolicyManualError,
+  chinaPricesError,
+  chinaPurchase,
   chinaQuoteRow,
   computeChinaQuote,
   resolveNewChinaComponents,
@@ -41,6 +43,7 @@ const BASE_INPUTS: ChinaInputs = {
   policy_gas_and_sao: 70,
   policy_sales_invoice: 300,
   policy_storage: 160,
+  purchase_china: null,
   policy_manual_usd: null,
 }
 
@@ -318,6 +321,174 @@ describe('chinaPolicyManualError', () => {
       /póliza manual/i,
     )
   })
+})
+
+describe('computeChinaQuote — MSRP y compra por separado', () => {
+  const formula = computeChinaQuote(BASE_INPUTS)
+  const bump = (n: number) => BASE_INPUTS.fob_or_msrp + n
+
+  it('vinculado (purchase_china: null) da los mismos totales que cuando era un solo número', () => {
+    // Reconstrucción con la fórmula de siempre: todo sobre un único precio.
+    const policy = Math.round(
+      (formula.poliza.computed_tax_total + formula.poliza.computed_policy) *
+        100,
+    )
+    expect(formula.poliza_usd).toBeCloseTo(policy / 100, 2)
+    const expectedBob =
+      BASE_INPUTS.fob_or_msrp * BASE_INPUTS.blue_dollar +
+      formula.parallel_total * BASE_INPUTS.blue_dollar +
+      formula.poliza_usd * BASE_INPUTS.official_dollar
+    expect(formula.total_bob).toBeCloseTo(expectedBob, 2)
+    expect(formula.snapshot.purchase_china).toBe(BASE_INPUTS.fob_or_msrp)
+    // Fijar la compra igual al MSRP no cambia nada, salvo que no hay clave `msrp`.
+    expect(
+      computeChinaQuote({
+        ...BASE_INPUTS,
+        purchase_china: BASE_INPUTS.fob_or_msrp,
+      }),
+    ).toEqual(formula)
+  })
+
+  it('chinaPurchase: la fijada o, vinculada, el MSRP', () => {
+    expect(chinaPurchase({ fob_or_msrp: 100, purchase_china: null })).toBe(100)
+    expect(chinaPurchase({ fob_or_msrp: 100, purchase_china: 80 })).toBe(80)
+    expect(chinaPurchase({ fob_or_msrp: 100, purchase_china: 0 })).toBe(0)
+    // Un cliente viejo que no manda el campo queda vinculado.
+    expect(chinaPurchase({ fob_or_msrp: 100 } as ChinaInputs)).toBe(100)
+  })
+
+  it('desvinculado: subir la compra mueve transferencia y total, no la póliza', () => {
+    const c = computeChinaQuote({ ...BASE_INPUTS, purchase_china: bump(2000) })
+    expect(c.poliza_usd).toBe(formula.poliza_usd)
+    expect(c.poliza).toEqual(formula.poliza)
+    expect(c.transfer).toBeGreaterThan(formula.transfer)
+    expect(c.transfer).toBeCloseTo(
+      (bump(2000) + BASE_INPUTS.export_docs) * BASE_INPUTS.transfer_percent,
+      2,
+    )
+    expect(c.total_bob).toBeCloseTo(
+      bump(2000) * BASE_INPUTS.blue_dollar +
+        c.parallel_total * BASE_INPUTS.blue_dollar +
+        formula.poliza_usd * BASE_INPUTS.official_dollar,
+      2,
+    )
+    expect(c.total_bob).toBeGreaterThan(formula.total_bob)
+    expect(c.snapshot.purchase_china).toBe(bump(2000))
+  })
+
+  it('desvinculado: subir el MSRP mueve la póliza, no la compra ni la transferencia', () => {
+    const base = computeChinaQuote({ ...BASE_INPUTS, purchase_china: 8000 })
+    const c = computeChinaQuote({
+      ...BASE_INPUTS,
+      fob_or_msrp: bump(3000),
+      purchase_china: 8000,
+    })
+    expect(c.poliza_usd).toBeGreaterThan(base.poliza_usd)
+    expect(c.snapshot.purchase_china).toBe(8000)
+    expect(c.transfer).toBe(base.transfer)
+    expect(c.parallel_total).toBe(base.parallel_total)
+    // La diferencia del total es sólo la póliza, al oficial.
+    expect(c.total_bob - base.total_bob).toBeCloseTo(
+      (c.poliza_usd - base.poliza_usd) * BASE_INPUTS.official_dollar,
+      1,
+    )
+  })
+
+  it('vinculado: subir el MSRP mueve la póliza y la compra juntas', () => {
+    const c = computeChinaQuote({ ...BASE_INPUTS, fob_or_msrp: bump(3000) })
+    expect(c.poliza_usd).toBeGreaterThan(formula.poliza_usd)
+    expect(c.snapshot.purchase_china).toBe(bump(3000))
+    expect(c.transfer).toBeGreaterThan(formula.transfer)
+  })
+
+  it('póliza manual: el MSRP no la mueve', () => {
+    const a = computeChinaQuote({
+      ...BASE_INPUTS,
+      purchase_china: 8000,
+      policy_manual_usd: 2500,
+    })
+    const b = computeChinaQuote({
+      ...BASE_INPUTS,
+      fob_or_msrp: bump(5000),
+      purchase_china: 8000,
+      policy_manual_usd: 2500,
+    })
+    expect(b.poliza_usd).toBe(2500)
+    expect(b.total_bob).toBe(a.total_bob)
+    expect(b.transfer).toBe(a.transfer)
+  })
+
+  it('snapshot: sin msrp cuando compra = MSRP; con msrp cuando difieren', () => {
+    expect('msrp' in formula.snapshot).toBe(false)
+    const c = computeChinaQuote({ ...BASE_INPUTS, purchase_china: 8000 })
+    expect(c.snapshot.msrp).toBe(BASE_INPUTS.fob_or_msrp)
+    expect(c.snapshot.purchase_china).toBe(8000)
+  })
+
+  it('la columna quotes.fob_or_msrp es la compra, no el MSRP', () => {
+    const inputs = { ...BASE_INPUTS, purchase_china: 8000 }
+    const row = chinaQuoteRow(inputs, computeChinaQuote(inputs))
+    expect(row.fob_or_msrp).toBe(8000)
+    const linked = chinaQuoteRow(BASE_INPUTS, formula)
+    expect(linked.fob_or_msrp).toBe(BASE_INPUTS.fob_or_msrp)
+  })
+
+  it('la identidad nominal vs. paralelo sigue valiendo desvinculado', () => {
+    const c = computeChinaQuote({ ...BASE_INPUTS, purchase_china: 8000 })
+    const nominal = chinaNominalTotalUsd(
+      c.snapshot as unknown as Record<string, unknown>,
+    )
+    expect(nominal).toBeGreaterThan(0)
+    expect(nominal - c.snapshot.total_usd).toBeCloseTo(
+      c.snapshot.policy_usd *
+        (1 - BASE_INPUTS.official_dollar / BASE_INPUTS.blue_dollar),
+      1,
+    )
+  })
+
+  it('un cliente viejo que no manda purchase_china calcula igual que vinculado', () => {
+    const { purchase_china: _omit, ...legacy } = BASE_INPUTS
+    void _omit
+    expect(computeChinaQuote(legacy as ChinaInputs)).toEqual(formula)
+  })
+})
+
+describe('chinaPricesError', () => {
+  const ok = {
+    fob_or_msrp: 10000,
+    purchase_china: null,
+    policy_manual_usd: null,
+  }
+
+  it('acepta los casos válidos', () => {
+    expect(chinaPricesError(ok)).toBeNull()
+    expect(chinaPricesError({ ...ok, purchase_china: 8000 })).toBeNull()
+    // MSRP en 0 sólo vale con póliza manual: la fórmula no depende de nada.
+    expect(
+      chinaPricesError({ ...ok, fob_or_msrp: 0, policy_manual_usd: 900 }),
+    ).toBeNull()
+    expect(
+      chinaPricesError({ ...ok, fob_or_msrp: 0, policy_manual_usd: 0 }),
+    ).toBeNull()
+  })
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, '5' as unknown as number])(
+    'rechaza un MSRP %s',
+    (v) => {
+      expect(chinaPricesError({ ...ok, fob_or_msrp: v })).toMatch(/MSRP/)
+    },
+  )
+
+  it('rechaza un MSRP en 0 con póliza por fórmula', () => {
+    expect(chinaPricesError({ ...ok, fob_or_msrp: 0 })).toMatch(/MSRP.*0/)
+  })
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rechaza una compra fijada %s',
+    (v) => {
+      expect(chinaPricesError({ ...ok, purchase_china: v })).toMatch(/compra/i)
+    },
+  )
 })
 
 describe('buildChinaExportData — tarjeta del cliente, desagregada', () => {

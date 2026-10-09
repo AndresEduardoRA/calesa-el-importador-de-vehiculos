@@ -5,10 +5,15 @@ import { toast } from 'sonner'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLive } from '@/features/live/components/live-provider'
 import {
+  chinaPurchase,
   computeChinaQuote,
   defaultChinaInputs,
   resolveNewChinaComponents,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
+import {
+  chinaPricesFromPrefill,
+  withMsrp,
+} from '@/features/cotizaciones/china/lib/china-prices'
 import {
   saveChinaQuote,
   updateChinaQuote,
@@ -39,7 +44,7 @@ import type {
 import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
 
 /**
- * Motor del wizard China: estado, cálculo, precio negociado/MSRP, guardado y
+ * Motor del wizard China: estado, cálculo, MSRP/compra, guardado y
  * configuración avanzada. La presentación (JSX + visibilidad de modales) vive en
  * `ChinaQuote`.
  */
@@ -101,9 +106,7 @@ export function useChinaQuote({
     catalog_vehicle_id: prefill?.catalog_vehicle_id ?? null,
     office_vehicle_id: prefill?.office_vehicle_id ?? null,
     kind: initialKind,
-    fob_or_msrp: prefill?.purchase_china ?? 0,
-    negotiated_price: prefill?.purchase_china ?? 0,
-    negotiated_linked: true,
+    ...chinaPricesFromPrefill(prefill),
     transport: prefill?.transport ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
@@ -130,11 +133,9 @@ export function useChinaQuote({
     [update, searchParams, pathname, router],
   )
 
-  // Compra usada en el cálculo: el MSRP de tabla mientras está sincronizado, o
-  // el precio negociado una vez desvinculado.
-  const effectivePurchase = state.negotiated_linked
-    ? state.fob_or_msrp
-    : state.negotiated_price
+  // Compra en China: el MSRP mientras está vinculada, o la fijada una vez
+  // desvinculada. El MSRP (`fob_or_msrp`) es siempre la base de la póliza.
+  const effectivePurchase = chinaPurchase(state)
 
   // En modo unificado el wizard declara un solo dólar (el paralelo): el motor
   // nunca ve el oficial que haya quedado tipeado en el XCell deshabilitado
@@ -147,21 +148,15 @@ export function useChinaQuote({
     () =>
       computeChinaQuote({
         ...state,
-        fob_or_msrp: effectivePurchase,
         official_dollar: engineOfficialDollar,
       }),
-    [state, effectivePurchase, engineOfficialDollar],
+    [state, engineOfficialDollar],
   )
 
-  // Escribe la compra: si está sincronizada, mantiene MSRP y negociado en par;
-  // si está desvinculada, solo actualiza el negociado.
-  const setPurchase = useCallback(
-    (v: number) =>
-      setState((prev) =>
-        prev.negotiated_linked
-          ? { ...prev, fob_or_msrp: v, negotiated_price: v }
-          : { ...prev, negotiated_price: v },
-      ),
+  // Escribe el MSRP (la base de la póliza): vinculada, la compra lo sigue; si
+  // está desvinculada, solo cambia el MSRP.
+  const setMsrp = useCallback(
+    (v: number) => setState((prev) => withMsrp(prev, v)),
     [],
   )
 
@@ -253,8 +248,7 @@ export function useChinaQuote({
         catalog_vehicle_id: v.id,
         title: v.description,
         fob_or_msrp: v.purchase_price_china ?? 0,
-        negotiated_price: v.purchase_price_china ?? 0,
-        negotiated_linked: true,
+        purchase_china: null,
       })
       latestVehicleIdRef.current = v.id
 
@@ -396,14 +390,12 @@ export function useChinaQuote({
     setSaving(true)
     setSaveError(null)
     // Extrae solo los inputs del motor (descarta title/catalog_vehicle_id/kind
-    // y los campos de precio negociado, que no son inputs del motor).
+    // y los datos de la factura, que no son inputs del motor).
     const {
       title: _t,
       catalog_vehicle_id: _c,
       office_vehicle_id: _ov,
       kind: _k,
-      negotiated_price: _np,
-      negotiated_linked: _nl,
       invoice_number: _in,
       invoice_url: _iu,
       invoice_amount_usd: _ia,
@@ -414,18 +406,15 @@ export function useChinaQuote({
     void _c
     void _ov
     void _k
-    void _np
-    void _nl
     void _in
     void _iu
     void _ia
     void _id
-    // Usa la compra efectiva (negociado si está desvinculado) y el oficial
-    // coaccionado (unificado) en el cálculo — el mismo par que ya usa
-    // `computed`, para que lo persistido no diverja de lo que se vio en pantalla.
+    // MSRP y compra viajan por separado (el servidor recalcula con los dos), y
+    // el oficial va coaccionado (unificado): el mismo par que ya usa `computed`,
+    // para que lo persistido no diverja de lo que se vio en pantalla.
     const engineInputs = {
       ...inputs,
-      fob_or_msrp: effectivePurchase,
       official_dollar: engineOfficialDollar,
     }
     const links = {
@@ -516,7 +505,7 @@ export function useChinaQuote({
     state,
     update,
     setKind,
-    setPurchase,
+    setMsrp,
     effectivePurchase,
     computed,
     taxBaseAfterGa,
