@@ -158,6 +158,10 @@ import {
   fueraDeReglaVencidosProbeSql,
   parseFueraDeReglaVencidosProbe,
 } from './fuera-de-regla-vencidos-probe'
+import {
+  avisoVencimientosSinFechaProbeSql,
+  parseAvisoVencimientosSinFechaProbe,
+} from './aviso-vencimientos-sin-fecha-probe'
 import { pagosAdminProbeSql, parsePagosAdminProbe } from './pagos-admin-probe'
 import {
   pagosConfirmacionProbeSql,
@@ -777,6 +781,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // la auditoría y el % de chapería, por rol.
     pagosConfirmacionProbe: parsePagosConfirmacionProbe(
       psql(pagosConfirmacionProbeSql()),
+    ),
+    // 20261008200000 (docs/DECISIONES.md, 2026-10-08): el aviso de vencimiento no se dispara si un
+    // aprobado vivo sin fecha cubre el tipo — caso por caso, con el paso del tiempo simulado.
+    avisoVencimientosSinFechaProbe: parseAvisoVencimientosSinFechaProbe(
+      psql(avisoVencimientosSinFechaProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

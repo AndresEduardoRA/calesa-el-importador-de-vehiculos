@@ -95,11 +95,13 @@ describe('las migraciones', () => {
     expect(files.slice(at - 1, at + 2)).toEqual([PASO_4, ENUM_FILE, FILE])
     // Después sólo van la del aviso de vencidos (fuera-de-regla-vencidos.sql-parity.test.ts), aditiva,
     // la de pagos del admin (vehiculos/lib/payments-admin.sql-parity.test.ts), sólo políticas, y la de
-    // confirmar pagos (vehiculos/lib/payments-confirmation.sql-parity.test.ts), sólo un trigger de vehicle_payments.
+    // confirmar pagos (vehiculos/lib/payments-confirmation.sql-parity.test.ts), sólo un trigger de vehicle_payments,
+    // y la última (aviso-vencimientos-sin-fecha.sql-parity.test.ts) redefine notify_document_expiry con UNA cláusula más.
     expect(files.slice(at + 2)).toEqual([
       '20261008170000_fuera_de_regla_vencidos.sql',
       '20261008180000_pagos_admin.sql',
       '20261008190000_pagos_confirmacion.sql',
+      '20261008200000_aviso_vencimientos_sin_fecha.sql',
     ])
     const statements = enumMigration
       .split('\n')

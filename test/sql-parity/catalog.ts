@@ -42,6 +42,7 @@ import type { ChaperiaRequisitoProbeSnapshot } from './chaperia-requisito-probe'
 import type { DocumentosVencidosProbeSnapshot } from './documentos-vencidos-probe'
 import type { DocumentosRenovacionProbeSnapshot } from './documentos-renovacion-probe'
 import type { FueraDeReglaVencidosProbeSnapshot } from './fuera-de-regla-vencidos-probe'
+import type { AvisoSinFechaProbeSnapshot } from './aviso-vencimientos-sin-fecha-probe'
 import type { PagosAdminProbeSnapshot } from './pagos-admin-probe'
 import type { PagosConfirmacionProbeSnapshot } from './pagos-confirmacion-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -322,6 +323,8 @@ export interface SchemaSnapshot {
   /** 20261008180000: el admin registra y edita pagos de vehículo; eliminar, sólo el owner. */
   pagosAdminProbe: PagosAdminProbeSnapshot
   pagosConfirmacionProbe: PagosConfirmacionProbeSnapshot
+  /** 20261008200000: el aviso de vencimiento no se dispara si un aprobado sin fecha cubre el tipo. */
+  avisoVencimientosSinFechaProbe: AvisoSinFechaProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -798,6 +801,11 @@ export function pagosAdminProbe(): PagosAdminProbeSnapshot {
 
 export function pagosConfirmacionProbe(): PagosConfirmacionProbeSnapshot {
   return loadSnapshot().pagosConfirmacionProbe
+}
+
+/** 20261008200000: el aviso de vencimiento no se dispara si un aprobado sin fecha cubre el tipo. */
+export function avisoVencimientosSinFechaProbe(): AvisoSinFechaProbeSnapshot {
+  return loadSnapshot().avisoVencimientosSinFechaProbe
 }
 
 /**

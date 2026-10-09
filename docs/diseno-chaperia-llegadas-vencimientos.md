@@ -1716,6 +1716,9 @@ OR UPDATE OF status`** (el diseño decía sólo `UPDATE`: el `INSERT` ya aprobad
   porqué lo dice el cajón. Mejora pendiente: pasarle qué documentos vencieron. No se hizo en este paso.
 - **La subida de un documento común de embarque o declaración** (`common-document-upload.client.ts`) no
   pide la fecha: crea N filas «por revisar» y la fecha se exige al aprobar cada una.
-- Un aprobado sin fecha de un tipo que vence no impide el aviso de otro aprobado con fecha del mismo tipo
-  (la mayor `expires_on` ignora los NULL), aunque el sin fecha siga contando.
+- ~~Un aprobado sin fecha de un tipo que vence no impide el aviso de otro aprobado con fecha del mismo tipo
+  (la mayor `expires_on` ignora los NULL), aunque el sin fecha siga contando.~~ **Resuelto el 2026-10-08**
+  (`20261008200000`): si el vehículo tiene, de ese tipo, algún aprobado vivo sin fecha, el tipo está
+  cubierto y no avisa (docs/DECISIONES.md, «El aviso de vencimiento no se dispara si un aprobado sin fecha
+  cubre el tipo»).
 - Ni tareas de agenda, ni avisos a contactos externos, ni «Vencimiento AP», ni repuestos o China.

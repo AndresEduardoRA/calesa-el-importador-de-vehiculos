@@ -1827,9 +1827,15 @@ vence y el día siguiente —no a diario—, a quien tiene `logistics.document.w
 y ve la logística del vehículo (y en los tipos `request`, a quien lo registró); una notificación por
 vehículo y persona con la lista de tipos. Anti-spam: una etapa avisada no se repite, y a lo sumo un aviso
 por persona y vehículo por día de La Paz (no la ventana móvil de 24 h: ver docs/DECISIONES.md
-2026-10-08). **`document_renewal_requested`**: lo inserta `request_vehicle_document_renewal` a la persona
+2026-10-08). **Un aprobado vivo sin fecha cubre el tipo** (`20261008200000`, un `HAVING
+bool_and(vd.expires_on IS NOT NULL)` en el CTE `expiring`): para la cuenta del paso 4 un aprobado sin
+fecha nunca venció, así que si el vehículo tiene uno de ese tipo no hay nada que avisar, en ninguna
+etapa, aunque otro aprobado del mismo tipo tenga una fecha próxima. Archivar el sin fecha, o que no esté
+aprobado, deja de cubrir. El resto del aviso es idéntico; el diff contra el cuerpo del paso 5 lo fija
+`lib/aviso-vencimientos-sin-fecha.sql-parity.test.ts`. **`document_renewal_requested`**: lo inserta `request_vehicle_document_renewal` a la persona
 elegida (24 h por persona, vehículo y tipo). Los dos abren la ficha (`ref_table = vehicles`). Sonda:
-`test/sql-parity/documentos-renovacion-probe.ts`.
+`test/sql-parity/documentos-renovacion-probe.ts` y, para lo del sin fecha,
+`test/sql-parity/aviso-vencimientos-sin-fecha-probe.ts`.
 
 **`shipment_eta_due` se retiró el 2026-10-05** (`20261005190000`): se borró `notify_shipment_eta_due()`,
 se desprogramó su job (`logistics-shipment-eta`, si existía) y la alerta no se reemplaza —la llegada

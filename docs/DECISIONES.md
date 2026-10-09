@@ -12453,3 +12453,53 @@ Esto cierra lo que la entrada anterior («El admin registra y edita pagos…») 
 **Producción no se tocó.** La migración se suma al final del orden de aplicación manual (después de `20261008180000`), con las consultas de solo lectura de su cabecera antes y después. Sin `db push`.
 
 **Fuera de este paso, sin tocar:** `_trash_purge_one` (aprobado sin fecha).
+
+## 2026-10-08 — El aviso de vencimiento no se dispara si un aprobado sin fecha cubre el tipo
+
+**El problema.** `notify_document_expiry()` (paso 5, `20261008161000`) agrupa por vehículo y por tipo que vence y toma `max(vd.expires_on)` entre los aprobados vivos; un aprobado **sin fecha** «no sumaba». Pero para la regla de cumplimiento del paso 4 un aprobado sin fecha **nunca venció**: cuenta siempre. Un vehículo con un documento viejo aprobado sin fecha (los de antes del cambio, «Vencimiento sin cargar») y otro aprobado con fecha próxima a vencer recibía el aviso «vence el…» aunque el tipo seguía cubierto por el documento sin fecha. Era un aviso falso. Estaba escrito como «fuera de este paso» en las entradas del 2026-10-08 desde el paso 5 y en el §14.4 del diseño.
+
+**Qué se hizo** (`20261008200000_aviso_vencimientos_sin_fecha.sql`, aditiva, `BEGIN … COMMIT`, con un `DO` que aborta sin `notify_document_expiry` ni `stamp_vehicle_payment_confirmation` —la de `20261008190000`, la anterior del orden—; **al final del orden de aplicación manual**). `CREATE OR REPLACE FUNCTION public.notify_document_expiry()` partiendo del cuerpo de `20261008161000` con **una sola cláusula nueva** en el CTE `expiring`, pegada al `group by`:
+
+```sql
+having bool_and(vd.expires_on is not null)
+```
+
+El `WHERE`/`JOIN` ya deja sólo los aprobados vivos, así que `bool_and` mira exactamente a los que cubren: si hay uno sin fecha, el grupo (vehículo, tipo) no sale de `expiring` y no hay aviso en ninguna etapa. Es la forma más corta y la que mejor lee frente a la alternativa (un `NOT EXISTS` aparte que repite el `JOIN`): vive en el mismo `GROUP BY` que ya define «la mayor fecha del tipo», y no puede divergir de él.
+
+**Lo que no cambia.** Las etapas `window`/`today`/`after`, el anti-spam por día de La Paz, los destinatarios, el texto, un aviso por persona y vehículo, la fase final, la papelera y el corte al renovar. Firma, `SECURITY DEFINER`, `search_path=public`, `OWNER` y `REVOKE`/`GRANT` idénticos (se repiten porque la red de `anon` mira cada migración). **El job no se reprograma**: la migración no tiene ni un `cron.schedule` (un test lo fija). Sin tabla, política, clave ni GRANT nuevos.
+
+**Una desviación mínima del pedido «el diff es exactamente esa cláusula».** El diff de **código** es esa cláusula y nada más (el test lo fija con una subsecuencia común más larga entre el cuerpo de `20261008161000` y el de ésta, sin los comentarios). Pero el comentario del CTE decía «Un aprobado sin fecha no tiene cuándo vencer: no suma», que con la cláusula nueva es falso; dejarlo habría sido un comentario que miente. Se reescribió (cuatro líneas de `--`) para decir que no aporta fecha pero **sí cubre el tipo**, y el `COMMENT ON FUNCTION` suma una frase igual. El test exige que el viejo «no suma.» ya no esté.
+
+**Medido** (`test/sql-parity/aviso-vencimientos-sin-fecha-probe.ts`, en `gen:sql-snapshot`; once vehículos, uno por caso, con el paso del tiempo simulado como la sonda del paso 5):
+
+- Sólo aprobados con fecha, uno por vencer: avisa igual que antes, con el mismo texto.
+- Un aprobado con fecha por vencer + uno viejo aprobado sin fecha, mismo tipo y vehículo: **no avisa**; y sigue sin avisar al entrar en la ventana, el día que vence, el día siguiente y dos días después (ninguna etapa).
+- Sin fecha en un tipo y con fecha por vencer en **otro**: avisa sólo el otro (el texto nombra sólo ése).
+- El sin fecha archivado (`deleted_at`) o no aprobado (`uploaded`, `rejected`, `pending`): no cubre; avisa.
+- Tipo que no vence (`expiry_mode` nulo): jamás avisa, con o sin aprobado sin fecha.
+- Aprobar **después** un documento con fecha propia al lado de uno sin fecha: no avisa, por `INSERT` aprobado y por `UPDATE` de `status` de uno subido (el camino de la pantalla).
+- El sin fecha cubre mientras vive: al archivarlo, el aviso pasa de callar a llegar.
+- Segunda corrida del mismo día: no duplica ningún caso.
+
+La sonda se probó **contra el cuerpo viejo**: con el de `20261008161000` los casos «cubierto», «aprobar después» y «archivar» dan aviso (1, 1, 1; y el «cubierto» avisa en las tres etapas), y el texto del caso «otro tipo» nombra también el tipo cubierto. Con el nuevo dan 0 y el texto nombra sólo el otro. Las demás sondas del paso 5 (`documentos-renovacion.sql-parity.test.ts`) siguen iguales; `trash-readers.ts` ya clasifica la función como `filtra`.
+
+**Tests existentes editados: 3 archivos, y sólo la posición de la última migración.** Los tres fijan «qué viene después» en el historial de migraciones y ahora tienen una más al final: `documentos-renovacion.sql-parity.test.ts` (la lista que sigue a la del paso 5), `documentos-vencidos.sql-parity.test.ts` (la lista que sigue a la del paso 4) y `fuera-de-regla-vencidos.sql-parity.test.ts` (sus `files.at(-N)`, un lugar más atrás). Ninguno fija «la última que redefine `notify_document_expiry`»: lo que sí lo hace es el catálogo, que trae el cuerpo vigente, y el nuevo test exige que sea el de esta migración. Nuevo: `logistica/lib/aviso-vencimientos-sin-fecha.sql-parity.test.ts`.
+
+**Lectores con la misma forma (`max(expires_on)` que ignora los NULL), listados y NO arreglados:**
+
+- `request_vehicle_document_renewal` (`20261008161000`): para el texto de la nota y del aviso («… (vence el 12/11)» / «(venció el …)») toma `max(vd.expires_on)` de los aprobados vivos del tipo. Si el tipo está cubierto por un aprobado sin fecha, el texto igual puede decir «venció el …» o «vence el …». Es sólo redacción de un pedido que una persona hace a mano; la RPC no exige que el tipo esté vencido.
+- Sin la incoherencia (verificados): `vehicle_out_of_rule_expired_docs` (el sin fecha ya cuenta en `n_matching`, así que el requisito está cubierto y no entra); la carátula del cajón (`expiredDocumentTypeCount`: un sin fecha «está en vigor» y el tipo no suma como vencido); `vehicle_document_renewal_recipients` (no lee fechas).
+- Sin verificar a fondo: la fila de un requisito de archivo único en el cajón (`document-checklist-row.tsx`) pinta el estado del **documento** que recibe (`expired` si ese documento venció); si el vehículo además tiene otro aprobado sin fecha del mismo tipo, la cuenta de la base lo da por cubierto. Es presentación por documento y depende de cuál documento le pasa quien la llama; no se tocó.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types`: sin cambios. `gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6794 verdes y 1 skip (el generador opt-in de siempre); 6771 en el paso anterior, de las cuales 22 son del test nuevo.
+- `rbac-smoke --check`, medido antes de cualquier e2e: **sin cambios** (`baseline.csv` y `baseline-policies.sql` idénticos).
+- `pnpm verify:demo`: los siete en 0 FAIL (`verify:leaks`: 843 OK).
+- `pnpm test:e2e`: **293 de 293** en 14,9 min, en una sola corrida y sin reintentos, sobre un `db reset` nuevo. No se subió ningún tiempo de espera y nada flaqueó.
+
+**Producción no se tocó.** La migración se suma al final del orden de aplicación manual (después de `20261008190000`), con las consultas de solo lectura de su cabecera antes y después. Sin `db push`, sin reprogramar el job.
+
+**Fuera de este paso, sin tocar:** `_trash_purge_one` (aprobado sin fecha) y el texto de `request_vehicle_document_renewal` (arriba).

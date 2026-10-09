@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:66f7853bb546b9c6841f701bdcb147c23efeaf215fe7dd9be897d3f723b997c6",
+  "migrationsDigest": "sha256:150cb2de3e566edc17ba572d2cd2c618dacddcf2b96cc4ca027d579208dee162",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -15,7 +15,8 @@
     "20261008161000_documentos_vencimiento_config.sql",
     "20261008170000_fuera_de_regla_vencidos.sql",
     "20261008180000_pagos_admin.sql",
-    "20261008190000_pagos_confirmacion.sql"
+    "20261008190000_pagos_confirmacion.sql",
+    "20261008200000_aviso_vencimientos_sin_fecha.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -1027,7 +1028,7 @@
       "securityDefiner": true
     },
     "notify_document_expiry": {
-      "src": "\ndeclare\n  -- D9: el día es el de La Paz. current_date es UTC: a las 20:00 de Bolivia ya es mañana.\n  v_today  date := (now() at time zone 'America/La_Paz')::date;\n  v_row    record;\n  v_item   record;\n  v_parts  text[];\n  v_worst  int;\n  v_count  int;\n  v_title  text;\nbegin\n  for v_row in\n    with expiring as (\n      -- Por vehículo vivo en una fase NO final (D8) y por tipo que vence: la MAYOR fecha entre sus\n      -- aprobados vivos. Renovar (un aprobado nuevo con fecha más lejana) corre esa fecha y los avisos\n      -- se cortan solos. Un aprobado sin fecha no tiene cuándo vencer: no suma.\n      select v.id as vehicle_id, v.name as vehicle_name, v.created_by,\n             dt.id as type_id, dt.name as type_name, dt.expiry_mode,\n             coalesce(dt.expiry_warn_days, 0) as warn_days,\n             max(vd.expires_on) as expires_on\n        from public.vehicles v\n        join public.vehicle_states s on s.id = v.current_state_id and not s.is_final\n        join public.vehicle_documents vd\n          on vd.vehicle_id = v.id and vd.deleted_at is null and vd.status = 'approved'\n        join public.document_types dt\n          on dt.id = vd.document_type_id and dt.expiry_mode is not null\n       where v.deleted_at is null\n       group by v.id, v.name, v.created_by, dt.id, dt.name, dt.expiry_mode, dt.expiry_warn_days\n    ),\n    staged as (\n      -- Tres etapas (D8): 'window' mientras falten entre 1 y warn_days días (avisa una vez, al entrar\n      -- o al primer día que la encuentre adentro), 'today' el día que vence y 'after' el día siguiente.\n      -- stage_start = desde qué día una notificación ya cubre esa etapa.\n      select e.*,\n             case when e.expires_on = v_today - 1 then 3\n                  when e.expires_on = v_today then 2\n                  else 1 end as stage,\n             case when e.expires_on = v_today - 1 then e.expires_on + 1\n                  when e.expires_on = v_today then e.expires_on\n                  else e.expires_on - e.warn_days end as stage_start\n        from expiring e\n       where e.expires_on between v_today - 1 and v_today + e.warn_days\n    ),\n    targets as (\n      -- A quién: quien trabaja los documentos de ese vehículo —la clave de documentos, la de la\n      -- sección y la logística del vehículo a su alcance (el criterio del aviso de tributos)—, activo\n      -- y no bloqueado. En los tipos 'request', además, quien registró el vehículo.\n      select st.vehicle_id, st.vehicle_name, st.type_name, st.expires_on, st.stage, st.stage_start,\n             p.id as recipient_id\n        from staged st\n        join public.profiles p on p.is_active and not p.is_blocked\n       where public._user_has_permission(p.id, 'logistics.document.write')\n         and public._user_has_permission(p.id, 'logistics.section.read')\n         and public._user_can_access_vehicle_logistics(p.id, st.vehicle_id)\n      union\n      select st.vehicle_id, st.vehicle_name, st.type_name, st.expires_on, st.stage, st.stage_start,\n             p.id\n        from staged st\n        join public.profiles p on p.id = st.created_by and p.is_active and not p.is_blocked\n       where st.expiry_mode = 'request'\n    ),\n    due as (\n      -- Una etapa ya avisada no se repite: hay una notificación a esa persona por ese vehículo, desde\n      -- el comienzo de la etapa, que nombra el tipo entre comillas angulares.\n      select t.*\n        from targets t\n       where not exists (\n         select 1 from public.notifications n\n          where n.recipient_id = t.recipient_id\n            and n.type = 'document_expiring'\n            and n.ref_id = t.vehicle_id\n            and (n.created_at at time zone 'America/La_Paz')::date >= t.stage_start\n            and position('«' || t.type_name || '»' in coalesce(n.body, '')) > 0)\n    )\n    select d.vehicle_id, d.vehicle_name, d.recipient_id,\n           jsonb_agg(jsonb_build_object('name', d.type_name, 'expires_on', d.expires_on, 'stage', d.stage)\n                     order by d.expires_on, d.type_name) as items\n      from due d\n     group by d.vehicle_id, d.vehicle_name, d.recipient_id\n  loop\n    -- Anti-spam: a lo sumo un aviso por persona y vehículo por día de La Paz. No es la ventana móvil de\n    -- 24 h del aviso de tributos: el job corre cada 24 h casi exactas, y con esa ventana el aviso del\n    -- día que vence o el del día siguiente —que caen en días seguidos— se perdía cada vez que el job\n    -- arrancaba unos milisegundos antes que la víspera.\n    if exists (\n      select 1 from public.notifications n\n       where n.recipient_id = v_row.recipient_id\n         and n.type = 'document_expiring'\n         and n.ref_id = v_row.vehicle_id\n         and (n.created_at at time zone 'America/La_Paz')::date = v_today\n    ) then\n      continue;\n    end if;\n\n    v_parts := array[]::text[];\n    v_worst := 0;\n    v_count := 0;\n    for v_item in\n      select x.name, x.expires_on, x.stage\n        from jsonb_to_recordset(v_row.items) as x(name text, expires_on date, stage int)\n    loop\n      v_count := v_count + 1;\n      v_worst := greatest(v_worst, v_item.stage);\n      v_parts := v_parts || ('«' || v_item.name || '» ' ||\n        case v_item.stage\n          when 3 then 'venció ayer (' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ')'\n          when 2 then 'vence hoy (' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ')'\n          else 'vence el ' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ' (en ' ||\n               (v_item.expires_on - v_today) ||\n               case when v_item.expires_on - v_today = 1 then ' día)' else ' días)' end\n        end);\n    end loop;\n\n    v_title := case v_worst\n      when 3 then case when v_count = 1 then 'Documento vencido' else 'Documentos vencidos o por vencer' end\n      when 2 then case when v_count = 1 then 'Un documento vence hoy' else 'Documentos que vencen hoy o pronto' end\n      else case when v_count = 1 then 'Documento por vencer' else 'Documentos por vencer' end\n    end;\n\n    insert into public.notifications\n      (recipient_id, type, title, body, ref_table, ref_id)\n    values (\n      v_row.recipient_id, 'document_expiring', v_title,\n      'El vehículo \"' || v_row.vehicle_name || '\": ' || array_to_string(v_parts, '; ') || '.',\n      'vehicles', v_row.vehicle_id\n    );\n  end loop;\nend;\n",
+      "src": "\ndeclare\n  -- D9: el día es el de La Paz. current_date es UTC: a las 20:00 de Bolivia ya es mañana.\n  v_today  date := (now() at time zone 'America/La_Paz')::date;\n  v_row    record;\n  v_item   record;\n  v_parts  text[];\n  v_worst  int;\n  v_count  int;\n  v_title  text;\nbegin\n  for v_row in\n    with expiring as (\n      -- Por vehículo vivo en una fase NO final (D8) y por tipo que vence: la MAYOR fecha entre sus\n      -- aprobados vivos. Renovar (un aprobado nuevo con fecha más lejana) corre esa fecha y los avisos\n      -- se cortan solos. Un aprobado sin fecha no tiene cuándo vencer: no aporta una fecha, pero SÍ\n      -- cubre el tipo (para la regla de cumplimiento del paso 4 nunca venció). Por eso el HAVING: si\n      -- el vehículo tiene, de ese tipo, algún aprobado vivo sin fecha, el tipo está cubierto y no\n      -- hay nada que avisar, en ninguna etapa.\n      select v.id as vehicle_id, v.name as vehicle_name, v.created_by,\n             dt.id as type_id, dt.name as type_name, dt.expiry_mode,\n             coalesce(dt.expiry_warn_days, 0) as warn_days,\n             max(vd.expires_on) as expires_on\n        from public.vehicles v\n        join public.vehicle_states s on s.id = v.current_state_id and not s.is_final\n        join public.vehicle_documents vd\n          on vd.vehicle_id = v.id and vd.deleted_at is null and vd.status = 'approved'\n        join public.document_types dt\n          on dt.id = vd.document_type_id and dt.expiry_mode is not null\n       where v.deleted_at is null\n       group by v.id, v.name, v.created_by, dt.id, dt.name, dt.expiry_mode, dt.expiry_warn_days\n       having bool_and(vd.expires_on is not null)\n    ),\n    staged as (\n      -- Tres etapas (D8): 'window' mientras falten entre 1 y warn_days días (avisa una vez, al entrar\n      -- o al primer día que la encuentre adentro), 'today' el día que vence y 'after' el día siguiente.\n      -- stage_start = desde qué día una notificación ya cubre esa etapa.\n      select e.*,\n             case when e.expires_on = v_today - 1 then 3\n                  when e.expires_on = v_today then 2\n                  else 1 end as stage,\n             case when e.expires_on = v_today - 1 then e.expires_on + 1\n                  when e.expires_on = v_today then e.expires_on\n                  else e.expires_on - e.warn_days end as stage_start\n        from expiring e\n       where e.expires_on between v_today - 1 and v_today + e.warn_days\n    ),\n    targets as (\n      -- A quién: quien trabaja los documentos de ese vehículo —la clave de documentos, la de la\n      -- sección y la logística del vehículo a su alcance (el criterio del aviso de tributos)—, activo\n      -- y no bloqueado. En los tipos 'request', además, quien registró el vehículo.\n      select st.vehicle_id, st.vehicle_name, st.type_name, st.expires_on, st.stage, st.stage_start,\n             p.id as recipient_id\n        from staged st\n        join public.profiles p on p.is_active and not p.is_blocked\n       where public._user_has_permission(p.id, 'logistics.document.write')\n         and public._user_has_permission(p.id, 'logistics.section.read')\n         and public._user_can_access_vehicle_logistics(p.id, st.vehicle_id)\n      union\n      select st.vehicle_id, st.vehicle_name, st.type_name, st.expires_on, st.stage, st.stage_start,\n             p.id\n        from staged st\n        join public.profiles p on p.id = st.created_by and p.is_active and not p.is_blocked\n       where st.expiry_mode = 'request'\n    ),\n    due as (\n      -- Una etapa ya avisada no se repite: hay una notificación a esa persona por ese vehículo, desde\n      -- el comienzo de la etapa, que nombra el tipo entre comillas angulares.\n      select t.*\n        from targets t\n       where not exists (\n         select 1 from public.notifications n\n          where n.recipient_id = t.recipient_id\n            and n.type = 'document_expiring'\n            and n.ref_id = t.vehicle_id\n            and (n.created_at at time zone 'America/La_Paz')::date >= t.stage_start\n            and position('«' || t.type_name || '»' in coalesce(n.body, '')) > 0)\n    )\n    select d.vehicle_id, d.vehicle_name, d.recipient_id,\n           jsonb_agg(jsonb_build_object('name', d.type_name, 'expires_on', d.expires_on, 'stage', d.stage)\n                     order by d.expires_on, d.type_name) as items\n      from due d\n     group by d.vehicle_id, d.vehicle_name, d.recipient_id\n  loop\n    -- Anti-spam: a lo sumo un aviso por persona y vehículo por día de La Paz. No es la ventana móvil de\n    -- 24 h del aviso de tributos: el job corre cada 24 h casi exactas, y con esa ventana el aviso del\n    -- día que vence o el del día siguiente —que caen en días seguidos— se perdía cada vez que el job\n    -- arrancaba unos milisegundos antes que la víspera.\n    if exists (\n      select 1 from public.notifications n\n       where n.recipient_id = v_row.recipient_id\n         and n.type = 'document_expiring'\n         and n.ref_id = v_row.vehicle_id\n         and (n.created_at at time zone 'America/La_Paz')::date = v_today\n    ) then\n      continue;\n    end if;\n\n    v_parts := array[]::text[];\n    v_worst := 0;\n    v_count := 0;\n    for v_item in\n      select x.name, x.expires_on, x.stage\n        from jsonb_to_recordset(v_row.items) as x(name text, expires_on date, stage int)\n    loop\n      v_count := v_count + 1;\n      v_worst := greatest(v_worst, v_item.stage);\n      v_parts := v_parts || ('«' || v_item.name || '» ' ||\n        case v_item.stage\n          when 3 then 'venció ayer (' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ')'\n          when 2 then 'vence hoy (' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ')'\n          else 'vence el ' || to_char(v_item.expires_on, 'DD/MM/YYYY') || ' (en ' ||\n               (v_item.expires_on - v_today) ||\n               case when v_item.expires_on - v_today = 1 then ' día)' else ' días)' end\n        end);\n    end loop;\n\n    v_title := case v_worst\n      when 3 then case when v_count = 1 then 'Documento vencido' else 'Documentos vencidos o por vencer' end\n      when 2 then case when v_count = 1 then 'Un documento vence hoy' else 'Documentos que vencen hoy o pronto' end\n      else case when v_count = 1 then 'Documento por vencer' else 'Documentos por vencer' end\n    end;\n\n    insert into public.notifications\n      (recipient_id, type, title, body, ref_table, ref_id)\n    values (\n      v_row.recipient_id, 'document_expiring', v_title,\n      'El vehículo \"' || v_row.vehicle_name || '\": ' || array_to_string(v_parts, '; ') || '.',\n      'vehicles', v_row.vehicle_id\n    );\n  end loop;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -21865,6 +21866,58 @@
       "anon": false,
       "serviceRole": true,
       "authenticated": false
+    }
+  },
+  "avisoVencimientosSinFechaProbe": {
+    "bodies": {
+      "onlyDated": "El vehículo \"SondaSfd onlyDated\": «SondaSfd Seguro» vence el {hoy+10} (en 10 días).",
+      "otherType": "El vehículo \"SondaSfd otherType\": «SondaSfd Poliza» vence el {hoy+10} (en 10 días).",
+      "deletedUndated": "El vehículo \"SondaSfd deletedUndated\": «SondaSfd Seguro» vence el {hoy+10} (en 10 días)."
+    },
+    "perCase": {
+      "covered": 0,
+      "onlyDated": 1,
+      "otherType": 1,
+      "plainType": 0,
+      "archiveLater": 0,
+      "laterApprove": 0,
+      "deletedUndated": 1,
+      "pendingUndated": 1,
+      "plainDatedOnly": 0,
+      "rejectedUndated": 1,
+      "uploadedUndated": 1
+    },
+    "secondRun": {
+      "covered": 0,
+      "onlyDated": 1,
+      "otherType": 1,
+      "plainType": 0,
+      "archiveLater": 0,
+      "laterApprove": 0,
+      "deletedUndated": 1,
+      "pendingUndated": 1,
+      "plainDatedOnly": 0,
+      "rejectedUndated": 1,
+      "uploadedUndated": 1
+    },
+    "approveLater": {
+      "soloElSinFecha": 0,
+      "conSubidoYAprobado": 0,
+      "conAprobadoConFecha": 0
+    },
+    "archiveLater": {
+      "cubierto": 0,
+      "archivado": 1
+    },
+    "coveredOverTime": {
+      "dia0": 0,
+      "diaQueVence": 0,
+      "diaSiguiente": 0,
+      "dosDiasDespues": 0
+    },
+    "typeThatDoesNotExpire": {
+      "conFecha": 0,
+      "conSinFecha": 0
     }
   },
   "partVehicleArrivalProbe": {
