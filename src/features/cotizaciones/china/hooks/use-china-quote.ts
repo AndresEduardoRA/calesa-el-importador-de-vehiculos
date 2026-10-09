@@ -107,6 +107,7 @@ export function useChinaQuote({
     transport: prefill?.transport ?? 0,
     blue_dollar: prefill?.blue_dollar ?? defaults.blue_dollar,
     official_dollar: prefill?.official_dollar ?? defaults.official_dollar,
+    policy_manual_usd: prefill?.policy_manual_usd ?? null,
     invoice_number: prefill?.invoice?.invoice_number ?? '',
     invoice_url: prefill?.invoice?.invoice_url ?? '',
     invoice_amount_usd: prefill?.invoice?.invoice_amount_usd ?? null,

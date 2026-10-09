@@ -108,6 +108,7 @@ export default async function NuevoPage({
           transport: num(sp.transport),
           blue_dollar: num(sp.blue_dollar),
           official_dollar: num(sp.official_dollar),
+          policy_manual_usd: num(sp.policy_manual_usd),
           lead:
             sp.lead_id && sp.lead_name
               ? { id: sp.lead_id, name: sp.lead_name }

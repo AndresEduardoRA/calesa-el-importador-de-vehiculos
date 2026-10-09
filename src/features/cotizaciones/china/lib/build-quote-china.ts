@@ -55,6 +55,14 @@ export interface ChinaInputs {
   policy_gas_and_sao: number
   policy_sales_invoice: number
   policy_storage: number
+
+  /**
+   * Póliza (USD oficiales) fijada a mano. `null` = la calcula la fórmula.
+   * Con valor reemplaza a `poliza_usd` y sigue sumando al total al TC oficial;
+   * no toca la compra ni ningún otro componente. NO es una constante de
+   * fórmula: por eso no está en `CHINA_CONSTANT_KEYS` (docs/DECISIONES.md).
+   */
+  policy_manual_usd: number | null
 }
 
 /**
@@ -101,6 +109,7 @@ export function defaultChinaInputs(
     policy_gas_and_sao: p.quote_policy_gas_and_sao,
     policy_sales_invoice: p.quote_policy_sales_invoice,
     policy_storage: p.quote_policy_storage,
+    policy_manual_usd: null,
   }
 }
 
@@ -121,6 +130,12 @@ export interface ChinaSnapshot {
   total_usd: number
   total_bob: number
   constants_used: Record<string, number>
+  /**
+   * Sólo existe (y vale `true`) cuando `policy_usd` es la póliza manual. Con
+   * póliza por fórmula la clave no se escribe: el snapshot queda idéntico al
+   * de antes de que existiera la póliza manual.
+   */
+  policy_manual?: true
 }
 
 export interface ChinaComputed {
@@ -316,14 +331,37 @@ export function chinaNominalTotalUsd(
   )
 }
 
+/**
+ * Mensaje de error si `policy_manual_usd` no es válida, `null` si lo es.
+ * `null`/`undefined` = póliza por fórmula. Las actions lo corren antes de
+ * calcular: el motor es puro y no rechaza nada.
+ */
+export function chinaPolicyManualError(
+  inputs: Pick<ChinaInputs, 'policy_manual_usd'>,
+): string | null {
+  const v: unknown = inputs.policy_manual_usd
+  if (v == null) {
+    return null
+  }
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+    return 'La póliza manual debe ser un número mayor o igual a 0.'
+  }
+  return null
+}
+
 export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
   const poliza = computeQuote(toPolizaInputs(i))
 
   // La transferencia es el % sobre (compra China + documentos de exportación).
   const transfer = round((i.fob_or_msrp + i.export_docs) * i.transfer_percent)
 
-  // Impuestos + póliza (USD oficiales)
-  const poliza_usd = round(poliza.computed_tax_total + poliza.computed_policy)
+  // Impuestos + póliza (USD oficiales). La manual reemplaza a la fórmula tal
+  // cual, sin redondear; `poliza` se sigue calculando igual pero ya no decide
+  // el total. `!= null` también cubre a un cliente que no mande el campo.
+  const manual = i.policy_manual_usd ?? null
+  const policyManual = manual !== null
+  const poliza_usd =
+    manual ?? round(poliza.computed_tax_total + poliza.computed_policy)
 
   // Extras que van al TC paralelo
   const parallel_total =
@@ -374,6 +412,7 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
         i[field as ChinaConstantField],
       ]),
     ),
+    ...(policyManual ? { policy_manual: true as const } : {}),
   }
 
   return {

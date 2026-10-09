@@ -7,6 +7,7 @@ import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-ver
 import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
 import { quoteUpdateMissReason } from '@/features/cotizaciones/queries/quote-update-miss'
 import {
+  chinaPolicyManualError,
   chinaQuoteRow,
   computeChinaQuote,
   type ChinaInputs,
@@ -31,6 +32,11 @@ export async function saveChinaQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'china', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badPolicy = chinaPolicyManualError(inputs)
+  if (badPolicy) {
+    return { error: badPolicy }
   }
 
   const badVersion = await checkFormulaVersion(
@@ -106,6 +112,11 @@ export async function updateChinaQuote(
   const invalid = assertFinalVehicleLink(links.kind, 'china', links)
   if (invalid) {
     return { error: invalid }
+  }
+
+  const badPolicy = chinaPolicyManualError(inputs)
+  if (badPolicy) {
+    return { error: badPolicy }
   }
 
   const badVersion = await checkFormulaVersion(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   chinaInputsFromSnapshot,
   chinaNominalTotalUsd,
+  chinaPolicyManualError,
   chinaQuoteRow,
   computeChinaQuote,
   resolveNewChinaComponents,
@@ -40,6 +41,7 @@ const BASE_INPUTS: ChinaInputs = {
   policy_gas_and_sao: 70,
   policy_sales_invoice: 300,
   policy_storage: 160,
+  policy_manual_usd: null,
 }
 
 describe('chinaQuoteRow — exchange_mode', () => {
@@ -185,6 +187,136 @@ describe('computeChinaQuote — desconsolidación y transporte terrestre', () =>
     })
     expect(computed.snapshot.deconsolidation).toBe(0)
     expect(computed.snapshot.land_transport).toBe(0)
+  })
+})
+
+describe('computeChinaQuote — póliza manual', () => {
+  const MANUAL = 3210.55
+  const manualInputs: ChinaInputs = {
+    ...BASE_INPUTS,
+    policy_manual_usd: MANUAL,
+  }
+
+  it('total_bob = compra·paralelo + extras·paralelo + manual·oficial', () => {
+    const c = computeChinaQuote(manualInputs)
+    const extras =
+      BASE_INPUTS.export_docs +
+      c.transfer +
+      BASE_INPUTS.crane +
+      BASE_INPUTS.transport +
+      BASE_INPUTS.deconsolidation +
+      BASE_INPUTS.land_transport +
+      BASE_INPUTS.logistics_commission +
+      BASE_INPUTS.entry_docs
+    const expected =
+      BASE_INPUTS.fob_or_msrp * BASE_INPUTS.blue_dollar +
+      extras * BASE_INPUTS.blue_dollar +
+      MANUAL * BASE_INPUTS.official_dollar
+
+    expect(c.poliza_usd).toBe(MANUAL)
+    expect(c.snapshot.policy_usd).toBe(MANUAL)
+    expect(c.total_bob).toBeCloseTo(expected, 2)
+  })
+
+  it('no toca compra, transferencia ni ningún otro componente, y poliza se calcula igual', () => {
+    const formula = computeChinaQuote(BASE_INPUTS)
+    const manual = computeChinaQuote(manualInputs)
+    const {
+      policy_usd: _pf,
+      total_usd: _tf,
+      total_bob: _bf,
+      ...fRest
+    } = formula.snapshot
+    const {
+      policy_usd: _pm,
+      total_usd: _tm,
+      total_bob: _bm,
+      policy_manual: _mark,
+      ...mRest
+    } = manual.snapshot
+    void [_pf, _tf, _bf, _pm, _tm, _bm, _mark]
+
+    expect(mRest).toEqual(fRest)
+    expect(manual.transfer).toBe(formula.transfer)
+    expect(manual.parallel_total).toBe(formula.parallel_total)
+    expect(manual.poliza).toEqual(formula.poliza)
+  })
+
+  it('el snapshot lleva policy_manual: true, y constants_used no lo recoge', () => {
+    const c = computeChinaQuote(manualInputs)
+    expect(c.snapshot.policy_manual).toBe(true)
+    expect(Object.keys(c.snapshot.constants_used).join()).not.toMatch(
+      /policy_manual/,
+    )
+    expect(
+      chinaInputsFromSnapshot(c.snapshot.constants_used),
+    ).not.toHaveProperty('policy_manual_usd')
+  })
+
+  it('con póliza por fórmula el snapshot no lleva la clave (idéntico al de antes)', () => {
+    const c = computeChinaQuote(BASE_INPUTS)
+    expect('policy_manual' in c.snapshot).toBe(false)
+    expect(Object.keys(c.snapshot)).toEqual([
+      'purchase_china',
+      'export_docs',
+      'transfer',
+      'crane',
+      'transport',
+      'deconsolidation',
+      'land_transport',
+      'logistics_commission',
+      'entry_docs',
+      'policy_usd',
+      'tc_paralelo',
+      'tc_oficial',
+      'total_usd',
+      'total_bob',
+      'constants_used',
+    ])
+    // Un cliente viejo que no manda el campo se comporta como null.
+    const { policy_manual_usd: _omit, ...legacy } = BASE_INPUTS
+    void _omit
+    expect(computeChinaQuote(legacy as ChinaInputs).snapshot).toEqual(
+      c.snapshot,
+    )
+  })
+
+  it('la identidad nominal vs. paralelo sigue valiendo con póliza manual', () => {
+    const c = computeChinaQuote(manualInputs)
+    const nominal = chinaNominalTotalUsd(
+      c.snapshot as unknown as Record<string, unknown>,
+    )
+    const gap =
+      MANUAL * (1 - BASE_INPUTS.official_dollar / BASE_INPUTS.blue_dollar)
+    expect(nominal - c.snapshot.total_usd).toBeCloseTo(gap, 1)
+  })
+
+  it('una póliza manual de 0 es manual (no cae a la fórmula)', () => {
+    const c = computeChinaQuote({ ...BASE_INPUTS, policy_manual_usd: 0 })
+    expect(c.poliza_usd).toBe(0)
+    expect(c.snapshot.policy_manual).toBe(true)
+  })
+})
+
+describe('chinaPolicyManualError', () => {
+  it('acepta null, undefined, 0 y valores positivos', () => {
+    expect(chinaPolicyManualError({ policy_manual_usd: null })).toBeNull()
+    expect(
+      chinaPolicyManualError({} as Pick<ChinaInputs, 'policy_manual_usd'>),
+    ).toBeNull()
+    expect(chinaPolicyManualError({ policy_manual_usd: 0 })).toBeNull()
+    expect(chinaPolicyManualError({ policy_manual_usd: 1500.5 })).toBeNull()
+  })
+
+  it.each([
+    -1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    '100' as unknown as number,
+  ])('rechaza %s con un mensaje legible', (v) => {
+    expect(chinaPolicyManualError({ policy_manual_usd: v })).toMatch(
+      /póliza manual/i,
+    )
   })
 })
 

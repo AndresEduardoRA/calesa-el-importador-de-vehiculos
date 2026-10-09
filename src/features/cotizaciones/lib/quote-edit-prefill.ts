@@ -95,6 +95,7 @@ export function buildChinaEditPrefill(
   const transport = num('transport')
   const blue = num('blue_dollar')
   const official = num('official_dollar')
+  const manualPolicy = num('policy_manual_usd')
 
   return {
     catalog_vehicle_id: quote.catalog_vehicle_id,
@@ -112,6 +113,7 @@ export function buildChinaEditPrefill(
     ...(transport !== undefined ? { transport } : {}),
     ...(blue !== undefined ? { blue_dollar: blue } : {}),
     ...(official !== undefined ? { official_dollar: official } : {}),
+    ...(manualPolicy !== undefined ? { policy_manual_usd: manualPolicy } : {}),
     lead: quote.lead ? { id: quote.lead.id, name: quote.lead.full_name } : null,
   }
 }

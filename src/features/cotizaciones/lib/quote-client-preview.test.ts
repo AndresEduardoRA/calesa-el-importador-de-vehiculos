@@ -41,6 +41,7 @@ const CHINA_INPUTS: ChinaInputs = {
   policy_gas_and_sao: 70,
   policy_sales_invoice: 300,
   policy_storage: 160,
+  policy_manual_usd: null,
 }
 
 describe('resolvePreviewControls', () => {

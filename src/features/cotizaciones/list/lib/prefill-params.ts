@@ -145,6 +145,19 @@ export function buildChinaPrefillParams(
     }
   }
 
+  // La póliza manual no es una constante: se emite sólo si el snapshot lleva la
+  // marca. Sin ella (póliza por fórmula, o cotización vieja) no viaja nada y
+  // recotizar da lo mismo que hoy.
+  const csRecord = cs as Record<string, unknown> | null
+  const manualPolicy = csRecord?.['policy_usd']
+  if (
+    csRecord?.['policy_manual'] === true &&
+    typeof manualPolicy === 'number' &&
+    Number.isFinite(manualPolicy)
+  ) {
+    chinaParams.set('policy_manual_usd', String(manualPolicy))
+  }
+
   const titleForPrefill = quote.title ?? quote.vehicle?.name
   if (titleForPrefill) {
     chinaParams.set('title', titleForPrefill)

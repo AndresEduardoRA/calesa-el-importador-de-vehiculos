@@ -13,6 +13,11 @@ export interface ChinaPrefill {
   transport?: number | undefined
   blue_dollar?: number | undefined
   official_dollar?: number | undefined
+  /**
+   * Póliza fijada a mano en la cotización de origen (`china_snapshot` con
+   * `policy_manual: true`). Ausente = póliza por fórmula.
+   */
+  policy_manual_usd?: number | undefined
   lead?: SelectedLead | undefined
   /** Sólo lo usa el editor: «Cotizar de nuevo» siempre arranca en preventa. */
   kind?: ChinaKind | undefined
