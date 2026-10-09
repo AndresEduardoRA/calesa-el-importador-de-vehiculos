@@ -211,6 +211,7 @@ describe('la migración', () => {
       AVISO_SIN_FECHA,
       PAPELERA_AUDITORIA,
       CERRAR_PURGA_DIRECTA,
+      '20261009120000_web_revalidate_profiles.sql',
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

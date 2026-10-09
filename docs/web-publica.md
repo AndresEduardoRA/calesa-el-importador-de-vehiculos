@@ -908,6 +908,13 @@ El prerrequisito que ese documento marcaba como más urgente que el precio
 una fase como vitrina dispara el webhook con la etiqueta `catalogo`, así que
 el sitio no sigue sirviendo su caché anterior.
 
+`20261009120000_web_revalidate_profiles.sql` suma `profiles`: publicar o
+despublicar a un asesor, o cambiarle la foto, el cargo o el WhatsApp público,
+dispara el webhook con las etiquetas `asesores` y `guias` (la firma de autor
+de las guías sale de `profiles`). El trigger `trg_profiles_revalidate` es
+`UPDATE OF` las columnas que leen `web.asesores` y `web.guias` (con las de sus
+filtros): un UPDATE de cualquier otra no dispara nada.
+
 ---
 
 ## Ficha técnica de China en `web.vehiculos_china`

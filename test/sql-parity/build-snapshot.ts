@@ -170,6 +170,10 @@ import {
   cerrarPurgaDirectaProbeSql,
   parseCerrarPurgaDirectaProbe,
 } from './cerrar-purga-directa-probe'
+import {
+  parseWebRevalidateProfilesProbe,
+  webRevalidateProfilesProbeSql,
+} from './web-revalidate-profiles-probe'
 import { pagosAdminProbeSql, parsePagosAdminProbe } from './pagos-admin-probe'
 import {
   pagosConfirmacionProbeSql,
@@ -806,6 +810,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // (trash_preview, trash_vehicles, trash_purge_batch del dueño, trash_purge_due y el job de pg_cron).
     cerrarPurgaDirectaProbe: parseCerrarPurgaDirectaProbe(
       psql(cerrarPurgaDirectaProbeSql()),
+    ),
+    // 20261009120000: trg_profiles_revalidate encola el aviso al sitio sólo con las columnas que leen
+    // web.asesores y web.guias (net.http_request_queue, con secretos de prueba en el vault).
+    webRevalidateProfilesProbe: parseWebRevalidateProfilesProbe(
+      psql(webRevalidateProfilesProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

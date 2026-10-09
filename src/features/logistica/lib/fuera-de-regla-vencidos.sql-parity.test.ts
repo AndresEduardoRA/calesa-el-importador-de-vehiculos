@@ -79,13 +79,14 @@ describe('la migración', () => {
     // notify_document_expiry, que esta migración no toca, y la de la auditoría de la purga
     // (papelera-auditoria-notas.sql-parity.test.ts) sólo redefine _trash_purge_one, y la última
     // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
-    expect(files.at(-1)).toBe('20261008220000_cerrar_purga_directa.sql')
-    expect(files.at(-2)).toBe('20261008210000_papelera_auditoria_notas.sql')
-    expect(files.at(-3)).toBe('20261008200000_aviso_vencimientos_sin_fecha.sql')
-    expect(files.at(-4)).toBe('20261008190000_pagos_confirmacion.sql')
-    expect(files.at(-5)).toBe('20261008180000_pagos_admin.sql')
-    expect(files.at(-6)).toBe(FILE)
-    expect(files.at(-7)).toBe(PASO_5)
+    // Y 20261009120000_web_revalidate_profiles.sql (trigger de profiles) cierra la lista.
+    expect(files.at(-2)).toBe('20261008220000_cerrar_purga_directa.sql')
+    expect(files.at(-3)).toBe('20261008210000_papelera_auditoria_notas.sql')
+    expect(files.at(-4)).toBe('20261008200000_aviso_vencimientos_sin_fecha.sql')
+    expect(files.at(-5)).toBe('20261008190000_pagos_confirmacion.sql')
+    expect(files.at(-6)).toBe('20261008180000_pagos_admin.sql')
+    expect(files.at(-7)).toBe(FILE)
+    expect(files.at(-8)).toBe(PASO_5)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

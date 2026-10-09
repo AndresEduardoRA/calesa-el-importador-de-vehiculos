@@ -45,6 +45,7 @@ import type { FueraDeReglaVencidosProbeSnapshot } from './fuera-de-regla-vencido
 import type { AvisoSinFechaProbeSnapshot } from './aviso-vencimientos-sin-fecha-probe'
 import type { PapeleraAuditoriaNotasProbeSnapshot } from './papelera-auditoria-notas-probe'
 import type { CerrarPurgaDirectaProbeSnapshot } from './cerrar-purga-directa-probe'
+import type { WebRevalidateProfilesProbeSnapshot } from './web-revalidate-profiles-probe'
 import type { PagosAdminProbeSnapshot } from './pagos-admin-probe'
 import type { PagosConfirmacionProbeSnapshot } from './pagos-confirmacion-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -331,6 +332,8 @@ export interface SchemaSnapshot {
   papeleraAuditoriaNotasProbe: PapeleraAuditoriaNotasProbeSnapshot
   /** 20261008220000: authenticated ya no ejecuta _trash_purge_one ni los dos ayudantes de la papelera. */
   cerrarPurgaDirectaProbe: CerrarPurgaDirectaProbeSnapshot
+  /** 20261009120000: trg_profiles_revalidate sólo salta con las columnas que leen web.asesores y web.guias. */
+  webRevalidateProfilesProbe: WebRevalidateProfilesProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -822,6 +825,11 @@ export function papeleraAuditoriaNotasProbe(): PapeleraAuditoriaNotasProbeSnapsh
 /** 20261008220000: authenticated ya no ejecuta _trash_purge_one ni los dos ayudantes de la papelera. */
 export function cerrarPurgaDirectaProbe(): CerrarPurgaDirectaProbeSnapshot {
   return loadSnapshot().cerrarPurgaDirectaProbe
+}
+
+/** 20261009120000: trg_profiles_revalidate sólo salta con las columnas que leen web.asesores y web.guias. */
+export function webRevalidateProfilesProbe(): WebRevalidateProfilesProbeSnapshot {
+  return loadSnapshot().webRevalidateProfilesProbe
 }
 
 /**
