@@ -2,9 +2,10 @@
 
 import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, Wallet, RotateCcw, Wrench } from 'lucide-react'
+import { Check, Loader2, Wallet, RotateCcw, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
+import { useConfirm } from '@/components/ui/use-confirm'
 import { fmtUsd, fmtBob, fmtDate, paymentMethodLabel } from '@/lib/utils'
 import type { VehiclePayment, VehiclePaymentPurpose } from '@/types/database'
 import type { ActionResult } from '@/features/vehiculos/types'
@@ -32,6 +33,7 @@ export function PaymentsPanel({
   onAddPayment,
   onSetRefund,
   onSetPurpose,
+  onConfirmPayment,
   bodyworkLine = null,
 }: {
   payments: VehiclePayment[]
@@ -44,6 +46,11 @@ export function PaymentsPanel({
     paymentId: string,
     purpose: VehiclePaymentPurpose,
   ) => Promise<ActionResult>
+  /**
+   * Confirma un pago pendiente (el dueño y el admin). Un camino de ida: no hay «desconfirmar» en
+   * pantalla. Quién y cuándo confirmó lo estampa la base.
+   */
+  onConfirmPayment?: (paymentId: string) => Promise<ActionResult>
   /** «Chapería: pagado $300 de $1,000», ya redactado (`bodyworkPaidLine`); `null` = no se muestra. */
   bodyworkLine?: string | null
 }) {
@@ -51,6 +58,32 @@ export function PaymentsPanel({
   const [managingRefund, setManagingRefund] = useState<string | null>(null)
   const [refundBusy, setRefundBusy] = useState(false)
   const [purposeBusy, setPurposeBusy] = useState<string | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
+
+  async function confirmPayment(p: VehiclePayment) {
+    if (!onConfirmPayment || confirmBusy) {
+      return
+    }
+    const amount =
+      p.amount_usd != null ? fmtUsd(p.amount_usd) : fmtBob(p.amount_bob ?? 0)
+    const ok = await confirm(
+      `¿Confirmar el pago «${p.concept}» por ${amount}? Un pago confirmado cuenta para los totales y para el % de chapería. Desde acá no se puede deshacer.`,
+      { title: 'Confirmar pago', confirmLabel: 'Confirmar pago' },
+    )
+    if (!ok) {
+      return
+    }
+    setConfirmBusy(p.id)
+    const res = await onConfirmPayment(p.id)
+    setConfirmBusy(null)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success('Pago confirmado')
+    router.refresh()
+  }
 
   async function togglePurpose(p: VehiclePayment) {
     if (!onSetPurpose) {
@@ -103,6 +136,7 @@ export function PaymentsPanel({
 
   return (
     <div className="space-y-4">
+      {dialog}
       <div className="flex items-center justify-between">
         <h2 className="flex items-center gap-2 font-semibold">
           <Wallet size={16} className="text-(--color-copper)" /> Pagos
@@ -350,6 +384,27 @@ export function PaymentsPanel({
                               >
                                 <RotateCcw size={11} /> Gestionar devolución
                               </button>
+                              {onConfirmPayment &&
+                                !p.is_confirmed &&
+                                refStatus === 'none' && (
+                                  <button
+                                    type="button"
+                                    disabled={confirmBusy != null}
+                                    onClick={() => confirmPayment(p)}
+                                    data-testid="confirm-payment"
+                                    className="flex items-center gap-1 text-xs font-medium text-(--color-pine-ink) hover:underline disabled:opacity-60"
+                                  >
+                                    {confirmBusy === p.id ? (
+                                      <Loader2
+                                        size={11}
+                                        className="animate-spin"
+                                      />
+                                    ) : (
+                                      <Check size={11} />
+                                    )}{' '}
+                                    Confirmar
+                                  </button>
+                                )}
                               {onSetPurpose && (
                                 <button
                                   type="button"

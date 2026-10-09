@@ -43,6 +43,7 @@ import type { DocumentosVencidosProbeSnapshot } from './documentos-vencidos-prob
 import type { DocumentosRenovacionProbeSnapshot } from './documentos-renovacion-probe'
 import type { FueraDeReglaVencidosProbeSnapshot } from './fuera-de-regla-vencidos-probe'
 import type { PagosAdminProbeSnapshot } from './pagos-admin-probe'
+import type { PagosConfirmacionProbeSnapshot } from './pagos-confirmacion-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -320,6 +321,7 @@ export interface SchemaSnapshot {
   fueraDeReglaVencidosProbe: FueraDeReglaVencidosProbeSnapshot
   /** 20261008180000: el admin registra y edita pagos de vehículo; eliminar, sólo el owner. */
   pagosAdminProbe: PagosAdminProbeSnapshot
+  pagosConfirmacionProbe: PagosConfirmacionProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -792,6 +794,10 @@ export function fueraDeReglaVencidosProbe(): FueraDeReglaVencidosProbeSnapshot {
 /** 20261008180000: el admin registra y edita pagos de vehículo; eliminar, sólo el owner. */
 export function pagosAdminProbe(): PagosAdminProbeSnapshot {
   return loadSnapshot().pagosAdminProbe
+}
+
+export function pagosConfirmacionProbe(): PagosConfirmacionProbeSnapshot {
+  return loadSnapshot().pagosConfirmacionProbe
 }
 
 /**

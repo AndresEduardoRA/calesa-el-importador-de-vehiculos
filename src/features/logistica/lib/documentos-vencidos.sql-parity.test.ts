@@ -50,6 +50,7 @@ const PASO_5 = [
 /** El aviso «Fuera de regla» que distingue el vencido (fuera-de-regla-vencidos.sql-parity.test.ts). */
 const AVISO_VENCIDOS = '20261008170000_fuera_de_regla_vencidos.sql'
 const PAGOS_ADMIN = '20261008180000_pagos_admin.sql'
+const PAGOS_CONFIRMACION = '20261008190000_pagos_confirmacion.sql'
 const migration = readMigration(FILE)
 const code = migration.replace(/^--.*$/gm, '')
 /** Las del aplastado no están en `historyFiles()`: se leen directo. */
@@ -188,17 +189,19 @@ const CASES: Case[] = [
 ]
 
 describe('la migración', () => {
-  it('va después del 3b, sólo la siguen las dos del paso 5, la del aviso de vencidos y la de pagos del admin, y es un solo BEGIN … COMMIT', () => {
+  it('va después del 3b, sólo la siguen las dos del paso 5, la del aviso de vencidos, la de pagos del admin y la de confirmar pagos, y es un solo BEGIN … COMMIT', () => {
     const files = historyFiles()
     const at = files.indexOf(FILE)
     expect(files[at - 1]).toBe(CHAPERIA_REQUISITO)
     // Ni el paso 5 (documentos-renovacion.sql-parity.test.ts) ni el aviso de vencidos
     // (fuera-de-regla-vencidos.sql-parity.test.ts) redefinen ninguna de sus funciones, y la de pagos
-    // del admin (vehiculos/lib/payments-admin.sql-parity.test.ts) sólo toca políticas de vehicle_payments.
+    // del admin (vehiculos/lib/payments-admin.sql-parity.test.ts) sólo toca políticas de vehicle_payments, y la de
+    // confirmar pagos (payments-confirmation.sql-parity.test.ts) sólo agrega un trigger sobre esa tabla.
     expect(files.slice(at + 1)).toEqual([
       ...PASO_5,
       AVISO_VENCIDOS,
       PAGOS_ADMIN,
+      PAGOS_CONFIRMACION,
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

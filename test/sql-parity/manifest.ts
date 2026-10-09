@@ -219,6 +219,9 @@ export const MANIFEST_FUNCTIONS = [
   // dejan la nota en manos de quien la escribió y exigen que el documento sea del vehículo.
   // change_vehicle_state ya está arriba; el test fija lo que S1 le suma.
   'stamp_vehicle_note',
+  // vehiculos/lib/payments-confirmation.sql-parity.test.ts: quién y cuándo confirmó un pago de
+  // vehículo lo decide la base (20261008190000), no la pantalla ni la action.
+  'stamp_vehicle_payment_confirmation',
   'enforce_vehicle_note_author',
   'enforce_vehicle_note_document_same_vehicle',
   // La nota automática de la subasta NO es editable: el cuerpo de process_ended_auctions no nombra vehicle_notes.
@@ -1323,6 +1326,7 @@ export const MANIFEST_TRIGGERS = [
   // logistica/lib/vehicle-notes.sql-parity.test.ts (S1): el autor lo pone la base, una nota la
   // modifica o la borra sólo quien la escribió, y un documento adjunto es del mismo vehículo.
   'trg_vehicle_notes_stamp',
+  'trg_vehicle_payments_confirmation',
   'trg_vehicle_notes_author',
   'trg_vehicle_note_documents_same_vehicle',
   // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): quién subió y quién

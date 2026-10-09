@@ -12406,3 +12406,50 @@ El alta sigue exigiendo `created_by = auth.uid()` a los dos. «eliminar solo own
 **Producción no se tocó.** La migración se aplica a mano, después de `20261008170000`, con la consulta de la cabecera antes y después.
 
 **Fuera de este paso, escrito y no hecho:** el aprobado sin fecha que no frena el aviso, `_trash_purge_one`, confirmar un pago después del alta desde la pantalla (y llenar `confirmed_by`/`confirmed_at` en el alta), y `confirm_reservation`, que sigue siendo sólo del dueño.
+
+## 2026-10-08 — Confirmar un pago pendiente desde la ficha; quién y cuándo lo confirmó lo estampa la base
+
+**El problema** (lo encontró el paso anterior, el del admin que registra pagos). En la ficha USA, un pago registrado sin «Confirmado» queda «pendiente» y la pantalla no ofrecía forma de confirmarlo después, aunque la base lo permite. Sólo los pagos confirmados cuentan para el % de la chapería (`_vehicle_bodywork_truth`) y para el total «Confirmado» del panel, así que ese pago nunca sumaba. Además, el alta con «Confirmado» dejaba `confirmed_by` y `confirmed_at` en NULL.
+
+**Qué se hizo.**
+
+- **Pantalla.** En cada fila pendiente y sin devolución, «Confirmar» (`payments-panel.tsx`, prop `onConfirmPayment`), sólo si `isAdminOrOwner`. Pide una confirmación corta (un pago confirmado cuenta para los totales y para el % de chapería; desde acá no se puede deshacer; sin motivo) y refresca la ficha (`router.refresh()`) y las dos rutas (`revalidatePath` de la ficha y de logística). **No hay «Desconfirmar» en pantalla**: confirmar es un camino de ida; lo demás queda en la base y para el dueño.
+- **Action** `confirmVehiclePayment` (`vehiculos/actions/actions.ts`), en el estilo de `setVehiclePaymentPurpose`. Sólo manda `is_confirmed: true`; el sello no pasa por ella. El UPDATE lleva `is_confirmed = false` y `refund_status = 'none'`. Con 0 filas **relee** el pago: ya confirmado → éxito (idempotente); con devolución → su mensaje; si no, «sólo el dueño y los administradores confirman pagos» (RLS).
+- **Base** (`20261008190000_pagos_confirmacion.sql`, aditiva, `BEGIN … COMMIT`, con un `DO` que aborta sin la política de `20261008180000`; **al final del orden de aplicación manual**). Un trigger `trg_vehicle_payments_confirmation` (BEFORE INSERT OR UPDATE OF `is_confirmed`, `confirmed_by`, `confirmed_at`) cuya función `stamp_vehicle_payment_confirmation()` es la única que decide esas dos columnas. SECURITY INVOKER (`auth.uid()` es el de quien escribe), `search_path = public`, sin EXECUTE para PUBLIC, anon ni authenticated (un trigger no necesita EXECUTE de quien lo dispara) y sí para `service_role`. Mismo molde que `trg_vehicle_notes_stamp` / `trg_vehicle_notes_author`.
+
+**Los GRANT de esas columnas.** `vehicle_payments` tiene `GRANT ALL` de tabla a `authenticated` (esquema.sql) y **ningún GRANT por columna**: la RLS decide quién escribe la fila, no qué columnas. Quien puede editar un pago (dueño y admin no bloqueado) podía, por la API, poner a mano cualquier `confirmed_by` / `confirmed_at`. No se tocaron los GRANT (quitar el de columnas a una tabla con otros escritores es otra cosa); se cierra con el trigger, que pisa lo que llegue. La sonda lo mide: `confirmForged`, `insertForged`, `forgeUnconfirmed` y `forgeConfirmed`.
+
+**Una desviación del pedido, y por qué.** El pedido decía «en el insert, solo si vienen nulos». Con sesión no se respeta: dejar pasar un `confirmed_by` ajeno en el alta contradice «imposible falsear el autor por la API». Con sesión (lo que ve PostgREST) el trigger **siempre** estampa `auth.uid()` y `now()` cuando la fila queda confirmada; **sin sesión** (service_role, psql, el seed) sí es «sólo si vienen nulos» y no se pisa lo escrito. Para `confirm_reservation` y `release_vehicle_reservation` (DEFINER, que ya insertan `confirmed_by = auth.uid()`, `confirmed_at = now()`) el resultado es el mismo. Y se amplió el disparo de «UPDATE OF is_confirmed» a las tres columnas: con sólo `is_confirmed`, un `UPDATE … SET confirmed_by = <otro>` a secas habría esquivado el trigger.
+
+**La regla completa** (con sesión): alta confirmada → autor y ahora; alta sin confirmar → NULL; false→true → autor y ahora; true→false → NULL y NULL; un UPDATE que no cambia `is_confirmed` → el sello de antes, intacto.
+
+**No es retroactivo.** Es un trigger: no toca ninguna fila existente, y la migración no tiene ni un INSERT/UPDATE/DELETE (un test lo fija leyendo el texto). Los pagos confirmados con `confirmed_by` NULL siguen igual y siguen contando (`_vehicle_bodywork_truth` y el resto leen `is_confirmed`). Probado contra el seed demo (70 vehículos, 92 pagos, 69 confirmados y 23 pendientes): se cargó el demo **sin** la migración, se sacó una foto de `_vehicle_bodywork_truth` por vehículo y de `is_confirmed`/`confirmed_by`/`confirmed_at`/`purpose`/`refund_status` de cada pago, se aplicó la migración con `supabase migration up` y se volvió a sacar: la única diferencia es el conteo de triggers de la tabla (2 → 3).
+
+**Auditoría, verificada y no supuesta.** `log_payment_changes` es AFTER y DEFINER: ve la fila ya sellada. En la sonda, la confirmación del admin deja una fila `vehicle_payment_updated` con actor **admin**, `old_data.is_confirmed = false`, `new_data.is_confirmed = true` y `new_data.confirmed_by` = el admin. Confirmar dos veces (el segundo UPDATE lleva `AND is_confirmed = false`) toca 0 filas y deja **una** sola auditoría; el e2e lo repite con una segunda pestaña de vista vieja.
+
+**Qué no cambió.** Ninguna política RLS de `vehicle_payments`; eliminar (sigue sólo del dueño); `set_payment_refund`; `confirm_reservation`; el formulario de alta (sigue mandando sólo `is_confirmed`; el sello lo pone la base).
+
+Esto cierra lo que la entrada anterior («El admin registra y edita pagos…») dejaba escrito y no hecho: confirmar un pago después del alta desde la pantalla, y llenar `confirmed_by`/`confirmed_at` en el alta.
+
+**Redes.**
+
+- `test/sql-parity/pagos-confirmacion-probe.ts` (en `gen:sql-snapshot`) + `vehiculos/lib/payments-confirmation.sql-parity.test.ts`: diez casos (alta confirmada, alta pendiente, alta falseada, confirmar, confirmar falseando, falsear sin confirmar, falsear uno confirmado, reconfirmar, desconfirmar, reconfirmar un pago viejo sin autor) como dueño, admin, admin bloqueado, un asesor que **ve** el pago, el asesor bloqueado y anon; el comportamiento sin sesión; confirmar dos veces; la auditoría; el % de chapería (300 de 1.000: 0 → 30); y quién ejecuta la función. Más la forma en el catálogo y el texto de la migración.
+- `vehiculos/actions/payment-confirm-actions.test.ts` y `vehicle-detail/payments-panel-confirm.test.tsx` (el botón sólo en el pendiente, sin devolución, con permiso y con la action; cancelar no confirma; el doble clic no manda dos).
+- `e2e/pagos-confirmacion.spec.ts`: como admin, un pago de chapería pendiente de $300 sobre $1.000 → cancelar el diálogo no confirma → confirmar → el % pasa de $0 a $300 en el panel (y el total «Confirmado» a $800) y a 30 % en la tarjeta de logística, sin recargar a mano; el sello es del admin y la auditoría lo nombra una vez. La pestaña de vista vieja confirma otra vez sin error y sin segunda auditoría. Como dueño, igual. Como asesor, sin acordeón ni botón. A 375 px, sin desborde.
+
+**Tests existentes editados:** los tres de la serie que fijan el orden de las migraciones, ahora con ésta al final (sólo la posición y su comentario): `documentos-vencidos`, `documentos-renovacion` y `fuera-de-regla-vencidos.sql-parity.test.ts`. `payment-purpose-actions.test.ts` y `pagos-admin` (sonda, test y e2e) no se tocaron.
+
+**`rbac-smoke --check`**, medido sobre `db reset` limpio y antes de cualquier e2e: **sin cambios** (`baseline.csv` y `baseline-policies.sql` idénticos, 0 FAIL, cero residuo de filas). Esperable: no hay política ni GRANT nuevos, y el barrido inserta una fila vacía que frena el `NOT NULL` antes de que el trigger cuente.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types`: sin cambios (una función de trigger no entra en los tipos). `gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6771 verdes y 1 skip (el generador opt-in de siempre).
+- `rbac-smoke --check`: sin cambios.
+- `pnpm verify:demo`: los siete en 0 FAIL (`verify:leaks`, 843 OK). **El primer intento falló 4 de 7 por el entorno, no por el código**: `No se pudo entrar como owner` / `An invalid response was received from the upstream server`. Tras los reinicios de contenedores de `db reset`, `supabase_kong_ip` seguía con la ruta vieja de `supabase_auth_ip`. Se reinició ese contenedor (el de este proyecto, por nombre) y el reintento dio 7 de 7. Pasó una segunda vez antes del e2e (un 502 de arranque, con reintento propio de la app, sin efecto en la corrida).
+- `pnpm test:e2e`: **293 de 293** en 14,4 min, en una sola corrida y sin reintentos (288 de antes más los cinco de `pagos-confirmacion.spec.ts`).
+
+**Producción no se tocó.** La migración se suma al final del orden de aplicación manual (después de `20261008180000`), con las consultas de solo lectura de su cabecera antes y después. Sin `db push`.
+
+**Fuera de este paso, sin tocar:** `_trash_purge_one` (aprobado sin fecha).

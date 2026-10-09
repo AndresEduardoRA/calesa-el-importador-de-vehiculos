@@ -57,6 +57,7 @@ import {
   notifyReservationWin,
   setPaymentRefund,
   setVehiclePaymentPurpose,
+  confirmVehiclePayment,
 } from '@/features/vehiculos/actions/actions'
 import { getVehicleDetailData } from '@/features/vehiculos/queries/vehicle-detail'
 import { getVehicleLogisticsReference } from '@/features/vehiculos/queries/vehicle-logistics-reference'
@@ -463,6 +464,7 @@ export default async function VehicleDetailPage({
                 onAddPayment={addVehiclePayment.bind(null, id)}
                 onSetRefund={setPaymentRefund.bind(null, id)}
                 onSetPurpose={setVehiclePaymentPurpose.bind(null, id)}
+                onConfirmPayment={confirmVehiclePayment.bind(null, id)}
                 bodyworkLine={bodyworkPaidLine(bodywork)}
               />
             </AccordionSection>

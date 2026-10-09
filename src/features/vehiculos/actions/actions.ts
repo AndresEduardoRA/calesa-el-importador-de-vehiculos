@@ -185,6 +185,60 @@ export async function setVehiclePaymentPurpose(
   return { ok: true }
 }
 
+/**
+ * Confirma un pago pendiente. Es un camino de ida desde la pantalla (no hay «desconfirmar»). Sólo
+ * manda `is_confirmed`: quién y cuándo lo estampa `trg_vehicle_payments_confirmation`
+ * (20261008190000), nunca esta action. Escribe bajo la RLS de `vehicle_payments` (dueño y admin no
+ * bloqueado) y lo audita `log_payment_changes`.
+ *
+ * Idempotente: el UPDATE lleva `is_confirmed = false`, así que un segundo clic no toca la fila ni
+ * deja otra auditoría; con 0 filas se relee el pago y, si ya estaba confirmado, es un éxito. Un
+ * pago con devolución no se confirma desde acá (la pantalla tampoco lo ofrece).
+ */
+export async function confirmVehiclePayment(
+  vehicleId: string,
+  paymentId: string,
+) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('vehicle_payments')
+    .update({ is_confirmed: true })
+    .eq('id', paymentId)
+    .eq('vehicle_id', vehicleId)
+    .eq('is_confirmed', false)
+    .eq('refund_status', 'none')
+    .select('id')
+  if (error) {
+    return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    const { data: current, error: readError } = await supabase
+      .from('vehicle_payments')
+      .select('is_confirmed, refund_status')
+      .eq('id', paymentId)
+      .eq('vehicle_id', vehicleId)
+      .maybeSingle()
+    if (readError) {
+      return { error: readError.message }
+    }
+    if (current?.is_confirmed) {
+      revalidatePath(`/vehiculos/usa/${vehicleId}`)
+      revalidatePath(`/logistica/vehiculo/${vehicleId}`)
+      return { ok: true }
+    }
+    if (current && current.refund_status !== 'none') {
+      return { error: 'Un pago con devolución no se confirma desde acá.' }
+    }
+    return {
+      error:
+        'No se pudo confirmar el pago: sólo el dueño y los administradores confirman pagos, y el pago tiene que seguir vivo.',
+    }
+  }
+  revalidatePath(`/vehiculos/usa/${vehicleId}`)
+  revalidatePath(`/logistica/vehiculo/${vehicleId}`)
+  return { ok: true }
+}
+
 // ─── Interests ───────────────────────────────────────────────────────────────
 
 export async function addVehicleInterest(

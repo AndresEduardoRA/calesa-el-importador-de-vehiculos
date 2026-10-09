@@ -275,6 +275,40 @@ criterio que el resto de `getVehicleDetailData`.
     `auth.uid()` en la edición. La conducta por rol la fija la sonda
     `test/sql-parity/pagos-admin-probe.ts`
     (`lib/payments-admin.sql-parity.test.ts`); la pantalla, `e2e/pagos-admin.spec.ts`.
+  - **Confirmar un pago pendiente** (`20261008190000_pagos_confirmacion.sql`).
+    Un pago registrado sin «Confirmado» queda «pendiente» y no cuenta para el
+    total «Confirmado» del panel ni para el % de la chapería
+    (`_vehicle_bodywork_truth` lee `is_confirmed`). En cada fila pendiente y sin
+    devolución, admin y dueño ven **«Confirmar»** (`confirmVehiclePayment`, prop
+    `onConfirmPayment`), que pide una confirmación corta («cuenta para los
+    totales y para el % de chapería; desde acá no se puede deshacer») y refresca
+    (`revalidatePath` en la ficha y en la de logística + `router.refresh()`).
+    **Es un camino de ida desde la pantalla: no hay «Desconfirmar».** La base lo
+    permite (admin y dueño editan pagos; el trigger limpia el sello); lo demás
+    queda para el dueño por la base.
+    - **Quién y cuándo confirmó lo pone la base, no la pantalla ni la action**:
+      `trg_vehicle_payments_confirmation` (BEFORE INSERT OR UPDATE OF
+      `is_confirmed`, `confirmed_by`, `confirmed_at`; SECURITY INVOKER; sin EXECUTE
+      para anon ni authenticated). Con sesión, un pago que queda confirmado (alta
+      con «Confirmado» o false→true) lleva `auth.uid()` y `now()` **vengan lo que
+      vengan** —`vehicle_payments` tiene `GRANT ALL` de tabla a `authenticated`, sin
+      GRANT por columna, así que el sello no se puede cuidar con permisos y se cuida
+      con el trigger—; sin confirmar, NULL; true→false los limpia; un UPDATE que no
+      cambia `is_confirmed` conserva el sello de antes. Sin sesión (service_role,
+      psql, el seed) sólo completa los nulos. **No es retroactivo**: los pagos viejos
+      confirmados sin autor siguen sin autor y siguen contando.
+    - **Idempotente.** El UPDATE de la action lleva `is_confirmed = false` y
+      `refund_status = 'none'`: un segundo clic (o una pestaña con la vista vieja)
+      toca 0 filas, la action relee el pago y, si ya estaba confirmado, devuelve
+      éxito; no hay segunda auditoría. Si el pago sigue pendiente, es que la RLS no
+      lo dejó y se dice.
+    - **Auditoría:** `log_payment_changes` (AFTER) ve la fila ya sellada: el actor
+      es quien confirmó y `new_data.confirmed_by` también.
+    - Redes: sonda `test/sql-parity/pagos-confirmacion-probe.ts`
+      (`lib/payments-confirmation.sql-parity.test.ts`, por rol), unitarios
+      (`actions/payment-confirm-actions.test.ts`,
+      `vehicle-detail/payments-panel-confirm.test.tsx`) y
+      `e2e/pagos-confirmacion.spec.ts`.
   - **Fuera de este panel, sigue sólo del dueño:** `confirm_reservation` (la
     reserva ganadora, que de paso crea el pago del anticipo) y eliminar pagos.
 - **Relaciones** — la ficha logística conserva cliente y cotizaciones. El cajón que antes se

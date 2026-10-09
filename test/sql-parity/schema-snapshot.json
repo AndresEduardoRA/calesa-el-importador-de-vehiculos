@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:1358b71289b0f8ac40854303338d3e7f8f13ff5cea45b809e80f13b0d482a6c1",
+  "migrationsDigest": "sha256:66f7853bb546b9c6841f701bdcb147c23efeaf215fe7dd9be897d3f723b997c6",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -14,7 +14,8 @@
     "20261008160000_notification_type_vencimientos.sql",
     "20261008161000_documentos_vencimiento_config.sql",
     "20261008170000_fuera_de_regla_vencidos.sql",
-    "20261008180000_pagos_admin.sql"
+    "20261008180000_pagos_admin.sql",
+    "20261008190000_pagos_confirmacion.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -1441,6 +1442,12 @@
     },
     "stamp_vehicle_note": {
       "src": "\nbegin\n  if auth.uid() is not null then\n    new.created_by := auth.uid();\n    new.updated_by := auth.uid();\n  end if;\n  new.deleted_at := null;\n  new.deleted_by := null;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
+    "stamp_vehicle_payment_confirmation": {
+      "src": "\nbegin\n  if tg_op = 'INSERT' then\n    if new.is_confirmed then\n      if auth.uid() is not null then\n        new.confirmed_by := auth.uid();\n        new.confirmed_at := now();\n      else\n        new.confirmed_by := coalesce(new.confirmed_by, auth.uid());\n        new.confirmed_at := coalesce(new.confirmed_at, now());\n      end if;\n    else\n      new.confirmed_by := null;\n      new.confirmed_at := null;\n    end if;\n  elsif new.is_confirmed and not old.is_confirmed then\n    if auth.uid() is not null then\n      new.confirmed_by := auth.uid();\n      new.confirmed_at := now();\n    else\n      new.confirmed_by := coalesce(new.confirmed_by, auth.uid());\n      new.confirmed_at := coalesce(new.confirmed_at, now());\n    end if;\n  elsif old.is_confirmed and not new.is_confirmed then\n    new.confirmed_by := null;\n    new.confirmed_at := null;\n  elsif auth.uid() is not null then\n    new.confirmed_by := old.confirmed_by;\n    new.confirmed_at := old.confirmed_at;\n  end if;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -3597,6 +3604,13 @@
       "timing": "BEFORE",
       "enabled": true,
       "execFunction": "stamp_vehicle_note"
+    },
+    "trg_vehicle_payments_confirmation": {
+      "table": "vehicle_payments",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "stamp_vehicle_payment_confirmation"
     },
     "trg_vehicle_state_allowed_roles_not_system": {
       "table": "vehicle_state_allowed_roles",
@@ -21429,6 +21443,428 @@
         "rows": 0,
         "sqlstate": null
       }
+    }
+  },
+  "pagosConfirmacionProbe": {
+    "anon": {
+      "reconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "unconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insertForged": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmForged": {
+        "at": "null",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insertPending": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmPending": {
+        "at": "null",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "forgeConfirmed": {
+        "at": "other",
+        "by": "owner",
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insertConfirmed": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "legacyReconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "forgeUnconfirmed": {
+        "at": "null",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      }
+    },
+    "admin": {
+      "reconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "unconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insertForged": {
+        "at": "now",
+        "by": "admin",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "confirmForged": {
+        "at": "now",
+        "by": "admin",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insertPending": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      },
+      "confirmPending": {
+        "at": "now",
+        "by": "admin",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "forgeConfirmed": {
+        "at": "other",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insertConfirmed": {
+        "at": "now",
+        "by": "admin",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "legacyReconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      },
+      "forgeUnconfirmed": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      }
+    },
+    "audit": {
+      "actor": "admin",
+      "newConfirmedBy": "admin",
+      "newIsConfirmed": "true",
+      "oldIsConfirmed": "false"
+    },
+    "owner": {
+      "reconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "unconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insertForged": {
+        "at": "now",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "confirmForged": {
+        "at": "now",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insertPending": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      },
+      "confirmPending": {
+        "at": "now",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "forgeConfirmed": {
+        "at": "other",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insertConfirmed": {
+        "at": "now",
+        "by": "owner",
+        "rows": 1,
+        "sqlstate": null
+      },
+      "legacyReconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      },
+      "forgeUnconfirmed": {
+        "at": "null",
+        "by": null,
+        "rows": 1,
+        "sqlstate": null
+      }
+    },
+    "twice": {
+      "firstRows": 1,
+      "secondRows": 0,
+      "stampAfter": {
+        "at": "now",
+        "by": "admin"
+      },
+      "updatedAudits": 1
+    },
+    "advisor": {
+      "reconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "unconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertForged": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmForged": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertPending": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmPending": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "forgeConfirmed": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertConfirmed": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "legacyReconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "forgeUnconfirmed": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      }
+    },
+    "premise": {
+      "legacyHasNoAuthor": true,
+      "advisorSeesPayment": true,
+      "blockedAdminIsBlocked": true,
+      "blockedAdvisorIsBlocked": true
+    },
+    "bodywork": {
+      "paidPctAfter": 30,
+      "paidPctBefore": 0
+    },
+    "noSession": {
+      "unconfirmClears": {
+        "at": "null",
+        "by": null
+      },
+      "insertWithAuthor": {
+        "at": "other",
+        "by": "owner"
+      },
+      "insertWithoutAuthor": {
+        "at": "now",
+        "by": null
+      },
+      "insertPendingWithStamp": {
+        "at": "null",
+        "by": null
+      }
+    },
+    "blockedAdmin": {
+      "reconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "unconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertForged": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmForged": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertPending": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmPending": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "forgeConfirmed": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertConfirmed": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "legacyReconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "forgeUnconfirmed": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      }
+    },
+    "blockedAdvisor": {
+      "reconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "unconfirm": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertForged": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmForged": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertPending": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "confirmPending": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "forgeConfirmed": {
+        "at": "other",
+        "by": "owner",
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertConfirmed": {
+        "at": "absent",
+        "by": null,
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "legacyReconfirm": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      },
+      "forgeUnconfirmed": {
+        "at": "null",
+        "by": null,
+        "rows": 0,
+        "sqlstate": null
+      }
+    },
+    "functionExecute": {
+      "anon": false,
+      "serviceRole": true,
+      "authenticated": false
     }
   },
   "partVehicleArrivalProbe": {

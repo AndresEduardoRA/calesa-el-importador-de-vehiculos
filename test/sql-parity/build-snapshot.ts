@@ -160,6 +160,10 @@ import {
 } from './fuera-de-regla-vencidos-probe'
 import { pagosAdminProbeSql, parsePagosAdminProbe } from './pagos-admin-probe'
 import {
+  pagosConfirmacionProbeSql,
+  parsePagosConfirmacionProbe,
+} from './pagos-confirmacion-probe'
+import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
 } from './llegadas-reales-probe'
@@ -768,6 +772,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // 20261008180000 (docs/DECISIONES.md, 2026-10-08, decisión del dueño): el admin registra y edita
     // pagos de vehículo como el owner; eliminar, sólo el owner; el resto de los roles, como antes.
     pagosAdminProbe: parsePagosAdminProbe(psql(pagosAdminProbeSql())),
+    // 20261008190000 (docs/DECISIONES.md, 2026-10-08): quién y cuándo confirmó un pago lo estampa la
+    // base — alta confirmada, confirmar un pendiente, falsear el sello por la API, confirmar dos veces,
+    // la auditoría y el % de chapería, por rol.
+    pagosConfirmacionProbe: parsePagosConfirmacionProbe(
+      psql(pagosConfirmacionProbeSql()),
+    ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.

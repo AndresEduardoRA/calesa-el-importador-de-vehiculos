@@ -6699,6 +6699,37 @@ export function insertConfirmedVehiclePayment(
     returning id`)
 }
 
+/** Un pago PENDIENTE (sin «Confirmado») de chapería, cargado por detrás de la app. Devuelve su id. */
+export function insertPendingBodyworkPayment(
+  fixture: BodyworkFixture,
+  concept: string,
+  amountUsd: number,
+): string {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  return psql(`
+    insert into vehicle_payments (vehicle_id, lead_id, concept, amount_usd, is_confirmed, created_by, purpose)
+    values ('${fixture.vehicleId}', '${fixture.leadId}', '${concept}', ${amountUsd}, false, '${ownerId}', 'bodywork')
+    returning id`)
+}
+
+/**
+ * El sello de confirmación de cada pago del vehículo como lo guarda la base, por concepto:
+ * `concepto|confirmado|quién|reciente` (quién = el email de `confirmed_by`, vacío si es NULL;
+ * reciente = `confirmed_at` de hace menos de un minuto). Lo estampa el trigger, no la pantalla.
+ */
+export function paymentConfirmationStamps(vehicleId: string): string[] {
+  const out = psql(`
+    select string_agg(
+      vp.concept || '|' || vp.is_confirmed::text || '|' || coalesce(p.email, '') || '|'
+        || coalesce((vp.confirmed_at > now() - interval '1 minute')::text, ''),
+      ',' order by vp.concept)
+      from vehicle_payments vp left join profiles p on p.id = vp.confirmed_by
+     where vp.vehicle_id = '${vehicleId}' and vp.deleted_at is null`)
+  return out ? out.split(',') : []
+}
+
 /** La fila de `vehicle_bodywork` como la guarda la base: `presupuesto|moneda|taller`. */
 export function bodyworkRow(vehicleId: string): string {
   return psql(`

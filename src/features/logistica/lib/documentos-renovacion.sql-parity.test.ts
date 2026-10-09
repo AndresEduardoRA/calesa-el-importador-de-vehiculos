@@ -94,10 +94,12 @@ describe('las migraciones', () => {
     const at = files.indexOf(ENUM_FILE)
     expect(files.slice(at - 1, at + 2)).toEqual([PASO_4, ENUM_FILE, FILE])
     // Después sólo van la del aviso de vencidos (fuera-de-regla-vencidos.sql-parity.test.ts), aditiva,
-    // y la de pagos del admin (vehiculos/lib/payments-admin.sql-parity.test.ts), sólo políticas.
+    // la de pagos del admin (vehiculos/lib/payments-admin.sql-parity.test.ts), sólo políticas, y la de
+    // confirmar pagos (vehiculos/lib/payments-confirmation.sql-parity.test.ts), sólo un trigger de vehicle_payments.
     expect(files.slice(at + 2)).toEqual([
       '20261008170000_fuera_de_regla_vencidos.sql',
       '20261008180000_pagos_admin.sql',
+      '20261008190000_pagos_confirmacion.sql',
     ])
     const statements = enumMigration
       .split('\n')
