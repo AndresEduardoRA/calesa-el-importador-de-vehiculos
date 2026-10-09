@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:7ed197e3145751306fe07b7ca975c2f63f332be20f0a7e54f331ab95ea63c9a4",
+  "migrationsDigest": "sha256:4352010f3de1b5029176dadaadb1e6f872f70f47f7d10de36b8389afed2c8729",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -12,7 +12,8 @@
     "20261008140000_chaperia_requisito.sql",
     "20261008150000_documentos_vencidos.sql",
     "20261008160000_notification_type_vencimientos.sql",
-    "20261008161000_documentos_vencimiento_config.sql"
+    "20261008161000_documentos_vencimiento_config.sql",
+    "20261008170000_fuera_de_regla_vencidos.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -1602,6 +1603,12 @@
     "vehicle_out_of_rule": {
       "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n  with visible as materialized (\n    select v.id as vid, v.name as vname, v.lot as vlot, v.current_state_id as sid\n      from public.vehicles v\n     where v.deleted_at is null\n       and v.current_state_id is not null\n       and (p_state_id is null or v.current_state_id = p_state_id)\n       and (p_vehicle_ids is null or v.id = any (p_vehicle_ids))\n       and exists (\n         select 1\n           from public.vehicle_state_requirements req\n          where req.state_id = v.current_state_id\n            and req.is_blocking\n            and req.kind in ('field', 'document'))\n       and public.can_access_vehicle_logistics(v.id)\n  ), evaluated as (\n    select vis.sid, vis.vid, vis.vname, vis.vlot, o.missing_fields as mf, o.missing_docs as md\n      from visible vis\n     cross join lateral public._vehicle_out_of_rule_missing(vis.vid) o\n     where cardinality(o.missing_fields) > 0 or cardinality(o.missing_docs) > 0\n  ), ranked as (\n    select e.*,\n           count(*) over (partition by e.sid) as tot,\n           row_number() over (partition by e.sid order by e.vname, e.vlot, e.vid) as rn\n      from evaluated e\n  )\n  select r.sid, r.vid, r.vname, r.vlot, r.mf, r.md, r.tot\n    from ranked r\n   where p_limit is null or r.rn <= p_limit\n   order by r.sid, r.rn;\nend;\n",
       "args": "p_state_id uuid, p_vehicle_ids uuid[], p_limit integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "vehicle_out_of_rule_expired_docs": {
+      "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n  with v as (\n    select v.id as vid, v.current_state_id as sid\n      from public.vehicles v\n      join public.vehicle_states s on s.id = v.current_state_id\n     where v.id = p_vehicle_id\n       and v.deleted_at is null\n       and not s.is_final\n       and public.can_access_vehicle_logistics(v.id)\n  ), counts as (\n    select dc.doc_name, dc.min_files, dc.max_files, dc.allowed_mime_types, dc.n_matching,\n           ex.n_expired, ex.last_expired\n      from v\n     cross join lateral public._vehicle_doc_requirement_counts(v.vid, v.sid) dc\n      join public.vehicle_state_requirements req on req.id = dc.requirement_id\n     cross join lateral (\n       select count(vd.id) as n_expired, max(vd.expires_on) as last_expired\n         from public.vehicle_documents vd\n        where vd.vehicle_id = v.vid\n          and vd.document_type_id = req.document_type_id\n          and vd.status = 'approved' and vd.deleted_at is null\n          and not (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)\n          and (dc.allowed_mime_types is null\n               or vd.mime_type is null\n               or vd.mime_type = any(dc.allowed_mime_types))\n     ) ex\n  )\n  select public._doc_requirement_shortfall(c.doc_name, c.n_matching, c.min_files, c.max_files, c.allowed_mime_types),\n         c.doc_name,\n         c.last_expired\n    from counts c\n   where c.n_matching < c.min_files\n     and c.n_matching + c.n_expired >= c.min_files\n   order by c.doc_name;\nend;\n",
+      "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -3959,7 +3966,8 @@
       "logistics_document_coverage",
       "logistics_inbox_facts",
       "notify_document_expiry",
-      "request_vehicle_document_renewal"
+      "request_vehicle_document_renewal",
+      "vehicle_out_of_rule_expired_docs"
     ],
     "interval '3 months'": ["is_lead_dormant"],
     "is_lead_dormant": ["acquire_inactive_lead", "check_lead_phone"],
@@ -4000,7 +4008,8 @@
       "rename_document_type",
       "request_vehicle_document_renewal",
       "storage_object_refcount",
-      "trash_bulk_candidates"
+      "trash_bulk_candidates",
+      "vehicle_out_of_rule_expired_docs"
     ]
   },
   "viewColumnUsage": {
@@ -6361,6 +6370,12 @@
     },
     "public.vehicle_out_of_rule": {
       "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_out_of_rule_expired_docs": {
+      "tables": ["vehicle_documents", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
@@ -21002,6 +21017,156 @@
         "message": "Cargá la fecha de vencimiento antes de aprobar.",
         "sqlstate": "23514"
       }
+    }
+  },
+  "fueraDeReglaVencidosProbe": {
+    "acl": {
+      "anon": false,
+      "definer": true,
+      "serviceRole": true,
+      "authenticated": true
+    },
+    "cases": {
+      "vencido": {
+        "expired": [
+          {
+            "docName": "Sonda FRV seguro",
+            "expiredOn": -1,
+            "missingDoc": "Sonda FRV seguro"
+          }
+        ],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro"]
+      },
+      "faltante": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro"]
+      },
+      "venceHoy": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": null
+      },
+      "dosVencidos": {
+        "expired": [
+          {
+            "docName": "Sonda FRV seguro",
+            "expiredOn": -2,
+            "missingDoc": "Sonda FRV seguro"
+          }
+        ],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro"]
+      },
+      "tipoQueNoVence": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": null
+      },
+      "vencidoDePedir": {
+        "expired": [
+          {
+            "docName": "Sonda FRV póliza",
+            "expiredOn": -1,
+            "missingDoc": "Sonda FRV póliza"
+          }
+        ],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV póliza"]
+      },
+      "vencidoArchivado": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro"]
+      },
+      "porRevisarVencido": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro"]
+      },
+      "vencidoYSobrantes": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro (hay 2, máx. 1)"]
+      },
+      "vencidoNoBloqueante": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": null
+      },
+      "sinFechaTipoQueVence": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": null
+      },
+      "vencidoEnOtroFormato": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro (sólo application/pdf)"]
+      },
+      "tipoQueNoVenceFaltante": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV permiso"]
+      },
+      "unoVencidoOtroFaltante": {
+        "expired": [
+          {
+            "docName": "Sonda FRV seguro",
+            "expiredOn": -4,
+            "missingDoc": "Sonda FRV seguro"
+          }
+        ],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV póliza", "Sonda FRV seguro"]
+      },
+      "vencidoMinimoInalcanzable": {
+        "expired": [],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro (1 de 3)"]
+      },
+      "tipoQueNoVenceConFechaPasada": {
+        "expired": [
+          {
+            "docName": "Sonda FRV permiso",
+            "expiredOn": -1,
+            "missingDoc": "Sonda FRV permiso"
+          }
+        ],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV permiso"]
+      },
+      "vencidoMasVigenteBajoElMinimo": {
+        "expired": [
+          {
+            "docName": "Sonda FRV seguro",
+            "expiredOn": -3,
+            "missingDoc": "Sonda FRV seguro (1 de 2)"
+          }
+        ],
+        "crossable": true,
+        "missingDocs": ["Sonda FRV seguro (1 de 2)"]
+      }
+    },
+    "gates": {
+      "anon": {
+        "message": "permission denied for function vehicle_out_of_rule_expired_docs",
+        "sqlstate": "42501"
+      },
+      "owner": 1,
+      "sinFase": 0,
+      "papelera": 0,
+      "bloqueado": {
+        "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+        "sqlstate": "42501"
+      },
+      "faseFinal": 0,
+      "sinAcceso": {
+        "expired": 0,
+        "outOfRule": 0
+      },
+      "inexistente": 0
     }
   },
   "partVehicleArrivalProbe": {

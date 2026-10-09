@@ -534,6 +534,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicles'],
     why: 'H3: los vehículos fuera de regla que quien mira puede ver. Sólo devuelve y evalúa vehículos fuera de la papelera (v.deleted_at is null): uno en la papelera no tiene fase que mantener y no se nombra.',
   },
+  'public.vehicle_out_of_rule_expired_docs': {
+    kind: 'filtra',
+    tables: ['vehicle_documents', 'vehicles'],
+    why: '20261008170000: cuáles de los documentos fuera de regla de un vehículo vencieron. Sólo evalúa un vehículo fuera de la papelera (v.deleted_at is null) y documentos vivos: uno en la papelera devuelve vacío (medido en fuera-de-regla-vencidos-probe).',
+  },
   'public.vehicle_requirement_impact': {
     kind: 'filtra',
     tables: ['vehicles'],

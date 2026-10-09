@@ -750,6 +750,16 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
    el job `logistics-document-expiry` (12:50 UTC, `notify_document_expiry`) avisa tres veces por vehículo
    y destinatario, y «Pedir renovación» (`request_vehicle_document_renewal`) le avisa a una persona del
    equipo y deja la nota en la Bitácora. No cambia la cuenta del punto 3.
+5. **El aviso «fuera de regla» dice «venció», no «falta»** (2026-10-08, `20261008170000`): de los
+   `missing_docs` de `vehicle_out_of_rule` —que no cambian, ni la etiqueta ni el motivo de rechazo—,
+   `vehicle_out_of_rule_expired_docs` dice cuáles faltan PORQUE sus aprobados vencieron (no alcanzan el
+   mínimo y con los vencidos lo alcanzarían) y la mayor fecha vencida. `getVehicleOutOfRule()` las cruza
+   por etiqueta y le pasa a `PhaseOutOfRuleNotice` `docDetails`: «venció el 12/11, subí uno nuevo y
+   aprobalo en Documentos» (también en un tipo «Pedir la renovación»: el botón vive en el cajón). Un tope
+   excedido o un mínimo que ni con los vencidos se alcanza siguen con el detalle de siempre. «Vencido» es
+   la negación de la línea del punto 3, escrita una vez y atada a su texto
+   (`lib/fuera-de-regla-vencidos.sql-parity.test.ts`); el gate, el de `vehicle_out_of_rule`. Sólo USA:
+   China y repuestos no tienen vencimiento, y el inspector de `/configuracion/flujos` queda como está.
 
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder

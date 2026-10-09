@@ -5,6 +5,7 @@ import {
   createDocumentoVencidoFixture,
   documentExpiryAudits,
   placeVehicleWithExpiredDocument,
+  placeVehicleWithOnlyExpiredDocument,
   vehicleDocumentExpiries,
   waitForVehicleState,
   type DocumentoVencidoFixture,
@@ -249,4 +250,99 @@ test.describe('USA: un documento vencido no cuenta para pasar de fase', () => {
       })
     })
   }
+})
+
+/**
+ * 20261008170000: el aviso «Fuera de regla» distingue el vencido del faltante. Con el único aprobado
+ * vencido, las dos fichas que montan el aviso dicen «venció el dd/mm, subí uno nuevo…» (no «falta»); al
+ * subir y aprobar uno vigente, el aviso se va. La regla y sus casos los mide
+ * `fuera-de-regla-vencidos.sql-parity.test.ts`; acá, lo que ve la persona. Las dos fichas se miran a
+ * 375 px (que el aviso no desborde); la subida y la aprobación, en escritorio, como las del paso 4.
+ */
+test.describe('USA: el aviso «Fuera de regla» dice que el documento venció', () => {
+  let fixture: DocumentoVencidoFixture
+  test.beforeEach(() => {
+    fixture = createDocumentoVencidoFixture()
+  })
+  test.afterEach(() => cleanupDocumentoVencidoFixture(fixture))
+
+  test('aprobado vencido → «venció el dd/mm» en las dos fichas → subir y aprobar uno vigente → el aviso desaparece (fichas a 375 px)', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    const expired = daysFromToday(-3)
+    const future = monthDay(1, 20)
+    const [, mm, dd] = expired.split('-')
+    const line = `${fixture.documentTypeName}: venció el ${dd}/${mm}, subí uno nuevo y aprobalo en Documentos`
+    placeVehicleWithOnlyExpiredDocument(fixture, expired)
+
+    for (const url of [
+      `/vehiculos/usa/${fixture.vehicleId}`,
+      `/logistica/vehiculo/${fixture.vehicleId}`,
+    ]) {
+      await page.goto(url)
+      await page.waitForLoadState('networkidle')
+      const notice = page.getByTestId('phase-out-of-rule')
+      await expect(notice).toContainText(line)
+      await expect(notice).not.toContainText('falta, subilo')
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      )
+      expect(overflow, url).toBeLessThanOrEqual(0)
+      const noticeOverflow = await notice.evaluate(
+        (el) => el.scrollWidth - el.clientWidth,
+      )
+      expect(noticeOverflow, url).toBeLessThanOrEqual(0)
+      await notice.screenshot({
+        path: testInfo.outputPath(`aviso-vencido-${url.split('/')[1]}-375.png`),
+      })
+    }
+
+    // Subir uno vigente desde el historial del cajón Documentos (el tipo vence: «Vence el *») y aprobarlo.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.getByTestId('phase-out-of-rule')).toContainText(line)
+    await page.getByRole('button', { name: /^Documentos/ }).click()
+    const drawer = page.getByRole('dialog')
+    const history = drawer.getByRole('heading', {
+      name: 'Historial de documentos',
+    })
+    await history
+      .locator('xpath=following::select[1]')
+      .selectOption({ label: fixture.documentTypeName })
+    // El selector centrado y quieto ANTES del clic: con el tipo que vence aparece «Emitido el» y el
+    // campo queda al borde del cajón; el clic lo acomodaba desplazando el cuerpo del cajón, y ese scroll
+    // (que llega un frame después) cierra el calendario recién abierto (`DateTimePicker` se cierra con
+    // cualquier scroll). Centrarlo y esperar dos frames deja al clic sin nada que desplazar.
+    await drawer
+      .locator('label:text-is("Vence el *")')
+      .locator('xpath=..')
+      .locator('button[aria-haspopup="dialog"]')
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    )
+    await pickDay(page, drawer, 'Vence el *', 1, future)
+    await history
+      .locator('xpath=following::input[@type="file"][1]')
+      .setInputFiles(FIXTURE_PDF)
+    const row = drawer.locator('tr').filter({ hasText: 'Por revisar' })
+    await expect(row).toHaveCount(1)
+    await row.getByRole('button', { name: 'Aprobar' }).click()
+    const approve = modal(page, 'Aprobar documento')
+    await approve.getByRole('button', { name: 'Aprobar', exact: true }).click()
+    await expect(toast(page, 'Documento aprobado')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // El aviso se va: cumple la fase con el vigente (el vencido sigue ahí, pero ya no hace falta).
+    await expect(page.getByTestId('phase-out-of-rule')).toHaveCount(0)
+    expect(
+      vehicleDocumentExpiries(fixture.vehicleId, fixture.documentTypeName),
+    ).toEqual([
+      { status: 'approved', expiresOn: expired },
+      { status: 'approved', expiresOn: future },
+    ])
+  })
 })

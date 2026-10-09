@@ -412,6 +412,25 @@ export function placeVehicleWithExpiredDocument(
   `)
 }
 
+/**
+ * 20261008170000 (el aviso que distingue el vencido): el tipo de la fase de prueba pasa a vencer
+ * («Renovar», sin vigencia sugerida) y el vehículo queda DIRECTO en la fase con un único aprobado, ya
+ * vencido. Como `placeVehicleWithExpiredDocument`, es lo que el paso del tiempo deja en la base.
+ */
+export function placeVehicleWithOnlyExpiredDocument(
+  fixture: DocumentoVencidoFixture,
+  expired: string,
+): void {
+  psql(`
+    update document_types set expiry_mode = 'renew' where name = '${fixture.documentTypeName}';
+    insert into vehicle_documents (vehicle_id, document_type_id, status, filename, mime_type, expires_on)
+    select '${fixture.vehicleId}', t.id, 'approved', 'poliza-vieja.pdf', 'application/pdf', '${expired}'::date
+      from document_types t
+     where t.name = '${fixture.documentTypeName}';
+    update vehicles set current_state_id = '${fixture.phaseId}' where id = '${fixture.vehicleId}';
+  `)
+}
+
 // ── Pedir la renovación (paso 5 de chapería, llegadas y vencimientos) ─────────
 
 export interface RenovacionFixture {

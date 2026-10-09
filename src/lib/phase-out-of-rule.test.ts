@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   docHint,
+  expiredDocHint,
   FIELD_HINT,
   hasMissing,
   joinWithY,
@@ -61,5 +62,16 @@ describe('lo que falta', () => {
       expect(docHint(doc)).toBe('falta, subilo y aprobalo en Documentos')
     }
     expect(FIELD_HINT).toBe('falta, cargalo')
+  })
+})
+
+describe('expiredDocHint', () => {
+  it('dice que venció y cuándo (dd/mm, como «vence el 12/11» de la renovación), y cómo se renueva', () => {
+    expect(expiredDocHint('2026-11-12')).toBe(
+      'venció el 12/11, subí uno nuevo y aprobalo en Documentos',
+    )
+    expect(expiredDocHint('2027-01-05')).toBe(
+      'venció el 05/01, subí uno nuevo y aprobalo en Documentos',
+    )
   })
 })

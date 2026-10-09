@@ -91,8 +91,12 @@ const FUNCTIONS = [
 describe('las migraciones', () => {
   it('el enum va solo, antes, y sólo con ADD VALUE IF NOT EXISTS de los dos valores', () => {
     const files = historyFiles()
-    expect(files.slice(-2)).toEqual([ENUM_FILE, FILE])
-    expect(files.at(-3)).toBe(PASO_4)
+    const at = files.indexOf(ENUM_FILE)
+    expect(files.slice(at - 1, at + 2)).toEqual([PASO_4, ENUM_FILE, FILE])
+    // Después sólo va la del aviso de vencidos (fuera-de-regla-vencidos.sql-parity.test.ts), aditiva.
+    expect(files.slice(at + 2)).toEqual([
+      '20261008170000_fuera_de_regla_vencidos.sql',
+    ])
     const statements = enumMigration
       .split('\n')
       .map((l) => l.trim())

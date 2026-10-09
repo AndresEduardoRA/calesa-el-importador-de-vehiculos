@@ -12125,6 +12125,14 @@ export type Database = {
           vehicle_name: string
         }[]
       }
+      vehicle_out_of_rule_expired_docs: {
+        Args: { p_vehicle_id: string }
+        Returns: {
+          doc_name: string
+          expired_on: string
+          missing_doc: string
+        }[]
+      }
       vehicle_requirement_impact: {
         Args: {
           p_allowed_mime_types?: string[]

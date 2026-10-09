@@ -129,7 +129,13 @@ documento, o se vació un dato de otro flujo— no se frena ni se saca de la fas
 (`vehicle-logistics-detail.tsx`, junto a la tarjeta de decisión) lo dicen con `PhaseOutOfRuleNotice`
 («Para cumplir «X» falta Naviera y DUI (0 de 1)»). Lo lee `getVehicleOutOfRule()` de `logistica`
 (`vehicle_out_of_rule`: el mismo evaluador que `change_vehicle_state`, y sólo si quien mira ve el
-vehículo en la logística). `docs/DECISIONES.md`, «H3 de la auditoría de coherencia».
+vehículo en la logística). `docs/DECISIONES.md`, «H3 de la auditoría de coherencia». Un documento que
+falta porque su aprobado **venció** no dice «falta, subilo…» sino «venció el 12/11, subí uno nuevo y
+aprobalo en Documentos» (`vehicle_out_of_rule_expired_docs`, `20261008170000`; el lector devuelve
+`docDetails` y las dos páginas se lo pasan al aviso: la ficha directo, el detalle logístico por
+`outOfRuleDocDetails`). Sin vencidos, el aviso es el de antes byte a byte (snapshot en
+`phase-out-of-rule-notice.test.tsx`). `docs/DECISIONES.md`, 2026-10-08, «El aviso “fuera de regla”
+distingue el vencido».
 
 **Panel de esperas (H10).** Una espera a Repuestos (`kind = 'wait'`) se evalúa sólo al entrar a la fase y «no aplica»
 si el proyecto de repuestos del vehículo se cerró o sus repuestos pasaron a stock (diseño, no cambia). Las dos páginas

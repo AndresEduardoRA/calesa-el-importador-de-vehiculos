@@ -155,6 +155,10 @@ import {
   parseDocumentosRenovacionProbe,
 } from './documentos-renovacion-probe'
 import {
+  fueraDeReglaVencidosProbeSql,
+  parseFueraDeReglaVencidosProbe,
+} from './fuera-de-regla-vencidos-probe'
+import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
 } from './llegadas-reales-probe'
@@ -754,6 +758,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // con el paso del tiempo simulado, y «Pedir la renovación» (la RPC y su lista de destinatarios).
     documentosRenovacionProbe: parseDocumentosRenovacionProbe(
       psql(documentosRenovacionProbeSql()),
+    ),
+    // 20261008170000 (docs/DECISIONES.md, 2026-10-08): el aviso «Fuera de regla» distingue el
+    // documento que venció del que falta (vehicle_out_of_rule_expired_docs), caso por caso y su gate.
+    fueraDeReglaVencidosProbe: parseFueraDeReglaVencidosProbe(
+      psql(fueraDeReglaVencidosProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

@@ -333,7 +333,12 @@ export default async function VehicleDetailPage({
             currentState={currentState}
           />
 
-          {outOfRule && <PhaseOutOfRuleNotice outOfRule={outOfRule} />}
+          {outOfRule && (
+            <PhaseOutOfRuleNotice
+              outOfRule={outOfRule}
+              docDetails={outOfRule.docDetails}
+            />
+          )}
 
           <EntityWaitsPanel entries={waitEntries} />
 

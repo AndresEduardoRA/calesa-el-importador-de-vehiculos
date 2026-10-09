@@ -10399,3 +10399,114 @@ end $$;
 
 drop function pg_temp.f46_assert(text, boolean, text);
 drop function pg_temp.f46_try(uuid, text);
+
+-- ═══ F47 · El aviso de vencidos (20261008170000): sin acceso al vehículo, no ve nada ═══
+-- vehicle_out_of_rule_expired_docs es DEFINER (corre las internas de H2/H3 como postgres, sin RLS) y
+-- devuelve nombres de documentos y fechas de vencimiento de UN vehículo por id. Riesgos medidos con los
+-- actores reales del seed:
+--   1. quien tiene las claves de logística pero no ve el vehículo no lee nada (ni sabe si existe:
+--      vacío, igual que vehicle_out_of_rule), y quien no tiene nada que ver tampoco;
+--   2. el bloqueado no la ejecuta (42501), anon no la ejecuta, y un vehículo en la papelera da vacío
+--      incluso al dueño;
+--   3. control: el dueño y el asesor que ve el vehículo por su lead sí lo leen.
+create function pg_temp.f47_try(p_actor uuid, p_sql text) returns jsonb
+language plpgsql as $f$
+declare
+  v_res text;
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  else
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+  end if;
+  begin
+    execute p_sql into v_res;
+    execute 'reset role';
+    return jsonb_build_object('sqlstate', null, 'result', v_res);
+  exception when others then
+    execute 'reset role';
+    return jsonb_build_object('sqlstate', sqlstate, 'result', null);
+  end;
+end $f$;
+
+create function pg_temp.f47_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F47|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F47|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_adv     constant uuid := '00000000-0000-0000-0000-000000000003';  -- ve el vehículo por su lead
+  v_adv2    constant uuid := '00000000-0000-0000-0000-000000000004';  -- nada que ver
+  v_adv3    constant uuid := '00000000-0000-0000-0000-000000000005';  -- las claves, no ve el vehículo
+  v_blocked constant uuid := '00000000-0000-0000-0000-000000000006';
+  v_today   constant date := (now() at time zone 'America/La_Paz')::date;
+  v_role    uuid;
+  v_type    uuid;
+  v_state   uuid;
+  v_lead    uuid;
+  v_veh     uuid;
+  v_batch   uuid;
+  v_sql     text;
+  v_r       jsonb;
+begin
+  reset role;
+
+  -- ───────── Fixtures (como postgres) ─────────
+  insert into public.roles (key, name) values ('leak_f47_docs', 'LEAK-PROBE F47 documentos') returning id into v_role;
+  insert into public.role_permissions (role_id, permission_key)
+  values (v_role, 'logistics.document.write'), (v_role, 'logistics.section.read');
+  insert into public.user_roles (user_id, role_id) values (v_adv, v_role), (v_adv3, v_role);
+  insert into public.document_types (name, expiry_mode) values ('LEAK-PROBE F47 Póliza', 'renew') returning id into v_type;
+  insert into public.vehicle_states (name, allowed_roles, created_by, sort_order, is_logistics_phase)
+  values ('LEAK-PROBE F47 fase', '{owner,admin}', v_owner, 9970, true) returning id into v_state;
+  insert into public.vehicle_state_requirements (state_id, kind, document_type_id, is_blocking, min_files, created_by)
+  values (v_state, 'document', v_type, true, 1, v_owner);
+  insert into public.leads (full_name, primary_phone, type, created_by)
+  values ('LEAK-PROBE F47 lead', '+591 64700001', 'lead', v_adv) returning id into v_lead;
+  insert into public.vehicles (lot, name, created_by, current_lead_id, current_state_id)
+  values ('LEAK-F47-A', 'LEAK-PROBE F47 A', v_owner, v_lead, v_state)
+  returning id into v_veh;
+  insert into public.vehicle_documents (vehicle_id, document_type_id, status, expires_on)
+  values (v_veh, v_type, 'approved', v_today - 1);
+  v_sql := format('select count(*) from public.vehicle_out_of_rule_expired_docs(%L)', v_veh);
+
+  -- ───────── 3. Controles ─────────
+  v_r := pg_temp.f47_try(v_owner, v_sql);
+  perform pg_temp.f47_assert('control: el dueño lee el vencido', v_r->>'result' = '1', v_r::text);
+  v_r := pg_temp.f47_try(v_adv, v_sql);
+  perform pg_temp.f47_assert('control: el asesor que ve el vehículo por su lead lee el vencido', v_r->>'result' = '1', v_r::text);
+
+  -- ───────── 1. Sin acceso, vacío ─────────
+  v_r := pg_temp.f47_try(v_adv3, v_sql);
+  perform pg_temp.f47_assert('con las claves de logística pero sin el vehículo a su alcance: vacío', v_r->>'result' = '0', v_r::text);
+  v_r := pg_temp.f47_try(v_adv3, format('select count(*) from public.vehicle_out_of_rule(null, array[%L::uuid])', v_veh));
+  perform pg_temp.f47_assert('… igual que vehicle_out_of_rule (el mismo gate)', v_r->>'result' = '0', v_r::text);
+  v_r := pg_temp.f47_try(v_adv2, v_sql);
+  perform pg_temp.f47_assert('sin nada que ver con el vehículo: vacío', v_r->>'result' = '0', v_r::text);
+
+  -- ───────── 2. Bloqueado, anon y papelera ─────────
+  v_r := pg_temp.f47_try(v_blocked, v_sql);
+  perform pg_temp.f47_assert('el bloqueado no la ejecuta (42501)', v_r->>'sqlstate' = '42501', v_r::text);
+  v_r := pg_temp.f47_try(null, v_sql);
+  perform pg_temp.f47_assert('anon no la ejecuta (42501)', v_r->>'sqlstate' = '42501', v_r::text);
+  perform pg_temp.f47_assert('anon no tiene EXECUTE',
+    not has_function_privilege('anon', 'public.vehicle_out_of_rule_expired_docs(uuid)', 'execute'), 'lo tiene');
+
+  insert into public.trash_batches (kind, note, created_by, purge_after)
+  values ('single', 'LEAK-PROBE F47', v_owner, now() + interval '30 days') returning id into v_batch;
+  update public.vehicles set deleted_at = now(), deleted_by = v_owner, trash_batch_id = v_batch where id = v_veh;
+  v_r := pg_temp.f47_try(v_owner, v_sql);
+  perform pg_temp.f47_assert('un vehículo en la papelera da vacío, aun al dueño', v_r->>'result' = '0', v_r::text);
+end $$;
+
+drop function pg_temp.f47_assert(text, boolean, text);
+drop function pg_temp.f47_try(uuid, text);

@@ -288,6 +288,7 @@ export default async function VehicleLogisticsPage({
         phaseLock={transportCard.phaseLock}
         containerWindow={transportCard.containerWindow}
         outOfRule={outOfRule}
+        outOfRuleDocDetails={outOfRule?.docDetails ?? {}}
         {...(currentBodyworkDetail
           ? {
               outOfRuleFieldDetails: {

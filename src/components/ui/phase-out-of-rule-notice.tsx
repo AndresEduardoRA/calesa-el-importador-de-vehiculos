@@ -21,6 +21,7 @@ import {
 export function PhaseOutOfRuleNotice({
   outOfRule,
   fieldDetails = {},
+  docDetails = {},
   className,
 }: {
   outOfRule: EntityOutOfRule
@@ -29,6 +30,12 @@ export function PhaseOutOfRuleNotice({
    * detalle del umbral de chapería, «Pagado 30 % · esta fase pide 50 % (USD 600 de 2.000)»).
    */
   fieldDetails?: Readonly<Record<string, string>>
+  /**
+   * Etiqueta de un documento (la de `docs`, tal cual) → lo que la ficha sabe decir de él en vez de
+   * «falta, subilo…» (USA: «venció el 12/11, subí uno nuevo y aprobalo en Documentos», de
+   * `vehicle_out_of_rule_expired_docs`). China y repuestos no lo pasan: no tienen vencimiento.
+   */
+  docDetails?: Readonly<Record<string, string>>
   className?: string
 }) {
   const { phaseName, fields, docs } = outOfRule
@@ -65,7 +72,7 @@ export function PhaseOutOfRuleNotice({
         {docs.map((doc) => (
           <li key={`d-${doc}`} className="text-[12.5px] text-(--color-ink)">
             <span className="font-medium text-(--color-rust-ink)">{doc}</span>:{' '}
-            {docHint(doc)}
+            {docDetails[doc] ?? docHint(doc)}
           </li>
         ))}
       </ul>

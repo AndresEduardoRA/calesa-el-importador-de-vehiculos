@@ -12293,3 +12293,42 @@ Aparte, `trash-readers.ts` clasifica las tres `DEFINER` nuevas que leen vehícul
 - `rbac-smoke --check`, medido antes de cualquier e2e: **idéntico** (3445 líneas, FAIL=0, MISMATCH=0, cero residuo). Son columnas, un trigger y funciones: ni tabla, ni política, ni clave.
 - `pnpm verify:demo`: los siete en 0 FAIL; `verify:leaks` da 834 OK (817 de antes más los 17 de la F46 nueva). Fuera de la F46, la salida es idéntica a la de antes del paso, salvo el uuid aleatorio de F19 y un `now()` de `verify:chain-scale`.
 - `pnpm test:e2e`: **278 de 278** en 13,7 min, en una sola corrida y sin reintentos (275 de antes más los tres de `documentos-renovacion.spec.ts`). Fue la segunda corrida completa, sobre un `db reset` nuevo. La primera dio 277 de 278: falló `repuestos-cotizador-config.spec.ts:237` (la tercera fila de «Tamaños de caja estándar» no apareció en 5 s), con el servidor tirando «The destination stream closed early» poco antes. No era un toast ni un 502 de Kong. Corrido solo, el spec dio 10 de 10, y el paso no toca Repuestos.
+
+## 2026-10-08 — El aviso «fuera de regla» distingue el vencido del faltante (ficha USA)
+
+**El problema.** Desde el paso 4 (D6), un documento vencido cuenta como si faltara. El aviso «Fuera de regla» de la ficha de un vehículo USA decía entonces «falta, subilo y aprobalo en Documentos» aunque el vehículo tuviera uno aprobado y lo que pasaba era que había vencido. Era el «Pendiente» que dejó el paso 5; acá se resuelve para USA.
+
+**Qué entra** (sólo local; producción la aplica el dueño a mano, **después** de `20261008161000`, con los `SELECT` de su cabecera): `20261008170000_fuera_de_regla_vencidos.sql`. Es un `BEGIN … COMMIT` aditivo, y su `DO` aborta sin el paso 4 o sin el paso 5. Crea una sola función, `vehicle_out_of_rule_expired_docs(vehículo)`, que devuelve `missing_doc`, `doc_name` y `expired_on`: `SECURITY DEFINER`, `search_path=public`, `REVOKE` a `PUBLIC` y a `anon`, y `EXECUTE` para `authenticated`. No hay tabla, política ni clave nuevas.
+
+**Lo que no cambia, a propósito.** `_vehicle_out_of_rule_missing`, `vehicle_out_of_rule` y `change_vehicle_state` no se redefinen, y sus resultados y etiquetas quedan igual. El motivo de rechazo sigue sin decir «(vencido)» (D11). El test exige que el catálogo traiga, de cada una, el cuerpo de su migración anterior, y los golden de esas funciones no se tocaron.
+
+**Las decisiones.**
+
+- **Qué cuenta como «venció».** Un requisito bloqueante de la fase actual que hoy no se cumple por el mínimo y que, sumando los aprobados vencidos, sí lo alcanzaría. Con dos pedidos, uno vigente y uno vencido, el aviso dice «Póliza (1 de 2): venció el …». Si hay más archivos que el tope («hay 3, máx. 2»), o si ni con los vencidos se llega al mínimo («1 de 3»), se sigue mostrando el detalle de la base y la pista de siempre. Lo mismo con un vencido en un formato que la fase no acepta, un archivado o uno por revisar: no son aprobados vivos que cuenten.
+- **La fecha es la mayor de los aprobados vencidos de ese requisito**, como en `request_vehicle_document_renewal`. Se muestra en formato dd/mm, igual que en la nota de la renovación.
+- **El predicado de «vencido» está escrito una sola vez:** `and not (<la expresión de la línea del paso 4>)`. No había un helper: la línea está copiada en las siete funciones de la cuenta. El test toma la expresión de esas copias en el catálogo y exige que la función nueva la niegue tal cual. Si la línea cambia (otro huso, `current_date`), la función nueva queda en rojo hasta que la siga. Así, «vale todo el día D en La Paz» es el mismo borde que mide la sonda del paso 4.
+- **Se cruza por etiqueta.** `missing_doc` es la etiqueta de `_doc_requirement_shortfall`, la misma de `missing_docs`. El lector (`getVehicleOutOfRule`) sólo agrega detalle a las etiquetas que `vehicle_out_of_rule` ya nombró: las dos lecturas no son atómicas, y no se inventa nada. Si no faltan documentos, no pregunta. Un error en cualquiera de las dos lecturas lanza.
+- **El gate es el de `vehicle_out_of_rule`:** autenticado, no bloqueado y `can_access_vehicle_logistics`. Sin acceso devuelve vacío, igual que si no hubiera nada. También devuelve vacío en la papelera, sin fase o en una fase final, como pide el diseño.
+- **Un tipo «Pedir la renovación» dice lo mismo.** El botón de pedirla vive en el cajón Documentos, y el aviso sigue sin acciones.
+- **Un tipo que no vence, con un aprobado con fecha pasada, dice «venció».** La fecha es opcional en cualquier documento desde el paso 4, y la regla del paso 4 ya no cuenta ese documento. Decir «falta» sería justo el error que esto corrige. Sin fecha, un tipo que no vence nunca dice «venció».
+- **La pantalla** agrega `docDetails` a `PhaseOutOfRuleNotice`, con el mismo modelo que `fieldDetails`. China y Repuestos no lo pasan, y sin él el HTML es el de antes byte a byte: el snapshot se capturó con el componente anterior al cambio. El detalle logístico lo recibe por `outOfRuleDocDetails`. El inspector de `/configuracion/flujos` queda como está.
+
+**Medido** (`test/sql-parity/fuera-de-regla-vencidos-probe.ts`, 17 casos, cada uno en su fase): faltante; vencido ayer (D+1) contra vence hoy (D); dos vencidos (gana la fecha más reciente); vencido más vigente bajo el mínimo; mínimo inalcanzable; sobrantes; otro formato; aprobado sin fecha de un tipo que vence (cuenta y no dice «venció»); tipo que no vence, sin fecha y con fecha pasada; archivado; por revisar y rechazado; dos requisitos (uno vencido y otro faltante); tipo de pedir; requisito que sólo avisa. En todos, cada «venció» es una etiqueta de `missing_docs`. El gate, con actores del seed: el dueño la lee; un asesor sin acceso recibe vacío, igual que con `vehicle_out_of_rule`; el bloqueado y anon reciben 42501; la papelera, sin fase, la fase final y un id inexistente dan vacío. `verify:leaks` suma la F47: quien tiene las claves de logística pero no ve el vehículo no lee nada, y el asesor que lo ve por su lead sí.
+
+**Tests existentes editados: 2 archivos.**
+
+- **`documentos-vencidos.sql-parity`:** la migración del paso 4 ahora la siguen las dos del paso 5 **y** ésta. Las listas de funciones que nombran `vehicle_documents` y `expires_on` suman la nueva, decidida («no es la cuenta: lee los vencidos para el aviso»).
+- **`documentos-renovacion.sql-parity`:** el par del paso 5 deja de ser lo último del orden.
+
+Los demás cambios en tests son nuevos casos en archivos que ya existían: el snapshot y el caso con `docDetails` en `phase-out-of-rule-notice.test.tsx`, `expiredDocHint` en `phase-out-of-rule.test.ts` y un `describe` en `documentos-vencidos.spec.ts`. Aparte, `trash-readers.ts` clasifica la función como `filtra`, y `manifest.ts`, `catalog.ts` y `build-snapshot.ts` enganchan la sonda.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types`: la firma nueva, nada más. `gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6716 verdes y 1 skip (el generador opt-in de siempre), 38 más que el paso 5.
+- `rbac-smoke --check`, medido antes de cualquier e2e: idéntico.
+- `pnpm verify:demo`: los siete en 0 FAIL. `verify:leaks` da 843 OK (834 de antes más los 9 de la F47).
+- `pnpm test:e2e`: **279 de 279** en 12,7 min, en una sola corrida y sin reintentos (278 de antes más el nuevo de `documentos-vencidos.spec.ts`). Fue la segunda corrida completa, sobre un `db reset` nuevo. En la primera (278 de 279) falló justo el nuevo, por el test y no por la app. El aviso ya decía «venció el …» en las dos fichas a 375 px, pero al subir el vigente, el calendario de «Vence el *» se cerraba apenas se abría. Con un tipo que vence aparece «Emitido el», el campo queda al borde del cajón, y el clic de Playwright desplaza el cuerpo del cajón para alcanzarlo. Ese scroll llega un frame después y cierra el `DateTimePicker`, que se cierra con cualquier scroll. Medido: un primer clic abre y cierra, el segundo abre bien. El test centra el selector y espera dos frames antes de hacer clic, sin reintentos ni tiempos más largos. El cierre por scroll del `DateTimePicker` dentro de un cajón con scroll no se tocó: está fuera de este paso.
+
+**Fuera de este paso, escrito y no hecho:** la fecha al subir documentos comunes de embarque o declaración, el aprobado sin fecha que no frena el aviso, `_trash_purge_one` y los pagos del admin.

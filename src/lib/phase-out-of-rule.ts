@@ -80,6 +80,18 @@ export function docHint(doc: string): string {
     : 'falta, subilo y aprobalo en Documentos'
 }
 
+/**
+ * Qué hacer con un documento que falta PORQUE su aprobado venció (`vehicle_out_of_rule_expired_docs`,
+ * 20261008170000; sólo la ficha USA): se renueva subiendo uno nuevo. `expiredOn` es `YYYY-MM-DD` y se
+ * dice `dd/mm`, como la nota de «Pedí la renovación de «Póliza» (vence el 12/11)»; sin `Date`: no hay
+ * huso que corra el día. También en un tipo «Pedir la renovación»: el botón de pedirla vive en
+ * Documentos.
+ */
+export function expiredDocHint(expiredOn: string): string {
+  const [, month, day] = expiredOn.split('-')
+  return `venció el ${day}/${month}, subí uno nuevo y aprobalo en Documentos`
+}
+
 /** Qué hacer con un dato que falta. */
 export const FIELD_HINT = 'falta, cargalo'
 

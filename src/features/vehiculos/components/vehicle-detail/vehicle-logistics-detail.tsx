@@ -178,6 +178,7 @@ export function VehicleLogisticsDetail({
   containerWindow,
   outOfRule = null,
   outOfRuleFieldDetails = {},
+  outOfRuleDocDetails = {},
   waits = [],
   canWriteTransport,
   onSaveTransport,
@@ -257,6 +258,8 @@ export function VehicleLogisticsDetail({
   outOfRule?: EntityOutOfRule | null
   /** Etiqueta de un dato fuera de regla → su detalle (el umbral de chapería), para el aviso. */
   outOfRuleFieldDetails?: Readonly<Record<string, string>>
+  /** Etiqueta de un documento fuera de regla → «venció el 12/11, subí uno nuevo…», para el aviso. */
+  outOfRuleDocDetails?: Readonly<Record<string, string>>
   /** H10: sus esperas a Repuestos (frenan, se cumplen, o no aplican y por qué); vacío = no hay panel. */
   waits?: readonly WaitEntry[]
   canWriteTransport: boolean
@@ -455,6 +458,7 @@ export function VehicleLogisticsDetail({
         <PhaseOutOfRuleNotice
           outOfRule={outOfRule}
           fieldDetails={outOfRuleFieldDetails}
+          docDetails={outOfRuleDocDetails}
         />
       )}
 

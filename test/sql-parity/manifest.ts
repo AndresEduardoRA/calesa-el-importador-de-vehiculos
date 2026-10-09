@@ -575,6 +575,9 @@ export const MANIFEST_FUNCTIONS = [
   '_document_renewal_recipient_ok',
   'vehicle_document_renewal_recipients',
   'request_vehicle_document_renewal',
+  // logistica/lib/fuera-de-regla-vencidos.sql-parity.test.ts (20261008170000): qué documentos de
+  // «fuera de regla» faltan porque vencieron.
+  'vehicle_out_of_rule_expired_docs',
 ] as const
 
 /**
