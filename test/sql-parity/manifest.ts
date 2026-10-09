@@ -828,6 +828,12 @@ export const MANIFEST_POLICIES = [
   // H8: lo que leen las dos claves de aduana, con la misma regla.
   'customs_declaration_vehicles: leer',
   'vehicle_expenses: leer',
+  // 20261008180000 (vehiculos/lib/payments-admin.sql-parity.test.ts): el admin registra y edita pagos
+  // como el owner; eliminar sigue siendo sólo del owner, y la lectura no cambia.
+  'vehicle_payments: insertar admin y owner',
+  'vehicle_payments: editar admin y owner',
+  'vehicle_payments: eliminar solo owner',
+  'vehicle_payments: leer',
 ] as const
 
 /**
@@ -912,6 +918,10 @@ export const MANIFEST_TABLE_POLICIES = [
   // reabriría.
   'shipments',
   'shipment_vehicles',
+  // 20261008180000 (vehiculos/lib/payments-admin.sql-parity.test.ts): las cinco de siempre, dos con
+  // otro nombre. Una política de DELETE o una `FOR ALL` nueva, con cualquier nombre, le devolvería al
+  // admin el borrado que el dueño se reservó.
+  'vehicle_payments',
 ] as const
 
 /**

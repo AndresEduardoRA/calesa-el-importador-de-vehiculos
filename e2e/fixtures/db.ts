@@ -6715,6 +6715,32 @@ export function paymentPurposes(vehicleId: string): string[] {
   return out ? out.split(',') : []
 }
 
+/** El presupuesto de chapería cargado por detrás de la app (la tarjeta tiene su propio spec). */
+export function setBodyworkBudget(
+  vehicleId: string,
+  amount: number,
+  currency: 'USD' | 'BOB',
+): void {
+  psql(`
+    insert into vehicle_bodywork (vehicle_id, budget_amount, budget_currency)
+    values ('${vehicleId}', ${amount}, '${currency}')`)
+}
+
+/**
+ * Quién figura en `audit_logs` por cada alta y edición de los pagos del vehículo
+ * (`log_payment_changes`): `acción=email`, ordenados.
+ */
+export function paymentAuditActors(vehicleId: string): string[] {
+  const out = psql(`
+    select string_agg(a.action::text || '=' || p.email, ',' order by a.action::text, p.email)
+      from audit_logs a
+      join vehicle_payments vp on vp.id = a.target_id
+      join profiles p on p.id = a.actor_id
+     where vp.vehicle_id = '${vehicleId}'
+       and a.action in ('vehicle_payment_created', 'vehicle_payment_updated')`)
+  return out ? out.split(',') : []
+}
+
 // ── Chapería como requisito (paso 3b de chapería/llegadas/vencimientos) ──────────────────────
 
 export interface BodyworkRequirementFixture {

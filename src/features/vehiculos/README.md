@@ -250,11 +250,33 @@ criterio que el resto de `getVehicleDetailData`.
   `defaultValue`, ver README de `logistica` para el detalle del doble modo)
   — la action sigue leyendo `FormData.get('expense_date')` como string
   `"YYYY-MM-DD"`, sin cambios.
-- **Pagos** (`vehicle-detail/payments-panel.tsx` + `add-payment.tsx`) — solo
-  alta, vía `actions/actions.ts` (`addVehiclePayment`). `payment_date`, igual
-  que `expense_date`, es un `DateTimePicker mode="date"` no controlado —
+- **Pagos** (`vehicle-detail/payments-panel.tsx` + `add-payment.tsx`) — alta
+  vía `actions/actions.ts` (`addVehiclePayment`), marcar/desmarcar «chapería»
+  (`setVehiclePaymentPurpose`) y la devolución (`setPaymentRefund`, RPC
+  `set_payment_refund`). `payment_date`, igual que `expense_date`, es un
+  `DateTimePicker mode="date"` no controlado —
   `defaultValue={parseDateOnly(boliviaToday())}` porque este formulario solo
   crea (no hay `payment` existente que precargar).
+  - **Quién escribe** (decisión del dueño, 2026-10-08,
+    `20261008180000_pagos_admin.sql`): registran y editan pagos el **dueño y el
+    admin** no bloqueado, siempre a su propio nombre
+    (`created_by = auth.uid()`). **Eliminar sigue siendo sólo del dueño**: la política de
+    DELETE no cambió, y la de editar le prohíbe al admin dejar `deleted_at`
+    puesto (el borrado suave por la puerta de editar). La pantalla no ofrece
+    eliminar a nadie. El acordeón «Pagos» se monta sólo para admin y dueño
+    (`isAdminOrOwner`, perspectiva ya aplicada): lo que se ve es lo que la
+    base deja. La lectura no cambió (admin y dueño, todos los vivos; el resto,
+    los de leads que ven).
+  - **El flujo toca una sola tabla.** `addVehiclePayment` inserta en
+    `vehicle_payments` y nada más: no sube comprobante ni crea gasto (eso es
+    `registerCustomsTaxPayment` de `logistica`, los tributos de una DUI, con
+    sus claves `logistics.*`). La auditoría la escribe el trigger
+    `log_payment_changes` (DEFINER): autor `created_by` en el alta y
+    `auth.uid()` en la edición. La conducta por rol la fija la sonda
+    `test/sql-parity/pagos-admin-probe.ts`
+    (`lib/payments-admin.sql-parity.test.ts`); la pantalla, `e2e/pagos-admin.spec.ts`.
+  - **Fuera de este panel, sigue sólo del dueño:** `confirm_reservation` (la
+    reserva ganadora, que de paso crea el pago del anticipo) y eliminar pagos.
 - **Relaciones** — la ficha logística conserva cliente y cotizaciones. El cajón que antes se
   llamaba `Viaja con` pasó a llamarse `Relaciones`. La tarjeta `Pertenece a` y los enlaces
   al embarque y a la declaración se retiraron por la política de visibilidad de Logística

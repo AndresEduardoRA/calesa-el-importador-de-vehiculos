@@ -39,7 +39,7 @@ export function PaymentsPanel({
   isAdminOrOwner: boolean
   onAddPayment: (fd: FormData) => Promise<ActionResult>
   onSetRefund?: (paymentId: string, fd: FormData) => Promise<ActionResult>
-  /** Marca o desmarca un pago como de chapería (hoy sólo el dueño, por la RLS de pagos). */
+  /** Marca o desmarca un pago como de chapería (el dueño y el admin, por la RLS de pagos). */
   onSetPurpose?: (
     paymentId: string,
     purpose: VehiclePaymentPurpose,

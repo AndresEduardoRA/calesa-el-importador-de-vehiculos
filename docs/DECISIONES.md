@@ -12362,3 +12362,47 @@ Los demás cambios en tests son nuevos casos en archivos que ya existían: el sn
 - `pnpm test:e2e`: **286 de 286** en 14,6 min, en una sola corrida y sin reintentos (279 de antes más los siete de `documento-comun-vence.spec.ts`). Fue la **tercera** corrida completa. La primera dio 285 de 286: falló `flujos-esperas-pantalla.spec.ts:96` («Pasar a solo avisa» no apareció en 5 s). La segunda, sobre un `db reset` nuevo, dio 284 de 286: fallaron dos de `china-documentos.spec.ts` (el aviso del catálogo y la unidad que se bloquea). Ninguna toca documentos comunes, y las dos specs, corridas solas, pasan (la primera dos veces seguidas). Con otros proyectos de esta máquina corriendo sus `next-server` (carga ~6), lo más probable es contención, pero no se midió la causa: el fallo cambió de spec en cada corrida, y la tercera, sobre otro `db reset`, dio todo verde. No se subió ningún tiempo de espera ni se marcó nada como flaky.
 
 **Fuera de este paso, escrito y no hecho:** el aprobado sin fecha que no frena el aviso, `_trash_purge_one` y los pagos del admin.
+
+## 2026-10-08 — El admin registra y edita pagos de vehículo; eliminar sigue siendo sólo del dueño
+
+**Decisión del dueño.** El rol admin registra y edita pagos de vehículo (`vehicle_payments`) igual que el dueño. **Eliminar sigue siendo sólo del dueño**: es plata, y por defecto se queda del lado conservador. `set_payment_refund` ya admitía admin y dueño y no se tocó. Cierra el «defecto que ya existía» del paso 2 de la chapería: el acordeón «Pagos» de la ficha USA se le mostraba al admin («Registrar pago», «Marcar como chapería») y la base se lo rechazaba, y el % pagado de la chapería sale de estos pagos.
+
+**Qué se tocó: dos políticas** (`20261008180000_pagos_admin.sql`, aditiva, en `BEGIN … COMMIT`, con un `DO` que aborta sin `20261008170000`; al final del orden de aplicación manual). «insertar solo owner» e «editar solo owner» pasan a «insertar admin y owner» y «editar admin y owner». La rama del dueño es la de antes, carácter por carácter. La del admin lleva dos condiciones que no tiene la del dueño, y por eso no se escribió `get_my_role() in ('admin','owner')` a secas:
+
+- **No bloqueado.** `get_my_role()` no mira `profiles.is_blocked`. Con el `in (...)` a secas, un admin bloqueado (negado hasta ahora por no ser dueño) habría pasado a escribir pagos. Se usa la forma de las políticas del chat. Al dueño no se le agregó: un dueño puede bloquear a otro, y cambiarlo habría sido tocar al dueño.
+- **Editar no es eliminar.** El borrado de un pago es suave (`deleted_at`). Con `WHERE`, «leer» ya impide dejar la fila borrada (la fila nueva tiene que seguir visible; eso es de antes y también frena al dueño). Pero un `PATCH` sin filtro no lee y sólo mira la política de UPDATE: sin la guarda, el admin habría podido borrar todos los pagos por la puerta de editar. El `WITH CHECK` de su rama exige `deleted_at IS NULL`. La sonda lo mide (`softDeleteAll`).
+
+El alta sigue exigiendo `created_by = auth.uid()` a los dos. «eliminar solo owner», «leer» y la RESTRICTIVE de la papelera no cambiaron: el admin ya leía todos los pagos vivos y no ve ni uno más.
+
+**El flujo de «Registrar pago» toca una sola tabla.** El pedido suponía que el alta insertaba también un documento y un gasto, con rollback. Eso es `registerCustomsTaxPayment` de `logistica` (los tributos de una DUI en `vehicle_expenses` + `vehicle_documents`, con las claves `logistics.expense.write` y `logistics.document.write`), que es otro flujo. `addVehiclePayment` inserta en `vehicle_payments` y nada más. Lo que corre al escribir: `log_payment_changes` (DEFINER, escribe `audit_logs`: autor `created_by` en el alta y `auth.uid()` en la edición) y `set_updated_at` (sólo toca `NEW`). Ninguno frena a nadie. Marcar como chapería (`setVehiclePaymentPurpose`) es un `UPDATE` directo bajo la misma RLS.
+
+**Compuertas «sólo dueño» encontradas que no son de este flujo, sin tocar:** «eliminar solo owner» (la decisión), y `confirm_reservation`, que confirma la reserva ganadora y de paso crea el pago del anticipo. Es la reserva, no el registro de un pago. Se anota también, sin tocarlo: `addVehiclePayment` con «Confirmado» no llena `confirmed_by`/`confirmed_at`, y la pantalla no tiene cómo confirmar un pago después (la base sí lo deja: la sonda confirma uno como admin).
+
+**La pantalla ya era coherente con la base nueva.** El acordeón «Pagos» se monta sólo con `isAdminOrOwner`, sobre la perspectiva, y la perspectiva sólo ofrece roles dominados (un admin no puede verse como dueño). No hay botón de eliminar pagos para nadie. Cambió el texto del rechazo de `setVehiclePaymentPurpose` («sólo el dueño y los administradores editan pagos…») y los comentarios que decían «hoy sólo el dueño».
+
+**Redes.**
+
+- `test/sql-parity/pagos-admin-probe.ts` (en `gen:sql-snapshot`) + `vehiculos/lib/payments-admin.sql-parity.test.ts`: los seis casos de escritura (alta, alta a nombre de otro, marcar chapería, confirmar, borrado suave con y sin `WHERE`, DELETE) como dueño, admin, admin bloqueado, un asesor que **ve** el pago (así sus 0 filas son de escribir y no de leer), el asesor bloqueado y anon. Además: lo que lee cada uno, el autor en la auditoría y el % de la chapería antes y después del pago del admin. La misma sonda, corrida con las dos políticas viejas restauradas dentro de una transacción, difiere **sólo** en la fila del admin. Las cinco políticas quedan fijadas por nombre (`MANIFEST_TABLE_POLICIES`): una de DELETE o una `FOR ALL` nueva le devolvería al admin el borrado.
+- `e2e/pagos-admin.spec.ts`: como admin, marcar como chapería un pago que ya existía y registrar uno nuevo con la casilla. El % sube en el panel ($0 → $300 → $500 de $1,000) y en la tarjeta de logística (50 %), y la auditoría lo nombra a él. Como asesor, la ficha abre sin el acordeón «Pagos».
+
+**Tests existentes editados:** `vehiculos/actions/payment-purpose-actions.test.ts` (el caso «0 filas, el admin» pasa a «0 filas: un asesor, un bloqueado o un pago borrado», con el mensaje nuevo). Además, los tres de la serie que fijaban el orden de las migraciones, ahora con ésta al final: `documentos-vencidos`, `documentos-renovacion` y `fuera-de-regla-vencidos.sql-parity.test.ts`. Los encabezados de `e2e/chaperia-tarjeta.spec.ts` y `e2e/chaperia-requisito.spec.ts` decían «el único que hoy registra pagos»; se corrigió sólo el comentario.
+
+**`rbac-smoke --check`**, medido sobre `db reset` limpio y antes de cualquier e2e, cambió en tres puntos y en nada más:
+
+- `baseline.csv`: `rls_sweep,admin,public.vehicle_payments,insert` pasa de `rls_deny,-,0,42501,rls=deny` a `blocked_other,-,0,23502,rls=allow`, igual que la línea del dueño. El barrido inserta una fila vacía: antes la RLS la frenaba (42501), ahora pasa la RLS y la frena el `NOT NULL` (23502). Las líneas de `update` del admin no cambian (`undetermined_empty_table`): el seed no trae pagos y el barrido no puede distinguir. Eso lo mide la sonda.
+- `baseline-policies.sql`: el nombre y el texto de las dos políticas reemplazadas.
+
+`verify:demo` (incluido `verify:leaks`, 843 OK): ninguna sección asumía que el admin no escribía pagos. Sus pagos se siembran como `postgres`. No se editó nada.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types`: sin cambios (no hay columnas ni funciones nuevas). `gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6744 verdes y 1 skip (el generador opt-in de siempre). Los 13 nuevos son de `payments-admin.sql-parity.test.ts`.
+- `rbac-smoke --check`: el diff de arriba, y nada más. Baseline regenerado y vuelto a medir: idéntico.
+- `pnpm verify:demo`: los siete en 0 FAIL (`verify:leaks`, 843 OK).
+- `pnpm test:e2e`: **288 de 288** en 13,1 min, en una sola corrida y sin reintentos (286 de antes más los dos de `pagos-admin.spec.ts`).
+
+**Producción no se tocó.** La migración se aplica a mano, después de `20261008170000`, con la consulta de la cabecera antes y después.
+
+**Fuera de este paso, escrito y no hecho:** el aprobado sin fecha que no frena el aviso, `_trash_purge_one`, confirmar un pago después del alta desde la pantalla (y llenar `confirmed_by`/`confirmed_at` en el alta), y `confirm_reservation`, que sigue siendo sólo del dueño.

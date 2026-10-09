@@ -947,7 +947,9 @@ Hay 32 documentos vivos y 12 tipos.
   9 de §10).
 - **Los pagos los registra sólo el dueño** (RLS por rol). El admin ve «Registrar pago» en la ficha y el alta
   le falla. Es un defecto que ya existía, no lo introduce este diseño, y no se arregla acá (§9). Para la
-  chapería significa que **sólo el dueño mueve el %**.
+  chapería significa que **sólo el dueño mueve el %**. **Resuelto el 2026-10-08** por decisión del dueño
+  (`20261008180000_pagos_admin.sql`, docs/DECISIONES.md): el admin registra y edita pagos; eliminar sigue
+  siendo sólo del dueño.
 
 ---
 
@@ -1153,7 +1155,7 @@ Son **propuestas y quedan pendientes**. Cada una trae la recomendación y qué c
 - Lo que se le paga al chapista. Sería un gasto (`vehicle_expenses`) con su categoría; no se modela acá.
 - Cambios a Finanzas, salvo que la decisión 3 lo pida.
 - Arreglar que el admin ve «Registrar pago» y el alta le falla (RLS sólo dueño). Es un defecto que ya
-  existía.
+  existía. (Hecho después de la serie: `20261008180000_pagos_admin.sql`, 2026-10-08.)
 - Programar `notify_stalled_logistics_vehicles`, que no está en el cron aplastado.
 - Llegadas en la edición en grupo. Usar «Llegada a Chile» para repuestos o para el portal. Mostrar
   vencimientos en el portal del cliente.

@@ -108,12 +108,12 @@ describe('setVehiclePaymentPurpose', () => {
     )
   })
 
-  it('la RLS no deja (0 filas, el admin): lo dice en vez de callar', async () => {
+  it('la RLS no deja (0 filas: un asesor, un bloqueado o un pago borrado): lo dice en vez de callar', async () => {
     supabaseForUpdate({ data: [], error: null })
     const res = await setVehiclePaymentPurpose(VEHICLE, PAYMENT, 'vehicle')
     expect(res).toEqual({
       error:
-        'No se pudo cambiar el pago: sólo el dueño edita pagos, y el pago tiene que seguir vivo.',
+        'No se pudo cambiar el pago: sólo el dueño y los administradores editan pagos, y el pago tiene que seguir vivo.',
     })
     expect(revalidatePath).not.toHaveBeenCalled()
   })

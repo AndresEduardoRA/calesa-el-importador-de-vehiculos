@@ -42,6 +42,7 @@ import type { ChaperiaRequisitoProbeSnapshot } from './chaperia-requisito-probe'
 import type { DocumentosVencidosProbeSnapshot } from './documentos-vencidos-probe'
 import type { DocumentosRenovacionProbeSnapshot } from './documentos-renovacion-probe'
 import type { FueraDeReglaVencidosProbeSnapshot } from './fuera-de-regla-vencidos-probe'
+import type { PagosAdminProbeSnapshot } from './pagos-admin-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
 import type { PartStockProbeSnapshot } from './part-stock-probe'
 import type { PartItemDocumentsProbeSnapshot } from './part-item-documents-probe'
@@ -317,6 +318,8 @@ export interface SchemaSnapshot {
   documentosRenovacionProbe: DocumentosRenovacionProbeSnapshot
   /** 20261008170000: el aviso «Fuera de regla» distingue el vencido del faltante, por comportamiento. */
   fueraDeReglaVencidosProbe: FueraDeReglaVencidosProbeSnapshot
+  /** 20261008180000: el admin registra y edita pagos de vehículo; eliminar, sólo el owner. */
+  pagosAdminProbe: PagosAdminProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -784,6 +787,11 @@ export function documentosRenovacionProbe(): DocumentosRenovacionProbeSnapshot {
 /** 20261008170000: el aviso «Fuera de regla» distingue el vencido del faltante, por comportamiento. */
 export function fueraDeReglaVencidosProbe(): FueraDeReglaVencidosProbeSnapshot {
   return loadSnapshot().fueraDeReglaVencidosProbe
+}
+
+/** 20261008180000: el admin registra y edita pagos de vehículo; eliminar, sólo el owner. */
+export function pagosAdminProbe(): PagosAdminProbeSnapshot {
+  return loadSnapshot().pagosAdminProbe
 }
 
 /**

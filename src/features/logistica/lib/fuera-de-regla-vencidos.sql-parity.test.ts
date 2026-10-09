@@ -70,10 +70,13 @@ function ruleLines(fn: string): string[] {
 }
 
 describe('la migración', () => {
-  it('es la última, va después del paso 5 y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
+  it('va después del paso 5, sólo la sigue la de pagos del admin, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.at(-2)).toBe(PASO_5)
+    // La de pagos del admin (vehiculos/lib/payments-admin.sql-parity.test.ts) sólo toca políticas de
+    // vehicle_payments: no redefine la función de ésta.
+    expect(files.at(-1)).toBe('20261008180000_pagos_admin.sql')
+    expect(files.at(-2)).toBe(FILE)
+    expect(files.at(-3)).toBe(PASO_5)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

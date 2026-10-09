@@ -151,9 +151,10 @@ export async function addVehiclePayment(vehicleId: string, formData: FormData) {
 
 /**
  * Marca (o desmarca) un pago ya registrado como de chapería. Hace falta para los que se cargaron
- * antes de que existiera la casilla. Escribe directo bajo la RLS de `vehicle_payments` (hoy, sólo
- * el dueño edita pagos) y lo audita `log_payment_changes`. Si la RLS no deja tocar la fila el
- * UPDATE no da error, sólo 0 filas: se pide la fila de vuelta para decirlo en vez de callar.
+ * antes de que existiera la casilla. Escribe directo bajo la RLS de `vehicle_payments` (editan
+ * pagos el dueño y el admin no bloqueado, 20261008180000) y lo audita `log_payment_changes`. Si la
+ * RLS no deja tocar la fila el UPDATE no da error, sólo 0 filas: se pide la fila de vuelta para
+ * decirlo en vez de callar.
  */
 export async function setVehiclePaymentPurpose(
   vehicleId: string,
@@ -176,7 +177,7 @@ export async function setVehiclePaymentPurpose(
   if (!data || data.length === 0) {
     return {
       error:
-        'No se pudo cambiar el pago: sólo el dueño edita pagos, y el pago tiene que seguir vivo.',
+        'No se pudo cambiar el pago: sólo el dueño y los administradores editan pagos, y el pago tiene que seguir vivo.',
     }
   }
   revalidatePath(`/vehiculos/usa/${vehicleId}`)

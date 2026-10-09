@@ -158,6 +158,7 @@ import {
   fueraDeReglaVencidosProbeSql,
   parseFueraDeReglaVencidosProbe,
 } from './fuera-de-regla-vencidos-probe'
+import { pagosAdminProbeSql, parsePagosAdminProbe } from './pagos-admin-probe'
 import {
   llegadasRealesProbeSql,
   parseLlegadasRealesProbe,
@@ -764,6 +765,9 @@ export function buildSnapshot(): SchemaSnapshot {
     fueraDeReglaVencidosProbe: parseFueraDeReglaVencidosProbe(
       psql(fueraDeReglaVencidosProbeSql()),
     ),
+    // 20261008180000 (docs/DECISIONES.md, 2026-10-08, decisión del dueño): el admin registra y edita
+    // pagos de vehículo como el owner; eliminar, sólo el owner; el resto de los roles, como antes.
+    pagosAdminProbe: parsePagosAdminProbe(psql(pagosAdminProbeSql())),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.

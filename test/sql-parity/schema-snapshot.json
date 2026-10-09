@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:4352010f3de1b5029176dadaadb1e6f872f70f47f7d10de36b8389afed2c8729",
+  "migrationsDigest": "sha256:1358b71289b0f8ac40854303338d3e7f8f13ff5cea45b809e80f13b0d482a6c1",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -13,7 +13,8 @@
     "20261008150000_documentos_vencidos.sql",
     "20261008160000_notification_type_vencimientos.sql",
     "20261008161000_documentos_vencimiento_config.sql",
-    "20261008170000_fuera_de_regla_vencidos.sql"
+    "20261008170000_fuera_de_regla_vencidos.sql",
+    "20261008180000_pagos_admin.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -2850,6 +2851,38 @@
       "withCheck": null,
       "permissive": "RESTRICTIVE"
     },
+    "vehicle_payments: editar admin y owner": {
+      "roles": ["authenticated"],
+      "table": "vehicle_payments",
+      "using": "((deleted_at IS NULL) AND ((get_my_role() = 'owner'::user_role) OR ((get_my_role() = 'admin'::user_role) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), false)))))",
+      "command": "UPDATE",
+      "withCheck": "((get_my_role() = 'owner'::user_role) OR ((get_my_role() = 'admin'::user_role) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), false)) AND (deleted_at IS NULL)))",
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_payments: eliminar solo owner": {
+      "roles": ["authenticated"],
+      "table": "vehicle_payments",
+      "using": "(get_my_role() = 'owner'::user_role)",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_payments: insertar admin y owner": {
+      "roles": ["authenticated"],
+      "table": "vehicle_payments",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((created_by = auth.uid()) AND ((get_my_role() = 'owner'::user_role) OR ((get_my_role() = 'admin'::user_role) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), false)))))",
+      "permissive": "PERMISSIVE"
+    },
+    "vehicle_payments: leer": {
+      "roles": ["authenticated"],
+      "table": "vehicle_payments",
+      "using": "((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(lead_id)))",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
     "vehicle_payments: vehículo fuera de la papelera": {
       "roles": ["public"],
       "table": "vehicle_payments",
@@ -5658,6 +5691,33 @@
       },
       {
         "name": "vehicle_notes: vehículo fuera de la papelera",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
+      }
+    ],
+    "vehicle_payments": [
+      {
+        "name": "vehicle_payments: editar admin y owner",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_payments: eliminar solo owner",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_payments: insertar admin y owner",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_payments: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_payments: vehículo fuera de la papelera",
         "command": "SELECT",
         "permissive": "RESTRICTIVE"
       }
@@ -21167,6 +21227,208 @@
         "outOfRule": 0
       },
       "inexistente": 0
+    }
+  },
+  "pagosAdminProbe": {
+    "anon": {
+      "delete": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insert": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDelete": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insertAsOther": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDeleteAll": {
+        "touched": false,
+        "sqlstate": "42501"
+      },
+      "updateConfirm": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "updatePurpose": {
+        "rows": null,
+        "sqlstate": "42501"
+      }
+    },
+    "admin": {
+      "delete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insert": {
+        "rows": 1,
+        "sqlstate": null
+      },
+      "softDelete": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insertAsOther": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDeleteAll": {
+        "touched": false,
+        "sqlstate": "42501"
+      },
+      "updateConfirm": {
+        "rows": 1,
+        "sqlstate": null
+      },
+      "updatePurpose": {
+        "rows": 1,
+        "sqlstate": null
+      }
+    },
+    "audit": {
+      "createdActor": "admin",
+      "updatedActor": "admin"
+    },
+    "owner": {
+      "delete": {
+        "rows": 1,
+        "sqlstate": null
+      },
+      "insert": {
+        "rows": 1,
+        "sqlstate": null
+      },
+      "softDelete": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "insertAsOther": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDeleteAll": {
+        "touched": true,
+        "sqlstate": null
+      },
+      "updateConfirm": {
+        "rows": 1,
+        "sqlstate": null
+      },
+      "updatePurpose": {
+        "rows": 1,
+        "sqlstate": null
+      }
+    },
+    "reads": {
+      "admin": 2,
+      "owner": 2,
+      "total": 2,
+      "advisor": 2
+    },
+    "advisor": {
+      "delete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insert": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDelete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertAsOther": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDeleteAll": {
+        "touched": false,
+        "sqlstate": null
+      },
+      "updateConfirm": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "updatePurpose": {
+        "rows": 0,
+        "sqlstate": null
+      }
+    },
+    "premise": {
+      "advisorSeesPayment": true,
+      "blockedAdminIsAdmin": true,
+      "blockedAdminIsBlocked": true,
+      "blockedAdvisorIsBlocked": true
+    },
+    "bodywork": {
+      "paidPctAfter": 50,
+      "paidPctBefore": 0
+    },
+    "blockedAdmin": {
+      "delete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insert": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDelete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertAsOther": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDeleteAll": {
+        "touched": false,
+        "sqlstate": null
+      },
+      "updateConfirm": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "updatePurpose": {
+        "rows": 0,
+        "sqlstate": null
+      }
+    },
+    "blockedAdvisor": {
+      "delete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insert": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDelete": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "insertAsOther": {
+        "rows": null,
+        "sqlstate": "42501"
+      },
+      "softDeleteAll": {
+        "touched": false,
+        "sqlstate": null
+      },
+      "updateConfirm": {
+        "rows": 0,
+        "sqlstate": null
+      },
+      "updatePurpose": {
+        "rows": 0,
+        "sqlstate": null
+      }
     }
   },
   "partVehicleArrivalProbe": {

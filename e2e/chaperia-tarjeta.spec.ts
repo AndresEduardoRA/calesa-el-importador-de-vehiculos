@@ -21,7 +21,8 @@ import {
  *  - dos pestañas editan a la vez: la segunda recibe el conflicto (PT409) y la pantalla invita a
  *    recargar, sin pisar lo de la primera.
  *
- * Corre como el dueño (el único que hoy registra pagos, por la RLS de `vehicle_payments`). La tasa
+ * Corre como el dueño (registran pagos el dueño y el admin, por la RLS de `vehicle_payments`; el
+ * camino del admin lo prueba `pagos-admin.spec.ts`). La tasa
  * es la del seed: dólar paralelo Bs 12,00.
  */
 

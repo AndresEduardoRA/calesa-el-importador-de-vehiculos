@@ -2550,13 +2550,17 @@ CREATE POLICY "vehicle_notes: vehículo fuera de la papelera"
    FROM vehicles v
   WHERE ((v.id = vehicle_notes.vehicle_id) AND (v.deleted_at IS NULL)))));
 
-CREATE POLICY "vehicle_payments: editar solo owner"
+CREATE POLICY "vehicle_payments: editar admin y owner"
   ON public.vehicle_payments
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((deleted_at IS NULL) AND (get_my_role() = 'owner'::user_role)))
-  WITH CHECK ((get_my_role() = 'owner'::user_role));
+  USING (((deleted_at IS NULL) AND ((get_my_role() = 'owner'::user_role) OR ((get_my_role() = 'admin'::user_role) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), false))))))
+  WITH CHECK (((get_my_role() = 'owner'::user_role) OR ((get_my_role() = 'admin'::user_role) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), false)) AND (deleted_at IS NULL))));
 
 CREATE POLICY "vehicle_payments: eliminar solo owner"
   ON public.vehicle_payments
@@ -2565,12 +2569,14 @@ CREATE POLICY "vehicle_payments: eliminar solo owner"
   TO authenticated
   USING ((get_my_role() = 'owner'::user_role));
 
-CREATE POLICY "vehicle_payments: insertar solo owner"
+CREATE POLICY "vehicle_payments: insertar admin y owner"
   ON public.vehicle_payments
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((get_my_role() = 'owner'::user_role) AND (created_by = auth.uid())));
+  WITH CHECK (((created_by = auth.uid()) AND ((get_my_role() = 'owner'::user_role) OR ((get_my_role() = 'admin'::user_role) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), false))))));
 
 CREATE POLICY "vehicle_payments: leer"
   ON public.vehicle_payments

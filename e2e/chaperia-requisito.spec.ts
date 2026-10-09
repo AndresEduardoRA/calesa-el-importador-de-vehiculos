@@ -23,7 +23,8 @@ import {
  *  3. un pago de chapería confirmado en la ficha comercial lo destraba y el vehículo pasa;
  *  4. la devolución de ese pago NO se rechaza: el vehículo sigue en la fase y queda «fuera de regla».
  *
- * Corre como el dueño (el único que hoy registra pagos, por la RLS de `vehicle_payments`).
+ * Corre como el dueño (registran pagos el dueño y el admin, por la RLS de `vehicle_payments`; el
+ * camino del admin lo prueba `pagos-admin.spec.ts`).
  */
 
 const LABEL = 'Chapería pagada (umbral)'
