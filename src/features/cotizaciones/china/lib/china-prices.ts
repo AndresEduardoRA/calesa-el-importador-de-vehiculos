@@ -1,4 +1,7 @@
-import type { ChinaInputs } from '@/features/cotizaciones/china/lib/build-quote-china'
+import {
+  chinaPurchase,
+  type ChinaInputs,
+} from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/types'
 
 /**
@@ -36,4 +39,33 @@ export function withMsrp<T extends Prices>(state: T, msrp: number): T {
 /** Escribe la compra y la desvincula: desde acá mover la compra no mueve la póliza. */
 export function withPurchase<T extends Prices>(state: T, purchase: number): T {
   return { ...state, purchase_china: purchase }
+}
+
+/**
+ * Edición de la celda MSRP, respuesta «Sí» (afecta a la compra): MSRP nuevo y la
+ * compra vuelve a quedar vinculada, o sea vale el MSRP. Es lo que hacía la
+ * celda antes de preguntar.
+ */
+export function withMsrpLinkedPurchase<T extends Prices>(
+  state: T,
+  msrp: number,
+): T {
+  return { ...state, fob_or_msrp: msrp, purchase_china: null }
+}
+
+/**
+ * Edición de la celda MSRP, respuesta «No» (no afecta a la compra): MSRP nuevo
+ * y la compra se queda con el valor que tenía en este momento. Vinculada, pasa
+ * a ser esa cifra fija; ya desvinculada, no se toca. La póliza por fórmula
+ * sigue al MSRP nuevo y la manual no cambia (lo resuelve el motor).
+ */
+export function withMsrpFrozenPurchase<T extends Prices>(
+  state: T,
+  msrp: number,
+): T {
+  return {
+    ...state,
+    fob_or_msrp: msrp,
+    purchase_china: chinaPurchase(state),
+  }
 }

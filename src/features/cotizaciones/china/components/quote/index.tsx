@@ -29,6 +29,7 @@ import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/qu
 import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catalog-tab'
 import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-total-summary-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
+import { MsrpCell } from '@/features/cotizaciones/china/components/quote/msrp-cell'
 import {
   POLICY_MANUAL_DISABLED_REASON,
   PolicyCell,
@@ -132,6 +133,7 @@ export function ChinaQuote({
     update,
     // setKind,
     setMsrp,
+    applyMsrp,
     effectivePurchase,
     computed,
     taxBaseAfterGa,
@@ -494,16 +496,11 @@ export function ChinaQuote({
               </div>
 
               {/* MSRP */}
-              <XCell
+              <MsrpCell
                 label={live ? 'PRECIO BASE' : 'VALOR TABLA MSRP'}
                 value={state.fob_or_msrp}
-                onChange={(v) =>
-                  update({
-                    fob_or_msrp: v,
-                    purchase_china: null,
-                  })
-                }
-                color="yellow"
+                purchase={effectivePurchase}
+                onApply={applyMsrp}
               />
 
               {/* Factor DP */}
@@ -530,7 +527,8 @@ export function ChinaQuote({
           </div>
 
           <div className="space-y-3">
-            {/* Precio negociado: espejo del MSRP; al editarlo se desvincula. */}
+            {/* Compra en China: vinculada vale el MSRP; al editarla se desvincula y
+                deja de mover la póliza, que sigue al MSRP. */}
             <div>
               <XCell
                 label="Compra en china"
@@ -541,7 +539,8 @@ export function ChinaQuote({
               {state.purchase_china !== null && (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-orange-600 dark:text-orange-400">
                   <span>
-                    Ahora se usa el precio de compra en China en lugar del MSRP.
+                    La compra en China es independiente del MSRP. La póliza se
+                    calcula con el MSRP.
                   </span>
                   <button
                     type="button"

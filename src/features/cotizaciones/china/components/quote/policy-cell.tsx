@@ -41,7 +41,11 @@ export function PolicyCell({
   manual: boolean
   /** «Sí» del modal, o editar la celda estando ya en manual. */
   onMakeManual: (v: number) => void
-  /** «No» del modal: despejar el MSRP para que la fórmula dé ese valor. */
+  /**
+   * «No» del modal: despeja el MSRP (la base de la fórmula) para que la
+   * fórmula dé ese valor. La compra lo sigue sólo si está vinculada. El nombre
+   * es histórico: antes se despejaba la compra.
+   */
   onAdjustPurchase: (v: number) => void
   /** «Volver a calcular póliza». */
   onRecalculate: () => void
@@ -110,8 +114,9 @@ export function PolicyCell({
             {fmtUsd(pending ?? 0, live, 2)}; la compra no cambia.
           </li>
           <li>
-            <strong>No:</strong> se ajusta la compra en China para que la
-            fórmula dé {fmtUsd(pending ?? 0, live, 2)}.
+            <strong>No:</strong> se ajusta el MSRP para que la fórmula dé{' '}
+            {fmtUsd(pending ?? 0, live, 2)}; la compra lo sigue solo si está
+            vinculada al MSRP.
           </li>
         </ul>
         <div className="mt-4 flex justify-end gap-2">

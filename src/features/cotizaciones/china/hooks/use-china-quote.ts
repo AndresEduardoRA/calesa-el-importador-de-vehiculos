@@ -13,6 +13,8 @@ import {
 import {
   chinaPricesFromPrefill,
   withMsrp,
+  withMsrpFrozenPurchase,
+  withMsrpLinkedPurchase,
 } from '@/features/cotizaciones/china/lib/china-prices'
 import {
   saveChinaQuote,
@@ -157,6 +159,18 @@ export function useChinaQuote({
   // está desvinculada, solo cambia el MSRP.
   const setMsrp = useCallback(
     (v: number) => setState((prev) => withMsrp(prev, v)),
+    [],
+  )
+
+  // Respuesta del modal de la celda MSRP. Se resuelve sobre el estado vigente
+  // al aplicar, así «No» congela la compra que había en ese momento.
+  const applyMsrp = useCallback(
+    (v: number, affectsPurchase: boolean) =>
+      setState((prev) =>
+        affectsPurchase
+          ? withMsrpLinkedPurchase(prev, v)
+          : withMsrpFrozenPurchase(prev, v),
+      ),
     [],
   )
 
@@ -506,6 +520,7 @@ export function useChinaQuote({
     update,
     setKind,
     setMsrp,
+    applyMsrp,
     effectivePurchase,
     computed,
     taxBaseAfterGa,
