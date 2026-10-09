@@ -12630,3 +12630,18 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 **Por qué sólo cuando difiere**: ausente = igual a la compra, que es exactamente lo que valen todas las cotizaciones existentes (ninguna tiene la clave). Así se reabren y recotizan con el mismo total sin migrar nada, y una cotización vinculada queda con un snapshot byte-idéntico al de antes. Escribirlo siempre habría duplicado el número en el caso normal y obligado a decidir qué significa «sin `msrp`» en las viejas. `buildChinaPrefillParams` emite `msrp` sólo si el snapshot lo trae, y `useChinaQuote` arranca desvinculado cuando el MSRP del prefill difiere de la compra.
 
 **Lo que no cambia**: la tarjeta, el export y `chinaNominalTotalUsd` siguen mostrando la compra como «COMPRA EN CHINA» (el MSRP no se agrega a la tarjeta); la identidad entre `chinaNominalTotalUsd` y `total_usd` sigue valiendo. La entrada de la póliza manual de arriba no se contradice: allí «la póliza manual no toca la compra» sigue siendo cierto, y ahora además no depende del MSRP.
+
+## 2026-10-09 — Perfil público de un asesor: se carga desde el CRM, y el interruptor no se prende a medias
+
+**Problema**: `web.asesores` exige `is_public_profile`, `is_active`, no bloqueado, `handle` y `role = 'advisor'`, y el sitio además `public_whatsapp`. El CRM sólo tenía el interruptor: handle, cargo y WhatsApp se cargaban por SQL, y un asesor con el interruptor prendido pero sin esos datos simplemente no aparecía (caso real del demo: `miguel-torrez`, publicado sin WhatsApp).
+
+**Qué se hizo**: `PublicProfileCard` en el drawer del equipo (interruptor + lista «aparece en el sitio» + formulario de datos públicos) sobre `updatePublicProfile()`. Las reglas viven en `configuracion/lib/public-profile.ts`, pura y compartida por formulario, servidor y tests. Sin cambios de esquema ni de trigger.
+
+**Decisiones que restringen el código**:
+
+- **El gate de «faltan handle/WhatsApp» vale sólo para `role = 'advisor'`.** El interruptor es el mismo que habilita firmar guías (2026-09-15); exigirle WhatsApp a un admin que sólo firma guías rompería ese uso. Un no asesor prende como siempre y el checklist le dice «No es asesor».
+- **Guardar no puede dejar activo a un asesor sin handle o WhatsApp** (`saveBlockReason`); se pide apagar primero. Alternativa descartada: apagar el interruptor solo al vaciar el campo — un cambio de visibilidad como efecto lateral de editar un texto.
+- **Los datos públicos se escriben sólo sobre asesores** (el `UPDATE` también filtra `role = 'advisor'`, por si el rol cambia entre la lectura y la escritura). El handle de un no asesor lo edita la propia persona en `/perfil`.
+- **`bio`, `social_fb` y `social_tiktok` no están en este formulario**: ya los edita la persona en `/perfil`, y dos editores sobre las mismas columnas se pisarían.
+- **El formato del handle se comparte** (`perfil/lib/handle.ts`, dirección `configuracion → perfil` por una `lib/` sin estado) y ahora exige también el largo 3-50 de `handle_format`; antes `/perfil` dejaba pasar 1-2 caracteres y la base los rechazaba con el texto crudo del CHECK.
+- **Hay que seguir sin revalidar el sitio a mano**: lo hace `trg_profiles_revalidate` y todas las columnas de este formulario están en su lista.

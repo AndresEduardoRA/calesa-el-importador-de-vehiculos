@@ -2,6 +2,14 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { checkAdminOrOwner } from '@/features/auth/lib/auth'
+import {
+  describeFieldErrors,
+  publishBlockReason,
+  saveBlockReason,
+  validatePublicProfileInput,
+  type PublicProfileInput,
+} from '@/features/configuracion/lib/public-profile'
 
 export interface EquipoActionResult {
   ok?: boolean
@@ -109,6 +117,9 @@ export async function reassignAdvisor(
   }
 }
 
+const NO_PERMISSION_ON_PERSON =
+  'No se pudo actualizar: no tenés permiso sobre esta persona.'
+
 /**
  * Prende/apaga `profiles.is_public_profile` — el toggle "Perfil público del
  * sitio" de `PersonDrawer`. Escritura directa contra la tabla, sin RPC: las
@@ -119,12 +130,42 @@ export async function reassignAdvisor(
  * directo. Ver `docs/DECISIONES.md` (2026-09-15, "Firmar una guía vs.
  * aparecer como asesor: un solo permiso, no dos") para qué implica prender
  * este flag y por qué no se dividió en dos.
+ *
+ * **Apagar nunca se bloquea. Prender, para un asesor, exige que ya tenga
+ * handle y WhatsApp público cargados** (`publishBlockReason`): sin ellos el
+ * perfil simplemente no aparecería en el sitio. Lo decide el servidor leyendo
+ * la fila, no lo que el cliente crea que hay. Los otros roles prenden igual:
+ * para ellos el flag sólo habilita firmar guías.
  */
 export async function setPublicProfile(
   userId: string,
   isPublic: boolean,
 ): Promise<EquipoActionResult> {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
   const supabase = await createClient()
+
+  if (isPublic) {
+    const { data: target, error: readError } = await supabase
+      .from('profiles')
+      .select('role, handle, public_whatsapp')
+      .eq('id', userId)
+      .maybeSingle()
+    if (readError) {
+      return { error: readError.message }
+    }
+    if (!target) {
+      return { error: 'No se encontró a la persona.' }
+    }
+    const blocked = publishBlockReason(target)
+    if (blocked) {
+      return { error: blocked }
+    }
+  }
+
   const { data, error } = await supabase
     .from('profiles')
     .update({ is_public_profile: isPublic })
@@ -139,15 +180,92 @@ export async function setPublicProfile(
     // admin que intente esto sobre el dueño no rompe nada, pero el UPDATE
     // afecta cero filas sin que Supabase lo reporte como error — sin este
     // chequeo el toggle parecería haber funcionado sin haber tocado nada.
-    return {
-      error: 'No se pudo actualizar: no tenés permiso sobre esta persona.',
-    }
+    return { error: NO_PERMISSION_ON_PERSON }
   }
   revalidatePath('/configuracion/equipo')
   // El formulario de guías lee `profiles.is_public_profile` para ofrecer
   // autor — mismo precedente que `setUserBlocked` revalidando `/configuracion`
   // porque el hub muestra metadata derivada.
   revalidatePath('/configuracion/sitio-web/guias')
+  return { ok: true }
+}
+
+/**
+ * Carga los datos públicos de un **asesor** (usuario, cargo, WhatsApp,
+ * especialidades, «desde», orden) desde el drawer del equipo, sin SQL.
+ *
+ * Todo se decide acá, no en el cliente: `validatePublicProfileInput` es la
+ * misma función que usa el formulario para avisar en vivo, pero el servidor la
+ * corre de nuevo sobre lo que le llegó. Además:
+ *  - sólo admin/dueño (`checkAdminOrOwner`, y por debajo las policies
+ *    "profiles: admin/owner editar", que son quienes devuelven cero filas si
+ *    el admin apunta al dueño o a sí mismo);
+ *  - sólo sobre `role = 'advisor'` (el `UPDATE` también filtra por rol, así que
+ *    un cambio de rol entre la lectura y la escritura no se cuela);
+ *  - un asesor con el perfil activo no puede quedar sin handle ni WhatsApp
+ *    (`saveBlockReason`);
+ *  - un handle repetido (`profiles_handle_key`, 23505) vuelve como mensaje
+ *    claro, no como el texto de Postgres.
+ *
+ * No se agrega ninguna revalidación del sitio: `trg_profiles_revalidate`
+ * (20261009120000) ya avisa cuando cambia cualquiera de estas columnas.
+ */
+export async function updatePublicProfile(
+  userId: string,
+  input: PublicProfileInput,
+): Promise<EquipoActionResult> {
+  const denied = await checkAdminOrOwner()
+  if (denied) {
+    return { error: denied }
+  }
+
+  const result = validatePublicProfileInput(input)
+  if (!result.ok) {
+    return { error: describeFieldErrors(result.errors) }
+  }
+
+  const supabase = await createClient()
+  const { data: target, error: readError } = await supabase
+    .from('profiles')
+    .select('role, is_public_profile')
+    .eq('id', userId)
+    .maybeSingle()
+  if (readError) {
+    return { error: readError.message }
+  }
+  if (!target) {
+    return { error: 'No se encontró a la persona.' }
+  }
+  if (target.role !== 'advisor') {
+    return {
+      error:
+        'Los datos del perfil público se cargan sólo para asesores: la página de asesores del sitio no lista a otros roles.',
+    }
+  }
+  const blocked = saveBlockReason(target, result.data)
+  if (blocked) {
+    return { error: blocked }
+  }
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(result.data)
+    .eq('id', userId)
+    .eq('role', 'advisor')
+    .select('id')
+    .maybeSingle()
+  if (error) {
+    if (error.code === '23505') {
+      return {
+        error: 'Ese usuario (handle) ya lo usa otra persona. Probá con otro.',
+      }
+    }
+    return { error: error.message }
+  }
+  if (!data) {
+    return { error: NO_PERMISSION_ON_PERSON }
+  }
+  revalidatePath('/configuracion/equipo')
   return { ok: true }
 }
 

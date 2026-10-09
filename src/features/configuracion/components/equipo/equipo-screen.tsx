@@ -10,6 +10,7 @@ import {
   type EquipoFilterValue,
 } from '@/features/configuracion/lib/equipo-filters'
 import type { EquipoActionResult } from '@/features/configuracion/actions/equipo-actions'
+import type { PublicProfileInput } from '@/features/configuracion/lib/public-profile'
 import type { RoleActionResult } from '@/features/configuracion/actions/role-actions'
 import type { RoleFormSubmit } from '@/features/configuracion/components/roles/role-form-modal'
 import type { AssignableRole } from '@/features/configuracion/queries/equipo'
@@ -40,6 +41,7 @@ export function EquipoScreen({
   onReassignAdvisor,
   onSetImporter,
   onSetPublicProfile,
+  onUpdatePublicProfile,
 }: {
   currentUserId: string
   canManageRoles: boolean
@@ -73,6 +75,10 @@ export function EquipoScreen({
   onSetPublicProfile: (
     userId: string,
     isPublic: boolean,
+  ) => Promise<EquipoActionResult>
+  onUpdatePublicProfile: (
+    userId: string,
+    input: PublicProfileInput,
   ) => Promise<EquipoActionResult>
 }) {
   const isMobile = useMediaQuery('(max-width: 767px)')
@@ -214,6 +220,7 @@ export function EquipoScreen({
         onSetBlocked={onSetBlocked}
         onReassignAdvisor={onReassignAdvisor}
         onSetPublicProfile={onSetPublicProfile}
+        onUpdatePublicProfile={onUpdatePublicProfile}
       />
 
       {canManage && (

@@ -11,11 +11,14 @@ import {
   parseDialCode,
   type CountryItem,
 } from '@/components/ui/country-dial-code-select'
+import {
+  HANDLE_CHARS_MESSAGE,
+  HANDLE_CHARS_RE,
+} from '@/features/perfil/lib/handle'
 import type { Profile } from '@/types/database'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
 
-const HANDLE_RE = /^[a-z0-9_-]*$/
 const MAX_FILE = 10 * 1024 * 1024 // 10MB antes de comprimir
 
 function useFormAction(
@@ -288,7 +291,7 @@ export function ProfilePersonalForm({
     const val = e.target.value
     setHandle(val)
     setHandleError(
-      val && !HANDLE_RE.test(val) ? 'Solo minúsculas, números, _ o -' : null,
+      val && !HANDLE_CHARS_RE.test(val) ? HANDLE_CHARS_MESSAGE : null,
     )
     if (val !== (profile.handle ?? '')) {
       markDirty('Usuario')

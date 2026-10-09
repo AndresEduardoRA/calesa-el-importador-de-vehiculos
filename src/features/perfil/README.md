@@ -13,6 +13,7 @@ propias); limpiar el historial de "visto".
 ```
 perfil/
 ├── lib/
+│   ├── handle.ts                 # formato del usuario (handle_format): HANDLE_CHARS_RE + validateHandle — lo comparten /perfil y el equipo
 │   ├── profile-completeness.ts   # computeProfileCompleteness() — puro, testeado
 │   └── profile-completeness.test.ts
 ├── queries/
@@ -108,7 +109,8 @@ tocar nada del servidor.
 - **`@/lib/supabase/avatar`** (`resizeToWebp`, `uploadAvatar`).
 - Es dependencia de **`leads`**: `leads/components/lead-tags-panel.tsx`
   importa `createMyTag` desde `@/features/perfil/actions/tag-actions`.
-- Es dependencia de **`configuracion`**: `hub/clear-visited-card.tsx`
+- Es dependencia de **`configuracion`**: `lib/handle` (formato del handle, para
+  el formulario de perfil público del equipo) y `hub/clear-visited-card.tsx`
   importa `ClearVisited` (`components/clear-visited.tsx`, submódulo
   concreto) — la lógica de "limpiar vistos" vive acá porque la action
   (`actions/visited-actions.ts`) es de esta feature.

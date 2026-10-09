@@ -90,31 +90,73 @@ o sin precio. Ver `docs/DECISIONES.md` (2026-09-17).
 
 ### 3. Publicar a los asesores
 
-**Desde el 2026-09-15, `is_public_profile` ya no es solo SQL**: tiene un
-toggle en `/configuracion/equipo` → abrir a la persona → «Perfil público del
-sitio» (`PersonDrawer`, `equipo-actions.ts#setPublicProfile()`). Los otros
-tres campos (`handle`, `public_title`, `public_whatsapp`) siguen siendo
-manuales — no hay pantalla para ellos todavía —, así que para que alguien
-aparezca de verdad en `web.asesores` sigue haciendo falta este SQL para lo
-que el toggle no cubre:
+Todo se hace desde el CRM, sin SQL: `/configuracion/equipo` → abrir a la
+persona → tarjeta **«Perfil público del sitio»** (`PersonDrawer` →
+`PublicProfileCard`). La ve un administrador o el dueño.
 
-```sql
-update public.profiles
-   set public_title      = 'Asesor de importación',
-       public_whatsapp   = '59171234567'
-       -- handle ya debería existir (es el usuario de la app); si no, cargarlo acá también
- where handle = 'ana';
-```
+La tarjeta tiene tres partes:
 
-Para aparecer en `web.asesores` hacen falta las cinco condiciones a la vez:
-`is_public_profile` (toggle), `is_active`, `not is_blocked`, `handle` no nulo
-y `role = 'advisor'`. Sin `public_whatsapp` el asesor **no entra en la
-cola**: un turno asignado a alguien sin número deja al visitante sin a quién
-escribir. Prender `is_public_profile` sin los otros tres campos no rompe
-nada: la persona no aparece en `web.asesores` (le siguen faltando
-condiciones) pero ya queda habilitada para firmar una guía — ver
-`docs/DECISIONES.md` (2026-09-15, "Firmar una guía y aparecer como asesor:
-un solo permiso, no dos") para por qué es el mismo flag para las dos cosas.
+1. **El interruptor** (`is_public_profile`, `equipo-actions.ts#setPublicProfile()`).
+   También habilita firmar guías del blog — ver `docs/DECISIONES.md`
+   (2026-09-15, «Firmar una guía vs. aparecer como asesor»). **A un asesor no se
+   le puede prender si le falta el usuario (handle) o el WhatsApp público**: el
+   interruptor queda deshabilitado y la tarjeta dice qué falta; el servidor lo
+   vuelve a comprobar leyendo la fila. **Apagar nunca se bloquea.**
+2. **«Aparece en la página de asesores: Sí / No»**, con una línea por
+   condición (cumplida o no, y por qué no). Sale de
+   `lib/public-profile.ts#publicProfileSiteChecks()`, una función pura con las
+   condiciones de `web.asesores` más la que exige el sitio:
+
+   | Condición                         | Origen                                                                       |
+   | --------------------------------- | ---------------------------------------------------------------------------- |
+   | `is_public_profile` (interruptor) | `WHERE` de `web.asesores`                                                    |
+   | `is_active`                       | `WHERE` de `web.asesores`                                                    |
+   | `NOT is_blocked`                  | `WHERE` de `web.asesores`                                                    |
+   | `handle IS NOT NULL`              | `WHERE` de `web.asesores`                                                    |
+   | `role = 'advisor'`                | `WHERE` de `web.asesores`                                                    |
+   | `public_whatsapp IS NOT NULL`     | la exige el sitio y la rueda de turnos (`web.solicitar_asesor`), no la vista |
+
+   Un test (`public-profile.test.ts`) lee el `WHERE` de la vista en la
+   migración y falla si deja de coincidir.
+
+3. **«Datos públicos»** (sólo si la persona es asesora), que se guardan con
+   `equipo-actions.ts#updatePublicProfile()`:
+
+   | Campo del formulario    | Columna              | Regla                                                                 |
+   | ----------------------- | -------------------- | --------------------------------------------------------------------- |
+   | Usuario (handle)        | `handle`             | `^[a-z0-9_-]{3,50}$` (`handle_format`); único (`profiles_handle_key`) |
+   | Cargo                   | `public_title`       | hasta 80 caracteres                                                   |
+   | WhatsApp público        | `public_whatsapp`    | `^\+?[0-9]{8,15}$` (`profiles_public_whatsapp_chk`)                   |
+   | Especialidades          | `public_specialties` | separadas por coma; hasta 10, de hasta 40 caracteres; sin repetidas   |
+   | En la importadora desde | `public_started_at`  | fecha real, no futura, desde 1950                                     |
+   | Orden en el sitio       | `public_sort_order`  | entero (hasta ±100000); el menor aparece primero                      |
+
+   El WhatsApp se **normaliza antes de validar**: se quitan espacios, guiones
+   y paréntesis (`+591 (71) 234-567` → `+59171234567`). El formulario valida en
+   vivo con la misma función que el servidor
+   (`validatePublicProfileInput`), que además corre de nuevo sobre lo que llegó:
+   no depende de que el cliente envíe bien los datos.
+
+Reglas que aplica el servidor:
+
+- Sólo admin/dueño (`checkAdminOrOwner` + las policies «profiles: admin/owner
+  editar»; un admin no se edita a sí mismo ni al dueño).
+- Los datos públicos se guardan sólo si `role = 'advisor'`.
+- A un asesor con el perfil activo no se le puede dejar sin handle ni WhatsApp:
+  para quitarlos hay que apagar primero el interruptor.
+- Un handle repetido vuelve como «Ese usuario (handle) ya lo usa otra persona».
+
+`bio`, `social_fb` y `social_tiktok` también salen en el perfil público, pero
+los edita la propia persona en `/perfil` (no se duplican acá).
+
+**El sitio se entera solo**: `trg_profiles_revalidate`
+(`20261009120000_web_revalidate_profiles.sql`) avisa a `/api/revalidar` con
+`["asesores","guias"]` cuando cambia cualquiera de estas columnas. Las acciones
+del CRM no agregan ninguna otra revalidación del sitio.
+
+Sin `public_whatsapp` el asesor **no entra en la cola**: un turno asignado a
+alguien sin número deja al visitante sin a quién escribir. Por eso aparece como
+«No» en la lista aunque la vista web sí lo muestre en `/asesores`.
 
 ### 4. Llenar `web_settings`
 

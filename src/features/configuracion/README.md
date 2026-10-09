@@ -89,6 +89,7 @@ configuracion/
 │   ├── roles-ui.ts                 # moduleLabel + roleKeyFromName
 │   ├── equipo-can-copy.ts          # ROLE_CAN_COPY: resumen fijo de "Puede" por rol de sistema, para la columna homónima
 │   ├── equipo-filters.ts           # búsqueda/filtro/conteo de /configuracion/equipo — puro, con tests
+│   ├── public-profile.ts           # perfil público de un asesor: normaliza/valida (WhatsApp, handle, cargo…), checks «aparece en el sitio» (espejo de web.asesores) y qué falta para prender el interruptor — puro, con tests
 │   ├── port-area.ts                # PortFeature + parseArea(): el modelo del área de un puerto (sin tocar desde el rediseño)
 │   ├── polygon-centroid.ts         # centroide de un Polygon/MultiPolygon (shoelace) — para las etiquetas de división del mapa, con tests
 │   ├── point-in-country.ts         # resolveCountryFromPoint (point-in-polygon puro, con agujeros/MultiPolygon) + geometryBounds — con tests contra world.topo.json real
@@ -152,7 +153,7 @@ configuracion/
 │   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
 │   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability) — sin cambios desde el rediseño
 │   ├── ports-default-actions.ts    # setPortsDefaultCountry — 'use server', escribe la cookie personal, calco de setPerspective()
-│   ├── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile
+│   ├── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile/setPublicProfile/updatePublicProfile (con test)
 │   ├── web-articles-actions.ts     # createWebArticle/updateWebArticle/deleteWebArticle/setWebArticlePublished + cleanupOrphanWebArticleObjects
 │   └── web-article-categories-actions.ts # createWebArticleCategory/updateWebArticleCategory/setWebArticleCategoryActive/reorderWebArticleCategories — no hay delete: "jubilar" (is_active) es la única baja
 └── components/
@@ -221,6 +222,9 @@ configuracion/
     │   ├── equipo-card-list.tsx     #   tarjetas mobile, mismo contenido que la tabla
     │   ├── person-drawer.tsx        #   detalle de una persona: roles, cartera, dar de baja/bloqueo
     │   ├── role-editor.tsx          #   rol base (select) + roles aditivos (píldoras), dentro del drawer
+    │   ├── public-profile-card.tsx  #   «Perfil público del sitio»: dueño del interruptor; monta el checklist y (sólo asesores) los campos
+    │   ├── public-profile-checklist.tsx #   «Aparece en la página de asesores: Sí/No» y por qué no — presentacional, sobre publicProfileSiteChecks()
+    │   ├── public-profile-fields.tsx #   formulario de datos públicos (handle, cargo, WhatsApp, especialidades, desde, orden); valida en vivo con la función del servidor
     │   └── importer-modal.tsx       #   fijar "El Importador" (perfil receptor por defecto)
     ├── guias/                       # editor de guías, a pantalla completa (route group `(editor)`, ver más abajo)
     │   ├── index.ts                 #   barrel — lo importan solo las 4 páginas de sitio-web/guias
@@ -915,6 +919,14 @@ directo (`setImporterProfile`) y hacen `revalidatePath('/configuracion/equipo')`
 `setUserBlocked` además revalida `/configuracion` porque el hub cuenta
 `profiles.is_blocked` para el badge de la tarjeta "Equipo".
 
+`setPublicProfile` (interruptor) y `updatePublicProfile` (usuario, cargo,
+WhatsApp, especialidades, «desde», orden de un asesor) cargan el perfil público
+de `web.asesores` sin SQL; ambas pasan por `checkAdminOrOwner` y revalidan el
+CRM, **no el sitio** (eso lo hace `trg_profiles_revalidate`). Las reglas —
+normalización del WhatsApp, «aparece en el sitio», qué falta para prender — son
+`lib/public-profile.ts`. Detalle y decisiones: `docs/web-publica.md` §3 y
+`docs/DECISIONES.md` (2026-10-09).
+
 ## Cotizador de repuestos (B9, sección «Repuestos» de `/configuracion/cotizacion`)
 
 `docs/repuestos-y-flujos.md` §9.1. Lo que el cotizador de repuestos (B10) lee, y que
@@ -1288,6 +1300,9 @@ que da el mensaje específico de HEIC.
   `vehiculos/lib/state-targets#passesRoleGate`, un helper puro): el bloque «Flujos»
   de roles usa la misma función que espeja `change_vehicle_state()` en vez de
   reimplementarla. No toca el barrel de `vehiculos`.
+- **Importa de `perfil`** `lib/handle` (formato del usuario, `lib/public-profile.ts` y el
+  formulario de datos públicos del equipo) — una `lib/` sin estado, que `/perfil`
+  también usa.
 - **Importa de `perfil`** (dirección nueva, `configuracion → perfil`, sólo
   para `hub/clear-visited-card.tsx`): `actions/visited-actions#clearMyVisited`
   y `@/lib/visited-store#clearVisited`. Es composición de una acción

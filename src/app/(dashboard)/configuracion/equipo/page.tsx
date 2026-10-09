@@ -11,6 +11,7 @@ import {
   reassignAdvisor,
   setImporterProfile,
   setPublicProfile,
+  updatePublicProfile,
 } from '@/features/configuracion/actions/equipo-actions'
 import { createRole } from '@/features/configuracion/actions/role-actions'
 import { getEquipoData } from '@/features/configuracion/queries/equipo'
@@ -86,6 +87,7 @@ export default async function EquipoPage() {
         onReassignAdvisor={reassignAdvisor}
         onSetImporter={setImporterProfile}
         onSetPublicProfile={setPublicProfile}
+        onUpdatePublicProfile={updatePublicProfile}
       />
     </div>
   )
