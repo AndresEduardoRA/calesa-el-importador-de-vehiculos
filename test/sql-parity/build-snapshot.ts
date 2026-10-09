@@ -166,6 +166,10 @@ import {
   papeleraAuditoriaNotasProbeSql,
   parsePapeleraAuditoriaNotasProbe,
 } from './papelera-auditoria-notas-probe'
+import {
+  cerrarPurgaDirectaProbeSql,
+  parseCerrarPurgaDirectaProbe,
+} from './cerrar-purga-directa-probe'
 import { pagosAdminProbeSql, parsePagosAdminProbe } from './pagos-admin-probe'
 import {
   pagosConfirmacionProbeSql,
@@ -796,6 +800,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // China y Oficina, el encolado del documento adjunto a una nota y el CASCADE.
     papeleraAuditoriaNotasProbe: parsePapeleraAuditoriaNotasProbe(
       psql(papeleraAuditoriaNotasProbeSql()),
+    ),
+    // 20261008220000 (docs/DECISIONES.md, 2026-10-09): authenticated ya no ejecuta _trash_purge_one ni los
+    // dos ayudantes de la papelera — la llamada directa por rol (42501), el ACL y lo que sigue andando
+    // (trash_preview, trash_vehicles, trash_purge_batch del dueño, trash_purge_due y el job de pg_cron).
+    cerrarPurgaDirectaProbe: parseCerrarPurgaDirectaProbe(
+      psql(cerrarPurgaDirectaProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

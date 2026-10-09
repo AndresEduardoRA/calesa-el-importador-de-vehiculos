@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:eebae28d8518f68d50ce6044a8de55444d1b6b66864c13ed5b51a59ba14c6940",
+  "migrationsDigest": "sha256:e5ed1ce2b2f6bbf342fd540bb38f7e27a1bde223a7afed7548f957021be8533f",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -17,7 +17,8 @@
     "20261008180000_pagos_admin.sql",
     "20261008190000_pagos_confirmacion.sql",
     "20261008200000_aviso_vencimientos_sin_fecha.sql",
-    "20261008210000_papelera_auditoria_notas.sql"
+    "20261008210000_papelera_auditoria_notas.sql",
+    "20261008220000_cerrar_purga_directa.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -22027,6 +22028,88 @@
       "actorIsNull": true
     }
   },
+  "cerrarPurgaDirectaProbe": {
+    "acl": {
+      "public.trash_preview(jsonb)": [true, false, true],
+      "public._trash_preview(jsonb)": [false, false, true],
+      "public.trash_purge_batch(uuid)": [true, false, true],
+      "public.trash_purge_due(integer)": [true, false, true],
+      "public._trash_purge_one(uuid,uuid)": [false, false, true],
+      "public._vehicle_parts_wait(uuid,uuid)": [true, false, true],
+      "public._vehicle_customs_fact(uuid,text)": [true, false, true],
+      "public._trash_traveling_quote_ids(jsonb)": [false, false, true]
+    },
+    "legit": {
+      "adminPurge": {
+        "message": "Vaciar la papelera antes de tiempo es sólo del dueño.",
+        "batchStatus": "trashed"
+      },
+      "cronCommand": {
+        "purged": 1,
+        "command": "select public.trash_purge_due();",
+        "batchStatus": "purged"
+      },
+      "jobFunction": {
+        "purged": 1,
+        "batchStatus": "purged"
+      },
+      "advisorPurge": {
+        "message": "Vaciar la papelera antes de tiempo es sólo del dueño.",
+        "batchStatus": "trashed"
+      },
+      "previewByRole": {
+        "admin": {
+          "roots": 1
+        },
+        "owner": {
+          "roots": 1
+        },
+        "advisor": {
+          "roots": 1
+        }
+      },
+      "ownerEarlyPurge": {
+        "purged": true,
+        "batchStatus": "purged"
+      },
+      "bulkCandidatesRows": 1,
+      "trashVehiclesByAdmin": {
+        "batchCreated": true
+      }
+    },
+    "direct": {
+      "anon": {
+        "preview": "42501",
+        "purgeOne": "42501",
+        "batchStillTrashed": true,
+        "travelingQuoteIds": "42501"
+      },
+      "admin": {
+        "preview": "42501",
+        "purgeOne": "42501",
+        "batchStillTrashed": true,
+        "travelingQuoteIds": "42501"
+      },
+      "owner": {
+        "preview": "42501",
+        "purgeOne": "42501",
+        "batchStillTrashed": true,
+        "travelingQuoteIds": "42501"
+      },
+      "advisor": {
+        "preview": "42501",
+        "purgeOne": "42501",
+        "batchStillTrashed": true,
+        "travelingQuoteIds": "42501"
+      },
+      "blocked": {
+        "preview": "42501",
+        "purgeOne": "42501",
+        "batchStillTrashed": true,
+        "travelingQuoteIds": "42501"
+      }
+    }
+  },
   "partVehicleArrivalProbe": {
     "mark": {
       "first": {
@@ -29010,7 +29093,7 @@
       "trashSecurityDefiner": true,
       "previewSecurityDefiner": true,
       "trashAuthenticatedExecute": true,
-      "previewAuthenticatedExecute": true
+      "previewAuthenticatedExecute": false
     },
     "unchanged": {
       "bulk": {

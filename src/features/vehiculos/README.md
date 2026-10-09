@@ -679,6 +679,13 @@ papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
   (`audit-detail-drawer.tsx`) muestra `counts` tal cual, sin mapa de claves, así que no hay nada que
   completar. Red: `test/sql-parity/papelera-auditoria-notas.sql-parity.test.ts` (diff de dos líneas
   contra el cuerpo del esquema + sonda con el dueño y el job).
+- **La purga sólo se llega por sus dos puertas** (`20261008220000`): `_trash_purge_one` no comprueba quién
+  llama, así que `authenticated` y `anon` no la ejecutan —sólo `service_role`—; se entra por
+  `trash_purge_batch` (el dueño, antes de tiempo) o `trash_purge_due` (el job `papelera-purgar`). Antes de
+  esa migración cualquier usuario autenticado podía purgar un lote al instante por `/rest/v1/rpc`. Lo mismo
+  vale para `_trash_preview` y `_trash_traveling_quote_ids` (se llega por `trash_preview` /
+  `trash_vehicles`). Una función interna nueva de la papelera nace sin `EXECUTE` para `authenticated`. Red:
+  `verify:leaks` F48 y `test/sql-parity/cerrar-purga-directa.sql-parity.test.ts`.
 
 ### Papelera: las esperas de Repuestos (H10)
 

@@ -105,11 +105,13 @@ describe('B11 — lo que no cambió', () => {
     expect(withoutNewKey(probe.unchanged)).toEqual(BEFORE.unchanged)
   })
 
+  // 20261008220000: `_trash_preview` es un ayudante interno (la vista previa pública es `trash_preview`) y
+  // ya no la ejecuta `authenticated`; `trash_vehicles` sigue siendo la RPC de la UI.
   it('las dos funciones siguen siendo DEFINER, sin EXECUTE para anon y con la misma volatilidad', () => {
     expect(probe.structure).toEqual({
       previewAnonExecute: false,
       trashAnonExecute: false,
-      previewAuthenticatedExecute: true,
+      previewAuthenticatedExecute: false,
       trashAuthenticatedExecute: true,
       previewSecurityDefiner: true,
       trashSecurityDefiner: true,

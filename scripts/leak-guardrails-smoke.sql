@@ -10510,3 +10510,156 @@ end $$;
 
 drop function pg_temp.f47_assert(text, boolean, text);
 drop function pg_temp.f47_try(uuid, text);
+
+-- ═══ F48 · La purga directa de la papelera está cerrada (20261008220000) ═══
+-- _trash_purge_one es SECURITY DEFINER y no comprueba quién llama (`p_actor` es un parámetro): con EXECUTE para
+-- `authenticated`, cualquier usuario purgaba un lote al instante por /rest/v1/rpc, sin esperar los 30 días y sin ser
+-- el dueño. Los dos ayudantes internos (_trash_preview, _trash_traveling_quote_ids) tampoco comprueban nada: por
+-- el id de un vehículo devolvían ventas, pagos, cotizaciones ajenas. Riesgos medidos con los actores reales del seed:
+--   1. dueño, admin, asesor, bloqueado y anon llaman a las tres DIRECTO y reciben 42501; el lote no se purga;
+--   2. el ACL de catálogo
+--      dice que authenticated y anon no las ejecutan y service_role sí;
+--   3. nada se rompió: trash_preview (el envoltorio) sigue devolviendo la raíz a cada rol; trash_purge_batch
+--      sigue siendo sólo del dueño (el admin y el asesor, negados con su mensaje) y el dueño purga antes de tiempo;
+--      trash_purge_due —el job de pg_cron, como postgres— sigue purgando lo vencido;
+--   4. las dos `_` DEFINER que llaman funciones INVOKER (_vehicle_parts_wait, _vehicle_customs_fact) siguen
+--      ejecutables por authenticated: cerrarlas rompería La cadena y la Bandeja (42501). Su gate está en F26 y F40.
+create function pg_temp.f48_try(p_actor uuid, p_sql text) returns jsonb
+language plpgsql as $f$
+declare
+  v_res text;
+begin
+  if p_actor is not null then
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', p_actor), true);
+    execute 'set local role authenticated';
+  else
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    execute 'set local role anon';
+  end if;
+  begin
+    execute p_sql into v_res;
+    execute 'reset role';
+    return jsonb_build_object('sqlstate', null, 'message', null, 'result', v_res);
+  exception when others then
+    execute 'reset role';
+    return jsonb_build_object('sqlstate', sqlstate, 'message', sqlerrm, 'result', null);
+  end;
+end $f$;
+
+create function pg_temp.f48_assert(p_label text, p_cond boolean, p_detail text) returns void
+language plpgsql as $f$
+begin
+  if coalesce(p_cond, false) then
+    raise notice 'LEAK|PASS|F48|%', p_label;
+  else
+    raise notice 'LEAK|FAIL|F48|% — %', p_label, p_detail;
+  end if;
+end $f$;
+
+do $$
+declare
+  v_owner   constant uuid := '00000000-0000-0000-0000-000000000001';
+  v_admin   constant uuid := '00000000-0000-0000-0000-000000000002';
+  v_adv     constant uuid := '00000000-0000-0000-0000-000000000003';
+  v_blocked constant uuid := '00000000-0000-0000-0000-000000000006';
+  v_actors  constant uuid[] := array['00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002',
+                                     '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000006'];
+  v_labels  constant text[] := array['el dueño', 'el admin', 'el asesor', 'el bloqueado'];
+  v_actor   uuid;
+  v_off     uuid;
+  v_batch   uuid;
+  v_roots   text;
+  v_r       jsonb;
+  v_status  text;
+  v_sig     text;
+  i         int;
+begin
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+
+  -- ───────── 1. La llamada directa: 42501 a los cinco, y el lote sigue ahí ─────────
+  for i in 1 .. 5 loop
+    v_actor := case when i <= 4 then v_actors[i] else null end;
+    insert into public.office_vehicles (brand, title, model, created_by, status)
+    values ('LEAK-PROBE F48', 'LEAK-PROBE F48 ' || i, 'X', v_owner, 'available') returning id into v_off;
+    v_roots := format('jsonb_build_array(jsonb_build_object(%L, %L, %L, %L))', 'origin', 'oficina', 'id', v_off);
+    v_r := pg_temp.f48_try(v_admin, format(
+      'select public.trash_vehicles(%s, %L, %L, true, null)->>%L', v_roots, 'single', 'LEAK-PROBE F48', 'batch_id'));
+    v_batch := (v_r->>'result')::uuid;
+    perform pg_temp.f48_assert('fixture: el lote ' || i || ' se mandó a la papelera', v_batch is not null, v_r::text);
+
+    v_r := pg_temp.f48_try(v_actor, format('select public._trash_purge_one(%L::uuid, %L::uuid)::text', v_batch, v_owner));
+    perform pg_temp.f48_assert(coalesce(v_labels[i], 'anon') || ' no purga por _trash_purge_one (42501)',
+      v_r->>'sqlstate' = '42501', v_r::text);
+    select status into v_status from public.trash_batches where id = v_batch;
+    perform pg_temp.f48_assert('… y el lote sigue en la papelera (' || coalesce(v_labels[i], 'anon') || ')',
+      v_status = 'trashed', coalesce(v_status, 'sin fila'));
+
+    v_r := pg_temp.f48_try(v_actor, format('select public._trash_preview(%s)::text', v_roots));
+    perform pg_temp.f48_assert(coalesce(v_labels[i], 'anon') || ' no lee _trash_preview directo (42501)',
+      v_r->>'sqlstate' = '42501', v_r::text);
+    v_r := pg_temp.f48_try(v_actor, format('select count(*)::text from public._trash_traveling_quote_ids(%s)', v_roots));
+    perform pg_temp.f48_assert(coalesce(v_labels[i], 'anon') || ' no lee _trash_traveling_quote_ids directo (42501)',
+      v_r->>'sqlstate' = '42501', v_r::text);
+  end loop;
+
+  -- ───────── 2. El ACL del catálogo ─────────
+  foreach v_sig in array array['public._trash_purge_one(uuid, uuid)', 'public._trash_preview(jsonb)',
+                               'public._trash_traveling_quote_ids(jsonb)'] loop
+    perform pg_temp.f48_assert(v_sig || ': ni authenticated ni anon la ejecutan, service_role sí',
+      not has_function_privilege('authenticated', v_sig, 'execute')
+      and not has_function_privilege('anon', v_sig, 'execute')
+      and has_function_privilege('service_role', v_sig, 'execute'),
+      'ACL distinto');
+  end loop;
+
+  -- ───────── 3. Lo que tiene que seguir andando ─────────
+  insert into public.office_vehicles (brand, title, model, created_by, status)
+  values ('LEAK-PROBE F48', 'LEAK-PROBE F48 legítimo', 'X', v_owner, 'available') returning id into v_off;
+  v_roots := format('jsonb_build_array(jsonb_build_object(%L, %L, %L, %L))', 'origin', 'oficina', 'id', v_off);
+  for i in 1 .. 3 loop
+    v_r := pg_temp.f48_try(v_actors[i], format('select jsonb_array_length(public.trash_preview(%s) -> %L)::text', v_roots, 'roots'));
+    perform pg_temp.f48_assert('control: trash_preview le devuelve la raíz a ' || v_labels[i] || ' (los ayudantes siguen llegando por el envoltorio)',
+      v_r->>'result' = '1', v_r::text);
+  end loop;
+
+  v_r := pg_temp.f48_try(v_admin, format(
+    'select public.trash_vehicles(%s, %L, %L, true, null)->>%L', v_roots, 'single', 'LEAK-PROBE F48', 'batch_id'));
+  v_batch := (v_r->>'result')::uuid;
+  perform pg_temp.f48_assert('control: trash_vehicles del admin sigue marcando el lote', v_batch is not null, v_r::text);
+
+  v_r := pg_temp.f48_try(v_admin, format('select public.trash_purge_batch(%L::uuid)::text', v_batch));
+  perform pg_temp.f48_assert('trash_purge_batch: el admin sigue negado con su mensaje',
+    v_r->>'message' = 'Vaciar la papelera antes de tiempo es sólo del dueño.', v_r::text);
+  v_r := pg_temp.f48_try(v_adv, format('select public.trash_purge_batch(%L::uuid)::text', v_batch));
+  perform pg_temp.f48_assert('… y el asesor también',
+    v_r->>'message' = 'Vaciar la papelera antes de tiempo es sólo del dueño.', v_r::text);
+  select status into v_status from public.trash_batches where id = v_batch;
+  perform pg_temp.f48_assert('… y el lote sigue en la papelera', v_status = 'trashed', coalesce(v_status, 'sin fila'));
+  v_r := pg_temp.f48_try(v_owner, format('select public.trash_purge_batch(%L::uuid)::text', v_batch));
+  perform pg_temp.f48_assert('control: el dueño sí purga antes de tiempo (por trash_purge_batch)',
+    (v_r->>'result')::jsonb->>'purged' = 'true', v_r::text);
+
+  insert into public.office_vehicles (brand, title, model, created_by, status)
+  values ('LEAK-PROBE F48', 'LEAK-PROBE F48 vencido', 'X', v_owner, 'available') returning id into v_off;
+  v_roots := format('jsonb_build_array(jsonb_build_object(%L, %L, %L, %L))', 'origin', 'oficina', 'id', v_off);
+  v_r := pg_temp.f48_try(v_admin, format(
+    'select public.trash_vehicles(%s, %L, %L, true, null)->>%L', v_roots, 'single', 'LEAK-PROBE F48', 'batch_id'));
+  v_batch := (v_r->>'result')::uuid;
+  update public.trash_batches set purge_after = now() - interval '1 day' where id = v_batch;
+  perform public.trash_purge_due(50);
+  select status into v_status from public.trash_batches where id = v_batch;
+  perform pg_temp.f48_assert('control: trash_purge_due (el job, como postgres) sigue purgando el lote vencido',
+    v_status = 'purged', coalesce(v_status, 'sin fila'));
+
+  -- ───────── 4. Las que NO se cerraron, porque las llaman funciones INVOKER ─────────
+  perform pg_temp.f48_assert('_vehicle_parts_wait y _vehicle_customs_fact siguen ejecutables por authenticated (y no por anon)',
+    has_function_privilege('authenticated', 'public._vehicle_parts_wait(uuid, uuid)', 'execute')
+    and has_function_privilege('authenticated', 'public._vehicle_customs_fact(uuid, text)', 'execute')
+    and not has_function_privilege('anon', 'public._vehicle_parts_wait(uuid, uuid)', 'execute')
+    and not has_function_privilege('anon', 'public._vehicle_customs_fact(uuid, text)', 'execute'),
+    'ACL distinto');
+end $$;
+
+drop function pg_temp.f48_assert(text, boolean, text);
+drop function pg_temp.f48_try(uuid, text);

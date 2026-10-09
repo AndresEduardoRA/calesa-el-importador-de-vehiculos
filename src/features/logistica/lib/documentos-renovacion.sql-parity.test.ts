@@ -97,13 +97,15 @@ describe('las migraciones', () => {
     // la de pagos del admin (vehiculos/lib/payments-admin.sql-parity.test.ts), sólo políticas, y la de
     // confirmar pagos (vehiculos/lib/payments-confirmation.sql-parity.test.ts), sólo un trigger de vehicle_payments,
     // y la del aviso sin fecha (aviso-vencimientos-sin-fecha.sql-parity.test.ts) redefine notify_document_expiry con UNA
-    // cláusula más, y la última (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one.
+    // cláusula más, (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one y la última
+    // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
     expect(files.slice(at + 2)).toEqual([
       '20261008170000_fuera_de_regla_vencidos.sql',
       '20261008180000_pagos_admin.sql',
       '20261008190000_pagos_confirmacion.sql',
       '20261008200000_aviso_vencimientos_sin_fecha.sql',
       '20261008210000_papelera_auditoria_notas.sql',
+      '20261008220000_cerrar_purga_directa.sql',
     ])
     const statements = enumMigration
       .split('\n')

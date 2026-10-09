@@ -44,6 +44,7 @@ import type { DocumentosRenovacionProbeSnapshot } from './documentos-renovacion-
 import type { FueraDeReglaVencidosProbeSnapshot } from './fuera-de-regla-vencidos-probe'
 import type { AvisoSinFechaProbeSnapshot } from './aviso-vencimientos-sin-fecha-probe'
 import type { PapeleraAuditoriaNotasProbeSnapshot } from './papelera-auditoria-notas-probe'
+import type { CerrarPurgaDirectaProbeSnapshot } from './cerrar-purga-directa-probe'
 import type { PagosAdminProbeSnapshot } from './pagos-admin-probe'
 import type { PagosConfirmacionProbeSnapshot } from './pagos-confirmacion-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -328,6 +329,8 @@ export interface SchemaSnapshot {
   avisoVencimientosSinFechaProbe: AvisoSinFechaProbeSnapshot
   /** 20261008210000: la auditoría de la purga cuenta las notas y la chapería de cada vehículo USA. */
   papeleraAuditoriaNotasProbe: PapeleraAuditoriaNotasProbeSnapshot
+  /** 20261008220000: authenticated ya no ejecuta _trash_purge_one ni los dos ayudantes de la papelera. */
+  cerrarPurgaDirectaProbe: CerrarPurgaDirectaProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -814,6 +817,11 @@ export function avisoVencimientosSinFechaProbe(): AvisoSinFechaProbeSnapshot {
 /** 20261008210000: la auditoría de la purga cuenta las notas y la chapería de cada vehículo USA. */
 export function papeleraAuditoriaNotasProbe(): PapeleraAuditoriaNotasProbeSnapshot {
   return loadSnapshot().papeleraAuditoriaNotasProbe
+}
+
+/** 20261008220000: authenticated ya no ejecuta _trash_purge_one ni los dos ayudantes de la papelera. */
+export function cerrarPurgaDirectaProbe(): CerrarPurgaDirectaProbeSnapshot {
+  return loadSnapshot().cerrarPurgaDirectaProbe
 }
 
 /**

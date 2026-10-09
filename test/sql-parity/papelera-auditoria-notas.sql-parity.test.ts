@@ -29,6 +29,8 @@ import {
 
 const FILE = '20261008210000_papelera_auditoria_notas.sql'
 const ANTERIOR = '20261008200000_aviso_vencimientos_sin_fecha.sql'
+/** La única que la sigue: sólo cierra el EXECUTE de tres funciones (cerrar-purga-directa.sql-parity.test.ts). */
+const SIGUIENTE = '20261008220000_cerrar_purga_directa.sql'
 const ESQUEMA = '20261007120000_esquema.sql'
 const FN = '_trash_purge_one'
 const SIGNATURE = 'public._trash_purge_one(p_batch_id uuid, p_actor uuid)'
@@ -118,10 +120,11 @@ function diffLines(before: string[], after: string[]) {
 }
 
 describe('la migración', () => {
-  it('es la última del orden de aplicación, después de la del aviso sin fecha, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
+  it('va después de la del aviso sin fecha, sólo la sigue la que cierra la purga directa, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.at(-2)).toBe(ANTERIOR)
+    expect(files.at(-1)).toBe(SIGUIENTE)
+    expect(files.at(-2)).toBe(FILE)
+    expect(files.at(-3)).toBe(ANTERIOR)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)
@@ -177,6 +180,8 @@ describe('la migración', () => {
     expect(code).not.toMatch(/GRANT\s+[^;]*ON\s+TABLE\b/i)
   })
 
+  // «De hoy» = al momento de esta migración. 20261008220000 le cierra después el EXECUTE a authenticated
+  // (cerrar-purga-directa.sql-parity.test.ts); esta migración sigue copiando el ACL que tenía.
   it('el ACL es el de hoy: los mismos REVOKE/GRANT del esquema, más el REVOKE a anon de la red', () => {
     const acl = esquema.slice(
       esquema.indexOf(

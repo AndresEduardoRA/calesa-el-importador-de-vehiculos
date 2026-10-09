@@ -1205,6 +1205,18 @@ que más borra es el admin. Si el mismo rol pudiera saltearse la retención, la
 retención no protegería del caso para el que existe. Restaurar es la dirección
 segura; por eso es igual o más amplio que borrar, nunca más angosto.
 
+**Esa regla vive en `trash_purge_batch`, y sólo se cumple si es la única puerta.**
+`_trash_purge_one` no comprueba quién llama (`p_actor` es un parámetro), así que
+hasta `20261008220000` cualquier usuario autenticado —el bloqueado también— la
+llamaba por `/rest/v1/rpc/_trash_purge_one` y purgaba un lote al instante, sin los 30
+días y sin ser el dueño. Hoy sólo la ejecuta `service_role`: se llega por
+`trash_purge_batch` (dueño) y `trash_purge_due` (job), las dos `SECURITY DEFINER` de
+`postgres`. Lo mismo vale para los dos ayudantes que no comprueban nada,
+`_trash_preview` y `_trash_traveling_quote_ids`: sus envoltorios (`trash_preview`,
+`trash_bulk_candidates`, `trash_vehicles`) llevan el gate de rol. Una función interna
+nueva de la papelera nace sin `EXECUTE` para `authenticated`. Red: `verify:leaks` F48 y
+`test/sql-parity/cerrar-purga-directa.sql-parity.test.ts`.
+
 La restricción del asesor endurece lo de hoy (`delete_vehicle` le deja borrar
 un USA propio con cualquier cosa salvo cliente vinculado), y es a propósito:
 con la papelera, borrar un vehículo arrastra sus pagos y cotizaciones, y "el

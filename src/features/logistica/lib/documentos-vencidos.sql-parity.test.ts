@@ -53,6 +53,7 @@ const PAGOS_ADMIN = '20261008180000_pagos_admin.sql'
 const PAGOS_CONFIRMACION = '20261008190000_pagos_confirmacion.sql'
 const AVISO_SIN_FECHA = '20261008200000_aviso_vencimientos_sin_fecha.sql'
 const PAPELERA_AUDITORIA = '20261008210000_papelera_auditoria_notas.sql'
+const CERRAR_PURGA_DIRECTA = '20261008220000_cerrar_purga_directa.sql'
 const migration = readMigration(FILE)
 const code = migration.replace(/^--.*$/gm, '')
 /** Las del aplastado no están en `historyFiles()`: se leen directo. */
@@ -191,7 +192,7 @@ const CASES: Case[] = [
 ]
 
 describe('la migración', () => {
-  it('va después del 3b, sólo la siguen las dos del paso 5, la del aviso de vencidos, la de pagos del admin, la de confirmar pagos, la del aviso sin fecha y la de la auditoría de la purga, y es un solo BEGIN … COMMIT', () => {
+  it('va después del 3b, sólo la siguen las dos del paso 5, la del aviso de vencidos, la de pagos del admin, la de confirmar pagos, la del aviso sin fecha, la de la auditoría de la purga y la que cierra la purga directa, y es un solo BEGIN … COMMIT', () => {
     const files = historyFiles()
     const at = files.indexOf(FILE)
     expect(files[at - 1]).toBe(CHAPERIA_REQUISITO)
@@ -200,7 +201,8 @@ describe('la migración', () => {
     // del admin (vehiculos/lib/payments-admin.sql-parity.test.ts) sólo toca políticas de vehicle_payments, y la de
     // confirmar pagos (payments-confirmation.sql-parity.test.ts) sólo agrega un trigger sobre esa tabla, y la del
     // aviso sin fecha (aviso-vencimientos-sin-fecha.sql-parity.test.ts) sólo agrega una cláusula a notify_document_expiry,
-    // y la de la auditoría de la purga (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one.
+    // y la de la auditoría de la purga (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one,
+    // y la última (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
     expect(files.slice(at + 1)).toEqual([
       ...PASO_5,
       AVISO_VENCIDOS,
@@ -208,6 +210,7 @@ describe('la migración', () => {
       PAGOS_CONFIRMACION,
       AVISO_SIN_FECHA,
       PAPELERA_AUDITORIA,
+      CERRAR_PURGA_DIRECTA,
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

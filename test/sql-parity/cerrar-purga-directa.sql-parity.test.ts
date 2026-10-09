@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest'
+
+import { cerrarPurgaDirectaProbe, historyFiles, readMigration } from './catalog'
+
+/**
+ * 20261008220000 (docs/papelera-vehiculos.md §6, §10; docs/DECISIONES.md, 2026-10-09): `authenticated` ya no
+ * ejecuta `_trash_purge_one` ni los dos ayudantes internos de la papelera (`_trash_preview`,
+ * `_trash_traveling_quote_ids`). Hasta entonces cualquier usuario autenticado —el bloqueado también—
+ * purgaba un lote por /rest/v1/rpc/_trash_purge_one al instante: sin esperar los 30 días, sin ser el dueño
+ * y con el `p_actor` que quisiera en la auditoría.
+ *
+ *  1. LA MIGRACIÓN. Independiente (un solo BEGIN … COMMIT, un DO que sólo mira que existan las tres
+ *     funciones, sin depender de la serie), el REVOKE estático con firma completa para PUBLIC, anon y
+ *     authenticated, GRANT sólo a service_role, y sin tocar ninguna otra función.
+ *  2. LA CONDUCTA (`cerrar-purga-directa-probe.ts`, contra la base): la llamada directa de cada rol da 42501
+ *     y el lote sigue en la papelera; el ACL; y lo que tiene que seguir andando.
+ *
+ * Lee el catálogo congelado: no necesita la base levantada.
+ */
+
+const FILE = '20261008220000_cerrar_purga_directa.sql'
+const migration = readMigration(FILE)
+const code = migration.replace(/^--.*$/gm, '')
+const probe = cerrarPurgaDirectaProbe()
+
+const CLOSED = [
+  'public._trash_purge_one(p_batch_id uuid, p_actor uuid)',
+  'public._trash_preview(p_roots jsonb)',
+  'public._trash_traveling_quote_ids(p_roots jsonb)',
+]
+
+describe('la migración', () => {
+  it('es independiente: un solo BEGIN … COMMIT, un DO que sólo mira las tres funciones, y es la última', () => {
+    expect(historyFiles().at(-1)).toBe(FILE)
+    expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
+    expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
+    expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)
+    const checked = [...code.matchAll(/to_regprocedure\('([^']+)'\)/g)].map(
+      (m) => m[1],
+    )
+    expect(checked).toEqual([
+      'public._trash_purge_one(uuid,uuid)',
+      'public._trash_preview(jsonb)',
+      'public._trash_traveling_quote_ids(jsonb)',
+    ])
+    // Ninguna tabla ni función de la serie «chapería, llegadas y vencimientos».
+    expect(code).not.toMatch(
+      /to_regclass|vehicle_notes|vehicle_bodywork|notify_document_expiry/,
+    )
+  })
+
+  it('sólo cambia ACL y un COMMENT: ni crea nada ni redefine un cuerpo', () => {
+    expect(code).not.toMatch(
+      /CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|TABLE|POLICY|TRIGGER|TYPE|VIEW)/i,
+    )
+    expect(code).not.toMatch(/ALTER\s+(TABLE|POLICY|FUNCTION)/i)
+    expect(code).not.toMatch(/cron\./i)
+    const comments = [...code.matchAll(/COMMENT ON FUNCTION ([^\s(]+)/g)].map(
+      (m) => m[1],
+    )
+    expect(comments).toEqual(['public._trash_purge_one'])
+  })
+
+  it('cada función: REVOKE de PUBLIC, anon y authenticated, y GRANT sólo a service_role', () => {
+    const mine = migration.split('\n').filter((l) => /^(REVOKE|GRANT) /.test(l))
+    expect(mine).toEqual(
+      CLOSED.flatMap((sig) => [
+        `REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC;`,
+        `REVOKE ALL ON FUNCTION ${sig} FROM anon;`,
+        `REVOKE ALL ON FUNCTION ${sig} FROM authenticated;`,
+        `GRANT ALL ON FUNCTION ${sig} TO service_role;`,
+      ]),
+    )
+  })
+
+  it('el COMMENT de _trash_purge_one ya no dice «sin GRANT»: dice que no comprueba quién llama', () => {
+    const comment =
+      code.match(
+        /COMMENT ON FUNCTION public\._trash_purge_one\(p_batch_id uuid, p_actor uuid\) IS '([^\n]*)';/,
+      )?.[1] ?? ''
+    expect(comment).not.toBe('')
+    expect(comment).not.toContain('sin GRANT')
+    expect(comment).toContain('NO comprueba quién llama')
+    expect(comment).toContain('trash_purge_due')
+    expect(comment).toContain('trash_purge_batch')
+  })
+})
+
+describe('la llamada directa por la API', () => {
+  const ROLES = ['owner', 'admin', 'advisor', 'blocked', 'anon'] as const
+
+  it.each(ROLES)(
+    '%s: _trash_purge_one, _trash_preview y _trash_traveling_quote_ids dan 42501',
+    (role) => {
+      const d = probe.direct[role]
+      expect(d.purgeOne).toBe('42501')
+      expect(d.preview).toBe('42501')
+      expect(d.travelingQuoteIds).toBe('42501')
+    },
+  )
+
+  it.each(ROLES)(
+    '%s: el lote sigue en la papelera después del intento',
+    (role) => {
+      expect(probe.direct[role].batchStillTrashed).toBe(true)
+    },
+  )
+
+  it('el ACL: las tres cerradas sólo para service_role; las dos de la cadena y trash_purge_due, como antes', () => {
+    // [authenticated, anon, service_role]
+    expect(probe.acl).toEqual({
+      'public._trash_purge_one(uuid,uuid)': [false, false, true],
+      'public._trash_preview(jsonb)': [false, false, true],
+      'public._trash_traveling_quote_ids(jsonb)': [false, false, true],
+      // INVOKER las llaman (logistics_chain_summary, logistics_inbox_facts, vehicle_customs_facts,
+      // _vehicle_field_is_set): corren como authenticated y necesitan el EXECUTE. Traen su gate adentro.
+      'public._vehicle_parts_wait(uuid,uuid)': [true, false, true],
+      'public._vehicle_customs_fact(uuid,text)': [true, false, true],
+      // NO se tocó (docs/DECISIONES.md, 2026-10-09): sólo la llama el job, pero su ACL queda a decisión.
+      'public.trash_purge_due(integer)': [true, false, true],
+      // Los envoltorios públicos que la UI sí llama.
+      'public.trash_purge_batch(uuid)': [true, false, true],
+      'public.trash_preview(jsonb)': [true, false, true],
+    })
+  })
+})
+
+describe('lo que tiene que seguir andando', () => {
+  it('trash_preview (el envoltorio DEFINER) sigue llamando a los ayudantes: dueño, admin y asesor reciben la raíz', () => {
+    expect(probe.legit.previewByRole).toEqual({
+      owner: { roots: 1 },
+      admin: { roots: 1 },
+      advisor: { roots: 1 },
+    })
+  })
+
+  it('trash_vehicles y trash_bulk_candidates, como admin, siguen funcionando', () => {
+    expect(probe.legit.trashVehiclesByAdmin.batchCreated).toBe(true)
+    expect(probe.legit.bulkCandidatesRows).toBe(1)
+  })
+
+  it('trash_purge_batch: el dueño purga antes de tiempo; el admin y el asesor siguen negados con su mensaje', () => {
+    expect(probe.legit.ownerEarlyPurge).toEqual({
+      purged: true,
+      batchStatus: 'purged',
+    })
+    const msg = 'Vaciar la papelera antes de tiempo es sólo del dueño.'
+    expect(probe.legit.adminPurge).toEqual({
+      message: msg,
+      batchStatus: 'trashed',
+    })
+    expect(probe.legit.advisorPurge).toEqual({
+      message: msg,
+      batchStatus: 'trashed',
+    })
+  })
+
+  it('trash_purge_due y el comando literal del job papelera-purgar purgan un lote vencido (corren como postgres)', () => {
+    expect(probe.legit.jobFunction).toEqual({
+      purged: 1,
+      batchStatus: 'purged',
+    })
+    expect(probe.legit.cronCommand).toEqual({
+      command: 'select public.trash_purge_due();',
+      purged: 1,
+      batchStatus: 'purged',
+    })
+  })
+})

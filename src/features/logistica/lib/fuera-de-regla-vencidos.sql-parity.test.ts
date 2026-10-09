@@ -70,20 +70,22 @@ function ruleLines(fn: string): string[] {
 }
 
 describe('la migración', () => {
-  it('va después del paso 5, sólo la siguen la de pagos del admin, la de confirmar pagos, la del aviso sin fecha y la de la auditoría de la purga, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
+  it('va después del paso 5, sólo la siguen la de pagos del admin, la de confirmar pagos, la del aviso sin fecha, la de la auditoría de la purga y la que cierra la purga directa, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
     const files = historyFiles()
     // La de pagos del admin (vehiculos/lib/payments-admin.sql-parity.test.ts) sólo toca políticas de
     // vehicle_payments y la de confirmar pagos (payments-confirmation.sql-parity.test.ts) sólo agrega un trigger sobre
     // esa tabla: ninguna redefine la función de ésta.
     // La del aviso sin fecha (aviso-vencimientos-sin-fecha.sql-parity.test.ts) sólo redefine
     // notify_document_expiry, que esta migración no toca, y la de la auditoría de la purga
-    // (papelera-auditoria-notas.sql-parity.test.ts) sólo redefine _trash_purge_one.
-    expect(files.at(-1)).toBe('20261008210000_papelera_auditoria_notas.sql')
-    expect(files.at(-2)).toBe('20261008200000_aviso_vencimientos_sin_fecha.sql')
-    expect(files.at(-3)).toBe('20261008190000_pagos_confirmacion.sql')
-    expect(files.at(-4)).toBe('20261008180000_pagos_admin.sql')
-    expect(files.at(-5)).toBe(FILE)
-    expect(files.at(-6)).toBe(PASO_5)
+    // (papelera-auditoria-notas.sql-parity.test.ts) sólo redefine _trash_purge_one, y la última
+    // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
+    expect(files.at(-1)).toBe('20261008220000_cerrar_purga_directa.sql')
+    expect(files.at(-2)).toBe('20261008210000_papelera_auditoria_notas.sql')
+    expect(files.at(-3)).toBe('20261008200000_aviso_vencimientos_sin_fecha.sql')
+    expect(files.at(-4)).toBe('20261008190000_pagos_confirmacion.sql')
+    expect(files.at(-5)).toBe('20261008180000_pagos_admin.sql')
+    expect(files.at(-6)).toBe(FILE)
+    expect(files.at(-7)).toBe(PASO_5)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)
