@@ -25,6 +25,8 @@ import {
 
 const FILE = '20261008200000_aviso_vencimientos_sin_fecha.sql'
 const ANTERIOR = '20261008190000_pagos_confirmacion.sql'
+/** La única que la sigue: sólo redefine _trash_purge_one (papelera-auditoria-notas.sql-parity.test.ts). */
+const SIGUIENTE = '20261008210000_papelera_auditoria_notas.sql'
 const PASO_5 = '20261008161000_documentos_vencimiento_config.sql'
 const FN = 'notify_document_expiry'
 const SIGNATURE = 'public.notify_document_expiry()'
@@ -85,10 +87,11 @@ function diffLines(before: string[], after: string[]) {
 }
 
 describe('la migración', () => {
-  it('es la última del orden de aplicación, después de la de confirmar pagos, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
+  it('va después de la de confirmar pagos, sólo la sigue la de la auditoría de la purga, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
     const files = historyFiles()
-    expect(files.at(-1)).toBe(FILE)
-    expect(files.at(-2)).toBe(ANTERIOR)
+    expect(files.at(-1)).toBe(SIGUIENTE)
+    expect(files.at(-2)).toBe(FILE)
+    expect(files.at(-3)).toBe(ANTERIOR)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

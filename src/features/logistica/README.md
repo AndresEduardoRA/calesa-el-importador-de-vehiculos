@@ -2121,7 +2121,9 @@ actions—; **la pantalla no existe todavía**. El porqué de cada decisión y l
   (borrado **suave**), y lo exige la base (trigger, 42501), no sólo la action. Se lee como
   `vehicle_documents` (`logistics.read.all` o `can_access_vehicle_logistics`) y se escribe con
   `can_access_vehicle_logistics` con el vehículo vivo: **no hay clave nueva** (hoy sólo owner y admin
-  abren la sección). Hija de `vehicles`: la esconde su RESTRICTIVE de papelera.
+  abren la sección). Hija de `vehicles`: la esconde su RESTRICTIVE de papelera, y la purga la borra por
+  CASCADE (con sus vínculos a documentos) y la cuenta en la auditoría (`counts.notes`, todas, también las
+  borradas; `20261008210000`, ver el README de `vehiculos`, «Papelera»).
 - **La nota de un cambio de fase** (`change_vehicle_state`, también el lote de `BulkStateChangeModal`, que
   llama a la misma RPC) queda **además** en `vehicle_notes`, con `history_id` = su fila de
   `vehicle_state_history`, y desde ahí se edita. `vehicle_state_history.note` y `audit_logs` no se tocan

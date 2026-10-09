@@ -162,6 +162,10 @@ import {
   avisoVencimientosSinFechaProbeSql,
   parseAvisoVencimientosSinFechaProbe,
 } from './aviso-vencimientos-sin-fecha-probe'
+import {
+  papeleraAuditoriaNotasProbeSql,
+  parsePapeleraAuditoriaNotasProbe,
+} from './papelera-auditoria-notas-probe'
 import { pagosAdminProbeSql, parsePagosAdminProbe } from './pagos-admin-probe'
 import {
   pagosConfirmacionProbeSql,
@@ -786,6 +790,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // aprobado vivo sin fecha cubre el tipo — caso por caso, con el paso del tiempo simulado.
     avisoVencimientosSinFechaProbe: parseAvisoVencimientosSinFechaProbe(
       psql(avisoVencimientosSinFechaProbeSql()),
+    ),
+    // 20261008210000 (docs/DECISIONES.md, 2026-10-09): la auditoría de la purga cuenta las notas del
+    // bloc (todas, también las borradas) y la chapería de cada vehículo USA — el dueño y el job, USA,
+    // China y Oficina, el encolado del documento adjunto a una nota y el CASCADE.
+    papeleraAuditoriaNotasProbe: parsePapeleraAuditoriaNotasProbe(
+      psql(papeleraAuditoriaNotasProbeSql()),
     ),
     // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y

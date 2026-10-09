@@ -43,6 +43,7 @@ import type { DocumentosVencidosProbeSnapshot } from './documentos-vencidos-prob
 import type { DocumentosRenovacionProbeSnapshot } from './documentos-renovacion-probe'
 import type { FueraDeReglaVencidosProbeSnapshot } from './fuera-de-regla-vencidos-probe'
 import type { AvisoSinFechaProbeSnapshot } from './aviso-vencimientos-sin-fecha-probe'
+import type { PapeleraAuditoriaNotasProbeSnapshot } from './papelera-auditoria-notas-probe'
 import type { PagosAdminProbeSnapshot } from './pagos-admin-probe'
 import type { PagosConfirmacionProbeSnapshot } from './pagos-confirmacion-probe'
 import type { PartCostProbeSnapshot } from './part-cost-probe'
@@ -325,6 +326,8 @@ export interface SchemaSnapshot {
   pagosConfirmacionProbe: PagosConfirmacionProbeSnapshot
   /** 20261008200000: el aviso de vencimiento no se dispara si un aprobado sin fecha cubre el tipo. */
   avisoVencimientosSinFechaProbe: AvisoSinFechaProbeSnapshot
+  /** 20261008210000: la auditoría de la purga cuenta las notas y la chapería de cada vehículo USA. */
+  papeleraAuditoriaNotasProbe: PapeleraAuditoriaNotasProbeSnapshot
   /** B6: documentos de repuestos — tabla, borrado suave, refcount y evaluador. */
   partItemDocumentsProbe: PartItemDocumentsProbeSnapshot
   /** B6: políticas de storage.objects de vehicle-files por prefijo. */
@@ -806,6 +809,11 @@ export function pagosConfirmacionProbe(): PagosConfirmacionProbeSnapshot {
 /** 20261008200000: el aviso de vencimiento no se dispara si un aprobado sin fecha cubre el tipo. */
 export function avisoVencimientosSinFechaProbe(): AvisoSinFechaProbeSnapshot {
   return loadSnapshot().avisoVencimientosSinFechaProbe
+}
+
+/** 20261008210000: la auditoría de la purga cuenta las notas y la chapería de cada vehículo USA. */
+export function papeleraAuditoriaNotasProbe(): PapeleraAuditoriaNotasProbeSnapshot {
+  return loadSnapshot().papeleraAuditoriaNotasProbe
 }
 
 /**

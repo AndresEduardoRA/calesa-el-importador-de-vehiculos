@@ -893,6 +893,15 @@ a mano, que tienen su propio `deleted_at` y otra semántica. Los hijos se van
 | Restaurar      | `vehicle_restored` (**nuevo**)   | ídem                                                | `batch_id`, qué vínculos se rehicieron y cuáles no (§8.3)                                                                           |
 | Purgar         | `vehicle_purged` (**nuevo**)     | ídem                                                | `actor_id` `NULL` (job) o el dueño; `old_data` = identidad mínima (origen, título, lote/VIN/placa), `batch_id`, conteos. Sin costos |
 
+Los conteos de `vehicle_purged` (claves de `old_data.counts`): USA — `quotes`, `payments`,
+`expenses`, `documents`, `follow_ups`, `reservations`, `state_history`, `shipments`, `customs`,
+`interests`, y desde `20261008210000` `notes` (todas las de `vehicle_notes`, también las borradas
+suavemente) y `bodywork` (`vehicle_bodywork`, 0 o 1); China — `quotes`, `images`, `files`; Oficina —
+`quotes`, `images`. Una fila de una purga anterior a esa migración no trae `notes` ni `bodywork`: no
+significa «cero», significa «no se contaba». Hijas que se borran por CASCADE y siguen **sin** conteo:
+`vehicle_transport` y `vehicle_leads` (y, un nivel más abajo, `vehicle_note_documents`); ver
+DECISIONES 2026-10-09.
+
 Los dos valores nuevos van en **su propia migración** (Postgres no deja usar un
 valor de enum en la transacción que lo agrega — la misma nota de plantillas).
 `actividad/lib/target-table-labels.tsx` hoy sólo tiene `vehicles` y `quotes`:

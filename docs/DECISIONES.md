@@ -12503,3 +12503,58 @@ La sonda se probó **contra el cuerpo viejo**: con el de `20261008161000` los ca
 **Producción no se tocó.** La migración se suma al final del orden de aplicación manual (después de `20261008190000`), con las consultas de solo lectura de su cabecera antes y después. Sin `db push`, sin reprogramar el job.
 
 **Fuera de este paso, sin tocar:** `_trash_purge_one` (aprobado sin fecha) y el texto de `request_vehicle_document_renewal` (arriba).
+
+## 2026-10-09 — La auditoría de la purga cuenta las notas y la chapería
+
+**El problema.** `_trash_purge_one` (la purga de la papelera, `docs/papelera-vehiculos.md` §6.5) escribe por cada vehículo USA una fila `vehicle_purged` en `audit_logs` con `old_data.counts` por tabla hija. La serie «chapería, llegadas y vencimientos» agregó dos hijas de `vehicles` que se borran por `CASCADE` y no figuraban en esos conteos: `vehicle_notes` (el bloc, `20261008100000`) y `vehicle_bodywork` (la chapería, `20261008120000`). Las FK de la serie son todas `ON DELETE CASCADE`, así que la purga ya funcionaba; el defecto era sólo de auditoría: el rastro de lo destruido quedaba incompleto.
+
+**Qué se hizo** (`20261008210000_papelera_auditoria_notas.sql`, aditiva, `BEGIN … COMMIT`, con un `DO` que aborta sin `vehicle_notes`, sin `vehicle_bodywork` o sin la cláusula de `20261008200000` en `notify_document_expiry` —la anterior del orden—; **al final del orden de aplicación manual**). Ninguna migración posterior al esquema redefinía la función (un test lo comprueba sobre el historial), así que el cuerpo de partida es el de `20261007120000_esquema.sql`. El diff de código son **dos líneas** en el `counts` de USA, entre `customs` e `interests`, más una línea de comentario:
+
+```sql
+'notes',         (select count(*) from public.vehicle_notes         where vehicle_id = v_root.id),
+'bodywork',      (select count(*) from public.vehicle_bodywork      where vehicle_id = v_root.id),
+```
+
+`notes` cuenta **todas** las notas del vehículo, también las borradas suavemente: el `CASCADE` se las lleva todas, y la regla del §6.2 («la purga nunca selecciona hijos por `deleted_at`») sigue en pie. El `COMMENT ON FUNCTION` suma una frase; el resto del texto es el de antes (el test lo fija).
+
+**Lo que no cambia.** Invariantes, encolado de storage, orden de borrado, lo que devuelve, los conteos de China y Oficina, la firma, `SECURITY DEFINER`, `search_path=public`, el `OWNER` y el ACL. Los `REVOKE`/`GRANT` son los del bloque ACL del volcado del esquema, copiados tal cual, más el `REVOKE … FROM anon` que pide la red estática; el ACL del catálogo quedó idéntico antes y después (`{postgres=X, authenticated=X, service_role=X}`). Sin tabla, política, clave ni GRANT nuevos.
+
+**Quién lee los `counts`.** Sólo Actividad: `audit-detail-drawer.tsx` muestra `old_data` clave por clave y `counts` (un objeto) sale como su JSON (`formatValue`). No hay mapa de claves → etiquetas, así que no se tocó nada: una fila de una purga anterior simplemente no trae `notes`/`bodywork` y no puede mostrar «undefined». La papelera (`/vehiculos/papelera`) lee `trash_batches.summary`, no la auditoría.
+
+**Medido** (`test/sql-parity/papelera-auditoria-notas-probe.ts`, en `gen:sql-snapshot`, con las RPC reales):
+
+- Un USA con tres notas —una borrada suavemente, una de fase (`history_id`) y una con un documento adjunto— y chapería, purgado por el **dueño** antes de tiempo (`trash_purge_batch`): `notes = 3`, `bodywork = 1`, `actor_id` = el dueño; las otras diez claves, iguales a los conteos tomados directo en cada hija antes de la papelera (un documento, un cambio de fase). Lo que devuelve la purga tiene las mismas claves (`deleted`, `purged`, `queued_objects`).
+- El archivo del documento adjunto a la nota queda en `storage_gc_queue` con su lote (por `vehicle_documents`, como cualquier documento: comprobado, no supuesto).
+- Después del `DELETE`: ni el vehículo, ni las notas, ni `vehicle_note_documents`, ni la chapería, ni el documento, ni el historial.
+- Un USA sin notas ni chapería, purgado por el **job** (`trash_purge_due`, `actor_id` NULL): `notes = 0`, `bodywork = 0`.
+- Un lote China y uno de Oficina en la misma corrida del job: sus `counts` con las claves de siempre (`quotes`/`images`/`files` y `quotes`/`images`); los tres lotes purgados, ninguno fallido.
+
+La sonda se corrió también **contra el cuerpo viejo** (antes de aplicar la migración): mismos resultados salvo que `counts` no traía `notes` ni `bodywork` — el `CASCADE` (incluido el trigger de permanencia de `vehicle_bodywork`, que dispara en `DELETE`) y el encolado ya funcionaban.
+
+**Tests existentes editados: 6 archivos, edición mínima.**
+
+- Orden de migraciones (ahora hay una más al final): `aviso-vencimientos-sin-fecha.sql-parity.test.ts` (dejó de ser la última: `files.at(-1/-2/-3)`), `documentos-renovacion.sql-parity.test.ts` y `documentos-vencidos.sql-parity.test.ts` (la lista de las que siguen) y `fuera-de-regla-vencidos.sql-parity.test.ts` (sus `files.at(-N)`, un lugar más atrás).
+- `test/sql-parity/trash-readers.ts`: la purga ahora nombra `vehicle_notes` y `vehicle_bodywork`; la decisión (`ve-la-papelera`) no cambia, se suman las dos tablas a su lista.
+- `china/lib/china-units-bodies.test.ts`: su red textual «desde C2 ninguna migración escribe sobre `quotes`» veía el `delete from public.quotes` del cuerpo de la purga, que esta migración redeclara **sin cambios**. Se exceptúa esa línea exacta, por nombre de archivo y una sola vez; el resto de las comprobaciones sigue igual para el archivo.
+
+Ningún test fijaba «la última que redefine `_trash_purge_one`»; lo fija ahora el nuevo, `test/sql-parity/papelera-auditoria-notas.sql-parity.test.ts` (22 tests: la migración, el ACL contra el del esquema, el diff línea por línea, el catálogo y la sonda).
+
+**Hijas que tampoco figuran en los conteos, listadas y NO agregadas:**
+
+- `vehicle_transport` (`CASCADE`): los datos de transporte del vehículo (llegadas reales, referencia de embarque).
+- `vehicle_leads` (`CASCADE`): los vínculos vehículo-lead (el lead no se borra).
+- `vehicle_note_documents` (nieta, `CASCADE` por la nota y por el documento): los vínculos nota-documento; los documentos sí se cuentan en `documents`.
+- Por `SET NULL` (no se destruyen, se desvinculan): `part_projects`, `sales`, `web_contact_requests`, `office_vehicles.source_vehicle_id` y `chat_messages` (este último, §6.4).
+
+**Pendiente encontrado, NO arreglado (seguridad):** `_trash_purge_one` tiene `EXECUTE` para `authenticated` aunque su `COMMENT` dice «Interna: sin GRANT». La original (`20260918160000`) sólo revocaba a `PUBLIC` —el `EXECUTE` a `authenticated` le llega, con toda probabilidad, de los privilegios por defecto del schema— y el volcado del aplastado lo escribió como `GRANT` explícito. Es `SECURITY DEFINER` y no comprueba quién llama (`p_actor` es un parámetro): cualquier usuario autenticado podría, por `/rest/v1/rpc/_trash_purge_one`, purgar un lote de la papelera antes de tiempo pasando un `p_actor` no nulo, saltándose el «sólo el dueño» de `trash_purge_batch` (§10). **Comprobado** en la base local, dentro de un `BEGIN … ROLLBACK`: un `advisor` llamó a `_trash_purge_one(lote, su id)` sobre un lote de Oficina recién mandado por el admin (sin vencer) y lo purgó (`purged = true`, la fila ya no existía). Esta migración copia el ACL de hoy como se pidió y no lo empeora ni lo arregla; cerrarlo es un `REVOKE … FROM authenticated` en una migración propia (y revisar que `trash_purge_batch`/`trash_purge_due`, DEFINER, sigan llegando).
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types`: sin cambios. `gen:sql-snapshot`: idéntico en dos corridas.
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6817 verdes y 1 skip (el generador opt-in de siempre); 6794 en el paso anterior: 22 del test nuevo y 1 fila más del `it.each` de `china-units-bodies`.
+- `rbac-smoke --check`, medido antes de cualquier e2e: **sin cambios** (`baseline.csv` y `baseline-policies.sql` idénticos, 0 FAIL).
+- `pnpm verify:demo`: los siete en 0 FAIL (`verify:leaks`: 843 OK).
+- `pnpm test:e2e`: **293 de 293** en 13,1 min, en una sola corrida y sin reintentos, sobre el seed de prod que dejó `verify:demo`. No se subió ningún tiempo de espera y nada flaqueó.
+
+**Producción no se tocó.** La migración se suma al final del orden de aplicación manual (después de `20261008200000`), con las consultas de solo lectura de su cabecera antes y después (`pg_get_functiondef` con las dos claves, `anon` sin `EXECUTE`, y `lotes_en_papelera` igual antes y después: **aplicarla no purga nada**). Sin `db push`.

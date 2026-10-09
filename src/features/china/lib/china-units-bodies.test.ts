@@ -40,6 +40,17 @@ function code(file: string): string {
     .join('\n')
 }
 
+/**
+ * Migraciones que REDECLARAN un cuerpo vigente que ya borraba cotizaciones, con la línea intacta: no es
+ * una escritura nueva sobre `quotes`. 20261008210000 reemplaza `_trash_purge_one` (la purga de la
+ * papelera, que borra las cotizaciones del lote desde §6.2) para sumar dos conteos de auditoría; su
+ * `papelera-auditoria-notas.sql-parity.test.ts` fija que el resto del cuerpo no cambia.
+ */
+const CARRIED_QUOTE_DELETE: Record<string, string> = {
+  '20261008210000_papelera_auditoria_notas.sql':
+    '  delete from public.quotes           where trash_batch_id = p_batch_id;',
+}
+
 describe('`quotes` no se toca', () => {
   const files = historyFiles().filter((f) => f >= FIRST_C2_MIGRATION)
 
@@ -51,7 +62,11 @@ describe('`quotes` no se toca', () => {
   it.each(files)(
     '%s: ni ALTER TABLE, ni trigger, ni escritura sobre quotes, y no redefine enforce_final_quote_edit',
     (file) => {
-      const sql = code(file)
+      const carried = CARRIED_QUOTE_DELETE[file]
+      if (carried != null) {
+        expect(code(file).split(carried).length - 1).toBe(1)
+      }
+      const sql = carried != null ? code(file).replace(carried, '') : code(file)
       expect(sql).not.toMatch(
         /alter\s+table\s+(if\s+exists\s+)?(only\s+)?"?public"?\."?quotes"?(\s|;)/i,
       )

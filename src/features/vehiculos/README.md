@@ -672,6 +672,13 @@ papelera/page.tsx`) lista los lotes — qué contiene cada uno, quién y cuándo
   confirmar—, owner y admin sí, confirmando. Un lote lo excluye y `TrashVehiclesResult.excluded` lo
   dice (la UI de lotes lo muestra tras confirmar). Por rol, no por clave:
   `docs/papelera-vehiculos.md` §7, «Repuestos en curso».
+- **Auditoría de la purga** (`vehicle_purged`, §6.5): `_trash_purge_one` deja una fila por raíz con
+  `old_data.counts` por tabla hija. En USA, desde `20261008210000`, también `notes` (todas las notas
+  del bloc, **también las borradas suavemente**: el CASCADE se lleva todas) y `bodywork` (la chapería,
+  0 o 1). China y Oficina no cambian. Las filas de purgas anteriores no traen esas dos claves; Actividad
+  (`audit-detail-drawer.tsx`) muestra `counts` tal cual, sin mapa de claves, así que no hay nada que
+  completar. Red: `test/sql-parity/papelera-auditoria-notas.sql-parity.test.ts` (diff de dos líneas
+  contra el cuerpo del esquema + sonda con el dueño y el job).
 
 ### Papelera: las esperas de Repuestos (H10)
 
