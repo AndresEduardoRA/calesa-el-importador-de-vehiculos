@@ -12332,3 +12332,33 @@ Los demás cambios en tests son nuevos casos en archivos que ya existían: el sn
 - `pnpm test:e2e`: **279 de 279** en 12,7 min, en una sola corrida y sin reintentos (278 de antes más el nuevo de `documentos-vencidos.spec.ts`). Fue la segunda corrida completa, sobre un `db reset` nuevo. En la primera (278 de 279) falló justo el nuevo, por el test y no por la app. El aviso ya decía «venció el …» en las dos fichas a 375 px, pero al subir el vigente, el calendario de «Vence el *» se cerraba apenas se abría. Con un tipo que vence aparece «Emitido el», el campo queda al borde del cajón, y el clic de Playwright desplaza el cuerpo del cajón para alcanzarlo. Ese scroll llega un frame después y cierra el `DateTimePicker`, que se cierra con cualquier scroll. Medido: un primer clic abre y cierra, el segundo abre bien. El test centra el selector y espera dos frames antes de hacer clic, sin reintentos ni tiempos más largos. El cierre por scroll del `DateTimePicker` dentro de un cajón con scroll no se tocó: está fuera de este paso.
 
 **Fuera de este paso, escrito y no hecho:** la fecha al subir documentos comunes de embarque o declaración, el aprobado sin fecha que no frena el aviso, `_trash_purge_one` y los pagos del admin.
+
+## 2026-10-08 — El documento común de un tipo que vence pide la fecha (embarque y declaración)
+
+**El problema.** Subir un «Documento común» (el BL de un embarque, la DUI o el MIC/DTA de una declaración) creaba una fila por vehículo con `status = 'uploaded'` y sin fecha, aunque el tipo venciera: la fecha recién se exigía al aprobar cada fila (el trigger del paso 5). Era el primer «Fuera de este paso» del cierre del aviso «fuera de regla».
+
+**Qué cambia.** Si el tipo elegido vence (`document_types.expiry_mode` no nulo), el diálogo pide «Emitido el (opcional)» y «Vence el \*», prellenado con la vigencia sugerida del tipo (la emisión, o hoy en La Paz, más los días), y `uploadCommonDocument` escribe `expires_on` y, si hay, `issued_at` en **todas** las filas que crea. Un archivo compartido por N filas lleva la misma fecha en las N. Un tipo que no vence queda exactamente como antes: mismo diálogo (el HTML se fijó con un snapshot tomado contra el componente de antes del cambio), mismas filas (sin columnas de fecha).
+
+**Sin migración y sin tocar el SQL.** El trigger de aprobación, `_vehicle_out_of_rule_missing` y la regla de aprobar siguen igual; `gen:types` y `gen:sql-snapshot` no cambian. La política de INSERT de `vehicle_documents` ya dejaba escribir las dos columnas (la subida individual las escribe por la misma vía y el e2e lo mide con las N filas).
+
+**Qué se reutilizó y qué se extrajo.** El diálogo individual (`vehiculos/DocumentUploadDialog`) tenía el prellenado y la validación adentro, y `logistica` no puede importar de `vehiculos` (la dependencia real es `vehiculos → logistica`). En vez de copiar, se extrajo del lado que expone: `logistica/components/shared/document-expiry-fields.tsx` (`useDocumentExpiryDraft`: emisión, vencimiento, «corregido a mano ya no se pisa»; `DocumentExpiryFields`: los dos campos) y a `lib/document-expiry.ts` dos funciones puras, `validateUploadExpiry` (los mismos dos mensajes de siempre) y `documentWriteError` (el CHECK `vehicle_documents_expires_on_check` dicho como se lee, que estaba privada en `vehicle-documents.client.ts`). `DocumentUploadDialog` los usa ahora: su comportamiento no cambia.
+
+**Decisiones de borde.**
+
+- **Un vencimiento ya pasado se acepta**, igual que en la subida individual (que no lo impide: el papel que se tiene se sube, y «Vencido el …» lo dice después). Un test lo fija en `validateUploadExpiry`.
+- **Cambiar el tipo en el desplegable reinicia «Vence el»** a la vigencia del tipo nuevo (la emisión cargada se conserva); tras una subida buena se reinicia todo.
+- **Fecha vacía, emisión posterior al vencimiento**: los mismos mensajes de la individual («Cargá la fecha de vencimiento: este tipo de documento vence.», «El vencimiento no puede ser anterior a la fecha de emisión.»); la validación corre antes de subir nada.
+- **«Fecha inválida»:** el selector sólo produce fechas válidas, así que no hay un tercer mensaje.
+- **INSERT que falla (p. ej. RLS):** se borra el objeto, como antes, y el error se muestra; el del CHECK de la fecha se traduce.
+- **Sin edición masiva:** corregir una fila sigue siendo por fila, con «Corregir vencimiento».
+
+**Tests.** Nuevos: `common-document-modal.test.tsx` (snapshot del tipo que no vence, prellenado con y sin vigencia, el cambio de tipo, el error de la subida), `common-document-upload.client.test.ts` (las N filas con las mismas fechas, el payload sin fechas, el rollback y el CHECK), dos `describe` en `document-expiry-type.test.ts` y `e2e/documento-comun-vence.spec.ts` (embarque y declaración: tipo que vence con vigencia → fecha prellenada y las 2 filas con la misma; sin vigencia → vacía, obligatoria, emisión posterior rechazada y con ambas fechas sube; tipo que no vence → sin fechas; y 375 px sin desborde en las dos pantallas). Tests existentes editados: ninguno.
+
+**Gate**, sobre `supabase db reset` limpio con la CLI instalada (2.109.1):
+
+- `gen:types` y `gen:sql-snapshot`: sin cambios (`git status` no los lista).
+- `typecheck`, `lint` y `build`: 0 errores y 0 warnings.
+- `pnpm test`: 6730 verdes y 1 skip (el generador opt-in de siempre), 14 más que el paso anterior.
+- `pnpm test:e2e`: **286 de 286** en 14,6 min, en una sola corrida y sin reintentos (279 de antes más los siete de `documento-comun-vence.spec.ts`). Fue la **tercera** corrida completa. La primera dio 285 de 286: falló `flujos-esperas-pantalla.spec.ts:96` («Pasar a solo avisa» no apareció en 5 s). La segunda, sobre un `db reset` nuevo, dio 284 de 286: fallaron dos de `china-documentos.spec.ts` (el aviso del catálogo y la unidad que se bloquea). Ninguna toca documentos comunes, y las dos specs, corridas solas, pasan (la primera dos veces seguidas). Con otros proyectos de esta máquina corriendo sus `next-server` (carga ~6), lo más probable es contención, pero no se midió la causa: el fallo cambió de spec en cada corrida, y la tercera, sobre otro `db reset`, dio todo verde. No se subió ningún tiempo de espera ni se marcó nada como flaky.
+
+**Fuera de este paso, escrito y no hecho:** el aprobado sin fecha que no frena el aviso, `_trash_purge_one` y los pagos del admin.

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { documentWriteError } from '../lib/document-expiry'
 
 const BUCKET = 'vehicle-files'
 
@@ -69,6 +70,17 @@ export async function removeDocumentObject(path: string): Promise<void> {
 }
 
 /**
+ * Las fechas de un documento común de un tipo que VENCE: las mismas para las N filas, porque es un
+ * solo papel. Un tipo que no vence no las lleva (`null`/ausente) y las filas nacen como siempre.
+ */
+export interface CommonDocumentExpiry {
+  /** «Vence el» (`YYYY-MM-DD`). Vale todo ese día en La Paz. */
+  expiresOn: string
+  /** «Emitido el» (`YYYY-MM-DD`), opcional. */
+  issuedOn: string | null
+}
+
+/**
  * Sube un documento UNA VEZ bajo `pathPrefix` y registra una fila de
  * `vehicle_documents` por cada vehículo de `vehicleIds`, todas apuntando al
  * mismo objeto de Storage. Compartido por embarques (`shipments/{id}/...`,
@@ -89,11 +101,13 @@ export async function uploadCommonDocument({
   vehicleIds,
   documentTypeId,
   file,
+  expiry = null,
 }: {
   pathPrefix: string
   vehicleIds: string[]
   documentTypeId: string
   file: File
+  expiry?: CommonDocumentExpiry | null
 }): Promise<{ error?: string }> {
   const uploaded = await uploadDocumentObject({ pathPrefix, file })
   if (uploaded.error != null || uploaded.path == null) {
@@ -115,12 +129,18 @@ export async function uploadCommonDocument({
       mime_type: file.type || null,
       size_bytes: file.size,
       uploaded_by: user?.id ?? null,
+      ...(expiry
+        ? {
+            expires_on: expiry.expiresOn,
+            ...(expiry.issuedOn ? { issued_at: expiry.issuedOn } : {}),
+          }
+        : {}),
     })),
   )
   if (insErr) {
     // El archivo ya subió pero ninguna fila se creó (p. ej. RLS) — no dejarlo huérfano.
     await removeDocumentObject(path)
-    return { error: insErr.message }
+    return { error: documentWriteError(insErr.message) }
   }
   return {}
 }

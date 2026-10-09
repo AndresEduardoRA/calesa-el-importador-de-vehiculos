@@ -3,13 +3,14 @@
 import { useId, useRef, useState } from 'react'
 import { Loader2, Paperclip } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
-import { Field } from '@/components/ui/ui'
-import { DateTimePicker } from '@/components/ui/date-time-picker'
-import { parseDateOnly, serializeDateOnly } from '@/lib/dates'
 import {
-  suggestedExpiry,
+  validateUploadExpiry,
   type DocumentTypeExpiry,
 } from '@/features/logistica/lib/document-expiry'
+import {
+  DocumentExpiryFields,
+  useDocumentExpiryDraft,
+} from '@/features/logistica/components/shared/document-expiry-fields'
 
 /**
  * Subir un documento de un tipo que VENCE (paso 5 de «chapería, llegadas y vencimientos»): «Vence el»
@@ -47,35 +48,20 @@ export function DocumentUploadDialog({
   const fileId = useId()
   const fileRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(initialFile)
-  const [issuedOn, setIssuedOn] = useState<string | null>(null)
-  const [expiresOn, setExpiresOn] = useState<string | null>(() =>
-    suggestedExpiry(null, typeExpiry.validityDays),
-  )
-  const [expiryTouched, setExpiryTouched] = useState(false)
+  const draft = useDocumentExpiryDraft(typeExpiry.validityDays)
   const [error, setError] = useState<string | null>(null)
-
-  function changeIssued(next: string | null) {
-    setIssuedOn(next)
-    if (!expiryTouched) {
-      setExpiresOn(suggestedExpiry(next, typeExpiry.validityDays))
-    }
-    setError(null)
-  }
 
   function submit() {
     if (!file) {
       setError('Elegí el archivo.')
       return
     }
-    if (!expiresOn) {
-      setError('Cargá la fecha de vencimiento: este tipo de documento vence.')
+    const invalid = validateUploadExpiry(draft.expiresOn, draft.issuedOn)
+    if (invalid || !draft.expiresOn) {
+      setError(invalid)
       return
     }
-    if (issuedOn && expiresOn < issuedOn) {
-      setError('El vencimiento no puede ser anterior a la fecha de emisión.')
-      return
-    }
-    onUpload({ file, expiresOn, issuedOn })
+    onUpload({ file, expiresOn: draft.expiresOn, issuedOn: draft.issuedOn })
   }
 
   return (
@@ -117,34 +103,11 @@ export function DocumentUploadDialog({
           </div>
         </div>
 
-        <Field label="Emitido el (opcional)">
-          <DateTimePicker
-            mode="date"
-            value={parseDateOnly(issuedOn)}
-            onChange={(d) => changeIssued(d ? serializeDateOnly(d) : null)}
-            placeholder="Sin fecha de emisión"
-          />
-        </Field>
-
-        <Field
-          label="Vence el *"
-          hint={
-            typeExpiry.validityDays != null
-              ? `Sugerida: ${typeExpiry.validityDays} días desde la emisión (o desde hoy, sin emisión). Vale todo ese día en hora de La Paz.`
-              : 'Este tipo vence: cargá la fecha del papel. Vale todo ese día en hora de La Paz.'
-          }
-        >
-          <DateTimePicker
-            mode="date"
-            value={parseDateOnly(expiresOn)}
-            onChange={(d) => {
-              setExpiresOn(d ? serializeDateOnly(d) : null)
-              setExpiryTouched(true)
-              setError(null)
-            }}
-            placeholder="Elegí la fecha"
-          />
-        </Field>
+        <DocumentExpiryFields
+          draft={draft}
+          typeExpiry={typeExpiry}
+          onEdit={() => setError(null)}
+        />
 
         {error && (
           <p role="alert" className="m-0 text-[12.5px] text-(--color-rust-ink)">

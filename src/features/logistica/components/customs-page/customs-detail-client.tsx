@@ -320,12 +320,13 @@ export function CustomsDetailClient({
         onClose={() => setCommonDocOpen(false)}
         vehicleCount={declaration.vehicles.length}
         documentTypes={documentTypes}
-        onUpload={(file, documentTypeId) =>
+        onUpload={(file, documentTypeId, expiry) =>
           uploadCustomsDocument({
             declarationId: declaration.id,
             vehicleIds: declaration.vehicles.map((v) => v.vehicleId),
             documentTypeId,
             file,
+            expiry,
           })
         }
       />

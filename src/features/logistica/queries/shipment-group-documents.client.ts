@@ -1,4 +1,7 @@
-import { uploadCommonDocument } from './common-document-upload.client'
+import {
+  uploadCommonDocument,
+  type CommonDocumentExpiry,
+} from './common-document-upload.client'
 
 /**
  * El tramo de la ruta de Storage de un embarque: la referencia con sólo letras, números, `.`, `_`
@@ -28,11 +31,14 @@ export async function uploadShipmentGroupDocument({
   vehicleIds,
   documentTypeId,
   file,
+  expiry = null,
 }: {
   reference: string
   vehicleIds: string[]
   documentTypeId: string
   file: File
+  /** Las fechas, si el tipo vence: van iguales a las N filas. */
+  expiry?: CommonDocumentExpiry | null
 }): Promise<{ error?: string }> {
   if (vehicleIds.length === 0) {
     return { error: 'El embarque no tiene vehículos.' }
@@ -42,5 +48,6 @@ export async function uploadShipmentGroupDocument({
     vehicleIds,
     documentTypeId,
     file,
+    expiry,
   })
 }

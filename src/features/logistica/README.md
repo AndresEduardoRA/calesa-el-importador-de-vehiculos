@@ -224,6 +224,8 @@ logistica/
     │                             #   usados por shipment-group/ Y customs-page/, ver sección de abajo
     │                             #   + entity-vehicles-selection (useEntitySelection, la selección múltiple)
     │                             #   + VehiclePhaseLine — fase + días, que consumen leads y cotizaciones
+    │                             #   + document-expiry-fields (useDocumentExpiryDraft, DocumentExpiryFields:
+    │                             #   «Emitido el» / «Vence el», de la subida común y de la individual de vehiculos)
     └── index.ts
 ```
 
@@ -760,6 +762,18 @@ Dos decisiones que estaban implícitas y ahora son explícitas:
    la negación de la línea del punto 3, escrita una vez y atada a su texto
    (`lib/fuera-de-regla-vencidos.sql-parity.test.ts`); el gate, el de `vehicle_out_of_rule`. Sólo USA:
    China y repuestos no tienen vencimiento, y el inspector de `/configuracion/flujos` queda como está.
+6. **El documento común de un tipo que vence pide la fecha** (2026-10-08, sin migración): si el tipo
+   elegido en «Documento común» (embarque o declaración) tiene `expiry_mode`, `CommonDocumentModal`
+   muestra «Emitido el (opcional)» y «Vence el *», prellenado con la vigencia sugerida (hoy en La Paz,
+   o la emisión, más los días), y `uploadCommonDocument` escribe `expires_on` (y `issued_at`) en
+   **todas** las filas que crea: un archivo, una fecha. Corregir una fila sigue siendo por fila
+   («Corregir vencimiento»); no hay edición masiva. Un tipo que no vence sube sin fechas, con el mismo
+   diálogo de siempre (un snapshot lo fija). Los campos, su estado de prellenado y la validación son los
+   de la subida individual: `components/shared/document-expiry-fields.tsx` (`useDocumentExpiryDraft` +
+   `DocumentExpiryFields`) y `validateUploadExpiry`/`documentWriteError` de `lib/document-expiry.ts`, que
+   `vehiculos/DocumentUploadDialog` también usa (la dependencia sigue siendo `vehiculos → logistica`).
+   Un vencimiento ya pasado se acepta, como en la individual. El `INSERT` que falla borra el objeto y
+   muestra el error, como antes.
 
 El **candado** de cada fila del checklist es aparte y sigue usando el
 `sort_order` real del estado: un vehículo fuera de la cadena tiene que poder
@@ -1111,6 +1125,8 @@ comportamiento):**
   los dos con significado para la RLS — ver "Documento común" más abajo);
   `shipment-documents.client.ts`/`customs-documents.client.ts` quedaron como
   envoltorios delgados de una línea sobre la función compartida.
+  Con un tipo que vence, el modal pide «Vence el» / «Emitido el» (punto 6 de «Progreso
+  documental: una regla, un medidor») y `uploadCommonDocument` recibe `expiry` y lo escribe igual en las N filas.
 
 `shipment-drawer/` se refactorizó para usar los tres — **no quedó con la
 copia vieja**: `vehiculos-tab.tsx` ahora es un `EntityVehiclesPanel` con la

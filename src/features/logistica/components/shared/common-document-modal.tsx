@@ -7,6 +7,15 @@ import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
 import type { DocumentType } from '@/types/database'
+import {
+  documentTypeExpiry,
+  validateUploadExpiry,
+} from '../../lib/document-expiry'
+import type { CommonDocumentExpiry } from '../../queries/common-document-upload.client'
+import {
+  DocumentExpiryFields,
+  useDocumentExpiryDraft,
+} from './document-expiry-fields'
 
 /**
  * Sube un documento común (ej. el Bill of Lading de un embarque, o la DUI de
@@ -15,6 +24,11 @@ import type { DocumentType } from '@/types/database'
  * Storage, N filas de `vehicle_documents`); lo único que cambia es quién
  * sube (`onUpload`, ya resuelve el prefijo de ruta y el `revalidatePath` de
  * cada feature). Este componente no sabe de qué entidad viene.
+ *
+ * Si el tipo elegido VENCE (`document_types.expiry_mode`), pide «Vence el» (prellenado con la
+ * vigencia sugerida del tipo) y «Emitido el (opcional)», los mismos campos y mensajes de la subida
+ * individual, y `onUpload` los recibe para escribirlos en las N filas. Un tipo que no vence sube sin
+ * fechas, como siempre.
  */
 export function CommonDocumentModal({
   open,
@@ -27,13 +41,21 @@ export function CommonDocumentModal({
   onClose: () => void
   vehicleCount: number
   documentTypes: DocumentType[]
-  onUpload: (file: File, documentTypeId: string) => Promise<{ error?: string }>
+  onUpload: (
+    file: File,
+    documentTypeId: string,
+    expiry: CommonDocumentExpiry | null,
+  ) => Promise<{ error?: string }>
 }) {
   const router = useRouter()
   const fileRef = useRef<HTMLInputElement>(null)
   const [documentTypeId, setDocumentTypeId] = useState(
     documentTypes[0]?.id ?? '',
   )
+  const typeExpiry = documentTypeExpiry(
+    documentTypes.find((dt) => dt.id === documentTypeId),
+  )
+  const draft = useDocumentExpiryDraft(typeExpiry?.validityDays ?? null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,14 +69,24 @@ export function CommonDocumentModal({
       setError('Elegí el tipo de documento.')
       return
     }
+    let expiry: CommonDocumentExpiry | null = null
+    if (typeExpiry) {
+      const invalid = validateUploadExpiry(draft.expiresOn, draft.issuedOn)
+      if (invalid || !draft.expiresOn) {
+        setError(invalid)
+        return
+      }
+      expiry = { expiresOn: draft.expiresOn, issuedOn: draft.issuedOn }
+    }
     setError(null)
     setUploading(true)
-    const res = await onUpload(file, documentTypeId)
+    const res = await onUpload(file, documentTypeId, expiry)
     setUploading(false)
     if (res.error) {
       setError(res.error)
       return
     }
+    draft.reset(typeExpiry?.validityDays ?? null, false)
     toast.success(`Documento cargado en ${vehicleCount} vehículo(s)`)
     router.refresh()
     onClose()
@@ -71,7 +103,15 @@ export function CommonDocumentModal({
         <Field label="Tipo de documento *">
           <select
             value={documentTypeId}
-            onChange={(e) => setDocumentTypeId(e.target.value)}
+            onChange={(e) => {
+              setDocumentTypeId(e.target.value)
+              draft.reset(
+                documentTypeExpiry(
+                  documentTypes.find((dt) => dt.id === e.target.value),
+                )?.validityDays ?? null,
+              )
+              setError(null)
+            }}
             className="select"
           >
             <option value="" disabled>
@@ -94,6 +134,14 @@ export function CommonDocumentModal({
             className="text-sm"
           />
         </Field>
+
+        {typeExpiry && (
+          <DocumentExpiryFields
+            draft={draft}
+            typeExpiry={typeExpiry}
+            onEdit={() => setError(null)}
+          />
+        )}
 
         {error && <p className="text-sm text-(--color-rust)">{error}</p>}
 

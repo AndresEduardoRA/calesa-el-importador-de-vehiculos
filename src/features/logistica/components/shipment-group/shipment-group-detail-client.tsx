@@ -354,12 +354,13 @@ export function ShipmentGroupDetailClient({
         onClose={() => setCommonDocOpen(false)}
         vehicleCount={scope.length}
         documentTypes={documentTypes}
-        onUpload={(file, documentTypeId) =>
+        onUpload={(file, documentTypeId, expiry) =>
           uploadShipmentGroupDocument({
             reference,
             vehicleIds: scope.map((v) => v.vehicleId),
             documentTypeId,
             file,
+            expiry,
           })
         }
       />

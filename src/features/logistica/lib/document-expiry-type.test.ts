@@ -4,8 +4,10 @@ import {
   documentExpiryStatus,
   documentTypeExpiry,
   documentTypeInfoMap,
+  documentWriteError,
   latestApprovedExpiry,
   suggestedExpiry,
+  validateUploadExpiry,
   warnWindowDays,
 } from './document-expiry'
 
@@ -133,5 +135,40 @@ describe('latestApprovedExpiry', () => {
     ]
     expect(latestApprovedExpiry(docs, 'p')).toBe('2027-11-12')
     expect(latestApprovedExpiry(docs, 'z')).toBeNull()
+  })
+})
+
+describe('validateUploadExpiry: lo que piden las tres subidas de un tipo que vence', () => {
+  it('sin «Vence el», pide la fecha', () => {
+    expect(validateUploadExpiry(null, null)).toBe(
+      'Cargá la fecha de vencimiento: este tipo de documento vence.',
+    )
+    expect(validateUploadExpiry('', '2026-10-01')).toBe(
+      'Cargá la fecha de vencimiento: este tipo de documento vence.',
+    )
+  })
+
+  it('un vencimiento anterior a la emisión no pasa; el mismo día, sí', () => {
+    expect(validateUploadExpiry('2026-09-30', '2026-10-01')).toBe(
+      'El vencimiento no puede ser anterior a la fecha de emisión.',
+    )
+    expect(validateUploadExpiry('2026-10-01', '2026-10-01')).toBeNull()
+  })
+
+  it('un vencimiento ya pasado se acepta (se sube el papel que se tiene)', () => {
+    expect(validateUploadExpiry('2020-01-01', null)).toBeNull()
+  })
+})
+
+describe('documentWriteError', () => {
+  it('traduce el CHECK de la fecha y deja pasar cualquier otro error', () => {
+    expect(
+      documentWriteError(
+        'new row violates check constraint "vehicle_documents_expires_on_check"',
+      ),
+    ).toBe(
+      'El vencimiento no puede ser anterior a la fecha de emisión del documento.',
+    )
+    expect(documentWriteError('permission denied')).toBe('permission denied')
   })
 })

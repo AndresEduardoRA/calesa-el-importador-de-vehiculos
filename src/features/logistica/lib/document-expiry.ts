@@ -85,6 +85,35 @@ export function suggestedExpiry(
 }
 
 /**
+ * Lo que se pide al subir un documento de un tipo que vence (individual del paso 5, común de
+ * embarque o de declaración): «Vence el» obligatorio y «Emitido el» opcional. Los mensajes son los
+ * mismos en las tres subidas. `null` = válido. Un vencimiento ya pasado se acepta, como siempre:
+ * se sube el papel que se tiene, y el aviso de «vencido» lo dice después.
+ */
+export function validateUploadExpiry(
+  expiresOn: string | null,
+  issuedOn: string | null,
+): string | null {
+  if (!expiresOn) {
+    return 'Cargá la fecha de vencimiento: este tipo de documento vence.'
+  }
+  if (issuedOn && expiresOn < issuedOn) {
+    return 'El vencimiento no puede ser anterior a la fecha de emisión.'
+  }
+  return null
+}
+
+/**
+ * El rechazo del CHECK `vehicle_documents_expires_on_check` (el vencimiento no puede ser anterior a
+ * la emisión), dicho como se lee. Cualquier otro error pasa tal cual.
+ */
+export function documentWriteError(message: string): string {
+  return message.includes('vehicle_documents_expires_on_check')
+    ? 'El vencimiento no puede ser anterior a la fecha de emisión del documento.'
+    : message
+}
+
+/**
  * ¿Cuenta hoy? El espejo de
  * `and (vd.expires_on is null or vd.expires_on >= (now() at time zone 'America/La_Paz')::date)`.
  * Sin fecha, cuenta como siempre.

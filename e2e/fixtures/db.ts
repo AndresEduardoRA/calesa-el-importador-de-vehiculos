@@ -6816,3 +6816,64 @@ export function vehicleOutOfRuleFields(vehicleId: string): string {
     rollback;`)
   return (out.split('\n').at(-1) ?? '').replace(/^=/, '')
 }
+
+// ── Documento común de un tipo que vence (embarque y declaración) ─────────────
+
+/** Marca un tipo de documento propio de la prueba como «Vence» (y con qué vigencia sugerida, o ninguna). */
+export function setDocumentTypeExpires(
+  name: string,
+  validityDays: number | null,
+): void {
+  psql(`
+    update document_types
+       set expiry_mode = 'renew',
+           default_validity_days = ${validityDays ?? 'null'},
+           expiry_warn_days = 30
+     where name = '${name}'`)
+}
+
+/** Las filas vivas de un tipo en un grupo de vehículos: a quién, qué fechas y a qué objeto apuntan. */
+export function commonDocumentRows(
+  vehicleIds: readonly string[],
+  documentTypeName: string,
+): {
+  vehicleId: string
+  status: string
+  expiresOn: string | null
+  issuedAt: string | null
+  storagePath: string
+}[] {
+  const ids = vehicleIds.map((id) => `'${id}'`).join(',')
+  const out = psql(`
+    select coalesce(json_agg(json_build_object(
+             'vehicleId', d.vehicle_id, 'status', d.status, 'expiresOn', d.expires_on,
+             'issuedAt', d.issued_at, 'storagePath', d.storage_path)
+           order by d.vehicle_id), '[]'::json)
+      from vehicle_documents d
+      join document_types t on t.id = d.document_type_id
+     where d.vehicle_id in (${ids}) and t.name = '${documentTypeName}'
+       and d.deleted_at is null`)
+  return JSON.parse(out) as {
+    vehicleId: string
+    status: string
+    expiresOn: string | null
+    issuedAt: string | null
+    storagePath: string
+  }[]
+}
+
+/** El id de una declaración por su número de DUI. */
+export function declarationIdByDui(dui: string): string {
+  return psql(`select id from customs_declarations where dui_number = '${dui}'`)
+}
+
+/** Suma un vehículo a una declaración por SQL (la ficha ya está probada en `declaracion-ficha.spec.ts`). */
+export function addVehicleToDeclaration(
+  declarationId: string,
+  vehicleId: string,
+): void {
+  psql(`
+    insert into customs_declaration_vehicles (declaration_id, vehicle_id, added_by)
+    values ('${declarationId}', '${vehicleId}',
+            (select id from profiles where email = 'owner@importadora.bo'))`)
+}

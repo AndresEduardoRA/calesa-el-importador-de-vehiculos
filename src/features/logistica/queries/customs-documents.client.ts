@@ -1,6 +1,7 @@
 import {
   uploadCommonDocument,
   uploadDocumentObject,
+  type CommonDocumentExpiry,
 } from './common-document-upload.client'
 
 /**
@@ -14,11 +15,14 @@ export async function uploadCustomsDocument({
   vehicleIds,
   documentTypeId,
   file,
+  expiry = null,
 }: {
   declarationId: string
   vehicleIds: string[]
   documentTypeId: string
   file: File
+  /** Las fechas, si el tipo vence: van iguales a las N filas. */
+  expiry?: CommonDocumentExpiry | null
 }): Promise<{ error?: string }> {
   if (vehicleIds.length === 0) {
     return { error: 'La declaración no tiene vehículos activos.' }
@@ -28,6 +32,7 @@ export async function uploadCustomsDocument({
     vehicleIds,
     documentTypeId,
     file,
+    expiry,
   })
 }
 

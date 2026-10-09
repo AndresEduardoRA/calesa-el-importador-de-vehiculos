@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { checkCanWriteVehicleDocuments } from '@/features/vehiculos/actions/actions'
+import { documentWriteError } from '@/features/logistica/lib/document-expiry'
 
 const BUCKET = 'vehicle-files'
 
@@ -15,16 +16,6 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/heic',
   'image/heif',
 ])
-
-/**
- * El rechazo del CHECK `vehicle_documents_expires_on_check` (el vencimiento no puede ser anterior a
- * la emisión), dicho como se lee. Cualquier otro error pasa tal cual.
- */
-function documentWriteError(message: string): string {
-  return message.includes('vehicle_documents_expires_on_check')
-    ? 'El vencimiento no puede ser anterior a la fecha de emisión del documento.'
-    : message
-}
 
 /** Valida tipo y tamaño antes de subir. `null` = válido. */
 export function validateVehicleDocumentFile(file: File): string | null {
