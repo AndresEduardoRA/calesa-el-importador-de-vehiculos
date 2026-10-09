@@ -29,6 +29,11 @@ import { CatalogVehicleModal } from '@/features/cotizaciones/china/components/qu
 import { CatalogTab } from '@/features/cotizaciones/china/components/quote/catalog-tab'
 import { QuoteTotalSummaryCard } from '@/features/cotizaciones/components/quote-total-summary-card'
 import { AdvancedChinaConfig } from '@/features/cotizaciones/china/components/quote/advanced-china-config'
+import {
+  POLICY_MANUAL_DISABLED_REASON,
+  PolicyCell,
+  policyManualCellProps,
+} from '@/features/cotizaciones/china/components/quote/policy-cell'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
 import { unavailableLinkedVehicleLabel } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'
@@ -161,6 +166,11 @@ export function ChinaQuote({
     editQuoteId,
   })
 
+  // Póliza fijada a mano: las celdas que sólo la alimentan quedan visibles pero
+  // deshabilitadas, y el total deja de depender de la fórmula.
+  const policyManual = state.policy_manual_usd !== null
+  const policyCellProps = policyManualCellProps(policyManual)
+
   // Nombre del campo "paralelo" bajo este modo — sólo 'unified' lo relabela
   // ("Unificado"), ver `rateForMode`.
   const blueFieldWord = rateForMode(
@@ -219,6 +229,7 @@ export function ChinaQuote({
         onHelp={() => setTaxHelpOpen(true)}
         defaultSetting={{ key: 'quote_china_ga_percent', label: 'GA China' }}
         suggested={gaSuggested}
+        {...policyCellProps}
       />
       <XCell
         label="IVA %"
@@ -243,6 +254,7 @@ export function ChinaQuote({
         onHelp={() => setTaxHelpOpen(true)}
         defaultSetting={{ key: 'quote_china_iva_percent', label: 'IVA China' }}
         suggested={ivaSuggested}
+        {...policyCellProps}
       />
       <XCell
         label="ICE %"
@@ -268,6 +280,7 @@ export function ChinaQuote({
         onHelp={() => setTaxHelpOpen(true)}
         defaultSetting={{ key: 'quote_china_ice_percent', label: 'ICE China' }}
         suggested={iceSuggested}
+        {...policyCellProps}
       />
     </div>
   )
@@ -333,6 +346,7 @@ export function ChinaQuote({
           key: 'quote_gasoline_dp_factor',
           label: 'Factor DP gasolina',
         }}
+        {...policyCellProps}
       />
       {(canEdit || dpTable.length > 0) && (
         <div className="flex flex-wrap items-center gap-1">
@@ -351,13 +365,20 @@ export function ChinaQuote({
               key={year}
               type="button"
               onClick={() => update({ gasoline_dp_factor: factor })}
+              disabled={policyManual}
               className={cn(
                 'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                policyManual && 'cursor-not-allowed opacity-45',
                 state.gasoline_dp_factor === factor
                   ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
-                  : 'border-(--color-line) text-(--color-ink-faint) hover:border-(--color-copper)/50',
+                  : 'border-(--color-line) text-(--color-ink-faint)',
+                !policyManual && 'hover:border-(--color-copper)/50',
               )}
-              title={`Factor ${factor}`}
+              title={
+                policyManual
+                  ? POLICY_MANUAL_DISABLED_REASON
+                  : `Factor ${factor}`
+              }
             >
               {year}
             </button>
@@ -656,11 +677,14 @@ export function ChinaQuote({
               </div>
             </div>
 
-            {/* Póliza (USD) — editar ajusta la compra (como USA) */}
-            <XCell
-              label="Póliza (USD)"
+            {/* Póliza (USD): por fórmula, editarla pregunta si pasa a ser
+              independiente o si se ajusta la compra (como USA); manual, se
+              edita directo. */}
+            <PolicyCell
               value={computed.poliza_usd}
-              onChange={(newTotal) => {
+              manual={policyManual}
+              onMakeManual={(v) => update({ policy_manual_usd: v })}
+              onAdjustPurchase={(newTotal) => {
                 const newFob = solvePurchaseFromPoliza({
                   newTotal,
                   policyTotal: computed.poliza.computed_policy,
@@ -678,7 +702,7 @@ export function ChinaQuote({
                   setPurchase(newFob)
                 }
               }}
-              color="yellow"
+              onRecalculate={() => update({ policy_manual_usd: null })}
             />
           </div>
         </div>
@@ -695,6 +719,7 @@ export function ChinaQuote({
           policyTotal={computed.poliza.computed_policy}
           modified={advancedModified}
           onReset={resetAdvanced}
+          policyManual={policyManual}
         />
 
         {/* Total */}
@@ -862,7 +887,7 @@ export function ChinaQuote({
 
       {/* ── Referencia de impuestos (reutiliza el modal de USA) ──────────── */}
       <TaxModal
-        open={taxHelpOpen}
+        open={taxHelpOpen && !policyManual}
         onClose={() => setTaxHelpOpen(false)}
         onSelectGa={(v) => {
           markTaxManual('ga')

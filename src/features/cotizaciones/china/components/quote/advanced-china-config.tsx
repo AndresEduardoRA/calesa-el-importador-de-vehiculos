@@ -7,6 +7,10 @@ import { Modal } from '@/components/ui/modal'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import type { ChinaInputs } from '@/features/cotizaciones/china/lib/build-quote-china'
 import type { ChinaState } from '@/features/cotizaciones/china/types'
+import {
+  POLICY_MANUAL_DISABLED_REASON,
+  policyManualCellProps,
+} from '@/features/cotizaciones/china/components/quote/policy-cell'
 
 export function AdvancedChinaConfig({
   state,
@@ -16,6 +20,7 @@ export function AdvancedChinaConfig({
   policyTotal,
   modified,
   onReset,
+  policyManual = false,
 }: {
   state: ChinaState
   defaults: ChinaInputs
@@ -24,7 +29,10 @@ export function AdvancedChinaConfig({
   policyTotal: number
   modified: boolean
   onReset: () => void
+  /** Póliza manual: todas las celdas (y «Restablecer») quedan deshabilitadas. */
+  policyManual?: boolean
 }) {
+  const policyCellProps = policyManualCellProps(policyManual)
   const [open, setOpen] = useState(false)
 
   return (
@@ -64,6 +72,7 @@ export function AdvancedChinaConfig({
                 onChange={(v) => update({ flete: v })}
                 defaultValue={defaults.flete}
                 defaultSetting={{ key: 'quote_flete', label: 'Flete marítimo' }}
+                {...policyCellProps}
               />
               <XCell
                 label="% Seguro"
@@ -73,6 +82,7 @@ export function AdvancedChinaConfig({
                 format="pct"
                 inputStep={0.001}
                 defaultSetting={{ key: 'quote_sure_percent', label: 'Seguro' }}
+                {...policyCellProps}
               />
               <XCell
                 label="Gastos PTO (USD)"
@@ -80,6 +90,7 @@ export function AdvancedChinaConfig({
                 onChange={(v) => update({ gto_pto: v })}
                 defaultValue={defaults.gto_pto}
                 defaultSetting={{ key: 'quote_gto_pto', label: 'Gastos PTO' }}
+                {...policyCellProps}
               />
               <XCell
                 label="Gastos garaje (USD)"
@@ -90,6 +101,7 @@ export function AdvancedChinaConfig({
                   key: 'quote_gto_garage',
                   label: 'Gastos garaje',
                 }}
+                {...policyCellProps}
               />
               <XCell
                 label="Utilidad (USD)"
@@ -97,6 +109,7 @@ export function AdvancedChinaConfig({
                 onChange={(v) => update({ utility: v })}
                 defaultValue={defaults.utility}
                 defaultSetting={{ key: 'quote_utility', label: 'Utilidad' }}
+                {...policyCellProps}
               />
             </div>
             <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
@@ -119,6 +132,7 @@ export function AdvancedChinaConfig({
                   key: 'quote_policy_garage_invoice',
                   label: 'Factura garaje',
                 }}
+                {...policyCellProps}
               />
               <XCell
                 label="Agencia"
@@ -129,6 +143,7 @@ export function AdvancedChinaConfig({
                   key: 'quote_policy_agencia',
                   label: 'Agencia',
                 }}
+                {...policyCellProps}
               />
               <XCell
                 label="Gas y SAO"
@@ -139,6 +154,7 @@ export function AdvancedChinaConfig({
                   key: 'quote_policy_gas_and_sao',
                   label: 'Gas y SAO',
                 }}
+                {...policyCellProps}
               />
               <XCell
                 label="Factura ventas"
@@ -149,6 +165,7 @@ export function AdvancedChinaConfig({
                   key: 'quote_policy_sales_invoice',
                   label: 'Factura ventas',
                 }}
+                {...policyCellProps}
               />
               <XCell
                 label="Almacenaje"
@@ -159,6 +176,7 @@ export function AdvancedChinaConfig({
                   key: 'quote_policy_storage',
                   label: 'Almacenaje',
                 }}
+                {...policyCellProps}
               />
             </div>
             <div className="mt-2 flex items-center justify-between rounded bg-(--color-surface-2) px-3 py-2 text-xs text-(--color-ink-soft)">
@@ -173,7 +191,9 @@ export function AdvancedChinaConfig({
             <button
               type="button"
               onClick={onReset}
-              className="btn btn-ghost btn-sm gap-1.5"
+              disabled={policyManual}
+              title={policyManual ? POLICY_MANUAL_DISABLED_REASON : undefined}
+              className="btn btn-ghost btn-sm gap-1.5 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <RotateCcw size={12} /> Restablecer configuración
             </button>
