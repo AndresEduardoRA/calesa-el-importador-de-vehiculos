@@ -42,18 +42,8 @@ if ! command -v supabase >/dev/null 2>&1; then
   exit 2
 fi
 
-DEMO_FILES=(
-  01_base 02_catalogos 03_inventario 04_crm 05_logistica_ops
-  06_comercial 07_actividad 08_web_publica 09_chat
-)
-SQL_PATH_FLAGS=()
-for f in "${DEMO_FILES[@]}"; do
-  if [[ ! -f "supabase/seed-demo/$f.sql" ]]; then
-    echo "ERROR: falta supabase/seed-demo/$f.sql" >&2
-    exit 2
-  fi
-  SQL_PATH_FLAGS+=(--sql-paths "./seed-demo/$f.sql")
-done
+# Lista de los nueve archivos demo (compartida con db-reset-demo.sh).
+source "$REPO_ROOT/scripts/demo-seed-files.sh"
 
 # Los siete, en el orden de package.json.
 CHECKS=(leaks customs-tax chat-visibility document-tasks inbox chain-scale formulas)

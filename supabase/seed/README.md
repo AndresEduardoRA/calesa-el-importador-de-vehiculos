@@ -12,6 +12,9 @@ local, después de las migraciones.
 supabase db reset   # migraciones + los 4 seeds, en orden
 ```
 
+Para desarrollar la web pública (`../elimportador-web`) con asesores y lotes
+publicados: `pnpm db:reset:demo`. Para volver a este seed: `supabase db reset`.
+
 Usuarios (de prueba, ninguno viene de prod): `owner@`, `admin@`, `admin2@`,
 `asesor1@` … `asesor5@` y `bloqueado@`, todos `@importadora.bo` con contraseña
 **`password123`**. `asesor5@` está inactivo y `bloqueado@` bloqueado, a propósito.

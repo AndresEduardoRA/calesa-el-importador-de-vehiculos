@@ -10,6 +10,7 @@ Los usa un solo comando:
 
 ```bash
 pnpm verify:demo            # reset con este seed → los siete verify:* → reset normal
+pnpm db:reset:demo          # sólo el reset con este seed (sin verify:*); para volver: supabase db reset
 KEEP_DEMO=1 pnpm verify:demo   # idem, pero deja la base con el demo (para depurar uno)
 ```
 

@@ -27,6 +27,7 @@
     "verify:formulas": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-formula-parity.ts",
     "verify:card-templates": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-card-templates.ts",
     "verify:demo": "./scripts/verify-demo.sh",
+    "db:reset:demo": "./scripts/db-reset-demo.sh",
     "verify:leaks": "./scripts/leak-guardrails-smoke.sh",
     "verify:chat-visibility": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chat-event-visibility-parity.ts",
     "verify:appraisal-report": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-appraisal-report.ts",

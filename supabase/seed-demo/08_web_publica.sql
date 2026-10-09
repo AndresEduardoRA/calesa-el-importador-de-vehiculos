@@ -26,13 +26,19 @@ BEGIN;
 -- web.asesores exige is_public_profile AND is_active AND NOT is_blocked AND
 -- handle IS NOT NULL AND role = 'advisor'. De los 9 perfiles solo 4 califican
 -- (Pedro está bloqueado, Valeria inactiva, y owner/admin no son asesores).
--- Se publican 3 de esos 4 a propósito: dejar a Miguel Torrez sin publicar deja
--- vivo el caso «asesor que existe en el CRM pero no sale en la web», que es el
--- que hay que poder distinguir de un bug.
+-- Se publican los 4: tres con WhatsApp (sofia-ramos, ricardo-suarez,
+-- diego-vargas) y Miguel Torrez SIN WhatsApp (public_whatsapp NULL). Es el
+-- fixture «asesor publicado sin WhatsApp» que pide
+-- ../elimportador-web/docs/PENDIENTES-CRM.md.
+--
+-- El caso «existe en el CRM pero no sale en la web» lo siguen cubriendo
+-- pedro-bloqueo (bloqueado), valeria-ortiz (inactiva), owner y admin (no son
+-- asesores): ninguno de ellos tiene is_public_profile que cambie eso.
 --
 -- public_whatsapp NO es decorativo: web.solicitar_asesor lo exige
 -- (`and p.public_whatsapp is not null`) para meter a alguien en la rueda. Un
--- asesor publicado sin número aparece en /asesores y nunca recibe un turno.
+-- asesor publicado sin número aparece en /asesores y nunca recibe un turno
+-- (por eso miguel-torrez queda fuera de la rueda a propósito).
 --
 -- Formato del número: el CHECK profiles_public_whatsapp_chk es
 -- '^\+?[0-9]{8,15}$' — sin espacios ni guiones. Distinto de profiles.phone,
@@ -51,7 +57,9 @@ UPDATE public.profiles p
     ('ricardo-suarez', 'Asesor de importación',   '+59170045678',
      ARRAY['Vehículos chinos', 'Eléctricos e híbridos'],   DATE '2022-07-15', 20),
     ('diego-vargas',   'Asesor comercial',        '+59170056789',
-     ARRAY['Venta en plaza', 'Financiamiento'],            DATE '2023-01-10', 30)
+     ARRAY['Venta en plaza', 'Financiamiento'],            DATE '2023-01-10', 30),
+    ('miguel-torrez',  'Asesor especialista en SUVs', NULL,
+     ARRAY['SUVs', 'Pickups'],                             DATE '2020-09-01', 40)
   ) AS v(handle, cargo, whatsapp, especialidades, desde, orden)
  WHERE p.handle = v.handle;
 
