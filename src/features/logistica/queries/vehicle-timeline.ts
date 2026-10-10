@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import {
   buildVehicleTimeline,
   type RawNote,
@@ -40,7 +41,7 @@ export async function getVehicleTimeline(
 ): Promise<VehicleTimeline> {
   const supabase = await createClient()
 
-  const [history, notes, states, auth] = await Promise.all([
+  const [history, notes, states, sessionUser] = await Promise.all([
     supabase
       .from('vehicle_state_history')
       .select('id, changed_at, from_state_id, to_state_id, note, changed_by')
@@ -62,7 +63,7 @@ export async function getVehicleTimeline(
       .order('created_at', { ascending: false })
       .limit(MAX_ROWS),
     supabase.from('vehicle_states').select('id, name'),
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
   ])
   if (history.error) {
     throw new Error(
@@ -129,7 +130,7 @@ export async function getVehicleTimeline(
           .in('id', authorIds)
       : { data: [] }
 
-  const currentUserId = auth.data.user?.id ?? null
+  const currentUserId = sessionUser?.id ?? null
   return {
     vehicleId,
     currentUserId,

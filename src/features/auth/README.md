@@ -34,7 +34,9 @@ auth/
 `lib/auth.ts` no tiene `actions/`/`queries/` propios porque es en sí mismo la
 capa de lectura: `getCurrentProfile()` (envuelto en `cache()` de React, para
 que varios Server Components de una misma request no dupliquen el
-round-trip) lee `auth.getUser()` + la fila de `profiles`. `requireProfile()`
+round-trip) lee la identidad con `auth.getClaims()` (JWT verificado en local
+contra el JWKS cacheado, sin GET a `/auth/v1/user`; ver
+`src/lib/supabase/claims.ts`) + la fila de `profiles`. `requireProfile()`
 redirige a `/auth/login` si no hay sesión, o a `/bloqueado` si
 `profile.is_blocked`. `requireRole(...roles)` además redirige a `/dashboard`
 si el rol no está permitido.

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { conflictFlag } from '@/lib/db-conflict'
 import { boliviaToday } from '@/lib/dates'
 import {
@@ -83,9 +84,7 @@ export async function setVehicleShipmentReference(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -282,9 +281,7 @@ export async function prorateShipmentGroupFreight(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

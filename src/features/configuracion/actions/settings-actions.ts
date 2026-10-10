@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import {
   validateQuoteSetting,
@@ -291,9 +292,7 @@ export async function updateRegistrationOpen(open: boolean) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('app_settings')
@@ -354,9 +353,7 @@ export async function updateCompanyInfo(formData: FormData) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const text = (key: string) => {
     const v = formData.get(key)
@@ -428,9 +425,7 @@ export async function updateWebSettings(formData: FormData) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data: current, error: currentError } = await supabase
     .from('web_settings')
@@ -521,9 +516,7 @@ export async function updatePortsDefaultCountry(country: string | null) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('app_settings')

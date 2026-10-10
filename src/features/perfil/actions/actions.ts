@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -25,9 +26,7 @@ function validateOwnAvatar(
 
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -74,9 +73,7 @@ export async function updateProfile(formData: FormData) {
 
 export async function updateSocial(formData: FormData) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import {
   CUSTOMS_TAX_RECEIPT_PURPOSE,
   CUSTOMS_TAXES_PURPOSE,
@@ -102,9 +103,7 @@ export async function createCustomsDeclaration(
     return parsed
   }
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -136,9 +135,7 @@ export async function createCustomsDeclarationWithVehicle(
     return parsed
   }
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -178,9 +175,7 @@ export async function updateCustomsDeclaration(
     return parsed
   }
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -226,9 +221,7 @@ export async function deleteCustomsDeclarations(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -272,9 +265,7 @@ export async function addVehicleToCustomsDeclaration(
   vehicleId: string,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -317,9 +308,7 @@ export async function removeVehicleFromCustomsDeclaration(
   declarationVehicleId: string,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -394,9 +383,7 @@ export async function allocateCustomsExpense(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -466,9 +453,7 @@ export async function registerCustomsTaxPayment(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

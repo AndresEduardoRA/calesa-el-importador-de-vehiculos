@@ -50,7 +50,12 @@ function supabaseWith(
     return tables[table]
   })
   vi.mocked(mockedCreateClient).mockResolvedValue({
-    auth: { getUser: vi.fn().mockResolvedValue({ data: { user } }) },
+    auth: {
+      getClaims: vi.fn().mockResolvedValue({
+        data: user ? { claims: { sub: user.id } } : null,
+        error: null,
+      }),
+    },
     from,
   } as unknown as FakeSupabase)
   return from

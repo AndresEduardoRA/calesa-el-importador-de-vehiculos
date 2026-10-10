@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { getUnitForProject } from '@/features/china/queries/unit-for-project'
 import { denyUnlessCanWritePartsProject } from '../queries/parts-permissions'
 import type { CreateProjectResult } from '../types'
@@ -118,9 +119,7 @@ export async function createPartProject(
     vin = clean(input.externalVin) || null
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('part_projects')

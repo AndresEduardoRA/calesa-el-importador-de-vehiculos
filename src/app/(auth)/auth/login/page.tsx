@@ -5,6 +5,7 @@ import { AdvisorLoginForm } from '../../../../features/auth/components/panel-for
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -30,9 +31,7 @@ export const metadata: Metadata = {
 
 export default async function PanelLoginPage() {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (user) {
     redirect('/dashboard')
   }

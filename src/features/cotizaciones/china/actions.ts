@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
 import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
@@ -23,9 +24,7 @@ export async function saveChinaQuote(
   links: ChinaLinks,
 ): Promise<SaveChinaQuoteResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -108,9 +107,7 @@ export async function updateChinaQuote(
   links: ChinaLinks,
 ): Promise<UpdateChinaQuoteResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

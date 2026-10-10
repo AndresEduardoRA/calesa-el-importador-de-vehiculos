@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import type { EventVisibility } from '@/types/database'
 import type { ActionResult } from './types'
 
@@ -12,9 +13,7 @@ function s(v: FormDataEntryValue | null): string | null {
 
 export async function createEvent(formData: FormData) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -106,9 +105,7 @@ export async function updateEvent(
   formData: FormData,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -152,9 +149,7 @@ export async function updateEvent(
 
 export async function deleteEvent(id: string): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -203,9 +198,7 @@ export async function createAgendaTask(
   formData: FormData,
 ): Promise<ActionResult & { taskId?: string }> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -255,9 +248,7 @@ export async function reassignAgendaTask(
   assigneeId: string,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -284,9 +275,7 @@ export async function updateAgendaTask(
   formData: FormData,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

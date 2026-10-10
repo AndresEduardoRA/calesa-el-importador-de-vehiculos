@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import {
   getContactCompanyUsage,
   type ContactCompanyUsage,
@@ -58,9 +59,7 @@ export async function createEmpresa(
   formData: FormData,
 ): Promise<EmpresaActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -114,9 +113,7 @@ export async function updateEmpresa(
   formData: FormData,
 ): Promise<EmpresaActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -201,9 +198,7 @@ export async function toggleEmpresaVisibility(
   visibility: ContactCompanyVisibility,
 ): Promise<EmpresaActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

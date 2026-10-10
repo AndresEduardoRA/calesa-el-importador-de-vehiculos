@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
@@ -121,9 +122,7 @@ export async function addQuoteComment(
   parentId?: string | null,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

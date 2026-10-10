@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import type { Database } from '@/types/database'
 import {
   coerceItemFieldValue,
@@ -55,9 +56,7 @@ export async function updatePartItemField(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const payload = {
     [def.column]: coerced.value,
@@ -126,9 +125,7 @@ export async function setPartItemTransportFollows(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('part_items')
@@ -199,9 +196,7 @@ export async function createPartItem(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('part_items')

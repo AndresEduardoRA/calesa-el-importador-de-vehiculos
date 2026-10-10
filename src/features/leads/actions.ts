@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { isRichTextEmpty } from '@/lib/rich-text'
 import { sanitizeRichText } from '@/lib/rich-text.server'
 import { escapeLikePattern } from '@/lib/search-pattern'
@@ -155,9 +156,7 @@ export async function createLead(
   | { ok: true; id: string }
 > {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     redirect('/auth/login')
   }
@@ -303,9 +302,7 @@ export async function addFollowUp(
   formData: FormData,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -408,9 +405,7 @@ export async function createOpportunity(
   pipelineId?: string | null,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -453,9 +448,7 @@ export async function changeOpportunityState(
   note: string | null,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -519,9 +512,7 @@ export async function addVehicleInterest(
   note?: string | null,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -593,9 +584,7 @@ export async function transferLeadOwnership(
   toAdvisorId: string,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -630,9 +619,7 @@ export async function grantLeadPortalAccess(
   password: string,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -655,9 +642,7 @@ export async function revokeLeadPortalAccess(
   leadId: string,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

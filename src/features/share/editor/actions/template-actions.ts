@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import type { Json } from '@/types/database'
 import { validateTemplateName } from '../lib/template-name'
 import type { EditorDoc, ShareTemplateVisibility } from '../types'
@@ -18,9 +19,7 @@ export async function createTemplate(
   thumbnail?: string,
 ): Promise<TemplateActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -53,9 +52,7 @@ export async function renameTemplate(
   name: string,
 ): Promise<TemplateActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -81,9 +78,7 @@ export async function deleteTemplate(
   id: string,
 ): Promise<TemplateActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 
 /**
  * Switch de disponibilidad en la cola de asesores web (`/perfil`). La policy
@@ -15,9 +16,7 @@ import { createClient } from '@/lib/supabase/server'
  */
 export async function updateAvailability(isAvailable: boolean) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

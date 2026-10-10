@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { formatInTimeZone } from 'date-fns-tz'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { isRealIsoDate } from '../lib/item-fields'
 import { denyUnlessCanEditParts } from '../queries/parts-permissions'
 import type { ItemActionResult } from '../types'
@@ -50,9 +51,7 @@ export async function addPartItemNote(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase.from('part_item_notes').insert({
     item_id: input.itemId,
@@ -84,9 +83,7 @@ export async function deletePartItemNote(
     return { error: 'La nota no es válida. Recargá la página.' }
   }
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'Tu sesión venció. Volvé a entrar.' }
   }

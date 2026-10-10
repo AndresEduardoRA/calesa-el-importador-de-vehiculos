@@ -85,7 +85,10 @@ function fakeSupabaseForDelete(opts: {
 
   const supabase = {
     auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }),
+      getClaims: vi.fn().mockResolvedValue({
+        data: { claims: { sub: 'user-1' } },
+        error: null,
+      }),
     },
     from,
     storage: { from: vi.fn(() => ({ remove: removeMock })) },

@@ -49,8 +49,10 @@ function fakeSupabase(options: {
   })
   return {
     auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: { user: options.userId != null ? { id: options.userId } : null },
+      getClaims: vi.fn().mockResolvedValue({
+        data:
+          options.userId != null ? { claims: { sub: options.userId } } : null,
+        error: null,
       }),
     },
     rpc,
@@ -63,7 +65,7 @@ describe('oportunidades/actions/actions.ts — gate de escritura sobre el lead',
     vi.mocked(canWriteLead).mockReset()
   })
 
-  // Igual que en leads/actions.test.ts: el gate solo mira `auth.getUser()` +
+  // Igual que en leads/actions.test.ts: el gate solo mira `auth.getClaims()` +
   // `canWriteLead`, nunca el rol/perspectiva — "admin sin pertenencia" y
   // "admin simulando asesor" son el mismo caso desde acá.
 

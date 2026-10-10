@@ -21,7 +21,9 @@ const OTHER = '22222222-2222-4222-8222-222222222222'
 const STATE = '33333333-3333-4333-8333-333333333333'
 
 const user = {
-  getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }),
+  getClaims: vi
+    .fn()
+    .mockResolvedValue({ data: { claims: { sub: 'user-1' } }, error: null }),
 }
 
 beforeEach(() => {

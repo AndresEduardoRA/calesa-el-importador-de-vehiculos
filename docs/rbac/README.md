@@ -771,9 +771,9 @@ Después de la migración: **17 × `no_grant` + 1 × `executed`**
 Se revisaron los **53 puntos con `.rpc(` en `src/`**. Exactamente **uno** corre
 antes de que exista sesión:
 
-| Función                 | Quién la llama                                                             | Por qué no puede revocarse                                                                                                                                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_registration_open` | [`(auth)/auth/login/page.tsx`](<../../src/app/(auth)/auth/login/page.tsx>) | Server Component que hace `auth.getUser()` y **redirige a /dashboard si hay usuario**: cuando llega a la RPC, por construcción no hay sesión. Alimenta el bloque "Registros nuevos cerrados". **Revocarla rompe el login.** |
+| Función                 | Quién la llama                                                             | Por qué no puede revocarse                                                                                                                                                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `get_registration_open` | [`(auth)/auth/login/page.tsx`](<../../src/app/(auth)/auth/login/page.tsx>) | Server Component que lee la identidad con `getSessionUser()` (`auth.getClaims()`) y **redirige a /dashboard si hay usuario**: cuando llega a la RPC, por construcción no hay sesión. Alimenta el bloque "Registros nuevos cerrados". **Revocarla rompe el login.** |
 
 Todos los demás viven en `queries/` (`'server-only'`) y `actions/`
 (`'use server'`), bajo rutas que cuelgan de `(dashboard)/layout.tsx` o

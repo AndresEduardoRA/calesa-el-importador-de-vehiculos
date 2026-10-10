@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import {
   OFFICE_BUCKET,
@@ -239,9 +240,7 @@ export async function createOfficeVehicle(input: OfficeVehiclePayload) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('office_vehicles')
@@ -272,9 +271,7 @@ export async function updateOfficeVehicle(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   // `.select()` + comprobar la fila: sobre un vehículo que otro mandó a la
   // papelera con este editor abierto, la RLS devuelve CERO filas y sin error.
@@ -324,9 +321,7 @@ export async function updateOfficeVehiclePrice(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('office_vehicles')

@@ -42,7 +42,9 @@ describe('addVehiclePayment — la casilla «Es pago de chapería»', () => {
     const insert = vi.fn().mockResolvedValue({ error: null })
     vi.mocked(mockedCreateClient).mockResolvedValue({
       auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u1' } } }),
+        getClaims: vi
+          .fn()
+          .mockResolvedValue({ data: { claims: { sub: 'u1' } }, error: null }),
       },
       from: vi.fn(() => ({ insert })),
     } as unknown as FakeSupabase)

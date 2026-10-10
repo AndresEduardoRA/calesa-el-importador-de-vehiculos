@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import type { Database } from '@/types/database'
 
 /**
@@ -86,10 +87,11 @@ export async function updateSession(request: NextRequest) {
     },
   )
 
-  // IMPORTANT: do not run code between createServerClient and getUser().
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // IMPORTANT: do not run code between createServerClient and getClaims().
+  // `getClaims` verifica el JWT en local (JWKS cacheado) y, si el token está
+  // por vencer, lo refresca por debajo: las cookies nuevas salen por `setAll`.
+  // Un error —incluida la red— se lee como «sin usuario», igual que antes.
+  const user = await getSessionUser(supabase)
 
   const { pathname } = request.nextUrl
   const isPublic = PUBLIC_PATHS.some(

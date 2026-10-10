@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 
 /**
  * Borra el historial de "visto" del usuario autenticado (servidor). No hace
@@ -19,9 +20,7 @@ export async function clearMyVisited(): Promise<{
   error?: string
 }> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { ok: false, error: 'No autenticado' }
   }

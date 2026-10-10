@@ -95,7 +95,10 @@ function fakeSupabase(opts: {
 
   const supabase = {
     auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: { id: ADMIN.id } } }),
+      getClaims: vi.fn().mockResolvedValue({
+        data: { claims: { sub: ADMIN.id } },
+        error: null,
+      }),
     },
     from,
     rpc: vi.fn(async (fn: string, params: unknown) => {

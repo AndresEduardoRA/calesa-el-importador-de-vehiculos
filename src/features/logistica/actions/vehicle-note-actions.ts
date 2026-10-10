@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { VEHICLE_NOTE_MAX_BODY } from '../lib/vehicle-timeline'
 import { getLogisticsPermissions } from '../queries/logistics-permissions'
 import type { ActionResult } from '../types'
@@ -105,9 +106,7 @@ export async function updateVehicleNote(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'Tu sesión venció. Volvé a entrar.' }
   }
@@ -143,9 +142,7 @@ export async function deleteVehicleNote(noteId: string): Promise<ActionResult> {
     return { error: 'La nota no es válida. Recargá la página.' }
   }
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'Tu sesión venció. Volvé a entrar.' }
   }

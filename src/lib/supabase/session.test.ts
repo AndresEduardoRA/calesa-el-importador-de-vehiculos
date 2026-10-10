@@ -1,14 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Simula un caller sin sesión (lo que manda pg_net: sin cookies) contra las
 // dos ramas del gate — la lista corta que exime, y todo lo demás.
+const getClaims = vi.fn()
 vi.mock('@supabase/ssr', () => ({
-  createServerClient: vi.fn(() => ({
-    auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
-    },
-  })),
+  createServerClient: vi.fn(() => ({ auth: { getClaims } })),
 }))
+
+// Sin sesión, `getClaims` devuelve `{ data: null, error: null }`.
+const NO_SESSION = { data: null, error: null }
 
 import { NextRequest } from 'next/server'
 import { updateSession } from './session'
@@ -28,6 +28,11 @@ const GATED_API_ROUTES = [
 ]
 
 describe('updateSession — gate de sesión', () => {
+  beforeEach(() => {
+    getClaims.mockReset()
+    getClaims.mockResolvedValue(NO_SESSION)
+  })
+
   it.each(GATED_API_ROUTES)(
     'redirige %s a /auth/login sin sesión',
     async (pathname) => {
@@ -47,5 +52,47 @@ describe('updateSession — gate de sesión', () => {
     const res = await updateSession(req)
     expect(res.status).not.toBe(307)
     expect(res.headers.get('location')).toBeNull()
+  })
+})
+
+describe('updateSession — identidad por claims', () => {
+  const SESSION = { data: { claims: { sub: 'u1' } }, error: null }
+
+  beforeEach(() => {
+    getClaims.mockReset()
+  })
+
+  it('con sesión válida: deja pasar una ruta protegida', async () => {
+    getClaims.mockResolvedValue(SESSION)
+    const req = new NextRequest('http://localhost/dashboard')
+    const res = await updateSession(req)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('location')).toBeNull()
+  })
+
+  it('con sesión válida: /auth/login redirige a /dashboard', async () => {
+    getClaims.mockResolvedValue(SESSION)
+    const req = new NextRequest('http://localhost/auth/login')
+    const res = await updateSession(req)
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toContain('/dashboard')
+  })
+
+  it.each([
+    ['JWT inválido', { data: null, error: { message: 'bad', status: 400 } }],
+    ['fallo de red', { data: null, error: { message: 'fetch', status: 0 } }],
+  ])('%s: se lee como sin usuario y redirige al login', async (_n, result) => {
+    getClaims.mockResolvedValue(result)
+    const req = new NextRequest('http://localhost/dashboard')
+    const res = await updateSession(req)
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toContain('/auth/login')
+  })
+
+  it('claims sin `sub`: sin usuario', async () => {
+    getClaims.mockResolvedValue({ data: { claims: {} }, error: null })
+    const req = new NextRequest('http://localhost/dashboard')
+    const res = await updateSession(req)
+    expect(res.status).toBe(307)
   })
 })

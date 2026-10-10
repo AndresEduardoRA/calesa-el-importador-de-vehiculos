@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { toMoveOutcomes } from '../lib/batch-move'
 import { denyUnlessCanAdvanceParts } from '../queries/parts-permissions'
 import type { ConfirmArrivalResult } from '../types'
@@ -73,9 +74,7 @@ export async function confirmContainerArrival(input: {
 
   const noteResults: NonNullable<ConfirmArrivalResult['noteResults']> = []
   if (input.notes.length > 0) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    const user = await getSessionUser(supabase)
     for (const n of input.notes) {
       const body = n.body.trim().slice(0, MAX_NOTE)
       if (!body) {

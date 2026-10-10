@@ -15,7 +15,12 @@ import { POST } from './route'
 const sendNotification = vi.mocked(webpush.sendNotification)
 
 type FakeSupabase = {
-  auth: { getUser: () => Promise<{ data: { user: { id: string } | null } }> }
+  auth: {
+    getClaims: () => Promise<{
+      data: { claims: { sub: string } } | null
+      error: null
+    }>
+  }
   from: (table: string) => unknown
 }
 
@@ -26,7 +31,11 @@ function fakeSupabase(opts: {
 }): FakeSupabase {
   return {
     auth: {
-      getUser: () => Promise.resolve({ data: { user: opts.user } }),
+      getClaims: () =>
+        Promise.resolve({
+          data: opts.user ? { claims: { sub: opts.user.id } } : null,
+          error: null,
+        }),
     },
     from: vi.fn((table: string) => {
       if (table !== 'push_subscriptions') {

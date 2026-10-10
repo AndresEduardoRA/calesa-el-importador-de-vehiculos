@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { boliviaToday } from '@/lib/dates'
 import { realArrivalDatesError } from '../lib/transport-real-dates'
 import type { ActionResult } from '../types'
@@ -80,9 +81,7 @@ export async function upsertVehicleTransport(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

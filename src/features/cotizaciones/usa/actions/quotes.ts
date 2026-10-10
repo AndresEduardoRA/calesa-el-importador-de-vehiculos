@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import {
   computeQuote,
   quoteInsertRow,
@@ -29,9 +30,7 @@ export async function saveQuote(
   links: QuoteLinks,
 ): Promise<SaveQuoteResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -107,9 +106,7 @@ export async function updateQuote(
   links: QuoteLinks,
 ): Promise<UpdateQuoteResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import type { ChinaCommissionRateInput } from '@/features/configuracion/types'
 
@@ -17,9 +18,7 @@ export async function createChinaCommissionRate(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase.from('china_commission_rates').insert({
     category: input.category,
@@ -48,9 +47,7 @@ export async function updateChinaCommissionRate(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('china_commission_rates')

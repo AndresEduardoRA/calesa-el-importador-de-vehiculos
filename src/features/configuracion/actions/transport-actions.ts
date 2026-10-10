@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import type {
   TransportRateInput,
@@ -26,9 +27,7 @@ export async function createTransportRoute(input: {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('transport_routes')
@@ -55,9 +54,7 @@ export async function updateTransportRoute(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('transport_routes')

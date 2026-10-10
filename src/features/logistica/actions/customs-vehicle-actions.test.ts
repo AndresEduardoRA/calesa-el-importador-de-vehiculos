@@ -26,7 +26,7 @@ type FakeSupabase = Awaited<ReturnType<typeof createClient>>
  * un insert más un vínculo.
  */
 
-const USER = { data: { user: { id: 'user-1' } } }
+const USER = { data: { claims: { sub: 'user-1' } }, error: null }
 
 function fd(fields: Record<string, string>): FormData {
   const out = new FormData()
@@ -47,7 +47,7 @@ beforeEach(() => {
 describe('createCustomsDeclarationWithVehicle', () => {
   function client(rpc: ReturnType<typeof vi.fn>) {
     const supabase = {
-      auth: { getUser: vi.fn().mockResolvedValue(USER) },
+      auth: { getClaims: vi.fn().mockResolvedValue(USER) },
       rpc,
       from: vi.fn(() => {
         throw new Error('No debe tocar tablas: todo va por la RPC')
@@ -122,7 +122,7 @@ describe('updateCustomsDeclaration', () => {
   function client(result: { data: unknown; error: unknown }) {
     const select = vi.fn().mockResolvedValue(result)
     const supabase = {
-      auth: { getUser: vi.fn().mockResolvedValue(USER) },
+      auth: { getClaims: vi.fn().mockResolvedValue(USER) },
       from: vi.fn(() => ({
         update: vi.fn(() => ({ eq: vi.fn(() => ({ select })) })),
       })),
@@ -160,7 +160,7 @@ describe('updateCustomsDeclaration', () => {
 describe('addVehicleToCustomsDeclaration', () => {
   function client(insertError: unknown) {
     const supabase = {
-      auth: { getUser: vi.fn().mockResolvedValue(USER) },
+      auth: { getClaims: vi.fn().mockResolvedValue(USER) },
       from: vi.fn((table: string) => {
         if (table === 'customs_declarations') {
           return {
@@ -215,7 +215,7 @@ describe('removeVehicleFromCustomsDeclaration', () => {
     updateError?: { code: string; message: string } | null
   }) {
     const supabase = {
-      auth: { getUser: vi.fn().mockResolvedValue(USER) },
+      auth: { getClaims: vi.fn().mockResolvedValue(USER) },
       from: vi.fn(() => ({
         select: () => ({
           eq: () => ({

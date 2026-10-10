@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 
 /** Datos que el asesor tipea al emitir. El número lo asigna la BD. */
 export interface IssueInvoiceInput {
@@ -35,9 +36,7 @@ export async function issueInvoice(
   input: IssueInvoiceInput,
 ): Promise<IssueInvoiceResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -116,9 +115,7 @@ export async function issueInvoice(
  */
 export async function voidInvoice(invoiceId: string, reason: string) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

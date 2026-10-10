@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import {
   isDepreciationScope,
@@ -82,9 +83,7 @@ export async function createDepreciationFactor(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase.from('quote_depreciation_factors').upsert(
     {
@@ -122,9 +121,7 @@ export async function updateDepreciationFactor(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('quote_depreciation_factors')
@@ -162,9 +159,7 @@ export async function deleteDepreciationFactor(id: string) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('quote_depreciation_factors')

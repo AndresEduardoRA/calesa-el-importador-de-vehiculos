@@ -27,7 +27,10 @@ function db(result: Result) {
     eq: () => ({ select: () => Promise.resolve(result) }),
   }))
   vi.mocked(createClient).mockResolvedValue({
-    auth: { getUser: () => Promise.resolve({ data: { user: { id: 'u1' } } }) },
+    auth: {
+      getClaims: () =>
+        Promise.resolve({ data: { claims: { sub: 'u1' } }, error: null }),
+    },
     from: () => ({ update }),
   } as unknown as Awaited<ReturnType<typeof createClient>>)
   return update

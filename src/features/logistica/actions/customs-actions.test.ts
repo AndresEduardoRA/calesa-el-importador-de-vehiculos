@@ -55,8 +55,9 @@ describe('customs-actions', () => {
     const expenseInsert = vi.fn().mockResolvedValue({ error: null })
     const supabase = {
       auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: 'user-1' } },
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
         }),
       },
       from: vi.fn((table: string) => {
@@ -104,8 +105,9 @@ describe('customs-actions', () => {
     const expenseInsert = vi.fn()
     const supabase = {
       auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: 'user-1' } },
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
         }),
       },
       from: vi.fn((table: string) => {
@@ -146,8 +148,9 @@ describe('customs-actions', () => {
     const expenseInsert = vi.fn()
     const supabase = {
       auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: 'user-1' } },
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
         }),
       },
       from: vi.fn((table: string) => {
@@ -181,8 +184,9 @@ describe('customs-actions', () => {
     const expenseInsert = vi.fn()
     const supabase = {
       auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: 'user-1' } },
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
         }),
       },
       from: vi.fn((table: string) => {
@@ -217,8 +221,9 @@ describe('customs-actions', () => {
     const expenseInsert = vi.fn().mockResolvedValue({ error: null })
     const supabase = {
       auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: 'user-1' } },
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
         }),
       },
       from: vi.fn((table: string) => {
@@ -263,8 +268,9 @@ describe('customs-actions', () => {
     const remove = vi.fn().mockReturnValue({ in: byIds })
     const supabase = {
       auth: {
-        getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: 'user-1' } },
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: { sub: 'user-1' } },
+          error: null,
         }),
       },
       from: vi.fn().mockReturnValue({ delete: remove }),

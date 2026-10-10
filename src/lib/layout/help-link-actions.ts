@@ -6,6 +6,7 @@
 // puede escribir cada usuario; acá no se reimplementa esa seguridad.
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 
 export interface ActionResult {
   ok?: boolean
@@ -25,9 +26,7 @@ export async function createMyHelpLink(
   formData: FormData,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -86,9 +85,7 @@ export async function setGlobalLinkHidden(
   hidden: boolean,
 ): Promise<ActionResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

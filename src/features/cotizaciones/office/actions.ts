@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
 import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
@@ -23,9 +24,7 @@ export async function saveOfficeQuote(
   links: OfficeLinks,
 ): Promise<SaveOfficeQuoteResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -94,9 +93,7 @@ export async function updateOfficeQuote(
   links: OfficeLinks,
 ): Promise<UpdateOfficeQuoteResult> {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }

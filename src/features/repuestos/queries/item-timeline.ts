@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { buildTimeline } from '../lib/item-timeline'
 import { getPartStates } from './part-states'
 import type { ItemTimeline, ProjectItem } from '../types'
@@ -20,7 +21,7 @@ export async function getItemTimeline(
 ): Promise<ItemTimeline> {
   const supabase = await createClient()
 
-  const [history, notes, states, auth] = await Promise.all([
+  const [history, notes, states, sessionUser] = await Promise.all([
     supabase
       .from('part_item_state_history')
       .select('id, changed_at, from_state_id, to_state_id, note, changed_by')
@@ -35,7 +36,7 @@ export async function getItemTimeline(
       .order('happened_on', { ascending: false })
       .limit(MAX_ROWS),
     getPartStates(),
-    supabase.auth.getUser(),
+    getSessionUser(supabase),
   ])
   if (history.error) {
     throw new Error(
@@ -91,6 +92,6 @@ export async function getItemTimeline(
       stateNames: new Map(states.map((s) => [s.id, s.name])),
       profileNames: new Map((profiles ?? []).map((p) => [p.id, p.full_name])),
     }),
-    currentUserId: auth.data.user?.id ?? '',
+    currentUserId: sessionUser?.id ?? '',
   }
 }

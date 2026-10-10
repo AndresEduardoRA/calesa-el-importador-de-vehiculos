@@ -18,7 +18,9 @@ function supabaseWith(error: { code?: string; message: string } | null = null) {
   const upsert = vi.fn().mockResolvedValue({ error })
   vi.mocked(mockedCreateClient).mockResolvedValue({
     auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u1' } } }),
+      getClaims: vi
+        .fn()
+        .mockResolvedValue({ data: { claims: { sub: 'u1' } }, error: null }),
     },
     from: vi.fn(() => ({ upsert })),
   } as unknown as FakeSupabase)

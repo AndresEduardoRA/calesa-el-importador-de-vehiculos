@@ -12645,3 +12645,20 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 - **`bio`, `social_fb` y `social_tiktok` no están en este formulario**: ya los edita la persona en `/perfil`, y dos editores sobre las mismas columnas se pisarían.
 - **El formato del handle se comparte** (`perfil/lib/handle.ts`, dirección `configuracion → perfil` por una `lib/` sin estado) y ahora exige también el largo 3-50 de `handle_format`; antes `/perfil` dejaba pasar 1-2 caracteres y la base los rechazaba con el texto crudo del CHECK.
 - **Hay que seguir sin revalidar el sitio a mano**: lo hace `trg_profiles_revalidate` y todas las columnas de este formulario están en su lista.
+
+## 2026-10-10 — Identidad por claims: `getClaims()` en el servidor, `getUser()` sólo cuando hace falta el registro vivo de Auth
+
+**Problema**: cada navegación pagaba dos `GET /auth/v1/user` (el proxy y `getCurrentProfile`), ~3.300 por día en producción, la mayor fuente de logs del proyecto — para averiguar algo que ya viaja firmado en el JWT. Las acciones y rutas de API sumaban uno más por mutación.
+
+**Qué se hizo**: el servidor identifica con `auth.getClaims()`, que verifica la firma ES256 contra el JWKS (cacheado en memoria por auth-js, TTL de 10 min) sin ir a Auth. El código vive en `src/lib/supabase/claims.ts`:
+
+- `readSessionUser(supabase)` → `{ data: { id } | null, error, status }`, la forma que ya consume `readWithRetry`. Lo usa `getCurrentProfile` con la misma semántica de antes: sin sesión o JWT inválido (4xx) → `null`; fallo de red o 5xx al traer el JWKS → un reintento y después `SupabaseReadError` al error boundary. `requireProfile` e `is_blocked` no cambian.
+- `getSessionUser(supabase)` → `{ id } | null`, cualquier error es «sin usuario». Lo usan el proxy (`session.ts`: sigue refrescando la sesión y propagando cookies por `setAll`, porque `getClaims` pasa por `getSession`, que refresca un token por vencer) y los 43 archivos de actions, queries y rutas de API que sólo leían `user.id`.
+
+**Lo que cambia de semántica, a propósito**: una sesión revocada en Auth (cierre de sesión en otro lado, usuario borrado) se sigue reconociendo hasta que expire el JWT, en vez de cortarse en la request siguiente. Es el trato de `getClaims`. No abre nada nuevo: PostgREST ya autoriza cada consulta con ese mismo JWT (`auth.uid()` en RLS) sin consultar a Auth, y el bloqueo de este sistema es `profiles.is_blocked`, que `requireProfile()` lee en cada request, no un baneo de Auth.
+
+**En local no cambia nada visible**: la base local firma con HS256 y `getClaims` cae solo a `getUser()` para validar. El ahorro sólo existe con claves asimétricas (producción). No hay que «arreglarlo» en local.
+
+**Lo que se dejó con `getUser()`** (browser, fuera del alcance «servidor»): `logistica/queries/common-document-upload.client.ts`, `vehiculos/queries/vehicle-documents.client.ts` (2 sitios), `cotizaciones/queries/quote-attachments.client.ts` y `catalogo/queries/catalog-vehicle-files.client.ts`. Cada uno pide el id para armar el path de subida y sigue pagando un GET a Auth por archivo. No hay ningún `getUser()` de servidor que necesite email o metadata: ninguno de los sitios migrados leía otra cosa que `user.id`.
+
+**Para quien lo toque después**: una action nueva que sólo necesita el id usa `getSessionUser`; si necesita email o metadata, `getUser()` y que quede dicho por qué. Los mocks de test de `createClient` exponen `auth.getClaims` (`{ data: { claims: { sub } }, error: null }`; sin sesión, `{ data: null, error: null }`), no `auth.getUser`.

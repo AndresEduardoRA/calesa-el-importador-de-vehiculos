@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { isRealIsoDate } from '../lib/item-fields'
 import { denyUnlessCanEditParts } from '../queries/parts-permissions'
 import type { ActionResult } from '../types'
@@ -32,9 +33,7 @@ export async function setPartProjectClosed(input: {
     return { error: 'El proyecto no es válido. Recargá la página.' }
   }
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { data, error } = await supabase
     .from('part_projects')
@@ -105,9 +104,7 @@ export async function refreshPartProjectVehicle(
     }
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   const { data, error } = await supabase
     .from('part_projects')
     .update({
@@ -174,9 +171,7 @@ export async function setPartProjectArrivalDate(input: {
     }
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   const { data, error } = await supabase
     .from('part_projects')
     .update({

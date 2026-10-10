@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
 import type {
   TaxIceBracketInput,
@@ -19,9 +20,7 @@ export async function createTaxVehicleType(input: TaxVehicleTypeInput) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase.from('tax_vehicle_types').insert({
     label: input.label,
@@ -49,9 +48,7 @@ export async function updateTaxVehicleType(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('tax_vehicle_types')
@@ -100,9 +97,7 @@ export async function createTaxIceBracket(input: TaxIceBracketInput) {
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase.from('tax_ice_brackets').insert({
     year_offset: input.year_offset,
@@ -127,9 +122,7 @@ export async function updateTaxIceBracket(
   }
 
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
 
   const { error } = await supabase
     .from('tax_ice_brackets')

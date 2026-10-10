@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { getSessionUser } from '@/lib/supabase/claims'
 import { boliviaToday } from '@/lib/dates'
 import type { VehiclePaymentPurpose } from '@/types/database'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
@@ -29,9 +30,7 @@ function n(v: FormDataEntryValue | null): number | null {
 
 export async function updateVehicleImages(vehicleId: string, urls: string[]) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -119,9 +118,7 @@ export async function unlinkVehicleFromLead(
 
 export async function addVehiclePayment(vehicleId: string, formData: FormData) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -247,9 +244,7 @@ export async function addVehicleInterest(
   note: string | null,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
@@ -404,9 +399,7 @@ export async function addVehicleFollowUp(
   formData: FormData,
 ) {
   const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
