@@ -20,6 +20,38 @@ const PANEL_WIDTH = 320
 const PANEL_GAP = 6
 const PANEL_EST_HEIGHT = 360
 
+/** ¿El botón sigue a la vista? Se recorta contra el viewport y contra cada
+ *  ancestro con overflow (el body del Modal hace scroll con `overflow-y-auto`,
+ *  así que el botón puede quedar tapado sin salir del viewport). */
+function isTriggerVisible(el: HTMLElement) {
+  const rect = el.getBoundingClientRect()
+  let top = 0
+  let bottom = window.innerHeight
+  let left = 0
+  let right = window.innerWidth
+  for (
+    let parent = el.parentElement;
+    parent && parent !== document.body;
+    parent = parent.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(parent)
+    if (overflowX === 'visible' && overflowY === 'visible') {
+      continue
+    }
+    const clip = parent.getBoundingClientRect()
+    top = Math.max(top, clip.top)
+    bottom = Math.min(bottom, clip.bottom)
+    left = Math.max(left, clip.left)
+    right = Math.min(right, clip.right)
+  }
+  return (
+    rect.bottom > top &&
+    rect.top < bottom &&
+    rect.right > left &&
+    rect.left < right
+  )
+}
+
 function flagEmojiFromCountryCode(code: string) {
   const clean = code.trim().toUpperCase()
   if (!/^[A-Z]{2}$/.test(clean)) {
@@ -123,8 +155,10 @@ export function CountryDialCodeSelect({
   }, [open])
 
   // Cierra al hacer click fuera del botón O del panel portado (el panel ya no
-  // es descendiente de rootRef en el DOM), al presionar Escape, o al hacer
-  // scroll/resize (evita que quede flotando mal posicionado).
+  // es descendiente de rootRef en el DOM) o al presionar Escape. Con scroll
+  // (en captura, así que llega el de cualquier contenedor) o resize lo
+  // reposiciona contra el botón; sólo lo cierra si el botón quedó fuera de
+  // vista. El scroll de la propia lista del panel se ignora.
   useLayoutEffect(() => {
     if (!open) {
       return
@@ -145,19 +179,27 @@ export function CountryDialCodeSelect({
         setOpen(false)
       }
     }
-    function onDismiss() {
-      setOpen(false)
+    function onReposition(e: Event) {
+      if (e.target instanceof Node && panelRef.current?.contains(e.target)) {
+        return
+      }
+      const btn = buttonRef.current
+      if (!btn || !isTriggerVisible(btn)) {
+        setOpen(false)
+        return
+      }
+      updatePosition()
     }
 
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onDismiss, true)
-    window.addEventListener('resize', onDismiss)
+    window.addEventListener('scroll', onReposition, true)
+    window.addEventListener('resize', onReposition)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onDismiss, true)
-      window.removeEventListener('resize', onDismiss)
+      window.removeEventListener('scroll', onReposition, true)
+      window.removeEventListener('resize', onReposition)
     }
   }, [open])
 
