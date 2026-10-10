@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
@@ -17,7 +16,6 @@ export function CategoriaEditModal({
   onClose: () => void
   onUpdate: (id: string, formData: FormData) => Promise<CategoriaActionResult>
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,7 +29,6 @@ export function CategoriaEditModal({
       return
     }
     toast.success(`"${categoria.name}" actualizada`)
-    router.refresh()
     onClose()
   }
 

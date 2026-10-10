@@ -308,7 +308,6 @@ export function LeadListCard({
             >
               <AddFollowUp
                 block
-                refresh={false}
                 {...(staleness.temperature === 'none'
                   ? { label: 'Primer contacto' }
                   : {})}

@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   ArrowRight,
   Package,
@@ -100,7 +99,6 @@ export function ShipmentGroupDetailClient({
    *  sólo los propios (H11). Por defecto recorta. */
   scopedSearch?: boolean
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [editOpen, setEditOpen] = useState(false)
   const [prorateOpen, setProrateOpen] = useState(false)
@@ -181,22 +179,11 @@ export function ShipmentGroupDetailClient({
         return { error: 'No se cambió nada.' }
       }
     }
-    const res = await setVehicleShipmentReference({ vehicleId, reference })
-    if (res.ok) {
-      router.refresh()
-    }
-    return res
+    return setVehicleShipmentReference({ vehicleId, reference })
   }
 
   async function removeVehicle(vehicleId: string) {
-    const res = await setVehicleShipmentReference({
-      vehicleId,
-      reference: null,
-    })
-    if (res.ok) {
-      router.refresh()
-    }
-    return res
+    return setVehicleShipmentReference({ vehicleId, reference: null })
   }
 
   return (

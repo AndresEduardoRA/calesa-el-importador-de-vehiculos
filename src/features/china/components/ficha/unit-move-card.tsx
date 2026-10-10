@@ -147,7 +147,6 @@ export function UnitMoveCard({
       toast.success('Unidad movida')
       setTo('')
       setNote('')
-      router.refresh()
     })
   }
 

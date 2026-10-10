@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
@@ -55,7 +54,6 @@ export function CustomsDeclarationFormModal({
   /** Un aviso fijo arriba del formulario. */
   notice?: string
 }) {
-  const router = useRouter()
   const [saving, setSaving] = useState(false)
 
   async function submit(fd: FormData) {
@@ -71,7 +69,6 @@ export function CustomsDeclarationFormModal({
     toast.success(
       declaration ? 'Declaración actualizada' : 'Declaración creada',
     )
-    router.refresh()
     onClose()
   }
 

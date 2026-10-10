@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Plus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -14,7 +13,6 @@ export function AddVehicleFollowUp({
 }: {
   action: (fd: FormData) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reminder, setReminder] = useState(false)
@@ -38,7 +36,6 @@ export function AddVehicleFollowUp({
     }
     toast.success('Nota registrada')
     close()
-    router.refresh()
   }
 
   return (

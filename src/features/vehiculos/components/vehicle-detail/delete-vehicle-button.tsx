@@ -21,7 +21,6 @@ export function DeleteVehicleButton({ id }: { id: string }) {
     const ok = await requestTrash([{ origin: 'usa', id }])
     if (ok) {
       router.push('/vehiculos')
-      router.refresh()
     }
   }
 

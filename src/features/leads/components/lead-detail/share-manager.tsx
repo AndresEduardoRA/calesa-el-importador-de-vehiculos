@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, X, UserPlus } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
@@ -19,7 +18,6 @@ export function ShareManager({
   onShare: (advisorId: string) => Promise<ActionResult>
   onUnshare: (advisorId: string) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [picking, setPicking] = useState(false)
   const [sharedWith, setSharedWith] = useState(initialSharedWith)
@@ -50,7 +48,6 @@ export function ShareManager({
     }
     toast.success('Acceso compartido')
     setPicking(false)
-    router.refresh()
   }
 
   async function unshare(advisorId: string) {
@@ -74,7 +71,6 @@ export function ShareManager({
       return
     }
     toast.success('Acceso revocado')
-    router.refresh()
   }
 
   return (

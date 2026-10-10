@@ -59,7 +59,6 @@ export function StockScreen({
         return
       }
       toast.success('El repuesto volvió a su proyecto.')
-      router.refresh()
     })
   }
 

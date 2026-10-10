@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { fmtDate } from '@/lib/dates'
 import {
@@ -24,14 +23,10 @@ const KIND_LABEL: Record<TrashBatchRow['kind'], string> = {
 }
 
 export function TrashBatchList({ batches }: { batches: TrashBatchRow[] }) {
-  const router = useRouter()
   const { requestRestore, dialog } = useRestoreConfirm()
 
   async function onRestore(batchId: string) {
-    const ok = await requestRestore(batchId)
-    if (ok) {
-      router.refresh()
-    }
+    await requestRestore(batchId)
   }
 
   return (

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { AlertTriangle, Loader2, Plus, ShieldCheck } from 'lucide-react'
 import { Card, EmptyState, RoleBadge } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -58,7 +57,6 @@ export function RolesAdmin({
     permissionKeys: string[],
   ) => Promise<RoleActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
 
   const { roles, permissions, myPermissionKeys, permissionAdminCount, flows } =
@@ -146,7 +144,6 @@ export function RolesAdmin({
       setError(res.error)
       return false
     }
-    router.refresh()
     return true
   }
 
@@ -371,7 +368,6 @@ export function RolesAdmin({
                   })
                 : await onCreate(input)
             if (!res.error) {
-              router.refresh()
               if (res.roleId) {
                 setSelectedId(res.roleId)
               }

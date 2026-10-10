@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, X, GripVertical, Plus, Star } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
@@ -19,7 +18,6 @@ export function VehicleImagesModal({
   onClose: () => void
   vehicle: Vehicle
 }) {
-  const router = useRouter()
   const [images, setImages] = useState<string[]>([])
   const [newUrl, setNewUrl] = useState('')
   const [saving, setSaving] = useState(false)
@@ -76,7 +74,6 @@ export function VehicleImagesModal({
     }
     toast.success('Imágenes actualizadas')
     onClose()
-    router.refresh()
   }
 
   return (

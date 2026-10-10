@@ -519,7 +519,6 @@ export function CardTemplatesAdmin({
       return
     }
     editor.markSaved()
-    router.refresh()
     toast.success('Borrador guardado')
     setCrossTabAlert((prev) => ({ ...prev, [origin]: false }))
     announceCrossTabChange(origin)
@@ -560,7 +559,6 @@ export function CardTemplatesAdmin({
     resetOrigin(origin, row.definition)
     setViewMode('draft')
     setViewSelection(CARD)
-    router.refresh()
     toast.success(`Cargada la v${row.version} en el borrador`)
     setCrossTabAlert((prev) => ({ ...prev, [origin]: false }))
     announceCrossTabChange(origin)
@@ -598,7 +596,6 @@ export function CardTemplatesAdmin({
     resetOrigin(origin, publishedRow.definition)
     setViewMode('draft')
     setViewSelection(CARD)
-    router.refresh()
     toast.success('Borrador descartado')
     setCrossTabAlert((prev) => ({ ...prev, [origin]: false }))
     announceCrossTabChange(origin)
@@ -1363,7 +1360,6 @@ export function CardTemplatesAdmin({
           onDone={() => {
             setPublishOpen(false)
             resetOrigin(origin, draftRow.definition)
-            router.refresh()
           }}
         />
       )}

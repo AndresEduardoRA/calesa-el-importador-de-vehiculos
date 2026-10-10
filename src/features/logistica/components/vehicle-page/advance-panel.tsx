@@ -1,7 +1,6 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   CalendarX,
   Check,
@@ -163,7 +162,6 @@ export function AdvancePanel({
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const router = useRouter()
   const isDesktop = useMediaQuery('(min-width: 64rem)')
   const noteId = useId()
   const [open, setOpen] = useState(false)
@@ -215,7 +213,6 @@ export function AdvancePanel({
     setOpen(false)
     setNote('')
     toast.success(`Movido a ${target.name}`)
-    router.refresh()
   }
 
   return (

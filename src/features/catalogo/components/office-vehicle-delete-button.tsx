@@ -20,7 +20,6 @@ export function OfficeVehicleDeleteButton({ id }: { id: string }) {
     const ok = await requestTrash([{ origin: 'oficina', id }])
     if (ok) {
       router.replace('/vehiculos?origen=oficina')
-      router.refresh()
     }
   }
 

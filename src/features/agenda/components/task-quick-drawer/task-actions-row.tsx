@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Check, Pencil, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -38,7 +37,6 @@ export function TaskActionsRow({
   canManage?: boolean
   disabledReason?: string
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -51,7 +49,6 @@ export function TaskActionsRow({
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   const disabled = busy || !canManage

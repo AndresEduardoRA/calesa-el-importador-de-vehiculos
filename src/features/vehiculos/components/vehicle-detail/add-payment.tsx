@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Plus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -17,7 +16,6 @@ export function AddPayment({
   action: (fd: FormData) => Promise<ActionResult>
   leadId: string
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -31,7 +29,6 @@ export function AddPayment({
     }
     toast.success('Pago registrado')
     setOpen(false)
-    router.refresh()
   }
 
   return (

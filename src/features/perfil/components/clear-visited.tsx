@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { History, Loader2, Trash2 } from 'lucide-react'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -21,7 +20,6 @@ const CONFIRM_MESSAGE =
  * `ClearVisitedCard`, duplicadas con la misma acción y el mismo texto.
  */
 export function ClearVisited({ variant }: { variant: 'section' | 'compact' }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [clearing, setClearing] = useState(false)
 
@@ -44,7 +42,6 @@ export function ClearVisited({ variant }: { variant: 'section' | 'compact' }) {
     }
     clearVisited()
     toast.success('Historial de vistos limpiado')
-    router.refresh()
   }
 
   if (variant === 'compact') {

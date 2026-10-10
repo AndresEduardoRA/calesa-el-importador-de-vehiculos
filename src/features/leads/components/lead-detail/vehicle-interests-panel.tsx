@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, X, Star } from 'lucide-react'
 import {
@@ -39,14 +38,13 @@ export function VehicleInterestsPanel({
   onAdd: (vehicleId: string, note?: string | null) => Promise<ActionResult>
   onRemove: (vehicleId: string) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [interests, setInterests] = useState(initialInterests)
   const [selectedVehicle, setSelectedVehicle] = useState<VehiclePick>(null)
   const [addNote, setAddNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
 
-  // Sincroniza con el prop cuando cambia (p.ej. tras router.refresh()),
+  // Sincroniza con el prop cuando cambia (p.ej. tras la revalidación de la action),
   // ajustando el estado durante el render en vez de en un efecto.
   const [prevInitialInterests, setPrevInitialInterests] =
     useState(initialInterests)
@@ -69,7 +67,6 @@ export function VehicleInterestsPanel({
     toast.success('Vehículo de interés agregado')
     setSelectedVehicle(null)
     setAddNote('')
-    router.refresh()
   }
 
   async function handleRemove(vehicleId: string) {
@@ -82,7 +79,6 @@ export function VehicleInterestsPanel({
     }
     setInterests((prev) => prev.filter((i) => i.vehicle_id !== vehicleId))
     toast.success('Eliminado de vehículos de interés')
-    router.refresh()
   }
 
   return (

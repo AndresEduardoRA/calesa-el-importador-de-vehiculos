@@ -49,7 +49,6 @@ export function ChinaVehicleHeaderActions({
           id={vehicle.id}
           onDeleted={() => {
             router.replace('/vehiculos?origen=china')
-            router.refresh()
           }}
         />
       )}

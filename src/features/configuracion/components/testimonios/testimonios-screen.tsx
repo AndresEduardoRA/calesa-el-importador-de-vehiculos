@@ -32,7 +32,7 @@ export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
   const [error, setError] = useState<string | null>(null)
 
   // Tras cualquier mutación el padre Server Component vuelve a leer
-  // `web_testimonials` y pasa un `data` fresco vía `router.refresh()`; este
+  // `web_testimonials` y pasa un `data` fresco vía la revalidación de la action; este
   // componente no se remonta, así que hay que resincronizar el estado local
   // con esa lectura nueva. Ajustar el estado durante el render (en vez de en
   // un efecto) evita el re-render en cascada de `react-hooks/set-state-in-effect`.
@@ -88,7 +88,6 @@ export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleWithdraw(testimonial: WebTestimonial) {
@@ -130,7 +129,6 @@ export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleSaveOrder() {
@@ -143,7 +141,6 @@ export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (
@@ -226,7 +223,6 @@ export function TestimoniosScreen({ data }: { data: WebTestimonialsData }) {
           onClose={() => setModalTestimonial(undefined)}
           onSaved={() => {
             setModalTestimonial(undefined)
-            router.refresh()
           }}
         />
       )}

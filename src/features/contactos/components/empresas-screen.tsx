@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { HelpCircle, Plus } from 'lucide-react'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -80,7 +79,6 @@ export function EmpresasScreen({
   ) => Promise<PersonaActionResult>
   onDeletePersona: (id: string) => Promise<PersonaActionResult>
 }) {
-  const router = useRouter()
   const isMobile = useMediaQuery('(max-width: 767px)')
   const { confirm, dialog: confirmDialog } = useConfirm()
 
@@ -165,7 +163,6 @@ export function EmpresasScreen({
     if (effectiveSelectedId === empresa.id) {
       setSelectedEmpresaId(null)
     }
-    router.refresh()
   }
 
   async function handleToggleVisibility(empresa: EmpresaWithCategories) {
@@ -181,7 +178,6 @@ export function EmpresasScreen({
         ? 'Empresa compartida con el equipo'
         : 'Empresa pasada a privada',
     )
-    router.refresh()
   }
 
   return (

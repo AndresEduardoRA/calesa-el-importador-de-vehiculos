@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Building2 } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
@@ -47,7 +46,6 @@ export function OfficeCatalogClient({
    */
   showOffice: boolean
 }) {
-  const router = useRouter()
   const { requestTrash, dialog } = useTrashConfirm()
 
   // Qué vehículo está abierto vive en la URL (`?ovid=`): volver desde el menú,
@@ -132,7 +130,6 @@ export function OfficeCatalogClient({
       return
     }
     setDetailId(null)
-    router.refresh()
   }
 
   function visibilityOf(v: Card) {
@@ -199,7 +196,6 @@ export function OfficeCatalogClient({
         quoteReady={quoteReady}
         canManage={canManage}
         canPublish={canPublish}
-        onSaved={() => router.refresh()}
         onEdit={detail ? () => void openEdit(detail.id) : undefined}
         onDelete={detail ? () => void remove(detail) : undefined}
         busy={busy}

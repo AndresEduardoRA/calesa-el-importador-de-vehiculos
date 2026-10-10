@@ -79,7 +79,7 @@ export function VehicleBodyworkFormModal({
       return
     }
     toast.success('Chapería actualizada')
-    onReload()
+    onClose()
   }
 
   function close() {

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -68,7 +67,6 @@ export function AllocateExpenseModal({
    *  se ofrece: el pago se registra igual, sin archivo. */
   canWriteDocuments: boolean
 }) {
-  const router = useRouter()
   const isTributos = mode === 'tributos'
   const [totalAmount, setTotalAmount] = useState('')
   const [currency, setCurrency] = useState<'usd' | 'bob'>('usd')
@@ -152,7 +150,6 @@ export function AllocateExpenseModal({
         return
       }
       toast.success(`Gasto registrado en ${rows.length} vehículo(s)`)
-      router.refresh()
       onClose()
       return
     }
@@ -202,7 +199,6 @@ export function AllocateExpenseModal({
         ? `Pago de tributos registrado en ${rows.length} vehículo(s), con comprobante`
         : `Pago de tributos registrado en ${rows.length} vehículo(s)`,
     )
-    router.refresh()
     onClose()
   }
 

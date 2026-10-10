@@ -1,7 +1,6 @@
 'use client'
 
 import { useId, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Pencil, Ship } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
@@ -72,7 +71,6 @@ export function UnitTransportCard({
   containerWindow?: ContainerWindow | null
   canWrite: boolean
 }) {
-  const router = useRouter()
   const [editing, setEditing] = useState(false)
   const [pending, startTransition] = useTransition()
   const filled = hasTransportData(transport)
@@ -120,7 +118,6 @@ export function UnitTransportCard({
       }
       toast.success('Transporte actualizado')
       setEditing(false)
-      router.refresh()
     })
   }
 

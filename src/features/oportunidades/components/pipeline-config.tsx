@@ -89,7 +89,7 @@ export function PipelineConfig({
   const [stages, setStages] = useState(initialStages)
   const [transitions, setTransitions] = useState(initialTransitions)
 
-  // Sincroniza con los props cuando cambian (tras router.refresh()),
+  // Sincroniza con los props cuando cambian (tras la revalidación de la action),
   // ajustando el estado durante el render en vez de en un efecto.
   const [prevInitialPipelines, setPrevInitialPipelines] =
     useState(initialPipelines)
@@ -138,7 +138,6 @@ export function PipelineConfig({
     }
     setNewPipelineName('')
     toast.success('Embudo creado')
-    startTransition(() => router.refresh())
     if (res.id) {
       goToPipeline(res.id)
     }
@@ -164,7 +163,6 @@ export function PipelineConfig({
     setPipelines((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)))
     setEditingPipelineId(null)
     toast.success('Embudo renombrado')
-    startTransition(() => router.refresh())
   }
 
   async function handleSetDefault(id: string) {
@@ -177,7 +175,6 @@ export function PipelineConfig({
     }
     setPipelines((prev) => prev.map((p) => ({ ...p, is_default: p.id === id })))
     toast.success('Embudo predeterminado')
-    startTransition(() => router.refresh())
   }
 
   async function handleDeletePipeline(id: string) {
@@ -197,7 +194,6 @@ export function PipelineConfig({
     }
     setPipelines((prev) => prev.filter((p) => p.id !== id))
     toast.success('Embudo eliminado')
-    startTransition(() => router.refresh())
     if (id === selectedPipelineId) {
       goToPipeline(null)
     }
@@ -211,7 +207,6 @@ export function PipelineConfig({
     if (res.error) {
       return res
     }
-    startTransition(() => router.refresh())
     return res
   }
 
@@ -221,7 +216,6 @@ export function PipelineConfig({
       return res
     }
     setEditingStageId(null)
-    startTransition(() => router.refresh())
     return res
   }
 
@@ -236,7 +230,6 @@ export function PipelineConfig({
     }
     setStages((prev) => prev.filter((s) => s.id !== stageId))
     toast.success('Etapa eliminada')
-    startTransition(() => router.refresh())
   }
 
   async function handleReorder(stageId: string, dir: 'up' | 'down') {
@@ -268,7 +261,6 @@ export function PipelineConfig({
       onUpdateStage(a.id, { sort_order: bOrder }),
       onUpdateStage(b.id, { sort_order: aOrder }),
     ])
-    startTransition(() => router.refresh())
   }
 
   // Transition handlers
@@ -300,8 +292,10 @@ export function PipelineConfig({
           created_at: '',
         },
       ])
+      // Esta rama no llama a ninguna action (el placeholder es sólo estado
+      // local), así que no hay revalidación que la cubra: el refresh se queda.
+      startTransition(() => router.refresh())
     }
-    startTransition(() => router.refresh())
   }
 
   async function handleSetTransition(
@@ -335,7 +329,6 @@ export function PipelineConfig({
         ),
       )
     }
-    startTransition(() => router.refresh())
   }
 
   async function handleClearAllTransitions() {
@@ -346,7 +339,6 @@ export function PipelineConfig({
     }
     setTransitions([])
     toast.success('Transiciones libres activadas')
-    startTransition(() => router.refresh())
   }
 
   const realTransitions = transitions.filter((t) => t.id !== '__placeholder__')

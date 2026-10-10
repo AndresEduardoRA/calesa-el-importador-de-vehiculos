@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { AlertTriangle, BookOpen, FolderOpen, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -19,7 +18,6 @@ import type { WebArticle } from '@/types/database'
 import { ArticleList } from './article-list'
 
 export function GuiasScreen({ data }: { data: WebArticlesData }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const currentReturnTo = useCurrentReturnTo()
   const newArticleHref = withReturnTo(
@@ -33,7 +31,7 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
   const [error, setError] = useState<string | null>(null)
 
   // Tras cualquier mutación el padre Server Component vuelve a leer
-  // `web_articles` y pasa un `data` fresco vía `router.refresh()`; este
+  // `web_articles` y pasa un `data` fresco vía la revalidación de la action; este
   // componente no se remonta, así que hay que resincronizar el estado local
   // con esa lectura nueva. Ajustar el estado durante el render (en vez de en
   // un efecto) evita el re-render en cascada de `react-hooks/set-state-in-effect`.
@@ -84,7 +82,6 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleDelete(article: WebArticle) {
@@ -109,7 +106,6 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleSaveOrder() {
@@ -122,7 +118,6 @@ export function GuiasScreen({ data }: { data: WebArticlesData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (

@@ -152,7 +152,8 @@ describe('PaymentsPanel — chapería', () => {
       button('No es de chapería').click()
     })
     expect(onSetPurpose).toHaveBeenCalledWith('p2', 'vehicle')
-    expect(refresh).toHaveBeenCalledTimes(2)
+    // La action revalida: la respuesta ya trae la pantalla nueva.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('sin la action de propósito no se ofrece el cambio', async () => {

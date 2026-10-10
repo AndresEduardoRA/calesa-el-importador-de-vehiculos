@@ -138,13 +138,6 @@ export function CustomsDetailClient({
     }),
   )
 
-  async function refreshAfterMutation(res: { ok?: boolean; error?: string }) {
-    if (res.ok) {
-      router.refresh()
-    }
-    return res
-  }
-
   async function removeDeclaration() {
     const accepted = await confirm(
       `¿Eliminar definitivamente la declaración ${declaration.duiNumber ?? 'sin número'}? Sus vehículos quedarán libres para otra declaración. Los gastos y documentos de sus fichas se conservarán.`,
@@ -167,7 +160,6 @@ export function CustomsDetailClient({
 
     toast.success('Declaración eliminada')
     router.replace('/logistica/declaraciones')
-    router.refresh()
   }
 
   return (
@@ -192,14 +184,10 @@ export function CustomsDetailClient({
           canWrite={canWriteCustoms}
           canManageVehicles={canManageComposition}
           onAddVehicle={(vehicleId) =>
-            addVehicleToCustomsDeclaration(declaration.id, vehicleId).then(
-              refreshAfterMutation,
-            )
+            addVehicleToCustomsDeclaration(declaration.id, vehicleId)
           }
           onRemoveVehicle={(declarationVehicleId) =>
-            removeVehicleFromCustomsDeclaration(declarationVehicleId).then(
-              refreshAfterMutation,
-            )
+            removeVehicleFromCustomsDeclaration(declarationVehicleId)
           }
           fetchExcludedIds={fetchActiveCustomsVehicleIds}
           search={(query, offset) =>
@@ -285,7 +273,6 @@ export function CustomsDetailClient({
         open={editOpen}
         onClose={() => {
           setEditOpen(false)
-          router.refresh()
         }}
         declaration={declaration}
         brokers={contactCompanies}

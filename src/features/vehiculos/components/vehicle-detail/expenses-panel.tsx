@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Receipt, Plus, Pencil, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { fmtUsd, fmtDate } from '@/lib/utils'
@@ -39,7 +38,6 @@ export function ExpensesPanel({
   onUpdate: (expenseId: string, fd: FormData) => Promise<ActionResult>
   onDelete: (expenseId: string) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<VehicleExpenseRow | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -58,7 +56,6 @@ export function ExpensesPanel({
   function closeForm() {
     setFormOpen(false)
     setEditing(null)
-    router.refresh()
   }
 
   async function handleDelete(expenseId: string) {
@@ -73,7 +70,6 @@ export function ExpensesPanel({
       return
     }
     toast.success('Gasto eliminado')
-    router.refresh()
   }
 
   return (

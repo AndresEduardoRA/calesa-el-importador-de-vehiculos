@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Plus, Loader2, CalendarCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -50,7 +49,6 @@ export function VehicleReservations({
     note: string | null,
   ) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [creatingOpen, setCreatingOpen] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [reportingWin, setReportingWin] = useState<string | null>(null)
@@ -69,7 +67,6 @@ export function VehicleReservations({
     }
     toast.success('Reserva registrada')
     setCreatingOpen(false)
-    router.refresh()
   }
 
   async function handleConfirm(id: string) {
@@ -88,7 +85,6 @@ export function VehicleReservations({
       return
     }
     toast.success('Reserva confirmada — vehículo asignado al ganador')
-    router.refresh()
   }
 
   async function handleRelease(id: string) {
@@ -103,7 +99,6 @@ export function VehicleReservations({
       return
     }
     toast.success('Reserva liberada')
-    router.refresh()
   }
 
   async function handleNotifyWin(id: string) {
@@ -117,7 +112,6 @@ export function VehicleReservations({
     toast.success('Reporte enviado — en espera de confirmación del dueño')
     setReportingWin(null)
     setWinNote('')
-    router.refresh()
   }
 
   return (

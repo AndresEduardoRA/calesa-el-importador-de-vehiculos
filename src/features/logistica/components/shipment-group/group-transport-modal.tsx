@@ -166,7 +166,6 @@ function TransportForm({
       }
       toast.success(describeGroupWritten(res.written))
       onClose()
-      router.refresh()
     })
   }
 

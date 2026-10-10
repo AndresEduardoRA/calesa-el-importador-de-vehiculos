@@ -95,7 +95,6 @@ export function ContainersScreen({
           canEdit={canEdit}
           onResult={(view, raw) => {
             setResult({ view, raw })
-            router.refresh()
           }}
         />
       ))}

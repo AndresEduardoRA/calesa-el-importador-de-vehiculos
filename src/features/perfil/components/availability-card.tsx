@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { updateAvailability } from '@/features/perfil/actions/queue-actions'
@@ -13,7 +12,6 @@ import { updateAvailability } from '@/features/perfil/actions/queue-actions'
  * hasta que venzan, y qué le toca al visitante si nadie más queda disponible.
  */
 export function AvailabilityCard({ isAvailable }: { isAvailable: boolean }) {
-  const router = useRouter()
   const [value, setValue] = useState(isAvailable)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +27,6 @@ export function AvailabilityCard({ isAvailable }: { isAvailable: boolean }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (

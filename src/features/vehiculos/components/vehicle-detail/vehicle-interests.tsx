@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Plus, Loader2, Trash2, Heart } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -20,7 +19,6 @@ export function VehicleInterests({
   onAdd: (leadId: string, note: string | null) => Promise<ActionResult>
   onRemove: (interestId: string) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [selectedLead, setSelectedLead] = useState('')
@@ -49,7 +47,6 @@ export function VehicleInterests({
     }
     toast.success('Interés registrado')
     closeAdding()
-    router.refresh()
   }
 
   async function handleRemove(id: string) {
@@ -61,7 +58,6 @@ export function VehicleInterests({
       return
     }
     toast.success('Interés eliminado')
-    router.refresh()
   }
 
   return (

@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import {
   PublishToWebPanel,
   type WebVisibility,
@@ -10,9 +9,10 @@ import { setVehiclePublishing } from '@/features/vehiculos/actions/publish-actio
 /**
  * Envoltura cliente del panel de vitrina para la ficha de un vehículo USA.
  *
- * Existe sólo porque la página es un Server Component y no puede pasarle un
- * `onSaved` que llame `router.refresh()` — mismo motivo y mismo tamaño que
- * `ChinaVehicleTabs` / `OfficeVehicleTabs`. Se monta en su propia tab
+ * Existe sólo porque la página es un Server Component y no puede pasarle el
+ * `onChange` de la action — mismo motivo y mismo tamaño que
+ * `ChinaVehicleTabs` / `OfficeVehicleTabs`. No hay `onSaved`: la action
+ * revalida y su respuesta ya trae la ficha nueva. Se monta en su propia tab
  * «Vitrina», igual que China: publicar es una decisión aparte de editar la
  * ficha.
  *
@@ -36,8 +36,6 @@ export function VehicleWebShowcase({
   highlight: boolean
   priceOverride: { usd: number | null; note: string | null }
 }) {
-  const router = useRouter()
-
   return (
     <PublishToWebPanel
       visibility={visibility}
@@ -48,7 +46,6 @@ export function VehicleWebShowcase({
       priceSource="Hoy el sitio publica este número tal cual. Cuando exista el rango automático (docs/precio-publico.md) el precio se va a derivar de la fórmula del cotizador, y este campo pasa a ser el override de la BASE de ese cálculo: si tiene valor, manda y la fórmula no corre para este vehículo. No es un precio paralelo ni convive con el calculado."
       internalNote="Publicar acá no alcanza por sí solo: la vitrina de USA cruza el vehículo con su fase, y la fase se marca como vitrina en Configuración → El camino del vehículo."
       onChange={(patch) => setVehiclePublishing(vehicleId, patch)}
-      onSaved={() => router.refresh()}
     />
   )
 }

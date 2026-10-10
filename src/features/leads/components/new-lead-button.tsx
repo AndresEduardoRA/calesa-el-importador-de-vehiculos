@@ -39,8 +39,6 @@ export function NewLeadButton({
             setOpen(false)
             if (id) {
               router.push(`/leads/${id}`)
-            } else {
-              router.refresh()
             }
           }}
           onClaimSuccess={(id) => {

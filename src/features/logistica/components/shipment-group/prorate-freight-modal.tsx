@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, SplitSquareHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -42,7 +41,6 @@ export function ProrateFreightModal({
   expenseCategories: ExpenseCategory[]
   contactCompanies: { id: string; name: string }[]
 }) {
-  const router = useRouter()
   const [totalAmount, setTotalAmount] = useState('')
   const [currency, setCurrency] = useState<'usd' | 'bob'>('usd')
   const [exchangeRate, setExchangeRate] = useState('')
@@ -118,7 +116,6 @@ export function ProrateFreightModal({
       return
     }
     toast.success(`Flete registrado en ${rows.length} vehículo(s)`)
-    router.refresh()
     onClose()
   }
 

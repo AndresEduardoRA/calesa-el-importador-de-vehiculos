@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -54,7 +53,6 @@ export function FormulasAdmin({
     expectedPublishedId: string,
   ) => Promise<{ error: string } | { ok: true }>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
 
   const [active, setActive] = useState<ImportSource>('usa')
@@ -136,7 +134,6 @@ export function FormulasAdmin({
       toast.error(res.error)
       return null
     }
-    router.refresh()
     return res as Exclude<T, { error: string }>
   }
 
@@ -412,7 +409,6 @@ export function FormulasAdmin({
           onPublish={onPublish}
           onDone={() => {
             setPublishOpen(false)
-            router.refresh()
           }}
         />
       )}

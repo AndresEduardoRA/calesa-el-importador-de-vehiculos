@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { FileStack, Lock, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
@@ -98,7 +97,6 @@ export function VehicleCustomsCard({
   onUpdate,
   onRemove,
 }: VehicleCustomsCardProps) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [creating, setCreating] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -130,7 +128,6 @@ export function VehicleCustomsCard({
       return
     }
     toast.success('Vehículo sacado de la declaración')
-    router.refresh()
   }
 
   return (
@@ -279,7 +276,6 @@ export function VehicleCustomsCard({
                 open={adding}
                 onClose={() => {
                   setAdding(false)
-                  router.refresh()
                 }}
                 declarations={addable}
                 action={(declarationId) => onAdd(declarationId, vehicleId)}

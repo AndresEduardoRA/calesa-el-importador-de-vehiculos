@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Truck } from 'lucide-react'
 import { setPartProjectArrivalDate } from '../../actions/project-detail-actions'
@@ -86,7 +85,6 @@ export function VehicleArrivalCard({
   vehicleMode: VehicleDisplayMode
   canEdit: boolean
 }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [text, setText] = useState(formatDateInput(arrival.arrivedOn))
   const description = describeArrival(arrival)
@@ -105,7 +103,6 @@ export function VehicleArrivalCard({
       toast.success(
         arrivedOn ? 'Fecha de llegada guardada.' : 'Fecha de llegada quitada.',
       )
-      router.refresh()
     })
   }
 

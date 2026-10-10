@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Loader2, ChevronRight } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
@@ -64,7 +63,6 @@ export function OpportunitiesPanel({
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const router = useRouter()
   const [creatingOpen, setCreatingOpen] = useState(false)
   const [createTitle, setCreateTitle] = useState('')
   const [createNotes, setCreateNotes] = useState('')
@@ -98,7 +96,6 @@ export function OpportunitiesPanel({
     }
     toast.success('Oportunidad creada')
     closeCreate()
-    router.refresh()
   }
 
   async function handleChangeStage(oppId: string, toStageId: string) {
@@ -110,7 +107,6 @@ export function OpportunitiesPanel({
     toast.success('Etapa actualizada')
     setChangingOpp(null)
     setChangeNote('')
-    router.refresh()
   }
 
   function getTargets(opp: OppWithPipelineStage): PipelineStage[] {

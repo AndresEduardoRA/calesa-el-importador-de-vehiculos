@@ -119,7 +119,6 @@ export function UnitsScreen({
       if (summary.failed === 0) {
         setNote('')
       }
-      router.refresh()
     })
   }
 

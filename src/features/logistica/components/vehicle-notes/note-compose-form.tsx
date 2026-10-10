@@ -90,10 +90,12 @@ export function NoteComposeForm({
     setFiles([])
     if (res.error != null) {
       setError(res.error)
+      // La nota quedó guardada pero algún archivo no: subió sin vincularse (o
+      // no subió), y ese camino no pasa por una action que revalide.
+      router.refresh()
     } else {
       toast.success('Nota guardada')
     }
-    router.refresh()
   }
 
   return (

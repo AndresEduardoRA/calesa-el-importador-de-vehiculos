@@ -157,7 +157,7 @@ describe('PaymentsPanel — confirmar un pago pendiente', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('confirmar llama a la action con el id y refresca', async () => {
+  it('confirmar llama a la action con el id y no refresca (la action revalida)', async () => {
     const onConfirmPayment = vi.fn(() => Promise.resolve({ ok: true }))
     await render({ payments: [payment()], onConfirmPayment })
     await act(async () => {
@@ -169,7 +169,8 @@ describe('PaymentsPanel — confirmar un pago pendiente', () => {
     expect(onConfirmPayment).toHaveBeenCalledTimes(1)
     expect(onConfirmPayment).toHaveBeenCalledWith('p1')
     expect(toast.success).toHaveBeenCalledWith('Pago confirmado')
-    expect(refresh).toHaveBeenCalledTimes(1)
+    // La action revalida: la respuesta ya trae la pantalla nueva.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('si la action falla muestra el error y no refresca', async () => {

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Loader2,
@@ -125,7 +124,6 @@ export function OfficeVehicleModal({
   vehicle: OfficeVehicle | null
   onSaved?: (id: string | null) => void
 }) {
-  const router = useRouter()
   // El padre monta este modal condicionalmente (`{editorOpen && <…>}`), así que
   // cada apertura es un montaje nuevo y el inicializador ya deja el draft
   // correcto. No hace falta resincronizarlo con un efecto.
@@ -282,7 +280,6 @@ export function OfficeVehicleModal({
     toast.success(vehicle ? 'Vehículo actualizado' : 'Vehículo creado')
     onSaved?.(newId)
     onClose()
-    router.refresh()
   }
 
   const pendingCount = imgItems.filter((it) => it.kind === 'new').length

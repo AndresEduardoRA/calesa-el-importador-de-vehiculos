@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type {
@@ -42,12 +41,10 @@ export function OpportunitiesBoard({
   isAdmin: boolean
   currentProfileId: string
 }) {
-  const router = useRouter()
-  // Optimistic mirror of the server-provided opportunities. `router.refresh()`
-  // can coalesce a second consecutive refresh against the server action's own
-  // revalidation, so the props stop updating after the first move even though
-  // the DB keeps changing. We update this locally on every move and re-sync
-  // whenever fresh props arrive.
+  // Optimistic mirror of the server-provided opportunities. A refresh can
+  // coalesce against the server action's own revalidation, so the props may
+  // stop updating after the first move even though the DB keeps changing. We
+  // update this locally on every move and re-sync whenever fresh props arrive.
   const [opps, setOpps] = useState(opportunities)
   const [prevOpps, setPrevOpps] = useState(opportunities)
   if (prevOpps !== opportunities) {
@@ -70,7 +67,7 @@ export function OpportunitiesBoard({
   // El botón de tachado ya se basta solo para su propio ícono (estado
   // optimista interno), pero el fondo/línea tachada de la card leen
   // `opp.isStruckByMe` de este estado — sin este patch quedarían
-  // desactualizados hasta el próximo `router.refresh()`.
+  // desactualizados hasta la próxima revalidación.
   function patchOppStruck(leadId: string, struck: boolean) {
     setOpps((prev) =>
       prev.map((o) =>
@@ -79,8 +76,8 @@ export function OpportunitiesBoard({
     )
   }
 
-  // `LeadListCard` llama a `AddFollowUp` con `refresh={false}` internamente:
-  // depende de que el padre parchee el estado local, no hace `router.refresh()`.
+  // `LeadListCard` llama a `AddFollowUp` y depende de que el padre parchee el
+  // estado local de la card.
   function patchOppFollowUp(
     leadId: string,
     patch: Pick<
@@ -120,7 +117,7 @@ export function OpportunitiesBoard({
     setBusy(oppId)
     setError(null)
     // Optimistic move so the UI reflects the change immediately and stays
-    // correct even if the subsequent refresh is a no-op.
+    // correct even if the action's revalidation is a no-op.
     setOpps((prev) =>
       prev.map((o) => (o.id === oppId ? { ...o, stage_id: toStageId } : o)),
     )
@@ -131,7 +128,6 @@ export function OpportunitiesBoard({
       setOpps(opportunities) // revert to server truth
       return
     }
-    router.refresh()
   }
 
   async function openLead(leadId: string) {

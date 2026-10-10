@@ -24,8 +24,9 @@ import { CatalogCard } from './catalog-card'
  *
  * Dueño del estado de las mutaciones —ocupado, error por catálogo,
  * confirmación de borrado—; las tarjetas son presentación. El patrón de
- * refresco del repo: la action revalida en el servidor y acá se avisa con un
- * `toast` y `router.refresh()`.
+ * refresco del repo: la action revalida en el servidor (y su respuesta ya trae
+ * la pantalla nueva) y acá se avisa con un `toast`; sólo un rechazo pide
+ * `router.refresh()`.
  *
  * Un error se muestra en la tarjeta del catálogo donde ocurrió (no arriba de
  * todo): un nombre repetido se lee junto al formulario que lo causó. Los
@@ -68,7 +69,6 @@ export function CatalogosScreen({
       return false
     }
     toast.success(okMessage)
-    router.refresh()
     return true
   }
 

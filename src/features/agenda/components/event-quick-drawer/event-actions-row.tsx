@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   Check,
@@ -70,7 +69,6 @@ export function EventActionsRow({
   canManage?: boolean
   disabledReason?: string
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -103,7 +101,6 @@ export function EventActionsRow({
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   /** Cierra el menú al toque, antes de que `run()` resuelva — no importa si

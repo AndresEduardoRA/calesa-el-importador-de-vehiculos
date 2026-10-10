@@ -56,7 +56,6 @@ export function ContainersScreen({
           offer={offer}
           onResult={(view) => {
             setResult(view)
-            router.refresh()
           }}
         />
       ))}

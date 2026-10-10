@@ -1,7 +1,6 @@
 'use client'
 
 import { useOptimistic, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/ui/use-confirm'
 import {
@@ -45,7 +44,6 @@ export function PurchasesPanel({
   canEdit: boolean
   rate: PartsExchangeRate | null
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [, startTransition] = useTransition()
   const [optimistic, patchPurchase] = useOptimistic(
@@ -94,7 +92,6 @@ export function PurchasesPanel({
         toast.error(result.error)
         return
       }
-      router.refresh()
     })
   }
 
@@ -113,7 +110,6 @@ export function PurchasesPanel({
       return
     }
     toast.success('Compra borrada.')
-    router.refresh()
   }
 
   async function add(description: string) {
@@ -122,7 +118,6 @@ export function PurchasesPanel({
       toast.error(result.error)
       return false
     }
-    router.refresh()
     return true
   }
 

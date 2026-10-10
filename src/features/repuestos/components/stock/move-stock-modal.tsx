@@ -151,7 +151,6 @@ function MoveStockForm({
           : 'Repuesto reasignado al otro proyecto.',
       )
       onClose()
-      router.refresh()
     })
   }
 

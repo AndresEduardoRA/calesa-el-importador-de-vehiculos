@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Check } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { DateTimePicker } from '@/components/ui/date-time-picker'
@@ -85,7 +84,6 @@ export function PublicProfileFields({
     input: PublicProfileInput,
   ) => Promise<EquipoActionResult>
 }) {
-  const router = useRouter()
   const [draft, setDraft] = useState<Draft>(() => draftFromProfile(user))
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -124,7 +122,6 @@ export function PublicProfileFields({
     // perdería el aviso «Guardado».
     setDraft(draftFromPayload(validation.data))
     setSaved(true)
-    router.refresh()
   }
 
   const normalizedWhatsapp = normalizePublicWhatsapp(draft.whatsapp)

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import type {
   ActionResult,
@@ -42,7 +41,6 @@ export function useQuoteItemActions({
   onToggleFavorite?: ToggleFavorite | undefined
   initialIsFav?: boolean | undefined
 }) {
-  const router = useRouter()
   const [reporting, setReporting] = useState(false)
   const [reportReason, setReportReason] = useState('')
   const [reportSaving, setReportSaving] = useState(false)
@@ -72,8 +70,8 @@ export function useQuoteItemActions({
     // Optimistic update — close modal and reflect change immediately.
     // 'convert' NO participa a propósito: es de ida (docs/DECISIONES.md,
     // 2026-08-29 §5) y un rechazo de la RPC no debe dejar la card en un
-    // estado optimista que revertir. router.refresh() trae `kind: 'final'`
-    // real cuando la RPC sí tuvo éxito.
+    // estado optimista que revertir. La revalidación de la action trae
+    // `kind: 'final'` real cuando la RPC sí tuvo éxito.
     if (action === 'invalidate') {
       setLocalStatus('invalid')
     } else if (action === 'reactivate') {
@@ -107,7 +105,6 @@ export function useQuoteItemActions({
       return
     }
     toast.success(ACTION_SUCCESS[action] ?? 'Listo')
-    router.refresh()
   }
 
   async function handleToggleFavorite() {
@@ -149,7 +146,6 @@ export function useQuoteItemActions({
     toast.success('Cotización reportada')
     setReporting(false)
     setReportReason('')
-    router.refresh()
   }
 
   return {

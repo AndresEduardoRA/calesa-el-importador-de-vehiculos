@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Card } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -44,7 +43,6 @@ export function BracketsTable({
 }: {
   brackets: readonly LogisticsBracket[]
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
 
@@ -59,7 +57,6 @@ export function BracketsTable({
       toast.error(result.error)
       return false
     }
-    router.refresh()
     return true
   }
 

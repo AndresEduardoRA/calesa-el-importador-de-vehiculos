@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Plus, X } from 'lucide-react'
 import { TagPill } from '@/components/ui/tag-pill'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -63,7 +62,6 @@ export function RoleEditor({
   onRevoke: (userId: string, roleId: string) => Promise<EquipoActionResult>
   onCreateRole: (input: RoleFormSubmit) => Promise<RoleActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -112,7 +110,6 @@ export function RoleEditor({
     if (res.error) {
       return setError(res.error)
     }
-    router.refresh()
   }
 
   async function changeBase(roleId: string) {
@@ -187,7 +184,6 @@ export function RoleEditor({
       }
     }
     setBusy(false)
-    router.refresh()
     return created
   }
 

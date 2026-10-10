@@ -154,7 +154,6 @@ export function FlowTransportModal({
         setStale(res.conflict === true)
         return
       }
-      router.refresh()
       onClose()
     })
   }

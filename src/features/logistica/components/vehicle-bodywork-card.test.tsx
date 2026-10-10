@@ -258,7 +258,8 @@ describe('el modal', () => {
     expect(fd.get('expected_updated_at')).toBe(
       '2026-10-08T16:46:03.605304+00:00',
     )
-    expect(refresh).toHaveBeenCalled()
+    // La action revalida y el modal cierra: no hay un segundo render.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('el chapista guardado que ya no está entre los talleres se sigue ofreciendo (no se vacía al guardar)', async () => {

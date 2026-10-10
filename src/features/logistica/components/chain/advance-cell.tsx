@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { ArrowRight, Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -47,7 +46,6 @@ export function AdvanceCell({
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -94,7 +92,6 @@ export function AdvanceCell({
               return
             }
             toast.success(`Avanzó a "${nextState.name}"`)
-            router.refresh()
           })
         }}
         className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-(--color-line) px-2 py-1 text-[12.5px] font-medium text-(--color-pine-ink) transition-colors hover:border-(--color-pine-ink)/40 hover:bg-(--color-pine-soft) disabled:opacity-60"

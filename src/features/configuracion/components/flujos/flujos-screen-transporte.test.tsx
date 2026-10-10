@@ -376,7 +376,7 @@ describe('FlujosScreen — Ajustes del flujo · Transporte', () => {
       expect(button('Guardar').disabled).toBe(false)
     })
 
-    it('reemplaza la oferta ENTERA con el updated_at leído, y refresca y cierra', async () => {
+    it('reemplaza la oferta ENTERA con el updated_at leído, y cierra sin refrescar (la action revalida)', async () => {
       const onSet = vi.fn((_o: FlowTransportOfferInput, _e: string | null) =>
         Promise.resolve({ ok: true as const }),
       )
@@ -399,7 +399,8 @@ describe('FlujosScreen — Ajustes del flujo · Transporte', () => {
         },
         UPDATED_AT,
       )
-      expect(refresh).toHaveBeenCalled()
+      // La action revalida: la respuesta ya trae la pantalla nueva.
+      expect(refresh).not.toHaveBeenCalled()
       expect(document.body.textContent).not.toContain('Oferta de transporte')
     })
 

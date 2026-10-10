@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { localInputToISO } from '@/lib/dates'
@@ -39,7 +38,6 @@ export function TaskDrawerForm({
   onSubmit: (fd: FormData) => Promise<ActionResult>
   onSaved: () => void
 }) {
-  const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [assigneeChoice, setAssigneeChoice] = useState(SOLO_YO)
@@ -59,7 +57,6 @@ export function TaskDrawerForm({
       setError(res.error)
       return
     }
-    router.refresh()
     onSaved()
   }
 

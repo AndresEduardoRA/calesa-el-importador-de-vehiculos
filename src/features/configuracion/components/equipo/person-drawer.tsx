@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Ban, ShieldCheck } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { Field } from '@/components/ui/ui'
@@ -93,7 +92,6 @@ export function PersonDrawer({
     input: PublicProfileInput,
   ) => Promise<EquipoActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
   const { promptText, dialog: promptDialog } = usePrompt()
   const [blockBusy, setBlockBusy] = useState(false)
@@ -133,7 +131,6 @@ export function PersonDrawer({
       setBlockError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleReassign() {
@@ -153,7 +150,6 @@ export function PersonDrawer({
       text: `Reasignados ${res.result?.leads_transferred ?? 0} lead(s) correctamente.`,
     })
     setTarget('')
-    router.refresh()
   }
 
   return (

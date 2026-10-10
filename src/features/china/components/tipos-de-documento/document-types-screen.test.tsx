@@ -152,27 +152,27 @@ describe('DocumentTypesScreen', () => {
     expect(button('Subir Vieja')).toBeUndefined()
   })
 
-  it('bajar un tipo intercambia su lugar con el vecino activo y relee', async () => {
+  it('bajar un tipo intercambia su lugar con el vecino activo (la action revalida, sin refresh)', async () => {
     render()
     await click(button('Bajar BL'))
     expect(swapDocumentTypeOrder).toHaveBeenCalledWith('bl', 'dui')
-    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('desactivar y reactivar llaman a la base y relean', async () => {
+  it('desactivar y reactivar llaman a la base (la action revalida, sin refresh)', async () => {
     render()
     await click(button('Desactivar DUI'))
     expect(setDocumentTypeActive).toHaveBeenCalledWith('dui', false)
     await click(button('Reactivar Vieja'))
     expect(setDocumentTypeActive).toHaveBeenCalledWith('vieja', true)
-    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('eliminar confirma, llama a la base y relee', async () => {
+  it('eliminar confirma y llama a la base (la action revalida, sin refresh)', async () => {
     render()
     await click(button('Eliminar DUI'))
     expect(deleteDocumentType).toHaveBeenCalledWith('dui')
-    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('un rechazo de la base (nombre repetido) se muestra junto al formulario, que queda abierto con lo escrito, y la pantalla igual relee', async () => {

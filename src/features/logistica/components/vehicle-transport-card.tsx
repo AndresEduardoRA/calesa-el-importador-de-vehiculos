@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Lock, Pencil, Ship } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { fmtDate } from '@/lib/dates'
@@ -77,7 +76,6 @@ export function VehicleTransportCardBody({
   canWrite,
   onSave,
 }: VehicleTransportCardProps) {
-  const router = useRouter()
   const [editing, setEditing] = useState(false)
   const containerHint = canWrite
     ? containerWindowHintFor(containerWindow, true)
@@ -85,7 +83,6 @@ export function VehicleTransportCardBody({
 
   function closeForm() {
     setEditing(false)
-    router.refresh()
   }
 
   const originPort = transport?.origin_port_id

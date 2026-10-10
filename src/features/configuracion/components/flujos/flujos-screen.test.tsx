@@ -203,7 +203,8 @@ describe('FlujosScreen — arrastre de fases', () => {
 
     expect(onReorder).toHaveBeenCalledTimes(1)
     expect(onReorder.mock.calls[0]?.[0]).toEqual(['a', 'c', 'b'])
-    expect(refresh).toHaveBeenCalled()
+    // La action revalida: la respuesta ya trae la pantalla nueva.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it.each([

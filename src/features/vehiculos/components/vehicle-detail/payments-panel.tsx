@@ -1,7 +1,6 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Check, Loader2, Wallet, RotateCcw, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui/ui'
@@ -54,7 +53,6 @@ export function PaymentsPanel({
   /** «Chapería: pagado $300 de $1,000», ya redactado (`bodyworkPaidLine`); `null` = no se muestra. */
   bodyworkLine?: string | null
 }) {
-  const router = useRouter()
   const [managingRefund, setManagingRefund] = useState<string | null>(null)
   const [refundBusy, setRefundBusy] = useState(false)
   const [purposeBusy, setPurposeBusy] = useState<string | null>(null)
@@ -82,7 +80,6 @@ export function PaymentsPanel({
       return
     }
     toast.success('Pago confirmado')
-    router.refresh()
   }
 
   async function togglePurpose(p: VehiclePayment) {
@@ -104,7 +101,6 @@ export function PaymentsPanel({
         ? 'El pago ya no cuenta para la chapería'
         : 'Pago marcado como de chapería',
     )
-    router.refresh()
   }
 
   const paidUsd = payments
@@ -131,7 +127,6 @@ export function PaymentsPanel({
     }
     toast.success('Devolución actualizada')
     setManagingRefund(null)
-    router.refresh()
   }
 
   return (

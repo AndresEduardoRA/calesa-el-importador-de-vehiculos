@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/modal'
@@ -97,7 +96,6 @@ function NewProjectForm({
   initialChinaUnit: ChinaUnitPick
   offerChina: boolean
 }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [source, setSource] = useState<VehicleSource>(
     initialChinaUnit ? 'china' : 'inventory',
@@ -162,8 +160,6 @@ function NewProjectForm({
       onClose()
       if (onCreated && res.id) {
         onCreated(res.id)
-      } else {
-        router.refresh()
       }
     })
   }

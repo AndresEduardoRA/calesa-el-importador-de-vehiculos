@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   AlertTriangle,
@@ -45,7 +44,6 @@ function CompanyReferenceHint({
 }
 
 export function SitioWebScreen({ data }: { data: SitioWebData }) {
-  const router = useRouter()
   const { webSettings, companyReference, loadError } = data
 
   const [saving, setSaving] = useState(false)
@@ -106,7 +104,6 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
       return
     }
     setDone(true)
-    router.refresh()
     setTimeout(() => setDone(false), 2000)
   }
 

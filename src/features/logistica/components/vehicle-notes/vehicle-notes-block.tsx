@@ -21,7 +21,8 @@ import { TimelineEntryItem } from './timeline-entry'
  * **Dueño del estado de la lista**: qué nota se está editando (una a la vez) y el borrado con su
  * confirmación. Cada formulario lleva su propio borrador. La lista llega ya armada por
  * `getVehicleTimeline` (servidor); después de guardar, editar, borrar o adjuntar se vuelve a
- * leer con `router.refresh()` — las actions también revalidan la ruta.
+ * leer porque las actions revalidan la ruta; `router.refresh()` sólo queda donde una action
+ * no llegó a revalidar (un rechazo, o archivos que subieron sin vincularse).
  *
  * **Permisos**: `canWrite` (ve la logística del vehículo, que la página ya exige) muestra el
  * formulario; `canAttach` (`logistics.document.write`) muestra «Adjuntar archivo». Editar y
@@ -72,7 +73,6 @@ export function VehicleNotesBlock({
       setEditingId(null)
     }
     toast.success('Nota borrada')
-    router.refresh()
   }
 
   return (

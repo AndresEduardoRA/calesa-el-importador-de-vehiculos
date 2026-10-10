@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { AlertTriangle, HelpCircle, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -17,7 +16,6 @@ import { FaqFormModal } from './faq-form-modal'
 import { FaqList } from './faq-list'
 
 export function PreguntasScreen({ data }: { data: WebFaqsData }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
 
   const [faqs, setFaqs] = useState<WebFaq[]>(data.faqs)
@@ -28,7 +26,7 @@ export function PreguntasScreen({ data }: { data: WebFaqsData }) {
 
   // Tras cualquier mutación (crear/editar/publicar/borrar/reordenar) el padre
   // Server Component vuelve a leer `web_faqs` y pasa un `data` fresco vía
-  // `router.refresh()`; este componente no se remonta, así que hay que
+  // la revalidación de la action; este componente no se remonta, así que hay que
   // resincronizar el estado local con esa lectura nueva. Ajustar el estado
   // durante el render (en vez de en un efecto) evita el re-render en cascada
   // que marca `react-hooks/set-state-in-effect`.
@@ -79,7 +77,6 @@ export function PreguntasScreen({ data }: { data: WebFaqsData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleDelete(faq: WebFaq) {
@@ -100,7 +97,6 @@ export function PreguntasScreen({ data }: { data: WebFaqsData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleSaveOrder() {
@@ -113,7 +109,6 @@ export function PreguntasScreen({ data }: { data: WebFaqsData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (
@@ -193,7 +188,6 @@ export function PreguntasScreen({ data }: { data: WebFaqsData }) {
           onClose={() => setModalFaq(undefined)}
           onSaved={() => {
             setModalFaq(undefined)
-            router.refresh()
           }}
         />
       )}

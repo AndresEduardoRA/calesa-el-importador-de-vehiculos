@@ -176,8 +176,30 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
   fetch/realtime desde el browser.
 - Mutaciones → `actions/` (`'use server'`).
 - Las páginas de `src/app/` obtienen todo vía `queries/` y lo bajan por props.
-- Patrón de refresh tras mutar: `revalidatePath(...)` en el servidor **+**
-  `router.refresh()` en el cliente tras el `toast`.
+- **Patrón de refresh tras mutar: la action revalida y el cliente no vuelve a
+  refrescar.** `revalidatePath(...)` en la action ya re-renderiza la pantalla
+  actual completa dentro del mismo POST (de _cualquier_ ruta: Next marca
+  `pathWasRevalidated` sin mirar el path, ver `revalidate.js` de `next`), así
+  que un `router.refresh()` a continuación repite el render entero. Medido en
+  editar lead: 61 lecturas a Supabase con el refresh, 32 sin él.
+  - **`router.refresh()` sólo cuando la action invocada NO revalida en el
+    camino de éxito.** Si revalida, se quita. No se agrega un `revalidatePath`
+    a una action para poder quitar un refresh: si no revalida, su refresh se
+    queda.
+  - **Se queda** en: (a) una mutación hecha desde el browser
+    (`*.client.ts`, Storage, `supabase` directo) o una action sin
+    `revalidatePath`; (b) el camino de **error o conflicto** que no revalidó
+    (un rechazo que obliga a releer, el botón «Recargar» tras un PT409); (c) una
+    action que revalida sólo en **algunas ramas** del éxito: se deja el refresh
+    y se anota; (d) lo que no sigue a una action (realtime, efectos).
+  - Una action puede devolver `{ error }` o `{ duplicate }` sin revalidar:
+    eso no cuenta como éxito, así que el refresh del `onSuccess` que sólo corre
+    tras un `ok` igual se quita.
+  - Una rama `ok` temprana sin revalidar (p. ej. «ya estaba hecho», o un lote
+    vacío) hace que la action revalide sólo en algunas ramas: su refresh se
+    deja y se anota.
+  - Si una action cambia a revalidar (o deja de hacerlo), revisar los
+    `router.refresh()` de sus consumidores en el mismo cambio.
 - **El cliente de servicio (`createAdminClient()`, `@/lib/supabase/admin`) no
   lee las cuatro tablas raíz de la papelera** (`vehicles`, `catalog_vehicles`,
   `office_vehicles`, `quotes`; docs/papelera-vehiculos.md §1.6). Bypasea RLS,

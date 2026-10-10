@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Check, ExternalLink, Globe, Camera } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
 import { cn, initials } from '@/lib/utils'
@@ -25,7 +24,6 @@ function useFormAction(
   action: ActionFn,
   prepare?: (fd: FormData) => Promise<void>,
 ) {
-  const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,7 +42,6 @@ function useFormAction(
         return
       }
       setDone(true)
-      router.refresh()
       setTimeout(() => setDone(false), 3000)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al guardar')

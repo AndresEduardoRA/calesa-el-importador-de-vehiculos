@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Loader2, Pencil, Trash2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
@@ -16,7 +15,6 @@ import {
 } from '@/features/perfil/actions/tag-actions'
 
 export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
-  const router = useRouter()
   const [tags, setTags] = useState(initialTags)
   const [createOpen, setCreateOpen] = useState(false)
   const [editTag, setEditTag] = useState<LeadTag | null>(null)
@@ -52,7 +50,6 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
     }
     toast.success('Etiqueta creada')
     setCreateOpen(false)
-    router.refresh()
   }
 
   async function handleUpdate(e: React.FormEvent) {
@@ -74,7 +71,6 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
       ),
     )
     setEditTag(null)
-    router.refresh()
   }
 
   async function handleDelete() {
@@ -91,7 +87,6 @@ export function MyTagsManager({ initialTags }: { initialTags: LeadTag[] }) {
     toast.success('Etiqueta eliminada')
     setTags((prev) => prev.filter((t) => t.id !== deleteTag.id))
     setDeleteTag(null)
-    router.refresh()
   }
 
   return (

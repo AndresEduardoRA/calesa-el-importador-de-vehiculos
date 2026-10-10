@@ -123,7 +123,8 @@ describe('VehicleArrivalCard', () => {
       projectId: 'p1',
       arrivedOn: '2026-10-05',
     })
-    expect(refresh).toHaveBeenCalled()
+    // La action revalida: la respuesta ya trae la pantalla nueva.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('una fecha mal escrita no llega a la acción', async () => {

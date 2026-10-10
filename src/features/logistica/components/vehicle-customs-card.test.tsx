@@ -380,7 +380,8 @@ describe('VehicleCustomsCard — con declaración', () => {
     expect(toastSuccess).toHaveBeenCalledWith(
       'Vehículo sacado de la declaración',
     )
-    expect(refresh).toHaveBeenCalled()
+    // La action revalida: la respuesta ya trae la pantalla nueva.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('cancelar la confirmación no saca nada', async () => {

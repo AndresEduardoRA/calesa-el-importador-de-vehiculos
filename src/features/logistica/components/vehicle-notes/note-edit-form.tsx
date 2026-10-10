@@ -110,7 +110,6 @@ export function NoteEditForm({
     setPending(false)
     if (bodyChanged || files.length > 0) {
       toast.success('Nota guardada')
-      router.refresh()
     }
     onClose()
   }

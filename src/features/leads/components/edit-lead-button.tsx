@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Pencil } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
@@ -37,7 +36,6 @@ export function EditLeadButton({
   isCreator: boolean
   className?: string
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
 
   return (
@@ -63,7 +61,6 @@ export function EditLeadButton({
           onSuccess={() => {
             toast.success('Lead actualizado')
             setOpen(false)
-            router.refresh()
           }}
         />
       </Modal>

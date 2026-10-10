@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Archive, ArchiveRestore, RefreshCw } from 'lucide-react'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -43,7 +42,6 @@ export function ProjectActionsBar({
   /** Ese vehículo se puede leer ahora (no está en la papelera ni purgado). */
   vehicleReadable: boolean
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [pending, startTransition] = useTransition()
   const [busy, setBusy] = useState<'close' | 'refresh' | 'preview' | null>(null)
@@ -62,7 +60,6 @@ export function ProjectActionsBar({
         return
       }
       toast.success(success)
-      router.refresh()
     })
   }
 

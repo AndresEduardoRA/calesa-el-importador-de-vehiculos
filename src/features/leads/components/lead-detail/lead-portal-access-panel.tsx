@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Copy, KeyRound, Loader2, ShieldAlert } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
@@ -55,7 +54,6 @@ export function LeadPortalAccessPanel({
   onGrant: (password: string) => Promise<ActionResult>
   onRevoke: () => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
   const [formMode, setFormMode] = useState<GrantMode | null>(null)
   const [password, setPassword] = useState('')
@@ -83,7 +81,6 @@ export function LeadPortalAccessPanel({
     if (res.portalCode) {
       setResultCode(res.portalCode)
     }
-    router.refresh()
   }
 
   async function handleRevoke() {
@@ -102,7 +99,6 @@ export function LeadPortalAccessPanel({
       return
     }
     toast.success('Acceso revocado')
-    router.refresh()
   }
 
   const copy = formMode ? GRANT_COPY[formMode] : null

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowRight, Info, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -52,7 +51,6 @@ export function CustomsTable({
   canWriteCustoms: boolean
   canWriteExpenses: boolean
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [deleting, setDeleting] = useState(false)
@@ -115,7 +113,6 @@ export function CustomsTable({
       `${deletedCount} ${deletedCount === 1 ? 'declaración eliminada' : 'declaraciones eliminadas'}`,
     )
     setSelected(new Set())
-    router.refresh()
   }
 
   return (

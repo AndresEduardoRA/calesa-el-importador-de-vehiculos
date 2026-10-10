@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, Pencil } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
@@ -28,7 +27,6 @@ export function EditVehicleFollowUpButton({
   followUp: EditableFollowUp
   onUpdate: (fd: FormData) => Promise<ActionResult>
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reminder, setReminder] = useState(followUp.is_reminder ?? false)
@@ -52,7 +50,6 @@ export function EditVehicleFollowUpButton({
     }
     toast.success('Seguimiento actualizado')
     close()
-    router.refresh()
   }
 
   return (

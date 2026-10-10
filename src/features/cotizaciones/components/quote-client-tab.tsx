@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { ExternalLink, Loader2, Plus, UserRound, X } from 'lucide-react'
@@ -59,7 +58,6 @@ export function QuoteClientTab({
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
 }) {
-  const router = useRouter()
   const [query, setQuery] = useState('')
   const [tipo, setTipo] = useState<LeadType | ''>('')
   const [page, setPage] = useState(1)
@@ -292,7 +290,6 @@ export function QuoteClientTab({
             toast.success('Lead creado')
             setCreateOpen(false)
             setRefreshToken((t) => t + 1)
-            router.refresh()
           }}
         />
       </Modal>

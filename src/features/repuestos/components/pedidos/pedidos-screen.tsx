@@ -127,7 +127,6 @@ export function PedidosScreen({
       if (summary.failed === 0) {
         setNote('')
       }
-      router.refresh()
     })
   }
 

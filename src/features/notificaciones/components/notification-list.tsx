@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import Link from 'next/link'
 import { Check, CheckCheck, Bell } from 'lucide-react'
@@ -16,12 +15,11 @@ export function NotificationList({
 }: {
   notifications: NotificationRow[]
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   // Se marca a través del contexto (no llamando a las actions directamente):
-  // así el badge del sidebar y la campanita se actualizan al instante. El
-  // `router.refresh()` sigue haciendo falta para refrescar ESTA lista, que es
-  // server-side y paginada.
+  // así el badge del sidebar y la campanita se actualizan al instante. Esta
+  // lista es server-side y paginada: la refresca la revalidación de
+  // `markRead`/`markAllRead`, sin un `router.refresh()` aparte.
   const { markOne, markAll } = useNotificationsContext()
   const webContact = useWebContactRequests(notifications)
 
@@ -29,20 +27,17 @@ export function NotificationList({
 
   async function readOne(id: string) {
     await markOne(id)
-    router.refresh()
   }
 
   async function handleWebContactResolved(n: NotificationRow) {
     if (!n.is_read) {
       await markOne(n.id)
     }
-    router.refresh()
   }
   async function readAll() {
     setBusy(true)
     await markAll()
     setBusy(false)
-    router.refresh()
   }
 
   if (notifications.length === 0) {

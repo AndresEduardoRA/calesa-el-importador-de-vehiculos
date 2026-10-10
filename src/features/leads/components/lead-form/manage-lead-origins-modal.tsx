@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   ChevronDown,
@@ -97,7 +96,6 @@ export function ManageLeadOriginsModal({
   origins: LeadOriginRow[]
   onChanged: (origins: LeadOriginRow[]) => void
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [form, setForm] = useState<OriginForm | null>(null)
   const [busy, setBusy] = useState(false)
@@ -127,7 +125,6 @@ export function ManageLeadOriginsModal({
   async function refresh() {
     const fresh = await fetchLeadOrigins()
     onChanged(fresh)
-    router.refresh()
   }
 
   async function save() {

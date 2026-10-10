@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card } from '@/components/ui/ui'
@@ -32,7 +31,6 @@ export function QuoteSettingsCard({
   current: QuoteSettingsVersion | null
   history: readonly QuoteSettingsVersion[]
 }) {
-  const router = useRouter()
   const [factor, setFactor] = useState<number | null>(
     current?.importFactor ?? null,
   )
@@ -71,7 +69,6 @@ export function QuoteSettingsCard({
       return
     }
     toast.success('Configuración guardada.')
-    router.refresh()
   }
 
   return (

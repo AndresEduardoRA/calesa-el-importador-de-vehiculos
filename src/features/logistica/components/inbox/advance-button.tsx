@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { ArrowRight, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -16,8 +15,8 @@ import { toast } from 'sonner'
  * preguntar. El `p_note` libre sigue siendo cosa de `StateChanger`, que existe
  * para retroceder, saltar y cancelar.
  *
- * Al confirmar, `router.refresh()`: la action ya revalidó `/logistica`, así que
- * la fila desaparece del grupo sola —el vehículo cambió de fase y con eso de
+ * Al confirmar no hace falta `router.refresh()`: la action revalida `/logistica` y
+ * su respuesta ya trae la pantalla nueva, así que la fila desaparece del grupo sola —el vehículo cambió de fase y con eso de
  * bucket— y el badge de la sidebar baja con ella, porque sale del mismo
  * conteo. No hay estado optimista: mover una fila antes de que el servidor
  * confirme es exactamente lo que no se quiere en una pantalla cuyo número es
@@ -44,7 +43,6 @@ export function AdvanceButton({
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -66,7 +64,6 @@ export function AdvanceButton({
               return
             }
             toast.success(`Avanzó a "${toStateName}"`)
-            router.refresh()
           })
         }}
         className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-(--color-copper) px-3 text-[12.5px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"

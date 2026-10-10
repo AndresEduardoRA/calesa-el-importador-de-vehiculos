@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Plus, Loader2, X, Tag, Check } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
@@ -21,7 +20,6 @@ export function LeadTagsPanel({
   myTags: LeadTag[]
   assignedTagIds: string[]
 }) {
-  const router = useRouter()
   const [assigned, setAssigned] = useState(new Set(initialAssigned))
   const [busy, setBusy] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -54,7 +52,6 @@ export function LeadTagsPanel({
       setAssigned((prev) => new Set([...prev, tagId]))
     }
     setBusy(null)
-    router.refresh()
   }
 
   async function handleCreateAndAssign(e: React.FormEvent) {
@@ -75,7 +72,6 @@ export function LeadTagsPanel({
     setNewName('')
     setNewColor(TAG_PRESET_COLORS[0]!)
     setPickerOpen(false)
-    router.refresh()
   }
 
   const assignedTags = myTags.filter((t) => assigned.has(t.id))

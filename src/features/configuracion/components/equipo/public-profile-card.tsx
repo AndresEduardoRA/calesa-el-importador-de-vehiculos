@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Globe } from 'lucide-react'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { PublicProfileChecklist } from './public-profile-checklist'
@@ -37,7 +36,6 @@ export function PublicProfileCard({
     input: PublicProfileInput,
   ) => Promise<EquipoActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -68,7 +66,6 @@ export function PublicProfileCard({
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (

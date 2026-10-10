@@ -392,9 +392,9 @@ export function FlujosScreen({
    * Repintado optimista de un arrastre en curso o recién soltado, para UN
    * grupo. Se resincroniza solo cuando llega `data` fresco del servidor (el
    * patrón de `CategoriesScreen`/`GuiasScreen`: comparar contra el `data`
-   * anterior durante el render, no en un efecto) — así que un `router.
-   * refresh()` exitoso lo reemplaza sin parpadeo, y no hace falta limpiarlo a
-   * mano en el `then` del éxito.
+   * anterior durante el render, no en un efecto) — así que la respuesta de
+   * la action (que revalida) lo reemplaza sin parpadeo, y no hace falta
+   * limpiarlo a mano en el `then` del éxito.
    */
   const [orderOverride, setOrderOverride] = useState<{
     group: FlowGroup
@@ -405,8 +405,8 @@ export function FlujosScreen({
    * tres listas apenas se confirma el diálogo, sin esperar el viaje al
    * servidor. Mismo patrón que `orderOverride` — se descarta si la RPC
    * rechaza (la fase vuelve a aparecer) y se resincroniza solo cuando llega
-   * `data` fresco (ver el `if` de abajo), así que un `router.refresh()`
-   * exitoso lo reemplaza sin parpadeo.
+   * `data` fresco (ver el `if` de abajo), así que la respuesta de la action
+   * (que revalida) lo reemplaza sin parpadeo.
    */
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [prevData, setPrevData] = useState(data)
@@ -509,7 +509,6 @@ export function FlujosScreen({
         return
       }
       setStale(false)
-      router.refresh()
     })
   }
 
@@ -529,7 +528,6 @@ export function FlujosScreen({
         return
       }
       setStale(false)
-      router.refresh()
     })
   }
 
@@ -837,7 +835,6 @@ export function FlujosScreen({
         return
       }
       setStale(false)
-      router.refresh()
     })
   }
 
@@ -1051,7 +1048,6 @@ export function FlujosScreen({
         return
       }
       setNewStateOpen(false)
-      router.refresh()
     })
   }
 

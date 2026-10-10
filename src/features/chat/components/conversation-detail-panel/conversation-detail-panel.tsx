@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Check, Pencil, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -41,8 +40,6 @@ export function ConversationDetailPanel({
   isCreator: boolean
 }) {
   const [info, setInfo] = useUrlState('info')
-  const router = useRouter()
-  const [, startTransition] = useTransition()
   const { onFichaStatusChange, onReconnect } = useChatContext()
 
   const [isEditingName, setIsEditingName] = useState(false)
@@ -103,7 +100,6 @@ export function ConversationDetailPanel({
     }
     setIsEditingName(false)
     toast.success('Grupo renombrado')
-    startTransition(() => router.refresh())
   }
 
   return (

@@ -202,7 +202,7 @@ describe('UnitMoveCard', () => {
     expect(moveButton().disabled).toBe(false)
   })
 
-  it('mover manda la fase en la que se vio la unidad, y refresca al salir bien', async () => {
+  it('mover manda la fase en la que se vio la unidad, y no refresca al salir bien (la action revalida)', async () => {
     moveChinaUnit.mockResolvedValue({ ok: true })
     render({})
     choose('s-ent')
@@ -215,7 +215,8 @@ describe('UnitMoveCard', () => {
       expectedStateId: 's-pagado',
       note: null,
     })
-    expect(refresh).toHaveBeenCalled()
+    // La action revalida: la respuesta ya trae la pantalla nueva.
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('si la base rechaza, su motivo se muestra tal cual', async () => {

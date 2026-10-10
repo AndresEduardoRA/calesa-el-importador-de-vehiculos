@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Check, Eye, EyeOff, Loader2, Pencil, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -54,9 +53,9 @@ const EMPTY_DRAFT: FactorDraft = { year: '', factor: '' }
  *
  * Mismo patrón visual que `TaxModal` (`thCls` / `editInput` / `iconBtn`,
  * edición inline con Check/X, fila «Añadir»), con dos diferencias: el refresco
- * es `router.refresh()` en vez de un `reload()` de cliente —el modal vive
- * dentro de la página del cotizador, un Server Component, así que
- * `router.refresh()` trae `tables` fresco sin perder el estado del wizard—, y
+ * es la revalidación de la action en vez de un `reload()` de cliente —el modal
+ * vive dentro de la página del cotizador, un Server Component, así que la
+ * respuesta de la action trae `tables` fresco sin perder el estado del wizard—, y
  * la papelera es un toggle Desactivar/Reactivar en vez de un borrado.
  */
 export function DepreciationTableEditor({
@@ -120,8 +119,6 @@ function ScopeTable({
     options?: { confirmLabel?: string },
   ) => Promise<boolean>
 }) {
-  const router = useRouter()
-
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<FactorDraft>(EMPTY_DRAFT)
   const [adding, setAdding] = useState(false)
@@ -136,7 +133,6 @@ function ScopeTable({
       toast.error(res.error)
       return false
     }
-    router.refresh()
     setBusy(false)
     return true
   }

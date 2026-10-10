@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   SegmentedControl,
@@ -56,7 +55,6 @@ function marginsText(margins: TrashBulkCandidates['margins']): string {
  * y lo dice en `excluded`: se muestra, no se traga.
  */
 export function BulkCandidatesSection() {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [origin, setOrigin] = useState<TrashOrigin>('usa')
   const [loading, setLoading] = useState(false)
@@ -136,7 +134,6 @@ export function BulkCandidatesSection() {
     }
     setOpen(false)
     setData(null)
-    router.refresh()
   }
 
   if (!open) {

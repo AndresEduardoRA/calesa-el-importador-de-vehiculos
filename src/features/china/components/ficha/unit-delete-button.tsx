@@ -40,7 +40,6 @@ export function UnitDeleteButton({
       }
       toast.success('Unidad borrada')
       router.push(returnHref)
-      router.refresh()
     })
   }
 

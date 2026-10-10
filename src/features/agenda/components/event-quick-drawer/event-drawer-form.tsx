@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { localInputToISO } from '@/lib/dates'
 import {
@@ -30,7 +29,6 @@ export function EventDrawerForm({
   onSubmit: (fd: FormData) => Promise<ActionResult>
   onSaved: () => void
 }) {
-  const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -55,7 +53,6 @@ export function EventDrawerForm({
       setError(res.error)
       return
     }
-    router.refresh()
     onSaved()
   }
 

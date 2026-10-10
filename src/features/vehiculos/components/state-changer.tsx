@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, ArrowRightLeft, Lock } from 'lucide-react'
 import { StatePill } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
@@ -34,7 +33,6 @@ export function StateChanger({
     note: string | null,
   ) => Promise<{ ok?: boolean; error?: string }>
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -59,7 +57,6 @@ export function StateChanger({
       return
     }
     setOpen(false)
-    router.refresh()
   }
 
   return (

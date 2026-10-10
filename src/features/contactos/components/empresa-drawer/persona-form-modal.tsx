@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
@@ -36,7 +35,6 @@ function PersonaForm({
   ) => Promise<PersonaActionResult>
   onUpdate: (id: string, formData: FormData) => Promise<PersonaActionResult>
 }) {
-  const router = useRouter()
   const persona = state.mode === 'edit' ? state.persona : null
 
   const [profile, setProfile] = useState<ProfilePick>(
@@ -65,7 +63,6 @@ function PersonaForm({
     }
     onClose()
     onSaved()
-    router.refresh()
   }
 
   return (

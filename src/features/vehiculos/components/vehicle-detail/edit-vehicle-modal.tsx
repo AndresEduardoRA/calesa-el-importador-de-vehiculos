@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import type { Vehicle } from '@/types/database'
 import { ScrapedVehicleModal } from '@/features/cotizaciones/usa/components/quote/scraped-vehicle-modal'
@@ -26,8 +25,6 @@ export function EditVehicleModal({
   onClose: () => void
   vehicle: Vehicle
 }) {
-  const router = useRouter()
-
   if (!open) {
     return null
   }
@@ -40,7 +37,6 @@ export function EditVehicleModal({
       onSave={() => {
         toast.success('Vehículo actualizado')
         onClose()
-        router.refresh()
       }}
       onClose={onClose}
     />

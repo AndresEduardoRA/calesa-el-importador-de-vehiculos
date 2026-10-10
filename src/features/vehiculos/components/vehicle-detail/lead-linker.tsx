@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Link2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/toast-error'
@@ -23,7 +22,6 @@ export function LeadLinker({
   onUnlink: (notes: string | null) => Promise<ActionResult>
   canUnlink: boolean
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [picking, setPicking] = useState(false)
   const { confirm, dialog } = useConfirm()
@@ -38,7 +36,6 @@ export function LeadLinker({
     }
     toast.success('Cliente vinculado')
     setPicking(false)
-    router.refresh()
   }
 
   async function unlink() {
@@ -53,7 +50,6 @@ export function LeadLinker({
       return
     }
     toast.success('Cliente desvinculado')
-    router.refresh()
   }
 
   const current = leads.find((l) => l.id === currentLeadId)

@@ -346,7 +346,7 @@ describe('VehicleNotesBlock', () => {
       expect(saveNoteWithFiles).not.toHaveBeenCalled()
     })
 
-    it('guarda con el texto y sin archivos, limpia el campo y vuelve a leer la lista', async () => {
+    it('guarda con el texto y sin archivos, limpia el campo y no refresca (la action revalida)', async () => {
       saveNoteWithFiles.mockResolvedValue({
         noteId: 'n9',
         attached: 0,
@@ -362,7 +362,8 @@ describe('VehicleNotesBlock', () => {
         files: [],
       })
       expect(composeField().value).toBe('')
-      expect(refresh).toHaveBeenCalledTimes(1)
+      // Éxito: la action de la nota revalida; no hay un segundo render.
+      expect(refresh).not.toHaveBeenCalled()
     })
 
     it('NO se guardó nada (sin noteId): el texto se conserva y el error se ve', async () => {
@@ -518,7 +519,7 @@ describe('VehicleNotesBlock', () => {
       ).toBeNull()
     })
 
-    it('Guardar manda el texto nuevo, cierra y vuelve a leer la lista', async () => {
+    it('Guardar manda el texto nuevo, cierra y no refresca (la action revalida)', async () => {
       updateVehicleNote.mockResolvedValue({ ok: true })
       render([loose({ body: 'Original' })])
       await click(button(/Editar/))
@@ -538,7 +539,7 @@ describe('VehicleNotesBlock', () => {
       expect(
         document.body.querySelector('form[aria-label="Editar la nota"]'),
       ).toBeNull()
-      expect(refresh).toHaveBeenCalled()
+      expect(refresh).not.toHaveBeenCalled()
     })
 
     it('sin cambios, Guardar no llama a nada (no marca la nota como editada)', async () => {
@@ -653,13 +654,13 @@ describe('VehicleNotesBlock', () => {
       expect(document.body.textContent).toContain('el cambio queda sin nota')
     })
 
-    it('al confirmar borra, avisa y vuelve a leer la lista', async () => {
+    it('al confirmar borra, avisa y no refresca (la action revalida)', async () => {
       deleteVehicleNote.mockResolvedValue({ ok: true })
       render([loose()])
       await click(button(/Borrar/))
       await click(button('Borrar nota'))
       expect(deleteVehicleNote).toHaveBeenCalledWith('n1')
-      expect(refresh).toHaveBeenCalled()
+      expect(refresh).not.toHaveBeenCalled()
     })
 
     it('si la action rechaza (la borró otra pestaña), la pantalla sigue entera y se vuelve a leer', async () => {

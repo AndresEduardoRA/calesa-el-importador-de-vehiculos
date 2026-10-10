@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DataTable, type Column } from '@/components/ui/table'
@@ -60,7 +59,6 @@ function CategoriaCreateRow({
 }: {
   onCreate: (formData: FormData) => Promise<CategoriaActionResult>
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -73,7 +71,6 @@ function CategoriaCreateRow({
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (
@@ -130,7 +127,6 @@ function CategoriaPurposeSelect({
     purposeKey: ContactCategoryPurposeKey | null,
   ) => Promise<CategoriaActionResult>
 }) {
-  const router = useRouter()
   const [busy, setBusy] = useState(false)
 
   async function handleChange(value: string) {
@@ -147,7 +143,6 @@ function CategoriaPurposeSelect({
         ? `"${categoria.name}" marcada como ${CONTACT_CATEGORY_PURPOSE_LABEL[next]}`
         : `"${categoria.name}" desmarcada`,
     )
-    router.refresh()
   }
 
   return (
@@ -193,13 +188,11 @@ export function CategoriasScreen({
     purposeKey: ContactCategoryPurposeKey | null,
   ) => Promise<CategoriaActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
   const [editing, setEditing] = useState<CategoriaWithCounts | null>(null)
 
   async function handleToggle(categoria: CategoriaWithCounts) {
     await onSetActive(categoria.id, !categoria.is_active)
-    router.refresh()
   }
 
   async function handleDelete(categoria: CategoriaWithCounts) {
@@ -233,7 +226,6 @@ export function CategoriasScreen({
       return
     }
     toast.success(`"${categoria.name}" eliminada`)
-    router.refresh()
   }
 
   const columns: Column<CategoriaWithCounts>[] = [

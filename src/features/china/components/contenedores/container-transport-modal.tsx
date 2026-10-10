@@ -148,7 +148,6 @@ function TransportForm({
       }
       toast.success(describeWritten(res.written))
       onClose()
-      router.refresh()
     })
   }
 

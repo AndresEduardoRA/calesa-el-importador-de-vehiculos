@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { MessageSquarePlus, Plus, Loader2 } from 'lucide-react'
 import { Field } from '@/components/ui/ui'
@@ -28,20 +27,11 @@ const RichTextEditor = dynamic(
 
 export function AddFollowUp({
   action,
-  refresh = true,
   compact = false,
   block = false,
   label,
 }: {
   action: (fd: FormData) => Promise<ActionResult>
-  /**
-   * Si al guardar hay que refrescar la ruta. Default `true`, el
-   * comportamiento de siempre. Quien lo usa desde una card de listado con
-   * scroll infinito lo pasa en `false`: un `router.refresh()` ahí tira el
-   * acumulador de lotes cargados y la posición de scroll — ver
-   * `toggleLeadFavorite` para el mismo motivo aplicado al favorito.
-   */
-  refresh?: boolean
   /** Trigger ícono-solo, para caber en el cluster de acciones de una card. */
   compact?: boolean
   /**
@@ -53,7 +43,6 @@ export function AddFollowUp({
   /** Reemplaza el texto fijo "Registrar seguimiento" de la variante `block`. */
   label?: string
 }) {
-  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reminder, setReminder] = useState(false)
@@ -86,9 +75,6 @@ export function AddFollowUp({
       }
       toast.success('Contacto registrado')
       close()
-      if (refresh) {
-        router.refresh()
-      }
     } catch {
       toast.error('No se pudo guardar: revisá tu conexión.')
     } finally {

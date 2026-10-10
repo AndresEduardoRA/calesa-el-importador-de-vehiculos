@@ -380,7 +380,8 @@ describe('ContainerCard', () => {
       expect(toast.success).toHaveBeenCalledWith(
         'Se actualizó el transporte de 2 unidades.',
       )
-      expect(refresh).toHaveBeenCalled()
+      // La action revalida: la respuesta ya trae la pantalla nueva.
+      expect(refresh).not.toHaveBeenCalled()
     })
 
     it('donde las unidades difieren dice «Varía» y no viaja si no se toca', async () => {

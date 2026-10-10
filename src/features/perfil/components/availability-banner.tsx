@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { TriangleAlert } from 'lucide-react'
 import { updateAvailability } from '@/features/perfil/actions/queue-actions'
 
@@ -13,7 +12,6 @@ import { updateAvailability } from '@/features/perfil/actions/queue-actions'
  * reactivarse el lunes.
  */
 export function AvailabilityBanner() {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
@@ -25,7 +23,6 @@ export function AvailabilityBanner() {
         return
       }
       setError(null)
-      router.refresh()
     })
   }
 

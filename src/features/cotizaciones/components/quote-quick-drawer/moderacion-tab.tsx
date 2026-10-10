@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   ExternalLink,
@@ -53,7 +52,6 @@ export function ModeracionTab({
   onOpenReport: () => void
   onConfirm: (action: ConfirmAction) => void
 }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [reports, setReports] = useState<QuoteReportRow[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -89,7 +87,6 @@ export function ModeracionTab({
     }
     setReports((prev) => prev.filter((r) => r.id !== report.id))
     toast.success('Reporte descartado')
-    router.refresh()
   }
 
   return (

@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Loader2, Trash2, UserPlus } from 'lucide-react'
 import { useConfirm } from '@/components/ui/use-confirm'
 import { initials } from '@/lib/utils'
@@ -75,7 +74,6 @@ export function EncargadosField({
   ) => Promise<PersonaActionResult>
   onDeletePersona: (id: string) => Promise<PersonaActionResult>
 }) {
-  const router = useRouter()
   const { confirm, dialog: confirmDialog } = useConfirm()
   const [personas, setPersonas] = useState<ContactPersonWithProfile[] | null>(
     null,
@@ -127,7 +125,6 @@ export function EncargadosField({
       return
     }
     await reload(companyId)
-    router.refresh()
   }
 
   if (!companyId) {

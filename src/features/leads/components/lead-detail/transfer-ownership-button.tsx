@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, ArrowRightLeft } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
@@ -20,7 +19,6 @@ export function TransferOwnershipButton({
   advisors: Pick<Profile, 'id' | 'full_name'>[]
   onTransfer: (advisorId: string) => Promise<TransferResult>
 }) {
-  const router = useRouter()
   const [picking, setPicking] = useState(false)
   const [confirming, setConfirming] = useState<Pick<
     Profile,
@@ -53,7 +51,6 @@ export function TransferOwnershipButton({
         : 'Propiedad transferida correctamente.',
     )
     close()
-    router.refresh()
   }
 
   return (

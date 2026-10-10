@@ -229,7 +229,7 @@ function ArticleFormFields({
 
   // Sin confirm, igual que el listado para esta dirección (el confirm de
   // `guias-screen.tsx#handleTogglePublished` solo protege PUBLICAR, no
-  // bajarla). `router.refresh()` y no navegar: el formulario no está sucio
+  // bajarla). La respuesta de la action y no navegar: el formulario no está sucio
   // en este momento, así que re-renderizar con props nuevas sin remontar es
   // seguro (`guias-plan.md` §4.g).
   async function handleUnpublish() {
@@ -244,7 +244,6 @@ function ArticleFormFields({
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleDelete() {

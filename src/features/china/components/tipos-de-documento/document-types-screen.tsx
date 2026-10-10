@@ -31,8 +31,8 @@ import type {
  * catálogo con `{ id, name, description, sortOrder, isActive }`).
  *
  * Dueño del estado de las mutaciones —ocupado, error, confirmación de borrado—. El patrón de
- * refresco del repo: la action revalida en el servidor y acá se avisa con un `toast` y
- * `router.refresh()`. Un error se muestra arriba de la lista, junto al formulario que lo causó; los
+ * refresco del repo: la action revalida en el servidor (y su respuesta ya trae la pantalla nueva) y
+ * acá se avisa con un `toast`; sólo un rechazo pide `router.refresh()`. Un error se muestra arriba de la lista, junto al formulario que lo causó; los
  * mensajes son los de la base, ya en castellano. Los desactivados se muestran aparte: son los que
  * explican por qué un tipo ya no aparece al subir un archivo.
  */
@@ -68,7 +68,6 @@ export function DocumentTypesScreen({
       return false
     }
     toast.success(okMessage)
-    router.refresh()
     return true
   }
 

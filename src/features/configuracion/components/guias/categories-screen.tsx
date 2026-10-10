@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { AlertTriangle, FolderOpen, Plus } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/ui/ui'
 import { useConfirm } from '@/components/ui/use-confirm'
@@ -16,7 +15,6 @@ import { CategoryFormModal } from './category-form-modal'
 import { CategoryList } from './category-list'
 
 export function CategoriesScreen({ data }: { data: WebArticleCategoriesData }) {
-  const router = useRouter()
   const { confirm, dialog } = useConfirm()
 
   const [categories, setCategories] = useState<WebArticleCategory[]>(
@@ -30,8 +28,8 @@ export function CategoriesScreen({ data }: { data: WebArticleCategoriesData }) {
   const [error, setError] = useState<string | null>(null)
 
   // Mismo patrón que `GuiasScreen`/`PreguntasScreen`: el padre Server
-  // Component vuelve a leer tras cada mutación y pasa un `data` fresco vía
-  // `router.refresh()`; este componente no se remonta, así que hay que
+  // Component vuelve a leer tras cada mutación y pasa un `data` fresco vía la
+  // revalidación de la action; este componente no se remonta, así que hay que
   // resincronizar el estado local con esa lectura nueva durante el render
   // (no en un efecto, para no disparar `react-hooks/set-state-in-effect`).
   const [prevCategories, setPrevCategories] = useState(data.categories)
@@ -91,7 +89,6 @@ export function CategoriesScreen({ data }: { data: WebArticleCategoriesData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   async function handleSaveOrder() {
@@ -104,7 +101,6 @@ export function CategoriesScreen({ data }: { data: WebArticleCategoriesData }) {
       setError(res.error)
       return
     }
-    router.refresh()
   }
 
   return (
@@ -188,7 +184,6 @@ export function CategoriesScreen({ data }: { data: WebArticleCategoriesData }) {
           onClose={() => setModalCategory(undefined)}
           onSaved={() => {
             setModalCategory(undefined)
-            router.refresh()
           }}
         />
       )}

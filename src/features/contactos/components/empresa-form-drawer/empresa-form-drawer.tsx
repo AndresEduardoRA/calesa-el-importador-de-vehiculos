@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Check, Loader2 } from 'lucide-react'
 import { Drawer } from '@/components/ui/drawer'
 import { Field } from '@/components/ui/ui'
@@ -110,7 +109,6 @@ function EmpresaForm({
   ) => Promise<PersonaActionResult>
   onDeletePersona: (id: string) => Promise<PersonaActionResult>
 }) {
-  const router = useRouter()
   const empresa = state.mode === 'edit' ? state.empresa : null
 
   const [relation, setRelation] = useState<ContactCompanyRelation | ''>(
@@ -163,7 +161,6 @@ function EmpresaForm({
       return
     }
     onDirtyChange(false)
-    router.refresh()
     if (!activeId && res.empresaId) {
       setCreated({
         id: res.empresaId,
