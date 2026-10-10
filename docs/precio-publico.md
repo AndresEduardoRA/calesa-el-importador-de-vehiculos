@@ -426,15 +426,40 @@ En Oficina `public_price_version_id` queda `NULL` a propósito: su base no sale
 de ninguna versión. Es el mismo criterio con el que `chinaQuoteRow` deja en
 `NULL` las columnas del modelo USA — la ausencia significa algo.
 
-**2. Cuándo se recalcula.** En los tres momentos en que el resultado puede
-cambiar, y en ninguno más:
+**2. Cuándo se recalcula.** En los momentos en que el resultado puede cambiar,
+y en ninguno más:
 
 - al publicar una versión de fórmula (`usa` o `china`) → recalcula ese origen;
 - al mover un tipo de cambio desde `update_quote_constants` → recalcula USA y
   China (Oficina no depende de los TC para su base en dólares);
 - al guardar un vehículo cuya base cambió (`purchase_price_china`,
   `buy_now_price`, `price_usd`) o que se publica/despublica → recalcula esa
-  fila.
+  fila;
+- al guardar `/configuracion/sitio-web` (`updateWebSettings`), en **una sola
+  llamada con la unión de orígenes**, así que ninguno se recalcula dos veces
+  por guardado:
+  - cambió la holgura de un origen → recalcula **ese** origen (el sello no mira
+    la holgura);
+  - `show_price_ranges` pasó de `false` a `true` → recalcula **los tres**.
+    Mientras estuvo apagado la vista ignoraba el sello (`NOT show_price_ranges
+→ public_price_usd`) y nada obligó a que existiera: filas cargadas por SQL
+    o un seed (el demo) no tienen `public_price_from_usd` ni TC de sello, y sin
+    este recálculo el sitio mostraba «Consultar precio» en los tres orígenes
+    hasta que cada ficha se volviera a guardar. Apagarlo, o guardar con él ya
+    prendido, no recalcula nada.
+
+  Si el recálculo de algún origen falla, el guardado devuelve el error a la
+  pantalla (cuántas filas, de qué origen) y, si lo que se estaba haciendo era
+  prender el interruptor, lo deja **apagado**: un interruptor prendido con
+  precios sin sellar es lo que este recálculo evita, y volver a guardar con él
+  prendido ya no recalcularía.
+
+> **Oficina y los TC (abierto).** El sello de `web.vehiculos_oficina` SÍ compara
+> `public_price_blue`/`public_price_official` contra `app_settings`, pero el
+> segundo momento de arriba no recalcula Oficina. Un movimiento del dólar la
+> deja «sin precio» en el sitio (con rangos prendidos) hasta que se reguarde
+> cada ficha o se mueva una holgura. No se tocó acá: es una decisión de §5.2
+> anterior a este cambio.
 
 El volumen es irrisorio —43 activos en China, decenas en USA— así que el
 recálculo global es una sola sentencia y no necesita cola ni job.
@@ -604,7 +629,8 @@ precio_hasta_usd >= precioMin`. Hoy sólo compara contra `precio_usd`, lo que
 **Orden de despliegue, que es parte del contrato**: (a) migración aditiva con
 `show_price_ranges = false` → el sitio no se entera; (b) el otro repo despliega
 los 8 puntos → sigue sin enterarse, porque las columnas vienen en `NULL`; (c)
-recálculo inicial; (d) el dueño prende el switch. Cualquier otro orden deja al
+recálculo inicial —lo hace el propio guardado de (d), ver §5 punto 2—; (d) el
+dueño prende el switch. Cualquier otro orden deja al
 sitio mostrando sólo el piso de un rango, que es vender más barato de lo que se
 cobra.
 

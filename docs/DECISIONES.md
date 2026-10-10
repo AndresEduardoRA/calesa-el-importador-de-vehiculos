@@ -12693,3 +12693,19 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 **Por qué no rompe la defensa**: `desde` sigue siendo un piso redondeado, no la base exacta. Lo que sí concede es que sin ancho no hay incógnita de holgura, y en USA (base observable, `precio-publico.md` §10.1) eso despeja el margen con un punto. Decisión del dueño.
 
 **Efecto sobre el sitio**: cuando se prenda `show_price_ranges`, `elimportador-web` deja de usar sus constantes −10/+12 y pinta lo que publica `web.vehiculos`. Eso revierte su decisión del 2026-09-01 y se registra del lado del sitio; acá no se tocó.
+
+## 2026-10-10 — Prender `show_price_ranges` sella los tres orígenes en el mismo guardado
+
+**Problema**: tras `pnpm db:reset:demo`, prender el interruptor de `/configuracion/sitio-web` dejaba el sitio en «Consultar precio» en USA, China y Oficina hasta que se movía una holgura (y entonces sólo se arreglaba el origen movido, razón por la que China parecía andar).
+
+**Causa (medida, no supuesta)**: no era un sello que no coincidía, era un sello que nunca existió. El seed demo (y cualquier carga por SQL) inserta los vehículos sin pasar por el motor de TypeScript: tras el reset, `public_price_from_usd` es `NULL` en las 66 filas de USA, las 12 de China y las 20 de Oficina. Con el interruptor apagado la vista no lo nota (`WHEN NOT show_price_ranges THEN public_price_usd`); al prenderlo exige el sello y devuelve `NULL`. Ningún momento del §5.2 de `precio-publico.md` cubría «el interruptor pasó a prendido», así que nada escribía el sello.
+
+**Qué se cambió**: `updateWebSettings` recalcula los tres orígenes cuando `show_price_ranges` pasa de `false` a `true`, en una sola llamada (`recalculatePublicPricesForOrigins`) con la unión de los orígenes de ese motivo y los de holgura cambiada, para no recalcular dos veces el mismo. Apagarlo, o guardar con él ya prendido, no recalcula nada.
+
+**Los fallos dejaron de ser mudos**: los tres «recalcular todo» siguen sin lanzar (un recálculo no tumba la acción que lo disparó), pero ahora devuelven el texto del fallo (`string | null`): lista que no se pudo leer, N de M filas sin escribir, o TC/holgura no leíbles (todo queda «sin precio», el lado seguro). `updateWebSettings` lo devuelve en `{ error }` y la pantalla ya lo pinta. Aplica también al recálculo por holgura, que antes fallaba en silencio.
+
+**Decisión propia — el interruptor vuelve a apagado si el recálculo falla**: el guardado ya escribió `show_price_ranges = true`; dejarlo así con precios sin sellar es el estado que se quiere evitar, y reintentar con «guardar de nuevo» no recalcularía (ya prendido → prendido). Se lo devuelve a `false` y el mensaje lo dice; guardar de nuevo vuelve a ser `false → true` y reintenta. Si el revert también falla, el mensaje lo pide apagar a mano. Es reversible de sacar si se prefiere dejarlo prendido.
+
+**Lo que no se tocó y queda abierto**: el sello de la vista de Oficina compara los TC, pero `recalculatePublicPricesAfterRateChange` no recalcula Oficina (§5.2: «no depende de los TC»). Un movimiento del dólar la deja sin precio con rangos prendidos. Anotado en `precio-publico.md` §5 punto 2.
+
+**Verificado**: `db:reset:demo` → prender SOLO el interruptor desde la UI → `web.vehiculos` con `precio_usd` y `precio_hasta_usd` no nulos en los tres orígenes (USA 8/8, China 4/4, Oficina 14/14; holgura 0,15 en el demo, `hasta > desde`). Segundo guardado aparte con la holgura de China en 0: China 4/4 con `hasta = desde` (y `precio_bob_hasta = precio_bob`), USA y Oficina sin cambios.
