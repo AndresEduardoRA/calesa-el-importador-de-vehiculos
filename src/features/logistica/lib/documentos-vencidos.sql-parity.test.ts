@@ -212,6 +212,7 @@ describe('la migración', () => {
       PAPELERA_AUDITORIA,
       CERRAR_PURGA_DIRECTA,
       '20261009120000_web_revalidate_profiles.sql',
+      '20261010120000_whatsapp_unificado.sql',
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

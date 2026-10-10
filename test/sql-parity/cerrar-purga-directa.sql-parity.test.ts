@@ -31,8 +31,9 @@ const CLOSED = [
 
 describe('la migración', () => {
   it('es independiente: un solo BEGIN … COMMIT, un DO que sólo mira las tres funciones, y es la última', () => {
-    // La sigue 20261009120000_web_revalidate_profiles.sql (el trigger de profiles; no toca la papelera).
-    expect(historyFiles().at(-2)).toBe(FILE)
+    // La siguen 20261009120000_web_revalidate_profiles.sql (el trigger de profiles) y 20261010120000_whatsapp_unificado.sql
+    // (sólo datos de profiles); ninguna toca la papelera.
+    expect(historyFiles().at(-3)).toBe(FILE)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

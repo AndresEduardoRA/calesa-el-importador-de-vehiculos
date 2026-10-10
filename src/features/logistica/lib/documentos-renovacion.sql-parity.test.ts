@@ -107,6 +107,7 @@ describe('las migraciones', () => {
       '20261008210000_papelera_auditoria_notas.sql',
       '20261008220000_cerrar_purga_directa.sql',
       '20261009120000_web_revalidate_profiles.sql',
+      '20261010120000_whatsapp_unificado.sql',
     ])
     const statements = enumMigration
       .split('\n')

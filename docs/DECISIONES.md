@@ -12717,3 +12717,24 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 **Qué se cambió**: `recalculatePublicPricesAfterRateChange` delega en `recalculatePublicPricesForOrigins(['usa','china','office'])`: los tres en una sola llamada y, como los otros dos, devuelve `string | null` con los fallos unidos. Sus dos callers (`updateDollarRates`, `updateQuoteSetting`) siguen sin mostrarlo, como antes con USA y China: el TC ya quedó guardado y la fila fallida queda «sin precio», nunca con un precio viejo; el `console.error` por fila es el rastro. Si se quiere avisar en pantalla es un cambio de los tres orígenes a la vez, no de Oficina.
 
 **Qué no cambia**: la base de Oficina sigue siendo `price_usd`; la razón de recalcularla es sólo que el sello mira los TC. `precio-publico.md` §5 punto 2 ya lo dice.
+
+## 2026-10-10 — Un solo WhatsApp por persona: `public_whatsapp` manda y `social_wa` lo sigue
+
+**Problema**: `profiles` tenía dos números. `social_wa` lo carga la persona en `/perfil` («Redes y contacto») y `public_whatsapp` lo carga un admin en `/configuracion/equipo`. Nada los mantenía en sintonía, y el segundo es el que exige el sitio (la rueda de turnos) y el requisito «Falta el WhatsApp público» para prender «Perfil público». Un asesor que ya había cargado su WhatsApp en `/perfil` seguía figurando sin WhatsApp público, y el campo de `/perfil` decía `wa.me/` sin garantía de que fuera el número que usa el sitio.
+
+**Qué se decidió**: un número. `public_whatsapp` es la fuente de verdad; `social_wa` queda siempre igual. No se eliminó ninguna columna: `social_wa` lo siguen leyendo el generador de texto de `share`, el layout del dashboard y el medidor de completitud del perfil.
+
+- **`updateSocial`** (`/perfil`) normaliza con `normalizePublicWhatsapp`/`validatePublicWhatsapp` (`configuracion/lib/public-profile`) y escribe el mismo valor en las dos columnas; vacío es `null` en las dos. Lee el rol, el handle y `is_public_profile` de la fila (no del cliente) y aplica `saveBlockReason`: un asesor publicado no puede quedar sin WhatsApp, con el mismo mensaje que Equipo.
+- **`updatePublicProfile`** (Equipo) escribe también `social_wa = public_whatsapp`.
+- **El campo de `/perfil`** muestra `public_whatsapp` y, mientras sea `null`, `social_wa`; la pista dice el formato real y, al asesor, que es el número que usa el sitio.
+- **Errores**: `updateSocial` traduce `profiles_public_whatsapp_chk` y lo no reconocido va al log del servidor con un mensaje genérico; nunca el texto de Postgres (igual que `updateProfile`).
+- **Datos existentes** (`20261010120000_whatsapp_unificado.sql`): copia `social_wa` normalizado a `public_whatsapp` sólo donde este es `null` y el número pasa `profiles_public_whatsapp_chk` ya normalizado. Idempotente. **No toca** `social_wa`, ni las filas con los dos valores distintos (no hay forma de saber cuál es el vigente), ni las que no tienen un número válido.
+
+**Por qué esta dirección y no la contraria**: `public_whatsapp` tiene el CHECK, es lo que consume `web.asesores` y lo que ya valida Equipo; hacer a `social_wa` la fuente habría obligado a mover el CHECK y a que el sitio leyera una columna sin formato garantizado.
+
+**Lo que hay que saber**:
+
+- Un asesor con `is_public_profile = true` y `public_whatsapp` vacío ya aparece en `web.asesores` pero no entra a la rueda de turnos. Si tenía `social_wa`, la migración le pone `public_whatsapp` y el sitio empieza a contactarlo por ese número. La migración trae la consulta para listarlos antes de correrla.
+- La copia se hace para todos los roles, no sólo asesores: `public_whatsapp` de un admin no lo lee ninguna vista pública, y así el invariante vale para todos.
+- Una fila con `social_wa` con espacios queda textualmente distinta de su `public_whatsapp` hasta el próximo guardado desde `/perfil`; el campo ya muestra el público primero.
+- Cualquier escritor nuevo de `public_whatsapp` o `social_wa` tiene que escribir las dos: no hay trigger que las sincronice, a propósito (un trigger escondería la regla de `saveBlockReason`, que vive en TypeScript).

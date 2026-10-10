@@ -16,13 +16,15 @@ perfil/
 │   ├── handle.ts                 # formato del usuario (handle_format): HANDLE_CHARS_RE + validateHandle + mensajes — lo comparten /perfil y el equipo
 │   ├── personal-form-data.ts     # setPersonalFormFields(): qué le agrega el form al FormData (avatar_url sólo si cambió, phone) — puro, testeado
 │   ├── personal-form-data.test.ts
+│   ├── whatsapp.ts               # whatsappFieldValue / whatsappHint / whatsappLinkValue: el campo WhatsApp de Redes y contacto — puro, testeado
+│   ├── whatsapp.test.ts
 │   ├── profile-completeness.ts   # computeProfileCompleteness() — puro, testeado
 │   └── profile-completeness.test.ts
 ├── queries/
 │   └── tags.ts                   # getMyTags (server-only)
 ├── actions/
 │   ├── actions.ts                # updateProfile, updateSocial
-│   ├── actions.test.ts           # updateProfile: avatar_url sólo si viene, handle, errores traducidos
+│   ├── actions.test.ts           # updateProfile y updateSocial: avatar_url sólo si viene, handle, WhatsApp único, errores traducidos
 │   ├── tag-actions.ts            # createMyTag, updateMyTag, deleteMyTag
 │   └── visited-actions.ts        # clearMyVisited
 └── components/
@@ -88,7 +90,20 @@ se valida con `validateHandle` antes de enviar (con error no sale ningún POST)
 y de nuevo en la action; un rechazo de la base vuelve traducido
 (`profiles_handle_key`, `handle_format`) o como mensaje genérico con el
 original en el log del servidor — nunca el texto de Postgres. `updateSocial`
-todavía devuelve `error.message` tal cual.
+traduce igual (`profiles_public_whatsapp_chk`, y lo no reconocido va al log).
+
+**WhatsApp: un solo número** (`docs/DECISIONES.md`, 2026-10-10). El campo
+WhatsApp de «Redes y contacto» muestra `public_whatsapp` (o `social_wa` si
+todavía es `null`) y `updateSocial` escribe el mismo valor normalizado en las
+dos columnas, con `normalizePublicWhatsapp`/`validatePublicWhatsapp` de
+`configuracion/lib/public-profile`: espacios, guiones y paréntesis se
+limpian; una letra se rechaza. Vacío es `null` en las dos. Un asesor con
+`is_public_profile` activo no puede dejarlo vacío (`saveBlockReason`, el mismo
+mensaje que Equipo, que se lee en la barra) — la decisión usa el rol y el
+estado que tiene la base, no lo que mande el cliente. `updatePublicProfile`
+(Equipo) escribe `social_wa = public_whatsapp` para que los dos lados no se
+separen. Es lo que permite que un asesor cumpla desde acá el requisito
+«Falta el WhatsApp público».
 
 La barra reserva `lg:pr-20` a su derecha: desde 1024px la burbuja del chat
 (`chat/components/widget/chat-widget-bubble.tsx`, `fixed right-6 bottom-6`)
@@ -153,6 +168,12 @@ Cobertura: `lib/personal-form-data.test.ts`, `actions/actions.test.ts` y
 - **`@/lib/supabase/avatar`** (`resizeToWebp`, `uploadAvatar`).
 - Es dependencia de **`leads`**: `leads/components/lead-tags-panel.tsx`
   importa `createMyTag` desde `@/features/perfil/actions/tag-actions`.
+- **`configuracion/lib/public-profile`** (`validatePublicWhatsapp`,
+  `saveBlockReason`, `PUBLIC_WHATSAPP_MESSAGE`): las reglas del WhatsApp y de
+  «no dejar sin WhatsApp a un asesor publicado» viven allá y `updateSocial` las
+  reutiliza. Es un submódulo de `lib/` sin estado (no el barrel), y ese archivo
+  a su vez importa `lib/handle` de acá: la dependencia entre las dos features
+  es en los dos sentidos, pero por archivos que no se importan en círculo.
 - Es dependencia de **`configuracion`**: `lib/handle` (formato del handle, para
   el formulario de perfil público del equipo) y `hub/clear-visited-card.tsx`
   importa `ClearVisited` (`components/clear-visited.tsx`, submódulo
@@ -164,12 +185,14 @@ Cobertura: `lib/personal-form-data.test.ts`, `actions/actions.test.ts` y
 
 ## Puntos de extensión
 
-- **Ruta pública `/u/[handle]`**: no existe. Si se construye, `HandleChip`
-  es el lugar natural para agregar el link de vuelta; las columnas
-  `public_*` de `profiles` (`is_public_profile`, `public_title`,
+- **Ruta pública `/u/[handle]`**: no existe en este repo. Si se construye,
+  `HandleChip` es el lugar natural para agregar el link de vuelta. Las
+  columnas `public_*` de `profiles` (`is_public_profile`, `public_title`,
   `public_specialties`, `public_started_at`, `public_whatsapp`,
-  `public_sort_order`) ya existen en la BD sin usar en ningún lado del
-  código — parecen haber sido pensadas justo para esto.
+  `public_sort_order`) sí se usan: las carga Equipo
+  (`configuracion/components/equipo/public-profile-*`) y las lee el sitio por
+  `web.asesores` y `web.guias` (`docs/web-publica.md`); desde acá se edita sólo
+  `public_whatsapp`, a través del campo WhatsApp de «Redes y contacto».
 - **Nuevo campo de perfil**: `profile-form.tsx` (input) → `actions/
 actions.ts` (`updateProfile`/`updateSocial`) → si cuenta para el medidor,
   agregarlo a `FIELDS` en `lib/profile-completeness.ts`; si es de solo

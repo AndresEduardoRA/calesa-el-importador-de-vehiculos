@@ -8,6 +8,11 @@ import {
   HANDLE_TAKEN_MESSAGE,
   validateHandle,
 } from '@/features/perfil/lib/handle'
+import {
+  PUBLIC_WHATSAPP_MESSAGE,
+  saveBlockReason,
+  validatePublicWhatsapp,
+} from '@/features/configuracion/lib/public-profile'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -34,14 +39,23 @@ function validateOwnAvatar(
  * Nunca el texto de Postgres: lo que no se reconoce queda en el log del
  * servidor y sale un mensaje genérico.
  */
-function profileWriteError(error: { code?: string; message: string }): string {
+function profileWriteError(
+  action: string,
+  error: { code?: string; message: string },
+): string {
   if (error.code === '23505' && error.message.includes('profiles_handle_key')) {
     return HANDLE_TAKEN_MESSAGE
   }
   if (error.code === '23514' && error.message.includes('handle_format')) {
     return HANDLE_FORMAT_MESSAGE
   }
-  console.error('updateProfile:', error)
+  if (
+    error.code === '23514' &&
+    error.message.includes('profiles_public_whatsapp_chk')
+  ) {
+    return PUBLIC_WHATSAPP_MESSAGE
+  }
+  console.error(`${action}:`, error)
   return 'No se pudo guardar el perfil. Probá de nuevo.'
 }
 
@@ -94,7 +108,7 @@ export async function updateProfile(formData: FormData) {
     .eq('id', user.id)
 
   if (error) {
-    return { error: profileWriteError(error) }
+    return { error: profileWriteError('updateProfile', error) }
   }
 
   // Se quitó la foto y antes había una -> borrar del bucket
@@ -106,11 +120,51 @@ export async function updateProfile(formData: FormData) {
   return { ok: true }
 }
 
+/**
+ * «Redes y contacto». El WhatsApp es **un solo número**: `public_whatsapp` es
+ * la fuente de verdad (la que lee el sitio y el requisito «Falta el WhatsApp
+ * público» de Equipo) y `social_wa` se escribe siempre con el mismo valor
+ * normalizado. Vacío es `null` en las dos.
+ *
+ * Un asesor con el perfil público activo no puede dejarlo vacío
+ * (`saveBlockReason`, la misma regla que `updatePublicProfile`): apaga primero
+ * el interruptor. La decisión usa el rol y el estado que tiene la base ahora,
+ * no lo que mande el cliente.
+ */
 export async function updateSocial(formData: FormData) {
   const supabase = await createClient()
   const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
+  }
+
+  const whatsapp = validatePublicWhatsapp(
+    (formData.get('social_wa') as string | null) ?? '',
+  )
+  if (!whatsapp.ok) {
+    return { error: whatsapp.error }
+  }
+
+  const { data: current, error: readError } = await supabase
+    .from('profiles')
+    .select('role, handle, is_public_profile')
+    .eq('id', user.id)
+    .single()
+  if (readError || !current) {
+    return {
+      error: profileWriteError(
+        'updateSocial',
+        readError ?? { message: 'perfil no encontrado' },
+      ),
+    }
+  }
+
+  const blocked = saveBlockReason(current, {
+    handle: current.handle,
+    public_whatsapp: whatsapp.value,
+  })
+  if (blocked) {
+    return { error: blocked }
   }
 
   const { error } = await supabase
@@ -120,14 +174,15 @@ export async function updateSocial(formData: FormData) {
       social_fb: s(formData.get('social_fb')),
       social_ig: s(formData.get('social_ig')),
       social_x: s(formData.get('social_x')),
-      social_wa: s(formData.get('social_wa')),
+      social_wa: whatsapp.value,
+      public_whatsapp: whatsapp.value,
       social_yt: s(formData.get('social_yt')),
       social_tiktok: s(formData.get('social_tiktok')),
     })
     .eq('id', user.id)
 
   if (error) {
-    return { error: error.message }
+    return { error: profileWriteError('updateSocial', error) }
   }
   revalidatePath('/perfil')
   return { ok: true }

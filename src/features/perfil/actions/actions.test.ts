@@ -15,7 +15,11 @@ import {
   HANDLE_FORMAT_MESSAGE,
   HANDLE_TAKEN_MESSAGE,
 } from '@/features/perfil/lib/handle'
-import { updateProfile } from './actions'
+import {
+  PUBLIC_WHATSAPP_MESSAGE,
+  saveBlockReason,
+} from '@/features/configuracion/lib/public-profile'
+import { updateProfile, updateSocial } from './actions'
 
 type FakeSupabase = Awaited<ReturnType<typeof createClient>>
 
@@ -40,22 +44,36 @@ function form(fields: Record<string, string> = {}) {
   return fd
 }
 
-/** Cliente falso: el `UPDATE`, la lectura previa del avatar y el `remove` de Storage. */
+interface CurrentProfile {
+  role: 'advisor' | 'admin' | 'owner'
+  handle: string | null
+  is_public_profile: boolean
+}
+
+/**
+ * Cliente falso: el `UPDATE`, la lectura previa (el avatar guardado, o `current`
+ * —rol, handle y estado público— en `updateSocial`) y el `remove` de Storage.
+ */
 function supabase({
   updateError = null,
   storedAvatar = null,
+  current,
+  readError = null,
 }: {
   updateError?: { code?: string; message: string } | null
   storedAvatar?: string | null
+  current?: CurrentProfile
+  readError?: { code?: string; message: string } | null
 } = {}) {
   const update = vi.fn().mockReturnValue({
     eq: vi.fn().mockResolvedValue({ error: updateError }),
   })
   const select = vi.fn().mockReturnValue({
     eq: vi.fn().mockReturnValue({
-      single: vi
-        .fn()
-        .mockResolvedValue({ data: { avatar_url: storedAvatar }, error: null }),
+      single: vi.fn().mockResolvedValue({
+        data: readError ? null : (current ?? { avatar_url: storedAvatar }),
+        error: readError,
+      }),
     }),
   })
   const remove = vi.fn().mockResolvedValue({ data: [], error: null })
@@ -227,6 +245,192 @@ describe('updateProfile — sesión', () => {
     const { update } = supabase()
     const result = await updateProfile(form())
     expect(result).toEqual({ error: 'No autenticado' })
+    expect(update).not.toHaveBeenCalled()
+  })
+})
+
+/** El FormData de «Redes y contacto»: sólo lo que tipea la persona. */
+function socialForm(fields: Record<string, string> = {}) {
+  const fd = new FormData()
+  const base = {
+    website: 'tusitio.com',
+    social_fb: 'miguel.torrez',
+    social_ig: '',
+    social_x: '',
+    social_wa: '+591 7123 4567',
+    social_yt: '',
+    social_tiktok: '',
+    ...fields,
+  }
+  for (const [key, value] of Object.entries(base)) {
+    fd.set(key, value)
+  }
+  return fd
+}
+
+const ADVISOR_OFF: CurrentProfile = {
+  role: 'advisor',
+  handle: 'miguel-torrez',
+  is_public_profile: false,
+}
+
+describe('updateSocial — un solo número de WhatsApp', () => {
+  it('normaliza y escribe el mismo valor en public_whatsapp y social_wa', async () => {
+    const { update } = supabase({ current: ADVISOR_OFF })
+    const result = await updateSocial(socialForm())
+    expect(result).toEqual({ ok: true })
+    expect(update).toHaveBeenCalledWith({
+      website: 'tusitio.com',
+      social_fb: 'miguel.torrez',
+      social_ig: null,
+      social_x: null,
+      social_wa: '+59171234567',
+      public_whatsapp: '+59171234567',
+      social_yt: null,
+      social_tiktok: null,
+    })
+    expect(revalidatePath).toHaveBeenCalledWith('/perfil')
+  })
+
+  it('limpia guiones y paréntesis también', async () => {
+    const { update } = supabase({ current: ADVISOR_OFF })
+    await updateSocial(socialForm({ social_wa: '(+591) 7123-4567' }))
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        social_wa: '+59171234567',
+        public_whatsapp: '+59171234567',
+      }),
+    )
+  })
+
+  it('vacío o sólo espacios: null en las dos columnas', async () => {
+    const { update } = supabase({ current: ADVISOR_OFF })
+    const result = await updateSocial(socialForm({ social_wa: '   ' }))
+    expect(result).toEqual({ ok: true })
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ social_wa: null, public_whatsapp: null }),
+    )
+  })
+
+  it('un número que no es válido se rechaza en español, sin leer ni escribir', async () => {
+    const { update, select } = supabase({ current: ADVISOR_OFF })
+    const result = await updateSocial(socialForm({ social_wa: '1234' }))
+    expect(result).toEqual({ error: PUBLIC_WHATSAPP_MESSAGE })
+    expect(select).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('una letra no se «arregla»: se rechaza', async () => {
+    const { update } = supabase({ current: ADVISOR_OFF })
+    const result = await updateSocial(
+      socialForm({ social_wa: '+591 7123 45ab' }),
+    )
+    expect(result).toEqual({ error: PUBLIC_WHATSAPP_MESSAGE })
+    expect(update).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateSocial — asesor con el perfil público activo', () => {
+  const ADVISOR_ON: CurrentProfile = { ...ADVISOR_OFF, is_public_profile: true }
+
+  it('no puede dejar el WhatsApp vacío: el mismo mensaje que Equipo, sin escribir', async () => {
+    const { update } = supabase({ current: ADVISOR_ON })
+    const result = await updateSocial(socialForm({ social_wa: '' }))
+    const expected = saveBlockReason(ADVISOR_ON, {
+      handle: 'miguel-torrez',
+      public_whatsapp: null,
+    })
+    expect(expected).toContain('no se puede dejar sin el WhatsApp público')
+    expect(result).toEqual({ error: expected })
+    expect(update).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('puede cambiarlo por otro número', async () => {
+    const { update } = supabase({ current: ADVISOR_ON })
+    const result = await updateSocial(socialForm({ social_wa: '+59171112222' }))
+    expect(result).toEqual({ ok: true })
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ public_whatsapp: '+59171112222' }),
+    )
+  })
+
+  it('un admin con el perfil público activo (firma guías) sí puede vaciarlo', async () => {
+    const { update } = supabase({
+      current: {
+        role: 'admin',
+        handle: 'laura-quispe',
+        is_public_profile: true,
+      },
+    })
+    const result = await updateSocial(socialForm({ social_wa: '' }))
+    expect(result).toEqual({ ok: true })
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ social_wa: null, public_whatsapp: null }),
+    )
+  })
+
+  it('asesor con el perfil apagado: puede vaciarlo', async () => {
+    const { update } = supabase({ current: ADVISOR_OFF })
+    const result = await updateSocial(socialForm({ social_wa: '' }))
+    expect(result).toEqual({ ok: true })
+    expect(update).toHaveBeenCalled()
+  })
+})
+
+describe('updateSocial — errores de la base, nunca el texto de Postgres', () => {
+  it('profiles_public_whatsapp_chk (23514) sale como el mensaje de formato', async () => {
+    supabase({
+      current: ADVISOR_OFF,
+      updateError: {
+        code: '23514',
+        message:
+          'new row for relation "profiles" violates check constraint "profiles_public_whatsapp_chk"',
+      },
+    })
+    const result = await updateSocial(socialForm())
+    expect(result).toEqual({ error: PUBLIC_WHATSAPP_MESSAGE })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it('cualquier otro rechazo sale genérico y el original queda en el log', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const raw = {
+      code: '42501',
+      message:
+        'new row violates row-level security policy for table "profiles"',
+    }
+    supabase({ current: ADVISOR_OFF, updateError: raw })
+    const result = await updateSocial(socialForm())
+    expect(result).toEqual({
+      error: 'No se pudo guardar el perfil. Probá de nuevo.',
+    })
+    expect(logged).toHaveBeenCalledWith('updateSocial:', raw)
+  })
+
+  it('si no se puede leer el perfil actual, no escribe y no filtra el texto', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { update } = supabase({
+      readError: {
+        code: 'PGRST116',
+        message: 'JSON object requested, multiple (or no) rows returned',
+      },
+    })
+    const result = await updateSocial(socialForm())
+    expect(result).toEqual({
+      error: 'No se pudo guardar el perfil. Probá de nuevo.',
+    })
+    expect(update).not.toHaveBeenCalled()
+    expect(logged).toHaveBeenCalled()
+  })
+
+  it('sin sesión no lee ni escribe', async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(null)
+    const { update, select } = supabase({ current: ADVISOR_OFF })
+    const result = await updateSocial(socialForm())
+    expect(result).toEqual({ error: 'No autenticado' })
+    expect(select).not.toHaveBeenCalled()
     expect(update).not.toHaveBeenCalled()
   })
 })

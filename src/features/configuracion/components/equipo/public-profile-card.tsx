@@ -108,6 +108,12 @@ export function PublicProfileCard({
           Completá los datos públicos de abajo y guardalos.
         </p>
       )}
+      {isAdvisor && user.public_whatsapp == null && (
+        <p className="text-xs text-(--color-ink-soft)">
+          El WhatsApp también lo puede cargar el propio asesor desde su perfil (
+          <strong>/perfil</strong>, «Redes y contacto»): es el mismo número.
+        </p>
+      )}
       {busy && (
         <Loader2 size={13} className="animate-spin text-(--color-ink-faint)" />
       )}

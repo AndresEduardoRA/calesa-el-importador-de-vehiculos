@@ -6952,6 +6952,8 @@ const PROFILE_FORM_COLUMNS = [
   'social_wa',
   'social_yt',
   'social_tiktok',
+  'public_whatsapp',
+  'is_public_profile',
   'updated_at',
 ] as const
 
@@ -6996,4 +6998,35 @@ export function profileFormFacts(email: string): ProfileFormFacts {
                                'socialFb', social_fb)
         from profiles where email = '${email}'`),
   ) as ProfileFormFacts
+}
+
+export interface ProfileWhatsappFacts {
+  publicWhatsapp: string | null
+  socialWa: string | null
+  isPublicProfile: boolean
+}
+
+/** Los dos WhatsApp de un perfil y si está publicado, como postgres. */
+export function profileWhatsappFacts(email: string): ProfileWhatsappFacts {
+  return JSON.parse(
+    psql(`
+      select json_build_object('publicWhatsapp', public_whatsapp,
+                               'socialWa', social_wa,
+                               'isPublicProfile', is_public_profile)
+        from profiles where email = '${email}'`),
+  ) as ProfileWhatsappFacts
+}
+
+/** Deja un perfil con estos dos números y este estado público (los devuelve `restoreProfiles`). */
+export function setProfileWhatsapp(
+  email: string,
+  state: ProfileWhatsappFacts,
+): void {
+  const literal = (v: string | null) => (v == null ? 'null' : `'${v}'`)
+  psql(`
+    update profiles
+       set public_whatsapp = ${literal(state.publicWhatsapp)},
+           social_wa = ${literal(state.socialWa)},
+           is_public_profile = ${state.isPublicProfile}
+     where email = '${email}'`)
 }

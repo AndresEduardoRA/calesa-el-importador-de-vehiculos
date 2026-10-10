@@ -102,6 +102,8 @@ describe('updatePublicProfile', () => {
       handle: 'ana',
       public_title: 'Asesora',
       public_whatsapp: '+59171234567',
+      // un solo número: el social sigue al público
+      social_wa: '+59171234567',
       public_specialties: ['SUVs'],
       public_started_at: '2021-03-01',
       public_sort_order: 10,
@@ -114,6 +116,19 @@ describe('updatePublicProfile', () => {
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([
       ['/configuracion/equipo'],
     ])
+  })
+
+  it('vaciar el WhatsApp (asesor apagado) deja null también en social_wa', async () => {
+    const { updates } = fakeSupabase({ target: ADVISOR })
+    const res = await updatePublicProfile('u1', {
+      ...VALID_INPUT,
+      whatsapp: '  ',
+    })
+
+    expect(res).toEqual({ ok: true })
+    expect(updates[0]!.payload).toEqual(
+      expect.objectContaining({ public_whatsapp: null, social_wa: null }),
+    )
   })
 
   it('WhatsApp inválido: error en español y no toca la base', async () => {

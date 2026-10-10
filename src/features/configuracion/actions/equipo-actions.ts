@@ -206,6 +206,8 @@ export async function setPublicProfile(
  *    (`saveBlockReason`);
  *  - un handle repetido (`profiles_handle_key`, 23505) vuelve como mensaje
  *    claro, no como el texto de Postgres.
+ *  - el WhatsApp público se escribe también en `social_wa`: es un solo número
+ *    y `/perfil` lo edita desde «Redes y contacto» (`updateSocial`).
  *
  * No se agrega ninguna revalidación del sitio: `trg_profiles_revalidate`
  * (20261009120000) ya avisa cuando cambia cualquiera de estas columnas.
@@ -249,7 +251,8 @@ export async function updatePublicProfile(
 
   const { data, error } = await supabase
     .from('profiles')
-    .update(result.data)
+    // Un solo número: `social_wa` sigue a `public_whatsapp` (ver `updateSocial`).
+    .update({ ...result.data, social_wa: result.data.public_whatsapp })
     .eq('id', userId)
     .eq('role', 'advisor')
     .select('id')

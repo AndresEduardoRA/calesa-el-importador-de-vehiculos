@@ -90,11 +90,12 @@ function diffLines(before: string[], after: string[]) {
 describe('la migración', () => {
   it('va después de la de confirmar pagos, sólo la siguen la de la auditoría de la purga y la que cierra la purga directa, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
     const files = historyFiles()
-    // Y 20261009120000_web_revalidate_profiles.sql (trigger de profiles) cierra la lista.
-    expect(files.at(-2)).toBe(ULTIMA)
-    expect(files.at(-3)).toBe(SIGUIENTE)
-    expect(files.at(-4)).toBe(FILE)
-    expect(files.at(-5)).toBe(ANTERIOR)
+    // Y 20261009120000_web_revalidate_profiles.sql (trigger de profiles) y 20261010120000_whatsapp_unificado.sql (sólo datos)
+    // cierran la lista.
+    expect(files.at(-3)).toBe(ULTIMA)
+    expect(files.at(-4)).toBe(SIGUIENTE)
+    expect(files.at(-5)).toBe(FILE)
+    expect(files.at(-6)).toBe(ANTERIOR)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

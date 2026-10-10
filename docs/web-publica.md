@@ -132,7 +132,10 @@ La tarjeta tiene tres partes:
    | Orden en el sitio       | `public_sort_order`  | entero (hasta ±100000); el menor aparece primero                      |
 
    El WhatsApp se **normaliza antes de validar**: se quitan espacios, guiones
-   y paréntesis (`+591 (71) 234-567` → `+59171234567`). El formulario valida en
+   y paréntesis (`+591 (71) 234-567` → `+59171234567`). Es **un solo número**:
+   el propio asesor también lo edita desde `/perfil` («Redes y contacto») y
+   `social_wa` se escribe siempre igual a `public_whatsapp` (ver
+   `docs/DECISIONES.md`, 2026-10-10). El formulario valida en
    vivo con la misma función que el servidor
    (`validatePublicProfileInput`), que además corre de nuevo sobre lo que llegó:
    no depende de que el cliente envíe bien los datos.

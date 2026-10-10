@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:bc59fd58249930e0c6723291f8d79b3f9444668381c1a52b60298f04d126030d",
+  "migrationsDigest": "sha256:d69164df9c6855597daf80186cf03d2c7f6a920b898933dc511c04d82619e474",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -19,7 +19,8 @@
     "20261008200000_aviso_vencimientos_sin_fecha.sql",
     "20261008210000_papelera_auditoria_notas.sql",
     "20261008220000_cerrar_purga_directa.sql",
-    "20261009120000_web_revalidate_profiles.sql"
+    "20261009120000_web_revalidate_profiles.sql",
+    "20261010120000_whatsapp_unificado.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {

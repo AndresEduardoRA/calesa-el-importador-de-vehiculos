@@ -19,6 +19,11 @@ import {
   type AvatarChange,
   setPersonalFormFields,
 } from '@/features/perfil/lib/personal-form-data'
+import {
+  whatsappFieldValue,
+  whatsappHint,
+  whatsappLinkValue,
+} from '@/features/perfil/lib/whatsapp'
 import type { Profile } from '@/types/database'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
@@ -148,6 +153,7 @@ function SocialField({
   placeholder = 'usuario',
   hint,
   rawUrl = false,
+  linkValue = (v: string) => v,
   onDirty,
 }: {
   name: string
@@ -157,6 +163,8 @@ function SocialField({
   placeholder?: string
   hint?: string
   rawUrl?: boolean
+  /** Cómo va el valor dentro del enlace (el `display` queda como se tipeó). */
+  linkValue?: (value: string) => string
   onDirty?: () => void
 }) {
   const [value, setValue] = useState(defaultValue)
@@ -165,7 +173,7 @@ function SocialField({
     ? value.startsWith('http')
       ? value
       : `https://${value}`
-    : `https://${prefix}${value}`
+    : `https://${prefix}${linkValue(value)}`
   const display = rawUrl ? value : `${prefix}${value}`
 
   return (
@@ -605,10 +613,11 @@ export function ProfileSocialForm({
         <SocialField
           name="social_wa"
           label="WhatsApp"
-          defaultValue={profile.social_wa ?? ''}
+          defaultValue={whatsappFieldValue(profile)}
           prefix="wa.me/"
           placeholder="+59171234567"
-          hint="Solo número con código de país, ej. +59171234567 sin espacios ni guiones"
+          hint={whatsappHint(profile.role)}
+          linkValue={whatsappLinkValue}
           onDirty={() => markDirty('WhatsApp')}
         />
         <SocialField
