@@ -524,10 +524,11 @@ export async function recalculateOfficeVehiclePublicPrice(
 }
 
 /**
- * Oficina: recalcula todas sus filas. Sólo lo llaman el cambio de holgura y
- * el encendido de `show_price_ranges` (`recalculatePublicPricesForOrigins`):
- * ningún otro momento del §5.2 mueve a Oficina (su base es `price_usd`, que
- * se recalcula al guardar la ficha).
+ * Oficina: recalcula todas sus filas. Lo llaman, por
+ * `recalculatePublicPricesForOrigins`, el cambio de holgura, el encendido de
+ * `show_price_ranges` y el movimiento de un tipo de cambio (el sello compara
+ * los TC). Ninguna fórmula la mueve: su base es `price_usd`, que se recalcula
+ * al guardar la ficha.
  */
 export async function recalculateAllOfficePublicPrices(): Promise<
   string | null
@@ -585,16 +586,23 @@ export async function recalculatePublicPricesAfterFormulaPublish(
 }
 
 /**
- * Momento 2: se movió un tipo de cambio → recalcula USA y China. Oficina NO
- * (doc §5.2: "no depende de los TC para su base en dólares") — sus columnas
- * de precio público quedan con el TC anterior hasta que se vuelva a guardar
- * esa fila; es la misma asimetría que ya fija el punto 3 del alcance.
+ * Momento 2: se movió un tipo de cambio → recalcula los TRES orígenes. Oficina
+ * no corre fórmula ni depende de los TC para su base en dólares, pero el sello
+ * de `web.vehiculos_oficina` compara `public_price_blue`/`public_price_official`
+ * contra `app_settings` igual que el de USA y China: sin recalcularla, un
+ * movimiento del dólar la dejaba en «Consultar precio» (con
+ * `show_price_ranges` prendido) hasta reguardar cada ficha.
+ *
+ * Devuelve el texto de los fallos (de todos los orígenes, unidos) o `null`,
+ * igual que `recalculatePublicPricesForOrigins`. Los dos callers (el dólar del
+ * topbar y `updateQuoteSetting`) hoy no lo muestran — el TC ya quedó guardado
+ * y cada fila fallida queda en «sin precio», nunca en un precio viejo —, pero
+ * el `console.error` de cada fila sigue siendo el rastro.
  */
-export async function recalculatePublicPricesAfterRateChange(): Promise<void> {
-  await Promise.all([
-    recalculateAllUsaPublicPrices(),
-    recalculateAllChinaPublicPrices(),
-  ])
+export async function recalculatePublicPricesAfterRateChange(): Promise<
+  string | null
+> {
+  return recalculatePublicPricesForOrigins(['usa', 'china', 'office'])
 }
 
 /**

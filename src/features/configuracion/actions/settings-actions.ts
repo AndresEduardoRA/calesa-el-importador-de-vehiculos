@@ -266,8 +266,8 @@ export async function updateDollarRates(formData: FormData) {
     return { error: error.message }
   }
 
-  // Momento 2 de docs/precio-publico.md §5.2: mover el TC recalcula USA y
-  // China en una action aparte, NO en la misma transacción que
+  // Momento 2 de docs/precio-publico.md §5.2: mover el TC recalcula USA, China
+  // y Oficina en una action aparte, NO en la misma transacción que
   // `update_quote_constants` (evitar tocar de nuevo esa función — historial de
   // regresiones por copia/pega, ver `20260916160000_fix_update_quote_constants_stale_columns.sql`).
   // La ventana entre el UPDATE y este recálculo no es cero, pero el precio

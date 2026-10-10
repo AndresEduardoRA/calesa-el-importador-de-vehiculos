@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
 import {
   recalculateAllOfficePublicPrices,
+  recalculatePublicPricesAfterRateChange,
   recalculatePublicPricesForOrigins,
 } from './public-price-actions'
 
@@ -21,6 +22,8 @@ interface Stub {
   slack: Record<string, number> | null
   /** ids cuyo UPDATE devuelve error */
   failIds: string[]
+  /** tablas cuyos UPDATE devuelven error (todas sus filas) */
+  failTables: string[]
 }
 
 function mockSupabase(over: Partial<Stub> = {}) {
@@ -36,9 +39,14 @@ function mockSupabase(over: Partial<Stub> = {}) {
       price_range_slack_office: 0.15,
     },
     failIds: [],
+    failTables: [],
     ...over,
   }
-  const written: { id: string; cols: Record<string, unknown> }[] = []
+  const written: {
+    table: string
+    id: string
+    cols: Record<string, unknown>
+  }[] = []
   const from = vi.fn((table: string) => {
     if (table === 'web_settings') {
       return {
@@ -58,9 +66,12 @@ function mockSupabase(over: Partial<Stub> = {}) {
       }),
       update: (cols: Record<string, unknown>) => ({
         eq: (_col: string, id: string) => {
-          written.push({ id, cols })
+          written.push({ table, id, cols })
           return Promise.resolve({
-            error: stub.failIds.includes(id) ? { message: 'boom' } : null,
+            error:
+              stub.failIds.includes(id) || stub.failTables.includes(table)
+                ? { message: 'boom' }
+                : null,
           })
         },
       }),
@@ -140,5 +151,47 @@ describe('recalculatePublicPricesForOrigins', () => {
     const res = await recalculatePublicPricesForOrigins(['office', 'china'])
     expect(res).toMatch(/Oficina: 1 de 2 filas/)
     expect(res).toMatch(/China: 1 de 2 filas/)
+  })
+})
+
+describe('recalculatePublicPricesAfterRateChange — un movimiento del TC', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(getExchangeRates).mockResolvedValue({
+      blue: 10.5,
+      official: 6.97,
+    } as Awaited<ReturnType<typeof getExchangeRates>>)
+  })
+
+  it('recalcula los tres orígenes, Oficina incluida, con el TC nuevo en el sello', async () => {
+    const { written } = mockSupabase()
+    expect(await recalculatePublicPricesAfterRateChange()).toBeNull()
+    expect(new Set(written.map((w) => w.table))).toEqual(
+      new Set(['vehicles', 'catalog_vehicles', 'office_vehicles']),
+    )
+    const office = written.filter((w) => w.table === 'office_vehicles')
+    expect(office).toHaveLength(2)
+    expect(office[0]!.cols).toMatchObject({
+      public_price_blue: 10.5,
+      public_price_official: 6.97,
+    })
+    expect(office[0]!.cols.public_price_from_usd).not.toBeNull()
+  })
+
+  it('un fallo de Oficina se reporta, con USA y China ya escritos', async () => {
+    const { written } = mockSupabase({ failTables: ['office_vehicles'] })
+    const res = await recalculatePublicPricesAfterRateChange()
+    expect(res).toBe('Oficina: 2 de 2 filas no se pudieron escribir')
+    expect(written.some((w) => w.table === 'vehicles')).toBe(true)
+    expect(written.some((w) => w.table === 'catalog_vehicles')).toBe(true)
+  })
+
+  it('los fallos de varios orígenes se reportan juntos', async () => {
+    mockSupabase({ failTables: ['vehicles', 'office_vehicles'] })
+    const res = await recalculatePublicPricesAfterRateChange()
+    expect(res).toMatch(/USA: 2 de 2 filas/)
+    expect(res).toMatch(/Oficina: 2 de 2 filas/)
+    expect(res).not.toMatch(/China/)
   })
 })
