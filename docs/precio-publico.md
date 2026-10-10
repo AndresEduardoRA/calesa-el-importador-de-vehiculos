@@ -430,8 +430,11 @@ de ninguna versión. Es el mismo criterio con el que `chinaQuoteRow` deja en
 y en ninguno más:
 
 - al publicar una versión de fórmula (`usa` o `china`) → recalcula ese origen;
-- al mover un tipo de cambio desde `update_quote_constants` → recalcula USA y
-  China (Oficina no depende de los TC para su base en dólares);
+- al mover un tipo de cambio desde `update_quote_constants` → recalcula los
+  tres orígenes. Oficina no depende de los TC para su base en dólares, pero su
+  sello los compara igual que el de USA y China (`public_price_blue`/
+  `public_price_official` contra `app_settings`), así que sin recalcularla el
+  movimiento del dólar la dejaba «sin precio» hasta reguardar cada ficha;
 - al guardar un vehículo cuya base cambió (`purchase_price_china`,
   `buy_now_price`, `price_usd`) o que se publica/despublica → recalcula esa
   fila;
@@ -453,13 +456,6 @@ y en ninguno más:
   prender el interruptor, lo deja **apagado**: un interruptor prendido con
   precios sin sellar es lo que este recálculo evita, y volver a guardar con él
   prendido ya no recalcularía.
-
-> **Oficina y los TC (abierto).** El sello de `web.vehiculos_oficina` SÍ compara
-> `public_price_blue`/`public_price_official` contra `app_settings`, pero el
-> segundo momento de arriba no recalcula Oficina. Un movimiento del dólar la
-> deja «sin precio» en el sitio (con rangos prendidos) hasta que se reguarde
-> cada ficha o se mueva una holgura. No se tocó acá: es una decisión de §5.2
-> anterior a este cambio.
 
 El volumen es irrisorio —43 activos en China, decenas en USA— así que el
 recálculo global es una sola sentencia y no necesita cola ni job.

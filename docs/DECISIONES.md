@@ -12709,3 +12709,11 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 **Lo que no se tocó y queda abierto**: el sello de la vista de Oficina compara los TC, pero `recalculatePublicPricesAfterRateChange` no recalcula Oficina (§5.2: «no depende de los TC»). Un movimiento del dólar la deja sin precio con rangos prendidos. Anotado en `precio-publico.md` §5 punto 2.
 
 **Verificado**: `db:reset:demo` → prender SOLO el interruptor desde la UI → `web.vehiculos` con `precio_usd` y `precio_hasta_usd` no nulos en los tres orígenes (USA 8/8, China 4/4, Oficina 14/14; holgura 0,15 en el demo, `hasta > desde`). Segundo guardado aparte con la holgura de China en 0: China 4/4 con `hasta = desde` (y `precio_bob_hasta = precio_bob`), USA y Oficina sin cambios.
+
+## 2026-10-10 — Mover el tipo de cambio recalcula también Oficina
+
+**Problema**: el sello de `web.vehiculos_oficina` compara `public_price_blue`/`public_price_official` contra `app_settings`, pero `recalculatePublicPricesAfterRateChange` sólo recalculaba USA y China («Oficina no depende de los TC para su base en dólares», §5.2). Con `show_price_ranges` prendido, cada movimiento del dólar dejaba todo Oficina en «Consultar precio» hasta reguardar cada ficha o mover una holgura. Lo dejó abierto la entrada de hoy sobre el encendido del interruptor.
+
+**Qué se cambió**: `recalculatePublicPricesAfterRateChange` delega en `recalculatePublicPricesForOrigins(['usa','china','office'])`: los tres en una sola llamada y, como los otros dos, devuelve `string | null` con los fallos unidos. Sus dos callers (`updateDollarRates`, `updateQuoteSetting`) siguen sin mostrarlo, como antes con USA y China: el TC ya quedó guardado y la fila fallida queda «sin precio», nunca con un precio viejo; el `console.error` por fila es el rastro. Si se quiere avisar en pantalla es un cambio de los tres orígenes a la vez, no de Oficina.
+
+**Qué no cambia**: la base de Oficina sigue siendo `price_usd`; la razón de recalcularla es sólo que el sello mira los TC. `precio-publico.md` §5 punto 2 ya lo dice.
