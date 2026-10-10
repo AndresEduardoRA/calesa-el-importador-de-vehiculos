@@ -3,6 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/claims'
+import {
+  HANDLE_FORMAT_MESSAGE,
+  HANDLE_TAKEN_MESSAGE,
+  validateHandle,
+} from '@/features/perfil/lib/handle'
 
 function s(v: FormDataEntryValue | null): string | null {
   const t = (v as string | null)?.trim()
@@ -24,6 +29,22 @@ function validateOwnAvatar(
   return { value: url }
 }
 
+/**
+ * Un rechazo de la base al escribir `profiles`, dicho para quien guarda.
+ * Nunca el texto de Postgres: lo que no se reconoce queda en el log del
+ * servidor y sale un mensaje genérico.
+ */
+function profileWriteError(error: { code?: string; message: string }): string {
+  if (error.code === '23505' && error.message.includes('profiles_handle_key')) {
+    return HANDLE_TAKEN_MESSAGE
+  }
+  if (error.code === '23514' && error.message.includes('handle_format')) {
+    return HANDLE_FORMAT_MESSAGE
+  }
+  console.error('updateProfile:', error)
+  return 'No se pudo guardar el perfil. Probá de nuevo.'
+}
+
 export async function updateProfile(formData: FormData) {
   const supabase = await createClient()
   const user = await getSessionUser(supabase)
@@ -31,39 +52,53 @@ export async function updateProfile(formData: FormData) {
     return { error: 'No autenticado' }
   }
 
-  const { value: avatar, error: vErr } = validateOwnAvatar(
-    s(formData.get('avatar_url')),
-    user.id,
-  )
-  if (vErr) {
-    return { error: vErr }
+  const handle = validateHandle(s(formData.get('handle')) ?? '')
+  if (!handle.ok) {
+    return { error: handle.error }
   }
 
-  // Estado actual para saber si hay que borrar el archivo
-  const { data: current } = await supabase
-    .from('profiles')
-    .select('avatar_url')
-    .eq('id', user.id)
-    .single()
+  // `avatar_url` viene sólo si la foto cambió (`setPersonalFormFields`). Sin
+  // el campo no se valida ni se escribe: el avatar guardado queda como está,
+  // sea o no del bucket propio.
+  const avatarSent = formData.has('avatar_url')
+  let avatar: string | null = null
+  if (avatarSent) {
+    const checked = validateOwnAvatar(s(formData.get('avatar_url')), user.id)
+    if (checked.error) {
+      return { error: checked.error }
+    }
+    avatar = checked.value
+  }
+
+  // Sólo al quitar la foto hace falta saber si había una, para borrar el archivo
+  let hadAvatar = false
+  if (avatarSent && !avatar) {
+    const { data: current } = await supabase
+      .from('profiles')
+      .select('avatar_url')
+      .eq('id', user.id)
+      .single()
+    hadAvatar = !!current?.avatar_url
+  }
 
   const { error } = await supabase
     .from('profiles')
     .update({
       full_name: s(formData.get('full_name')) ?? '',
       phone: s(formData.get('phone')),
-      handle: s(formData.get('handle')),
-      avatar_url: avatar,
+      handle: handle.value,
       bio: s(formData.get('bio')),
       address: s(formData.get('address')),
+      ...(avatarSent ? { avatar_url: avatar } : {}),
     })
     .eq('id', user.id)
 
   if (error) {
-    return { error: error.message }
+    return { error: profileWriteError(error) }
   }
 
   // Se quitó la foto y antes había una -> borrar del bucket
-  if (!avatar && current?.avatar_url) {
+  if (hadAvatar) {
     await supabase.storage.from('avatars').remove([`${user.id}/avatar`])
   }
 

@@ -13,13 +13,16 @@ propias); limpiar el historial de "visto".
 ```
 perfil/
 ├── lib/
-│   ├── handle.ts                 # formato del usuario (handle_format): HANDLE_CHARS_RE + validateHandle — lo comparten /perfil y el equipo
+│   ├── handle.ts                 # formato del usuario (handle_format): HANDLE_CHARS_RE + validateHandle + mensajes — lo comparten /perfil y el equipo
+│   ├── personal-form-data.ts     # setPersonalFormFields(): qué le agrega el form al FormData (avatar_url sólo si cambió, phone) — puro, testeado
+│   ├── personal-form-data.test.ts
 │   ├── profile-completeness.ts   # computeProfileCompleteness() — puro, testeado
 │   └── profile-completeness.test.ts
 ├── queries/
 │   └── tags.ts                   # getMyTags (server-only)
 ├── actions/
-│   ├── actions.ts                # updateProfile, updateSocial (sin cambios)
+│   ├── actions.ts                # updateProfile, updateSocial
+│   ├── actions.test.ts           # updateProfile: avatar_url sólo si viene, handle, errores traducidos
 │   ├── tag-actions.ts            # createMyTag, updateMyTag, deleteMyTag
 │   └── visited-actions.ts        # clearMyVisited
 └── components/
@@ -45,14 +48,55 @@ derecha, con la barra de guardado sticky al fondo). `MyTagsManager` y
 `ClearVisited` (`variant="section"`) van al pie, fuera del grid.
 
 **Barra de guardado unificada**: `ProfilePersonalForm`/`ProfileSocialForm`
-siguen con su propio `useFormAction`/submit — nada cambió del lado del
-servidor (`actions/actions.ts` intacto). Cada form ahora acepta
+siguen con su propio `useFormAction`. Cada form acepta
 `onDirtyChange?: (fields: string[]) => void` (llamado sincrónicamente desde
 sus `onChange`, nunca desde un efecto) y un `formRef` para que
 `PerfilScreen` pueda disparar `requestSubmit()` desde la barra. "Descartar"
 incrementa un `resetToken` que se pasa como `key` a ambos forms — React los
 remonta y su estado local vuelve a los valores derivados de `profile`, sin
 tocar nada del servidor.
+
+**Aviso de resultado**: la barra es lo único que está siempre a la vista — el
+"Guardado"/error de cada tarjeta queda a su pie y, según la pantalla, tapado
+por la propia barra o fuera de vista (diagnóstico del 2026-10-10: se guardaba
+bien y parecía que no pasaba nada). Por eso el resultado sube a `PerfilScreen`
+por `onStatusChange?: (status: SaveStatus) => void` (`{ saving, error }`,
+avisado desde el propio submit, nunca desde un efecto):
+
+- **Mientras guarda** cualquiera de los dos forms, el botón dice «Guardando…»
+  y los dos botones de la barra quedan deshabilitados.
+- **Con `ok`**, el form vacía sus campos sucios y llama `onDirtyChange([])`
+  (el personal además olvida la foto ya subida o quitada, para no reenviarla):
+  la barra se va sola cuando no queda nada pendiente. Si guardaron las dos
+  tarjetas y una falló, queda sólo lo de esa.
+- **Con error**, los campos siguen marcados y el mensaje se lee en la barra
+  (`role="alert"`). Vale mientras esa tarjeta tenga algo pendiente.
+
+El envío va por `onSubmit` + `preventDefault`, **no** por
+`<form action={fn}>`: dentro de una action de form React retiene hasta el
+final los cambios de estado hechos antes del primer `await` (son de su
+transición), así que «Guardando…» no se pintaba nunca; y al terminar resetea
+los inputs no controlados, también si el guardado falló. Por lo segundo
+Nombre, Dirección y Bio son controlados: lo tipeado no depende del DOM.
+
+**Qué viaja en "Datos personales"** (`lib/personal-form-data.ts` →
+`updateProfile`): `avatar_url` va **sólo si la foto cambió** (la URL nueva, o
+vacío si se quitó), y la action lo valida y lo escribe sólo si viene. Reenviar
+el valor guardado hacía que un avatar que no es del bucket propio (todos los
+del seed) rechazara cualquier guardado de Nombre, Dirección o Bio. El handle
+se valida con `validateHandle` antes de enviar (con error no sale ningún POST)
+y de nuevo en la action; un rechazo de la base vuelve traducido
+(`profiles_handle_key`, `handle_format`) o como mensaje genérico con el
+original en el log del servidor — nunca el texto de Postgres. `updateSocial`
+todavía devuelve `error.message` tal cual.
+
+La barra reserva `lg:pr-20` a su derecha: desde 1024px la burbuja del chat
+(`chat/components/widget/chat-widget-bubble.tsx`, `fixed right-6 bottom-6`)
+flota sobre esa esquina y tapaba un cuarto de «Guardar cambios». Bajo `sm` el
+texto ocupa su propia fila y los botones bajan a la siguiente.
+
+Cobertura: `lib/personal-form-data.test.ts`, `actions/actions.test.ts` y
+`e2e/perfil-guardado.spec.ts`.
 
 ## Componentes/hooks principales
 

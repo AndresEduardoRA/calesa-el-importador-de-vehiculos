@@ -1,14 +1,20 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Share2, UserRound } from 'lucide-react'
+import { Loader2, Share2, UserRound } from 'lucide-react'
 import type { Profile } from '@/types/database'
-import { ProfilePersonalForm, ProfileSocialForm } from './profile-form'
+import {
+  ProfilePersonalForm,
+  ProfileSocialForm,
+  type SaveStatus,
+} from './profile-form'
 import { AccountCard } from './account-card'
 import { SessionCard } from './session-card'
 import { AvailabilityCard } from './availability-card'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
+
+const IDLE: SaveStatus = { saving: false, error: null }
 
 function CardShell({
   icon,
@@ -42,6 +48,11 @@ function CardShell({
  * `requestSubmit()` sobre el que corresponda. "Descartar" remonta ambos
  * forms con un `key` incremental: React descarta su estado local (vuelve a
  * los valores derivados de `profile`) sin tocar nada del lado del servidor.
+ *
+ * El resultado también llega acá (`onStatusChange`): la barra es lo único
+ * que está siempre a la vista. Un form que guardó bien vacía sus campos
+ * sucios, así que la barra se va sola cuando no queda nada pendiente; el que
+ * falló los deja marcados y su error se lee en la barra.
  */
 export function PerfilScreen({
   profile,
@@ -60,18 +71,37 @@ export function PerfilScreen({
   const [resetToken, setResetToken] = useState(0)
   const [dirtyPersonal, setDirtyPersonal] = useState<string[]>([])
   const [dirtySocial, setDirtySocial] = useState<string[]>([])
+  const [personalStatus, setPersonalStatus] = useState<SaveStatus>(IDLE)
+  const [socialStatus, setSocialStatus] = useState<SaveStatus>(IDLE)
   const personalFormRef = useRef<HTMLFormElement>(null)
   const socialFormRef = useRef<HTMLFormElement>(null)
 
   const dirtyFields = [...dirtyPersonal, ...dirtySocial]
+  const saving = personalStatus.saving || socialStatus.saving
+  // Un error vale mientras su tarjeta tenga algo pendiente: si quien falló
+  // deshizo el cambio, su mensaje no reaparece al editar la otra tarjeta. El
+  // mismo mensaje en las dos (sesión vencida) se muestra una vez.
+  const errors = [
+    ...new Set(
+      [
+        dirtyPersonal.length > 0 ? personalStatus.error : null,
+        dirtySocial.length > 0 ? socialStatus.error : null,
+      ].filter((e) => e != null),
+    ),
+  ]
 
   function discard() {
     setResetToken((t) => t + 1)
     setDirtyPersonal([])
     setDirtySocial([])
+    setPersonalStatus(IDLE)
+    setSocialStatus(IDLE)
   }
 
   function save() {
+    if (saving) {
+      return
+    }
     if (dirtyPersonal.length > 0) {
       personalFormRef.current?.requestSubmit()
     }
@@ -92,6 +122,7 @@ export function PerfilScreen({
               siteUrl={siteUrl}
               formRef={personalFormRef}
               onDirtyChange={setDirtyPersonal}
+              onStatusChange={setPersonalStatus}
             />
           </CardShell>
 
@@ -106,6 +137,7 @@ export function PerfilScreen({
               action={updateSocial}
               formRef={socialFormRef}
               onDirtyChange={setDirtySocial}
+              onStatusChange={setSocialStatus}
             />
           </CardShell>
         </div>
@@ -120,28 +152,59 @@ export function PerfilScreen({
       </div>
 
       {dirtyFields.length > 0 && (
-        <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-(--color-line-strong) bg-(--color-paper) p-3.5 shadow-theme-md">
-          <span className="h-2 w-2 flex-none rounded-full bg-(--color-amber)" />
-          <p className="min-w-0 flex-1 text-[13px] text-(--color-ink-soft)">
-            <strong className="text-(--color-ink)">
-              {dirtyFields.length}{' '}
-              {dirtyFields.length === 1 ? 'cambio' : 'cambios'} sin guardar
-            </strong>{' '}
-            · {dirtyFields.join(', ')}
-          </p>
+        // `lg:pr-20`: desde 1024px la burbuja del chat (56px, `fixed right-6
+        // bottom-6 z-40`) flota sobre la esquina derecha de la barra y tapaba
+        // un cuarto de «Guardar cambios». La barra le deja ese hueco libre.
+        <div
+          data-testid="perfil-save-bar"
+          className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-(--color-line-strong) bg-(--color-paper) p-3.5 shadow-theme-md lg:pr-20"
+        >
+          {/* Bajo `sm` el texto ocupa la fila entera y los botones bajan a la
+              siguiente: al lado de los dos botones le quedaban ~35px y partía
+              una palabra por línea. */}
+          <div className="flex min-w-0 flex-1 basis-full items-start gap-3 sm:basis-0 sm:items-center">
+            <span className="mt-1.5 h-2 w-2 flex-none rounded-full bg-(--color-amber) sm:mt-0" />
+            <div className="min-w-0">
+              <p className="text-[13px] text-(--color-ink-soft)">
+                <strong className="text-(--color-ink)">
+                  {dirtyFields.length}{' '}
+                  {dirtyFields.length === 1 ? 'cambio' : 'cambios'} sin guardar
+                </strong>{' '}
+                · {dirtyFields.join(', ')}
+              </p>
+              {errors.map((message) => (
+                <p
+                  key={message}
+                  role="alert"
+                  className="mt-0.5 text-[13px] text-(--color-rust-ink)"
+                >
+                  {message}
+                </p>
+              ))}
+            </div>
+          </div>
           <button
             type="button"
             onClick={discard}
-            className="btn btn-secondary flex-none"
+            disabled={saving}
+            className="btn btn-secondary flex-1 sm:flex-none"
           >
             Descartar
           </button>
           <button
             type="button"
             onClick={save}
-            className="btn btn-copper flex-none"
+            disabled={saving}
+            className="btn btn-copper flex-1 sm:flex-none"
           >
-            Guardar cambios
+            {saving ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                Guardando…
+              </>
+            ) : (
+              'Guardar cambios'
+            )}
           </button>
         </div>
       )}

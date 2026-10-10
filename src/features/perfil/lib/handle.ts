@@ -15,6 +15,13 @@ export const HANDLE_CHARS_RE = /^[a-z0-9_-]*$/
 
 export const HANDLE_CHARS_MESSAGE = 'Solo minúsculas, números, _ o -'
 
+/** `profiles_handle_key` (23505): el mismo texto que da el equipo al cargar un perfil público. */
+export const HANDLE_TAKEN_MESSAGE =
+  'Ese usuario (handle) ya lo usa otra persona. Probá con otro.'
+
+/** `handle_format` (23514): sólo llega si esta validación y el CHECK de la base se separan. */
+export const HANDLE_FORMAT_MESSAGE = `El usuario admite sólo minúsculas, números, _ o -, entre ${HANDLE_MIN_LENGTH} y ${HANDLE_MAX_LENGTH} caracteres`
+
 export type HandleValidation =
   { ok: true; value: string | null } | { ok: false; error: string }
 

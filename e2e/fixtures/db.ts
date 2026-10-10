@@ -6934,3 +6934,66 @@ export function addVehicleToDeclaration(
     values ('${declarationId}', '${vehicleId}',
             (select id from profiles where email = 'owner@importadora.bo'))`)
 }
+
+// ── /perfil: la barra de guardado (perfil-guardado.spec.ts) ───────────────────
+
+/** Las columnas de `profiles` que escriben `updateProfile` y `updateSocial`, más `updated_at`. */
+const PROFILE_FORM_COLUMNS = [
+  'full_name',
+  'phone',
+  'handle',
+  'avatar_url',
+  'bio',
+  'address',
+  'website',
+  'social_fb',
+  'social_ig',
+  'social_x',
+  'social_wa',
+  'social_yt',
+  'social_tiktok',
+  'updated_at',
+] as const
+
+/** Las filas de `profiles` de esos correos, enteras, para devolverlas tal cual al terminar. */
+export function snapshotProfiles(emails: readonly string[]): string {
+  const list = emails.map((email) => `'${email}'`).join(',')
+  return psql(`
+    select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb)
+      from profiles p
+     where p.email in (${list})`)
+}
+
+/**
+ * Devuelve las filas de `snapshotProfiles` como estaban, `updated_at` incluido: con
+ * `session_replication_role = replica` no corre `set_updated_at` (ni ningún otro trigger).
+ */
+export function restoreProfiles(snapshot: string): void {
+  const columns = PROFILE_FORM_COLUMNS.map((c) => `${c} = s.${c}`).join(', ')
+  psql(`
+    begin;
+    set local session_replication_role = replica;
+    update profiles p set ${columns}
+      from jsonb_populate_recordset(null::profiles, $snapshot$${snapshot}$snapshot$::jsonb) s
+     where p.id = s.id;
+    commit;`)
+}
+
+export interface ProfileFormFacts {
+  fullName: string
+  handle: string | null
+  avatarUrl: string | null
+  address: string | null
+  socialFb: string | null
+}
+
+/** Lo que guarda la base de un perfil, como postgres. */
+export function profileFormFacts(email: string): ProfileFormFacts {
+  return JSON.parse(
+    psql(`
+      select json_build_object('fullName', full_name, 'handle', handle,
+                               'avatarUrl', avatar_url, 'address', address,
+                               'socialFb', social_fb)
+        from profiles where email = '${email}'`),
+  ) as ProfileFormFacts
+}

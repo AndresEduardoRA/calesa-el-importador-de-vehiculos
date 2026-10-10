@@ -13,49 +13,101 @@ import {
 import {
   HANDLE_CHARS_MESSAGE,
   HANDLE_CHARS_RE,
+  validateHandle,
 } from '@/features/perfil/lib/handle'
+import {
+  type AvatarChange,
+  setPersonalFormFields,
+} from '@/features/perfil/lib/personal-form-data'
 import type { Profile } from '@/types/database'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
 
 const MAX_FILE = 10 * 1024 * 1024 // 10MB antes de comprimir
 
+/** Lo que cada form le cuenta a la barra de `PerfilScreen` de su último guardado. */
+export interface SaveStatus {
+  saving: boolean
+  error: string | null
+}
+
+interface FormActionOptions {
+  /** Corre antes que nada: si devuelve un mensaje, no se sube ni se envía nada. */
+  validate?: () => string | null
+  /** Corre antes del server action (subir el avatar, armar el teléfono). */
+  prepare?: (fd: FormData) => Promise<void>
+  /** Sólo tras un `ok` de la action. */
+  onSuccess?: () => void
+  /** Cada cambio de estado, avisado desde el propio submit (nunca desde un efecto). */
+  onStatusChange?: ((status: SaveStatus) => void) | undefined
+}
+
+/**
+ * El envío va por `onSubmit`, no por `<form action={fn}>`: dentro de una
+ * action de form React retiene hasta que termina los cambios de estado hechos
+ * antes del primer `await` (son de su transición), así que «Guardando…» no se
+ * pintaba nunca; y al terminar resetea los inputs no controlados, también si
+ * el guardado falló.
+ */
 function useFormAction(
   action: ActionFn,
-  prepare?: (fd: FormData) => Promise<void>,
+  { validate, prepare, onSuccess, onStatusChange }: FormActionOptions = {},
 ) {
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  function fail(message: string) {
+    setError(message)
+    onStatusChange?.({ saving: false, error: message })
+  }
+
   async function submit(fd: FormData) {
-    setSaving(true)
+    if (saving) {
+      return
+    }
     setError(null)
     setDone(false)
+    const invalid = validate?.() ?? null
+    if (invalid) {
+      fail(invalid)
+      return
+    }
+    setSaving(true)
+    onStatusChange?.({ saving: true, error: null })
     try {
       if (prepare) {
         await prepare(fd)
       }
       const res = await action(fd)
       if (res.error) {
-        setError(res.error)
+        fail(res.error)
         return
       }
       setDone(true)
       setTimeout(() => setDone(false), 3000)
+      onSuccess?.()
+      onStatusChange?.({ saving: false, error: null })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Error al guardar')
+      fail(e instanceof Error ? e.message : 'Error al guardar')
     } finally {
       setSaving(false)
     }
   }
 
-  return { saving, done, error, submit }
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    void submit(new FormData(e.currentTarget))
+  }
+
+  return { saving, done, error, onSubmit }
 }
 
 /**
  * Estado de guardado inline (sin botón — el submit lo dispara la barra
- * unificada de `PerfilScreen` vía `requestSubmit()` sobre el `<form>`).
+ * unificada de `PerfilScreen` vía `requestSubmit()` sobre el `<form>`). La
+ * barra muestra lo mismo vía `onStatusChange`: esta línea queda al pie de la
+ * tarjeta, que según el tamaño de pantalla cae fuera de la vista.
  */
 function SaveStatusLine({
   saving,
@@ -165,6 +217,7 @@ export function ProfilePersonalForm({
   siteUrl,
   formRef,
   onDirtyChange,
+  onStatusChange,
 }: {
   profile: Profile
   action: ActionFn
@@ -172,6 +225,7 @@ export function ProfilePersonalForm({
   /** El padre (`PerfilScreen`) lo usa para disparar `requestSubmit()` desde la barra unificada. */
   formRef?: React.Ref<HTMLFormElement>
   onDirtyChange?: (fields: string[]) => void
+  onStatusChange?: (status: SaveStatus) => void
 }) {
   const [preview, setPreview] = useState<string | null>(
     profile.avatar_url ?? null,
@@ -182,6 +236,12 @@ export function ProfilePersonalForm({
   const [pickError, setPickError] = useState<string | null>(null)
 
   const [processing, setProcessing] = useState(false)
+
+  // Controlados: el valor vive en el estado, no en el DOM, así un guardado que
+  // falla no puede llevarse lo tipeado.
+  const [fullName, setFullName] = useState(profile.full_name)
+  const [address, setAddress] = useState(profile.address ?? '')
+  const [bio, setBio] = useState(profile.bio ?? '')
 
   const [handle, setHandle] = useState(profile.handle ?? '')
   const [handleError, setHandleError] = useState<string | null>(null)
@@ -217,18 +277,46 @@ export function ProfilePersonalForm({
 
   // Corre antes del server action: sube avatar y combina código de país + número
   async function prepare(fd: FormData) {
+    let avatar: AvatarChange = { kind: 'keep' }
     if (blobRef.current) {
-      fd.set('avatar_url', await uploadAvatar(blobRef.current, profile.id))
+      avatar = {
+        kind: 'replace',
+        url: await uploadAvatar(blobRef.current, profile.id),
+      }
     } else if (removedRef.current) {
-      fd.set('avatar_url', '')
-    } else {
-      fd.set('avatar_url', profile.avatar_url ?? '')
+      avatar = { kind: 'remove' }
     }
-    const local = phoneLocal.trim()
-    fd.set('phone', local ? phoneCountry.dialCode + local : '')
+    setPersonalFormFields(fd, {
+      avatar,
+      dialCode: phoneCountry.dialCode,
+      phoneLocal,
+    })
   }
 
-  const { saving, done, error, submit } = useFormAction(action, prepare)
+  // Con un handle que la base va a rechazar no se envía nada
+  function validate() {
+    if (handleError) {
+      return handleError
+    }
+    const checked = validateHandle(handle)
+    return checked.ok ? null : checked.error
+  }
+
+  // Lo guardado pasa a ser el punto de partida: nada pendiente, y la foto ya
+  // subida (o quitada) no se vuelve a mandar en el próximo guardado.
+  function onSaved() {
+    blobRef.current = null
+    removedRef.current = false
+    setDirtyFields(new Set())
+    onDirtyChange?.([])
+  }
+
+  const { saving, done, error, onSubmit } = useFormAction(action, {
+    validate,
+    prepare,
+    onSuccess: onSaved,
+    onStatusChange,
+  })
 
   async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -301,7 +389,7 @@ export function ProfilePersonalForm({
     <form
       ref={formRef}
       id="personal-form"
-      action={submit}
+      onSubmit={onSubmit}
       className="space-y-5"
     >
       <div className="flex items-center gap-4">
@@ -370,8 +458,11 @@ export function ProfilePersonalForm({
             name="full_name"
             required
             className="input"
-            defaultValue={profile.full_name}
-            onChange={() => markDirty('Nombre')}
+            value={fullName}
+            onChange={(e) => {
+              setFullName(e.target.value)
+              markDirty('Nombre')
+            }}
           />
         </Field>
         <Field label="Teléfono">
@@ -427,9 +518,12 @@ export function ProfilePersonalForm({
           <input
             name="address"
             className="input"
-            defaultValue={profile.address ?? ''}
+            value={address}
             placeholder="Ciudad, País"
-            onChange={() => markDirty('Dirección')}
+            onChange={(e) => {
+              setAddress(e.target.value)
+              markDirty('Dirección')
+            }}
           />
         </Field>
       </div>
@@ -438,9 +532,12 @@ export function ProfilePersonalForm({
         <textarea
           name="bio"
           className="textarea min-h-20"
-          defaultValue={profile.bio ?? ''}
+          value={bio}
           placeholder="Cuéntanos un poco sobre ti..."
-          onChange={() => markDirty('Bio')}
+          onChange={(e) => {
+            setBio(e.target.value)
+            markDirty('Bio')
+          }}
         />
       </Field>
 
@@ -459,14 +556,25 @@ export function ProfileSocialForm({
   action,
   formRef,
   onDirtyChange,
+  onStatusChange,
 }: {
   profile: Profile
   action: ActionFn
   formRef?: React.Ref<HTMLFormElement>
   onDirtyChange?: (fields: string[]) => void
+  onStatusChange?: (status: SaveStatus) => void
 }) {
-  const { saving, done, error, submit } = useFormAction(action)
   const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set())
+
+  function onSaved() {
+    setDirtyFields(new Set())
+    onDirtyChange?.([])
+  }
+
+  const { saving, done, error, onSubmit } = useFormAction(action, {
+    onSuccess: onSaved,
+    onStatusChange,
+  })
 
   function markDirty(label: string) {
     if (dirtyFields.has(label)) {
@@ -478,7 +586,12 @@ export function ProfileSocialForm({
   }
 
   return (
-    <form ref={formRef} id="social-form" action={submit} className="space-y-4">
+    <form
+      ref={formRef}
+      id="social-form"
+      onSubmit={onSubmit}
+      className="space-y-4"
+    >
       <div className="grid gap-5 sm:grid-cols-2">
         <SocialField
           name="website"
