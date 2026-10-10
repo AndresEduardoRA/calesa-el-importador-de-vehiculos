@@ -43,6 +43,35 @@ function CompanyReferenceHint({
   )
 }
 
+/** Debajo de ~10 % el rango deja de cubrir la brecha paralelo/oficial
+ * (docs/precio-publico.md §10.3). No bloquea: sólo avisa. 0 es «precio único»
+ * a propósito y no dispara el aviso. */
+const SLACK_WARNING_BELOW = 0.1
+
+function slackIsBelowGap(value: string): boolean {
+  if (value.trim() === '') {
+    return false
+  }
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 && n < SLACK_WARNING_BELOW
+}
+
+function SlackWarning({ value }: { value: string }) {
+  if (!slackIsBelowGap(value)) {
+    return null
+  }
+  return (
+    <p className="mt-1 text-xs text-(--color-rust-ink)">
+      Por debajo de ~10 % el rango deja de cubrir la brecha entre el dólar
+      paralelo y el oficial: el sitio puede mostrar un «hasta» que la cotización
+      real supera.
+    </p>
+  )
+}
+
+const SLACK_HINT =
+  '0 a 1 (0.15 = 15%). 0 = precio único, sin rango (hasta = desde).'
+
 export function SitioWebScreen({ data }: { data: SitioWebData }) {
   const { webSettings, companyReference, loadError } = data
 
@@ -65,6 +94,18 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
   // §7 — mientras esté apagado, las vistas de `web` son un no-op para el sitio.
   const [showPriceRanges, setShowPriceRanges] = useState(
     webSettings?.show_price_ranges ?? false,
+  )
+
+  // Las tres holguras son controladas sólo para poder avisar bajo el campo;
+  // viajan en el submit por su propio `name`, como antes.
+  const [slackUsa, setSlackUsa] = useState(
+    String(webSettings?.price_range_slack_usa ?? ''),
+  )
+  const [slackChina, setSlackChina] = useState(
+    String(webSettings?.price_range_slack_china ?? ''),
+  )
+  const [slackOffice, setSlackOffice] = useState(
+    String(webSettings?.price_range_slack_office ?? ''),
   )
 
   if (webSettings == null) {
@@ -360,7 +401,7 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
           <div className="grid gap-4 border-t border-(--color-line) pt-4 sm:grid-cols-3">
             <Field
               label="Holgura del rango — USA"
-              hint="0 a 1 (0.15 = 15%). Cuánto se abre el techo del precio público sobre la base."
+              hint={`${SLACK_HINT} Cuánto se abre el techo del precio público sobre la base.`}
             >
               <input
                 type="number"
@@ -369,12 +410,14 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
                 min={0}
                 max={1}
                 step={0.01}
-                defaultValue={webSettings.price_range_slack_usa}
+                value={slackUsa}
+                onChange={(e) => setSlackUsa(e.target.value)}
                 disabled={saving}
                 required
               />
+              <SlackWarning value={slackUsa} />
             </Field>
-            <Field label="Holgura del rango — China" hint="0 a 1 (0.15 = 15%).">
+            <Field label="Holgura del rango — China" hint={SLACK_HINT}>
               <input
                 type="number"
                 name="price_range_slack_china"
@@ -382,15 +425,14 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
                 min={0}
                 max={1}
                 step={0.01}
-                defaultValue={webSettings.price_range_slack_china}
+                value={slackChina}
+                onChange={(e) => setSlackChina(e.target.value)}
                 disabled={saving}
                 required
               />
+              <SlackWarning value={slackChina} />
             </Field>
-            <Field
-              label="Holgura del rango — Oficina"
-              hint="0 a 1 (0.15 = 15%)."
-            >
+            <Field label="Holgura del rango — Oficina" hint={SLACK_HINT}>
               <input
                 type="number"
                 name="price_range_slack_office"
@@ -398,10 +440,12 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
                 min={0}
                 max={1}
                 step={0.01}
-                defaultValue={webSettings.price_range_slack_office}
+                value={slackOffice}
+                onChange={(e) => setSlackOffice(e.target.value)}
                 disabled={saving}
                 required
               />
+              <SlackWarning value={slackOffice} />
             </Field>
           </div>
         </Card>

@@ -418,14 +418,18 @@ Nada de esto existe todavía en la UI:
    (paso 4 más arriba).~~ Hecho: `/configuracion/sitio-web`
    (`SitioWebScreen` en `src/features/configuracion/components/sitio-web/`,
    sobre `getSitioWebData`/`updateWebSettings`), gateado a admin/owner igual
-   que el resto de `/configuracion`. Edita 13 campos: los 9 de
+   que el resto de `/configuracion`. Edita 17 campos: los 9 de
    contenido/contacto/legal (`site_name`, `whatsapp_fallback`,
    `office_address`, `office_city`, `office_hours`, `facebook_url`,
-   `tiktok_url`, `legal_business_name`, `tax_id`) más los 4 interruptores de
-   vitrina (`show_usa`, `show_china`, `show_office`, `show_prices_bob` — qué
-   inventario y qué precio en bolivianos se muestra), estos últimos
-   incorporados el 2026-09-16 porque son la única forma de controlar qué
-   aparece en el sitio público. Deja afuera a propósito `site_tagline` y los
+   `tiktok_url`, `legal_business_name`, `tax_id`) más los 5 interruptores de
+   vitrina (`show_usa`, `show_china`, `show_office`, `show_prices_bob`,
+   `show_price_ranges` — qué inventario, qué precio en bolivianos y si el
+   precio sale como rango), los primeros 4 incorporados el 2026-09-16 porque
+   son la única forma de controlar qué aparece en el sitio público, más las 3
+   holguras del rango (`price_range_slack_usa/china/office`). Una holgura en 0
+   es «precio único»: `hasta = desde`, y guardar una holgura distinta
+   recalcula el precio público de ese origen
+   (`docs/precio-publico.md` §4). Deja afuera a propósito `site_tagline` y los
    4 campos de política de cola (`queue_enabled`, `contact_ttl_minutes`,
    `sticky_days`, `max_open_requests_default`), que siguen cargándose por
    SQL — detalle completo en `docs/DECISIONES.md` (2026-09-11, "Editor de

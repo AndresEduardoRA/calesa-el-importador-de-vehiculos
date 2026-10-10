@@ -21,6 +21,7 @@ import {
 import {
   recalculatePublicPricesAfterFormulaPublish,
   recalculatePublicPricesAfterRateChange,
+  recalculatePublicPricesAfterSlackChange,
 } from '@/features/cotizaciones/public-price-actions'
 import type { ImportSource } from '@/types/database'
 
@@ -411,6 +412,11 @@ export async function updateCompanyInfo(formData: FormData) {
  * defaults sanos y un valor mal puesto desarma el reparto de contactos entre
  * asesores — ver `docs/DECISIONES.md`.
  *
+ * Cambiar una holgura recalcula el precio público de ese origen (y sólo de
+ * ése): el sello de las vistas no mira la holgura, así que sin el recálculo
+ * el «hasta» viejo seguiría publicado. El `UPDATE` de `web_settings` ya
+ * revalida `["ajustes","catalogo"]` en el sitio por el trigger.
+ *
  * El gate real de escritura es la policy `"web_settings: admin/owner
  * gestionar"` (a diferencia de `app_settings`, acá SÍ alcanza con admin), así
  * que a diferencia de `updateCompanyInfo` el `!data` de abajo no debería
@@ -429,9 +435,16 @@ export async function updateWebSettings(formData: FormData) {
 
   const { data: current, error: currentError } = await supabase
     .from('web_settings')
-    .select('whatsapp_fallback')
+    .select(
+      'whatsapp_fallback, price_range_slack_usa, price_range_slack_china, price_range_slack_office',
+    )
     .eq('id', 1)
-    .maybeSingle<{ whatsapp_fallback: string | null }>()
+    .maybeSingle<{
+      whatsapp_fallback: string | null
+      price_range_slack_usa: number
+      price_range_slack_china: number
+      price_range_slack_office: number
+    }>()
 
   if (currentError) {
     return { error: currentError.message }
@@ -447,11 +460,15 @@ export async function updateWebSettings(formData: FormData) {
   // ausentes): el `Switch` de la pantalla es controlado y emite su valor por
   // un `input` oculto, siempre presente, con `"true"`/`"false"`.
   const flag = (key: string) => formData.get(key) === 'true'
-  // A diferencia de los interruptores, estos SÍ son inputs numéricos nativos:
-  // `Number('')` da `0`, que ya cae dentro del rango válido — así que un campo
-  // vacío no revienta acá, lo agarra `validateWebSettingsInput` si hiciera
-  // falta rechazarlo (no hace falta: 0 es una holgura válida, sólo inusual).
-  const numberField = (key: string) => Number(formData.get(key))
+  // A diferencia de los interruptores, estos SÍ son inputs numéricos nativos.
+  // Vacío o ausente es `NaN` a propósito: `Number('')` y `Number(null)` dan
+  // `0`, y 0 significa «precio único, sin rango» (docs/precio-publico.md §4) —
+  // un campo en blanco no puede publicar eso en silencio. Lo rechaza
+  // `validateWebSettingsInput`.
+  const numberField = (key: string) => {
+    const raw = formData.get(key)
+    return raw == null || String(raw).trim() === '' ? NaN : Number(raw)
+  }
   const input: WebSettingsInput = {
     site_name: text('site_name'),
     whatsapp_fallback: text('whatsapp_fallback'),
@@ -492,6 +509,30 @@ export async function updateWebSettings(formData: FormData) {
       error:
         'No se pudo guardar: no se encontró la fila de configuración del sitio.',
     }
+  }
+
+  // Cambiar la holgura de un origen cambia el «hasta» ya materializado de sus
+  // vehículos, y el sello de las vistas no mira la holgura: sin recalcular,
+  // el rango viejo seguiría publicado. Sólo los orígenes cuya holgura cambió.
+  const changedOrigins = (
+    [
+      ['usa', current.price_range_slack_usa, result.data.price_range_slack_usa],
+      [
+        'china',
+        current.price_range_slack_china,
+        result.data.price_range_slack_china,
+      ],
+      [
+        'office',
+        current.price_range_slack_office,
+        result.data.price_range_slack_office,
+      ],
+    ] as const
+  )
+    .filter(([, before, after]) => before !== after)
+    .map(([origin]) => origin)
+  if (changedOrigins.length > 0) {
+    await recalculatePublicPricesAfterSlackChange(changedOrigins)
   }
 
   revalidatePath('/configuracion')

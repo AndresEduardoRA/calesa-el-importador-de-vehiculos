@@ -291,6 +291,27 @@ price_range_slack_office   numeric NOT NULL DEFAULT 0.15
   (2026-09-09): la brecha que hay que absorber es el doble en USA que en China,
   y un solo número obliga a la peor de las tres.
 
+**Holgura 0 = precio único (2026-10-10).** Una holgura de 0 en un origen
+publica `hasta = desde` (`precio_hasta_usd = precio_usd`,
+`precio_bob_hasta = precio_bob`): el piso a la grilla, sin rango. Antes, con 0,
+`hasta` salía `techo(base)` y `desde` `piso(base)`, o sea un rango de un
+escalón que nadie había pedido. Con holgura > 0 nada cambia, y el contrato de
+`web.vehiculos` tampoco: no hay columnas nuevas, sólo cambia el valor de
+«hasta».
+
+- **No rompe la defensa del redondeo.** `desde` sigue siendo un piso
+  redondeado a la grilla, no la base exacta: un cliente con una calculadora
+  recupera el margen sólo hasta el escalón, igual que con rango.
+- **Lo que sí concede**: sin ancho, desaparece la incógnita de la holgura. En
+  USA, donde el costo base ya es observable (§10.1, `buy_now`), el margen se
+  despeja con un solo punto. Es una decisión del dueño, registrada en
+  `docs/DECISIONES.md` (2026-10-10).
+- **Con holgura entre 0 y 0,10** el rango deja de cubrir la brecha
+  paralelo/oficial (§10.3); la pantalla avisa, no bloquea. 0 no avisa: es
+  «precio único» a propósito.
+- **Guardar la holgura recalcula** el origen cuya holgura cambió (el sello de
+  la vista no mira la holgura, §5), y un campo vacío se rechaza.
+
 ### El redondeo: una grilla por magnitud, y qué protege
 
 ```

@@ -69,4 +69,58 @@ describe('computePublicPriceRange', () => {
       expect(range!.to).toBeGreaterThanOrEqual(base)
     }
   })
+
+  describe('holgura 0 = precio único', () => {
+    // Una base por banda de la grilla (escalón 100 / 500 / 1.000), ninguna
+    // alineada: con el código anterior `hasta` quedaba un escalón arriba.
+    it.each([
+      [9950, 9900],
+      [14730, 14500],
+      [41200, 41000],
+    ])('base %i → desde == hasta == %i', (base, expected) => {
+      expect(computePublicPriceRange(base, 0)).toEqual({
+        from: expected,
+        to: expected,
+      })
+    })
+
+    it('el Bs es de un solo valor: hasta × blue == desde × blue', () => {
+      const blue = 9.3
+      const range = computePublicPriceRange(14730, 0)!
+      expect(Math.round(range.to * blue * 100)).toBe(
+        Math.round(range.from * blue * 100),
+      )
+    })
+
+    it('desde es el piso redondeado, no la base exacta', () => {
+      const range = computePublicPriceRange(14730, 0)!
+      expect(range.from).not.toBe(14730)
+      expect(range.from).toBeLessThanOrEqual(14730)
+    })
+  })
+
+  describe('holgura > 0: sin cambios', () => {
+    it.each([
+      [9950, { from: 9900, to: 11500 }],
+      [14730, { from: 14500, to: 17000 }],
+      [41200, { from: 41000, to: 48000 }],
+    ])('base %i con 0,15', (base, expected) => {
+      expect(computePublicPriceRange(base, 0.15)).toEqual(expected)
+    })
+
+    it('hasta >= desde siempre, para cualquier holgura de 0 a 1', () => {
+      for (const base of [1234, 9950, 14730, 29999, 41200, 123456]) {
+        for (const slack of [0, 0.01, 0.05, 0.15, 0.5, 1]) {
+          const range = computePublicPriceRange(base, slack)
+          expect(range).not.toBeNull()
+          expect(range!.to).toBeGreaterThanOrEqual(range!.from)
+        }
+      }
+    })
+
+    it('una holgura chica ya separa desde y hasta (0 es el único caso especial)', () => {
+      const range = computePublicPriceRange(14730, 0.01)!
+      expect(range.to).toBeGreaterThan(range.from)
+    })
+  })
 })

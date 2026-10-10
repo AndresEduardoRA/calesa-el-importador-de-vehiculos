@@ -54,6 +54,12 @@ export interface PublicPriceRange {
  * otro modo despejaría la holgura de una sola fila (doc §4, "Regla que
  * acompaña al redondeo").
  *
+ * Holgura 0 es «precio único» (docs/precio-publico.md §4): `hasta = desde`,
+ * el piso redondeado a la grilla — no la base exacta, así que el redondeo
+ * sigue siendo parte de la defensa. Sin este caso, `techo(base)` quedaba un
+ * escalón por encima de `piso(base)` y el «0» publicaba un rango de un
+ * escalón. Con holgura > 0 el cálculo no cambia.
+ *
  * Devuelve `null` — «sin precio», nunca 0 — si la base o la holgura no son
  * utilizables, o si el resultado no es finito o no finito. `base <= 0` cubre
  * tanto "no hay base" como una base negativa (nunca debería llegar acá, pero
@@ -71,7 +77,7 @@ export function computePublicPriceRange(
   }
 
   const from = floorToGrid(base)
-  const to = ceilToGrid(base * (1 + slack))
+  const to = slack === 0 ? from : ceilToGrid(base * (1 + slack))
 
   if (
     !Number.isFinite(from) ||

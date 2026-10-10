@@ -160,7 +160,9 @@ export function validateWebSettingsInput(
   for (const [key, label] of slackFields) {
     const value = input[key] as number
     if (!Number.isFinite(value) || value < 0 || value > 1) {
-      errors.push(`${label} tiene que ser un número entre 0 y 1`)
+      errors.push(
+        `${label} tiene que ser un número entre 0 y 1 (0 = precio único, sin rango)`,
+      )
     }
   }
 

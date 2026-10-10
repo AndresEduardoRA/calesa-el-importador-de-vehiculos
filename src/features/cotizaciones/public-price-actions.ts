@@ -25,9 +25,10 @@ import type { ImportSource } from '@/types/database'
  * columnas materializadas. Ninguna fórmula se reimplementa acá — esto sólo
  * decide QUÉ base entra al motor y qué se hace con el resultado.
  *
- * Se llama desde los tres momentos exactos del §5.2, y de ninguno más:
+ * Se llama desde los momentos exactos del §5.2, y de ninguno más:
  * publicar una versión de fórmula (`recalculatePublicPricesAfterFormulaPublish`),
- * mover un tipo de cambio (`recalculatePublicPricesAfterRateChange`), y
+ * mover un tipo de cambio (`recalculatePublicPricesAfterRateChange`), cambiar
+ * la holgura de un origen (`recalculatePublicPricesAfterSlackChange`) y
  * guardar/publicar un vehículo (`recalculate{Usa,China,Office}VehiclePublicPrice`,
  * una fila).
  *
@@ -475,6 +476,37 @@ export async function recalculateOfficeVehiclePublicPrice(
   )
 }
 
+/**
+ * Oficina: recalcula todas sus filas. Sólo lo llama el cambio de holgura:
+ * ningún otro momento del §5.2 mueve a Oficina (su base es `price_usd`, que
+ * se recalcula al guardar la ficha).
+ */
+export async function recalculateAllOfficePublicPrices(): Promise<void> {
+  const supabase = await createClient()
+  const [{ data: rows, error: rowsError }, rates, slack] = await Promise.all([
+    supabase
+      .from('office_vehicles')
+      .select('id, price_usd')
+      .is('deleted_at', null)
+      .returns<{ id: string; price_usd: number | null }[]>(),
+    currentRates(),
+    priceRangeSlack(supabase),
+  ])
+  if (rowsError) {
+    console.error('recalculateAllOfficePublicPrices:', rowsError.message)
+    return
+  }
+  for (const row of rows ?? []) {
+    const { error } = await supabase
+      .from('office_vehicles')
+      .update(officeWrite(row, rates, slack?.office ?? null))
+      .eq('id', row.id)
+    if (error) {
+      console.error('recalculateAllOfficePublicPrices:', row.id, error.message)
+    }
+  }
+}
+
 // ── Disparadores por momento (doc §5.2) ─────────────────────────────────────
 
 /**
@@ -505,4 +537,24 @@ export async function recalculatePublicPricesAfterRateChange(): Promise<void> {
     recalculateAllUsaPublicPrices(),
     recalculateAllChinaPublicPrices(),
   ])
+}
+
+/**
+ * Cambió la holgura de uno o más orígenes (`web_settings`) →
+ * recalcula sólo esos orígenes. El sello de la vista no mira la holgura, así
+ * que sin este recálculo el rango viejo seguiría publicado hasta el próximo
+ * guardado de cada ficha.
+ */
+export async function recalculatePublicPricesAfterSlackChange(
+  origins: PublicPriceOrigin[],
+): Promise<void> {
+  await Promise.all(
+    origins.map((origin) =>
+      origin === 'usa'
+        ? recalculateAllUsaPublicPrices()
+        : origin === 'china'
+          ? recalculateAllChinaPublicPrices()
+          : recalculateAllOfficePublicPrices(),
+    ),
+  )
 }

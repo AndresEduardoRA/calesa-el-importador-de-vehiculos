@@ -12681,3 +12681,15 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 **Casos dudosos que se resolvieron por lectura del consumidor** (la action devuelve alguna rama «ok» sin revalidar, pero el refresh sólo corre tras un éxito real): `createLead`/`updateLead` (devuelven `{ duplicate }` sin revalidar; `use-lead-form` sólo llama a `onSuccess` si no hubo `duplicate` ni `error`), `moveChinaUnit` y similares con `{ error, conflict }`.
 
 **Para quien lo toque después**: si una action pasa a revalidar o deja de hacerlo, hay que revisar los refresh de sus consumidores en el mismo cambio. Las pruebas de componente que antes afirmaban `refresh` tras una action revalidante ahora afirman que **no** se llama.
+
+## 2026-10-10 — Holgura 0 = precio único: `hasta = desde`, y el sitio dejará de usar sus constantes −10/+12
+
+**Problema**: la «Holgura del rango» de `/configuracion/sitio-web` en 0 no producía un precio único: `hasta = techo(base)` y `desde = piso(base)` daban un rango de un escalón de grilla. El dueño quiere poder publicar un número solo por origen.
+
+**Qué se cambió**: `computePublicPriceRange` (`cotizaciones/lib/public-price-range.ts`) devuelve `hasta = desde` cuando la holgura es 0, en los tres orígenes; con holgura > 0 el cálculo es el de siempre. El Bs sale de la misma columna, así que `precio_bob_hasta = precio_bob`. Sin columnas nuevas ni migración (`web_settings` ya revalidaba `["ajustes","catalogo"]`).
+
+**Dos huecos que había y se cerraron**: (1) guardar una holgura distinta no recalculaba nada: el sello de la vista compara versión de fórmula y tipos de cambio, no la holgura, así que el rango viejo seguía publicado hasta que cada ficha se volviera a guardar. `updateWebSettings` ahora recalcula sólo los orígenes cuya holgura cambió (`recalculatePublicPricesAfterSlackChange`; Oficina no tenía «recalcular todo» y se agregó). (2) un campo vacío llegaba como `Number('') = 0` y pasaba la validación: con 0 significando «precio único», un blanco publicaría eso en silencio; ahora se rechaza.
+
+**Por qué no rompe la defensa**: `desde` sigue siendo un piso redondeado, no la base exacta. Lo que sí concede es que sin ancho no hay incógnita de holgura, y en USA (base observable, `precio-publico.md` §10.1) eso despeja el margen con un punto. Decisión del dueño.
+
+**Efecto sobre el sitio**: cuando se prenda `show_price_ranges`, `elimportador-web` deja de usar sus constantes −10/+12 y pinta lo que publica `web.vehiculos`. Eso revierte su decisión del 2026-09-01 y se registra del lado del sitio; acá no se tocó.
