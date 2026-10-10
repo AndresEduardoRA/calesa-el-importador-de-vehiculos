@@ -28,15 +28,20 @@ import type { ImportSource } from '@/types/database'
  * Se llama desde los momentos exactos del §5.2, y de ninguno más:
  * publicar una versión de fórmula (`recalculatePublicPricesAfterFormulaPublish`),
  * mover un tipo de cambio (`recalculatePublicPricesAfterRateChange`), cambiar
- * la holgura de un origen (`recalculatePublicPricesAfterSlackChange`) y
- * guardar/publicar un vehículo (`recalculate{Usa,China,Office}VehiclePublicPrice`,
- * una fila).
+ * la holgura de un origen o prender `show_price_ranges`
+ * (`recalculatePublicPricesForOrigins`) y guardar/publicar un vehículo
+ * (`recalculate{Usa,China,Office}VehiclePublicPrice`, una fila).
  *
  * NINGUNA de estas funciones lanza: un fallo de cálculo o de escritura deja la
  * fila en «sin precio» (nunca en un precio viejo) y lo deja dicho con
  * `console.error` — visible y ruidoso a propósito (§5.3: "un precio equivocado
  * es peor que ningún precio"), pero sin tumbar la acción principal (guardar el
  * vehículo, publicar la fórmula, mover el dólar) que disparó el recálculo.
+ *
+ * Los tres «recalcular todo» además DEVUELVEN el fallo (`string | null`, `null`
+ * = todo escrito) para el caller que tiene pantalla donde mostrarlo: guardar
+ * `/configuracion/sitio-web`. Los que no tienen dónde mostrarlo lo ignoran,
+ * como antes.
  */
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
@@ -76,6 +81,30 @@ function pricedColumns(
 }
 
 type PublicPriceOrigin = 'usa' | 'china' | 'office'
+
+/**
+ * Resultado de un «recalcular todo»: `null` si cada fila se escribió, o el
+ * texto para mostrar. `missingInputs` es que no se pudieron leer los TC o la
+ * holgura: ahí todas las filas quedaron en «sin precio» (el lado seguro), pero
+ * el origen no quedó sellado y quien guardó tiene que enterarse.
+ */
+function recalcFailure(
+  label: string,
+  total: number,
+  failed: number,
+  missingInputs: boolean,
+): string | null {
+  const problems: string[] = []
+  if (missingInputs) {
+    problems.push(
+      'no se pudieron leer los tipos de cambio o la holgura, así que quedó sin precio',
+    )
+  }
+  if (failed > 0) {
+    problems.push(`${failed} de ${total} filas no se pudieron escribir`)
+  }
+  return problems.length > 0 ? `${label}: ${problems.join(' y ')}` : null
+}
 
 /**
  * Las seis columnas del precio público en los argumentos de
@@ -280,7 +309,7 @@ export async function recalculateUsaVehiclePublicPrice(
   )
 }
 
-export async function recalculateAllUsaPublicPrices(): Promise<void> {
+export async function recalculateAllUsaPublicPrices(): Promise<string | null> {
   const supabase = await createClient()
   const [{ data: rows, error: rowsError }, version, rates, slack] =
     await Promise.all([
@@ -295,17 +324,25 @@ export async function recalculateAllUsaPublicPrices(): Promise<void> {
     ])
   if (rowsError) {
     console.error('recalculateAllUsaPublicPrices:', rowsError.message)
-    return
+    return `USA: no se pudieron leer las filas (${rowsError.message})`
   }
+  let failed = 0
   for (const row of rows ?? []) {
     const { error } = await supabase
       .from('vehicles')
       .update(usaWrite(row, version, rates, slack?.usa ?? null))
       .eq('id', row.id)
     if (error) {
+      failed += 1
       console.error('recalculateAllUsaPublicPrices:', row.id, error.message)
     }
   }
+  return recalcFailure(
+    'USA',
+    (rows ?? []).length,
+    failed,
+    rates == null || slack == null,
+  )
 }
 
 // ── China ────────────────────────────────────────────────────────────────
@@ -390,7 +427,9 @@ export async function recalculateChinaVehiclePublicPrice(
   )
 }
 
-export async function recalculateAllChinaPublicPrices(): Promise<void> {
+export async function recalculateAllChinaPublicPrices(): Promise<
+  string | null
+> {
   const supabase = await createClient()
   const [{ data: rows, error: rowsError }, version, rates, slack] =
     await Promise.all([
@@ -409,17 +448,25 @@ export async function recalculateAllChinaPublicPrices(): Promise<void> {
     ])
   if (rowsError) {
     console.error('recalculateAllChinaPublicPrices:', rowsError.message)
-    return
+    return `China: no se pudieron leer las filas (${rowsError.message})`
   }
+  let failed = 0
   for (const row of rows ?? []) {
     const { error } = await supabase
       .from('catalog_vehicles')
       .update(chinaWrite(row, version, rates, slack?.china ?? null))
       .eq('id', row.id)
     if (error) {
+      failed += 1
       console.error('recalculateAllChinaPublicPrices:', row.id, error.message)
     }
   }
+  return recalcFailure(
+    'China',
+    (rows ?? []).length,
+    failed,
+    rates == null || slack == null,
+  )
 }
 
 // ── Oficina ──────────────────────────────────────────────────────────────
@@ -477,11 +524,14 @@ export async function recalculateOfficeVehiclePublicPrice(
 }
 
 /**
- * Oficina: recalcula todas sus filas. Sólo lo llama el cambio de holgura:
+ * Oficina: recalcula todas sus filas. Sólo lo llaman el cambio de holgura y
+ * el encendido de `show_price_ranges` (`recalculatePublicPricesForOrigins`):
  * ningún otro momento del §5.2 mueve a Oficina (su base es `price_usd`, que
  * se recalcula al guardar la ficha).
  */
-export async function recalculateAllOfficePublicPrices(): Promise<void> {
+export async function recalculateAllOfficePublicPrices(): Promise<
+  string | null
+> {
   const supabase = await createClient()
   const [{ data: rows, error: rowsError }, rates, slack] = await Promise.all([
     supabase
@@ -494,17 +544,25 @@ export async function recalculateAllOfficePublicPrices(): Promise<void> {
   ])
   if (rowsError) {
     console.error('recalculateAllOfficePublicPrices:', rowsError.message)
-    return
+    return `Oficina: no se pudieron leer las filas (${rowsError.message})`
   }
+  let failed = 0
   for (const row of rows ?? []) {
     const { error } = await supabase
       .from('office_vehicles')
       .update(officeWrite(row, rates, slack?.office ?? null))
       .eq('id', row.id)
     if (error) {
+      failed += 1
       console.error('recalculateAllOfficePublicPrices:', row.id, error.message)
     }
   }
+  return recalcFailure(
+    'Oficina',
+    (rows ?? []).length,
+    failed,
+    rates == null || slack == null,
+  )
 }
 
 // ── Disparadores por momento (doc §5.2) ─────────────────────────────────────
@@ -540,15 +598,23 @@ export async function recalculatePublicPricesAfterRateChange(): Promise<void> {
 }
 
 /**
- * Cambió la holgura de uno o más orígenes (`web_settings`) →
- * recalcula sólo esos orígenes. El sello de la vista no mira la holgura, así
- * que sin este recálculo el rango viejo seguiría publicado hasta el próximo
- * guardado de cada ficha.
+ * Recalcula el precio público de esos orígenes, ni más ni menos. Dos momentos
+ * lo llaman desde `updateWebSettings`, y siempre en UNA sola llamada con la
+ * unión de orígenes (así un origen nunca se recalcula dos veces por guardado):
+ *
+ * - cambió la holgura de uno o más orígenes: el sello de la vista no mira la
+ *   holgura, así que sin este recálculo el rango viejo seguiría publicado hasta
+ *   el próximo guardado de cada ficha;
+ * - `show_price_ranges` pasó de `false` a `true`: mientras estuvo apagado la
+ *   vista ignoraba el sello, y nada obligó a que existiera (filas cargadas por
+ *   SQL, un seed, un backup). Prenderlo exige los tres orígenes sellados.
+ *
+ * Devuelve el texto de los fallos (de todos los orígenes, unidos), o `null`.
  */
-export async function recalculatePublicPricesAfterSlackChange(
-  origins: PublicPriceOrigin[],
-): Promise<void> {
-  await Promise.all(
+export async function recalculatePublicPricesForOrigins(
+  origins: readonly PublicPriceOrigin[],
+): Promise<string | null> {
+  const failures = await Promise.all(
     origins.map((origin) =>
       origin === 'usa'
         ? recalculateAllUsaPublicPrices()
@@ -557,4 +623,6 @@ export async function recalculatePublicPricesAfterSlackChange(
           : recalculateAllOfficePublicPrices(),
     ),
   )
+  const failed = failures.filter((f): f is string => f != null)
+  return failed.length > 0 ? failed.join(' · ') : null
 }

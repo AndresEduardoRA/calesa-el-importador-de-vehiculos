@@ -21,7 +21,7 @@ import {
 import {
   recalculatePublicPricesAfterFormulaPublish,
   recalculatePublicPricesAfterRateChange,
-  recalculatePublicPricesAfterSlackChange,
+  recalculatePublicPricesForOrigins,
 } from '@/features/cotizaciones/public-price-actions'
 import type { ImportSource } from '@/types/database'
 
@@ -412,9 +412,13 @@ export async function updateCompanyInfo(formData: FormData) {
  * defaults sanos y un valor mal puesto desarma el reparto de contactos entre
  * asesores — ver `docs/DECISIONES.md`.
  *
- * Cambiar una holgura recalcula el precio público de ese origen (y sólo de
- * ése): el sello de las vistas no mira la holgura, así que sin el recálculo
- * el «hasta» viejo seguiría publicado. El `UPDATE` de `web_settings` ya
+ * Recalcula el precio público de los orígenes afectados (docs/precio-publico.md
+ * §5.2): cambiar una holgura recalcula ese origen y sólo ése, porque el sello
+ * de las vistas no mira la holgura y el «hasta» viejo seguiría publicado; y
+ * prender `show_price_ranges` (false → true) recalcula los tres, porque ahí la
+ * vista empieza a exigir un sello que nada garantizaba. Si coinciden, cada
+ * origen se recalcula una vez. Si el recálculo falla el guardado devuelve el
+ * error (y el interruptor vuelve a apagado). El `UPDATE` de `web_settings` ya
  * revalida `["ajustes","catalogo"]` en el sitio por el trigger.
  *
  * El gate real de escritura es la policy `"web_settings: admin/owner
@@ -436,11 +440,12 @@ export async function updateWebSettings(formData: FormData) {
   const { data: current, error: currentError } = await supabase
     .from('web_settings')
     .select(
-      'whatsapp_fallback, price_range_slack_usa, price_range_slack_china, price_range_slack_office',
+      'whatsapp_fallback, show_price_ranges, price_range_slack_usa, price_range_slack_china, price_range_slack_office',
     )
     .eq('id', 1)
     .maybeSingle<{
       whatsapp_fallback: string | null
+      show_price_ranges: boolean
       price_range_slack_usa: number
       price_range_slack_china: number
       price_range_slack_office: number
@@ -511,10 +516,17 @@ export async function updateWebSettings(formData: FormData) {
     }
   }
 
-  // Cambiar la holgura de un origen cambia el «hasta» ya materializado de sus
-  // vehículos, y el sello de las vistas no mira la holgura: sin recalcular,
-  // el rango viejo seguiría publicado. Sólo los orígenes cuya holgura cambió.
-  const changedOrigins = (
+  // Qué orígenes hay que recalcular, en una sola lista para no recalcular dos
+  // veces el mismo si coinciden los dos motivos:
+  //  · prender `show_price_ranges` (false → true): los TRES. Mientras estuvo
+  //    apagado la vista ignoraba el sello y nada obligó a que existiera; sin
+  //    este recálculo el sitio mostraría «Consultar precio» hasta que cada
+  //    ficha se volviera a guardar. Apagarlo, o guardar con él ya prendido, no
+  //    recalcula nada: el sello no cambió.
+  //  · cambiar la holgura de un origen: sólo ése. Cambia el «hasta» ya
+  //    materializado, y el sello de las vistas no mira la holgura.
+  const switchedOn = !current.show_price_ranges && result.data.show_price_ranges
+  const slackChanged = (
     [
       ['usa', current.price_range_slack_usa, result.data.price_range_slack_usa],
       [
@@ -531,8 +543,38 @@ export async function updateWebSettings(formData: FormData) {
   )
     .filter(([, before, after]) => before !== after)
     .map(([origin]) => origin)
-  if (changedOrigins.length > 0) {
-    await recalculatePublicPricesAfterSlackChange(changedOrigins)
+  const origins = switchedOn
+    ? (['usa', 'china', 'office'] as const)
+    : slackChanged
+
+  if (origins.length > 0) {
+    const failure = await recalculatePublicPricesForOrigins(origins)
+    if (failure) {
+      // Lo demás ya quedó guardado. Un interruptor prendido con precios sin
+      // sellar es el estado que este recálculo existe para evitar, y volver a
+      // guardar con él prendido ya no recalcularía (false → true es lo único
+      // que lo dispara): se lo devuelve a apagado para que reintentar sea
+      // volver a guardar.
+      let revertError: string | null = null
+      if (switchedOn) {
+        const { error: revert } = await supabase
+          .from('web_settings')
+          .update({ show_price_ranges: false, updated_by: user?.id ?? null })
+          .eq('id', 1)
+        revertError = revert?.message ?? null
+      }
+      revalidatePath('/configuracion')
+      revalidatePath('/configuracion/sitio-web')
+      return {
+        error: `Los ajustes se guardaron, pero no se pudo recalcular el precio público (${failure}). ${
+          switchedOn
+            ? revertError
+              ? `Además no se pudo volver a apagar «Mostrar el precio como rango» (${revertError}): apagarlo a mano.`
+              : '«Mostrar el precio como rango» quedó apagado; guardar de nuevo reintenta el recálculo.'
+            : 'El sitio puede seguir mostrando el rango anterior en esos orígenes.'
+        }`,
+      }
+    }
   }
 
   revalidatePath('/configuracion')

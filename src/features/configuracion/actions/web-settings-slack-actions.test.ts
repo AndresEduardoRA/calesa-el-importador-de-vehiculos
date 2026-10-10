@@ -11,34 +11,39 @@ vi.mock('@/features/auth/lib/auth', () => ({
 vi.mock('@/features/cotizaciones/public-price-actions', () => ({
   recalculatePublicPricesAfterFormulaPublish: vi.fn(),
   recalculatePublicPricesAfterRateChange: vi.fn(),
-  recalculatePublicPricesAfterSlackChange: vi.fn(() => Promise.resolve()),
+  recalculatePublicPricesForOrigins: vi.fn(() => Promise.resolve(null)),
 }))
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { recalculatePublicPricesAfterSlackChange } from '@/features/cotizaciones/public-price-actions'
+import { recalculatePublicPricesForOrigins } from '@/features/cotizaciones/public-price-actions'
 import { updateWebSettings } from './settings-actions'
 
-/** La fila vigente de `web_settings`: las tres holguras en 0,15. */
+/** La fila vigente de `web_settings`: interruptor apagado, holguras en 0,15. */
 const CURRENT = {
   whatsapp_fallback: '+59170000000',
+  show_price_ranges: false,
   price_range_slack_usa: 0.15,
   price_range_slack_china: 0.15,
   price_range_slack_office: 0.15,
 }
 
-function mockSupabase() {
-  const update = vi.fn(() => ({
-    eq: () => ({
-      select: () => ({
-        maybeSingle: () => Promise.resolve({ data: { id: 1 }, error: null }),
+function mockSupabase(current: Partial<typeof CURRENT> = {}) {
+  // `eq()` es thenable (el revert del interruptor se espera sin `.select()`) y
+  // además encadena `.select().maybeSingle()` (el UPDATE principal).
+  const update = vi.fn((..._args: unknown[]) => ({
+    eq: () =>
+      Object.assign(Promise.resolve({ error: null }), {
+        select: () => ({
+          maybeSingle: () => Promise.resolve({ data: { id: 1 }, error: null }),
+        }),
       }),
-    }),
   }))
   const from = vi.fn(() => ({
     select: () => ({
       eq: () => ({
-        maybeSingle: () => Promise.resolve({ data: CURRENT, error: null }),
+        maybeSingle: () =>
+          Promise.resolve({ data: { ...CURRENT, ...current }, error: null }),
       }),
     }),
     update,
@@ -77,24 +82,22 @@ function form(over: Record<string, string> = {}) {
   return fd
 }
 
-describe('updateWebSettings — holgura y recálculo del precio público', () => {
+describe('updateWebSettings — recálculo del precio público', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('sin cambio de holgura no recalcula nada', async () => {
     mockSupabase()
     const res = await updateWebSettings(form())
     expect(res).toEqual({ ok: true })
-    expect(recalculatePublicPricesAfterSlackChange).not.toHaveBeenCalled()
+    expect(recalculatePublicPricesForOrigins).not.toHaveBeenCalled()
   })
 
   it('recalcula sólo el origen cuya holgura cambió (China a 0)', async () => {
     mockSupabase()
     const res = await updateWebSettings(form({ price_range_slack_china: '0' }))
     expect(res).toEqual({ ok: true })
-    expect(recalculatePublicPricesAfterSlackChange).toHaveBeenCalledTimes(1)
-    expect(recalculatePublicPricesAfterSlackChange).toHaveBeenCalledWith([
-      'china',
-    ])
+    expect(recalculatePublicPricesForOrigins).toHaveBeenCalledTimes(1)
+    expect(recalculatePublicPricesForOrigins).toHaveBeenCalledWith(['china'])
   })
 
   it('varios orígenes cambiados se recalculan juntos', async () => {
@@ -102,7 +105,7 @@ describe('updateWebSettings — holgura y recálculo del precio público', () =>
     await updateWebSettings(
       form({ price_range_slack_usa: '0.2', price_range_slack_office: '0' }),
     )
-    expect(recalculatePublicPricesAfterSlackChange).toHaveBeenCalledWith([
+    expect(recalculatePublicPricesForOrigins).toHaveBeenCalledWith([
       'usa',
       'office',
     ])
@@ -114,20 +117,19 @@ describe('updateWebSettings — holgura y recálculo del precio público', () =>
     update.mockImplementationOnce(() => {
       order.push('update')
       return {
-        eq: () => ({
-          select: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: { id: 1 }, error: null }),
+        eq: () =>
+          Object.assign(Promise.resolve({ error: null }), {
+            select: () => ({
+              maybeSingle: () =>
+                Promise.resolve({ data: { id: 1 }, error: null }),
+            }),
           }),
-        }),
       }
     })
-    vi.mocked(recalculatePublicPricesAfterSlackChange).mockImplementationOnce(
-      () => {
-        order.push('recalc')
-        return Promise.resolve()
-      },
-    )
+    vi.mocked(recalculatePublicPricesForOrigins).mockImplementationOnce(() => {
+      order.push('recalc')
+      return Promise.resolve(null)
+    })
     vi.mocked(revalidatePath).mockImplementation(() => {
       order.push('revalidate')
     })
@@ -144,7 +146,7 @@ describe('updateWebSettings — holgura y recálculo del precio público', () =>
       )
       expect(res.error).toMatch(/holgura de USA/)
       expect(update).not.toHaveBeenCalled()
-      expect(recalculatePublicPricesAfterSlackChange).not.toHaveBeenCalled()
+      expect(recalculatePublicPricesForOrigins).not.toHaveBeenCalled()
     },
   )
 
@@ -155,6 +157,81 @@ describe('updateWebSettings — holgura y recálculo del precio público', () =>
     )
     expect(res.error).toMatch(/holgura de China/)
     expect(update).not.toHaveBeenCalled()
-    expect(recalculatePublicPricesAfterSlackChange).not.toHaveBeenCalled()
+    expect(recalculatePublicPricesForOrigins).not.toHaveBeenCalled()
+  })
+
+  describe('interruptor show_price_ranges', () => {
+    it('prenderlo (false → true) recalcula los tres orígenes en el mismo guardado', async () => {
+      mockSupabase()
+      const res = await updateWebSettings(form({ show_price_ranges: 'true' }))
+      expect(res).toEqual({ ok: true })
+      expect(recalculatePublicPricesForOrigins).toHaveBeenCalledTimes(1)
+      expect(recalculatePublicPricesForOrigins).toHaveBeenCalledWith([
+        'usa',
+        'china',
+        'office',
+      ])
+    })
+
+    it('prendido + holgura cambiada no duplica: una sola llamada, un origen una vez', async () => {
+      mockSupabase()
+      await updateWebSettings(
+        form({ show_price_ranges: 'true', price_range_slack_china: '0' }),
+      )
+      expect(recalculatePublicPricesForOrigins).toHaveBeenCalledTimes(1)
+      const [origins] = vi.mocked(recalculatePublicPricesForOrigins).mock
+        .calls[0]!
+      expect([...origins].sort()).toEqual(['china', 'office', 'usa'])
+    })
+
+    it('apagarlo (true → false) no recalcula nada', async () => {
+      mockSupabase({ show_price_ranges: true })
+      const res = await updateWebSettings(form({ show_price_ranges: 'false' }))
+      expect(res).toEqual({ ok: true })
+      expect(recalculatePublicPricesForOrigins).not.toHaveBeenCalled()
+    })
+
+    it('ya prendido y guardado de nuevo no recalcula', async () => {
+      mockSupabase({ show_price_ranges: true })
+      const res = await updateWebSettings(form({ show_price_ranges: 'true' }))
+      expect(res).toEqual({ ok: true })
+      expect(recalculatePublicPricesForOrigins).not.toHaveBeenCalled()
+    })
+
+    it('apagarlo con una holgura cambiada recalcula sólo esa holgura', async () => {
+      mockSupabase({ show_price_ranges: true })
+      await updateWebSettings(
+        form({ show_price_ranges: 'false', price_range_slack_usa: '0.2' }),
+      )
+      expect(recalculatePublicPricesForOrigins).toHaveBeenCalledWith(['usa'])
+    })
+
+    it('si el recálculo falla, el guardado devuelve el error y el interruptor vuelve a apagado', async () => {
+      const { update } = mockSupabase()
+      vi.mocked(recalculatePublicPricesForOrigins).mockResolvedValueOnce(
+        'USA: 3 de 66 filas no se pudieron escribir',
+      )
+      const res = await updateWebSettings(form({ show_price_ranges: 'true' }))
+      expect(res.error).toMatch(/USA: 3 de 66 filas no se pudieron escribir/)
+      expect(res.error).toMatch(/quedó apagado/)
+      expect(res).not.toHaveProperty('ok')
+      // El guardado principal, y después el revert del interruptor.
+      expect(update).toHaveBeenCalledTimes(2)
+      expect(update.mock.calls[1]![0]).toMatchObject({
+        show_price_ranges: false,
+      })
+    })
+
+    it('si falla el recálculo por una holgura (sin prender nada) no toca el interruptor', async () => {
+      const { update } = mockSupabase({ show_price_ranges: true })
+      vi.mocked(recalculatePublicPricesForOrigins).mockResolvedValueOnce(
+        'China: 1 de 12 filas no se pudieron escribir',
+      )
+      const res = await updateWebSettings(
+        form({ show_price_ranges: 'true', price_range_slack_china: '0' }),
+      )
+      expect(res.error).toMatch(/China: 1 de 12/)
+      expect(update).toHaveBeenCalledTimes(1)
+    })
   })
 })

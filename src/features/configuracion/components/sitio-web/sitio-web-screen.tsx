@@ -387,7 +387,7 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
                 checked={showPriceRanges}
                 onChange={setShowPriceRanges}
                 label="Mostrar el precio como rango"
-                hint="Mientras esté apagado, el sitio sigue mostrando el precio de hoy (un solo número, cuando hay uno cargado). Prendelo recién cuando el sitio ya sepa pintar «desde – hasta» (docs/precio-publico.md §7)."
+                hint="Mientras esté apagado, el sitio sigue mostrando el precio de hoy (un solo número, cuando hay uno cargado). Prendelo recién cuando el sitio ya sepa pintar «desde – hasta» (docs/precio-publico.md §7). Al prenderlo se recalcula el precio público de los tres orígenes."
                 disabled={saving}
               />
               <input
