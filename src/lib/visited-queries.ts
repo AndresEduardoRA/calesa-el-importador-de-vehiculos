@@ -1,4 +1,5 @@
 import 'server-only'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { createClient } from '@/lib/supabase/server'
 
 export interface VisitedInit {
@@ -19,11 +20,7 @@ export interface VisitedInit {
 export async function getVisitedInit(): Promise<VisitedInit> {
   const supabase = await createClient()
 
-  const { data: settings, error: settingsError } = await supabase
-    .from('app_settings')
-    .select('visited_ttl_hours')
-    .eq('id', 1)
-    .maybeSingle()
+  const { data: settings, error: settingsError } = await getAppSettingsRow()
   if (settingsError) {
     console.error('getVisitedInit settings', settingsError)
   }

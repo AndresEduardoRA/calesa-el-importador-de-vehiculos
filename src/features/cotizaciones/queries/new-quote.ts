@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { getDepreciationFactors } from '@/features/cotizaciones/queries/depreciation'
 import {
   getPublishedFormulaVersions,
@@ -45,11 +46,7 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
     { data: categories },
     depreciation,
   ] = await Promise.all([
-    supabase
-      .from('app_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle<AppSettings>(),
+    getAppSettingsRow(),
     getPublishedFormulaVersions(),
     supabase
       .from('vehicles')
@@ -88,9 +85,8 @@ export async function getNewQuoteData(): Promise<NewQuoteData> {
  * para no mandar a nadie a esa tarjeta de error sin avisar antes del click.
  */
 export async function isQuotingReady(): Promise<boolean> {
-  const supabase = await createClient()
   const [{ data: settings }, formulas] = await Promise.all([
-    supabase.from('app_settings').select('id').eq('id', 1).maybeSingle(),
+    getAppSettingsRow(),
     getPublishedFormulaVersions(),
   ])
   return settings != null && formulas != null

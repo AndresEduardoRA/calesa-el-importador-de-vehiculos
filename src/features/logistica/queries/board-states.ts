@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 
 import { createClient } from '@/lib/supabase/server'
 import type { VehicleState } from '@/types/database'
@@ -38,8 +39,12 @@ export async function getBoardPhaseStates(): Promise<VehicleState[]> {
  *
  * Mismo criterio de traer las 24 filas y filtrar en JS que
  * `getBoardPhaseStates`, por el mismo motivo.
+ *
+ * `cache()`: La cadena la pide desde varias queries del mismo render
+ * (página, opciones del filtro, lista). El arreglo es compartido: quien lo
+ * recibe no lo muta.
  */
-export async function getChainStates(): Promise<VehicleState[]> {
+export const getChainStates = cache(async (): Promise<VehicleState[]> => {
   const supabase = await createClient()
   const { data } = await supabase
     .from('vehicle_states')
@@ -47,4 +52,4 @@ export async function getChainStates(): Promise<VehicleState[]> {
     .order('sort_order')
     .returns<VehicleState[]>()
   return (data ?? []).filter((s) => s.is_logistics_phase && !s.is_final)
-}
+})

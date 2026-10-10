@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import type { AppSettings, WebSettings } from '@/types/database'
 
 export interface SitioWebData {
@@ -28,16 +29,17 @@ export async function getSitioWebData(): Promise<SitioWebData> {
         .select('*')
         .eq('id', 1)
         .maybeSingle<WebSettings>(),
-      supabase
-        .from('app_settings')
-        .select('company_legal_name, company_tax_id')
-        .eq('id', 1)
-        .maybeSingle(),
+      getAppSettingsRow(),
     ])
 
   return {
     webSettings: webSettings ?? null,
-    companyReference: companyReference ?? null,
+    companyReference: companyReference
+      ? {
+          company_legal_name: companyReference.company_legal_name,
+          company_tax_id: companyReference.company_tax_id,
+        }
+      : null,
     loadError: error?.message ?? null,
   }
 }

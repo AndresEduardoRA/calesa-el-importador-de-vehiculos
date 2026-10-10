@@ -1,5 +1,5 @@
 import 'server-only'
-import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import {
   getFormulaVersionHistory,
   type FormulaVersionHistoryRow,
@@ -21,15 +21,9 @@ export type CotizacionConfigData = {
 export async function getCotizacionConfigData(
   canSeeFormulas: boolean,
 ): Promise<CotizacionConfigData> {
-  const supabase = await createClient()
-
   const [{ data: settings }, usaHistory, chinaHistory, officeHistory] =
     await Promise.all([
-      supabase
-        .from('app_settings')
-        .select('*')
-        .eq('id', 1)
-        .maybeSingle<AppSettings>(),
+      getAppSettingsRow(),
       canSeeFormulas ? getFormulaVersionHistory('usa') : Promise.resolve([]),
       canSeeFormulas ? getFormulaVersionHistory('china') : Promise.resolve([]),
       canSeeFormulas ? getFormulaVersionHistory('office') : Promise.resolve([]),

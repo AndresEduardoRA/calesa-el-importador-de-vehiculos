@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { normalizeSearch } from '@/lib/utils'
 import {
   parseQuoteFilters,
@@ -160,14 +161,7 @@ export async function getUserFavoriteQuoteIds(): Promise<Set<string>> {
  * el `import_source` de la fila que está mostrando.
  */
 export async function getQuoteDisplaySettings(): Promise<QuotePresentationSettings> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('app_settings')
-    .select(
-      'quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_show_bob_usa, quote_show_bob_china, quote_show_bob_office, quote_label_official, quote_label_blue, quote_label_unified',
-    )
-    .eq('id', 1)
-    .maybeSingle()
+  const { data } = await getAppSettingsRow()
   return data
     ? quotePresentationSettings(data)
     : FALLBACK_QUOTE_PRESENTATION_SETTINGS

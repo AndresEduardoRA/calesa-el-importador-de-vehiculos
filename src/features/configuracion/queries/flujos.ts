@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { readWithRetry } from '@/lib/supabase/read-retry'
 import type {
   FlowConnectionsInput,
@@ -160,11 +161,7 @@ export async function getFlujosData(): Promise<FlujosData> {
     supabase
       .from('logistics_state_durations')
       .select('state_id, avg_days, closed_spans'),
-    supabase
-      .from('app_settings')
-      .select('logistics_stale_days_default')
-      .eq('id', 1)
-      .maybeSingle(),
+    getAppSettingsRow(),
     // La RLS normal esconde documentos borrados o de vehículos en papelera.
     // El RPC devuelve sólo el agregado que hace falta para anticipar si el FK
     // permite borrar el tipo; la mutación reafirma la condición bajo candado.

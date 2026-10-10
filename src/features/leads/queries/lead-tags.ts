@@ -1,13 +1,20 @@
 import 'server-only'
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import type { LeadTag } from '@/types/database'
 
-/** Etiquetas de lead del asesor actual, ordenadas por nombre. */
-export async function getMyLeadTags(): Promise<LeadTag[]> {
+/**
+ * Etiquetas de lead del asesor actual, ordenadas por nombre.
+ *
+ * `cache()`: la página del listado la pide dos veces en el mismo render (la
+ * lista y las opciones del filtro). El arreglo es compartido: quien lo recibe
+ * no lo muta.
+ */
+export const getMyLeadTags = cache(async (): Promise<LeadTag[]> => {
   const supabase = await createClient()
   const { data } = await supabase.from('lead_tags').select('*').order('name')
   return data ?? []
-}
+})
 
 /**
  * IDs de los leads que tienen **alguna** de las etiquetas dadas (OR entre

@@ -1,7 +1,8 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { getRoleContext } from '@/features/auth/lib/roles'
-import type { Profile, AppSettings } from '@/types/database'
+import type { Profile } from '@/types/database'
 
 /**
  * Un rol del catálogo, tal como lo necesita el editor de roles del drawer.
@@ -66,11 +67,7 @@ export async function getEquipoData(): Promise<EquipoData> {
       .select('*')
       .order('created_at', { ascending: true })
       .returns<Profile[]>(),
-    supabase
-      .from('app_settings')
-      .select('importer_profile_id')
-      .eq('id', 1)
-      .maybeSingle<Pick<AppSettings, 'importer_profile_id'>>(),
+    getAppSettingsRow(),
     supabase
       .from('roles')
       .select('id, key, name, color, is_system, sort_order')

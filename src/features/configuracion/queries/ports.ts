@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import type { Port } from '@/types/database'
 
 export async function getPortsData(): Promise<Port[]> {
@@ -11,11 +12,6 @@ export async function getPortsData(): Promise<Port[]> {
 /** Capa global del país predeterminado (`app_settings.ports_default_country`,
  * escrita por `updatePortsDefaultCountry`). `null` = sin fijar. */
 export async function getPortsDefaultCountry(): Promise<string | null> {
-  const supabase = await createClient()
-  const { data } = await supabase
-    .from('app_settings')
-    .select('ports_default_country')
-    .eq('id', 1)
-    .maybeSingle()
+  const { data } = await getAppSettingsRow()
   return data?.ports_default_country ?? null
 }

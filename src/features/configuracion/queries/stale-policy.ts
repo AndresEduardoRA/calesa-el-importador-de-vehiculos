@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import type { FlowKind } from '@/features/configuracion/lib/flow-model'
 import {
   resolveStalePolicy,
@@ -24,11 +25,7 @@ export async function getStalePolicy(
       .select('stale_alert')
       .eq('flow_key', flow)
       .maybeSingle(),
-    supabase
-      .from('app_settings')
-      .select('logistics_stale_days_default')
-      .eq('id', 1)
-      .maybeSingle(),
+    getAppSettingsRow(),
   ])
   return resolveStalePolicy({
     flow,

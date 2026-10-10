@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { getSessionUser } from '@/lib/supabase/claims'
 import { QUOTE_LINKS_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import { normalizeSearch } from '@/lib/utils'
@@ -76,11 +77,7 @@ export async function getVehiclesListData({
 
   // `vehicles` es inventario USA (China/Oficina viven en otras tablas): el
   // default que aplica acá es siempre el de ese origen, nunca el global.
-  const { data: settingsRow } = await supabase
-    .from('app_settings')
-    .select('quote_exchange_mode_usa')
-    .eq('id', 1)
-    .maybeSingle()
+  const { data: settingsRow } = await getAppSettingsRow()
   const exchangeMode = (settingsRow?.quote_exchange_mode_usa ??
     'both') as ExchangeMode
 

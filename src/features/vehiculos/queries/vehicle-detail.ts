@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { resolveStateTargets } from '@/features/vehiculos/lib/state-targets'
 import { getStateRoleGrants } from '@/features/vehiculos/queries/state-role-grants'
 import type { RoleSubjects } from '@/features/auth/lib/role-subjects'
@@ -168,14 +169,10 @@ export async function getVehicleDetailData(
         .limit(10)
         .returns<QuoteHistoryRow[]>(),
       supabase.rpc('get_vehicle_estimate', { p_vehicle_id: id }),
-      supabase
-        .from('app_settings')
-        // `vehicles` es inventario USA (el catálogo China/Oficina vive en
-        // otras tablas): el default que aplica acá es siempre el de ese
-        // origen, nunca el global.
-        .select('quote_exchange_mode_usa')
-        .eq('id', 1)
-        .maybeSingle(),
+      // `vehicles` es inventario USA (el catálogo China/Oficina vive en
+      // otras tablas): el default que aplica acá es siempre el de ese
+      // origen, nunca el global.
+      getAppSettingsRow(),
     ])
 
   const estimate = estimateResult.data as VehicleEstimate | null

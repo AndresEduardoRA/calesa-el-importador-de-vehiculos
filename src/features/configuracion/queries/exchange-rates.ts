@@ -1,7 +1,5 @@
 import 'server-only'
-import { cache } from 'react'
-import { createClient } from '@/lib/supabase/server'
-import type { AppSettings } from '@/types/database'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import {
   quoteExchangeLabels,
   type ExchangeMode,
@@ -34,37 +32,26 @@ export interface ExchangeRates {
  * `getAdminDashboardData()` del dashboard, que hacía este mismo `select` cuando
  * el tipo de cambio era una tarjeta del panel.
  *
- * `cache()` porque la llama el layout, que corre en cada request de todas las
- * rutas del grupo: si otro consumidor aparece en el mismo render, no paga un
- * segundo round-trip.
+ * Deriva de `getAppSettingsRow()` (una lectura de `app_settings` por request),
+ * así que la llame quien la llame en el mismo render no paga otro round-trip.
  */
-export const getExchangeRates = cache(
-  async (): Promise<ExchangeRates | null> => {
-    const supabase = await createClient()
+export async function getExchangeRates(): Promise<ExchangeRates | null> {
+  const { data } = await getAppSettingsRow()
 
-    const { data } = await supabase
-      .from('app_settings')
-      .select(
-        'quote_official_dollar, quote_blue_dollar, quote_exchange_mode_usa, quote_exchange_mode_china, quote_exchange_mode_office, quote_label_official, quote_label_blue, quote_label_unified, rates_updated_at',
-      )
-      .eq('id', 1)
-      .maybeSingle<AppSettings>()
+  if (!data) {
+    return null
+  }
 
-    if (!data) {
-      return null
-    }
+  const allUnified =
+    data.quote_exchange_mode_usa === 'unified' &&
+    data.quote_exchange_mode_china === 'unified' &&
+    data.quote_exchange_mode_office === 'unified'
 
-    const allUnified =
-      data.quote_exchange_mode_usa === 'unified' &&
-      data.quote_exchange_mode_china === 'unified' &&
-      data.quote_exchange_mode_office === 'unified'
-
-    return {
-      official: data.quote_official_dollar,
-      blue: data.quote_blue_dollar,
-      mode: allUnified ? 'unified' : 'both',
-      labels: quoteExchangeLabels(data),
-      ratesUpdatedAt: data.rates_updated_at,
-    }
-  },
-)
+  return {
+    official: data.quote_official_dollar,
+    blue: data.quote_blue_dollar,
+    mode: allUnified ? 'unified' : 'both',
+    labels: quoteExchangeLabels(data),
+    ratesUpdatedAt: data.rates_updated_at,
+  }
+}

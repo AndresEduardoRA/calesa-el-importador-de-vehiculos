@@ -1,5 +1,5 @@
 import 'server-only'
-import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import type { AppSettings } from '@/types/database'
 
 export type ConfigHubData = {
@@ -7,13 +7,7 @@ export type ConfigHubData = {
 }
 
 export async function getConfigHubData(): Promise<ConfigHubData> {
-  const supabase = await createClient()
-
-  const { data: settings } = await supabase
-    .from('app_settings')
-    .select('*')
-    .eq('id', 1)
-    .maybeSingle<AppSettings>()
+  const { data: settings } = await getAppSettingsRow()
 
   return {
     settings: settings ?? null,

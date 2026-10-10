@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
+import { getAppSettingsRow } from '@/lib/app-settings'
 import { readWithRetry } from '@/lib/supabase/read-retry'
 import {
   chinaDocumentTypeAsDocumentType,
@@ -72,11 +73,7 @@ export async function getChinaFlowData(): Promise<FlujosData> {
       .order('name'),
     // El umbral que heredan las fases sin uno propio (D1): el mismo `app_settings` que USA, porque
     // `flow_stale_threshold('china', …)` lo toma de ahí. Acá sólo se MUESTRA el configurado.
-    supabase
-      .from('app_settings')
-      .select('logistics_stale_days_default')
-      .eq('id', 1)
-      .maybeSingle(),
+    getAppSettingsRow(),
     readWithRetry('china_flow_counts', () => supabase.rpc('china_flow_counts')),
     getPhaseFlowRoleGrants('china'),
     getFlowConnectionsData('china'),
