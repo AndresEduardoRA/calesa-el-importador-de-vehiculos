@@ -23,6 +23,16 @@ const MONTH_ES = [
   'diciembre',
 ]
 
+const WEEKDAY_ES = [
+  'domingo',
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+]
+
 export const SHARE_ZONES = [
   { key: 'yard' as const, short: 'Hora del yard', tz: null },
   { key: 'bolivia' as const, short: 'Bolivia (UTC-4)', tz: 'America/La_Paz' },
@@ -50,16 +60,17 @@ function buildAuctionLine(
     const d = new Date(auction_end_at)
     if (!isNaN(d.getTime())) {
       const shown = toZonedTime(d, zoneTz ?? yardTz)
+      const weekday = WEEKDAY_ES[shown.getDay()]
       const day = shown.getDate()
       const month = MONTH_ES[shown.getMonth()]
-      return `Se subasta el ${day} de ${month} a las ${fmt12h(shown)} (${zoneLabel})`
+      return `Se subasta el ${weekday} ${day} de ${month} a las ${fmt12h(shown)} (${zoneLabel})`
     }
   }
   if (auction_date) {
     const m = auction_date.match(/(\d{4})-(\d{2})-(\d{2})/)
     if (m) {
       const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-      return `Se subasta el ${d.getDate()} de ${MONTH_ES[d.getMonth()]}`
+      return `Se subasta el ${WEEKDAY_ES[d.getDay()]} ${d.getDate()} de ${MONTH_ES[d.getMonth()]}`
     }
   }
   return null
