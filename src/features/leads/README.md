@@ -24,9 +24,9 @@ leads/
 │   ├── lead-phones.ts               #   getLeadPhones (server-only)
 │   ├── lead-phones.client.ts        #   fetchLeadPhones (mismo RPC vía cliente browser; fetch on-demand desde el drawer del listado)
 │   ├── lead-tags.ts                 #   getMyLeadTags, getLeadTagAssignments
-│   ├── lead-favorites.ts            #   getMyFavoriteLeadIds (filtro del listado), isLeadFavorite (detalle)
+│   ├── lead-favorites.ts            #   isLeadFavorite (detalle)
 │   ├── lead-favorites.client.ts     #   fetchLeadFavoriteStatus (la estrella del drawer se autoabastece)
-│   └── lead-scope.ts                #   getOwnedLeadIds: leads propios del asesor (RLS "leads: leer" SIN el bypass admin/owner)
+│   └── lead-scope.ts                #   ownedLeadsOrFilter (ámbito como predicado, listado y tablero); getOwnedLeadIds (UN lead: detalle/canWriteLead)
 ├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado + buildLeadsFilterKey), leads-list-range.ts (rango de paginación/salto), list-scroll-restore.ts (posición guardada en sessionStorage), lead-draft.ts, gender-label.ts (puros)
 ├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
@@ -161,15 +161,21 @@ su ámbito. Para admin/owner es `null` (ve todo, el default) salvo que haya
 pedido «solo los míos» (`?solo_mios=1`, toggle del grupo "Vista" del panel de
 filtros, visible solo para admin/owner reales — ver `showMineOnlyToggle` en
 `buildLeadFilterGroups`), en cuyo caso también vale `profileId`. Cuando
-`advisorScopeId` no es `null`, `queries/lead-scope.ts` (`getOwnedLeadIds`)
-devuelve los ids que le pertenecen —`created_by` ∪ `lead_advisors` con acceso
-vigente, el mismo predicado que la policy sin su bypass, sin importar si
-quien pidió el ámbito es un asesor o un admin/owner con el toggle activo— y:
+`advisorScopeId` no es `null`, el ámbito es lo que le pertenece —`created_by` ∪
+`lead_advisors` con acceso vigente, el mismo predicado que la policy sin su
+bypass, sin importar si quien pidió el ámbito es un asesor o un admin/owner con
+el toggle activo— y **viaja como predicado, nunca como lista de ids**:
+`queries/lead-scope.ts` (`ownedLeadsOrFilter`) arma
+`phone_visible.is.true,created_by.eq.<id>`, de tamaño fijo, sobre `leads_safe`
+(`phone_visible` es ahí `EXISTS lead_advisors` vigente para `auth.uid()`).
 
-- **listado** → se intersecta con el filtro por etiquetas y viaja como un
-  único `.in('id', …)`; el centinela de "sin coincidencias" se aplica
-  **después** de intersectar. Con `?q=`, se filtra en memoria sobre el
-  resultado del RPC, antes de calcular `total`.
+- **listado** → `.or(ownedLeadsOrFilter(…))`; «solo favoritos» es
+  `.eq('is_favorite_by_me', true)`. Sólo las etiquetas siguen viajando como
+  `.in('id', …)` (centinela de "sin coincidencias" si no hay ninguna). Con
+  `?q=`, el ámbito y los favoritos se leen de la propia fila del RPC
+  (devuelve `SETOF leads_safe`) y se filtra en memoria, antes de calcular
+  `total`. Un fallo de la consulta **lanza** (la pantalla de error dice la
+  verdad); un lote pedido más allá del total (`PGRST103`) es «no hay más».
 - **listado, lotes 2+** → `loadMoreLeads` (y `loadLeadsUpToPage`, el salto de
   restore) vuelven a derivar el ámbito con `getLeadsListScope(searchParams)`
   en el servidor. Si `isAdmin`/`advisorScopeId` viajaran desde el browser,
@@ -179,9 +185,11 @@ quien pidió el ámbito es un asesor o un admin/owner con el toggle activo— y:
   `getLeadDetail` devuelve `null` y la ruta responde `notFound()` (sin
   distinguir "ajeno" de "inexistente").
 
-⚠️ El `.in('id', …)` crece con la cantidad de leads del asesor; `getOwnedLeadIds`
-pagina por bloques para no comerse el `max-rows` de PostgREST. Si el volumen
-escala, el predicado tiene que moverse a un join/RPC del lado del servidor.
+🔴 **No armar un `.in('id', getOwnedLeadIds(…))`** para un listado: la URL crece
+con los leads del asesor y, pasado cierto tamaño, el gateway la rechaza (414 en
+local, 400 en prod) — el 2026-10-12 un admin con 628 leads veía «Sin leads».
+Detalle en `docs/DECISIONES.md`. `getOwnedLeadIds` queda para UN lead.
+`e2e/leads-ambito-volumen.spec.ts` lo fija con 700 leads.
 
 Fuera de alcance a propósito: el mismo bypass existe en `/vehiculos`,
 `/cotizaciones`, `/actividad` y otros módulos, y ahí **no** se tocó nada.
@@ -279,8 +287,8 @@ muestra ningún total).
   en el grupo «Vista» del panel. Solo se muestra en `?vista=lista` — el tablero
   de oportunidades no lo resuelve (ver `includeFavorites` en
   `buildLeadFilterGroups`). Igual que las etiquetas, **no** es un predicado de
-  `buildLeadPredicates`: se resuelve a lista de ids y se intersecta con el
-  ámbito del asesor y las etiquetas en `getLeadsList`.
+  `buildLeadPredicates`, pero tampoco es una lista de ids: `getLeadsList` lo
+  aplica como `.eq('is_favorite_by_me', true)` sobre `leads_safe`.
 
 ### Tachado (privado, por usuario)
 
@@ -592,10 +600,12 @@ Reglas del flujo:
   panel + `parseLeadFilters` + `matchesLeadFilters` para la rama de búsqueda) y,
   si necesita catálogo dinámico, `queries/lead-filter-options.ts`. La query
   (`queries/leads-list.ts`) consume `parseLeadFilters`.
-  Si el filtro vive **fuera de `leads_safe`** (etiquetas, favoritos) no va en
-  `buildLeadPredicates`: se resuelve a lista de ids y se suma a la intersección
-  de `getLeadsList` — y, en la rama `?q=`, al `.filter()` en memoria **antes**
-  de calcular `total`, no a `matchesLeadFilters` (que se mantiene puro).
+  Si el filtro vive **fuera de `leads_safe`** (hoy sólo las etiquetas) no va en
+  `buildLeadPredicates`: se resuelve a lista de ids (con el límite de tamaño de
+  URL que eso trae) y se suma en `getLeadsList` — y, en la rama `?q=`, al
+  `.filter()` en memoria **antes** de calcular `total`, no a
+  `matchesLeadFilters` (que se mantiene puro). Si la columna ya está en
+  `leads_safe` (como `is_favorite_by_me`), es un predicado de la consulta.
   Si además solo aplica a una de las dos vistas, condicionar el grupo como
   `includeFavorites`.
   `lib/leads-filters.ts` sigue siendo el del `FilterBar` compacto del dashboard

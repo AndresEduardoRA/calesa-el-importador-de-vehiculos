@@ -81,9 +81,12 @@ muerto en la lista ni lo borra "Limpiar filtros".
    se embebe con `!inner` y los
    predicados se aplican sobre `lead.<columna>`; la etiqueta es la excepción
    (vive en `lead_tag_assignments`, se resuelve a ids con `getLeadIdsByTags`).
-   El ámbito del asesor es la **unión** `advisor_id = yo OR lead_id ∈
-getOwnedLeadIds(yo)`: la policy `"opportunities: leer"` sin el bypass de
-   admin/owner.
+   El ámbito del asesor es la **unión** de dos lecturas —`advisor_id = yo` y
+   `ownedLeadsOrFilter(yo)` sobre el `lead` embebido— que se juntan por id y se
+   ordenan por `last_activity_at DESC NULLS LAST`: la policy
+   `"opportunities: leer"` sin el bypass de admin/owner. Son dos porque un OR
+   entre una columna propia y una del embebido no se expresa en un filtro de
+   PostgREST, y la alternativa (`lead_id.in.(…)`) rompió con 628 leads.
 4. Todo se pasa a `PipelineSelectorAndConfig` (`pipeline-shell.tsx`), que
    renderiza `OpportunitiesBoard` y, al pulsar "Configurar", `PipelineConfig`.
    También baja `isAdmin` (de `getPerspective()`, calculado en la página) y
@@ -124,8 +127,7 @@ consecutivos pueden coalescerse).
   modificarlo), `queries/lead-detail.client` (`fetchLeadFull`/`fetchLeadTags`,
   compartidas con `cotizaciones`) y `queries/lead-scope#canWriteLead` (gate de
   escritura sobre el lead en las cuatro actions de `actions/actions.ts`, mismo
-  sentido de dependencia que ya usaba `getOwnedLeadIds` en
-  `pipeline-board.ts`).
+  sentido de dependencia que usa `pipeline-board.ts` con `ownedLeadsOrFilter`).
 - **`@/features/vehiculos/components/subs/vehicle-combobox`** (`VehicleCombobox`)
   — usado en `vehicle-linker.tsx` para buscar/vincular vehículos. Solo lectura,
   no se modifica desde aquí.

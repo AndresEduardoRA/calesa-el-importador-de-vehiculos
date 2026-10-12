@@ -72,12 +72,13 @@ async function collectLeadIds(
  * `[leadId]` o vacío, sin traer el universo entero. Es la misma regla, no una
  * segunda implementación.
  *
- * ⚠️ **Escala con el volumen.** El resultado termina en un `.in('id', …)`, así
- * que la URL de PostgREST crece con la cantidad de leads del asesor. Es
- * aceptable mientras sean miles; si deja de serlo, el predicado tiene que
- * moverse al servidor (un join contra `lead_advisors` en una vista o RPC, o
- * un `EXISTS` dentro de la propia consulta) en vez de viajar como lista de
- * ids.
+ * 🔴 **No usar la forma sin `leadId` para armar un `.in('id', …)`.** Ese era el
+ * uso original (listado y tablero) y rompió en prod el 2026-10-12: con 628
+ * leads, la URL de PostgREST medía ~24,5 KB, el gateway respondía `400` y el
+ * listado —que no miraba el `error`— pintaba «Sin leads». Lo dejó de usar
+ * cualquier listado: el ámbito viaja como predicado (`ownedLeadsOrFilter`) y
+ * lo evalúa la base. Acá queda para el caso de UN lead (`canWriteLead`, el
+ * detalle), donde el resultado es `[leadId]` o vacío.
  */
 export async function getOwnedLeadIds(
   advisorId: string,
@@ -131,6 +132,34 @@ export async function canWriteLead(
 ): Promise<boolean> {
   const ids = await getOwnedLeadIds(profileId, leadId)
   return ids.length > 0
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * El ámbito de `getOwnedLeadIds` como **predicado** de PostgREST sobre
+ * `leads_safe`, para `.or(…)` (o `.or(…, { referencedTable })` sobre un
+ * `leads_safe` embebido). Tamaño fijo: no crece con la cantidad de leads, que
+ * es justo lo que rompió el `.in('id', …)` anterior (ver `getOwnedLeadIds`).
+ *
+ * Misma regla, sin segunda implementación:
+ * - `phone_visible` es, en la vista, `EXISTS lead_advisors` vigente para
+ *   `auth.uid()` — la rama `lead_advisors` de `getOwnedLeadIds`.
+ * - `created_by.eq.<id>` es su rama `created_by`.
+ *
+ * ⚠️ `phone_visible` se evalúa contra `auth.uid()`, no contra `advisorScopeId`.
+ * Coinciden siempre porque `resolveAdvisorScopeId` sólo devuelve el id del
+ * propio llamante (o `null`); si algún día pudiera devolver el de OTRA persona,
+ * este predicado dejaría de ser correcto. Lo fija `lead-scope.test.ts`.
+ *
+ * Valida el uuid porque se interpola en el texto del filtro.
+ */
+export function ownedLeadsOrFilter(advisorScopeId: string): string {
+  if (!UUID_RE.test(advisorScopeId)) {
+    throw new Error('[leads] ámbito del asesor: id inválido')
+  }
+  return `phone_visible.is.true,created_by.eq.${advisorScopeId}`
 }
 
 /** Ámbito de lectura del listado de leads, derivado siempre en el servidor. */

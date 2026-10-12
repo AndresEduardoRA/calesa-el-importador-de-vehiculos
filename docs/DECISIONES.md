@@ -12738,3 +12738,30 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 - La copia se hace para todos los roles, no sólo asesores: `public_whatsapp` de un admin no lo lee ninguna vista pública, y así el invariante vale para todos.
 - Una fila con `social_wa` con espacios queda textualmente distinta de su `public_whatsapp` hasta el próximo guardado desde `/perfil`; el campo ya muestra el público primero.
 - Cualquier escritor nuevo de `public_whatsapp` o `social_wa` tiene que escribir las dos: no hay trigger que las sincronice, a propósito (un trigger escondería la regla de `saveBlockReason`, que vive en TypeScript).
+
+## 2026-10-12 — El ámbito del asesor viaja como predicado, no como lista de ids en la URL
+
+**Problema**: un admin con 628 leads y «solo los míos» veía «Sin leads». `getLeadsList` traía todos sus ids con `getOwnedLeadIds` y los mandaba en `.in('id', …)`: la URL medía ~24,5 KB, el gateway de Supabase respondía 400 y el código no miraba el `error`, así que `data ?? []` pintaba el estado vacío — que un usuario lee como «perdí mis datos». El tablero de oportunidades tenía el mismo patrón (`lead_id.in.(…)` dentro de un `.or`). Esto es lo que la advertencia de escala de `getOwnedLeadIds` anticipaba («aceptable mientras sean miles»): el techo real era el largo de URL, bastante antes.
+
+**Qué se cambió**:
+
+- **`ownedLeadsOrFilter(id)`** (`leads/queries/lead-scope.ts`) devuelve `phone_visible.is.true,created_by.eq.<id>`: un predicado de tamaño fijo sobre `leads_safe`. Es la misma regla que `getOwnedLeadIds` —en la vista, `phone_visible` es `EXISTS lead_advisors` vigente para `auth.uid()`; y `created_by`— sin segunda implementación de «es mío».
+- **Listado**: ámbito con `.or(ownedLeadsOrFilter(…))` y favoritos con `.eq('is_favorite_by_me', true)`. En la rama `?q=` los dos salen de la fila del RPC (`search_leads` devuelve `SETOF leads_safe`). `getMyFavoriteLeadIds` quedó sin uso y se borró.
+- **Tablero**: dos lecturas —`advisor_id = yo` y `ownedLeadsOrFilter` sobre el `lead` embebido con `referencedTable`— unidas por id y ordenadas por `last_activity_at DESC NULLS LAST`. Un OR entre una columna propia y una del embebido no se puede expresar en un único filtro de PostgREST.
+- **Los errores ya no se tragan**: si la consulta del listado o del tablero falla, lanza (la pantalla de error dice la verdad). La excepción es `PGRST103`: un lote pedido más allá del total es «no hay más», no un fallo.
+
+**Por qué un predicado y no seguir con la lista de ids**: cualquier lista en la URL tiene un techo que depende del usuario, no del código; lo que se arregla con «partir en tandas» obliga a unir resultados y a paginar sobre la unión. El predicado se evalúa donde están los datos y no crece con nada. Y no es una regla nueva que mantener: sale de las mismas dos columnas que la RLS ya usa.
+
+**Lo que hay que saber**:
+
+- `phone_visible` se evalúa contra `auth.uid()`, no contra `advisorScopeId`. Coinciden porque `resolveAdvisorScopeId` sólo devuelve el id del propio llamante (o `null`); si algún día devolviera el de otra persona, el predicado dejaría de ser correcto. Lo fija `lead-scope.test.ts`, y `ownedLeadsOrFilter` valida que el id sea un uuid porque se interpola en el texto del filtro.
+- **Dos `or` en la misma consulta** (ámbito + «frío», que es `last_follow_up_at.is.null,…lte.…`) los combina PostgREST con AND. Medido contra el stack local: mismo conjunto de ids que el SELECT equivalente por psql, como el usuario y con su RLS.
+- **`getOwnedLeadIds` no se usa para listados**: queda para UN lead (`canWriteLead`, el detalle), donde el resultado es `[leadId]` o vacío.
+- `e2e/leads-ambito-volumen.spec.ts` siembra 700 leads por asesor y fija el comportamiento (listado hasta el final, ámbito + frío contra psql, tablero, sin leads ajenos, creador con acceso revocado). Sobre el código anterior falla 5 de 5 con «Sin leads»: el gateway local devuelve 414 a esa URL (el de producción, 400).
+
+**Pendiente, a propósito fuera de este cambio**:
+
+- **Filtro por etiquetas**: sigue siendo `.in('id', …)` sobre los ids de `getLeadIdsByTags`, en el listado y en el tablero. Tiene el mismo techo si una etiqueta llega a cientos de leads.
+- **Índice**: `leads` no tiene índice por `created_at` y es el orden por defecto del listado (`created_at DESC`); `created_by` sí tiene el suyo. No está medido.
+- **`count: 'exact'` y paginación**: cada lote vuelve a contar el conjunto filtrado entero. Con ámbito + filtros es un recorrido completo por lote.
+- Visto de paso y no tocado: `getPipelines` también hace `data ?? []` sin mirar `error` (un fallo se vería como «Sin embudos»), y el tablero no pagina: cada lectura queda capada por el `max-rows` de PostgREST (1000) sin aviso.

@@ -12,8 +12,7 @@ import {
   getLeadIdsByTags,
   getMyLeadTags,
 } from '@/features/leads/queries/lead-tags'
-import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
-import { getMyFavoriteLeadIds } from '@/features/leads/queries/lead-favorites'
+import { ownedLeadsOrFilter } from '@/features/leads/queries/lead-scope'
 import { buildLeadsListRange } from '@/features/leads/lib/leads-list-range'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
@@ -47,7 +46,7 @@ export interface LeadsListFilters {
    * Id del asesor al que hay que acotar el listado, o `null` para no acotar
    * (admin/owner). La RLS no alcanza: su bypass mira el rol REAL del usuario
    * (`get_my_role()`), así que una perspectiva simulada de asesor seguiría
-   * recibiendo todos los leads. Ver `getOwnedLeadIds`.
+   * recibiendo todos los leads. Ver `ownedLeadsOrFilter`.
    */
   advisorScopeId: string | null
 }
@@ -88,12 +87,12 @@ export async function getLeadsList({
 
   const supabase = await createClient()
 
-  // Ámbito del asesor y «solo favoritos» acotan los dos por id y son
-  // independientes entre sí: se piden en paralelo y se intersectan más abajo.
-  const [scopedIds, favoriteIds] = await Promise.all([
-    advisorScopeId != null ? getOwnedLeadIds(advisorScopeId) : null,
-    f.favoritesOnly ? getMyFavoriteLeadIds() : null,
-  ])
+  // Ámbito del asesor y «solo favoritos» NO viajan como listas de ids: son
+  // predicados sobre columnas de `leads_safe` (`phone_visible`/`created_by` e
+  // `is_favorite_by_me`, ambas correlacionadas con `auth.uid()`). Una lista de
+  // ids en la URL crece con los leads del usuario y, pasado cierto tamaño, el
+  // gateway la rechaza — así dejó de ver sus 628 leads un usuario en prod
+  // (2026-10-12). Ver `ownedLeadsOrFilter`.
 
   let leads: LeadSafe[] | null = null
   let total = 0
@@ -102,11 +101,29 @@ export async function getLeadsList({
     // Usa RPC search_leads para búsqueda sin acento y con acceso respetado.
     // Se pide de una sola vez el techo del RPC y se pagina en memoria: el
     // RPC no acepta offset, así que un segundo viaje devolvería lo mismo.
-    const { data } = await supabase.rpc('search_leads', {
+    const { data, error } = await supabase.rpc('search_leads', {
       p_q: q.trim(),
       p_limit: SEARCH_MAX_RESULTS,
     })
+    if (error) {
+      // Sin esto un fallo se ve como «Sin leads»: el usuario cree que perdió
+      // sus datos. Mejor la pantalla de error, que dice la verdad.
+      console.error('[leads] listado: fallo en search_leads', error)
+      throw new Error('No se pudo cargar el listado de leads')
+    }
     const found = (data as LeadSafe[] | null) ?? []
+
+    // Mismas dos reglas que la rama sin búsqueda, leídas de la fila que ya
+    // trae el RPC (devuelve `SETOF leads_safe`) en vez de pedir listas aparte.
+    const scopedIds =
+      advisorScopeId != null
+        ? found
+            .filter((l) => l.phone_visible || l.created_by === advisorScopeId)
+            .map((l) => l.id)
+        : null
+    const favoriteIds = f.favoritesOnly
+      ? found.filter((l) => l.is_favorite_by_me).map((l) => l.id)
+      : null
 
     // El RPC no acepta filtros extra, así que el panel se aplica en memoria
     // sobre su resultado — que ya pasó por la RLS del propio RPC.
@@ -133,30 +150,29 @@ export async function getLeadsList({
     // ── Filtro: leads con alguna de las etiquetas propias ───────
     const tagLeadIds = f.tags.length > 0 ? await getLeadIdsByTags(f.tags) : null
 
-    // ── Ámbito del asesor ∩ etiquetas ∩ favoritos ───────────────────
-    // Los tres acotan por id, así que se intersectan acá y viajan como un
-    // único `.in('id', …)`. El centinela se aplica una sola vez y DESPUÉS de
-    // intersectar: aplicado antes, la intersección lo descartaría y el filtro
-    // se caería entero.
-    const idSources = [scopedIds, tagLeadIds, favoriteIds].filter(
-      (ids): ids is string[] => ids != null,
-    )
-    let idFilter: string[] | null =
-      idSources.length === 0
-        ? null
-        : idSources.reduce((acc, ids) => {
-            const set = new Set(ids)
-            return acc.filter((id) => set.has(id))
-          })
-    if (idFilter != null && idFilter.length === 0) {
-      // Sin coincidencias (o sin acceso): centinela que no matchea ningún lead.
-      idFilter = [NO_MATCH_LEAD_ID]
-    }
-
     let query = supabase.from('leads_safe').select('*', { count: 'exact' })
 
-    if (idFilter) {
-      query = query.in('id', idFilter)
+    // ── Ámbito del asesor (o admin/owner con «solo los míos») ───────
+    // Predicado de tamaño fijo, evaluado en la base — nunca una lista de ids.
+    if (advisorScopeId != null) {
+      query = query.or(ownedLeadsOrFilter(advisorScopeId))
+    }
+
+    // ── «Solo favoritos» ─────────────────────────────────────────────
+    if (f.favoritesOnly) {
+      query = query.eq('is_favorite_by_me', true)
+    }
+
+    // ── Etiquetas ───────────────────────────────────────────────────
+    // Único filtro que sigue viajando como lista: vive en la tabla puente.
+    // Sin coincidencias → centinela que no matchea ningún lead.
+    // ⚠️ Mismo límite de tamaño de URL si una etiqueta llegara a cientos de
+    // leads; si pasa, moverlo a una columna/RPC como los dos de arriba.
+    if (tagLeadIds != null) {
+      query = query.in(
+        'id',
+        tagLeadIds.length > 0 ? tagLeadIds : [NO_MATCH_LEAD_ID],
+      )
     }
 
     // El resto del panel son predicados sobre columnas de `leads_safe`, y los
@@ -227,7 +243,16 @@ export async function getLeadsList({
     // acumular lotes en pantalla.
     query = query.order('id', { ascending: true })
 
-    const { data, count } = await query.range(from, to).returns<LeadSafe[]>()
+    const { data, count, error } = await query
+      .range(from, to)
+      .returns<LeadSafe[]>()
+    // PGRST103 = offset más allá del total (un lote pedido de más): es «no hay
+    // más», no un fallo. Cualquier otro error antes se tragaba y la pantalla
+    // decía «Sin leads» — que un usuario lee como «perdí mis datos».
+    if (error && error.code !== 'PGRST103') {
+      console.error('[leads] listado: fallo leyendo leads_safe', error)
+      throw new Error('No se pudo cargar el listado de leads')
+    }
     leads = data ?? []
     total = count ?? 0
   }

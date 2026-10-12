@@ -289,12 +289,17 @@ export function buildLeadFilterGroups(
 
 /** Filtros de leads ya normalizados desde la URL. */
 export interface LeadFilters {
-  /** «Solo mis favoritos». Se resuelve a lista de ids, no a un predicado. */
+  /**
+   * «Solo mis favoritos». No está en `buildLeadPredicates`: el listado lo
+   * aplica como `.eq('is_favorite_by_me', true)` y la rama `?q=` lo lee de la
+   * fila del RPC; el tablero no lo ofrece.
+   */
   favoritesOnly: boolean
   /**
-   * «Solo mis leads» (admin/owner). Igual que `favoritesOnly`, se resuelve a
-   * lista de ids (`getOwnedLeadIds`) vía `advisorScopeId`, no a un predicado
-   * de `buildLeadPredicates`/`matchesLeadFilters`.
+   * «Solo mis leads» (admin/owner). Igual que `favoritesOnly`, no pasa por
+   * `buildLeadPredicates`/`matchesLeadFilters`: se resuelve en el servidor a
+   * `advisorScopeId` y viaja como predicado (`ownedLeadsOrFilter`), nunca como
+   * lista de ids.
    */
   mineOnly: boolean
   /**
@@ -397,11 +402,11 @@ export type LeadPredicate =
  * le pasa `referencedTable` al `or`).
  *
  * No cubre `tags` —vive en `lead_tag_assignments` y necesita I/O, ver
- * `getLeadIdsByTags`—, ni `favoritesOnly` —ídem, en `lead_favorites`, ver
- * `getMyFavoriteLeadIds`—, ni la búsqueda libre `q`, que tiene semántica
- * distinta en cada vista. `struck` SÍ entra acá: `is_struck_by_me` es una
- * columna real de `leads_safe` (a diferencia de favoritos, que vive en otra
- * tabla), así que no necesita resolverse a ids primero.
+ * `getLeadIdsByTags`—, ni `favoritesOnly` —lo aplica `getLeadsList` sobre
+ * `is_favorite_by_me`, y el tablero no lo ofrece—, ni la búsqueda libre `q`,
+ * que tiene semántica distinta en cada vista. `struck` SÍ entra acá:
+ * `is_struck_by_me` es una columna de `leads_safe` que ambas vistas aplican
+ * igual, sin resolverse a ids primero.
  */
 export function buildLeadPredicates(f: LeadFilters): LeadPredicate[] {
   const out: LeadPredicate[] = []

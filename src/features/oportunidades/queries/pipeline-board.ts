@@ -15,7 +15,7 @@ import {
   NO_MATCH_LEAD_ID,
 } from '@/features/leads/lib/leads-filter-schema'
 import { getLeadIdsByTags } from '@/features/leads/queries/lead-tags'
-import { getOwnedLeadIds } from '@/features/leads/queries/lead-scope'
+import { ownedLeadsOrFilter } from '@/features/leads/queries/lead-scope'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import type { OppForBoard } from '../types'
 
@@ -84,102 +84,145 @@ export async function getPipelineBoardData(
   const f = parseLeadFilters(searchParams)
   const q = searchParams[LEAD_FILTER_PARAMS.search]?.trim()
 
+  // Etiquetas: único filtro que no se expresa sobre `leads_safe` (vive en la
+  // tabla puente), así que se resuelve a ids UNA vez y lo comparten las dos
+  // lecturas de abajo cuando hay ámbito.
+  // ⚠️ Viaja como lista en la URL: si una etiqueta llegara a cientos de leads
+  // tendría el mismo límite de tamaño que rompió el ámbito (ver
+  // `ownedLeadsOrFilter`).
+  const tagLeadIds = f.tags.length > 0 ? await getLeadIdsByTags(f.tags) : null
+
   // `!inner` convierte el lead embebido en un join: filtrar sobre `lead.<col>`
   // descarta la oportunidad entera, que es lo que queremos. El orden del board
   // (`orden`) no se aplica: las tarjetas se agrupan por etapa y dentro de cada
   // columna mandan la última actividad — por eso la página tampoco ofrece el
   // selector de orden en esta vista.
-  let oppsQuery = supabase
-    .from('opportunities')
-    .select(
-      '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible, created_by, is_struck_by_me, is_favorite_by_me, last_follow_up_at, last_follow_up_summary, last_follow_up_type), vehicle:vehicles(id, name)',
-    )
-    .eq('pipeline_id', pipelineId)
-    .in('status', BOARD_STATUSES)
-    .is('deleted_at', null)
+  //
+  // `scope` acota a UNA de las dos ramas del ámbito del asesor (ver abajo);
+  // `null` = sin acotar (admin/owner).
+  const buildOppsQuery = (scope: 'own-opps' | 'own-leads' | null) => {
+    let oppsQuery = supabase
+      .from('opportunities')
+      .select(
+        '*, lead:leads_safe!inner(id, full_name, creator_seq, primary_phone, phone_visible, created_by, is_struck_by_me, is_favorite_by_me, last_follow_up_at, last_follow_up_summary, last_follow_up_type), vehicle:vehicles(id, name)',
+      )
+      .eq('pipeline_id', pipelineId)
+      .in('status', BOARD_STATUSES)
+      .is('deleted_at', null)
+
+    if (advisorScopeId != null && scope === 'own-opps') {
+      oppsQuery = oppsQuery.eq('advisor_id', advisorScopeId)
+    } else if (advisorScopeId != null && scope === 'own-leads') {
+      oppsQuery = oppsQuery.or(ownedLeadsOrFilter(advisorScopeId), {
+        referencedTable: 'lead',
+      })
+    }
+
+    if (tagLeadIds != null) {
+      oppsQuery = oppsQuery.in(
+        'lead_id',
+        tagLeadIds.length > 0 ? tagLeadIds : [NO_MATCH_LEAD_ID],
+      )
+    }
+
+    // ── Resto del panel ───────────────────────────────────────────────────
+    for (const p of buildLeadPredicates(f)) {
+      switch (p.kind) {
+        case 'in':
+          oppsQuery = oppsQuery.in(`lead.${p.column}`, p.values)
+          break
+        case 'eq':
+          oppsQuery = oppsQuery.eq(`lead.${p.column}`, p.value)
+          break
+        case 'gte':
+          oppsQuery = oppsQuery.gte(`lead.${p.column}`, p.value)
+          break
+        case 'lte':
+          oppsQuery = oppsQuery.lte(`lead.${p.column}`, p.value)
+          break
+        case 'or':
+          // Sobre el embebido el OR no lleva prefijo en las columnas: se
+          // apunta con `referencedTable`.
+          oppsQuery = oppsQuery.or(p.expr, { referencedTable: 'lead' })
+          break
+      }
+    }
+
+    // La lista usa el RPC `search_leads` (unaccent, nombre + ciudad), que no
+    // admite filtros extra ni sirve para acotar otra tabla. Acá la búsqueda es
+    // un `ilike` sobre el nombre del lead: misma intención, distinto motor.
+    if (q) {
+      oppsQuery = oppsQuery.ilike('lead.full_name', `%${escapeLikePattern(q)}%`)
+    }
+
+    return oppsQuery
+      .order('last_activity_at', { ascending: false, nullsFirst: false })
+      .returns<OppRow[]>()
+  }
 
   // ── Ámbito del asesor ───────────────────────────────────────────────────
   // Unión: las oportunidades propias MÁS las de sus leads. Es la policy
   // `opportunities: leer` sin el bypass de admin/owner — la app tenía un
   // criterio más angosto (`advisor_id` a secas) que la propia RLS, así que un
   // asesor no veía en el tablero oportunidades de sus leads asignadas a otro
-  // aunque la base sí se las permitía leer. Mismo criterio que usa el listado
-  // vía `getOwnedLeadIds`.
+  // aunque la base sí se las permitía leer. Mismo criterio que el listado.
   //
-  // ⚠️ Hereda la advertencia de escala de `getOwnedLeadIds`: el set de ids
-  // viaja en la URL de PostgREST y crece con la cantidad de leads del asesor.
-  if (advisorScopeId != null) {
-    const ownedLeadIds = await getOwnedLeadIds(advisorScopeId)
-    oppsQuery =
-      ownedLeadIds.length > 0
-        ? oppsQuery.or(
-            `advisor_id.eq.${advisorScopeId},lead_id.in.(${ownedLeadIds.join(',')})`,
-          )
-        : // Sin leads propios no hay nada que sumar, y un `in.()` vacío es
-          // sintaxis inválida en PostgREST.
-          oppsQuery.eq('advisor_id', advisorScopeId)
-  }
-
-  // ── Filtro por etiqueta ─────────────────────────────────────────────────
-  // Único predicado que no se puede expresar sobre `leads_safe`: vive en la
-  // tabla puente, así que se resuelve a ids.
-  if (f.tags.length > 0) {
-    const tagLeadIds = await getLeadIdsByTags(f.tags)
-    oppsQuery = oppsQuery.in(
-      'lead_id',
-      tagLeadIds.length > 0 ? tagLeadIds : [NO_MATCH_LEAD_ID],
-    )
-  }
-
-  // ── Resto del panel ─────────────────────────────────────────────────────
-  for (const p of buildLeadPredicates(f)) {
-    switch (p.kind) {
-      case 'in':
-        oppsQuery = oppsQuery.in(`lead.${p.column}`, p.values)
-        break
-      case 'eq':
-        oppsQuery = oppsQuery.eq(`lead.${p.column}`, p.value)
-        break
-      case 'gte':
-        oppsQuery = oppsQuery.gte(`lead.${p.column}`, p.value)
-        break
-      case 'lte':
-        oppsQuery = oppsQuery.lte(`lead.${p.column}`, p.value)
-        break
-      case 'or':
-        // Sobre el embebido el OR no lleva prefijo en las columnas: se apunta
-        // con `referencedTable`.
-        oppsQuery = oppsQuery.or(p.expr, { referencedTable: 'lead' })
-        break
+  // Son DOS lecturas que se unen acá, no un `.or(advisor_id…, lead_id.in.(…))`:
+  // esa forma mandaba todos los ids de leads del asesor en la URL y, pasado
+  // cierto tamaño, PostgREST la rechazaba (2026-10-12, 628 leads → 400). Un OR
+  // que mezcle una columna propia con una del embebido no se puede expresar
+  // en un único filtro de PostgREST, así que cada rama va por su lado con un
+  // predicado de tamaño fijo.
+  const loadOpps = async (): Promise<OppRow[]> => {
+    if (advisorScopeId == null) {
+      const { data, error } = await buildOppsQuery(null)
+      if (error) {
+        console.error('[oportunidades] tablero: fallo leyendo', error)
+        throw new Error('No se pudo cargar el tablero de oportunidades')
+      }
+      return data ?? []
     }
-  }
-
-  // La lista usa el RPC `search_leads` (unaccent, nombre + ciudad), que no
-  // admite filtros extra ni sirve para acotar otra tabla. Acá la búsqueda es
-  // un `ilike` sobre el nombre del lead: misma intención, distinto motor.
-  if (q) {
-    oppsQuery = oppsQuery.ilike('lead.full_name', `%${escapeLikePattern(q)}%`)
-  }
-
-  const [{ data: stages }, { data: transitions }, { data: oppsRaw }] =
-    await Promise.all([
-      supabase
-        .from('pipeline_stages')
-        .select('*')
-        .eq('pipeline_id', pipelineId)
-        .order('sort_order')
-        .returns<PipelineStage[]>(),
-      supabase
-        .from('pipeline_transitions')
-        .select('*')
-        .eq('pipeline_id', pipelineId)
-        .returns<PipelineTransition[]>(),
-      oppsQuery
-        .order('last_activity_at', { ascending: false, nullsFirst: false })
-        .returns<OppRow[]>(),
+    const [ownOpps, ownLeads] = await Promise.all([
+      buildOppsQuery('own-opps'),
+      buildOppsQuery('own-leads'),
     ])
+    const error = ownOpps.error ?? ownLeads.error
+    if (error) {
+      console.error('[oportunidades] tablero: fallo leyendo', error)
+      throw new Error('No se pudo cargar el tablero de oportunidades')
+    }
+    const byId = new Map<string, OppRow>()
+    for (const opp of [...(ownOpps.data ?? []), ...(ownLeads.data ?? [])]) {
+      byId.set(opp.id, opp)
+    }
+    // Mismo orden que la lectura única: última actividad DESC, NULLS LAST.
+    return [...byId.values()].sort((a, b) => {
+      if (a.last_activity_at == null) {
+        return b.last_activity_at == null ? 0 : 1
+      }
+      if (b.last_activity_at == null) {
+        return -1
+      }
+      return b.last_activity_at.localeCompare(a.last_activity_at)
+    })
+  }
 
-  const opportunities: OppForBoard[] = (oppsRaw ?? []).map((opp) => ({
+  const [{ data: stages }, { data: transitions }, oppsRaw] = await Promise.all([
+    supabase
+      .from('pipeline_stages')
+      .select('*')
+      .eq('pipeline_id', pipelineId)
+      .order('sort_order')
+      .returns<PipelineStage[]>(),
+    supabase
+      .from('pipeline_transitions')
+      .select('*')
+      .eq('pipeline_id', pipelineId)
+      .returns<PipelineTransition[]>(),
+    loadOpps(),
+  ])
+
+  const opportunities: OppForBoard[] = oppsRaw.map((opp) => ({
     ...opp,
     leadName: opp.lead?.full_name ?? 'Lead desconocido',
     leadId: opp.lead?.id ?? opp.lead_id,
