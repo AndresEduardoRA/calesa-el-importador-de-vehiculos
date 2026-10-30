@@ -108,7 +108,7 @@ cotizaciones/
 │   └── types.ts                 #   OfficePrefill, OfficeState
 └── dealer/                      # subdominio Compra directa USA (sin vehículo, sólo preventa)
     ├── actions.ts               #   saveDealerQuote, updateDealerQuote (también fijan la plantilla de tarjeta)
-    ├── components/quote/        #   index (cotizador, alta y edición) + dealer-total-card
+    ├── components/quote/        #   index (cotizador, alta y edición) + advanced-dealer-config («avanzado») + dealer-total-card
     ├── hooks/use-dealer-quote.ts
     ├── lib/build-quote-dealer.ts #  motor puro + tests dorados del Excel
     ├── lib/build-quote-dealer-export-data.ts # tarjeta, grupos de pago y texto de Compartir
@@ -613,6 +613,39 @@ la póliza con los mismos nombres que USA). Se edita en `/configuracion/cotizaci
 cotizador. Sus seis ajustes de presentación (`quote_exchange_mode_dealer`, por
 defecto `blue`, etc.) son columnas propias. Cambiar de contenedor repone
 transporte y export a los del contenedor nuevo.
+
+**El cotizador, en desktop, tiene la estructura del de USA** (`dealer/components/quote/index.tsx`
+frente a `usa/components/quote/index.tsx`), para que quien cotiza en los dos encuentre cada celda
+en el mismo sitio: título y contenedor arriba; dos columnas `xl:grid-cols-2` —a la izquierda los dos
+dólares (`lg:grid-cols-2`), el valor tabla y el factor DP, con la tarjeta de total abajo; a la derecha
+precio del dealer, fee, transferencia, una grilla `sm:grid-cols-2` (grúa, transporte y, a todo el ancho,
+comisión, documentación y export híbrido; en celular, una columna) y la póliza—; GA/IVA/ICE a todo el ancho en una fila
+(`lg:grid-cols-3`, en el orden de USA: IVA · GA · ICE) y, debajo, el botón **«avanzado»**
+(`AdvancedDealerConfig`), con el total sólo en pantallas chicas. Lo que no se parece es a propósito:
+`QuoteTitleField` + selector de contenedor donde USA tiene «publicar vehículo», `PolicyCell` (póliza
+manual) donde USA tiene «Póliza (USD)», y ni Invoice/Oficina, tipo de vehículo, garantía de
+participación ni cuenta especial USA. Los colores de las celdas son los de la tarjeta de dealer.
+
+**«Avanzado» es una sección por origen, no un componente compartido.** USA (`AdvancedConfigSection`),
+China (`AdvancedChinaConfig`) y dealer (`AdvancedDealerConfig`) tienen su propio archivo: cada una
+tipa contra el estado de SU cotizador (`DealerState` no es asignable a `WizardState`), lee su CIF y su
+póliza de su propio cálculo y tiene su copy; unificarlas habría obligado a tocar USA y China. Las
+diez constantes que expone (flete, % seguro, gastos PTO, gastos garaje, utilidad y las cinco
+`quote_policy_*`) son claves de la **fórmula de dealer**: el ⚙ de ahí publica la versión N+1 de la
+serie `dealer` (`updateQuoteSetting(key, value, 'dealer')`) y USA y China no se enteran, ni al revés.
+`advancedModified` / `resetAdvanced` viven en `use-dealer-quote.ts` (el reset también devuelve
+GA/IVA/ICE, como en China). Lo fija `e2e/cotizacion-compra-directa.spec.ts`.
+
+**Claves de fórmula por origen** (`configuracion/lib/quote-formula.ts`). Una clave con el mismo nombre
+en dos orígenes vive en **dos series de versiones distintas**; compartir el nombre no es compartir el
+valor. Dealer no lee **ninguna** clave de otro origen: su v1 copió una sola vez 15 valores de la USA
+publicada (migración `20261030120000`) y desde ahí cada serie se publica sola.
+
+| Grupo                       | USA (21)                                                                                                                                 | China (21)                                                                                          | Compra directa USA (23)                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Propias del origen          | `quote_commission`, `_documentation`, `_fees_percent`, `_hybrid_export_cost`, `_special_usa_account`, `_participation_guarantee_percent` | seis `quote_china_*` (exportación, grúa, desconsolidación, transporte terrestre, comisión, ingreso) | ocho `quote_dealer_*` (transporte y export híbrido ×20/40 Tn, fee, grúa, comisión, documentación) |
+| Impuestos                   | `quote_ga_percent`, `_iva_percent`, `_ice_percent`                                                                                       | `quote_china_ga_percent`, `_iva_percent`, `_ice_percent`                                            | `quote_ga_percent`, `_iva_percent`, `_ice_percent` (serie propia)                                 |
+| Compartidas por nombre (12) | factor DP, % transferencia, % seguro, flete, gastos PTO, gastos garaje, utilidad, cinco `quote_policy_*` (serie propia en cada origen)   | idem                                                                                                | idem — diez de ellas están en «avanzado»; factor DP y transferencia, en el cotizador              |
 
 **Su fórmula es opcional en `getPublishedFormulaVersions`.** Si falta (el
 código desplegado antes que la migración 20261030120000, o una versión

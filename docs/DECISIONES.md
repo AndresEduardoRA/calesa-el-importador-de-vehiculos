@@ -12812,3 +12812,21 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 - **El título que escribe el asesor no sale en la tarjeta.** El Excel tiene el título del contenedor donde USA tiene el del vehículo, así que la tarjeta lo replica; el título viaja en el texto de Compartir y en el listado. Si se quiere en la tarjeta, es una fila más en la plantilla (`{{title}}` ya está en su catálogo de variables).
 - **«Aduana» donde la plantilla dice «Oficial»**: es el rótulo configurado del tipo de cambio oficial (`quote_label_official`), el mismo que muestran las otras tarjetas.
 - **No se hizo** la vista «como la ve el cliente» de la grilla de la fórmula de dealer (`FormulaClientPreview`): sigue en `docs/PLAN.md`.
+
+## 2026-10-30 — Compra directa USA: el cotizador toma la estructura de USA y «avanzado» propio; no hace falta una fórmula nueva
+
+**Problema**: el cotizador de dealer se había armado con otra distribución que el de USA (dólares fuera de las columnas, GA/IVA/ICE apilados en la columna, grillas de costos distintas) y no tenía «avanzado»: diez constantes de su póliza (flete, % seguro, gastos PTO y garaje, utilidad y las cinco `quote_policy_*`) sólo se editaban en `/configuracion/cotizacion`. El pedido partía de que dealer «tomaba las compartidas de USA».
+
+**Qué se midió antes de tocar nada**: no las toma. `DEALER_FORMULA_KEYS` ya incluye `SHARED_FORMULA_KEYS` y GA/IVA/ICE (23 claves); la rama `dealer` de `validate_quote_formula_params`, la v1 del seed (`01_base.sql`) y `DealerFormulaParams` ya las tienen; `defaultDealerInputs` es la única que las lee y el ⚙ publica en la serie `dealer`. Lo único que vino de USA fue la copia única de la v1 (migración `20261030120000`). `verify:formulas` ya prueba que publicar USA no mueve dealer.
+
+**Qué se decidió**:
+
+- **Ninguna fórmula nueva, ni SQL, ni seed, ni tipos.** Una v2 de dealer con los mismos valores sólo ensuciaría el historial y movería el literal `-- dealer-v1-params` que fija `dealer-formula-seed.test.ts`; no cambia ninguna cotización guardada (guardan montos planos, `constants_snapshot` y `formula_version_id`; publicar no recalcula). Por eso no hubo commit de datos ni `gen:types` / `gen:sql-snapshot`.
+- **El cotizador de dealer copia la distribución de USA en desktop** (dos columnas, dólares a la izquierda, impuestos IVA · GA · ICE a todo el ancho, «avanzado» debajo). Se conservan las diferencias que son del dominio: título + contenedor, `PolicyCell`, colores de la tarjeta de dealer, sin Invoice/Oficina ni extras de subasta.
+- **«Avanzado» por origen, como China**, no un componente compartido: `AdvancedDealerConfig` es una tercera copia (~200 líneas) pero no toca USA ni China, que no debían cambiar; extraer un compartido habría exigido migrarlas y unificar copy y póliza manual distintos.
+
+**Lo que hay que saber**:
+
+- El e2e cubre que «avanzado» abre su sección, la estructura desktop (posiciones relativas) y que el ⚙ de dealer publica sólo la serie `dealer` (y el de USA sólo la de USA). Lo que publica se deshace con `resetFormulaTo(source, version)` (`e2e/fixtures/db.ts`): `restoreSeedConfig` sólo repone filas que faltan, no versiones archivadas.
+- **Copiar la grilla de USA tal cual rompió el celular.** USA usa `grid-cols-2` también a 390 px porque sus celdas de grúa y transporte no llevan ⚙ ni montos grandes; las de dealer sí, y el rótulo se pisaba con el monto. En dealer esa grilla es `sm:grid-cols-2`, y el e2e fija el celular (apilado y sin desborde). Sigue abierto, y no es de este cambio: «Fee / tax del dealer» a 390 px también pisa su rótulo con el monto (la celda y sus props no se tocaron; no se re-midió sobre el commit anterior).
+- `resetFormulaTo(source, 0)` borra todas las versiones del origen: quien lo llame debe tener la versión de partida leída.
