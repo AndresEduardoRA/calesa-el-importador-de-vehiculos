@@ -289,8 +289,7 @@ afuera:
    Del lado de producto, sin decidir: si conviene un atajo «crear el vehículo USA
    desde esta compra directa» cuando se compra; si el título que escribe el asesor
    debe salir en la tarjeta (hoy sólo sale el título del contenedor, como el
-   Excel); y confirmar con el dueño el redondeo del Excel (se asumió `ROUND(x;0)`;
-   los dos dorados también calzan con decenas).
+   Excel).
 
 **`verify:formulas` falla sobre el seed de producción, y no es de esto (anotado
 2026-10-30).** `pnpm verify:formulas` contra la base reseteada con el seed normal
