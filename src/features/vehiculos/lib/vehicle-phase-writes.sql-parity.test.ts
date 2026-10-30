@@ -129,6 +129,8 @@ const CLOSED_BY_UPDATE: Record<string, string> = {
   public_price_usd: 'set_vehicle_showcase',
   public_price_note: 'set_vehicle_showcase',
   public_slug: 'el trigger vehicles_set_public_slug',
+  source_key:
+    'el trigger trg_vehicles_source_key, que la deriva de source_url (clave de origen)',
 }
 
 /**

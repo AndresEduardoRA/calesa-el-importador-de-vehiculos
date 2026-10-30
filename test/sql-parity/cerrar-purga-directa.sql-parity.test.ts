@@ -32,8 +32,8 @@ const CLOSED = [
 describe('la migración', () => {
   it('es independiente: un solo BEGIN … COMMIT, un DO que sólo mira las tres funciones, y es la última', () => {
     // La siguen 20261009120000_web_revalidate_profiles.sql (el trigger de profiles), 20261010120000_whatsapp_unificado.sql
-    // (sólo datos de profiles) y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions); ninguna toca la papelera.
-    expect(historyFiles().at(-6)).toBe(FILE)
+    // (sólo datos de profiles) y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions) y 20261030150000_clave_origen_vehiculos.sql (la clave de origen de vehicles: columna, trigger e índice; no toca la papelera ni la logística); ninguna toca la papelera.
+    expect(historyFiles().at(-7)).toBe(FILE)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

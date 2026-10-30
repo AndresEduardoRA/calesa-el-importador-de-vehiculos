@@ -8711,6 +8711,7 @@ export type Database = {
           sale_flags: string[]
           sale_status: Database['public']['Enums']['sale_status']
           secondary_damage: string | null
+          source_key: string | null
           source_url: string | null
           title_code: string | null
           transmission: Database['public']['Enums']['transmission_type'] | null
@@ -8776,6 +8777,7 @@ export type Database = {
           sale_flags?: string[]
           sale_status?: Database['public']['Enums']['sale_status']
           secondary_damage?: string | null
+          source_key?: string | null
           source_url?: string | null
           title_code?: string | null
           transmission?: Database['public']['Enums']['transmission_type'] | null
@@ -8841,6 +8843,7 @@ export type Database = {
           sale_flags?: string[]
           sale_status?: Database['public']['Enums']['sale_status']
           secondary_damage?: string | null
+          source_key?: string | null
           source_url?: string | null
           title_code?: string | null
           transmission?: Database['public']['Enums']['transmission_type'] | null
@@ -12194,6 +12197,7 @@ export type Database = {
           vehicle_count: number
         }[]
       }
+      vehicle_source_key: { Args: { p_url: string }; Returns: string }
       vehicle_transport_contact_name: {
         Args: { p_vehicle_id: string }
         Returns: {

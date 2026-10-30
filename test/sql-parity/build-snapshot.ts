@@ -102,6 +102,7 @@ import {
   parsePartQuoteConfigProbe,
   partQuoteConfigProbeSql,
 } from './part-quote-config-probe'
+import { parseSourceKeyProbe, sourceKeyProbeSql } from './source-key-probe'
 import {
   parseVehicleShowcaseProbe,
   vehicleShowcaseProbeSql,
@@ -859,6 +860,10 @@ export function buildSnapshot(): SchemaSnapshot {
     vehicleShowcaseProbe: parseVehicleShowcaseProbe(
       psql(vehicleShowcaseProbeSql()),
     ),
+    // La clave de origen (`vehicles.source_key`): la función contra la tabla de casos de
+    // `source-key.cases.ts`, el trigger, el índice parcial no único que el lookup puede
+    // usar y los permisos de la columna.
+    sourceKeyProbe: parseSourceKeyProbe(psql(sourceKeyProbeSql())),
     // R2 (docs/flujos-por-origen.md §6.2): `logistics.state.transition.any` — quién la
     // trae, que salta la lista de la fase y la de la transición y NO el grafo ni los
     // requisitos, que dueño y admin siguen exentos por rol y que A7 sigue igual.

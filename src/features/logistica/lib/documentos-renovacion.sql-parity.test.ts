@@ -111,6 +111,7 @@ describe('las migraciones', () => {
       '20261030120000_compra_directa_usa.sql',
       '20261030130000_tarjeta_compra_directa_usa.sql',
       '20261030140000_tarjeta_compra_directa_usa_v2.sql',
+      '20261030150000_clave_origen_vehiculos.sql',
     ])
     const statements = enumMigration
       .split('\n')

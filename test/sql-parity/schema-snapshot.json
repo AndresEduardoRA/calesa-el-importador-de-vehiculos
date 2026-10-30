@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:091faeddc3f4921d9dd6ed55441aeadc1475e0ba8688b52e3c10bf5995bae1b9",
+  "migrationsDigest": "sha256:eda16e86c63a2b6fc7043d34a4e7d7fa59e187e7821db3ddc2ea9a574620e0ac",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -23,7 +23,8 @@
     "20261010120000_whatsapp_unificado.sql",
     "20261030120000_compra_directa_usa.sql",
     "20261030130000_tarjeta_compra_directa_usa.sql",
-    "20261030140000_tarjeta_compra_directa_usa_v2.sql"
+    "20261030140000_tarjeta_compra_directa_usa_v2.sql",
+    "20261030150000_clave_origen_vehiculos.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -27909,6 +27910,167 @@
       "usa": true,
       "china": true,
       "office": true
+    }
+  },
+  "sourceKeyProbe": {
+    "acl": {
+      "anonSelect": false,
+      "anonExecute": false,
+      "authenticatedInsert": false,
+      "authenticatedSelect": true,
+      "authenticatedUpdate": false,
+      "authenticatedExecute": true
+    },
+    "index": {
+      "unique": false,
+      "definition": "CREATE INDEX idx_vehicles_source_key ON public.vehicles USING btree (source_key) WHERE ((deleted_at IS NULL) AND (source_key IS NOT NULL))",
+      "lookupUsesIndex": true
+    },
+    "results": [
+      {
+        "key": "copart:12345678",
+        "input": "https://www.copart.com/lot/12345678"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "http://copart.com/lot/12345678"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "copart.com/lot/12345678"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "HTTPS://WWW.COPART.COM/LOT/12345678/"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "https://www.copart.com/lot/12345678/clean-title-honda-civic-2019?intcmp=x&lang=es#fotos"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "https://www.copart.com/lot/12345678?intcmp=x"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "https://m.copart.com/lot/12345678"
+      },
+      {
+        "key": "copart:12345678",
+        "input": "https://www.copart.com:443/lot/12345678"
+      },
+      {
+        "key": "copart:12345678",
+        "input": " \thttps://www.copart.com/lot/12345678\r\n"
+      },
+      {
+        "key": "copart:123456",
+        "input": "https://www.copart.com/lot/123456"
+      },
+      {
+        "key": "copart:123456789",
+        "input": "https://www.copart.com/lot/123456789"
+      },
+      {
+        "key": "iaai:45862440",
+        "input": "https://www.iaai.com/VehicleDetail/45862440~US"
+      },
+      {
+        "key": "iaai:45862440",
+        "input": "http://iaai.com/vehicledetail/45862440~US?rd=1"
+      },
+      {
+        "key": "iaai:45862440",
+        "input": "https://www.iaai.com/VehicleDetail/45862440"
+      },
+      {
+        "key": "iaai:45862440",
+        "input": "https://www.iaai.com/VehicleDetail/45862440/"
+      },
+      {
+        "key": "iaai:45862440",
+        "input": "iaai.com/VehicleDetail/45862440~US#fotos"
+      },
+      {
+        "key": "iaai:45862440",
+        "input": "https://ca.iaai.com/VehicleDetail/45862440~CA"
+      },
+      {
+        "key": null,
+        "input": null
+      },
+      {
+        "key": null,
+        "input": ""
+      },
+      {
+        "key": null,
+        "input": "   "
+      },
+      {
+        "key": null,
+        "input": "hola"
+      },
+      {
+        "key": null,
+        "input": "https://www.copart.com/lotSearchResults?query=honda"
+      },
+      {
+        "key": null,
+        "input": "https://www.copart.com/lot/12345"
+      },
+      {
+        "key": null,
+        "input": "https://www.copart.com/lot/1234567890"
+      },
+      {
+        "key": null,
+        "input": "https://www.copart.com/lot/12345678abc"
+      },
+      {
+        "key": null,
+        "input": "https://www.copart.com/lot?lot=12345678"
+      },
+      {
+        "key": null,
+        "input": "https://www.iaai.com/VehicleDetail/999"
+      },
+      {
+        "key": null,
+        "input": "https://www.iaai.com/lot/12345678"
+      },
+      {
+        "key": null,
+        "input": "https://www.copart.com/VehicleDetail/45862440"
+      },
+      {
+        "key": null,
+        "input": "https://www.manheim.com/lot/12345678"
+      },
+      {
+        "key": null,
+        "input": "https://evilcopart.com/lot/12345678"
+      },
+      {
+        "key": null,
+        "input": "https://copart.com.evil.com/lot/12345678"
+      },
+      {
+        "key": null,
+        "input": "https://copart.com@evil.com/lot/12345678"
+      },
+      {
+        "key": null,
+        "input": "ftp://www.copart.com/lot/12345678"
+      }
+    ],
+    "trigger": {
+      "onInsert": "iaai:45862440",
+      "onClearUrl": null,
+      "insertWithoutUrl": null,
+      "onUpdateToCopart": "copart:12345678",
+      "explicitKeyOverwritten": "copart:87654321",
+      "onUpdateToOtherAuction": null
     }
   },
   "vehicleTransitionAnyProbe": {
