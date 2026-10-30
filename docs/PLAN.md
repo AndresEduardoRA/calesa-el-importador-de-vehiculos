@@ -271,6 +271,16 @@ afuera:
    `assertFinalVehicleLink` / `quotes_final_requires_vehicle` hoy exigen vehículo
    para una venta final.
 
+**Bug existente, sin arreglar: `?vcot=` en una página que no es la 1.** El
+`CotizacionesTab` (USA, China y Oficina) busca la cotización seleccionada
+(`?vcot=<id>`) sólo entre los ítems de la página cargada, y la página es estado
+local (arranca en 1). Con el detalle abierto de una cotización que está en la página
+2, recargar vuelve a la página 1, no la encuentra y la pestaña muestra la lista
+con `vcot` todavía en la URL. Arreglo posible: pedir esa cotización por id
+(`fetchQuoteDetailById`) en vez de buscarla en la página, o guardar la página en la
+URL. Anotado el 2026-10-30; el spec `vehiculo-cotizaciones-tab` lo esquiva abriendo el
+detalle sin recargar.
+
 Además, `use-share-text` del editor (`/compartir/[id]`) arma su texto con `vehicle`
 solo: el texto de una cotización China u Oficina sale sin ficha ahí (en el modal
 sí). `QuoteForShare` ya trae el vehículo de catálogo completo, falta pasarle un

@@ -9,6 +9,13 @@ import {
   STATUS_CLASS,
   STATUS_LABEL,
 } from '@/features/cotizaciones/constants'
+import {
+  chinaAppraisalSections,
+  officeAppraisalSections,
+} from '@/features/cotizaciones/lib/quote-appraisal'
+import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
+import type { AppraisalSection } from '@/features/share/lib/quote-appraisal'
+import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 /**
  * Los campos que necesita el mini-desglose. Se declara estructuralmente porque
@@ -35,6 +42,39 @@ export interface QuoteMiniDetailQuote {
   official_dollar: number
   blue_dollar: number
   show_bob?: boolean | null
+  /** Sólo China (desglose) y Oficina (precio acordado − descuento); USA no los lee. */
+  china_snapshot?: QuoteDetail['china_snapshot'] | undefined
+  discount_usd?: number | null | undefined
+}
+
+/**
+ * Las filas del desglose según el origen. China y Oficina usan las MISMAS
+ * secciones que el Desglose del drawer (`chinaAppraisalSections` /
+ * `officeAppraisalSections`): mismos conceptos y rótulos, sin un criterio
+ * propio. USA conserva sus cinco filas de siempre.
+ */
+function breakdownSections(quote: QuoteMiniDetailQuote): AppraisalSection[] {
+  if (quote.import_source === 'china') {
+    return chinaAppraisalSections(quote.china_snapshot ?? null)
+  }
+  if (quote.import_source === 'office') {
+    return officeAppraisalSections({
+      fob_or_msrp: quote.fob_or_msrp ?? 0,
+      discount_usd: quote.discount_usd ?? null,
+    })
+  }
+  return [
+    {
+      title: '',
+      items: [
+        { label: 'Remate / precio', value: quote.auction ?? 0 },
+        { label: 'Valor tabla (FOB/MSRP)', value: quote.fob_or_msrp ?? 0 },
+        { label: 'CIF', value: quote.computed_cif ?? 0 },
+        { label: 'Impuestos', value: quote.computed_tax_total ?? 0 },
+        { label: 'Póliza', value: quote.computed_policy ?? 0 },
+      ],
+    },
+  ]
 }
 
 /**
@@ -49,13 +89,20 @@ export function QuoteMiniDetail({
   quote: QuoteMiniDetailQuote
   live: boolean
 }) {
-  const rows: { label: string; value: number | null }[] = [
-    { label: 'Remate / precio', value: quote.auction },
-    { label: 'Valor tabla (FOB/MSRP)', value: quote.fob_or_msrp },
-    { label: 'CIF', value: quote.computed_cif },
-    { label: 'Impuestos', value: quote.computed_tax_total },
-    { label: 'Póliza', value: quote.computed_policy },
-  ]
+  const sections = breakdownSections(quote)
+  const isOffice = quote.import_source === 'office'
+  // China: el paralelo sale del snapshot y el oficial se deriva de él (como el
+  // drawer). Oficina: un solo total, sin distinción oficial/paralelo.
+  const isChina = quote.import_source === 'china'
+  const cs = quote.china_snapshot ?? null
+  const totalParallel = isChina
+    ? typeof cs?.['total_usd'] === 'number'
+      ? cs['total_usd']
+      : quote.computed_total_usd_blue
+    : quote.computed_total_usd_blue
+  const totalOfficial = isChina
+    ? chinaNominalTotalUsd(cs)
+    : quote.computed_total_usd
 
   return (
     <div className="space-y-3">
@@ -88,35 +135,63 @@ export function QuoteMiniDetail({
         )}
       </div>
 
-      <div className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3">
-        <div className="divide-y divide-(--color-line) text-sm">
-          {rows.map((r) => (
-            <div
-              key={r.label}
-              className="flex items-center justify-between gap-2 py-1.5"
-            >
-              <span>{r.label}</span>
-              <span className="font-medium tabular-nums">
-                {fmtUsd(r.value ?? 0, live)}
-              </span>
-            </div>
-          ))}
+      {sections.map((section) => (
+        <div
+          key={section.title}
+          className="rounded-lg border border-(--color-line) bg-(--color-surface-2) p-3"
+        >
+          {section.title && (
+            <p className="mb-1 text-xs font-semibold text-(--color-ink-soft)">
+              {section.title}
+            </p>
+          )}
+          <div className="divide-y divide-(--color-line) text-sm">
+            {section.items.map((r) => (
+              <div
+                key={r.label}
+                className="flex items-center justify-between gap-2 py-1.5"
+              >
+                <span className="min-w-0">
+                  {r.label}
+                  {r.hint && (
+                    <span className="ml-1.5 text-xs text-(--color-ink-faint)">
+                      ({r.hint})
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">
+                  {fmtUsd(r.value ?? 0, live)}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      ))}
 
       <div className="rounded-lg border border-(--color-copper)/30 bg-(--color-copper)/5 p-3 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <span>Total (paralelo)</span>
-          <span className="font-semibold tabular-nums">
-            {fmtUsd(quote.computed_total_usd_blue ?? 0, live)}
-          </span>
-        </div>
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <span>Total (oficial)</span>
-          <span className="font-semibold tabular-nums">
-            {fmtUsd(quote.computed_total_usd ?? 0, live)}
-          </span>
-        </div>
+        {isOffice ? (
+          <div className="flex items-center justify-between gap-2">
+            <span>Total</span>
+            <span className="font-semibold tabular-nums">
+              {fmtUsd(quote.computed_total_usd ?? 0, live)}
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span>Total (paralelo)</span>
+              <span className="font-semibold tabular-nums">
+                {fmtUsd(totalParallel ?? 0, live)}
+              </span>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span>Total (oficial)</span>
+              <span className="font-semibold tabular-nums">
+                {fmtUsd(totalOfficial ?? 0, live)}
+              </span>
+            </div>
+          </>
+        )}
         {quote.show_bob !== false && (
           <div className="mt-1 flex items-center justify-between gap-2">
             <span>Total en bolivianos</span>

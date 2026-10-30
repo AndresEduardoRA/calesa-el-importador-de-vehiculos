@@ -38,6 +38,21 @@ const QUOTE_BASE_COLUMNS = [
 const VEHICLE_EMBED =
   'vehicle:vehicles(id, name, lot, year, vin, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, yard_time_zone, color, mileage, transmission, engine_type, cylinders, drivetrain, fuel_type, primary_damage, secondary_damage, has_key, run_and_drive, title_code, auction_note)'
 
+/** Modelo China enlazado con sus fotos (se acotan a la portada con `onlyCoverPhoto`). */
+const CATALOG_COVER_EMBED =
+  'catalogCover:catalog_vehicles(description, year, images:catalog_vehicle_images(url, sort_order))'
+
+/**
+ * `QUOTE_LINKS_SELECT` más lo mínimo para la portada de un vehículo China u
+ * Oficina (nombre, año y fotos), sin el resto del detalle: es lo que lee la
+ * pestaña Cotizaciones de sus fichas. Va con `onlyCoverPhoto`.
+ */
+export const QUOTE_LINKS_COVER_SELECT = [
+  QUOTE_BASE_COLUMNS.join(', '),
+  CATALOG_COVER_EMBED,
+  'office:office_vehicles(id, title, year, images:office_vehicle_images(url, sort_order))',
+].join(', ')
+
 /**
  * Forma corriente (`QuoteWithLinks`): sin moderación y **sin** el embed del
  * vehículo, porque quien la usa ya lo tiene por contexto.
@@ -61,7 +76,7 @@ export const QUOTE_DETAIL_SELECT = [
   VEHICLE_EMBED,
   // Las fotos de ambos embeds sólo sirven para la PORTADA de la card y del drawer:
   // `onlyCoverPhoto` las acota a una por fila en el listado.
-  'catalogCover:catalog_vehicles(description, year, images:catalog_vehicle_images(url, sort_order))',
+  CATALOG_COVER_EMBED,
   'office:office_vehicles(id, title, brand, model, year, price_usd, status, images:office_vehicle_images(url, sort_order))',
   'reporter:profiles!quotes_reported_by_fkey(full_name)',
 ].join(', ')

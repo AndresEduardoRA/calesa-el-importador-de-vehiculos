@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/client'
 import { escapeLikePattern } from '@/lib/search-pattern'
 import {
   onlyCoverPhoto,
-  QUOTE_DETAIL_SELECT,
+  QUOTE_LINKS_COVER_SELECT,
   QUOTE_LINKS_SELECT,
 } from '@/features/cotizaciones/queries/quote-select'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
@@ -44,9 +44,11 @@ type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
  *
  * - **USA** usa `QUOTE_LINKS_SELECT`, que omite el embed del vehículo a propósito
  *   (la pantalla ya lo tiene): se reinyecta el `vehicle` de contexto en cada fila.
- * - **China y Oficina** usan el MISMO `QUOTE_DETAIL_SELECT` que el listado de
- *   `/cotizaciones`, con la portada acotada por `onlyCoverPhoto`; el vehículo de
- *   catálogo vive en sus propios embeds, así que `vehicle` queda `null`.
+ * - **China y Oficina** usan `QUOTE_LINKS_COVER_SELECT`: las columnas de
+ *   `QUOTE_LINKS_SELECT` más la portada (los embeds del listado de
+ *   `/cotizaciones`, acotados por `onlyCoverPhoto`), sin el resto del detalle que
+ *   las filas no leen. El vehículo de catálogo vive en sus propios embeds, así
+ *   que `vehicle` queda `null`.
  *
  * Lanza si la lectura falla: quien llama decide cómo decirlo.
  */
@@ -67,7 +69,7 @@ export async function fetchQuotesByLink({
 
   let query = supabase
     .from('quotes')
-    .select(isUsa ? QUOTE_LINKS_SELECT : QUOTE_DETAIL_SELECT, {
+    .select(isUsa ? QUOTE_LINKS_SELECT : QUOTE_LINKS_COVER_SELECT, {
       count: 'exact',
     })
     .eq(link.column, isUsa ? link.vehicle.id : link.id)

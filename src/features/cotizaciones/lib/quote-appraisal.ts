@@ -208,12 +208,14 @@ export function buildAppraisalData(
   }
 }
 
-/** Cotización China — desde `china_snapshot` (valores históricos, no se recalculan). */
-export function buildChinaAppraisalData(
-  quote: QuoteDetail,
-  opts: BuildOpts,
-): QuoteAppraisalData {
-  const cs = quote.china_snapshot
+/**
+ * Las secciones del desglose de una cotización China, desde `china_snapshot`.
+ * Una sola fuente: el Desglose del drawer y el mini-desglose de la pestaña
+ * Cotizaciones de la ficha leen de acá, así no hay dos criterios.
+ */
+export function chinaAppraisalSections(
+  cs: QuoteDetail['china_snapshot'],
+): AppraisalSection[] {
   const constantsUsed =
     (cs?.['constants_used'] as Record<string, unknown> | undefined) ?? null
 
@@ -259,6 +261,16 @@ export function buildChinaAppraisalData(
       ],
     },
   ]
+  return sections
+}
+
+/** Cotización China — desde `china_snapshot` (valores históricos, no se recalculan). */
+export function buildChinaAppraisalData(
+  quote: QuoteDetail,
+  opts: BuildOpts,
+): QuoteAppraisalData {
+  const cs = quote.china_snapshot
+  const sections = chinaAppraisalSections(cs)
 
   return {
     quoteId: quote.id,
@@ -302,6 +314,25 @@ export function buildChinaAppraisalData(
 }
 
 /**
+ * La sección del desglose de una venta de Oficina: precio acordado menos el
+ * descuento, sin póliza. Compartida por el drawer y el mini-desglose.
+ */
+export function officeAppraisalSections(
+  quote: Pick<QuoteDetail, 'fob_or_msrp' | 'discount_usd'>,
+): AppraisalSection[] {
+  const discount = quote.discount_usd ?? 0
+  return [
+    {
+      title: 'Venta en oficina',
+      items: [
+        { label: 'Precio acordado', value: quote.fob_or_msrp },
+        ...(discount > 0 ? [{ label: 'Descuento', value: -discount }] : []),
+      ],
+    },
+  ]
+}
+
+/**
  * Cotización de OFICINA — desde las columnas planas (no hay snapshot).
  *
  * Una sola sección: no hay importación que desglosar, solo el precio acordado y
@@ -313,19 +344,8 @@ export function buildOfficeAppraisalData(
   quote: QuoteDetail,
   opts: BuildOpts,
 ): QuoteAppraisalData {
-  const discount = quote.discount_usd ?? 0
-  const agreed = quote.fob_or_msrp
   const totalUsd = quote.computed_total_usd ?? 0
-
-  const sections: AppraisalSection[] = [
-    {
-      title: 'Venta en oficina',
-      items: [
-        { label: 'Precio acordado', value: agreed },
-        ...(discount > 0 ? [{ label: 'Descuento', value: -discount }] : []),
-      ],
-    },
-  ]
+  const sections = officeAppraisalSections(quote)
 
   // El boliviano va al TC del selector, igual que la tarjeta de exportación: si
   // se leyera `computed_total_bob` (canónica, siempre al paralelo), en modo

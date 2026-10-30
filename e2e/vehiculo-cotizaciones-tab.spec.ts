@@ -4,6 +4,8 @@ import {
   cleanupOrigenFotos,
   createOrigenFotosFixture,
   OF_COVER_URL,
+  OF_OFFICE_AGREED,
+  OF_OFFICE_DISCOUNT,
   type OrigenFotosFixture,
 } from './fixtures/db'
 
@@ -107,7 +109,12 @@ for (const origin of ['china', 'oficina'] as const) {
       // El detalle: el mini-desglose y las acciones de siempre, en la misma pestaña.
       await item.click()
       await expect(page.getByRole('button', { name: 'Volver' })).toBeVisible()
-      await expect(page.getByText('Total (paralelo)')).toBeVisible()
+      // Oficina tiene un solo total; China, paralelo y oficial.
+      await expect(
+        page.getByText(origin === 'oficina' ? 'Total' : 'Total (paralelo)', {
+          exact: true,
+        }),
+      ).toBeVisible()
       const share = page.getByRole('button', { name: 'Compartir' })
       await expect(share).toBeVisible()
       await expect(page.getByRole('button', { name: 'Editar' })).toBeVisible()
@@ -223,5 +230,89 @@ test.describe('vacío', () => {
     await expect(
       page.getByText('Todavía no hay cotizaciones de este modelo.'),
     ).toBeVisible()
+  })
+})
+
+test.describe('mini-desglose por origen', () => {
+  /** La fila de un concepto del desglose, con su monto. */
+  function row(page: Page, label: string) {
+    return page
+      .locator('div.flex.items-center.justify-between')
+      .filter({ hasText: label })
+      .last()
+  }
+
+  test('China: las filas y rótulos del Desglose del drawer, con sus montos', async ({
+    page,
+  }) => {
+    await openFicha(page, entries().china)
+    // La cotización del fixture (con el desglose sembrado) es la más vieja: página 2, la última.
+    await page.getByRole('button', { name: /Siguiente/ }).click()
+    await expect(page.getByText('Página 2 de 2')).toBeVisible()
+    await page
+      .locator('button.text-left')
+      .filter({ hasText: /Vigente|Activ/i })
+      .last()
+      .click()
+    await expect(page.getByRole('button', { name: 'Volver' })).toBeVisible()
+
+    for (const [label, amount] of [
+      ['Compra en China', '15,000'],
+      ['Documentos de exportación', '300'],
+      ['Transferencia a China', '150'],
+      ['Grúa', '200'],
+      ['Transporte', '1,800'],
+      ['Comisión logística', '500'],
+      ['Documentos de ingreso', '250'],
+      ['GA + IVA + ICE + despacho', '2,400'],
+    ] as const) {
+      await expect(row(page, label)).toContainText(amount)
+    }
+    await expect(page.getByText('Compra y exportación en China')).toBeVisible()
+    await expect(page.getByText('Nacionalización (póliza)')).toBeVisible()
+    // Paralelo del snapshot (21 000) y oficial derivado de sus componentes (20 600).
+    await expect(row(page, 'Total (paralelo)')).toContainText('21,000')
+    await expect(row(page, 'Total (oficial)')).toContainText('20,600')
+    // Nada de USA.
+    for (const usa of ['Remate / precio', 'Valor tabla (FOB/MSRP)', 'Póliza']) {
+      await expect(page.getByText(usa, { exact: true })).toHaveCount(0)
+    }
+    await page.screenshot({
+      path: `${SHOTS}/china-mini-desglose.png`,
+      fullPage: true,
+    })
+  })
+
+  test('Oficina: precio acordado − descuento, sin póliza ni filas de USA', async ({
+    page,
+  }) => {
+    await openFicha(page, entries().oficina)
+    await firstItem(page).click()
+    await expect(page.getByRole('button', { name: 'Volver' })).toBeVisible()
+
+    await expect(page.getByText('Venta en oficina')).toBeVisible()
+    await expect(row(page, 'Precio acordado')).toContainText(
+      OF_OFFICE_AGREED.toLocaleString('en-US'),
+    )
+    await expect(row(page, 'Descuento')).toContainText(
+      OF_OFFICE_DISCOUNT.toLocaleString('en-US'),
+    )
+    // Un solo total: no hay oficial/paralelo distintos.
+    await expect(row(page, 'Total')).toBeVisible()
+    for (const other of [
+      'Remate / precio',
+      'Valor tabla (FOB/MSRP)',
+      'Póliza',
+      'CIF',
+      'Impuestos',
+      'Total (paralelo)',
+      'Total (oficial)',
+    ]) {
+      await expect(page.getByText(other, { exact: true })).toHaveCount(0)
+    }
+    await page.screenshot({
+      path: `${SHOTS}/oficina-mini-desglose.png`,
+      fullPage: true,
+    })
   })
 })

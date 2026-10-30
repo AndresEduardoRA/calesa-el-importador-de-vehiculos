@@ -7042,6 +7042,29 @@ const OF_OTHER_URLS = [
   '/img/logo_ip-dark.png?e2e=foto3',
 ]
 
+/**
+ * Montos sembrados de cero distinto, uno por concepto, para que un rótulo mal puesto o una fila de
+ * otro origen no pase por casualidad. La suma nominal de China es 20 600 (`chinaNominalTotalUsd`).
+ */
+export const OF_CHINA_SNAPSHOT = {
+  purchase_china: 15000,
+  export_docs: 300,
+  transfer: 150,
+  crane: 200,
+  transport: 1800,
+  logistics_commission: 500,
+  entry_docs: 250,
+  policy_usd: 2400,
+  total_usd: 21000,
+  constants_used: {
+    quote_china_ga_percent: 0.1,
+    quote_china_iva_percent: 0.14,
+    quote_china_ice_percent: 0.18,
+  },
+}
+export const OF_OFFICE_AGREED = 25000
+export const OF_OFFICE_DISCOUNT = 1500
+
 export interface OrigenFotosFixture {
   /** China con tres fotos y su ficha técnica sembrada. */
   china: { quoteId: string; title: string }
@@ -7151,22 +7174,40 @@ export function createOrigenFotosFixture(): OrigenFotosFixture {
     source: 'china' | 'office',
     tag: string,
     link: { catalog?: string; office?: string },
+    amounts: {
+      china_snapshot?: object
+      fob_or_msrp?: number
+      discount_usd?: number
+    } = {},
   ) => {
     const title = `${OF_PREFIX} ${tag} ${ts}`
     const id = psql(`
       insert into quotes (created_by, import_source, kind, status, title,
                           catalog_vehicle_id, office_vehicle_id,
-                          computed_total_usd, computed_total_usd_blue, computed_total_bob, computed_cif, computed_fees)
+                          computed_total_usd, computed_total_usd_blue, computed_total_bob, computed_cif, computed_fees,
+                          fob_or_msrp, discount_usd, china_snapshot)
       values ('${ownerId}', '${source}', 'preliminary', 'active', '${title}',
               ${link.catalog ? `'${link.catalog}'` : 'null'}, ${link.office ? `'${link.office}'` : 'null'},
-              23450.50, 23450.50, 163500, 19800, 1250)
+              23450.50, 23450.50, 163500, 19800, 1250,
+              ${amounts.fob_or_msrp ?? 0}, ${amounts.discount_usd ?? 'null'},
+              ${amounts.china_snapshot ? `'${JSON.stringify(amounts.china_snapshot)}'::jsonb` : 'null'})
       returning id`)
     return { quoteId: id, title }
   }
 
   const fx: OrigenFotosFixture = {
-    china: quote('china', 'china con fotos', { catalog: chinaId }),
-    office: quote('office', 'oficina con fotos', { office: officeId }),
+    china: quote(
+      'china',
+      'china con fotos',
+      { catalog: chinaId },
+      { china_snapshot: OF_CHINA_SNAPSHOT },
+    ),
+    office: quote(
+      'office',
+      'oficina con fotos',
+      { office: officeId },
+      { fob_or_msrp: OF_OFFICE_AGREED, discount_usd: OF_OFFICE_DISCOUNT },
+    ),
     chinaNoPhotos: quote('china', 'china sin fotos', { catalog: noPhotosId }),
     chinaTrashed: quote('china', 'china en papelera', { catalog: trashedId }),
     chinaNoVehicle: quote('china', 'china sin vehiculo', {}),
