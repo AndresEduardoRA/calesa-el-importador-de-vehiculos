@@ -208,10 +208,43 @@ export function useDealerQuote({
     router.push(returnTo ?? `/cotizaciones?quote=${quoteId}`)
   }
 
+  // ── Config avanzada modificada ──────────────────────────────────────────
+  const advancedModified =
+    state.flete !== defaults.flete ||
+    state.sure_percent !== defaults.sure_percent ||
+    state.gto_pto !== defaults.gto_pto ||
+    state.gto_garage !== defaults.gto_garage ||
+    state.utility !== defaults.utility ||
+    state.policy_garage_invoice !== defaults.policy_garage_invoice ||
+    state.policy_agencia !== defaults.policy_agencia ||
+    state.policy_gas_and_sao !== defaults.policy_gas_and_sao ||
+    state.policy_sales_invoice !== defaults.policy_sales_invoice ||
+    state.policy_storage !== defaults.policy_storage
+
+  function resetAdvanced() {
+    update({
+      flete: defaults.flete,
+      sure_percent: defaults.sure_percent,
+      gto_pto: defaults.gto_pto,
+      gto_garage: defaults.gto_garage,
+      utility: defaults.utility,
+      ga_percent: defaults.ga_percent,
+      iva_percent: defaults.iva_percent,
+      ice_percent: defaults.ice_percent,
+      policy_garage_invoice: defaults.policy_garage_invoice,
+      policy_agencia: defaults.policy_agencia,
+      policy_gas_and_sao: defaults.policy_gas_and_sao,
+      policy_sales_invoice: defaults.policy_sales_invoice,
+      policy_storage: defaults.policy_storage,
+    })
+  }
+
   return {
     defaults,
     state,
     update,
+    advancedModified,
+    resetAdvanced,
     setContainer,
     computed,
     cardContext,

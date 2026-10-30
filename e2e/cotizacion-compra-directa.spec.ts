@@ -3,6 +3,8 @@ import {
   cleanupCompraDirecta,
   COMPRA_DIRECTA_PREFIX,
   readCompraDirecta,
+  readPublishedFormulaParam,
+  resetFormulaTo,
 } from './fixtures/db'
 
 /**
@@ -613,6 +615,177 @@ test.describe('Compra directa USA — el cotizador', () => {
     )
     expect(overflow).toBeLessThanOrEqual(0)
     await page.screenshot({ path: `${SHOTS}/cabecera-390.png` })
+  })
+})
+
+test.describe('Compra directa USA — estructura de USA y «avanzado» propio', () => {
+  // Lo que publica un ⚙ en estos tests se deshace: dealer vuelve a su v1 y USA a la que tenía.
+  let usaVersion = 0
+  test.beforeAll(() => {
+    usaVersion = readPublishedFormulaParam('usa', 'quote_flete')?.version ?? 0
+  })
+  test.afterAll(() => {
+    resetFormulaTo('dealer', 1)
+    // Sin versión leída no se toca USA: `resetFormulaTo(…, 0)` borraría todas.
+    if (usaVersion > 0) {
+      resetFormulaTo('usa', usaVersion)
+    }
+  })
+
+  test('desktop: misma estructura que USA (columnas, impuestos a todo el ancho, «avanzado» debajo)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openDealer(page)
+    const box = async (name: string) => {
+      const b = await page
+        .getByRole('button', { name, exact: true })
+        .first()
+        .boundingBox()
+      expect(b, name).not.toBeNull()
+      return b!
+    }
+    const official = await box('Dólar oficial (Bs)')
+    const paralelo = await box('Dólar paralelo (Bs)')
+    const tabla = await box('Valor tabla')
+    const dealer = await box('Precio del dealer')
+    const poliza = await box('Nacionalización (USD)')
+    const iva = await box('IVA %')
+    const ga = await box('GA %')
+    const ice = await box('ICE %')
+    const avanzado = await page
+      .getByRole('button', { name: /avanzado/ })
+      .boundingBox()
+
+    // Los dos dólares y el valor tabla van en la columna izquierda; el lado EE. UU. y la póliza,
+    // en la derecha.
+    expect(dealer.x).toBeGreaterThan(tabla.x + tabla.width / 2)
+    expect(paralelo.x).toBeLessThan(dealer.x)
+    expect(official.x).toBeLessThan(dealer.x)
+    expect(poliza.x).toBeGreaterThan(tabla.x + tabla.width / 2)
+    // Los impuestos: una sola fila (IVA · GA · ICE) por debajo de las dos columnas.
+    expect(Math.abs(iva.y - ga.y)).toBeLessThan(2)
+    expect(Math.abs(ga.y - ice.y)).toBeLessThan(2)
+    expect(iva.x).toBeLessThan(ga.x)
+    expect(ga.x).toBeLessThan(ice.x)
+    expect(iva.y).toBeGreaterThan(poliza.y + poliza.height)
+    // «avanzado», a todo el ancho, debajo de los impuestos.
+    expect(avanzado).not.toBeNull()
+    expect(avanzado!.y).toBeGreaterThan(iva.y + iva.height)
+  })
+
+  test('celular (390 px): una sola columna, Grúa y Transporte apilados, sin desborde', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openDealer(page)
+    const box = async (name: string) => {
+      const b = await page
+        .getByRole('button', { name, exact: true })
+        .first()
+        .boundingBox()
+      expect(b, name).not.toBeNull()
+      return b!
+    }
+    const grua = await box('Grúa')
+    const transporte = await box('Transporte')
+    const iva = await box('IVA %')
+    // Apilados (no lado a lado: con el ⚙ y el monto se pisaban con el rótulo).
+    expect(transporte.y).toBeGreaterThanOrEqual(grua.y + grua.height)
+    expect(Math.abs(transporte.x - grua.x)).toBeLessThan(2)
+    // Los impuestos también van uno por fila.
+    const ga = await box('GA %')
+    expect(ga.y).toBeGreaterThanOrEqual(iva.y + iva.height)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+
+  test('«avanzado» abre su sección con las diez constantes de la póliza', async ({
+    page,
+  }) => {
+    await openDealer(page)
+    await page.getByRole('button', { name: /avanzado/ }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Configuración avanzada' }),
+    ).toBeVisible()
+    await expect(page.getByText('Componentes CIF')).toBeVisible()
+    await expect(page.getByText('Póliza', { exact: true })).toBeVisible()
+    for (const label of [
+      'Flete marítimo (USD)',
+      '% Seguro',
+      'Gastos PTO (USD)',
+      'Gastos garaje (USD)',
+      'Utilidad (USD)',
+      'Factura garaje',
+      'Agencia',
+      'Gas y SAO',
+      'Factura ventas',
+      'Almacenaje',
+    ]) {
+      await expect(
+        page.getByRole('button', { name: label, exact: true }),
+      ).toBeVisible()
+    }
+    await page.screenshot({ path: `${SHOTS}/avanzado.png` })
+  })
+
+  test('el ⚙ de «avanzado» en dealer publica sólo la fórmula de dealer: USA y China no se mueven', async ({
+    page,
+  }) => {
+    resetFormulaTo('dealer', 1)
+    const before = {
+      dealer: readPublishedFormulaParam('dealer', 'quote_flete'),
+      usa: readPublishedFormulaParam('usa', 'quote_flete'),
+      china: readPublishedFormulaParam('china', 'quote_flete'),
+    }
+    expect(before.dealer?.version).toBe(1)
+    const newFlete = (before.dealer?.value ?? 0) + 50
+
+    await openDealer(page)
+    await page.getByRole('button', { name: /avanzado/ }).click()
+    await page
+      .getByRole('button', { name: /Editar el valor por defecto de Flete/ })
+      .click()
+    await expect(
+      page.getByRole('heading', {
+        name: /Valor por defecto — Flete marítimo · Compra directa USA/,
+      }),
+    ).toBeVisible()
+    await page.getByLabel('Nuevo valor por defecto').fill(String(newFlete))
+    await page.getByRole('button', { name: 'Guardar por defecto' }).click()
+    await expect(
+      page.getByText(/Flete marítimo actualizado en Compra directa USA/),
+    ).toBeVisible()
+
+    expect(readPublishedFormulaParam('dealer', 'quote_flete')).toEqual({
+      version: 2,
+      value: newFlete,
+    })
+    expect(readPublishedFormulaParam('usa', 'quote_flete')).toEqual(before.usa)
+    expect(readPublishedFormulaParam('china', 'quote_flete')).toEqual(
+      before.china,
+    )
+
+    // Y al revés: el ⚙ de «avanzado» en USA publica la de USA y deja dealer en su v2.
+    await page.goto('/cotizaciones/nuevo?source=usa')
+    await page.getByRole('button', { name: /avanzado/ }).click()
+    await page
+      .getByRole('button', { name: /Editar el valor por defecto de Flete/ })
+      .click()
+    await page.getByLabel('Nuevo valor por defecto').fill(String(newFlete + 7))
+    await page.getByRole('button', { name: 'Guardar por defecto' }).click()
+    await expect(
+      page.getByText(/Flete marítimo actualizado en USA$/),
+    ).toBeVisible()
+    expect(readPublishedFormulaParam('dealer', 'quote_flete')).toEqual({
+      version: 2,
+      value: newFlete,
+    })
+    expect(readPublishedFormulaParam('usa', 'quote_flete')?.value).toBe(
+      newFlete + 7,
+    )
   })
 })
 

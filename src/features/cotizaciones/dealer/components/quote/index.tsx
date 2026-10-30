@@ -43,6 +43,7 @@ import {
 import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
 import type { CardContext } from '@/features/share/quote-card-definition'
 import { useDealerQuote } from '@/features/cotizaciones/dealer/hooks/use-dealer-quote'
+import { AdvancedDealerConfig } from '@/features/cotizaciones/dealer/components/quote/advanced-dealer-config'
 import { DealerTotalCard } from '@/features/cotizaciones/dealer/components/quote/dealer-total-card'
 import type { AppSettings } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -70,9 +71,12 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  * lo único que lo identifica— y sólo preventa: cuando se compra, se crea el
  * vehículo USA y la final se cotiza ahí.
  *
- * Dos columnas, como el Excel: la nacionalización (al cambio OFICIAL, con el
- * motor de póliza de USA o un monto manual) y el lado Estados Unidos (al
- * PARALELO, con transporte y export híbrido según el contenedor).
+ * Misma estructura que el cotizador USA en desktop (dos columnas, impuestos a
+ * todo el ancho y «avanzado» debajo): a la izquierda tipos de cambio, valor
+ * tabla y factor DP; a la derecha el lado Estados Unidos (al PARALELO, con
+ * transporte y export híbrido según el contenedor) y la póliza (al cambio
+ * OFICIAL, con el motor de póliza de USA o un monto manual). Los ⚙ de este
+ * cotizador escriben en la serie de fórmula `dealer`, nunca en la de USA.
  */
 export function DealerQuote({
   settings,
@@ -116,6 +120,8 @@ export function DealerQuote({
     defaults,
     state,
     update,
+    advancedModified,
+    resetAdvanced,
     setContainer,
     computed,
     cardContext,
@@ -171,6 +177,75 @@ export function DealerQuote({
       : 'quote_dealer_hybrid_export_40'
   const hybridRemoved = state.hybrid_export_cost === null
 
+  // IVA e ICE comparten la misma base (CIF + GA).
+  const taxCells = (
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <XCell
+        label="IVA %"
+        value={state.iva_percent}
+        onChange={(v) => update({ iva_percent: v })}
+        defaultValue={defaults.iva_percent}
+        format="pct"
+        inputStep={0.001}
+        formulaValue={poliza.computed_tax_iva}
+        onFormulaChange={(v) =>
+          update({
+            iva_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.iva_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto IVA en USD (recalcula el %)"
+        onHelp={() => setTaxHelpOpen(true)}
+        defaultSetting={{ key: 'quote_iva_percent', label: 'IVA' }}
+        {...policyCellProps}
+      />
+      <XCell
+        label="GA %"
+        value={state.ga_percent}
+        onChange={(v) => update({ ga_percent: v })}
+        defaultValue={defaults.ga_percent}
+        format="pct"
+        inputStep={0.001}
+        formulaValue={poliza.computed_tax_ga}
+        onFormulaChange={(v) =>
+          update({
+            ga_percent:
+              poliza.computed_cif > 0
+                ? v / poliza.computed_cif
+                : state.ga_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto GA en USD (recalcula el %)"
+        onHelp={() => setTaxHelpOpen(true)}
+        defaultSetting={{ key: 'quote_ga_percent', label: 'GA' }}
+        {...policyCellProps}
+      />
+      <XCell
+        label="ICE %"
+        value={state.ice_percent}
+        onChange={(v) => update({ ice_percent: v })}
+        defaultValue={defaults.ice_percent}
+        format="pct"
+        color="green"
+        inputStep={0.001}
+        formulaValue={poliza.computed_tax_ice}
+        onFormulaChange={(v) =>
+          update({
+            ice_percent:
+              taxBaseAfterGa > 0 ? v / taxBaseAfterGa : state.ice_percent,
+          })
+        }
+        formulaFormat="usd"
+        formulaHint="Editar monto ICE en USD (recalcula el %)"
+        onHelp={() => setTaxHelpOpen(true)}
+        defaultSetting={{ key: 'quote_ice_percent', label: 'ICE' }}
+        {...policyCellProps}
+      />
+    </div>
+  )
+
   const totalCard = (
     <DealerTotalCard
       computed={computed}
@@ -216,7 +291,7 @@ export function DealerQuote({
         </span>
       </div>
 
-      <div className="card space-y-4 p-5">
+      <div className="card space-y-3 p-5">
         <QuoteTitleField
           title={state.title}
           onTitleChange={(t) => update({ title: t })}
@@ -240,49 +315,49 @@ export function DealerQuote({
           />
         </div>
 
-        {/* Los dos tipos de cambio, a lo ancho: los usan las dos columnas. */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <XCell
-            label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
-            value={state.official_dollar}
-            onChange={(v) => update({ official_dollar: v })}
-            defaultValue={defaults.official_dollar}
-            format="raw"
-            inputStep={0.01}
-            color="yellow"
-            defaultSetting={{
-              key: 'quote_official_dollar',
-              label: 'Dólar oficial',
-            }}
-            {...(effExchangeMode === 'unified'
-              ? {
-                  disabledReason:
-                    'No aplica en modo unificado: un solo dólar (el paralelo)',
-                }
-              : {})}
-          />
-          <XCell
-            label={
-              live ? `Dólar ${blueFieldWord}` : `Dólar ${blueFieldWord} (Bs)`
-            }
-            value={state.blue_dollar}
-            onChange={(v) => update({ blue_dollar: v })}
-            defaultValue={defaults.blue_dollar}
-            format="raw"
-            inputStep={0.01}
-            color="yellow"
-            defaultSetting={{
-              key: 'quote_blue_dollar',
-              label: `Dólar ${blueFieldWord}`,
-            }}
-          />
-        </div>
-
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          {/* ── Nacionalización (al oficial) ─────────────────────────────── */}
+          {/* ── Izquierda: tipos de cambio, valor tabla y factor DP ───────── */}
           <div className="flex h-full flex-col">
             <div className="space-y-3">
-              <SectionTitle>Nacionalización · al cambio oficial</SectionTitle>
+              {/* Tipos de cambio */}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <XCell
+                  label={live ? 'Dólar oficial' : 'Dólar oficial (Bs)'}
+                  value={state.official_dollar}
+                  onChange={(v) => update({ official_dollar: v })}
+                  defaultValue={defaults.official_dollar}
+                  format="raw"
+                  inputStep={0.01}
+                  color="yellow"
+                  defaultSetting={{
+                    key: 'quote_official_dollar',
+                    label: 'Dólar oficial',
+                  }}
+                  {...(effExchangeMode === 'unified'
+                    ? {
+                        disabledReason:
+                          'No aplica en modo unificado: un solo dólar (el paralelo)',
+                      }
+                    : {})}
+                />
+                <XCell
+                  label={
+                    live
+                      ? `Dólar ${blueFieldWord}`
+                      : `Dólar ${blueFieldWord} (Bs)`
+                  }
+                  value={state.blue_dollar}
+                  onChange={(v) => update({ blue_dollar: v })}
+                  defaultValue={defaults.blue_dollar}
+                  format="raw"
+                  inputStep={0.01}
+                  color="yellow"
+                  defaultSetting={{
+                    key: 'quote_blue_dollar',
+                    label: `Dólar ${blueFieldWord}`,
+                  }}
+                />
+              </div>
 
               <XCell
                 label="Valor tabla"
@@ -349,117 +424,13 @@ export function DealerQuote({
                   </div>
                 )}
               </div>
-
-              {/* En la columna (xl) cada impuesto va en su fila: en tres
-                  columnas de media tarjeta el rótulo se pisaba con el monto. */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-1">
-                <XCell
-                  label="GA %"
-                  value={state.ga_percent}
-                  onChange={(v) => update({ ga_percent: v })}
-                  defaultValue={defaults.ga_percent}
-                  format="pct"
-                  inputStep={0.001}
-                  formulaValue={poliza.computed_tax_ga}
-                  onFormulaChange={(v) =>
-                    update({
-                      ga_percent:
-                        poliza.computed_cif > 0
-                          ? v / poliza.computed_cif
-                          : state.ga_percent,
-                    })
-                  }
-                  formulaFormat="usd"
-                  formulaHint="Editar monto GA en USD (recalcula el %)"
-                  onHelp={() => setTaxHelpOpen(true)}
-                  defaultSetting={{ key: 'quote_ga_percent', label: 'GA' }}
-                  {...policyCellProps}
-                />
-                <XCell
-                  label="IVA %"
-                  value={state.iva_percent}
-                  onChange={(v) => update({ iva_percent: v })}
-                  defaultValue={defaults.iva_percent}
-                  format="pct"
-                  inputStep={0.001}
-                  formulaValue={poliza.computed_tax_iva}
-                  onFormulaChange={(v) =>
-                    update({
-                      iva_percent:
-                        taxBaseAfterGa > 0
-                          ? v / taxBaseAfterGa
-                          : state.iva_percent,
-                    })
-                  }
-                  formulaFormat="usd"
-                  formulaHint="Editar monto IVA en USD (recalcula el %)"
-                  onHelp={() => setTaxHelpOpen(true)}
-                  defaultSetting={{ key: 'quote_iva_percent', label: 'IVA' }}
-                  {...policyCellProps}
-                />
-                <XCell
-                  label="ICE %"
-                  value={state.ice_percent}
-                  onChange={(v) => update({ ice_percent: v })}
-                  defaultValue={defaults.ice_percent}
-                  format="pct"
-                  color="green"
-                  inputStep={0.001}
-                  formulaValue={poliza.computed_tax_ice}
-                  onFormulaChange={(v) =>
-                    update({
-                      ice_percent:
-                        taxBaseAfterGa > 0
-                          ? v / taxBaseAfterGa
-                          : state.ice_percent,
-                    })
-                  }
-                  formulaFormat="usd"
-                  formulaHint="Editar monto ICE en USD (recalcula el %)"
-                  onHelp={() => setTaxHelpOpen(true)}
-                  defaultSetting={{ key: 'quote_ice_percent', label: 'ICE' }}
-                  {...policyCellProps}
-                />
-              </div>
-
-              {/* Por fórmula, editarla pregunta si pasa a ser independiente o
-                  si se ajusta el valor tabla; manual, se edita directo. */}
-              <PolicyCell
-                value={computed.nationalization_usd}
-                manual={policyManual}
-                copy={DEALER_POLICY_COPY}
-                onMakeManual={(v) => update({ policy_manual_usd: v })}
-                onAdjustPurchase={(newTotal) => {
-                  const newTable = solvePurchaseFromPoliza({
-                    newTotal,
-                    policyTotal: poliza.computed_policy,
-                    gaPercent: state.ga_percent,
-                    ivaPercent: state.iva_percent,
-                    icePercent: state.ice_percent,
-                    gasolineDpFactor: state.gasoline_dp_factor,
-                    flete: state.flete,
-                    gtoPto: state.gto_pto,
-                    gtoGarage: state.gto_garage,
-                    utility: state.utility,
-                    surePercent: state.sure_percent,
-                  })
-                  if (newTable !== null) {
-                    update({ table_value: newTable })
-                  }
-                }}
-                onRecalculate={() => update({ policy_manual_usd: null })}
-              />
             </div>
 
             <div className="mt-auto hidden pt-3 xl:block">{totalCard}</div>
           </div>
 
-          {/* ── Lado Estados Unidos (al paralelo) ────────────────────────── */}
+          {/* ── Derecha: lado Estados Unidos (al paralelo) y póliza ───────── */}
           <div className="space-y-3">
-            <SectionTitle>
-              Lado Estados Unidos · al cambio paralelo
-            </SectionTitle>
-
             <XCell
               label="Precio del dealer"
               value={state.dealer_price}
@@ -526,7 +497,7 @@ export function DealerQuote({
               }
             />
 
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <XCell
                 label="Grúa"
                 value={state.crane}
@@ -546,66 +517,110 @@ export function DealerQuote({
                   label: `Transporte · ${state.container} Tn`,
                 }}
               />
+              <div className="sm:col-span-2">
+                <XCell
+                  label="Comisión"
+                  value={state.commission}
+                  onChange={(v) => update({ commission: v })}
+                  defaultValue={defaults.commission}
+                  color="yellow"
+                  defaultSetting={{
+                    key: 'quote_dealer_commission',
+                    label: 'Comisión',
+                  }}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <XCell
+                  label="Documentación"
+                  value={state.documentation}
+                  onChange={(v) => update({ documentation: v })}
+                  defaultValue={defaults.documentation}
+                  color="yellow"
+                  defaultSetting={{
+                    key: 'quote_dealer_documentation',
+                    label: 'Documentación',
+                  }}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <XCell
+                  label="Export híbrido / eléctrico"
+                  value={state.hybrid_export_cost ?? 0}
+                  onChange={(v) => update({ hybrid_export_cost: v })}
+                  defaultValue={defaults.hybrid_export_cost ?? 0}
+                  empty={hybridRemoved}
+                  emptyLabel="No aplica: no es híbrido ni eléctrico"
+                  onClear={() => update({ hybrid_export_cost: null })}
+                  onRevert={() =>
+                    update({ hybrid_export_cost: defaults.hybrid_export_cost })
+                  }
+                  revertTitle="Volver a sumar el export híbrido"
+                  color="yellow"
+                  defaultSetting={{
+                    key: hybridKey,
+                    label: `Export híbrido / eléctrico · ${state.container} Tn`,
+                  }}
+                />
+                {!hybridRemoved && !live && (
+                  <button
+                    type="button"
+                    onClick={() => update({ hybrid_export_cost: null })}
+                    className="mt-1 text-xs text-(--color-ink-faint) underline hover:text-(--color-ink)"
+                  >
+                    No es híbrido ni eléctrico: quitar
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div>
-              <XCell
-                label="Export híbrido / eléctrico"
-                value={state.hybrid_export_cost ?? 0}
-                onChange={(v) => update({ hybrid_export_cost: v })}
-                defaultValue={defaults.hybrid_export_cost ?? 0}
-                empty={hybridRemoved}
-                emptyLabel="No aplica: no es híbrido ni eléctrico"
-                onClear={() => update({ hybrid_export_cost: null })}
-                onRevert={() =>
-                  update({ hybrid_export_cost: defaults.hybrid_export_cost })
+            {/* Póliza (al oficial). Por fórmula, editarla pregunta si pasa a
+                ser independiente o si se ajusta el valor tabla; manual, se
+                edita directo. */}
+            <PolicyCell
+              value={computed.nationalization_usd}
+              manual={policyManual}
+              copy={DEALER_POLICY_COPY}
+              onMakeManual={(v) => update({ policy_manual_usd: v })}
+              onAdjustPurchase={(newTotal) => {
+                const newTable = solvePurchaseFromPoliza({
+                  newTotal,
+                  policyTotal: poliza.computed_policy,
+                  gaPercent: state.ga_percent,
+                  ivaPercent: state.iva_percent,
+                  icePercent: state.ice_percent,
+                  gasolineDpFactor: state.gasoline_dp_factor,
+                  flete: state.flete,
+                  gtoPto: state.gto_pto,
+                  gtoGarage: state.gto_garage,
+                  utility: state.utility,
+                  surePercent: state.sure_percent,
+                })
+                if (newTable !== null) {
+                  update({ table_value: newTable })
                 }
-                revertTitle="Volver a sumar el export híbrido"
-                color="yellow"
-                defaultSetting={{
-                  key: hybridKey,
-                  label: `Export híbrido / eléctrico · ${state.container} Tn`,
-                }}
-              />
-              {!hybridRemoved && !live && (
-                <button
-                  type="button"
-                  onClick={() => update({ hybrid_export_cost: null })}
-                  className="mt-1 text-xs text-(--color-ink-faint) underline hover:text-(--color-ink)"
-                >
-                  No es híbrido ni eléctrico: quitar
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              <XCell
-                label="Comisión"
-                value={state.commission}
-                onChange={(v) => update({ commission: v })}
-                defaultValue={defaults.commission}
-                color="yellow"
-                defaultSetting={{
-                  key: 'quote_dealer_commission',
-                  label: 'Comisión',
-                }}
-              />
-              <XCell
-                label="Documentación"
-                value={state.documentation}
-                onChange={(v) => update({ documentation: v })}
-                defaultValue={defaults.documentation}
-                color="yellow"
-                defaultSetting={{
-                  key: 'quote_dealer_documentation',
-                  label: 'Documentación',
-                }}
-              />
-            </div>
-
-            <div className="xl:hidden">{totalCard}</div>
+              }}
+              onRecalculate={() => update({ policy_manual_usd: null })}
+            />
           </div>
         </div>
+
+        {/* Impuestos */}
+        {taxCells}
+
+        {/* Configuración avanzada (debajo de los impuestos) */}
+        <AdvancedDealerConfig
+          state={state}
+          defaults={defaults}
+          update={update}
+          cif={poliza.computed_cif}
+          policyTotal={poliza.computed_policy}
+          modified={advancedModified}
+          onReset={resetAdvanced}
+          policyManual={policyManual}
+        />
+
+        <div className="xl:hidden">{totalCard}</div>
       </div>
 
       {/* Guardar */}

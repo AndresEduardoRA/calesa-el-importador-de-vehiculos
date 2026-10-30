@@ -7272,3 +7272,36 @@ export function readCompraDirecta(title: string): CompraDirectaRow | null {
   `)
   return out ? (JSON.parse(out) as CompraDirectaRow) : null
 }
+
+/** La versión publicada de la fórmula de un origen y el valor de una de sus claves. */
+export function readPublishedFormulaParam(
+  source: 'usa' | 'china' | 'dealer',
+  key: string,
+): { version: number; value: number } | null {
+  const out = psql(`
+    select row_to_json(q) from (
+      select version, (params->>'${key.replace(/'/g, "''")}')::float8 as value
+        from quote_formula_versions
+       where import_source = '${source}' and status = 'published'
+    ) q
+  `)
+  return out ? (JSON.parse(out) as { version: number; value: number }) : null
+}
+
+/**
+ * Devuelve la fórmula de un origen a la versión `version` (la sembrada): borra lo que publicó un ⚙
+ * después (versiones mayores y borradores) y re-publica esa. `restoreSeedConfig` no alcanza: sólo
+ * repone filas que faltan, y acá la versión existe, archivada.
+ */
+export function resetFormulaTo(
+  source: 'usa' | 'china' | 'dealer',
+  version: number,
+): void {
+  psql(`
+    delete from quote_formula_versions
+     where import_source = '${source}' and (version is null or version > ${version});
+    update quote_formula_versions
+       set status = 'published', superseded_at = null
+     where import_source = '${source}' and version = ${version};
+  `)
+}
