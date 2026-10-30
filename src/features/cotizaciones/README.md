@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Cotizador de vehículos con **tres orígenes** (`quotes.import_source`):
+Cotizador de vehículos con **cuatro orígenes** (`quotes.import_source`):
 
 - **`usa`** — importación desde subasta USA (subasta/FOB, transporte, comisión,
   impuestos GA/IVA/ICE, póliza).
@@ -11,10 +11,16 @@ Cotizador de vehículos con **tres orígenes** (`quotes.import_source`):
 - **`office`** — **venta en plaza a precio cerrado**: el vehículo ya está en
   Bolivia, publicado en el catálogo Oficina. Precio acordado − descuento, y
   nada más. Sin FOB, sin flete, sin CIF, sin GA/IVA/ICE, sin póliza.
+- **`dealer`** — **Compra directa USA**: un vehículo que se compra directo a
+  un dealer en EE. UU. (hoja COTIZACIÓN del Excel oficial, filas 80-111). Sin
+  vehículo vinculado —sólo un título— y **sólo preventa**: cuando se compra, se
+  crea el vehículo USA y la final se cotiza ahí. Ver
+  [Compra directa USA](#compra-directa-usa-dealer).
 
 Lo guarda como una `quote` y lo lista con historial, comentarios/moderación,
 favoritos y adjuntos. Es la feature más grande del proyecto; está partida en
-**tres subdominios** (`usa/`, `china/`, `office/`) que comparten la raíz.
+**cuatro subdominios** (`usa/`, `china/`, `office/`, `dealer/`) que comparten
+la raíz.
 
 Antes de que existiera `office`, un vehículo de oficina se vendía con
 `import_source='china'|'usa'`, mostrándole al cliente el desglose de la
@@ -93,13 +99,19 @@ cotizaciones/
     ├── lib/                      #   build-quote-china(.export-data), catalog-vehicle-draft
 │   ├── queries/catalog-vehicle-images.client.ts
 │   └── types.ts
-└── office/                      # subdominio Oficina (venta en plaza)
-    ├── actions.ts               #   saveOfficeQuote, updateOfficeQuote
-    ├── components/quote/        #   index (wizard) + catalog-tab/catalog-picker-list/
-    │                            #   office-catalog-card (calco China)
-    ├── hooks/use-office-quote.ts
-    ├── lib/                     #   build-quote-office(.export-data)
-    └── types.ts                 #   OfficePrefill, OfficeState
+├── office/                      # subdominio Oficina (venta en plaza)
+│   ├── actions.ts               #   saveOfficeQuote, updateOfficeQuote
+│   ├── components/quote/        #   index (wizard) + catalog-tab/catalog-picker-list/
+│   │                            #   office-catalog-card (calco China)
+│   ├── hooks/use-office-quote.ts
+│   ├── lib/                     #   build-quote-office(.export-data)
+│   └── types.ts                 #   OfficePrefill, OfficeState
+└── dealer/                      # subdominio Compra directa USA (sin vehículo, sólo preventa)
+    ├── actions.ts               #   saveDealerQuote, updateDealerQuote (su pantalla es la Parte B)
+    ├── components/quote/        #   index (cotizador) + dealer-total-card
+    ├── hooks/use-dealer-quote.ts
+    ├── lib/build-quote-dealer.ts #  motor puro + tests dorados del Excel
+    └── types.ts                 #   DealerPrefill, DealerState
 ```
 
 `office/` es deliberadamente más chico que sus hermanos: no tiene `queries/`
@@ -120,11 +132,12 @@ que delegan en `queries/` (nunca consultan Supabase directo):
   `getVehicleFilterInfo`. Baja todo a `QuotesListClient`, que renderiza una
   `QuoteCard` por fila y **un solo** `QuoteQuickDrawer` fuera del map.
 - **`nuevo/page.tsx` (crear)**: `getNewQuoteData()` (ajustes del sistema, las
-  tres fórmulas publicadas, catálogos y factores de depreciación activos) +
+  fórmulas publicadas, catálogos y factores de depreciación activos) +
   prefill desde `searchParams`; pasa todo a `NewQuoteSwitcher`, que elige el
-  wizard `usa/`, `china/` u `office/`. Si falta `settings` **o** alguna fórmula
-  publicada, la página muestra una tarjeta en vez de calcular con números
-  inventados.
+  wizard `usa/`, `china/`, `office/` o `dealer/` con un `switch` exhaustivo. Si
+  falta `settings` **o** la fórmula publicada de USA, China u Oficina, la
+  página muestra una tarjeta en vez de calcular con números inventados; la de
+  Compra directa USA es opcional (sin ella, esa opción se ve deshabilitada).
 - **`depreciacion/page.tsx` (editor)**: ruta propia, solo admin/owner
   (`requireRole`). `getDepreciationFactorRows(true)` (incluye inactivas) +
   `DepreciationTableEditor`; el enlace desde `nuevo/page.tsx` sale de la
@@ -535,22 +548,119 @@ sí: la tarjeta de exportación (`buildOfficeExportData`), la tasación del draw
 necesita**: solo pinta bolivianos en modo `both`, y ahí el TC de display ya es el
 paralelo, o sea la columna.
 
+## Compra directa USA (`dealer`)
+
+Un vehículo que se compra **directo a un dealer en EE. UU.** (hoja COTIZACIÓN
+del Excel oficial, filas 80-111). No hay lote ni vehículo cargado: el título es
+lo único que lo identifica. Es **sólo preventa**: cuando se compra, se crea el
+vehículo USA y la final se cotiza ahí, sobre ese vehículo.
+
+**Por qué un origen propio y no una variante de `'usa'`** (docs/DECISIONES.md,
+2026-10-30). Como variante, el filtro «USA», el badge, la plantilla de tarjeta,
+la vista previa y el conteo de uso mezclaban dealer con subasta; la jerga de
+subasta («Remate», «Fees subasta», la garantía de participación) se colaba en
+cada superficie; `final` no quedaba bloqueado por la base; y meter las claves
+de dealer en la fórmula USA hacía que `readFormulaParams` rechazara la USA
+publicada (el cotizador USA sin montar y todo USA «sin precio») hasta publicar
+otra versión. Con `'dealer'` el compilador marca cada `Record<ImportSource, …>`
+y la base bloquea la venta final sola.
+
+**El cálculo** (`dealer/lib/build-quote-dealer.ts`, puro). Todo al paralelo
+menos la nacionalización, que va al oficial:
+
+```
+fee             = precio × fee%                       (10 %, depende del estado)
+transferencia   = (precio + fee) × transferencia%     (4 %)
+lado EE. UU.    = precio + fee + transferencia + grúa + transporte + export híbrido
+                  + comisión + documentación
+nacionalización = póliza manual ?? impuestos + despacho   (computeQuote de USA sobre
+                  el valor tabla; sin valor tabla, sobre el precio)
+total Bs        = lado EE. UU. × TCP + nacionalización × TCO
+total USD       = total Bs / TCP, redondeado a dólar entero (el Excel)
+```
+
+Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 Tn, dealer 65.000, póliza
+23.000 → **109.600**; 40 Tn, dealer 36.000, póliza 14.000 → **63.460**. Los fijan
+`build-quote-dealer.test.ts`, `verify:formulas` y el e2e.
+
+**Columnas.** Lee como USA: `computed_total_usd` es la suma nominal (la
+lectura «oficial»), `computed_total_usd_blue` el total en paralelo y
+`computed_total_bob` los bolivianos, así que la card, el drawer y los cuatro
+modos de cambio no necesitan un caso aparte (a diferencia de China). Reusa las
+columnas de USA con el mismo concepto (`auction` = precio del dealer,
+`fob_or_msrp` = valor tabla, fees, transferencia, grúa, transporte, export
+híbrido, comisión, documentación); la garantía de participación queda en 0. Con
+**póliza manual** las columnas de impuestos (`computed_cif`/`computed_tax_*`/
+`computed_policy`) quedan en `NULL`: nadie tiene que sumar impuestos que no se
+cobraron. `constants_snapshot` lleva las constantes de la póliza,
+`nationalization_usd`, y `policy_manual: true` / `hybrid_export_removed: true`
+sólo cuando aplican (patrón China). La columna propia es `dealer_container`
+(20 | 40).
+
+**La base lo garantiza.** `quotes_dealer_preventa_chk` (preventa, con
+contenedor, sin ningún vehículo vinculado), `quotes_dealer_container_chk`, y
+`quotes_final_requires_vehicle` sin rama para dealer. `convert_quote_to_sale`
+devuelve el mismo motivo que la card: `DEALER_PRELIMINARY_ONLY`
+(`lib/quote-validation.ts`). Lo fija `dealer-preventa.sql-parity.test.ts`.
+
+**Fórmula y presentación propias.** Su serie en `quote_formula_versions`
+(23 claves: ocho `quote_dealer_*` —transporte y export híbrido por contenedor,
+fee, grúa, comisión, documentación—, sin columna en `app_settings`, más las de
+la póliza con los mismos nombres que USA). Se edita en `/configuracion/cotizacion`
+(su grilla: la unidad de ejemplo elige el contenedor) y desde el ⚙ del
+cotizador. Sus seis ajustes de presentación (`quote_exchange_mode_dealer`, por
+defecto `blue`, etc.) son columnas propias. Cambiar de contenedor repone
+transporte y export a los del contenedor nuevo.
+
+**Su fórmula es opcional en `getPublishedFormulaVersions`.** Si falta (el
+código desplegado antes que la migración 20261030120000, o una versión
+incompleta), la opción del selector se ve deshabilitada con su motivo y USA,
+China y Oficina siguen funcionando. Es el precedente del 2026-09-17: faltó la
+v1 de Oficina y se cayó el cotizador entero.
+
+**Qué no tiene todavía (Parte B, docs/PLAN.md).** Tarjeta y export, Compartir,
+el informe de tasación, los prefills de «Cotizar de nuevo» y Editar. Mientras
+tanto esos botones están **deshabilitados con motivo** (`DEALER_NOT_YET`) en la
+card, el drawer, el panel de acciones y el historial del lead;
+`/cotizaciones/[id]/editar` muestra una tarjeta y `/compartir/[id]` da 404, en
+vez de caer en el cotizador o la tarjeta de USA. Todo lo de plantillas se tipa
+con `CardTemplateSource` (`Exclude<ImportSource, 'dealer'>`): el día que dealer
+tenga tarjeta se borra ese `Exclude` y el compilador marca lo que falta.
+
+**Dónde ramifica.** Los ternarios «china ? … : office ? … : USA» del listado,
+el drawer, el panel de acciones y el historial del lead pasaron a funciones con
+`switch` exhaustivo (`appraisalForQuote`, `buildAppraisalAmounts`,
+`prefillParamsForQuote`, el switcher), que no compilan con un origen sin rama.
+Las listas literales de orígenes salen de `IMPORT_SOURCES`
+(`src/lib/import-source.ts`).
+
 ## Puntos de extensión
 
 - **Nuevo campo del cálculo**: `usa|china|office/lib/build-quote-*.ts` (fórmula
   pura) → sección/modal en `components/quote/` → columna en `quotes` (BD) →
   `pnpm gen:types`. Añadirlo también al snapshot y al export-data si debe verse
   en la imagen compartible.
-- **Nuevo origen de cotización** (el checklist que destiló agregar `office`; se
-  escribe acá porque descubrirlo a mano costó una fase entera de exploración):
+- **Nuevo origen de cotización** (el checklist que destiló agregar `office`, y
+  que Compra directa USA corrigió; se escribe acá porque descubrirlo a mano
+  costó una fase entera de exploración las dos veces). Empezar por el tipo
+  (paso 2): el compilador marca casi todo lo demás.
 
-  1. **BD**: ampliar `quotes_import_source_check` (vive inline en el `CREATE
-TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
-     CHECK `quotes_final_requires_vehicle`. Columnas nuevas si hacen falta.
+  1. **BD**: ampliar `quotes_import_source_check` y `qfv_import_source_chk`
+     (viven inline en el `CREATE TABLE` del dump, así que va `DROP` + `ADD`, no
+     `ALTER`) y decidir la rama del CHECK `quotes_final_requires_vehicle` (sin
+     rama = nunca final, como dealer). Columnas nuevas si hacen falta. Cada
+     `CREATE OR REPLACE` con su `REVOKE … FROM PUBLIC, anon` de firma completa,
+     y la migración en un solo `BEGIN … COMMIT`. Sumarla a los tests que fijan
+     qué migraciones siguen a cada una (los `files.at(-N)` de `logistica/lib` y
+     `test/sql-parity`), y si toca `quotes`, nombrarla en
+     `DELIBERATE_QUOTE_ALTERS` de `china/lib/china-units-bodies.test.ts`.
   2. **Tipo**: el valor a `ImportSource` en `@/types/database` — es la única
-     fuente del vocabulario, igual que `QuoteKind`.
+     fuente del vocabulario, igual que `QuoteKind` — y a `IMPORT_SOURCES`
+     (`src/lib/import-source.ts`), de donde salen el filtro, las pestañas de
+     fórmula, la tarjeta de modos y `isImportSource`.
   3. **Lecturas**: columnas nuevas a `QUOTE_BASE_COLUMNS`
-     (`queries/quote-select.ts`) y al `Pick<>` de `QuoteWithLinks` (`types.ts`).
+     (`queries/quote-select.ts`) y al `Pick<>` de `QuoteWithLinks` (`types.ts`) —
+     el compilador NO avisa: sin esto la columna llega `undefined`.
   4. **Motor**: subdominio nuevo con las cuatro piezas —
      `default*Inputs(params, rates)` → `compute*(inputs)` →
      `*QuoteRow(inputs, computed, links)` → actions `save*`/`update*`. Las
@@ -558,17 +668,33 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
      `checkFormulaVersion` y usan `.update(...).select('id').maybeSingle()`
      (ver `china/actions.ts`).
      4b. **Fórmula**: su conjunto de claves en `configuracion/lib/quote-formula.ts`
-     y en `validate_quote_formula_params` (SQL), más una fila v1 publicada en
-     `quote_formula_versions` por migración — y su espejo en
-     `supabase/seed/01_base.sql`, que tienen que moverse juntos (ver
-     `docs/DECISIONES.md`). Sin esa fila `getPublishedFormulaVersions()`
-     devuelve `null` y el cotizador no monta.
+     (y en `isVersionedQuoteSetting`, que se arma con los arreglos de cada
+     origen), en `validate_quote_formula_params` y `quote_formula_save_draft`
+     (SQL; `quote-formula-allowlist.sql-parity.test.ts` las compara), más una
+     fila v1 publicada en `quote_formula_versions` por migración — y su espejo
+     en `supabase/seed/01_base.sql`, que tienen que moverse juntos
+     (`dealer-formula-seed.test.ts` es el modelo). Una clave nueva que nace
+     versionada NO lleva columna en `app_settings`. `getPublishedFormulaVersions()`
+     exige USA/China/Oficina; un origen nuevo conviene sumarlo como opcional
+     (como dealer) para que su falta no tumbe a los demás.
+     4c. **Presentación**: sus seis columnas de `app_settings`
+     (`quote_exchange_mode_*`, `quote_show_bob_*`, `quote_show_exchange_mode_*_*`)
+     con sus dos CHECK, las líneas de `update_quote_constants`, las claves en
+     `QUOTE_SETTING_TYPES`/`PRESENTATION_KEYS`, y el origen en
+     `quote-exchange-mode-by-source.sql-parity.test.ts`.
+     4d. **Grilla**: bandas en `configuracion/lib/quote-formula-rows.ts` (una fila
+     editable por clave), su rama en `formula-grid.tsx`, `publish-confirm-modal.tsx`
+     y `lib/formula-preview.ts`, y el historial en `queries/cotizacion-config.ts`.
   5. **Validación**: rama en `assertFinalVehicleLink`
-     (`lib/quote-validation.ts`) **antes** del fallback, con mensaje en español.
+     (`lib/quote-validation.ts`) **antes** del fallback, con mensaje en español,
+     y el mismo motivo en `convertToSaleDisabledReason` (`lib/quote-card-vm.ts`)
+     y en `convert_quote_to_sale` (SQL).
   6. **Export**: builder de `QuoteExportData` + tarjeta, y **los dos** puntos de
-     decisión de la sección anterior.
-  7. **Tasación**: `build*AppraisalData` en `lib/quote-appraisal.ts` + las 2
-     ramas que lo eligen (`quote-quick-drawer-body`, `quote-item-actions-panel`).
+     decisión de la sección anterior. Mientras no haya tarjeta, el origen va
+     fuera de `CardTemplateSource`.
+  7. **Tasación**: `build*AppraisalData` en `lib/quote-appraisal.ts` y su caso
+     en `appraisalForQuote` y `buildAppraisalAmounts` (los `switch` exhaustivos
+     que usan la card, el drawer, el panel de acciones y el historial del lead).
   8. **Editor de compartir**: rama en `lib/build-editor-quote.ts` (de dónde
      salen las fotos) y el embed correspondiente en `QUOTE_SHARE_SELECT`. Y lo
      mismo para el **listado y el modal**: rama en `resolveLinkedVehicle`
@@ -576,17 +702,22 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
      - su ruta en `COVER_EMBEDS` (para que `onlyCoverPhoto` la acote), y rama en
        `fetchShareLinkedVehicle`/`toShareLinkedVehicle` (fotos y ficha de Compartir).
        Sin estas tres, la cotización del origen nuevo sale sin foto ni ficha.
-  9. **Prefills**: `build*PrefillParams` (`list/lib/prefill-params.ts`) y
-     `build*EditPrefill` (`lib/quote-edit-prefill.ts`), más las 2 ramas de
-     «Cotizar de nuevo» (drawer y ficha de lead).
-  10. **UI**: `SOURCE_OPTIONS` en `quote-config-header.tsx`, rama en
-      `new-quote-switcher.tsx`, y `initialSource`/prefill en
+       `/compartir/[id]` no ramifica: arma el editor para cualquier id, así que un
+       origen sin tarjeta necesita su guardia ahí.
+  9. **Prefills**: `build*PrefillParams` (`list/lib/prefill-params.ts`) y su
+     caso en `prefillParamsForQuote`, `build*EditPrefill`
+     (`lib/quote-edit-prefill.ts`), y los «Cotizar de nuevo» de la card, el
+     drawer, la ficha de lead (`quote-history-card.tsx`) y el drawer del lead
+     (`leads/components/lead-quick-drawer/cotizaciones-tab.tsx`).
+  10. **UI**: `SOURCE_OPTIONS` en `quote-config-header.tsx`, su `case` en el
+      `switch` de `new-quote-switcher.tsx`, y `initialSource`/prefill en
       `/cotizaciones/nuevo` y `/cotizaciones/[id]/editar`.
   11. **Vocabulario**: `IMPORT_SOURCE_LABEL` e `IMPORT_SOURCE_BADGE`
-      (`constants.ts`) — de ahí salen el badge del listado, el mini-detalle, el
-      historial y las opciones del filtro.
-  12. **Filtro**: el valor a `QUOTE_IMPORT_SOURCES` (`lib/quotes-filters.ts`);
-      las opciones del panel se derivan solas del mapa.
+      (`src/lib/import-source.ts`, re-exportados por `constants.ts`) — de ahí
+      salen el badge del listado, el mini-detalle, el historial y las opciones
+      del filtro. Exhaustivos: un origen sin rótulo no compila.
+  12. **Filtro**: sale solo de `IMPORT_SOURCES` (`QUOTE_IMPORT_SOURCES` en
+      `lib/quotes-filters.ts`).
 
 - **Nuevo filtro del listado**: `lib/quotes-filters.ts` (esquema del panel +
   `parseQuoteFilters`) y `queries/quotes-list.ts` (`getQuotesList`, que aplica
@@ -607,9 +738,9 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
   factor usado queda congelado en `constants_snapshot`/`china_snapshot`.
 - **Nuevo valor por defecto editable desde el wizard**: la clave a
   `QUOTE_SETTING_TYPES` (`configuracion/lib/quote-settings.ts`),
-  **clasificarla** en uno de los cinco conjuntos de
-  `configuracion/lib/quote-formula.ts` —USA, China, Oficina, tipo de cambio o
-  presentación; si no, la guarda de exhaustividad deja de compilar a propósito,
+  **clasificarla** en uno de los seis conjuntos de
+  `configuracion/lib/quote-formula.ts` —USA, China, Oficina, Compra directa
+  USA, tipo de cambio o presentación; si no, la guarda de exhaustividad deja de compilar a propósito,
   para que nadie agregue una clave sin decidir si se versiona—, la misma clave
   en el allowlist de `validate_quote_formula_params` (SQL, que es el candado
   real: PostgREST expone las RPC al navegador), y la prop `defaultSetting={{
@@ -711,8 +842,8 @@ Dos cosas que conviene saber antes de tocar esto:
 
 ### Con qué versión calcula el wizard, y cuál se guarda
 
-`getPublishedFormulaVersions()` (`queries/formula-versions.ts`) baja las tres
-versiones publicadas por props hasta `QuoteDefaultsProvider`, junto a
+`getPublishedFormulaVersions()` (`queries/formula-versions.ts`) baja las
+versiones publicadas (la de Compra directa USA, opcional) por props hasta `QuoteDefaultsProvider`, junto a
 `settings`. De ahí salen los `default*Inputs`; `app_settings` sólo aporta lo que
 no se versiona: los dos tipos de cambio, el modo de presentación y las
 preferencias visuales del editor.

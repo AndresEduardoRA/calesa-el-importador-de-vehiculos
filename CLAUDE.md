@@ -511,7 +511,7 @@ componentes principales, dependencias y puntos de extensión.
 
 | Feature                                                   | Qué resuelve                                                                                                         |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador con 3 orígenes: importación USA/China + venta en plaza (Oficina)                                           |
+| [`cotizaciones`](src/features/cotizaciones/README.md)     | Cotizador con 4 orígenes: importación USA/China, venta en plaza (Oficina) y compra directa USA (dealer, preventa)    |
 | [`leads`](src/features/leads/README.md)                   | CRM de clientes potenciales                                                                                          |
 | [`vehiculos`](src/features/vehiculos/README.md)           | Inventario + scraper Copart + combobox/shims públicos                                                                |
 | [`catalogo`](src/features/catalogo/README.md)             | Orígenes china/oficina de `/vehiculos`: catálogo Oficina (venta en plaza) + tab China                                |

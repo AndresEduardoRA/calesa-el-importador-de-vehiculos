@@ -264,12 +264,53 @@ afuera:
    `QUOTE_DETAIL_SELECT` + `onlyCoverPhoto`; los índices sobre `catalog_vehicle_id` y
    `office_vehicle_id` ya existían. Detalle en `vehiculos/README.md` y
    `catalogo/README.md`; verificado en `e2e/vehiculo-cotizaciones-tab.spec.ts`.
-2. **La cotización «Compra directa USA» sin vehículo**: una cotización USA que no
-   parte de un lote de Copart, con la póliza calculada y una opción manual para
-   fijarla, y **sólo preventa** (no puede pasar a final). Sin diseñar. A revisar
-   cuando se empiece (no verificado): el wizard USA y `lib/poliza.ts`, y que
-   `assertFinalVehicleLink` / `quotes_final_requires_vehicle` hoy exigen vehículo
-   para una venta final.
+2. **La cotización «Compra directa USA» sin vehículo** · **Parte A hecha
+   2026-10-30**. Es un origen propio, `import_source = 'dealer'` (decisión y
+   cálculo en [DECISIONES.md](DECISIONES.md), 2026-10-30, y en el README de
+   cotizaciones, «Compra directa USA»): migración `20261030120000`, motor con
+   los dorados del Excel, cotizador, listado, drawer, mini-desglose y su fórmula
+   en `/configuracion/cotizacion`; verificado en
+   `e2e/cotizacion-compra-directa.spec.ts`. Mientras falte la Parte B, una
+   dealer tiene **deshabilitados con motivo** Compartir, Tasación, Editar y
+   «Cotizar de nuevo» (`DEALER_NOT_YET`), editar muestra una tarjeta y
+   `/compartir/[id]` da 404.
+
+   **Parte B — pendiente**, en este orden (cada punto quita uno de esos
+   «todavía no»):
+
+   1. **Tarjeta**: v1 de plantilla `dealer` — seed TS en
+      `lib/card-templates/seed/`, `lib/card-variables/` y `lib/card-context/`,
+      la fila en una migración (con `qctv_import_source_chk`,
+      `validate_quote_card_definition` y `quote_card_template_save_draft`
+      aceptando `dealer`) y su espejo en `supabase/seed/01_base.sql`; fixtures
+      nuevos en el golden (`pnpm gen:card-template-golden`), pestaña en
+      `/configuracion/cotizacion/plantillas`, `scripts/verify-card-templates.ts`.
+      Borrar el `Exclude` de `CardTemplateSource` y seguir al compilador. «Vista
+      previa» en el cotizador y `card_template_version_id` en
+      `saveDealerQuote`/`updateDealerQuote`.
+   2. **Export**: `buildDealerExportData` y su rama en
+      `buildAccordionExportData` (hoy devuelve datos mínimos sin plantilla).
+   3. **Compartir**: rama en `lib/build-editor-quote.ts` (sin fotos:
+      placeholder) y `use-share-text`; quitar la guardia de `/compartir/[id]` y
+      habilitar el botón.
+   4. **Tasación**: el informe de avalúo completo — hoy `buildDealerAmounts`
+      (`lib/quote-appraisal-amounts.ts`) arma la versión mínima que exige el
+      tipo —; habilitar `QuoteAppraisalButton`; `pnpm verify:appraisal-report`.
+   5. **Prefills**: `buildDealerPrefillParams` (montos, contenedor, export
+      quitado, póliza manual) en `prefillParamsForQuote`, su lectura en
+      `/cotizaciones/nuevo` (hoy sólo título y cliente) y `buildDealerEditPrefill`.
+   6. **«Cotizar de nuevo» y Editar**: los botones de la card, el drawer y la
+      ficha de lead; `/cotizaciones/[id]/editar` monta el cotizador de dealer con
+      SU versión de fórmula (`updateDealerQuote` ya existe); rótulos por origen
+      en la pestaña Cambios (`quote-field-labels.ts`: precio del dealer, valor
+      tabla, contenedor).
+   7. **Grilla**: la vista «como la ve el cliente» (`FormulaClientPreview`) para
+      dealer.
+
+   Del lado de producto, sin decidir: si conviene un atajo «crear el vehículo USA
+   desde esta compra directa» cuando se compra. Y confirmar con el dueño el
+   redondeo del Excel (se asumió `ROUND(x;0)`; los dos dorados también calzan con
+   decenas).
 
 **Bug existente, sin arreglar: `?vcot=` en una página que no es la 1.** El
 `CotizacionesTab` (USA, China y Oficina) busca la cotización seleccionada
