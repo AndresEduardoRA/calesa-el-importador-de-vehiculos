@@ -1,8 +1,12 @@
 import type { AppSettings, ImportSource } from '@/types/database'
 
 /**
- * Allowlist de columnas de `app_settings` que el cotizador puede editar como
- * "valor por defecto", con el tipo esperado de cada una.
+ * Allowlist de claves que el cotizador puede editar como "valor por defecto",
+ * con el tipo esperado de cada una. Casi todas son columnas de `app_settings`;
+ * las ocho `quote_dealer_*` no: nacieron versionadas y viven sólo en
+ * `quote_formula_versions.params` (las versionadas las enruta
+ * `isVersionedQuoteSetting`, y las columnas que sí escribe
+ * `update_quote_constants` son `UnversionedQuoteSettingKey`).
  *
  * Vive en `lib/` (y no junto a la action) porque un módulo `'use server'` sólo
  * puede exportar funciones async: la constante y el tipo se comparten entre la
@@ -27,6 +31,15 @@ export const QUOTE_SETTING_TYPES = {
   quote_china_land_transport: 'number',
   quote_china_logistics_commission: 'number',
   quote_china_entry_docs: 'number',
+  // Compra directa USA (sólo versionadas, sin columna en app_settings)
+  quote_dealer_transport_20: 'number',
+  quote_dealer_transport_40: 'number',
+  quote_dealer_hybrid_export_20: 'number',
+  quote_dealer_hybrid_export_40: 'number',
+  quote_dealer_fees_percent: 'number',
+  quote_dealer_crane: 'number',
+  quote_dealer_commission: 'number',
+  quote_dealer_documentation: 'number',
   // Compartidas
   quote_official_dollar: 'number',
   quote_blue_dollar: 'number',
@@ -49,9 +62,11 @@ export const QUOTE_SETTING_TYPES = {
   quote_exchange_mode_usa: 'string',
   quote_exchange_mode_china: 'string',
   quote_exchange_mode_office: 'string',
+  quote_exchange_mode_dealer: 'string',
   quote_show_bob_usa: 'boolean',
   quote_show_bob_china: 'boolean',
   quote_show_bob_office: 'boolean',
+  quote_show_bob_dealer: 'boolean',
   // Qué opciones aparecen en el selector de tipo de cambio del encabezado.
   // Son independientes por origen; no ocultan los XCell de las tasas.
   quote_show_exchange_mode_official_usa: 'boolean',
@@ -66,6 +81,10 @@ export const QUOTE_SETTING_TYPES = {
   quote_show_exchange_mode_blue_office: 'boolean',
   quote_show_exchange_mode_unified_office: 'boolean',
   quote_show_exchange_mode_both_office: 'boolean',
+  quote_show_exchange_mode_official_dealer: 'boolean',
+  quote_show_exchange_mode_blue_dealer: 'boolean',
+  quote_show_exchange_mode_unified_dealer: 'boolean',
+  quote_show_exchange_mode_both_dealer: 'boolean',
   // Nombres visibles de los tipos de dólar — editables desde
   // /configuracion/cotizacion, se resuelven en render (20260920110000).
   quote_label_official: 'string',

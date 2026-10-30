@@ -67,6 +67,30 @@ export const OFFICE_FORMULA_KEYS =
   [] as const satisfies readonly QuoteSettingKey[]
 
 /**
+ * Compra directa USA (`import_source = 'dealer'`): sus ocho claves propias —
+ * transporte y export híbrido POR CONTENEDOR (20 / 40 Tn), fee/tax del dealer,
+ * grúa, comisión y documentación— más las de la póliza con los mismos nombres
+ * que USA (las 12 compartidas y GA/IVA/ICE), en su propia serie de versiones:
+ * publicar dealer no mueve USA, ni al revés. Las ocho `quote_dealer_*` no
+ * tienen columna en `app_settings` (nacieron versionadas: README de
+ * cotizaciones, «Columna nueva en `app_settings` sólo si no se versiona»).
+ */
+export const DEALER_FORMULA_KEYS = [
+  'quote_dealer_transport_20',
+  'quote_dealer_transport_40',
+  'quote_dealer_hybrid_export_20',
+  'quote_dealer_hybrid_export_40',
+  'quote_dealer_fees_percent',
+  'quote_dealer_crane',
+  'quote_dealer_commission',
+  'quote_dealer_documentation',
+  'quote_ga_percent',
+  'quote_iva_percent',
+  'quote_ice_percent',
+  ...SHARED_FORMULA_KEYS,
+] as const satisfies readonly QuoteSettingKey[]
+
+/**
  * Tipo de cambio: se mueve varias veces por semana y ya está congelado por
  * cotización en columnas planas. Meterlo en la versión ahogaría el historial.
  *
@@ -84,15 +108,17 @@ export const RATE_KEYS = [
 ] as const satisfies readonly QuoteSettingKey[]
 
 /** No entran a ningún cálculo: eligen qué columna se muestra, qué opciones
- * aparecen en el header o cómo se llama cada modo. Seis ajustes por origen y
- * los tres nombres globales — tocarlos no publica una fórmula N+1. */
+ * aparecen en el header o cómo se llama cada modo. Seis ajustes por origen
+ * (USA, China, Oficina y Compra directa USA) y los tres nombres globales — tocarlos no publica una fórmula N+1. */
 export const PRESENTATION_KEYS = [
   'quote_exchange_mode_usa',
   'quote_exchange_mode_china',
   'quote_exchange_mode_office',
+  'quote_exchange_mode_dealer',
   'quote_show_bob_usa',
   'quote_show_bob_china',
   'quote_show_bob_office',
+  'quote_show_bob_dealer',
   'quote_show_exchange_mode_official_usa',
   'quote_show_exchange_mode_blue_usa',
   'quote_show_exchange_mode_unified_usa',
@@ -105,6 +131,10 @@ export const PRESENTATION_KEYS = [
   'quote_show_exchange_mode_blue_office',
   'quote_show_exchange_mode_unified_office',
   'quote_show_exchange_mode_both_office',
+  'quote_show_exchange_mode_official_dealer',
+  'quote_show_exchange_mode_blue_dealer',
+  'quote_show_exchange_mode_unified_dealer',
+  'quote_show_exchange_mode_both_dealer',
   'quote_label_official',
   'quote_label_blue',
   'quote_label_unified',
@@ -114,6 +144,7 @@ type ListedKey =
   | (typeof USA_FORMULA_KEYS)[number]
   | (typeof CHINA_FORMULA_KEYS)[number]
   | (typeof OFFICE_FORMULA_KEYS)[number]
+  | (typeof DEALER_FORMULA_KEYS)[number]
   | (typeof RATE_KEYS)[number]
   | (typeof PRESENTATION_KEYS)[number]
 
@@ -209,6 +240,13 @@ export type OfficeFormulaParams = Record<
   number
 >
 
+/** Compra directa USA: incompatible con `UsaFormulaParams` (le faltan las de
+ * subasta y le sobran las ocho `quote_dealer_*`), así que tampoco se cruzan. */
+export type DealerFormulaParams = Record<
+  (typeof DEALER_FORMULA_KEYS)[number],
+  number
+>
+
 export interface FormulaParamsBySource {
   usa: UsaFormulaParams
   china: ChinaFormulaParams
@@ -235,20 +273,36 @@ export function quoteRates(
   }
 }
 
+/** Toda clave que vive en alguna fórmula versionada. Se arma con los arreglos
+ * de cada origen —no con `FORMULA_KEYS_BY_SOURCE`— para que una clave quede
+ * clasificada desde que existe su arreglo, aunque su origen todavía no esté en
+ * `ImportSource`. */
+const VERSIONED_KEYS: ReadonlySet<string> = new Set<string>([
+  ...USA_FORMULA_KEYS,
+  ...CHINA_FORMULA_KEYS,
+  ...OFFICE_FORMULA_KEYS,
+  ...DEALER_FORMULA_KEYS,
+])
+
 /**
  * ¿La clave la gobierna una versión, o sigue siendo de `update_quote_constants`?
  *
- * Las versionadas son la unión de los tres conjuntos por origen; el resto son
- * los dos tipos de cambio y la presentación (modo + mostrar Bs + visibilidad
- * de TC, ×3, más tres nombres). Lo usan `updateQuoteSetting` para enrutar y el
- * ⚙ para decidir si el aviso habla de un origen o de todo el sistema.
+ * Las versionadas son la unión de los conjuntos por origen; el resto son los
+ * dos tipos de cambio y la presentación (modo + mostrar Bs + visibilidad de
+ * TC, por origen, más tres nombres). Lo usan `updateQuoteSetting` para
+ * enrutar y el ⚙ para decidir si el aviso habla de un origen o de todo el
+ * sistema.
  */
 export function isVersionedQuoteSetting(key: string): boolean {
-  return (
-    (USA_FORMULA_KEYS as readonly string[]).includes(key) ||
-    (CHINA_FORMULA_KEYS as readonly string[]).includes(key)
-  )
+  return VERSIONED_KEYS.has(key)
 }
+
+/** Las claves de `QUOTE_SETTING_TYPES` que SÍ son columnas de `app_settings`
+ * que se escriben con `update_quote_constants`: tipo de cambio y presentación.
+ * Las versionadas viven en `quote_formula_versions.params` (y las ocho
+ * `quote_dealer_*` ni siquiera tienen columna). */
+export type UnversionedQuoteSettingKey =
+  (typeof RATE_KEYS)[number] | (typeof PRESENTATION_KEYS)[number]
 
 /**
  * Estrecha el `params` jsonb de una versión al tipo de su origen.
@@ -557,6 +611,90 @@ export const CHINA_FIELD_META: Record<
     description:
       'Monto fijo en dólares que se suma a los otros gastos de despacho (la póliza); esa suma se convierte a bolivianos al tipo de cambio oficial, no al paralelo.',
   },
+}
+
+/**
+ * Compra directa USA. Las claves de la póliza reusan el rótulo y la
+ * descripción de USA (es el mismo motor, `computeQuote`, sobre el valor
+ * tabla); las ocho propias dicen de qué contenedor son cuando importa.
+ */
+export const DEALER_FIELD_META: Record<
+  (typeof DEALER_FORMULA_KEYS)[number],
+  FormulaFieldMeta
+> = {
+  quote_dealer_transport_20: {
+    label: 'Transporte · 20 Tn',
+    format: 'usd',
+    description:
+      'Flete por vehículo con contenedor de 20 Tn (viaja uno solo). Se suma a los costos del lado de Estados Unidos, al paralelo.',
+  },
+  quote_dealer_transport_40: {
+    label: 'Transporte · 40 Tn',
+    format: 'usd',
+    description:
+      'Flete por vehículo con contenedor de 40 Tn (viajan dos, así que es la mitad del contenedor). Se suma a los costos del lado de Estados Unidos, al paralelo.',
+  },
+  quote_dealer_hybrid_export_20: {
+    label: 'Export híbrido / eléctrico · 20 Tn',
+    format: 'usd',
+    description:
+      'Trámite de exportación de un híbrido o eléctrico, por vehículo con contenedor de 20 Tn. Se suma al lado de Estados Unidos; en la cotización se puede quitar si el vehículo no es híbrido ni eléctrico.',
+  },
+  quote_dealer_hybrid_export_40: {
+    label: 'Export híbrido / eléctrico · 40 Tn',
+    format: 'usd',
+    description:
+      'Lo mismo con contenedor de 40 Tn (por vehículo). Se puede quitar en la cotización si el vehículo no es híbrido ni eléctrico.',
+  },
+  quote_dealer_fees_percent: {
+    label: 'Fee / tax del dealer',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el precio del dealer. Depende del estado donde se compra, por eso se puede cambiar en cada cotización.',
+  },
+  quote_dealer_crane: {
+    label: 'Grúa',
+    format: 'usd',
+    description:
+      'Traslado del dealer al puerto, por vehículo. Se suma al lado de Estados Unidos; sube si el dealer está lejos.',
+  },
+  quote_dealer_commission: {
+    label: 'Comisión',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, tal cual.',
+  },
+  quote_dealer_documentation: {
+    label: 'Documentación',
+    format: 'usd',
+    description:
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos.',
+  },
+  quote_transfer_percent: {
+    label: 'Transferencia',
+    format: 'pct',
+    description:
+      'Porcentaje que se multiplica por el precio del dealer más el fee ya calculado; se suma al lado de Estados Unidos.',
+  },
+  quote_ga_percent: USA_FIELD_META.quote_ga_percent,
+  quote_iva_percent: USA_FIELD_META.quote_iva_percent,
+  quote_ice_percent: USA_FIELD_META.quote_ice_percent,
+  quote_gasoline_dp_factor: {
+    label: 'Factor DP',
+    format: 'raw',
+    description:
+      'Es lo primero que se aplica: multiplica el valor tabla (o el precio del dealer, si no hay valor tabla) antes de calcular la póliza.',
+  },
+  quote_sure_percent: USA_FIELD_META.quote_sure_percent,
+  quote_flete: USA_FIELD_META.quote_flete,
+  quote_gto_pto: USA_FIELD_META.quote_gto_pto,
+  quote_gto_garage: USA_FIELD_META.quote_gto_garage,
+  quote_utility: USA_FIELD_META.quote_utility,
+  quote_policy_garage_invoice: USA_FIELD_META.quote_policy_garage_invoice,
+  quote_policy_agencia: USA_FIELD_META.quote_policy_agencia,
+  quote_policy_gas_and_sao: USA_FIELD_META.quote_policy_gas_and_sao,
+  quote_policy_sales_invoice: USA_FIELD_META.quote_policy_sales_invoice,
+  quote_policy_storage: USA_FIELD_META.quote_policy_storage,
 }
 
 /**

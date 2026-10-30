@@ -35,6 +35,7 @@ export type Database = {
           quote_commission: number
           quote_documentation: number
           quote_exchange_mode_china: string
+          quote_exchange_mode_dealer: string
           quote_exchange_mode_office: string
           quote_exchange_mode_usa: string
           quote_fees_percent: number
@@ -57,18 +58,23 @@ export type Database = {
           quote_policy_sales_invoice: number
           quote_policy_storage: number
           quote_show_bob_china: boolean
+          quote_show_bob_dealer: boolean
           quote_show_bob_office: boolean
           quote_show_bob_usa: boolean
           quote_show_exchange_mode_blue_china: boolean
+          quote_show_exchange_mode_blue_dealer: boolean
           quote_show_exchange_mode_blue_office: boolean
           quote_show_exchange_mode_blue_usa: boolean
           quote_show_exchange_mode_both_china: boolean
+          quote_show_exchange_mode_both_dealer: boolean
           quote_show_exchange_mode_both_office: boolean
           quote_show_exchange_mode_both_usa: boolean
           quote_show_exchange_mode_official_china: boolean
+          quote_show_exchange_mode_official_dealer: boolean
           quote_show_exchange_mode_official_office: boolean
           quote_show_exchange_mode_official_usa: boolean
           quote_show_exchange_mode_unified_china: boolean
+          quote_show_exchange_mode_unified_dealer: boolean
           quote_show_exchange_mode_unified_office: boolean
           quote_show_exchange_mode_unified_usa: boolean
           quote_special_usa_account: number
@@ -106,6 +112,7 @@ export type Database = {
           quote_commission?: number
           quote_documentation?: number
           quote_exchange_mode_china?: string
+          quote_exchange_mode_dealer?: string
           quote_exchange_mode_office?: string
           quote_exchange_mode_usa?: string
           quote_fees_percent?: number
@@ -128,18 +135,23 @@ export type Database = {
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
           quote_show_bob_china?: boolean
+          quote_show_bob_dealer?: boolean
           quote_show_bob_office?: boolean
           quote_show_bob_usa?: boolean
           quote_show_exchange_mode_blue_china?: boolean
+          quote_show_exchange_mode_blue_dealer?: boolean
           quote_show_exchange_mode_blue_office?: boolean
           quote_show_exchange_mode_blue_usa?: boolean
           quote_show_exchange_mode_both_china?: boolean
+          quote_show_exchange_mode_both_dealer?: boolean
           quote_show_exchange_mode_both_office?: boolean
           quote_show_exchange_mode_both_usa?: boolean
           quote_show_exchange_mode_official_china?: boolean
+          quote_show_exchange_mode_official_dealer?: boolean
           quote_show_exchange_mode_official_office?: boolean
           quote_show_exchange_mode_official_usa?: boolean
           quote_show_exchange_mode_unified_china?: boolean
+          quote_show_exchange_mode_unified_dealer?: boolean
           quote_show_exchange_mode_unified_office?: boolean
           quote_show_exchange_mode_unified_usa?: boolean
           quote_special_usa_account?: number
@@ -177,6 +189,7 @@ export type Database = {
           quote_commission?: number
           quote_documentation?: number
           quote_exchange_mode_china?: string
+          quote_exchange_mode_dealer?: string
           quote_exchange_mode_office?: string
           quote_exchange_mode_usa?: string
           quote_fees_percent?: number
@@ -199,18 +212,23 @@ export type Database = {
           quote_policy_sales_invoice?: number
           quote_policy_storage?: number
           quote_show_bob_china?: boolean
+          quote_show_bob_dealer?: boolean
           quote_show_bob_office?: boolean
           quote_show_bob_usa?: boolean
           quote_show_exchange_mode_blue_china?: boolean
+          quote_show_exchange_mode_blue_dealer?: boolean
           quote_show_exchange_mode_blue_office?: boolean
           quote_show_exchange_mode_blue_usa?: boolean
           quote_show_exchange_mode_both_china?: boolean
+          quote_show_exchange_mode_both_dealer?: boolean
           quote_show_exchange_mode_both_office?: boolean
           quote_show_exchange_mode_both_usa?: boolean
           quote_show_exchange_mode_official_china?: boolean
+          quote_show_exchange_mode_official_dealer?: boolean
           quote_show_exchange_mode_official_office?: boolean
           quote_show_exchange_mode_official_usa?: boolean
           quote_show_exchange_mode_unified_china?: boolean
+          quote_show_exchange_mode_unified_dealer?: boolean
           quote_show_exchange_mode_unified_office?: boolean
           quote_show_exchange_mode_unified_usa?: boolean
           quote_special_usa_account?: number
@@ -5978,6 +5996,7 @@ export type Database = {
           crane: number
           created_at: string
           created_by: string
+          dealer_container: number | null
           deleted_at: string | null
           deleted_by: string | null
           discount_usd: number | null
@@ -6043,6 +6062,7 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by: string
+          dealer_container?: number | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null
@@ -6108,6 +6128,7 @@ export type Database = {
           crane?: number
           created_at?: string
           created_by?: string
+          dealer_container?: number | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null

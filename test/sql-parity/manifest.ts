@@ -93,6 +93,12 @@ export const MANIFEST_FUNCTIONS = [
   // 2026-09-20).
   'update_quote_constants',
 
+  // configuracion/lib/quote-formula-allowlist.sql-parity.test.ts: la allowlist
+  // de claves por origen es la misma en SQL (el candado: PostgREST expone las
+  // RPC de fórmula) y en `*_FORMULA_KEYS` (TypeScript), Compra directa USA
+  // incluida.
+  'validate_quote_formula_params',
+
   // logistica/lib/vehicle-transport-contact-rpcs.sql-parity.test.ts: el hueco
   // que dejó A2 (contact_categories/contact_companies son RLS admin/owner,
   // pero la tarjeta «Transporte» la ve un asesor) — mismo criterio que
@@ -1449,6 +1455,16 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'app_settings_visible_exchange_mode_usa_chk',
   'app_settings_visible_exchange_mode_china_chk',
   'app_settings_visible_exchange_mode_office_chk',
+  // Compra directa USA (20261030120000): los mismos dos CHECK para dealer.
+  'app_settings_exchange_mode_dealer_chk',
+  'app_settings_visible_exchange_mode_dealer_chk',
+  // cotizaciones/lib/dealer-preventa.sql-parity.test.ts: una compra directa USA
+  // es sólo preventa, sin vehículo vinculado, y su contenedor es 20 o 40.
+  'quotes_import_source_check',
+  'quotes_final_requires_vehicle',
+  'quotes_dealer_preventa_chk',
+  'quotes_dealer_container_chk',
+  'qfv_import_source_chk',
   // configuracion/lib/quote-label-settings.sql-parity.test.ts: el mínimo y
   // máximo que valida TypeScript tienen que seguir siendo los del CHECK.
   'app_settings_quote_label_official_chk',

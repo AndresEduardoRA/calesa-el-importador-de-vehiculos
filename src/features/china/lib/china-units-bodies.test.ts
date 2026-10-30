@@ -49,6 +49,27 @@ function code(file: string): string {
 const CARRIED_QUOTE_DELETE: Record<string, string> = {
   '20261008210000_papelera_auditoria_notas.sql':
     '  delete from public.quotes           where trash_batch_id = p_batch_id;',
+  // Compra directa USA redeclara convert_quote_to_sale (para su rama de «sólo preventa») con su UPDATE
+  // de siempre, intacto.
+  '20261030120000_compra_directa_usa.sql':
+    "  update public.quotes set kind = 'final', updated_at = now() where id = p_quote_id;",
+}
+
+/**
+ * Migraciones FUERA del plan de flujos por origen que cambian el esquema de `quotes` a propósito, con
+ * la lista exacta de lo que le hacen. 20261030120000 agrega el cuarto origen (Compra directa USA,
+ * docs/DECISIONES.md 2026-10-30): amplía el CHECK de `import_source`, suma la columna
+ * `dealer_container` y sus dos CHECK. Ni triggers, ni `enforce_final_quote_edit`, ni escrituras: eso
+ * lo siguen mirando las aserciones de abajo, y cualquier otro `ALTER TABLE` sobre `quotes` sigue fallando.
+ */
+const DELIBERATE_QUOTE_ALTERS: Record<string, readonly string[]> = {
+  '20261030120000_compra_directa_usa.sql': [
+    'ALTER TABLE public.quotes DROP CONSTRAINT quotes_import_source_check;',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_import_source_check',
+    'ALTER TABLE public.quotes ADD COLUMN dealer_container smallint;',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_container_chk',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_preventa_chk',
+  ],
 }
 
 describe('`quotes` no se toca', () => {
@@ -66,7 +87,11 @@ describe('`quotes` no se toca', () => {
       if (carried != null) {
         expect(code(file).split(carried).length - 1).toBe(1)
       }
-      const sql = carried != null ? code(file).replace(carried, '') : code(file)
+      let sql = carried != null ? code(file).replace(carried, '') : code(file)
+      for (const alter of DELIBERATE_QUOTE_ALTERS[file] ?? []) {
+        expect(sql.split(alter).length - 1).toBe(1)
+        sql = sql.replace(alter, '')
+      }
       expect(sql).not.toMatch(
         /alter\s+table\s+(if\s+exists\s+)?(only\s+)?"?public"?\."?quotes"?(\s|;)/i,
       )

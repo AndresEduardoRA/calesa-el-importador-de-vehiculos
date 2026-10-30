@@ -8,7 +8,10 @@ import { Modal } from '@/components/ui/modal'
 import { fmtUsd } from '@/lib/utils'
 import { updateQuoteSetting } from '@/features/configuracion/actions/settings-actions'
 import type { QuoteSettingKey } from '@/features/configuracion/lib/quote-settings'
-import { isVersionedQuoteSetting } from '@/features/configuracion/lib/quote-formula'
+import {
+  isVersionedQuoteSetting,
+  type UnversionedQuoteSettingKey,
+} from '@/features/configuracion/lib/quote-formula'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { IMPORT_SOURCE_LABEL } from '@/features/cotizaciones/constants'
 
@@ -89,7 +92,7 @@ export function QuoteDefaultModal({
     ? (published?.[source].params as Record<string, number> | undefined)?.[
         setting.key
       ]
-    : settings?.[setting.key]
+    : settings?.[setting.key as UnversionedQuoteSettingKey]
   const currentDefault = typeof raw === 'number' ? raw : 0
 
   // El input trabaja en unidades "de usuario": entero para %, crudo para el
