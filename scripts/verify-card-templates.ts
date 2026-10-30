@@ -22,15 +22,16 @@ import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
 
-const CARD_VARIABLES_BY_SOURCE: Record<ImportSource, readonly string[]> = {
-  china: Object.keys(CHINA_CARD_VARIABLES),
-  usa: Object.keys(USA_CARD_VARIABLES),
-  office: Object.keys(OFFICE_CARD_VARIABLES),
-}
+const CARD_VARIABLES_BY_SOURCE: Record<CardTemplateSource, readonly string[]> =
+  {
+    china: Object.keys(CHINA_CARD_VARIABLES),
+    usa: Object.keys(USA_CARD_VARIABLES),
+    office: Object.keys(OFFICE_CARD_VARIABLES),
+  }
 
 interface Row {
   id: string
@@ -84,7 +85,7 @@ console.log(
 let anyDeadVariable = false
 
 for (const row of rows) {
-  const source = row.import_source as ImportSource
+  const source = row.import_source as CardTemplateSource
   const allowed = CARD_VARIABLES_BY_SOURCE[source]
   const label = `${row.import_source} v${row.version} (${row.status}, ${row.id})`
 

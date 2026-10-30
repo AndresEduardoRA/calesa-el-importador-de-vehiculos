@@ -8,6 +8,7 @@ import {
   EXCHANGE_MODE_VALUES,
   type ExchangeMode,
 } from './quote-settings'
+import type { ImportSource } from '@/types/database'
 
 /**
  * `EXCHANGE_MODES_BY_SOURCE` (`quote-settings.ts`) es la fuente única de qué
@@ -40,13 +41,15 @@ const CHECK_BY_SOURCE = {
   usa: 'app_settings_exchange_mode_usa_chk',
   china: 'app_settings_exchange_mode_china_chk',
   office: 'app_settings_exchange_mode_office_chk',
-} as const
+  dealer: 'app_settings_exchange_mode_dealer_chk',
+} as const satisfies Record<ImportSource, string>
 
 const VISIBILITY_CHECK_BY_SOURCE = {
   usa: 'app_settings_visible_exchange_mode_usa_chk',
   china: 'app_settings_visible_exchange_mode_china_chk',
   office: 'app_settings_visible_exchange_mode_office_chk',
-} as const
+  dealer: 'app_settings_visible_exchange_mode_dealer_chk',
+} as const satisfies Record<ImportSource, string>
 
 /** Los valores `'a'` de `ARRAY['a'::text, 'b'::text]`, en el orden del SQL. */
 function extractCheckValues(definition: string): string[] {

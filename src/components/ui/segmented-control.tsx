@@ -6,6 +6,9 @@ import { cn } from '@/lib/utils'
 export interface SegmentedOption {
   value: string
   label: React.ReactNode
+  /** Opción visible pero no elegible; `title` dice por qué. */
+  disabled?: boolean
+  title?: string
 }
 
 /**
@@ -85,7 +88,8 @@ export function SegmentedControl({
             type="button"
             role="radio"
             aria-checked={active}
-            disabled={disabled}
+            disabled={disabled || o.disabled === true}
+            {...(o.title ? { title: o.title } : {})}
             onClick={() => select(o.value)}
             className={cn(
               'flex flex-1! items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:cursor-not-allowed sm:flex-none',

@@ -56,6 +56,7 @@ export function QuoteTitleField({
             placeholder={hasValue ? placeholder : ''}
             value={title}
             onChange={(e) => onTitleChange(e.target.value)}
+            aria-label={label}
           />
         </div>
       </div>

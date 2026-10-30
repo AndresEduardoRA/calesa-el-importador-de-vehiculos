@@ -21,6 +21,11 @@ import type {
 } from '@/features/share/lib/quote-appraisal'
 import { buildAppraisalAmounts } from './quote-appraisal-amounts'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { isImportSource } from '@/lib/import-source'
+import {
+  storedDealerNationalization,
+  storedDealerPolicyManual,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 
 // `QuoteDetail` vive en `types.ts` (junto a `QuoteWithLinks`, del que es
 // superset); se re-exporta aquí porque los builders son su consumidor principal.
@@ -72,12 +77,13 @@ function buildVehicle(quote: QuoteDetail): QuoteAppraisalVehicle | null {
   }
 }
 
-interface BuildOpts {
+export interface AppraisalBuildOpts {
   exchangeMode: ExchangeMode
   showBob: boolean
   logoUrl?: string | null | undefined
   attachments: QuoteAppraisalAttachment[]
 }
+type BuildOpts = AppraisalBuildOpts
 
 /** Cotización USA / moto / híbrido / USA→Chile — desde `constants_snapshot`. */
 export function buildAppraisalData(
@@ -392,5 +398,148 @@ export function buildOfficeAppraisalData(
     reportsCount: quote.reports_count ?? 0,
     reportReason: quote.report_reason ?? null,
     reportedAtLabel: quote.reported_at ? fmtDateEs(quote.reported_at) : null,
+  }
+}
+
+/**
+ * Las secciones del desglose de una Compra directa USA, desde sus columnas (las
+ * de USA con el mismo concepto) y `constants_snapshot`. Una sola fuente para el
+ * Desglose del drawer y el mini-desglose, como China y Oficina.
+ */
+export function dealerAppraisalSections(
+  quote: Pick<
+    QuoteDetail,
+    | 'constants_snapshot'
+    | 'dealer_container'
+    | 'auction'
+    | 'fees_percent'
+    | 'computed_fees'
+    | 'transfer_percent'
+    | 'computed_transfer_usa'
+    | 'crane'
+    | 'transport'
+    | 'hybrid_export_cost'
+    | 'commission'
+    | 'documentation'
+    | 'computed_tax_total'
+    | 'computed_policy'
+  >,
+): AppraisalSection[] {
+  const snap = quote.constants_snapshot
+  const manual = storedDealerPolicyManual(quote)
+  const container =
+    quote.dealer_container != null ? ` · ${quote.dealer_container} Tn` : ''
+  return [
+    {
+      title: `Lado Estados Unidos${container} (al paralelo)`,
+      items: [
+        { label: 'Precio del dealer', value: quote.auction },
+        {
+          label: 'Fee / tax del dealer',
+          value: quote.computed_fees ?? 0,
+          hint: pctLabel(quote.fees_percent),
+        },
+        {
+          label: 'Transferencia',
+          value: quote.computed_transfer_usa ?? 0,
+          hint: pctLabel(quote.transfer_percent),
+        },
+        { label: 'Grúa', value: quote.crane },
+        { label: 'Transporte', value: quote.transport },
+        ...(quote.hybrid_export_cost > 0
+          ? [
+              {
+                label: 'Export híbrido / eléctrico',
+                value: quote.hybrid_export_cost,
+              },
+            ]
+          : []),
+        { label: 'Comisión', value: quote.commission },
+        { label: 'Documentación', value: quote.documentation },
+      ],
+    },
+    {
+      title: 'Nacionalización (al oficial)',
+      items: manual
+        ? [
+            {
+              label: 'Póliza manual',
+              value: storedDealerNationalization(quote),
+              hint: 'fijada a mano',
+            },
+          ]
+        : [
+            {
+              label: 'Impuestos (GA + IVA + ICE)',
+              value: quote.computed_tax_total ?? 0,
+              hint: `GA ${pctLabel(snapNum(snap, 'ga_percent'))} · IVA ${pctLabel(snapNum(snap, 'iva_percent'))} · ICE ${pctLabel(snapNum(snap, 'ice_percent'))}`,
+            },
+            { label: 'Despacho', value: quote.computed_policy ?? 0 },
+          ],
+    },
+  ]
+}
+
+/** Compra directa USA — desde sus columnas, que leen como USA: el total
+ * paralelo es el del Excel y el «oficial» es la suma nominal. */
+export function buildDealerAppraisalData(
+  quote: QuoteDetail,
+  opts: BuildOpts,
+): QuoteAppraisalData {
+  return {
+    quoteId: quote.id,
+    title: (quote.title ?? 'Cotización').toUpperCase(),
+    vehicleTypeLabel: 'Compra directa USA',
+    kindLabel: KIND_LABEL[quote.kind] ?? quote.kind,
+    statusLabel: STATUS_LABEL[quote.status] ?? quote.status,
+    statusClass: STATUS_CLASS[quote.status] ?? 'badge',
+    createdAtLabel: fmtDateEs(quote.created_at),
+    generatedAtLabel: fmtDateEs(new Date().toISOString()),
+    asesor: quote.creator?.full_name ?? quote.creator?.handle ?? '—',
+    logoUrl: opts.logoUrl,
+    vehicle: null,
+    leadName: quote.lead?.full_name ?? null,
+    officialDollar: quote.official_dollar,
+    blueDollar: quote.blue_dollar,
+    unifiedDollar: null,
+    exchangeMode: opts.exchangeMode,
+    sections: dealerAppraisalSections(quote),
+    amounts: buildAppraisalAmounts(quote, { exchangeMode: opts.exchangeMode }),
+    totalUsdBlue: quote.computed_total_usd_blue ?? 0,
+    totalUsdOfficial: quote.computed_total_usd ?? 0,
+    totalBob: quote.computed_total_bob ?? 0,
+    totalBobOfficial: null,
+    showBob: opts.showBob,
+    participationGuarantee: 0,
+    showParticipationGuarantee: false,
+    attachments: opts.attachments,
+    reportsCount: quote.reports_count ?? 0,
+    reportReason: quote.report_reason ?? null,
+    reportedAtLabel: quote.reported_at ? fmtDateEs(quote.reported_at) : null,
+  }
+}
+
+/**
+ * Elige el armador según el origen. Un `switch` exhaustivo en un solo lugar en
+ * vez de cuatro ternarios (card, drawer, panel de acciones, historial del
+ * lead) que caían en USA con cualquier origen que no conocían — hasta Compra
+ * directa USA, que habría salido con las filas de subasta.
+ */
+export function appraisalForQuote(
+  quote: QuoteDetail,
+  opts: BuildOpts,
+): QuoteAppraisalData {
+  const source = isImportSource(quote.import_source)
+    ? quote.import_source
+    : 'usa'
+  switch (source) {
+    case 'china':
+      return buildChinaAppraisalData(quote, opts)
+    case 'office':
+      return buildOfficeAppraisalData(quote, opts)
+    case 'dealer':
+      return buildDealerAppraisalData(quote, opts)
+    case 'usa':
+      return buildAppraisalData(quote, opts)
   }
 }

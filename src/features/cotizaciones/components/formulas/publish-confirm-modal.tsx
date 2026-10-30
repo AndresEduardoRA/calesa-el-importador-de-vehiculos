@@ -12,34 +12,46 @@ import {
 } from '@/features/cotizaciones/lib/formula-diff'
 import {
   previewChinaFormula,
+  previewDealerFormula,
   previewUsaFormula,
   type FormulaPreview,
 } from '@/features/cotizaciones/lib/formula-preview'
 import type {
   ChinaFormulaParams,
+  DealerFormulaParams,
   QuoteRates,
   UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import type { FormulaGridSource } from '@/features/configuracion/lib/quote-formula-rows'
 
 type PublishResult = { error: string } | { ok: true; version: number }
 
 function computePreview(
-  source: 'usa' | 'china',
+  source: FormulaGridSource,
   oldParams: Record<string, number>,
   newParams: Record<string, number>,
   rates: QuoteRates,
 ): FormulaPreview {
-  return source === 'usa'
-    ? previewUsaFormula(
+  switch (source) {
+    case 'usa':
+      return previewUsaFormula(
         oldParams as UsaFormulaParams,
         newParams as UsaFormulaParams,
         rates,
       )
-    : previewChinaFormula(
+    case 'china':
+      return previewChinaFormula(
         oldParams as ChinaFormulaParams,
         newParams as ChinaFormulaParams,
         rates,
       )
+    case 'dealer':
+      return previewDealerFormula(
+        oldParams as DealerFormulaParams,
+        newParams as DealerFormulaParams,
+        rates,
+      )
+  }
 }
 
 function DiffList({ rows }: { rows: ParamDiffRow[] }) {
@@ -82,7 +94,7 @@ export function PublishConfirmModal({
 }: {
   open: boolean
   onClose: () => void
-  source: 'usa' | 'china'
+  source: FormulaGridSource
   draftId: string
   expectedPublishedId: string
   oldParams: Record<string, number>

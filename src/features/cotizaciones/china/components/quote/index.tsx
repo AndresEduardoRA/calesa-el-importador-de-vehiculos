@@ -34,7 +34,7 @@ import {
   POLICY_MANUAL_DISABLED_REASON,
   PolicyCell,
   policyManualCellProps,
-} from '@/features/cotizaciones/china/components/quote/policy-cell'
+} from '@/features/cotizaciones/components/policy-cell'
 import { useChinaQuote } from '@/features/cotizaciones/china/hooks/use-china-quote'
 import { fetchCatalogVehicleById } from '@/features/cotizaciones/china/queries/catalog-vehicles.client'
 import { unavailableLinkedVehicleLabel } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'

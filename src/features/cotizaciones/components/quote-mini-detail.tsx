@@ -11,6 +11,7 @@ import {
 } from '@/features/cotizaciones/constants'
 import {
   chinaAppraisalSections,
+  dealerAppraisalSections,
   officeAppraisalSections,
 } from '@/features/cotizaciones/lib/quote-appraisal'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
@@ -45,12 +46,28 @@ export interface QuoteMiniDetailQuote {
   /** Sólo China (desglose) y Oficina (precio acordado − descuento); USA no los lee. */
   china_snapshot?: QuoteDetail['china_snapshot'] | undefined
   discount_usd?: number | null | undefined
+  /** Sólo Compra directa USA: el lado EE. UU. y la nacionalización. Hoy las dos
+   * fuentes de este componente listan cotizaciones de UN vehículo y una compra
+   * directa no tiene, así que no llegan; la rama existe para que, si llegan, se
+   * vean con sus filas y no con las de subasta. */
+  constants_snapshot?: QuoteDetail['constants_snapshot'] | undefined
+  dealer_container?: number | null | undefined
+  fees_percent?: number | undefined
+  computed_fees?: number | null | undefined
+  transfer_percent?: number | undefined
+  computed_transfer_usa?: number | null | undefined
+  crane?: number | undefined
+  transport?: number | undefined
+  hybrid_export_cost?: number | undefined
+  commission?: number | undefined
+  documentation?: number | undefined
 }
 
 /**
- * Las filas del desglose según el origen. China y Oficina usan las MISMAS
- * secciones que el Desglose del drawer (`chinaAppraisalSections` /
- * `officeAppraisalSections`): mismos conceptos y rótulos, sin un criterio
+ * Las filas del desglose según el origen. China, Oficina y Compra directa USA
+ * usan las MISMAS secciones que el Desglose del drawer
+ * (`chinaAppraisalSections` / `officeAppraisalSections` /
+ * `dealerAppraisalSections`): mismos conceptos y rótulos, sin un criterio
  * propio. USA conserva sus cinco filas de siempre.
  */
 function breakdownSections(quote: QuoteMiniDetailQuote): AppraisalSection[] {
@@ -61,6 +78,24 @@ function breakdownSections(quote: QuoteMiniDetailQuote): AppraisalSection[] {
     return officeAppraisalSections({
       fob_or_msrp: quote.fob_or_msrp ?? 0,
       discount_usd: quote.discount_usd ?? null,
+    })
+  }
+  if (quote.import_source === 'dealer') {
+    return dealerAppraisalSections({
+      constants_snapshot: quote.constants_snapshot ?? null,
+      dealer_container: quote.dealer_container ?? null,
+      auction: quote.auction ?? 0,
+      fees_percent: quote.fees_percent ?? 0,
+      computed_fees: quote.computed_fees ?? null,
+      transfer_percent: quote.transfer_percent ?? 0,
+      computed_transfer_usa: quote.computed_transfer_usa ?? null,
+      crane: quote.crane ?? 0,
+      transport: quote.transport ?? 0,
+      hybrid_export_cost: quote.hybrid_export_cost ?? 0,
+      commission: quote.commission ?? 0,
+      documentation: quote.documentation ?? 0,
+      computed_tax_total: quote.computed_tax_total,
+      computed_policy: quote.computed_policy,
     })
   }
   return [

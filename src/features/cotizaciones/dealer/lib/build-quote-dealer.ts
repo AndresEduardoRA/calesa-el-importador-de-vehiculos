@@ -388,3 +388,28 @@ export function dealerQuoteError(
   }
   return null
 }
+
+/**
+ * La nacionalización de una compra directa ya guardada: la del snapshot (manual
+ * o por fórmula). Si una fila no la trajera, impuestos + despacho — con póliza
+ * manual esas columnas son NULL, por eso el snapshot manda.
+ */
+export function storedDealerNationalization(row: {
+  constants_snapshot: unknown
+  computed_tax_total: number | null
+  computed_policy: number | null
+}): number {
+  const snap = row.constants_snapshot as Record<string, unknown> | null
+  const stored = snap?.['nationalization_usd']
+  return typeof stored === 'number'
+    ? stored
+    : (row.computed_tax_total ?? 0) + (row.computed_policy ?? 0)
+}
+
+/** `true` si la nacionalización guardada fue fijada a mano. */
+export function storedDealerPolicyManual(row: {
+  constants_snapshot: unknown
+}): boolean {
+  const snap = row.constants_snapshot as Record<string, unknown> | null
+  return snap?.['policy_manual'] === true
+}

@@ -2,7 +2,10 @@ import {
   IMPORT_SOURCE_LABEL,
   KIND_LABEL,
 } from '@/features/cotizaciones/constants'
-import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import {
+  assertFinalVehicleLink,
+  DEALER_PRELIMINARY_ONLY,
+} from '@/features/cotizaciones/lib/quote-validation'
 import { resolveLinkedVehicle } from '@/features/cotizaciones/lib/quote-linked-vehicle'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
@@ -174,6 +177,11 @@ function convertToSaleDisabledReason(
   }
   if (quote.kind === 'final') {
     return 'Esta cotización ya es una venta'
+  }
+  // Compra directa USA: es un hecho del origen, no de quién mira — por eso va
+  // antes del chequeo de autor (el mismo texto que `convert_quote_to_sale`).
+  if (quote.import_source === 'dealer') {
+    return DEALER_PRELIMINARY_ONLY
   }
   if (ctx.currentUserId !== quote.created_by && !isAdminOrOwner) {
     return 'Solo el autor o un admin puede convertirla'

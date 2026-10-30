@@ -37,14 +37,25 @@ import type { ImportSource } from '@/types/database'
 
 export type FormulaRowFormat = 'usd' | 'pct' | 'raw'
 
+/** Los orígenes que tienen grilla: todos menos Oficina, que no versiona nada. */
+export type FormulaGridSource = Exclude<ImportSource, 'office'>
+
 type RateKey = (typeof RATE_KEYS)[number]
 
 /**
- * Campo de `QuoteInputs` / `ChinaInputs` que alimenta una fila de la unidad de
- * ejemplo. La grilla las aplica como
- * `{ ...defaultInputs(values, rates), ...sample }`.
+ * Campo de `QuoteInputs` / `ChinaInputs` / `DealerInputs` que alimenta una fila
+ * de la unidad de ejemplo. La grilla las aplica como
+ * `{ ...defaultInputs(values, rates), ...sample }`. En Compra directa USA el
+ * contenedor además elige qué transporte y qué export híbrido entran.
  */
-export type SampleUnitField = 'auction' | 'fob_or_msrp' | 'crane' | 'transport'
+export type SampleUnitField =
+  | 'auction'
+  | 'fob_or_msrp'
+  | 'crane'
+  | 'transport'
+  | 'dealer_price'
+  | 'table_value'
+  | 'container'
 
 /**
  * Nombres de los valores intermedios, tal cual los devuelven los motores:
@@ -78,6 +89,12 @@ export type ComputedValueName =
   | 'total_bob'
   | 'usa_side_costs'
   | 'china_side_costs'
+  // Compra directa USA (`DealerComputed`)
+  | 'usa_side_usd'
+  | 'nationalization_usd'
+  | 'total_usd_blue'
+  | 'dealer_transport'
+  | 'dealer_hybrid_export'
 
 interface FormulaRowBase {
   /** Id de fila. Es lo que referencian los `precedents` — nunca el label. */
@@ -104,6 +121,9 @@ export interface FormulaSampleRow extends FormulaRowBase {
   kind: 'sample'
   sampleField: SampleUnitField
   defaultValue: number
+  /** Con opciones, la celda es un selector y no un monto (el contenedor de
+   * Compra directa USA). */
+  options?: readonly { value: number; label: string }[]
 }
 
 /** Fila que edita un parámetro versionable. */
@@ -166,7 +186,7 @@ const RATE_BAND: FormulaBand = {
 
 /**
  * Banda CIF. `base` es la fila de la unidad de ejemplo de la que arranca todo:
- * el valor de tabla en USA, la compra en China.
+ * el valor de tabla en USA y en Compra directa USA, la compra en China.
  */
 function cifBand(base: {
   id: 'tabla' | 'compra'
@@ -807,6 +827,289 @@ export const CHINA_FORMULA_BANDS: readonly FormulaBand[] = [
  * tampoco le dibuja filas. */
 export const OFFICE_FORMULA_BANDS: readonly FormulaBand[] = []
 
+// ── Compra directa USA ──────────────────────────────────────────────────────
+
+/**
+ * Hoja COTIZACIÓN del Excel oficial, filas 80-111. La póliza es la de USA (CIF,
+ * impuestos y despacho, con las mismas claves en su propia serie); lo propio es
+ * el lado Estados Unidos, con transporte y export híbrido POR CONTENEDOR. Los
+ * dos contenedores son filas editables —una por clave—; el de la unidad de
+ * ejemplo decide cuál entra a la suma.
+ */
+export const DEALER_FORMULA_BANDS: readonly FormulaBand[] = [
+  RATE_BAND,
+  {
+    title: 'Unidad de ejemplo',
+    note: 'no se guarda: sirve para ver el efecto de cada cambio',
+    rows: [
+      {
+        kind: 'sample',
+        id: 'contenedor',
+        label: 'Contenedor',
+        sampleField: 'container',
+        defaultValue: 20,
+        options: [
+          { value: 20, label: '20 Tn · 1 vehículo' },
+          { value: 40, label: '40 Tn · 2 vehículos' },
+        ],
+        note: 'elige transporte y export',
+        description:
+          'Con 20 Tn viaja un vehículo solo; con 40 Tn viajan dos y cada uno paga la mitad del contenedor.',
+        formula: 'lo elige el asesor en la cotización',
+        precedents: [],
+      },
+      {
+        kind: 'sample',
+        id: 'precio',
+        label: 'Precio del dealer',
+        sampleField: 'dealer_price',
+        defaultValue: 65000,
+        note: 'lo carga el asesor',
+        description:
+          'Dato de la unidad, no de la fórmula. Está acá para ver el efecto de cada cambio.',
+        formula: 'lo carga el asesor en la cotización',
+        precedents: [],
+      },
+      {
+        kind: 'sample',
+        id: 'tabla',
+        label: 'Valor tabla',
+        sampleField: 'table_value',
+        defaultValue: 52000,
+        note: 'base de la póliza',
+        description:
+          'El valor de tabla del año y modelo. Si la cotización no lo tiene, la póliza sale del precio del dealer.',
+        formula: 'lo carga el asesor en la cotización',
+        precedents: [],
+      },
+    ],
+  },
+  cifBand({ id: 'tabla', noun: 'el valor tabla', short: 'valor tabla' }),
+  taxBand({
+    ga: 'quote_ga_percent',
+    iva: 'quote_iva_percent',
+    ice: 'quote_ice_percent',
+  }),
+  policyBand(),
+  {
+    title: 'Nacionalización',
+    note: 'al cambio oficial',
+    rows: [
+      {
+        kind: 'computed',
+        id: 'nacionalizacion',
+        label: 'Nacionalización',
+        computed: 'nationalization_usd',
+        subtotal: true,
+        note: 'impuestos + póliza',
+        description:
+          'Lo que cuesta nacionalizar el vehículo. Es lo único que va al cambio OFICIAL. En la cotización se puede fijar a mano.',
+        formula: '= impuestos + póliza',
+        precedents: ['imp', 'pol'],
+      },
+    ],
+  },
+  {
+    title: 'Lado Estados Unidos',
+    note: 'al cambio paralelo',
+    rows: [
+      {
+        kind: 'param',
+        id: 'fees',
+        label: 'Fee / tax del dealer',
+        settingKey: 'quote_dealer_fees_percent',
+        format: 'pct',
+        computed: 'computed_fees',
+        note: 'sobre el precio · depende del estado',
+        description:
+          'Porcentaje sobre el precio del dealer. Cambia según el estado donde se compra.',
+        formula: '= precio × %',
+        precedents: ['precio'],
+      },
+      {
+        kind: 'param',
+        id: 'transfer',
+        label: 'Transferencia',
+        settingKey: 'quote_transfer_percent',
+        format: 'pct',
+        computed: 'computed_transfer_usa',
+        note: 'sobre precio + fee',
+        description:
+          'Comisión por girar la plata. Sale del precio MÁS el fee ya calculado.',
+        formula: '= (precio + fee) × %',
+        precedents: ['precio', 'fees'],
+      },
+      {
+        kind: 'param',
+        id: 'grua',
+        label: 'Grúa',
+        settingKey: 'quote_dealer_crane',
+        format: 'usd',
+        note: 'dealer → puerto',
+        description:
+          'Traslado del dealer al puerto. En la cotización sube si el dealer está lejos.',
+        formula: 'suma al lado Estados Unidos',
+        precedents: [],
+      },
+      {
+        kind: 'param',
+        id: 'transporte20',
+        label: 'Transporte · 20 Tn',
+        settingKey: 'quote_dealer_transport_20',
+        format: 'usd',
+        note: 'por vehículo',
+        description: 'Flete por vehículo con contenedor de 20 Tn.',
+        formula: 'entra si el contenedor es de 20 Tn',
+        precedents: [],
+      },
+      {
+        kind: 'param',
+        id: 'transporte40',
+        label: 'Transporte · 40 Tn',
+        settingKey: 'quote_dealer_transport_40',
+        format: 'usd',
+        note: 'por vehículo',
+        description:
+          'Flete por vehículo con contenedor de 40 Tn (la mitad del contenedor).',
+        formula: 'entra si el contenedor es de 40 Tn',
+        precedents: [],
+      },
+      {
+        kind: 'computed',
+        id: 'transporte',
+        label: 'Transporte del ejemplo',
+        computed: 'dealer_transport',
+        note: 'según el contenedor',
+        description:
+          'El transporte del contenedor elegido en la unidad de ejemplo.',
+        formula: '= transporte del contenedor',
+        precedents: ['contenedor', 'transporte20', 'transporte40'],
+      },
+      {
+        kind: 'param',
+        id: 'export20',
+        label: 'Export híbrido / eléctrico · 20 Tn',
+        settingKey: 'quote_dealer_hybrid_export_20',
+        format: 'usd',
+        note: 'por vehículo',
+        description:
+          'Trámite de exportación de un híbrido o eléctrico con contenedor de 20 Tn. En la cotización se quita si no aplica.',
+        formula: 'entra si el contenedor es de 20 Tn',
+        precedents: [],
+      },
+      {
+        kind: 'param',
+        id: 'export40',
+        label: 'Export híbrido / eléctrico · 40 Tn',
+        settingKey: 'quote_dealer_hybrid_export_40',
+        format: 'usd',
+        note: 'por vehículo',
+        description:
+          'Lo mismo con contenedor de 40 Tn. En la cotización se quita si no aplica.',
+        formula: 'entra si el contenedor es de 40 Tn',
+        precedents: [],
+      },
+      {
+        kind: 'computed',
+        id: 'export',
+        label: 'Export híbrido del ejemplo',
+        computed: 'dealer_hybrid_export',
+        note: 'según el contenedor',
+        description:
+          'El export híbrido del contenedor elegido en la unidad de ejemplo.',
+        formula: '= export del contenedor',
+        precedents: ['contenedor', 'export20', 'export40'],
+      },
+      {
+        kind: 'param',
+        id: 'comision',
+        label: 'Comisión',
+        settingKey: 'quote_dealer_commission',
+        format: 'usd',
+        note: 'monto fijo',
+        description: 'Monto fijo del servicio.',
+        formula: 'suma al lado Estados Unidos',
+        precedents: [],
+      },
+      {
+        kind: 'param',
+        id: 'documentacion',
+        label: 'Documentación',
+        settingKey: 'quote_dealer_documentation',
+        format: 'usd',
+        note: 'monto fijo',
+        description: 'Monto fijo por facturas y documentos.',
+        formula: 'suma al lado Estados Unidos',
+        precedents: [],
+      },
+      {
+        kind: 'computed',
+        id: 'origen',
+        label: 'Total lado Estados Unidos',
+        computed: 'usa_side_usd',
+        subtotal: true,
+        note: 'incluye el precio del dealer',
+        description:
+          'Todo lo que se paga afuera. Se convierte a bolivianos al cambio PARALELO.',
+        formula:
+          '= precio + fee + transferencia + grúa + transporte + export + comisión + documentación',
+        precedents: [
+          'precio',
+          'fees',
+          'transfer',
+          'grua',
+          'transporte',
+          'export',
+          'comision',
+          'documentacion',
+        ],
+      },
+    ],
+  },
+  {
+    title: 'Total',
+    note: 'pie de la planilla: no hay nada editable acá',
+    rows: [
+      {
+        kind: 'computed',
+        id: 'totalBob',
+        label: 'Total en bolivianos',
+        computed: 'total_bob',
+        subtotal: true,
+        note: 'cada parte con su tipo de cambio',
+        description:
+          'El lado Estados Unidos va al paralelo y la nacionalización al oficial.',
+        formula: '= lado EE. UU. × paralelo + nacionalización × oficial',
+        precedents: ['origen', 'nacionalizacion', 'tcp', 'tco'],
+      },
+      {
+        kind: 'computed',
+        id: 'totalUsdBlue',
+        label: 'Total en dólares (paralelo)',
+        computed: 'total_usd_blue',
+        subtotal: true,
+        note: 'lo que lee el Excel',
+        description:
+          'El total en bolivianos expresado en dólar paralelo, redondeado a dólar entero como el Excel.',
+        formula: '= total Bs ÷ paralelo',
+        precedents: ['totalBob', 'tcp'],
+      },
+      {
+        kind: 'computed',
+        id: 'totalUsd',
+        label: 'Total en dólares (suma nominal)',
+        computed: 'total_usd',
+        subtotal: true,
+        note: 'la lectura «oficial»',
+        description:
+          'La suma en dólares sin convertir: lado Estados Unidos más nacionalización.',
+        formula: '= lado EE. UU. + nacionalización',
+        precedents: ['origen', 'nacionalizacion'],
+      },
+    ],
+  },
+]
+
 export const FORMULA_BANDS_BY_SOURCE: Record<
   ImportSource,
   readonly FormulaBand[]
@@ -814,6 +1117,7 @@ export const FORMULA_BANDS_BY_SOURCE: Record<
   usa: USA_FORMULA_BANDS,
   china: CHINA_FORMULA_BANDS,
   office: OFFICE_FORMULA_BANDS,
+  dealer: DEALER_FORMULA_BANDS,
 }
 
 const flattenRows = (bands: readonly FormulaBand[]): readonly FormulaRow[] =>
@@ -822,6 +1126,7 @@ const flattenRows = (bands: readonly FormulaBand[]): readonly FormulaRow[] =>
 /** Las mismas filas de `USA_FORMULA_BANDS`, aplanadas y en orden. */
 export const USA_FORMULA_ROWS = flattenRows(USA_FORMULA_BANDS)
 export const CHINA_FORMULA_ROWS = flattenRows(CHINA_FORMULA_BANDS)
+export const DEALER_FORMULA_ROWS = flattenRows(DEALER_FORMULA_BANDS)
 
 export const FORMULA_ROWS_BY_SOURCE: Record<
   ImportSource,
@@ -830,6 +1135,7 @@ export const FORMULA_ROWS_BY_SOURCE: Record<
   usa: USA_FORMULA_ROWS,
   china: CHINA_FORMULA_ROWS,
   office: [],
+  dealer: DEALER_FORMULA_ROWS,
 }
 
 export function findFormulaRow(

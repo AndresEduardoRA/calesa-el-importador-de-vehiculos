@@ -5,11 +5,7 @@ import { Loader2 } from 'lucide-react'
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
-import {
-  buildAppraisalData,
-  buildChinaAppraisalData,
-  buildOfficeAppraisalData,
-} from '@/features/cotizaciones/lib/quote-appraisal'
+import { appraisalForQuote } from '@/features/cotizaciones/lib/quote-appraisal'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
 import {
   fetchQuoteDetailById,
@@ -182,12 +178,7 @@ function QuoteItemActionsPanelLoaded({
     showBob: resolvedShowBob,
     attachments,
   }
-  const appraisal =
-    quote.import_source === 'china'
-      ? buildChinaAppraisalData(quote, appraisalOpts)
-      : quote.import_source === 'office'
-        ? buildOfficeAppraisalData(quote, appraisalOpts)
-        : buildAppraisalData(quote, appraisalOpts)
+  const appraisal = appraisalForQuote(quote, appraisalOpts)
 
   const exportData = buildAccordionExportData(quote, {
     resolvedExchangeMode,

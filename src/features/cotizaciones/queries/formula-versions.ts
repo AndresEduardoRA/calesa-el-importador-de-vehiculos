@@ -31,11 +31,19 @@ export type FormulaVersion =
   | FormulaVersionOf<'usa'>
   | FormulaVersionOf<'china'>
   | FormulaVersionOf<'office'>
+  | FormulaVersionOf<'dealer'>
 
-/** Las tres versiones vigentes, una por origen. */
+/**
+ * Las versiones vigentes, una por origen. USA, China y Oficina son obligatorias
+ * (sin ellas el cotizador no monta); Compra directa USA es OPCIONAL: si falta
+ * su versión (un despliegue del código antes que la migración 20261030120000,
+ * o una versión incompleta) la opción aparece deshabilitada y los otros tres
+ * siguen funcionando — precedente del 2026-09-17, cuando faltó la v1 de
+ * Oficina y se cayó el cotizador entero.
+ */
 export type PublishedFormulas = {
-  [S in ImportSource]: FormulaVersionOf<S>
-}
+  [S in Exclude<ImportSource, 'dealer'>]: FormulaVersionOf<S>
+} & { dealer: FormulaVersionOf<'dealer'> | null }
 
 const SELECT = 'id, import_source, version, params'
 
@@ -64,12 +72,13 @@ function toVersion<S extends ImportSource>(
 }
 
 /**
- * Las tres versiones publicadas (una por origen), para alimentar los valores
- * por defecto del wizard.
+ * Las versiones publicadas (una por origen), para alimentar los valores por
+ * defecto del wizard.
  *
- * Devuelve `null` si falta alguna o si a alguna le falta una clave de su
- * origen: las páginas del cotizador ya tienen la tarjeta «No se encontró la
- * configuración de costos» y se reusa. **No** se completa desde `app_settings`
+ * Devuelve `null` si falta la de USA, China u Oficina, o si a alguna le falta
+ * una clave de su origen: las páginas del cotizador ya tienen la tarjeta «No
+ * se encontró la configuración de costos» y se reusa. La de Compra directa USA
+ * no tumba nada: si falta, `dealer` vuelve `null` (ver `PublishedFormulas`). **No** se completa desde `app_settings`
  * — eso sería volver a atar USA y China a la misma columna.
  */
 export async function getPublishedFormulaVersions(): Promise<PublishedFormulas | null> {
@@ -89,6 +98,7 @@ export async function getPublishedFormulaVersions(): Promise<PublishedFormulas |
   const usa = toVersion('usa', bySource.get('usa'))
   const china = toVersion('china', bySource.get('china'))
   const office = toVersion('office', bySource.get('office'))
+  const dealer = toVersion('dealer', bySource.get('dealer'))
 
   if (!usa || !china || !office) {
     console.error(
@@ -99,7 +109,12 @@ export async function getPublishedFormulaVersions(): Promise<PublishedFormulas |
     )
     return null
   }
-  return { usa, china, office }
+  if (!dealer) {
+    console.error(
+      'getPublishedFormulaVersions: falta o está incompleta la versión publicada de dealer; la Compra directa USA queda deshabilitada',
+    )
+  }
+  return { usa, china, office, dealer }
 }
 
 /**
@@ -161,6 +176,8 @@ export async function getFormulaVersionById(
       return toVersion('china', data)
     case 'office':
       return toVersion('office', data)
+    case 'dealer':
+      return toVersion('dealer', data)
     default:
       return null
   }

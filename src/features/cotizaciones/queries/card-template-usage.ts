@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 /**
  * Cuántas cotizaciones «vivas» protege publicar (docs/rediseno/
@@ -29,7 +29,7 @@ export interface CardTemplateUsage {
 }
 
 export async function getCardTemplateUsage(
-  source: ImportSource,
+  source: CardTemplateSource,
   published: { id: string; version: number | null },
 ): Promise<CardTemplateUsage> {
   const supabase = await createClient()

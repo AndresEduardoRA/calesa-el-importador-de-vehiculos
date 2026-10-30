@@ -7,6 +7,7 @@ import {
   snapStr,
 } from '@/features/cotizaciones/list/components/quote-item/utils'
 import { CHINA_CONSTANT_KEYS } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { isImportSource } from '@/lib/import-source'
 
 /**
  * Construye los parámetros de "Cotizar de nuevo" para una cotización USA a
@@ -212,4 +213,29 @@ export function buildOfficePrefillParams(
     officeParams.set('lead_name', quote.lead.full_name)
   }
   return officeParams
+}
+
+/**
+ * Los params de «Cotizar de nuevo» según el origen, con un `switch` exhaustivo
+ * en vez de los ternarios que caían en USA. `null` = ese origen todavía no se
+ * recotiza: Compra directa USA, cuyo prefill es la Parte B (docs/PLAN.md);
+ * quien enlaza deshabilita el botón con `DEALER_NOT_YET`.
+ */
+export function prefillParamsForQuote(
+  quote: QuoteWithLinks & { participation_guarantee_percent?: number },
+  resolvedExchangeMode: ExchangeMode,
+): URLSearchParams | null {
+  const source = isImportSource(quote.import_source)
+    ? quote.import_source
+    : 'usa'
+  switch (source) {
+    case 'china':
+      return buildChinaPrefillParams(quote, resolvedExchangeMode)
+    case 'office':
+      return buildOfficePrefillParams(quote, resolvedExchangeMode)
+    case 'usa':
+      return buildUsaPrefillParams(quote, resolvedExchangeMode)
+    case 'dealer':
+      return null
+  }
 }

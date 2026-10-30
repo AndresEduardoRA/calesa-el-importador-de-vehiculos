@@ -20,6 +20,10 @@ describe('opciones del selector de cambio por origen', () => {
     quote_show_exchange_mode_blue_office: false,
     quote_show_exchange_mode_unified_office: true,
     quote_show_exchange_mode_both_office: true,
+    quote_show_exchange_mode_official_dealer: false,
+    quote_show_exchange_mode_blue_dealer: true,
+    quote_show_exchange_mode_unified_dealer: false,
+    quote_show_exchange_mode_both_dealer: false,
   }
 
   it('resuelve cada modo independientemente para cada origen', () => {
@@ -40,6 +44,12 @@ describe('opciones del selector de cambio por origen', () => {
       blue: false,
       unified: true,
       both: true,
+    })
+    expect(exchangeModeVisibilityForSource('dealer', settings)).toEqual({
+      official: false,
+      blue: true,
+      unified: false,
+      both: false,
     })
   })
 

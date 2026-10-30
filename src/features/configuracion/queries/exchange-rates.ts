@@ -45,7 +45,8 @@ export async function getExchangeRates(): Promise<ExchangeRates | null> {
   const allUnified =
     data.quote_exchange_mode_usa === 'unified' &&
     data.quote_exchange_mode_china === 'unified' &&
-    data.quote_exchange_mode_office === 'unified'
+    data.quote_exchange_mode_office === 'unified' &&
+    data.quote_exchange_mode_dealer === 'unified'
 
   return {
     official: data.quote_official_dollar,

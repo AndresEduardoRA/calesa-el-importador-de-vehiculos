@@ -9,11 +9,8 @@ import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { withReturnTo } from '@/lib/return-to'
 import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { QuoteQuickDrawer } from '@/features/cotizaciones/components/quote-quick-drawer'
-import {
-  buildChinaPrefillParams,
-  buildOfficePrefillParams,
-  buildUsaPrefillParams,
-} from '@/features/cotizaciones/list/lib/prefill-params'
+import { prefillParamsForQuote } from '@/features/cotizaciones/list/lib/prefill-params'
+import { DEALER_NOT_YET } from '@/features/cotizaciones/lib/quote-validation'
 import {
   displayDefaultsFor,
   type QuotePresentationSettings,
@@ -92,12 +89,8 @@ export function QuoteHistoryCard({
             const resolvedExchangeMode =
               q.exchange_mode ??
               displayDefaultsFor(defaults, q.import_source).exchangeMode
-            const prefillParams =
-              q.import_source === 'china'
-                ? buildChinaPrefillParams(q, resolvedExchangeMode)
-                : q.import_source === 'office'
-                  ? buildOfficePrefillParams(q, resolvedExchangeMode)
-                  : buildUsaPrefillParams(q, resolvedExchangeMode)
+            // `null` en una Compra directa USA: su prefill es la Parte B.
+            const prefillParams = prefillParamsForQuote(q, resolvedExchangeMode)
 
             return (
               <li key={q.id} className="flex items-stretch gap-2">
@@ -130,18 +123,27 @@ export function QuoteHistoryCard({
                   </div>
                 </button>
 
-                {canEdit && (
-                  <Link
-                    href={withReturnTo(
-                      `/cotizaciones/nuevo?${prefillParams.toString()}`,
-                      returnTo,
-                    )}
-                    title="Editar (abre el cotizador con estos valores)"
-                    className="btn btn-secondary btn-sm shrink-0"
-                  >
-                    <Pencil size={13} />
-                  </Link>
-                )}
+                {canEdit &&
+                  (prefillParams ? (
+                    <Link
+                      href={withReturnTo(
+                        `/cotizaciones/nuevo?${prefillParams.toString()}`,
+                        returnTo,
+                      )}
+                      title="Editar (abre el cotizador con estos valores)"
+                      className="btn btn-secondary btn-sm shrink-0"
+                    >
+                      <Pencil size={13} />
+                    </Link>
+                  ) : (
+                    <span
+                      aria-disabled
+                      title={DEALER_NOT_YET}
+                      className="btn btn-secondary btn-sm shrink-0 cursor-not-allowed opacity-50"
+                    >
+                      <Pencil size={13} />
+                    </span>
+                  ))}
               </li>
             )
           })}

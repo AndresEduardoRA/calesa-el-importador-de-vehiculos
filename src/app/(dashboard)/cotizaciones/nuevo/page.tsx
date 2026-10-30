@@ -5,6 +5,8 @@ import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-s
 import { isExchangeModeForSource } from '@/features/configuracion/lib/quote-settings'
 import type { ChinaPrefill } from '@/features/cotizaciones/china/components/quote'
 import type { OfficePrefill } from '@/features/cotizaciones/office/components/quote'
+import type { DealerPrefill } from '@/features/cotizaciones/dealer/components/quote'
+import { isImportSource } from '@/lib/import-source'
 import {
   CHINA_CONSTANT_KEYS,
   type ChinaConstantField,
@@ -66,7 +68,7 @@ export default async function NuevoPage({
 
   const initialSource: ImportSource = autoOpenVehicleCreate
     ? 'usa'
-    : sp.source === 'china' || sp.source === 'office'
+    : isImportSource(sp.source)
       ? sp.source
       : 'usa'
 
@@ -133,6 +135,20 @@ export default async function NuevoPage({
         }
       : undefined
 
+  // Compra directa USA: en la Parte A sólo llegan el título y el cliente (una
+  // cotización iniciada desde un lead no pierde a su cliente). Los montos de
+  // «Cotizar de nuevo» son la Parte B (docs/PLAN.md).
+  const dealerPrefill: DealerPrefill | undefined =
+    sp.source === 'dealer'
+      ? {
+          title: sp.title ?? undefined,
+          lead:
+            sp.lead_id && sp.lead_name
+              ? { id: sp.lead_id, name: sp.lead_name }
+              : null,
+        }
+      : undefined
+
   return (
     <div className="section space-y-6">
       <PageHeader title="Cotizador de importación" />
@@ -147,6 +163,7 @@ export default async function NuevoPage({
           categories={categories}
           chinaPrefill={chinaPrefill}
           officePrefill={officePrefill}
+          dealerPrefill={dealerPrefill}
           depreciation={depreciation}
           depreciationRows={depreciationRows}
           canManageCatalog={role === 'admin' || role === 'owner'}

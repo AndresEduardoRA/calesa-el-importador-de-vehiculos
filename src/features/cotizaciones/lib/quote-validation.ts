@@ -51,5 +51,25 @@ export function assertFinalVehicleLink(
       : 'Una cotización final de oficina necesita un vehículo del catálogo Oficina.'
   }
 
+  // Compra directa USA: no tiene vehículo, así que nunca es final
+  // (quotes_dealer_preventa_chk, 20261030120000). Cuando se compra, se crea el
+  // vehículo USA y la final se cotiza ahí.
+  if (importSource === 'dealer') {
+    return DEALER_PRELIMINARY_ONLY
+  }
+
   return `Origen de cotización desconocido: ${importSource}.`
 }
+
+/** Por qué una Compra directa USA no pasa a final. El mismo texto en el
+ * cotizador, en «Convertir en venta» y en `convert_quote_to_sale` (SQL). */
+export const DEALER_PRELIMINARY_ONLY =
+  'Una compra directa USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.'
+
+/**
+ * Por qué Compartir, Tasación, Editar y «Cotizar de nuevo» están deshabilitados
+ * en una Compra directa USA: su tarjeta, su informe y sus prefills son la Parte
+ * B (docs/PLAN.md). Mientras tanto, mejor un botón gris que diga por qué que uno
+ * que caiga en el cotizador o la tarjeta de USA.
+ */
+export const DEALER_NOT_YET = 'Todavía no disponible en una compra directa USA.'

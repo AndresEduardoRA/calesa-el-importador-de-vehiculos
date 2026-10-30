@@ -66,7 +66,7 @@ export default async function CotizacionConfigPage() {
 async function VehicleQuoteConfig() {
   const canSeeFormulas = await canSeeQuoteFormulas()
 
-  const { settings, usaHistory, chinaHistory, officeHistory } =
+  const { settings, usaHistory, chinaHistory, officeHistory, dealerHistory } =
     await getCotizacionConfigData(canSeeFormulas)
 
   const rates = canSeeFormulas && settings ? quoteRates(settings) : null
@@ -107,6 +107,7 @@ async function VehicleQuoteConfig() {
             usa: usaHistory,
             china: chinaHistory,
             office: officeHistory,
+            dealer: dealerHistory,
           }}
           rates={rates}
           onSaveDraft={saveFormulaDraft}

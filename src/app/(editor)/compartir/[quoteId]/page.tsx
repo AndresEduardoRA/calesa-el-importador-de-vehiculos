@@ -32,7 +32,11 @@ export default async function CompartirPage({
     listTemplates(),
   ])
 
-  if (!quote) {
+  // Compra directa USA todavía no se comparte: su tarjeta y su editor son la
+  // Parte B (docs/PLAN.md), y armar el editor con los builders de USA pintaría
+  // una tarjeta de subasta con sus números. Los botones que llegan acá ya están
+  // deshabilitados; esto cubre la URL escrita a mano.
+  if (!quote || quote.import_source === 'dealer') {
     notFound()
   }
 

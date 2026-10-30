@@ -47,6 +47,7 @@ function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
     china_snapshot: null,
     catalog_vehicle_id: null,
     office_vehicle_id: null,
+    dealer_container: null,
     card_template_version_id: null,
     status: 'active',
     kind: 'preliminary',
@@ -335,6 +336,26 @@ describe('toQuoteCardVM — primaryAction "valid" (convertir en venta)', () => {
     )
     expect(vm.primaryAction.enabled).toBe(true)
     expect(vm.primaryAction.disabledReason).toBeNull()
+  })
+
+  it('Compra directa USA: deshabilitada con el motivo de «sólo preventa», aunque mire su autor', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'dealer',
+        vehicle: null,
+        dealer_container: 20,
+        computed_total_usd_blue: 109600,
+        computed_total_usd: 110460,
+      }),
+      baseCtx(),
+    )
+    expect(vm.primaryAction).toMatchObject({
+      key: 'convert_to_sale',
+      enabled: false,
+      disabledReason:
+        'Una compra directa USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.',
+    })
+    expect(vm.identity.importSource.label).toBe('Compra directa USA')
   })
 
   it('(5e) no es tu cotización ni admin/owner: deshabilitada con motivo de autoría', () => {

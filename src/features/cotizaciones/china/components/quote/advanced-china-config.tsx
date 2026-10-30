@@ -10,7 +10,7 @@ import type { ChinaState } from '@/features/cotizaciones/china/types'
 import {
   POLICY_MANUAL_DISABLED_REASON,
   policyManualCellProps,
-} from '@/features/cotizaciones/china/components/quote/policy-cell'
+} from '@/features/cotizaciones/components/policy-cell'
 
 export function AdvancedChinaConfig({
   state,

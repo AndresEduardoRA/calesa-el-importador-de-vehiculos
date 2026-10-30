@@ -24,11 +24,7 @@ import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import { useShareLinkedVehicle } from '@/features/cotizaciones/hooks/use-share-linked-vehicle'
 import { resolveLinkedVehicle } from '@/features/cotizaciones/lib/quote-linked-vehicle'
-import {
-  buildAppraisalData,
-  buildChinaAppraisalData,
-  buildOfficeAppraisalData,
-} from '@/features/cotizaciones/lib/quote-appraisal'
+import { appraisalForQuote } from '@/features/cotizaciones/lib/quote-appraisal'
 import {
   fetchQuoteInvoices,
   type QuoteInvoiceRow,
@@ -243,12 +239,7 @@ export function QuoteQuickDrawerBody({
     showBob: resolvedShowBob,
     attachments,
   }
-  const appraisal =
-    quote.import_source === 'china'
-      ? buildChinaAppraisalData(quote, appraisalOpts)
-      : quote.import_source === 'office'
-        ? buildOfficeAppraisalData(quote, appraisalOpts)
-        : buildAppraisalData(quote, appraisalOpts)
+  const appraisal = appraisalForQuote(quote, appraisalOpts)
 
   // Misma señal que usa la tarjeta de tasación: `totalUsdOfficial == null`
   // significa que este origen no tiene un total al cambio oficial (China y
@@ -319,6 +310,12 @@ export function QuoteQuickDrawerBody({
           exchangeLabels={exchangeLabels}
           live={live}
           vehicleId={quote.vehicle?.id ?? null}
+          {...(quote.import_source === 'dealer'
+            ? {
+                noVehicleLabel:
+                  'Compra directa USA: sin vehículo hasta que se compre',
+              }
+            : {})}
           linkedVehicle={resolveLinkedVehicle(quote, {
             seesTrash:
               currentUserRole === 'owner' || currentUserRole === 'admin',

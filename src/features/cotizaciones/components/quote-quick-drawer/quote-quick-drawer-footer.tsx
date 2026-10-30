@@ -12,11 +12,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { QuoteAppraisalButton } from '@/features/share/components/quote-appraisal-modal'
-import {
-  buildChinaPrefillParams,
-  buildOfficePrefillParams,
-  buildUsaPrefillParams,
-} from '@/features/cotizaciones/list/lib/prefill-params'
+import { prefillParamsForQuote } from '@/features/cotizaciones/list/lib/prefill-params'
+import { DEALER_NOT_YET } from '@/features/cotizaciones/lib/quote-validation'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { withReturnTo } from '@/lib/return-to'
 import type { QuoteAppraisalData } from '@/features/share/lib/quote-appraisal'
@@ -71,12 +68,10 @@ export function QuoteQuickDrawerFooter({
   favLoading: boolean
   onToggleFavorite: () => void
 }) {
-  const prefillParams =
-    quote.import_source === 'china'
-      ? buildChinaPrefillParams(quote, resolvedExchangeMode)
-      : quote.import_source === 'office'
-        ? buildOfficePrefillParams(quote, resolvedExchangeMode)
-        : buildUsaPrefillParams(quote, resolvedExchangeMode)
+  const prefillParams = prefillParamsForQuote(quote, resolvedExchangeMode)
+  // Compra directa USA: Compartir, Tasación, Editar y «Cotizar de nuevo» son la
+  // Parte B (docs/PLAN.md). Se ven deshabilitados y dicen por qué.
+  const notYet = quote.import_source === 'dealer' ? DEALER_NOT_YET : null
 
   // Este footer se monta en cinco superficies (listado, ficha de lead, panel de
   // acciones, tab Historial y detalle de vehículo). En vez de que cada una
@@ -91,14 +86,23 @@ export function QuoteQuickDrawerFooter({
           <button
             type="button"
             onClick={onShare}
-            title="Compartir cotización"
-            className="btn btn-copper btn-md gap-1.5"
+            disabled={notYet != null}
+            title={notYet ?? 'Compartir cotización'}
+            className="btn btn-copper btn-md gap-1.5 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Share2 size={16} /> Compartir
           </button>
         )}
 
-        {canEdit ? (
+        {notYet ? (
+          <span
+            aria-disabled
+            title={notYet}
+            className="btn btn-secondary cursor-not-allowed gap-1 opacity-50"
+          >
+            <Pencil size={16} /> Editar
+          </span>
+        ) : canEdit ? (
           <Link
             href={withReturnTo(`/cotizaciones/${quote.id}/editar`, returnTo)}
             title="Editar cotización"
@@ -122,7 +126,15 @@ export function QuoteQuickDrawerFooter({
           </Link>
         )}
 
-        {onRequote ? (
+        {!prefillParams ? (
+          <span
+            aria-disabled
+            title={notYet ?? 'Cotizar de nuevo'}
+            className="btn btn-secondary cursor-not-allowed gap-1 opacity-50"
+          >
+            <Copy size={14} />
+          </span>
+        ) : onRequote ? (
           <button
             type="button"
             title="Cotizar de nuevo"
@@ -150,7 +162,10 @@ export function QuoteQuickDrawerFooter({
           </Link>
         )}
 
-        <QuoteAppraisalButton data={appraisal} />
+        <QuoteAppraisalButton
+          data={appraisal}
+          disabledReason={notYet ?? undefined}
+        />
 
         {canReport && onReport && (
           <button

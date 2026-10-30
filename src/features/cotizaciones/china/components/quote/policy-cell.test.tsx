@@ -13,7 +13,7 @@ import {
   POLICY_MANUAL_DISABLED_REASON,
   PolicyCell,
   policyManualCellProps,
-} from './policy-cell'
+} from '@/features/cotizaciones/components/policy-cell'
 
 /**
  * `ChinaQuote` entero no se monta en un test (server actions, queries del

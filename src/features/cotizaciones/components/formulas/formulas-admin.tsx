@@ -18,6 +18,7 @@ import { STATUS_BADGE, STATUS_LABEL } from './formula-history-status'
 import type { FormulaVersionHistoryRow } from '@/features/cotizaciones/queries/formula-versions'
 import type { QuoteRates } from '@/features/configuracion/lib/quote-formula'
 import type { ImportSource } from '@/types/database'
+import { IMPORT_SOURCES } from '@/lib/import-source'
 
 type SaveDraftResult = { error: string } | { ok: true; draftId: string }
 type PublishResult = { error: string } | { ok: true; version: number }
@@ -204,6 +205,7 @@ export function FormulasAdmin({
     return (
       <div className="space-y-6">
         <OriginTabs
+          origins={IMPORT_SOURCES}
           active={active}
           dirty={dirtyByOrigin}
           onChange={setActive}
@@ -237,7 +239,12 @@ export function FormulasAdmin({
 
   return (
     <div className="space-y-6">
-      <OriginTabs active={active} dirty={dirtyByOrigin} onChange={setActive} />
+      <OriginTabs
+        origins={IMPORT_SOURCES}
+        active={active}
+        dirty={dirtyByOrigin}
+        onChange={setActive}
+      />
 
       {isEditing && (
         <FormulaDraftNotice

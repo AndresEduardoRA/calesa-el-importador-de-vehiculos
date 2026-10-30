@@ -122,6 +122,7 @@ export type QuoteWithLinks = Omit<
     | 'china_snapshot'
     | 'catalog_vehicle_id'
     | 'office_vehicle_id'
+    | 'dealer_container'
     | 'status'
     | 'kind'
     | 'reference_url'

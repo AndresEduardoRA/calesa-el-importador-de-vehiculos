@@ -35,8 +35,14 @@ import {
   defaultChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
+  computeDealerQuote,
+  defaultDealerInputs,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import {
   CHINA_FORMULA_KEYS,
+  DEALER_FORMULA_KEYS,
   USA_FORMULA_KEYS,
+  readFormulaParams,
   type QuoteRates,
 } from '@/features/configuracion/lib/quote-formula'
 import type { QuoteSettingKey } from '@/features/configuracion/lib/quote-settings'
@@ -210,10 +216,95 @@ console.log(
     ` (CIF ${chinaBase.poliza.computed_cif} → ${chinaProbe.poliza.computed_cif}) y USA sigue con flete ${usaBase.breakdown.freight}`,
 )
 
+// ── C · Compra directa USA (20261030120000) ──────────────────────────────────
+// No tiene columnas en app_settings (sus ocho claves nacieron versionadas), así
+// que no hay paridad versión ↔ app_settings que medir: se mide que la v1
+// publicada esté completa, que dé los defaults de la hoja COTIZACIÓN por
+// contenedor, y que su póliza calcule con SUS params y no con los de USA.
+console.log('\nC · Compra directa USA\n')
+
+const dealerVersion = published.get('dealer')
+const dealerParams = dealerVersion
+  ? readFormulaParams('dealer', dealerVersion.params as Row)
+  : null
+console.log(
+  `  ${dealerParams ? '✓' : '✗'} v${dealerVersion?.version ?? '?'} publicada y completa (${DEALER_FORMULA_KEYS.length} params)`,
+)
+
+let dealerOk = dealerParams != null
+if (dealerParams) {
+  const expected = {
+    20: { transport: 9000, hybrid_export_cost: 1200 },
+    40: { transport: 5300, hybrid_export_cost: 600 },
+  } as const
+  for (const container of [20, 40] as const) {
+    const d = defaultDealerInputs(dealerParams, rates, container)
+    const okContainer =
+      d.transport === expected[container].transport &&
+      d.hybrid_export_cost === expected[container].hybrid_export_cost &&
+      d.fees_percent === 0.1 &&
+      d.transfer_percent === 0.04 &&
+      d.crane === 1200 &&
+      d.commission === 1000 &&
+      d.documentation === 700
+    dealerOk &&= okContainer
+    console.log(
+      `  ${okContainer ? '✓' : '✗'} ${container} Tn: transporte ${d.transport} · export ${d.hybrid_export_cost} · fee ${d.fees_percent} · transferencia ${d.transfer_percent} · grúa ${d.crane} · comisión ${d.commission} · documentación ${d.documentation}`,
+    )
+  }
+
+  // Los dorados del Excel, con los TC del test (no los del día).
+  const golden = (container: 20 | 40, price: number, policy: number) =>
+    computeDealerQuote({
+      ...defaultDealerInputs(
+        dealerParams,
+        { official_dollar: 11.84, blue_dollar: 12.3 },
+        container,
+      ),
+      dealer_price: price,
+      policy_manual_usd: policy,
+    }).total_usd_blue
+  const g20 = golden(20, 65000, 23000)
+  const g40 = golden(40, 36000, 14000)
+  const goldenOk = g20 === 109600 && g40 === 63460
+  dealerOk &&= goldenOk
+  console.log(
+    `  ${goldenOk ? '✓' : '✗'} dorados del Excel (TCO 11,84 · TCP 12,30): 20 Tn → ${g20} (109600) · 40 Tn → ${g40} (63460)`,
+  )
+
+  // Trampa cruzada: mover el flete en la serie de dealer mueve su póliza y no
+  // la de USA, y al revés.
+  const dealerProbe = computeDealerQuote({
+    ...defaultDealerInputs(
+      { ...dealerParams, quote_flete: PROBE_FLETE },
+      rates,
+      20,
+    ),
+    dealer_price: 20000,
+  })
+  const dealerBase = computeDealerQuote({
+    ...defaultDealerInputs(dealerParams, rates, 20),
+    dealer_price: 20000,
+  })
+  const dealerMoved =
+    dealerProbe.poliza.computed_cif ===
+    dealerBase.poliza.computed_cif - dealerParams.quote_flete + PROBE_FLETE
+  const usaUntouched =
+    computeQuote({ ...usaFromVersion, auction: 20000 }).breakdown.freight ===
+    Number((usaVersion.params as Row).quote_flete)
+  const crossOk = dealerMoved && usaUntouched
+  dealerOk &&= crossOk
+  console.log(
+    `  ${crossOk ? '✓' : '✗'} trampa cruzada: flete dealer ${dealerParams.quote_flete} → ${PROBE_FLETE} mueve la póliza dealer` +
+      ` (CIF ${dealerBase.poliza.computed_cif} → ${dealerProbe.poliza.computed_cif}) y USA sigue con su flete`,
+  )
+}
+
 const failed =
   usaDefaultDiffs.length > 0 ||
   chinaDefaultDiffs.length > 0 ||
   !polizaMoved ||
-  !usaIntact
+  !usaIntact ||
+  !dealerOk
 console.log(`\n${failed ? '✗ FALLÓ' : '✓ OK'}`)
 process.exit(failed ? 1 : 0)

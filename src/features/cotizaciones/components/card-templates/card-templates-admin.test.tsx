@@ -12,7 +12,7 @@ import type {
   CardContext,
   QuoteCardDefinition,
 } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 import { CardTemplatesAdmin } from './card-templates-admin'
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -98,7 +98,7 @@ vi.mock('nuqs', () => ({
   }),
 }))
 
-function makeDefinition(source: ImportSource): QuoteCardDefinition {
+function makeDefinition(source: CardTemplateSource): QuoteCardDefinition {
   return {
     schema: 1,
     source,
@@ -161,7 +161,9 @@ function makeDefinition(source: ImportSource): QuoteCardDefinition {
   }
 }
 
-function makePublishedRow(source: ImportSource): CardTemplateVersionHistoryRow {
+function makePublishedRow(
+  source: CardTemplateSource,
+): CardTemplateVersionHistoryRow {
   return {
     id: `${source}-published`,
     source,
@@ -180,7 +182,9 @@ function makePublishedRow(source: ImportSource): CardTemplateVersionHistoryRow {
   }
 }
 
-function makeDraftRow(source: ImportSource): CardTemplateVersionHistoryRow {
+function makeDraftRow(
+  source: CardTemplateSource,
+): CardTemplateVersionHistoryRow {
   return {
     id: `${source}-draft`,
     source,
@@ -203,7 +207,7 @@ const VARIABLES: Record<string, CardVariableMeta> = {
   remate: { label: 'Remate', kind: 'money', description: 'Costo del remate' },
 }
 const VARIABLES_BY_SOURCE: Record<
-  ImportSource,
+  CardTemplateSource,
   Record<string, CardVariableMeta>
 > = {
   usa: VARIABLES,

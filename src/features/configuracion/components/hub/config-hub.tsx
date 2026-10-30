@@ -17,10 +17,15 @@ import { VisitedTtlForm } from '@/features/configuracion/components/subs/setting
 import { CompanyInfoCard } from './company-info-card'
 import { ClearVisitedCard } from './clear-visited-card'
 import { SectionCard, type SectionCardTone } from './section-card'
-import type { UserRole } from '@/types/database'
+import { IMPORT_SOURCE_LABEL } from '@/lib/import-source'
+import type { ImportSource, UserRole } from '@/types/database'
 
-const SOURCE_LABEL = { usa: 'USA', china: 'China', office: 'Oficina' } as const
-const SOURCE_ORDER = { usa: 0, china: 1, office: 2 } as const
+const SOURCE_ORDER = {
+  usa: 0,
+  china: 1,
+  office: 2,
+  dealer: 3,
+} as const satisfies Record<ImportSource, number>
 
 export async function ConfigHub({ role }: { role: UserRole }) {
   const isOwner = role === 'owner'
@@ -41,7 +46,7 @@ export async function ConfigHub({ role }: { role: UserRole }) {
 
   const cotizacionMeta = [...metadata.formulaVersions]
     .sort((a, b) => SOURCE_ORDER[a.source] - SOURCE_ORDER[b.source])
-    .map((f) => `${SOURCE_LABEL[f.source]} v${f.version}`)
+    .map((f) => `${IMPORT_SOURCE_LABEL[f.source] ?? f.source} v${f.version}`)
 
   type CardDef = {
     title: string

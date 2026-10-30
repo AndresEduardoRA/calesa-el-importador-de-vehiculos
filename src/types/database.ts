@@ -273,7 +273,7 @@ export type QuoteKind = 'preliminary' | 'final'
 
 /**
  * `quotes.import_source` es `text` con CHECK en la BD (`quotes_import_source_check`,
- * ampliado a tres valores en 20260821120000), así que el tipo generado lo da como
+ * ampliado a tres valores en 20260821120000 y a cuatro en 20261030120000), así que el tipo generado lo da como
  * `string`. Mismo criterio que `QuoteKind`: este estrechamiento es la única fuente
  * del vocabulario, y `components/quote-config-header.tsx`, `share/editor/types.ts`
  * y `lib/quote-validation.ts` lo importan en vez de repetir la unión — que es
@@ -283,8 +283,11 @@ export type QuoteKind = 'preliminary' | 'final'
  * - `china`  — importación desde China (motor `build-quote-china`).
  * - `office` — venta en plaza a precio cerrado (motor `build-quote-office`):
  *   precio acordado − descuento, sin GA/IVA/ICE ni flete.
+ * - `dealer` — Compra directa USA (motor `build-quote-dealer`, 20261030120000):
+ *   un vehículo comprado a un dealer en EE. UU., sin vehículo vinculado y sólo
+ *   preventa.
  */
-export type ImportSource = 'usa' | 'china' | 'office'
+export type ImportSource = 'usa' | 'china' | 'office' | 'dealer'
 
 // QuoteRevision: `changes` es el diff { campo: { from, to } } que escribe el
 // trigger `log_quote_revision`; se recorre con Object.entries en el drawer.

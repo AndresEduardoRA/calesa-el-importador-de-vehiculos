@@ -167,17 +167,18 @@ export const FORMULA_KEYS_BY_SOURCE: Record<
   usa: USA_FORMULA_KEYS,
   china: CHINA_FORMULA_KEYS,
   office: OFFICE_FORMULA_KEYS,
+  dealer: DEALER_FORMULA_KEYS,
 }
 
-/**
- * ¿La clave es una de las 12 que hoy comparten nombre entre USA y China
- * (§1.4)? Cada origen ya lleva su propio valor independiente desde
- * `quote_formula_versions` — esto es sólo para que el editor de la sección
- * Fórmulas de `/configuracion` avise inline que tocar acá no mueve el otro
- * origen.
- */
-export function isSharedFormulaKey(key: string): boolean {
-  return (SHARED_FORMULA_KEYS as readonly string[]).includes(key)
+/** Los orígenes cuya fórmula tiene esa clave, en el orden de `ImportSource`.
+ * Una clave con el mismo nombre en dos orígenes vive en DOS series
+ * independientes: el editor y el ⚙ lo avisan con esta lista, en vez de asumir
+ * que sólo USA y China comparten. */
+export function formulaSourcesWithKey(key: string): ImportSource[] {
+  return (Object.keys(FORMULA_KEYS_BY_SOURCE) as ImportSource[]).filter(
+    (source) =>
+      (FORMULA_KEYS_BY_SOURCE[source] as readonly string[]).includes(key),
+  )
 }
 
 /**
@@ -251,6 +252,7 @@ export interface FormulaParamsBySource {
   usa: UsaFormulaParams
   china: ChinaFormulaParams
   office: OfficeFormulaParams
+  dealer: DealerFormulaParams
 }
 
 /**

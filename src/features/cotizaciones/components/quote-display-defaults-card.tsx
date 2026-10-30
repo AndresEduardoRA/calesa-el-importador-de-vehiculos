@@ -19,18 +19,15 @@ import {
 } from '@/features/cotizaciones/constants'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { AppSettings, ImportSource } from '@/types/database'
+import { IMPORT_SOURCES } from '@/lib/import-source'
 
-const SOURCES = [
-  'usa',
-  'china',
-  'office',
-] as const satisfies readonly ImportSource[]
+const SOURCES: readonly ImportSource[] = IMPORT_SOURCES
 
 /**
- * Los tres defaults de presentación (usa/china/office) juntos — la ÚNICA
- * pantalla que los muestra a los tres a la vez. El ⚙ del propio cotizador
+ * Los defaults de presentación de todos los orígenes juntos — la ÚNICA
+ * pantalla que los muestra a la vez. El ⚙ del propio cotizador
  * (`QuoteModeDefaultModal`) sólo edita el del origen abierto, y manda acá
- * para los otros dos.
+ * para los otros.
  *
  * Cada bloque guarda apenas se toca (mismo patrón que `RegistrationToggle`):
  * no hay un botón "Guardar" compartido entre los tres orígenes, porque el

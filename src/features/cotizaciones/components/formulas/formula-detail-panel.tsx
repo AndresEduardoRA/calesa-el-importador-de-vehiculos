@@ -1,12 +1,19 @@
 import { Card } from '@/components/ui/ui'
-import { isSharedFormulaKey } from '@/features/configuracion/lib/quote-formula'
+import { formulaSourcesWithKey } from '@/features/configuracion/lib/quote-formula'
 import {
   findFormulaRow,
   type FormulaRow,
 } from '@/features/configuracion/lib/quote-formula-rows'
 import { IMPORT_SOURCE_LABEL } from '@/features/cotizaciones/constants'
+import type { ImportSource } from '@/types/database'
 
-const OTHER_SHARED_SOURCE = { usa: 'china', china: 'usa' } as const
+/** «China y Compra directa USA» / «USA, China y Compra directa USA». */
+function joinLabels(sources: readonly ImportSource[]): string {
+  const labels = sources.map((s) => IMPORT_SOURCE_LABEL[s] ?? s)
+  return labels.length <= 1
+    ? (labels[0] ?? '')
+    : `${labels.slice(0, -1).join(', ')} y ${labels.at(-1)}`
+}
 
 /**
  * Panel "De dónde sale": fórmula corta + descripción de la fila elegida,
@@ -18,7 +25,7 @@ export function FormulaDetailPanel({
   source,
   row,
 }: {
-  source: 'usa' | 'china'
+  source: ImportSource
   row: FormulaRow | undefined
 }) {
   if (!row) {
@@ -29,8 +36,13 @@ export function FormulaDetailPanel({
     .map((id) => findFormulaRow(source, id)?.label)
     .filter((label): label is string => label != null)
 
-  const showShared = row.kind === 'param' && isSharedFormulaKey(row.settingKey)
-  const otherLabel = IMPORT_SOURCE_LABEL[OTHER_SHARED_SOURCE[source]]
+  // Los OTROS orígenes cuya fórmula tiene una clave con el mismo nombre.
+  const others =
+    row.kind === 'param'
+      ? formulaSourcesWithKey(row.settingKey).filter((s) => s !== source)
+      : []
+  const showShared = others.length > 0
+  const otherLabel = joinLabels(others)
 
   return (
     <Card className="overflow-hidden p-0">

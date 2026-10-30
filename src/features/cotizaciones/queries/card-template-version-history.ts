@@ -2,7 +2,7 @@ import 'server-only'
 
 import { createClient } from '@/lib/supabase/server'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 /**
  * Historial de `quote_card_template_versions`, espejo de
@@ -24,7 +24,7 @@ export interface CardTemplateVersionActor {
 
 export interface CardTemplateVersionHistoryRow {
   id: string
-  source: ImportSource
+  source: CardTemplateSource
   version: number | null
   status: 'draft' | 'published' | 'archived'
   definition: QuoteCardDefinition
@@ -56,7 +56,7 @@ interface HistoryRaw {
 }
 
 export async function getCardTemplateVersionHistory(
-  source: ImportSource,
+  source: CardTemplateSource,
 ): Promise<CardTemplateVersionHistoryRow[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -102,7 +102,7 @@ export async function getCardTemplateVersionHistory(
 
   return rows.map((r) => ({
     id: r.id,
-    source: r.import_source as ImportSource,
+    source: r.import_source as CardTemplateSource,
     version: r.version,
     status: r.status as CardTemplateVersionHistoryRow['status'],
     definition: r.definition as QuoteCardDefinition,

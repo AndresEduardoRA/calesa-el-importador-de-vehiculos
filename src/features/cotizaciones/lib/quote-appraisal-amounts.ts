@@ -6,6 +6,8 @@ import {
 import { officeDisplayRate } from '@/features/cotizaciones/office/lib/build-quote-office'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { snapNum } from '@/features/cotizaciones/list/components/quote-item/utils'
+import { storedDealerNationalization } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import { isImportSource } from '@/lib/import-source'
 import type {
   AppraisalAmountLine,
   AppraisalAmounts,
@@ -502,6 +504,78 @@ function buildOfficeAmounts(
   })
 }
 
+// ── Compra directa USA ──────────────────────────────────────────────────────
+
+/**
+ * Compra directa USA — tres tramos, como China: el precio del dealer y el resto
+ * del lado Estados Unidos al paralelo, y la nacionalización al oficial. La
+ * versión mínima que exige `QuoteAppraisalData.amounts`; el informe de
+ * tasación completo de dealer es la Parte B (docs/PLAN.md).
+ */
+function buildDealerAmounts(
+  quote: QuoteDetail,
+  opts: BuildAmountsOpts,
+): AppraisalAmounts {
+  const nationalization = storedDealerNationalization(quote)
+
+  const originItems: AppraisalAmountLine[] = [
+    { label: 'Fee / tax del dealer', amountUsd: quote.computed_fees ?? 0 },
+    { label: 'Transferencia', amountUsd: quote.computed_transfer_usa ?? 0 },
+    { label: 'Grúa', amountUsd: quote.crane },
+    { label: 'Transporte', amountUsd: quote.transport },
+    ...(quote.hybrid_export_cost > 0
+      ? [
+          {
+            label: 'Export híbrido / eléctrico',
+            amountUsd: quote.hybrid_export_cost,
+          },
+        ]
+      : []),
+    { label: 'Comisión', amountUsd: quote.commission },
+    { label: 'Documentación', amountUsd: quote.documentation },
+  ]
+
+  const drafts: DraftTramo[] = [
+    {
+      key: 'compra',
+      label: 'Precio del dealer',
+      note: 'compra directa',
+      rateBasis: 'parallel',
+      nominalUsd: quote.auction,
+      items: [{ label: 'Precio del dealer', amountUsd: quote.auction }],
+    },
+    {
+      key: 'origen',
+      label: 'Lado Estados Unidos',
+      note: 'fee, transferencia, grúa, transporte y fijos',
+      rateBasis: 'parallel',
+      nominalUsd: originItems.reduce((acc, i) => acc + i.amountUsd, 0),
+      items: originItems,
+    },
+    {
+      key: 'poliza',
+      label: 'Nacionalización',
+      note: 'impuestos y despacho, en un solo número',
+      rateBasis: 'official',
+      nominalUsd: nationalization,
+      items: [{ label: 'Nacionalización', amountUsd: nationalization }],
+    },
+  ]
+
+  const isOfficialBasis = opts.exchangeMode === 'official'
+  return finalize({
+    usdBasis: isOfficialBasis ? 'nominal' : 'parallel-equivalent',
+    rates: { parallel: quote.blue_dollar, official: quote.official_dollar },
+    drafts,
+    storedTotalUsd: isOfficialBasis
+      ? (quote.computed_total_usd ?? 0)
+      : (quote.computed_total_usd_blue ?? 0),
+    storedTotalBob: quote.computed_total_bob ?? 0,
+    taxBase: null,
+    aside: null,
+  })
+}
+
 // ── Despacho ────────────────────────────────────────────────────────────────
 
 /** Elige el armador según el origen, igual que los builders de `quote-appraisal.ts`. */
@@ -509,11 +583,17 @@ export function buildAppraisalAmounts(
   quote: QuoteDetail,
   opts: BuildAmountsOpts,
 ): AppraisalAmounts {
-  if (quote.import_source === 'china') {
-    return buildChinaAmounts(quote, opts)
+  const source = isImportSource(quote.import_source)
+    ? quote.import_source
+    : 'usa'
+  switch (source) {
+    case 'china':
+      return buildChinaAmounts(quote, opts)
+    case 'office':
+      return buildOfficeAmounts(quote, opts)
+    case 'dealer':
+      return buildDealerAmounts(quote, opts)
+    case 'usa':
+      return buildUsaAmounts(quote, opts)
   }
-  if (quote.import_source === 'office') {
-    return buildOfficeAmounts(quote, opts)
-  }
-  return buildUsaAmounts(quote, opts)
 }

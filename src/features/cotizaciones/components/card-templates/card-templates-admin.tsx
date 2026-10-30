@@ -82,14 +82,17 @@ import type {
   QuoteCardDefinition,
 } from '@/features/share/quote-card-definition'
 import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variables/types'
-import type { ImportSource } from '@/types/database'
+import {
+  CARD_TEMPLATE_SOURCES,
+  type CardTemplateSource,
+} from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 type SaveDraftResult = { error: string } | { ok: true; draftId: string }
 type PublishResult = { error: string } | { ok: true; version: number }
 
 const CARD: NodeAddress = { kind: 'card' }
-const ORIGINS: readonly ImportSource[] = ['usa', 'china', 'office']
-const ORIGIN_LABEL: Record<ImportSource, string> = {
+const ORIGINS = CARD_TEMPLATE_SOURCES
+const ORIGIN_LABEL: Record<CardTemplateSource, string> = {
   usa: 'USA',
   china: 'China',
   office: 'Oficina',
@@ -155,16 +158,19 @@ export function CardTemplatesAdmin({
   onLoadIntoDraft,
   onDiscardDraft,
 }: {
-  history: Record<ImportSource, CardTemplateVersionHistoryRow[]>
-  previewContexts: Record<ImportSource, CardContext>
+  history: Record<CardTemplateSource, CardTemplateVersionHistoryRow[]>
+  previewContexts: Record<CardTemplateSource, CardContext>
   /** §10 caso 8: `true` cuando el origen todavía no tiene ninguna
    *  cotización y `previewContexts[origen]` es una muestra armada del
    *  catálogo (`sample-context.ts`), no una cotización real. */
-  previewIsSample: Record<ImportSource, boolean>
-  usageBySource: Record<ImportSource, CardTemplateUsage>
-  variablesBySource: Record<ImportSource, Record<string, CardVariableMeta>>
+  previewIsSample: Record<CardTemplateSource, boolean>
+  usageBySource: Record<CardTemplateSource, CardTemplateUsage>
+  variablesBySource: Record<
+    CardTemplateSource,
+    Record<string, CardVariableMeta>
+  >
   onSaveDraft: (
-    source: ImportSource,
+    source: CardTemplateSource,
     definition: QuoteCardDefinition,
     expectedPublishedId: string,
     label?: string,
@@ -206,7 +212,7 @@ export function CardTemplatesAdmin({
 
   const [origin, setOrigin] = useQueryState(
     'origen',
-    parseAsStringEnum<ImportSource>(['usa', 'china', 'office'])
+    parseAsStringEnum<CardTemplateSource>([...CARD_TEMPLATE_SOURCES])
       .withDefault('usa')
       .withOptions({ shallow: true, history: 'replace' }),
   )
@@ -246,17 +252,18 @@ export function CardTemplatesAdmin({
   // al inspector de la celda seleccionada.
   const [overflow, setOverflow] = useState<Map<string, number>>(new Map())
 
-  const baseDefinitions: Partial<Record<ImportSource, QuoteCardDefinition>> =
-    Object.fromEntries(
-      ORIGINS.map((source) => {
-        const rows = history[source]
-        const draft = rows.find((r) => r.status === 'draft')
-        const published = rows.find((r) => r.status === 'published')
-        const definition = (draft?.definition ?? published?.definition) as
-          QuoteCardDefinition | undefined
-        return [source, definition]
-      }).filter(([, definition]) => definition != null),
-    )
+  const baseDefinitions: Partial<
+    Record<CardTemplateSource, QuoteCardDefinition>
+  > = Object.fromEntries(
+    ORIGINS.map((source) => {
+      const rows = history[source]
+      const draft = rows.find((r) => r.status === 'draft')
+      const published = rows.find((r) => r.status === 'published')
+      const definition = (draft?.definition ?? published?.definition) as
+        QuoteCardDefinition | undefined
+      return [source, definition]
+    }).filter(([, definition]) => definition != null),
+  )
   const { editors, resetOrigin } = useCardTemplateHistories(baseDefinitions)
 
   // Dos pestañas sobre la misma plantilla (§7.c, commit 11 de §14): el
@@ -267,17 +274,19 @@ export function CardTemplatesAdmin({
   // nuevo `history` llega (el efecto de abajo), recién ahí resetea el
   // historial local — antes de eso el admin seguiría viendo lo viejo.
   const [crossTabAlert, setCrossTabAlert] = useState<
-    Partial<Record<ImportSource, boolean>>
+    Partial<Record<CardTemplateSource, boolean>>
   >({})
   const broadcastRef = useRef<BroadcastChannel | null>(null)
-  const pendingReloadRef = useRef<Set<ImportSource>>(new Set())
+  const pendingReloadRef = useRef<Set<CardTemplateSource>>(new Set())
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') {
       return
     }
     const channel = new BroadcastChannel(CROSS_TAB_CHANNEL)
-    channel.onmessage = (event: MessageEvent<{ source?: ImportSource }>) => {
+    channel.onmessage = (
+      event: MessageEvent<{ source?: CardTemplateSource }>,
+    ) => {
       const source = event.data?.source
       if (source) {
         setCrossTabAlert((prev) => ({ ...prev, [source]: true }))
@@ -290,7 +299,7 @@ export function CardTemplatesAdmin({
     }
   }, [])
 
-  function announceCrossTabChange(source: ImportSource) {
+  function announceCrossTabChange(source: CardTemplateSource) {
     broadcastRef.current?.postMessage({ source })
   }
 
@@ -323,7 +332,7 @@ export function CardTemplatesAdmin({
   // Ver una versión que no es el borrador (§4.g, §10 caso 6): estado propio
   // por origen, se resetea a "editando el borrador" al cambiar de pestaña —
   // mismo patrón de "computar durante el render" que ya usaba esta pantalla.
-  const [viewOrigin, setViewOrigin] = useState<ImportSource>(origin)
+  const [viewOrigin, setViewOrigin] = useState<CardTemplateSource>(origin)
   const [viewMode, setViewMode] = useState<string>('draft')
   const [viewSelection, setViewSelection] = useState<NodeAddress>(CARD)
   if (viewOrigin !== origin) {
@@ -403,7 +412,7 @@ export function CardTemplatesAdmin({
   const layout = definition && context ? layoutOf(definition, context) : null
   const usage = usageBySource[origin]
 
-  const dirtyByOrigin: Partial<Record<ImportSource, boolean>> =
+  const dirtyByOrigin: Partial<Record<CardTemplateSource, boolean>> =
     Object.fromEntries(
       ORIGINS.map((source) => {
         const hasDraft = history[source].some((r) => r.status === 'draft')
@@ -429,7 +438,7 @@ export function CardTemplatesAdmin({
     return () => window.removeEventListener('beforeunload', handler)
   }, [editors])
 
-  function changeOrigin(next: ImportSource) {
+  function changeOrigin(next: CardTemplateSource) {
     setOrigin(next)
   }
 
@@ -605,7 +614,7 @@ export function CardTemplatesAdmin({
   // origen (con confirmación) y trae lo último del servidor. El reset del
   // historial ocurre en el efecto que mira `history`, cuando el
   // `router.refresh()` de acá ya trajo la foto nueva.
-  async function crossTabReload(source: ImportSource) {
+  async function crossTabReload(source: CardTemplateSource) {
     if (editors[source]?.hasUnsavedChanges) {
       const ok = await confirm(
         `Vas a perder los cambios sin guardar de ${ORIGIN_LABEL[source]} en esta pestaña y traer lo último guardado por la otra.`,
@@ -1052,6 +1061,7 @@ export function CardTemplatesAdmin({
     return (
       <div className="flex h-dvh flex-col gap-4 bg-(--color-paper) p-4">
         <OriginTabs
+          origins={ORIGINS}
           active={origin}
           dirty={dirtyByOrigin}
           onChange={changeOrigin}
@@ -1083,6 +1093,7 @@ export function CardTemplatesAdmin({
       />
 
       <OriginTabs
+        origins={ORIGINS}
         active={origin}
         dirty={dirtyByOrigin}
         onChange={changeOrigin}

@@ -14,6 +14,7 @@ import {
 } from '@/features/configuracion/lib/quote-formula'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { IMPORT_SOURCE_LABEL } from '@/features/cotizaciones/constants'
+import { IMPORT_SOURCES } from '@/lib/import-source'
 
 export type QuoteValueFormat = 'usd' | 'pct' | 'raw'
 
@@ -79,17 +80,20 @@ export function QuoteDefaultModal({
   const { settings, source, published } = useQuoteDefaults()
   const versioned = isVersionedQuoteSetting(setting.key)
   const sourceLabel = IMPORT_SOURCE_LABEL[source] ?? source
-  const otherSources = (['usa', 'china', 'office'] as const)
-    .filter((s) => s !== source)
-    .map((s) => IMPORT_SOURCE_LABEL[s] ?? s)
-    .join(' y ')
+  const otherLabels = IMPORT_SOURCES.filter((s) => s !== source).map(
+    (s) => IMPORT_SOURCE_LABEL[s] ?? s,
+  )
+  const otherSources =
+    otherLabels.length <= 1
+      ? (otherLabels[0] ?? '')
+      : `${otherLabels.slice(0, -1).join(', ')} y ${otherLabels.at(-1)}`
 
   // El «actual por defecto» de una clave versionada sale de la versión
   // PUBLICADA de este origen, que es la que el ⚙ va a reemplazar — y no de la
   // fórmula con la que está calculando el wizard, que al editar una cotización
   // vieja es la suya, archivada.
   const raw = versioned
-    ? (published?.[source].params as Record<string, number> | undefined)?.[
+    ? (published?.[source]?.params as Record<string, number> | undefined)?.[
         setting.key
       ]
     : settings?.[setting.key as UnversionedQuoteSettingKey]
@@ -167,8 +171,8 @@ export function QuoteDefaultModal({
             </span>
           ) : (
             <span>
-              Afecta a <strong>todas las cotizaciones futuras</strong>, de los
-              tres orígenes. Se guarda en la configuración del sistema.
+              Afecta a <strong>todas las cotizaciones futuras</strong>, de todos
+              los orígenes. Se guarda en la configuración del sistema.
             </span>
           )}
         </div>

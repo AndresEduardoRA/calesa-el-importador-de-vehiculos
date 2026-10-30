@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHINA_FORMULA_KEYS,
+  DEALER_FORMULA_KEYS,
   PRESENTATION_KEYS,
   RATE_KEYS,
   USA_FORMULA_KEYS,
@@ -8,6 +9,8 @@ import {
 import {
   CHINA_FORMULA_BANDS,
   CHINA_FORMULA_ROWS,
+  DEALER_FORMULA_BANDS,
+  DEALER_FORMULA_ROWS,
   USA_FORMULA_BANDS,
   USA_FORMULA_ROWS,
   defaultSampleUnit,
@@ -18,7 +21,7 @@ import {
 import type { QuoteSettingKey } from '@/features/configuracion/lib/quote-settings'
 
 const ORIGENES: readonly {
-  source: 'usa' | 'china'
+  source: 'usa' | 'china' | 'dealer'
   keys: readonly QuoteSettingKey[]
   bands: readonly FormulaBand[]
   rows: readonly FormulaRow[]
@@ -34,6 +37,12 @@ const ORIGENES: readonly {
     keys: CHINA_FORMULA_KEYS,
     bands: CHINA_FORMULA_BANDS,
     rows: CHINA_FORMULA_ROWS,
+  },
+  {
+    source: 'dealer',
+    keys: DEALER_FORMULA_KEYS,
+    bands: DEALER_FORMULA_BANDS,
+    rows: DEALER_FORMULA_ROWS,
   },
 ]
 
@@ -108,6 +117,14 @@ describe.each(ORIGENES)(
 )
 
 describe('defaultSampleUnit', () => {
+  it('Compra directa USA arranca con el contenedor de 20 Tn, el precio y el valor tabla', () => {
+    expect(defaultSampleUnit('dealer')).toEqual({
+      container: 20,
+      dealer_price: 65000,
+      table_value: 52000,
+    })
+  })
+
   it('deriva la unidad de ejemplo de USA de sus propias filas sandbox', () => {
     expect(defaultSampleUnit('usa')).toEqual({
       auction: 32900,

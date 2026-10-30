@@ -12,6 +12,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
 import {
   recalculateAllOfficePublicPrices,
+  recalculatePublicPricesAfterFormulaPublish,
   recalculatePublicPricesAfterRateChange,
   recalculatePublicPricesForOrigins,
 } from './public-price-actions'
@@ -193,5 +194,31 @@ describe('recalculatePublicPricesAfterRateChange — un movimiento del TC', () =
     expect(res).toMatch(/USA: 2 de 2 filas/)
     expect(res).toMatch(/Oficina: 2 de 2 filas/)
     expect(res).not.toMatch(/China/)
+  })
+})
+
+describe('recalculatePublicPricesAfterFormulaPublish — Compra directa USA', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it('publicar la fórmula de dealer no toca ningún precio público: una compra directa no tiene vehículo', async () => {
+    const { written } = mockSupabase()
+    await recalculatePublicPricesAfterFormulaPublish('dealer')
+    expect(written).toEqual([])
+    expect(vi.mocked(createClient)).not.toHaveBeenCalled()
+  })
+
+  it('el sello por movimiento del TC sigue siendo de los tres orígenes con vehículo, sin dealer', async () => {
+    vi.mocked(getExchangeRates).mockResolvedValue({
+      blue: 10.5,
+      official: 6.97,
+    } as Awaited<ReturnType<typeof getExchangeRates>>)
+    const { written } = mockSupabase()
+    await recalculatePublicPricesAfterRateChange()
+    expect(new Set(written.map((w) => w.table))).toEqual(
+      new Set(['vehicles', 'catalog_vehicles', 'office_vehicles']),
+    )
   })
 })

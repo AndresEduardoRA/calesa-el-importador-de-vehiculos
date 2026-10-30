@@ -13,7 +13,10 @@ import {
 } from '@/features/cotizaciones/lib/card-templates/history'
 import type { NodeAddress } from '@/features/cotizaciones/lib/card-templates/address'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import {
+  CARD_TEMPLATE_SOURCES,
+  type CardTemplateSource,
+} from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Estado del editor de plantillas POR ORIGEN (docs/rediseno/
@@ -33,28 +36,32 @@ import type { ImportSource } from '@/types/database'
 // mano — no hace falta esperar el `router.refresh()`).
 // ─────────────────────────────────────────────────────────────────────────
 
-const ORIGINS: readonly ImportSource[] = ['usa', 'china', 'office']
+const ORIGINS = CARD_TEMPLATE_SOURCES
 
-type HistoryMap = Partial<Record<ImportSource, CardHistoryState>>
+type HistoryMap = Partial<Record<CardTemplateSource, CardHistoryState>>
 
 type Action =
   | {
       type: 'edit'
-      origin: ImportSource
+      origin: CardTemplateSource
       mutate: (definition: QuoteCardDefinition) => QuoteCardDefinition
       label: string
       selection?: NodeAddress
       coalesceKey?: string
     }
-  | { type: 'select'; origin: ImportSource; selection: NodeAddress }
-  | { type: 'undo'; origin: ImportSource }
-  | { type: 'redo'; origin: ImportSource }
-  | { type: 'discardChanges'; origin: ImportSource }
-  | { type: 'markSaved'; origin: ImportSource }
-  | { type: 'reset'; origin: ImportSource; definition: QuoteCardDefinition }
+  | { type: 'select'; origin: CardTemplateSource; selection: NodeAddress }
+  | { type: 'undo'; origin: CardTemplateSource }
+  | { type: 'redo'; origin: CardTemplateSource }
+  | { type: 'discardChanges'; origin: CardTemplateSource }
+  | { type: 'markSaved'; origin: CardTemplateSource }
+  | {
+      type: 'reset'
+      origin: CardTemplateSource
+      definition: QuoteCardDefinition
+    }
 
 function initHistories(
-  baseDefinitions: Partial<Record<ImportSource, QuoteCardDefinition>>,
+  baseDefinitions: Partial<Record<CardTemplateSource, QuoteCardDefinition>>,
 ): HistoryMap {
   const out: HistoryMap = {}
   for (const origin of ORIGINS) {
@@ -151,7 +158,7 @@ export interface CardTemplateOriginEditor {
 export type EditCardDefinition = CardTemplateOriginEditor['edit']
 
 function buildOriginEditor(
-  origin: ImportSource,
+  origin: CardTemplateSource,
   state: CardHistoryState | undefined,
   dispatch: React.Dispatch<Action>,
 ): CardTemplateOriginEditor | null {
@@ -185,10 +192,13 @@ function buildOriginEditor(
 }
 
 export function useCardTemplateHistories(
-  baseDefinitions: Partial<Record<ImportSource, QuoteCardDefinition>>,
+  baseDefinitions: Partial<Record<CardTemplateSource, QuoteCardDefinition>>,
 ): {
-  editors: Record<ImportSource, CardTemplateOriginEditor | null>
-  resetOrigin: (origin: ImportSource, definition: QuoteCardDefinition) => void
+  editors: Record<CardTemplateSource, CardTemplateOriginEditor | null>
+  resetOrigin: (
+    origin: CardTemplateSource,
+    definition: QuoteCardDefinition,
+  ) => void
 } {
   const [state, dispatch] = useReducer(reducer, baseDefinitions, initHistories)
 
@@ -199,12 +209,12 @@ export function useCardTemplateHistories(
           origin,
           buildOriginEditor(origin, state[origin], dispatch),
         ]),
-      ) as Record<ImportSource, CardTemplateOriginEditor | null>,
+      ) as Record<CardTemplateSource, CardTemplateOriginEditor | null>,
     [state],
   )
 
   const resetOrigin = useMemo(
-    () => (origin: ImportSource, definition: QuoteCardDefinition) =>
+    () => (origin: CardTemplateSource, definition: QuoteCardDefinition) =>
       dispatch({ type: 'reset', origin, definition }),
     [],
   )

@@ -33,11 +33,29 @@ const SOURCE_OPTIONS = [
     value: 'office',
     label: <span className="flex items-center gap-1.5">Oficina</span>,
   },
-] as const
+  {
+    value: 'dealer',
+    // En celular el rótulo completo no entra en el cuarto segmento (desbordaba
+    // la página 15 px a 390 px de ancho): ahí va el corto.
+    label: (
+      <span className="flex items-center gap-1.5 text-center leading-tight">
+        <span className="sm:hidden">Directa USA</span>
+        <span className="hidden whitespace-nowrap sm:inline">
+          Compra directa USA
+        </span>
+      </span>
+    ),
+  },
+] as const satisfies readonly { value: ImportSource; label: React.ReactNode }[]
+
+/** Sin versión publicada de su fórmula, Compra directa USA se ve pero no se
+ * elige (los otros tres orígenes siguen funcionando). */
+const DEALER_UNAVAILABLE =
+  'Falta publicar la fórmula de Compra directa USA en Configuración → Cotización.'
 
 /**
  * Controles de nivel superior de la cotización (encabezado de la zona
- * central): modo USA/China/Oficina, tipo de cambio (paralelo/oficial/ambos en
+ * central): modo USA/China/Oficina/Compra directa USA, tipo de cambio (paralelo/oficial/ambos en
  * USA y Oficina; los cuatro modos también en China, vía
  * `exchangeModeOptions(source)`) y total en bolivianos. Las opciones del
  * selector se filtran con la configuración de ese origen; los XCell de las
@@ -63,7 +81,12 @@ export function QuoteConfigHeader({
   onShowBobChange: (v: boolean) => void
   live: boolean
 }) {
-  const { canEdit: canEditDefaults, settings } = useQuoteDefaults()
+  const { canEdit: canEditDefaults, settings, published } = useQuoteDefaults()
+  const sourceOptions = SOURCE_OPTIONS.map((o) =>
+    o.value === 'dealer' && published != null && published.dealer == null
+      ? { ...o, disabled: true, title: DEALER_UNAVAILABLE }
+      : o,
+  )
   const [showModeDefault, setShowModeDefault] = useState(false)
   const configuredModes = settings
     ? new Set(visibleExchangeModesForSource(source, settings))
@@ -80,7 +103,7 @@ export function QuoteConfigHeader({
       <div>
         <SegmentedControl
           ariaLabel="Modo de cotización"
-          options={SOURCE_OPTIONS}
+          options={sourceOptions}
           value={source}
           onChange={(v) => onSourceChange(v as ImportSource)}
         />
@@ -106,27 +129,31 @@ export function QuoteConfigHeader({
         </div>
       )}
 
+      {/* «Ver total Bs» y el ⚙ van juntos: si no entran en la fila (con el
+          cuarto origen pasa en 1280 px), bajan los dos y el ⚙ no queda solo. */}
       {!live && (
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-(--color-ink-soft) select-none">
-          <input
-            type="checkbox"
-            checked={showBob}
-            onChange={(e) => onShowBobChange(e.target.checked)}
-          />
-          Ver total Bs
-        </label>
-      )}
+        <div className="flex items-center gap-4">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-(--color-ink-soft) select-none">
+            <input
+              type="checkbox"
+              checked={showBob}
+              onChange={(e) => onShowBobChange(e.target.checked)}
+            />
+            Ver total Bs
+          </label>
 
-      {/* Editar los defaults del origen abierto (admin/owner). */}
-      {!live && canEditDefaults && (
-        <button
-          type="button"
-          onClick={() => setShowModeDefault(true)}
-          title={`Editar la configuración por defecto de ${IMPORT_SOURCE_LABEL[source] ?? source}`}
-          className="shrink-0 self-center rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400"
-        >
-          <Settings2 size={14} />
-        </button>
+          {/* Editar los defaults del origen abierto (admin/owner). */}
+          {canEditDefaults && (
+            <button
+              type="button"
+              onClick={() => setShowModeDefault(true)}
+              title={`Editar la configuración por defecto de ${IMPORT_SOURCE_LABEL[source] ?? source}`}
+              className="shrink-0 self-center rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-400"
+            >
+              <Settings2 size={14} />
+            </button>
+          )}
+        </div>
       )}
 
       {canEditDefaults && (

@@ -16,6 +16,7 @@ import {
   type FilterSearchParams,
 } from '@/lib/filter-params'
 import type { FilterGroupDef } from '@/components/ui/filters/types'
+import { IMPORT_SOURCES } from '@/lib/import-source'
 import type { QuoteFilterOptions } from '@/features/cotizaciones/queries/quote-filter-options'
 
 export const QUOTE_FILTER_PARAMS = {
@@ -35,7 +36,9 @@ export const QUOTE_FILTER_PARAMS = {
 /** `quotes.status` es `text`, pero la app solo escribe estos dos valores. */
 export const QUOTE_STATUS_VALUES = ['active', 'invalid'] as const
 export const QUOTE_KIND_VALUES = ['preliminary', 'final'] as const
-export const QUOTE_IMPORT_SOURCES = ['usa', 'china', 'office'] as const
+/** Los cuatro orígenes; «USA» del filtro es subasta, y Compra directa USA
+ * tiene su propia opción (no se mezclan). */
+export const QUOTE_IMPORT_SOURCES = IMPORT_SOURCES
 
 export function buildQuoteFilterGroups(
   options: QuoteFilterOptions,

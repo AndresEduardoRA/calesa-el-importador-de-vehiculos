@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { QUOTE_LINKS_SELECT } from '@/features/cotizaciones/queries/quote-select'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import type { CardContext } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 /**
@@ -18,7 +18,7 @@ import type { QuoteWithLinks } from '@/features/cotizaciones/types'
  * dice ("no hay cotización de referencia para este origen") en vez de romper.
  */
 export async function getPreviewQuote(
-  source: ImportSource,
+  source: CardTemplateSource,
 ): Promise<QuoteWithLinks | null> {
   const supabase = await createClient()
   const { data, error } = await supabase

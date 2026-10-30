@@ -11,6 +11,10 @@ import {
   OfficeQuote,
   type OfficePrefill,
 } from '@/features/cotizaciones/office/components/quote'
+import {
+  DealerQuote,
+  type DealerPrefill,
+} from '@/features/cotizaciones/dealer/components/quote'
 import { QuoteDefaultsProvider } from '@/features/cotizaciones/components/quote-defaults-provider'
 import {
   defaultExchangeModeForSource,
@@ -39,6 +43,7 @@ export function NewQuoteSwitcher({
   categories,
   chinaPrefill,
   officePrefill,
+  dealerPrefill,
   depreciation,
   depreciationRows,
   canManageCatalog = false,
@@ -51,7 +56,8 @@ export function NewQuoteSwitcher({
   autoOpenVehicleCreate,
 }: {
   settings: AppSettings
-  /** Las tres versiones publicadas: con las que se cotiza al crear. */
+  /** Las versiones publicadas: con las que se cotiza al crear. La de Compra
+   * directa USA puede faltar (`null`): la opción queda deshabilitada. */
   formulas: PublishedFormulas
   /**
    * Sólo al EDITAR: la versión con la que se creó esa cotización, que puede
@@ -68,6 +74,7 @@ export function NewQuoteSwitcher({
   categories: CatalogCategory[]
   chinaPrefill?: ChinaPrefill | undefined
   officePrefill?: OfficePrefill | undefined
+  dealerPrefill?: DealerPrefill | undefined
   /** Requerida: sin ella el cotizador se queda sin pills de depreciación. */
   depreciation: DepreciationTables
   /** Requerida: filas completas para `DepreciationModal` (ver el provider). */
@@ -92,7 +99,11 @@ export function NewQuoteSwitcher({
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const [source, setSource] = useState<ImportSource>(initialSource)
+  // Sin fórmula publicada de dealer, un `?source=dealer` cae en USA en vez de
+  // montar un cotizador que no tiene con qué calcular.
+  const [source, setSource] = useState<ImportSource>(
+    initialSource === 'dealer' && !formulas.dealer ? 'usa' : initialSource,
+  )
   // `initialExchangeMode` ya viene validado contra el origen inicial cuando
   // sale de un deep-link (`nuevo/page.tsx`) o, al editar, es el valor propio
   // de la cotización — histórico, y por eso NO se valida acá (ver el caso de
@@ -144,23 +155,123 @@ export function NewQuoteSwitcher({
   // al versionado (`editFormula === null`) se cae en la publicada —idénticos
   // números a los de `app_settings`— pero el id persistido sigue siendo `null`.
   // Creando manda la publicada del origen elegido.
+  const publishedForSource: FormulaVersion | null = formulas[source]
   const activeFormula = editQuoteId
-    ? (editFormula ?? formulas[source])
-    : formulas[source]
+    ? (editFormula ?? publishedForSource)
+    : publishedForSource
   const formulaVersionId = editQuoteId
     ? (editFormula?.id ?? null)
-    : formulas[source].id
+    : (publishedForSource?.id ?? null)
 
   // El estrechamiento sale de la unión discriminada de `FormulaVersion`, no de
   // un `as`. La rama de fallback es inalcanzable en la práctica —la FK compuesta
   // `quotes_formula_version_fk` impide que una cotización apunte a la fórmula de
   // otro origen— pero se escribe igual: es lo que hace innecesario el cast.
   const usaParams =
-    activeFormula.source === 'usa' ? activeFormula.params : formulas.usa.params
+    activeFormula?.source === 'usa' ? activeFormula.params : formulas.usa.params
   const chinaParams =
-    activeFormula.source === 'china'
+    activeFormula?.source === 'china'
       ? activeFormula.params
       : formulas.china.params
+  const dealerParams =
+    activeFormula?.source === 'dealer'
+      ? activeFormula.params
+      : (formulas.dealer?.params ?? null)
+
+  // Un `switch` exhaustivo y no una cadena de ternarios: hasta Compra directa
+  // USA, un origen sin rama montaba el cotizador de China en silencio.
+  function renderWizard() {
+    switch (source) {
+      case 'office':
+        return (
+          <OfficeQuote
+            key={editQuoteId ?? 'new'}
+            settings={settings}
+            formulaVersionId={formulaVersionId}
+            prefill={officePrefill}
+            asesor={asesor}
+            canManageCatalog={canManageCatalog}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            source={source}
+            onSourceChange={selectSource}
+            exchangeMode={exchangeMode}
+            onExchangeModeChange={setExchangeMode}
+            showBob={showBob}
+            onShowBobChange={setShowBob}
+            editQuoteId={editQuoteId}
+          />
+        )
+      case 'usa':
+        return (
+          <UsaQuote
+            // Remonta al cambiar de cotización: `prefill` sólo se lee en el
+            // inicializador lazy del `useState` del wizard.
+            key={editQuoteId ?? 'new'}
+            settings={settings}
+            formula={usaParams}
+            formulaVersionId={formulaVersionId}
+            vehicles={vehicles}
+            prefill={usaPrefill}
+            asesor={asesor}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            source={source}
+            onSourceChange={selectSource}
+            exchangeMode={exchangeMode}
+            onExchangeModeChange={setExchangeMode}
+            showBob={showBob}
+            onShowBobChange={setShowBob}
+            editQuoteId={editQuoteId}
+            autoOpenVehicleCreate={autoOpenVehicleCreate}
+          />
+        )
+      case 'china':
+        return (
+          <ChinaQuote
+            key={editQuoteId ?? 'new'}
+            settings={settings}
+            formula={chinaParams}
+            formulaVersionId={formulaVersionId}
+            categories={categories}
+            prefill={chinaPrefill}
+            asesor={asesor}
+            canManageCatalog={canManageCatalog}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            source={source}
+            onSourceChange={selectSource}
+            exchangeMode={exchangeMode}
+            onExchangeModeChange={setExchangeMode}
+            showBob={showBob}
+            onShowBobChange={setShowBob}
+            editQuoteId={editQuoteId}
+          />
+        )
+      case 'dealer':
+        // Sin fórmula publicada no se llega acá (el estado inicial cae en USA
+        // y la opción del selector está deshabilitada); el `null` es por tipos.
+        // Editar una compra directa es la Parte B: la página no monta el
+        // switcher para ella.
+        return dealerParams ? (
+          <DealerQuote
+            key="new"
+            settings={settings}
+            formula={dealerParams}
+            formulaVersionId={formulaVersionId}
+            prefill={dealerPrefill}
+            currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
+            source={source}
+            onSourceChange={selectSource}
+            exchangeMode={exchangeMode}
+            onExchangeModeChange={setExchangeMode}
+            showBob={showBob}
+            onShowBobChange={setShowBob}
+          />
+        ) : null
+    }
+  }
 
   return (
     <QuoteDefaultsProvider
@@ -171,67 +282,7 @@ export function NewQuoteSwitcher({
       source={source}
       published={formulas}
     >
-      {source === 'office' ? (
-        <OfficeQuote
-          key={editQuoteId ?? 'new'}
-          settings={settings}
-          formulaVersionId={formulaVersionId}
-          prefill={officePrefill}
-          asesor={asesor}
-          canManageCatalog={canManageCatalog}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          source={source}
-          onSourceChange={selectSource}
-          exchangeMode={exchangeMode}
-          onExchangeModeChange={setExchangeMode}
-          showBob={showBob}
-          onShowBobChange={setShowBob}
-          editQuoteId={editQuoteId}
-        />
-      ) : source === 'usa' ? (
-        <UsaQuote
-          // Remonta al cambiar de cotización: `prefill` sólo se lee en el
-          // inicializador lazy del `useState` del wizard.
-          key={editQuoteId ?? 'new'}
-          settings={settings}
-          formula={usaParams}
-          formulaVersionId={formulaVersionId}
-          vehicles={vehicles}
-          prefill={usaPrefill}
-          asesor={asesor}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          source={source}
-          onSourceChange={selectSource}
-          exchangeMode={exchangeMode}
-          onExchangeModeChange={setExchangeMode}
-          showBob={showBob}
-          onShowBobChange={setShowBob}
-          editQuoteId={editQuoteId}
-          autoOpenVehicleCreate={autoOpenVehicleCreate}
-        />
-      ) : (
-        <ChinaQuote
-          key={editQuoteId ?? 'new'}
-          settings={settings}
-          formula={chinaParams}
-          formulaVersionId={formulaVersionId}
-          categories={categories}
-          prefill={chinaPrefill}
-          asesor={asesor}
-          canManageCatalog={canManageCatalog}
-          currentUserId={currentUserId}
-          currentUserRole={currentUserRole}
-          source={source}
-          onSourceChange={selectSource}
-          exchangeMode={exchangeMode}
-          onExchangeModeChange={setExchangeMode}
-          showBob={showBob}
-          onShowBobChange={setShowBob}
-          editQuoteId={editQuoteId}
-        />
-      )}
+      {renderWizard()}
     </QuoteDefaultsProvider>
   )
 }

@@ -20,7 +20,7 @@ import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
 import type { CardContext } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,7 +47,7 @@ export default async function CardTemplatesPage() {
     getCardTemplateVersionHistory('china'),
     getCardTemplateVersionHistory('office'),
   ])
-  const history: Record<ImportSource, typeof usaHistory> = {
+  const history: Record<CardTemplateSource, typeof usaHistory> = {
     usa: usaHistory,
     china: chinaHistory,
     office: officeHistory,
@@ -61,7 +61,7 @@ export default async function CardTemplatesPage() {
   // §10 caso 8: un origen sin ninguna cotización todavía cae a una muestra
   // armada del catálogo de variables (§4.2), no a un `EmptyState` sin
   // tarjeta — `previewIsSample` es lo que distingue una de otra en pantalla.
-  const previewContexts: Record<ImportSource, CardContext> = {
+  const previewContexts: Record<CardTemplateSource, CardContext> = {
     usa: usaQuote
       ? previewContextOf(usaQuote)
       : buildSampleCardContext(VARIABLES_BY_SOURCE.usa),
@@ -72,7 +72,7 @@ export default async function CardTemplatesPage() {
       ? previewContextOf(officeQuote)
       : buildSampleCardContext(VARIABLES_BY_SOURCE.office),
   }
-  const previewIsSample: Record<ImportSource, boolean> = {
+  const previewIsSample: Record<CardTemplateSource, boolean> = {
     usa: !usaQuote,
     china: !chinaQuote,
     office: !officeQuote,
@@ -82,7 +82,7 @@ export default async function CardTemplatesPage() {
   // sin ella no hay nada que "proteger" al publicar (origen recién creado).
   const EMPTY_USAGE: CardTemplateUsage = { total: 0, onPublished: 0 }
   const usageEntries = await Promise.all(
-    (Object.keys(history) as ImportSource[]).map(async (source) => {
+    (Object.keys(history) as CardTemplateSource[]).map(async (source) => {
       const published = history[source].find((r) => r.status === 'published')
       const usage = published
         ? await getCardTemplateUsage(source, {
@@ -94,7 +94,7 @@ export default async function CardTemplatesPage() {
     }),
   )
   const usageBySource = Object.fromEntries(usageEntries) as Record<
-    ImportSource,
+    CardTemplateSource,
     CardTemplateUsage
   >
 

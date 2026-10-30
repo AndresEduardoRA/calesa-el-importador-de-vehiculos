@@ -36,6 +36,7 @@ export function ResumenTab({
   perUnitLabel = null,
   chinaUnits = null,
   linkedVehicle = null,
+  noVehicleLabel = 'Sin vehículo vinculado',
 }: {
   appraisal: QuoteAppraisalData
   status: string
@@ -62,6 +63,9 @@ export function ResumenTab({
    * usa cuando no hay vehículo de subasta (`appraisal.vehicle`), que es lo que trae el detalle USA.
    */
   linkedVehicle?: QuoteLinkedVehicle | null
+  /** Qué decir cuando no hay vehículo. Una Compra directa USA no tiene por
+   * diseño: lo dice, en vez de parecer un vínculo que falta. */
+  noVehicleLabel?: string
 }) {
   // El drawer vive en la URL (`?quote=`, `?qtab=`), así que volver acá lo
   // reabre tal cual — con los filtros y la página del listado intactos.
@@ -104,7 +108,7 @@ export function ResumenTab({
                 </span>
               ) : (
                 <span className="text-(--color-ink-faint) italic">
-                  Sin vehículo vinculado
+                  {noVehicleLabel}
                 </span>
               )}
             </div>

@@ -113,6 +113,38 @@ function DataRow({
       break
     }
     case 'sample': {
+      if (row.options) {
+        const current = value ?? row.defaultValue
+        valueCell = readOnly ? (
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={() => onSelect(row.id)}
+            aria-label={row.label}
+            className="w-full cursor-pointer text-[12.5px] text-(--color-ink-soft)"
+          >
+            {row.options.find((o) => o.value === current)?.label ?? current}
+          </span>
+        ) : (
+          <select
+            disabled={disabled}
+            value={current}
+            onFocus={() => onSelect(row.id)}
+            onChange={(e) =>
+              onSampleChange(row.sampleField, Number(e.target.value))
+            }
+            aria-label={row.label}
+            className="input w-full border-0 bg-transparent px-0 text-right text-[12.5px] disabled:opacity-50"
+          >
+            {row.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )
+        break
+      }
       valueCell = readOnly ? (
         <span
           role="button"

@@ -1,4 +1,5 @@
 import type { AppSettings, ImportSource } from '@/types/database'
+import { isImportSource } from '@/lib/import-source'
 
 /**
  * Allowlist de claves que el cotizador puede editar como "valor por defecto",
@@ -143,6 +144,10 @@ export const EXCHANGE_MODES_BY_SOURCE = {
   // segmentado — agregar los dos nuevos al final no reordena los que ya había.
   china: ['blue', 'unified', 'official', 'both'],
   office: EXCHANGE_MODE_VALUES,
+  // Compra directa USA lee sus columnas como USA (nominal, paralelo y Bs), así
+  // que tiene los mismos cuatro. Su default es `blue` por la columna, no por
+  // el orden.
+  dealer: EXCHANGE_MODE_VALUES,
 } as const satisfies Record<ImportSource, readonly ExchangeMode[]>
 
 /** `true` si `value` es un modo con lectura válida en ese origen. */
@@ -268,6 +273,7 @@ const EXCHANGE_MODE_KEY_SOURCE: Partial<Record<QuoteSettingKey, ImportSource>> =
     quote_exchange_mode_usa: 'usa',
     quote_exchange_mode_china: 'china',
     quote_exchange_mode_office: 'office',
+    quote_exchange_mode_dealer: 'dealer',
   }
 
 /** Espeja `char_length(btrim(...)) BETWEEN 1 AND 40` de los tres CHECK
@@ -356,29 +362,37 @@ type QuoteDisplaySettingsRow = Pick<
   | 'quote_exchange_mode_usa'
   | 'quote_exchange_mode_china'
   | 'quote_exchange_mode_office'
+  | 'quote_exchange_mode_dealer'
   | 'quote_show_bob_usa'
   | 'quote_show_bob_china'
   | 'quote_show_bob_office'
+  | 'quote_show_bob_dealer'
 >
 
 type ExchangeModeColumn =
   | 'quote_exchange_mode_usa'
   | 'quote_exchange_mode_china'
   | 'quote_exchange_mode_office'
+  | 'quote_exchange_mode_dealer'
 
 type ShowBobColumn =
-  'quote_show_bob_usa' | 'quote_show_bob_china' | 'quote_show_bob_office'
+  | 'quote_show_bob_usa'
+  | 'quote_show_bob_china'
+  | 'quote_show_bob_office'
+  | 'quote_show_bob_dealer'
 
 const RAW_EXCHANGE_MODE_COLUMN: Record<ImportSource, ExchangeModeColumn> = {
   usa: 'quote_exchange_mode_usa',
   china: 'quote_exchange_mode_china',
   office: 'quote_exchange_mode_office',
+  dealer: 'quote_exchange_mode_dealer',
 }
 
 const SHOW_BOB_COLUMN: Record<ImportSource, ShowBobColumn> = {
   usa: 'quote_show_bob_usa',
   china: 'quote_show_bob_china',
   office: 'quote_show_bob_office',
+  dealer: 'quote_show_bob_dealer',
 }
 
 /**
@@ -425,6 +439,12 @@ export const EXCHANGE_MODE_VISIBILITY_COLUMN = {
     blue: 'quote_show_exchange_mode_blue_office',
     unified: 'quote_show_exchange_mode_unified_office',
     both: 'quote_show_exchange_mode_both_office',
+  },
+  dealer: {
+    official: 'quote_show_exchange_mode_official_dealer',
+    blue: 'quote_show_exchange_mode_blue_dealer',
+    unified: 'quote_show_exchange_mode_unified_dealer',
+    both: 'quote_show_exchange_mode_both_dealer',
   },
 } as const satisfies Record<ImportSource, Record<ExchangeMode, QuoteSettingKey>>
 
@@ -478,6 +498,7 @@ export const FALLBACK_QUOTE_DISPLAY_DEFAULTS: QuoteDisplayDefaults = {
   usa: { exchangeMode: 'both', showBob: true },
   china: { exchangeMode: 'blue', showBob: true },
   office: { exchangeMode: 'both', showBob: true },
+  dealer: { exchangeMode: 'blue', showBob: true },
 }
 
 export const FALLBACK_QUOTE_PRESENTATION_SETTINGS: QuotePresentationSettings = {
@@ -485,24 +506,20 @@ export const FALLBACK_QUOTE_PRESENTATION_SETTINGS: QuotePresentationSettings = {
   labels: FALLBACK_QUOTE_EXCHANGE_LABELS,
 }
 
-/** Arma el `QuoteDisplayDefaults` de los tres orígenes de una sola fila de
- * `app_settings` (o de un `select` acotado a las seis columnas). */
+/** Arma el `QuoteDisplayDefaults` de todos los orígenes de una sola fila de
+ * `app_settings` (o de un `select` acotado a sus columnas). */
 export function quoteDisplayDefaults(
   settings: QuoteDisplaySettingsRow,
 ): QuoteDisplayDefaults {
+  const forSource = (source: ImportSource): QuoteSourceDisplayDefaults => ({
+    exchangeMode: defaultExchangeModeForSource(source, settings),
+    showBob: defaultShowBobForSource(source, settings),
+  })
   return {
-    usa: {
-      exchangeMode: defaultExchangeModeForSource('usa', settings),
-      showBob: defaultShowBobForSource('usa', settings),
-    },
-    china: {
-      exchangeMode: defaultExchangeModeForSource('china', settings),
-      showBob: defaultShowBobForSource('china', settings),
-    },
-    office: {
-      exchangeMode: defaultExchangeModeForSource('office', settings),
-      showBob: defaultShowBobForSource('office', settings),
-    },
+    usa: forSource('usa'),
+    china: forSource('china'),
+    office: forSource('office'),
+    dealer: forSource('dealer'),
   }
 }
 
@@ -532,5 +549,8 @@ export function displayDefaultsFor(
   defaults: QuoteDisplayDefaults,
   importSource: string,
 ): QuoteSourceDisplayDefaults {
-  return defaults[importSource as ImportSource]
+  // Un valor que no es un origen conocido (no debería pasar: lo impide el
+  // CHECK de `quotes`) cae en USA en vez de devolver `undefined` y romper al
+  // leer `.exchangeMode`.
+  return isImportSource(importSource) ? defaults[importSource] : defaults.usa
 }

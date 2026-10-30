@@ -61,6 +61,35 @@ export default async function EditarCotizacionPage({
     notFound()
   }
 
+  // Compra directa USA: su editor es la Parte B (docs/PLAN.md). Mejor decirlo
+  // que caer al cotizador USA, que escribiría la fórmula y la plantilla de USA
+  // sobre una fila de otro origen y rebotaría contra las FK compuestas.
+  if (quote.import_source === 'dealer') {
+    return (
+      <div className="section space-y-6">
+        <PageHeader
+          kicker="Cotización"
+          title={quote.title ?? 'Compra directa USA'}
+          action={
+            <Link
+              href={returnTo ?? `/cotizaciones?quote=${quote.id}`}
+              className="btn btn-secondary btn-sm"
+            >
+              <ArrowLeft size={14} />{' '}
+              {returnTo ? 'Volver' : 'Volver al detalle'}
+            </Link>
+          }
+        />
+        <Card className="p-6">
+          <p className="text-sm text-(--color-ink-soft)">
+            Editar una compra directa USA todavía no está disponible. Si hay que
+            cambiar un monto, creá una cotización nueva desde el cotizador.
+          </p>
+        </Card>
+      </div>
+    )
+  }
+
   const isFinal = quote.kind === 'final'
 
   // El gate real es el trigger `trg_quotes_enforce_final` + la RLS; esto evita

@@ -77,6 +77,33 @@ export function buildAccordionExportData(
 ): QuoteExportData {
   const title = (quote.title ?? quote.vehicle?.name ?? '‎').toUpperCase()
 
+  // Compra directa USA todavía no tiene tarjeta ni export (Parte B,
+  // docs/PLAN.md): datos mínimos y SIN plantilla, así `resolveExportTemplate`
+  // muestra «tarjeta no disponible» en vez de caer en el armador de USA y
+  // pintar una tarjeta de subasta con los números de un dealer.
+  if (quote.import_source === 'dealer') {
+    return {
+      quoteId: quote.id,
+      date: fmtQuoteDate(quote.created_at),
+      category: 'COMPRA DIRECTA USA',
+      title,
+      asesor: advisorOf(quote, advisorName),
+      groups: [],
+      totalUsd: quote.computed_total_usd_blue ?? 0,
+      totalUsdOfficial: quote.computed_total_usd ?? 0,
+      totalBob: quote.computed_total_bob ?? 0,
+      exchangeMode: resolvedExchangeMode,
+      showBob: quote.show_bob,
+      totalNote: '',
+      disclaimer: '',
+      garantiaLabel: '',
+      garantiaValue: 0,
+      showParticipationGuarantee: false,
+      hideCurrency: live,
+      cardDefinition: null,
+    }
+  }
+
   if (quote.import_source === 'china') {
     return {
       ...buildChinaExportData({

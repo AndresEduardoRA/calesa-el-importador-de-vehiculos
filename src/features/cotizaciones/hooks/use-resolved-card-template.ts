@@ -7,7 +7,7 @@ import {
   resolvePublishedCardTemplate,
 } from '@/features/cotizaciones/queries/card-template-versions'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
-import type { ImportSource } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 /**
  * `resolveCardTemplate` desde un componente cliente que ya tiene su
@@ -65,7 +65,7 @@ export function useResolvedCardTemplate(
  * `null` si no se pudo.
  */
 export function usePublishedCardTemplate(
-  source: ImportSource,
+  source: CardTemplateSource,
 ): QuoteCardDefinition | null | undefined {
   const [definition, setDefinition] = useState<
     QuoteCardDefinition | null | undefined

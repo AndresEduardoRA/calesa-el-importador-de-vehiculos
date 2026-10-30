@@ -19,8 +19,46 @@ export function policyManualCellProps(manual: boolean): {
   return manual ? { disabledReason: POLICY_MANUAL_DISABLED_REASON } : {}
 }
 
+/** Los textos de la celda, que cambian con la base de la fórmula de cada
+ * origen: el MSRP en China, el valor tabla en Compra directa USA. */
+export interface PolicyCellCopy {
+  label: string
+  manualNotice: string
+  question: string
+  /** «Sí: …», con el monto ya formateado. */
+  yes: (amount: string) => string
+  /** «No: …», con el monto ya formateado. */
+  no: (amount: string) => string
+}
+
+/** El texto de siempre, el de China — es el default para que su cotizador y
+ * su test no cambien. */
+export const CHINA_POLICY_COPY: PolicyCellCopy = {
+  label: 'Póliza (USD)',
+  manualNotice:
+    'La póliza es manual: no depende de la compra ni de la fórmula.',
+  question:
+    '¿La póliza debe pasar a ser independiente? Ignora la fórmula y no depende de la compra en China.',
+  yes: (amount) => `la póliza queda fija en ${amount}; la compra no cambia.`,
+  no: (amount) =>
+    `se ajusta el MSRP para que la fórmula dé ${amount}; la compra lo sigue solo si está vinculada al MSRP.`,
+}
+
+/** Compra directa USA: la base de la fórmula es el valor tabla. */
+export const DEALER_POLICY_COPY: PolicyCellCopy = {
+  label: 'Nacionalización (USD)',
+  manualNotice:
+    'La póliza es manual: no depende del valor tabla ni de la fórmula.',
+  question:
+    '¿La póliza debe pasar a ser independiente? Ignora la fórmula y no depende del valor tabla.',
+  yes: (amount) =>
+    `la póliza queda fija en ${amount}; el valor tabla no cambia.`,
+  no: (amount) => `se ajusta el valor tabla para que la fórmula dé ${amount}.`,
+}
+
 /**
- * La celda «Póliza (USD)» del cotizador China, con su modal y su aviso.
+ * La celda de la póliza (China y Compra directa USA), con su modal y su aviso.
+ * Nació en `china/` y se mudó acá al necesitarla también Compra directa USA.
  *
  * - Póliza por fórmula: editar la celda NO aplica nada todavía; abre un modal
  *   que pregunta si la póliza pasa a ser independiente. «Sí» → `onMakeManual`;
@@ -35,6 +73,7 @@ export function PolicyCell({
   onMakeManual,
   onAdjustPurchase,
   onRecalculate,
+  copy = CHINA_POLICY_COPY,
 }: {
   /** Póliza vigente (USD): la manual si la hay, si no la de la fórmula. */
   value: number
@@ -49,6 +88,7 @@ export function PolicyCell({
   onAdjustPurchase: (v: number) => void
   /** «Volver a calcular póliza». */
   onRecalculate: () => void
+  copy?: PolicyCellCopy
 }) {
   // Valor tipeado a la espera de la respuesta del modal. La celda sigue
   // mostrando `value`, así que cerrar sin responder "vuelve" sola.
@@ -77,7 +117,7 @@ export function PolicyCell({
   return (
     <div>
       <XCell
-        label="Póliza (USD)"
+        label={copy.label}
         value={value}
         onChange={handleChange}
         color="yellow"
@@ -85,9 +125,7 @@ export function PolicyCell({
 
       {manual && (
         <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-orange-600 dark:text-orange-400">
-          <span>
-            La póliza es manual: no depende de la compra ni de la fórmula.
-          </span>
+          <span>{copy.manualNotice}</span>
           <button
             type="button"
             onClick={onRecalculate}
@@ -104,19 +142,13 @@ export function PolicyCell({
         title="Póliza independiente"
         size="sm"
       >
-        <p className="text-sm">
-          ¿La póliza debe pasar a ser independiente? Ignora la fórmula y no
-          depende de la compra en China.
-        </p>
+        <p className="text-sm">{copy.question}</p>
         <ul className="m-0 mt-3 list-disc space-y-1.5 rounded-lg border border-(--color-line) bg-(--color-paper-soft) py-2.5 pr-3 pl-7 text-[12.5px] leading-relaxed marker:text-(--color-copper)">
           <li>
-            <strong>Sí:</strong> la póliza queda fija en{' '}
-            {fmtUsd(pending ?? 0, live, 2)}; la compra no cambia.
+            <strong>Sí:</strong> {copy.yes(fmtUsd(pending ?? 0, live, 2))}
           </li>
           <li>
-            <strong>No:</strong> se ajusta el MSRP para que la fórmula dé{' '}
-            {fmtUsd(pending ?? 0, live, 2)}; la compra lo sigue solo si está
-            vinculada al MSRP.
+            <strong>No:</strong> {copy.no(fmtUsd(pending ?? 0, live, 2))}
           </li>
         </ul>
         <div className="mt-4 flex justify-end gap-2">

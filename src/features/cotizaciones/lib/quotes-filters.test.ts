@@ -16,3 +16,16 @@ describe('parseQuoteFilters — showAllQuotes (agrupación por vehículo)', () =
     expect(parseQuoteFilters({ todas: '' }).showAllQuotes).toBe(false)
   })
 })
+
+describe('parseQuoteFilters — origen', () => {
+  it('Compra directa USA es su propio valor: «usa» no la incluye', () => {
+    expect(parseQuoteFilters({ fuente: 'dealer' }).importSources).toEqual([
+      'dealer',
+    ])
+    expect(parseQuoteFilters({ fuente: 'usa' }).importSources).toEqual(['usa'])
+  })
+
+  it('descarta un origen que no existe', () => {
+    expect(parseQuoteFilters({ fuente: 'marte' }).importSources).toEqual([])
+  })
+})

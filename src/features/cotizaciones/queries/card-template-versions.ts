@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, ImportSource } from '@/types/database'
+import type { Database } from '@/types/database'
+import {
+  hasCardTemplate,
+  type CardTemplateSource,
+} from '@/features/cotizaciones/lib/card-templates/card-template-source'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import { validateCardDefinition } from '@/features/cotizaciones/lib/card-template-validate'
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
@@ -21,11 +25,12 @@ import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variable
  * bundlear para el browser.
  */
 
-const CARD_VARIABLES_BY_SOURCE: Record<ImportSource, readonly string[]> = {
-  china: Object.keys(CHINA_CARD_VARIABLES),
-  usa: Object.keys(USA_CARD_VARIABLES),
-  office: Object.keys(OFFICE_CARD_VARIABLES),
-}
+const CARD_VARIABLES_BY_SOURCE: Record<CardTemplateSource, readonly string[]> =
+  {
+    china: Object.keys(CHINA_CARD_VARIABLES),
+    usa: Object.keys(USA_CARD_VARIABLES),
+    office: Object.keys(OFFICE_CARD_VARIABLES),
+  }
 
 interface CardTemplateRow {
   definition: unknown
@@ -48,7 +53,7 @@ async function fetchAndValidate(
     data: CardTemplateRow | null
     error: { message: string } | null
   }>,
-  source: ImportSource,
+  source: CardTemplateSource,
   label: string,
 ): Promise<QuoteCardDefinition | null> {
   const { data, error } = await query
@@ -104,13 +109,18 @@ export async function resolveCardTemplate(
   supabase: SupabaseClient<Database>,
   quote: { import_source: string; card_template_version_id: string | null },
 ): Promise<QuoteCardDefinition | null> {
-  const source = quote.import_source as ImportSource
-  if (!CARD_VARIABLES_BY_SOURCE[source]) {
+  // Compra directa USA todavía no tiene tarjeta (Parte B): `null` sin ruido,
+  // igual que una plantilla que no carga. Un origen que no existe sí se loguea.
+  if (quote.import_source === 'dealer') {
+    return null
+  }
+  if (!hasCardTemplate(quote.import_source)) {
     console.error(
       `resolveCardTemplate: origen desconocido "${quote.import_source}"`,
     )
     return null
   }
+  const source = quote.import_source
 
   const query = quote.card_template_version_id
     ? supabase
@@ -142,7 +152,7 @@ export async function resolveCardTemplate(
  */
 export async function resolvePublishedCardTemplate(
   supabase: SupabaseClient<Database>,
-  source: ImportSource,
+  source: CardTemplateSource,
 ): Promise<QuoteCardDefinition | null> {
   const query = supabase
     .from('quote_card_template_versions')
@@ -164,7 +174,7 @@ export async function resolvePublishedCardTemplate(
  */
 export async function getPublishedCardTemplateVersionId(
   supabase: SupabaseClient<Database>,
-  source: ImportSource,
+  source: CardTemplateSource,
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from('quote_card_template_versions')

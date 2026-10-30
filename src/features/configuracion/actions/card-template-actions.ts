@@ -11,7 +11,8 @@ import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
-import type { Database, ImportSource, Json } from '@/types/database'
+import type { Database, Json } from '@/types/database'
+import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 /** La huella del borrador con la que una pestaña abrió el editor (decisión 4,
  *  §7.c): el cliente la manda de vuelta al guardar/cargar/descartar para que
@@ -25,7 +26,7 @@ export interface ExpectedDraft {
   force?: boolean
 }
 
-const ORIGIN_LABEL: Record<ImportSource, string> = {
+const ORIGIN_LABEL: Record<CardTemplateSource, string> = {
   usa: 'USA',
   china: 'China',
   office: 'Oficina',
@@ -42,7 +43,7 @@ const ORIGIN_LABEL: Record<ImportSource, string> = {
  */
 async function checkExpectedDraft(
   supabase: SupabaseClient<Database>,
-  source: ImportSource,
+  source: CardTemplateSource,
   expectedDraft: ExpectedDraft | undefined,
 ): Promise<string | null> {
   if (!expectedDraft || expectedDraft.force) {
@@ -101,11 +102,12 @@ async function checkExpectedDraft(
 // tenía el editor abierto — no hay un "⚙ del cotizador" que lo haga solo,
 // pero sí puede haber otro admin en otra pestaña).
 
-const CARD_VARIABLES_BY_SOURCE: Record<ImportSource, readonly string[]> = {
-  china: Object.keys(CHINA_CARD_VARIABLES),
-  usa: Object.keys(USA_CARD_VARIABLES),
-  office: Object.keys(OFFICE_CARD_VARIABLES),
-}
+const CARD_VARIABLES_BY_SOURCE: Record<CardTemplateSource, readonly string[]> =
+  {
+    china: Object.keys(CHINA_CARD_VARIABLES),
+    usa: Object.keys(USA_CARD_VARIABLES),
+    office: Object.keys(OFFICE_CARD_VARIABLES),
+  }
 
 function revalidateCardTemplates() {
   revalidatePath('/configuracion/cotizacion/plantillas')
@@ -114,7 +116,7 @@ function revalidateCardTemplates() {
 }
 
 function validateOrError(
-  source: ImportSource,
+  source: CardTemplateSource,
   definition: QuoteCardDefinition,
 ): string | null {
   const { errors } = validateCardDefinition(
@@ -127,7 +129,7 @@ function validateOrError(
 
 /** Guarda (o sobreescribe) el borrador único de un origen. */
 export async function saveCardTemplateDraft(
-  source: ImportSource,
+  source: CardTemplateSource,
   definition: QuoteCardDefinition,
   expectedPublishedId: string,
   label?: string,
@@ -241,7 +243,7 @@ export async function loadCardTemplateVersionIntoDraft(
     .eq('id', targetVersionId)
     .maybeSingle<{
       id: string
-      import_source: ImportSource
+      import_source: CardTemplateSource
       definition: QuoteCardDefinition
     }>()
   if (targetError) {
@@ -321,7 +323,7 @@ export async function discardCardTemplateDraft(
     .select('import_source')
     .eq('id', draftId)
     .eq('status', 'draft')
-    .maybeSingle<{ import_source: ImportSource }>()
+    .maybeSingle<{ import_source: CardTemplateSource }>()
   if (readError) {
     return { error: readError.message }
   }

@@ -11,11 +11,16 @@ import {
   defaultChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
+  computeDealerQuote,
+  defaultDealerInputs,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import {
   FORMULA_BANDS_BY_SOURCE,
   FORMULA_ROWS_BY_SOURCE,
   defaultSampleUnit,
   findFormulaRow,
   type ComputedValueName,
+  type FormulaGridSource,
   type FormulaRow,
   type SampleUnitField,
 } from '@/features/configuracion/lib/quote-formula-rows'
@@ -34,6 +39,7 @@ import {
 import type { QuoteComputed } from '@/features/cotizaciones/usa/types'
 import type {
   ChinaFormulaParams,
+  DealerFormulaParams,
   QuoteRates,
   UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
@@ -57,7 +63,7 @@ export function FormulaGrid({
   rates,
   readOnly,
 }: {
-  source: 'usa' | 'china'
+  source: FormulaGridSource
   values: Record<string, number>
   onChange: (key: string, value: number) => void
   disabled?: boolean
@@ -143,7 +149,7 @@ export function FormulaGrid({
           tone: 'warn',
         },
       ]
-    } else {
+    } else if (source === 'china') {
       const computed = computeChinaQuote({
         ...defaultChinaInputs(values as ChinaFormulaParams, rates),
         ...sampleUnit,
@@ -180,6 +186,59 @@ export function FormulaGrid({
         {
           label: 'Base imponible (CIF)',
           formatted: fmtUsd(poliza.computed_cif),
+        },
+      ]
+    } else {
+      // Compra directa USA: el contenedor de la unidad de ejemplo elige qué
+      // transporte y qué export híbrido entran a la suma.
+      const container = sampleUnit.container === 40 ? 40 : 20
+      const inputs = {
+        ...defaultDealerInputs(values as DealerFormulaParams, rates, container),
+        dealer_price: sampleUnit.dealer_price ?? 0,
+        table_value: sampleUnit.table_value ?? 0,
+      }
+      const computed = computeDealerQuote(inputs)
+      const { poliza } = computed
+      Object.assign(computedValues, {
+        fob_base: poliza.breakdown.fob_base,
+        insurance: poliza.breakdown.insurance,
+        computed_cif: poliza.computed_cif,
+        computed_tax_ga: poliza.computed_tax_ga,
+        computed_tax_iva: poliza.computed_tax_iva,
+        computed_tax_ice: poliza.computed_tax_ice,
+        computed_tax_total: poliza.computed_tax_total,
+        computed_policy: poliza.computed_policy,
+        computed_fees: computed.fees,
+        computed_transfer_usa: computed.transfer,
+        dealer_transport: inputs.transport,
+        dealer_hybrid_export: computed.hybrid_export,
+        usa_side_usd: computed.usa_side_usd,
+        nationalization_usd: computed.nationalization_usd,
+        total_bob: computed.total_bob,
+        total_usd_blue: computed.total_usd_blue,
+        total_usd: computed.total_usd,
+      } satisfies Partial<Record<ComputedValueName, number>>)
+
+      totalUsdFormatted = fmtUsd(computed.total_usd_blue)
+      totalBobFormatted = fmtBob(computed.total_bob)
+      breakdown = [
+        {
+          label: 'Lado Estados Unidos × paralelo',
+          formatted: fmtBob(computed.usa_side_usd * rates.blue_dollar),
+        },
+        {
+          label: 'Nacionalización × oficial',
+          formatted: fmtBob(
+            computed.nationalization_usd * rates.official_dollar,
+          ),
+        },
+        {
+          label: 'Base imponible (CIF)',
+          formatted: fmtUsd(poliza.computed_cif),
+        },
+        {
+          label: 'Suma nominal (sin convertir)',
+          formatted: fmtUsd(computed.total_usd),
         },
       ]
     }
@@ -235,7 +294,9 @@ export function FormulaGrid({
           totalBobFormatted={totalBobFormatted}
           breakdown={breakdown}
         />
-        {previewComputed && (
+        {/* Compra directa USA no tiene todavía la vista «como la ve el
+            cliente»: es la Parte B (docs/PLAN.md). */}
+        {previewComputed && source !== 'dealer' && (
           <FormulaClientPreview
             source={source}
             computed={previewComputed}

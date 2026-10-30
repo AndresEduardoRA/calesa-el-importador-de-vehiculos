@@ -7222,3 +7222,53 @@ export function createOrigenFotosFixture(): OrigenFotosFixture {
   trashShowcaseVehicle('catalog_vehicles', trashedId)
   return fx
 }
+
+// ── Compra directa USA (e2e/cotizacion-compra-directa.spec.ts) ────────────────
+//
+// El spec crea sus cotizaciones por la UI (es el primero que maneja un cotizador de punta a
+// punta); acá sólo se limpian por prefijo de título y se lee la fila guardada para comprobar
+// lo que la pantalla no muestra (preventa, sin vehículo, contenedor, impuestos en NULL).
+
+export const COMPRA_DIRECTA_PREFIX = 'E2E compra directa'
+
+export function cleanupCompraDirecta(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${COMPRA_DIRECTA_PREFIX}%');
+    delete from quotes where title like '${COMPRA_DIRECTA_PREFIX}%';
+  `)
+}
+
+export interface CompraDirectaRow {
+  import_source: string
+  kind: string
+  dealer_container: number | null
+  vehicle_id: string | null
+  formula_version_id: string | null
+  card_template_version_id: string | null
+  total_usd_blue: number
+  total_usd: number
+  total_bob: number
+  hybrid_export_cost: number
+  computed_tax_total: number | null
+  policy_manual: boolean | null
+  nationalization_usd: number | null
+}
+
+export function readCompraDirecta(title: string): CompraDirectaRow | null {
+  const out = psql(`
+    select row_to_json(q) from (
+      select import_source, kind, dealer_container, vehicle_id, formula_version_id,
+             card_template_version_id,
+             computed_total_usd_blue::float8 as total_usd_blue,
+             computed_total_usd::float8 as total_usd,
+             computed_total_bob::float8 as total_bob,
+             hybrid_export_cost::float8 as hybrid_export_cost,
+             computed_tax_total::float8 as computed_tax_total,
+             (constants_snapshot->>'policy_manual')::boolean as policy_manual,
+             (constants_snapshot->>'nationalization_usd')::float8 as nationalization_usd
+        from quotes where title = '${title.replace(/'/g, "''")}'
+    ) q
+  `)
+  return out ? (JSON.parse(out) as CompraDirectaRow) : null
+}

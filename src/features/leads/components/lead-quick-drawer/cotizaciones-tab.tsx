@@ -23,11 +23,20 @@ function newQuoteHref(
   vehicle?: { id: string; name: string; lot: string } | null,
   /** URL del listado con este drawer abierto, para volver al guardar. */
   returnTo?: string,
+  /** Una Compra directa USA abre su propio cotizador con el título (sin
+   * vehículo); el resto, el de USA como siempre. */
+  dealerTitle?: string | null,
 ) {
   const params = new URLSearchParams({
     lead_id: lead.id,
     lead_name: lead.full_name,
   })
+  if (dealerTitle !== undefined) {
+    params.set('source', 'dealer')
+    if (dealerTitle) {
+      params.set('title', dealerTitle)
+    }
+  }
   if (vehicle) {
     params.set('vehicle_id', vehicle.id)
     params.set('vehicle_name', vehicle.name)
@@ -160,7 +169,14 @@ export function CotizacionesTab({
                     </p>
                   </div>
                   <Link
-                    href={newQuoteHref(lead, vehicle, returnTo)}
+                    href={newQuoteHref(
+                      lead,
+                      vehicle,
+                      returnTo,
+                      quote.import_source === 'dealer'
+                        ? quote.title
+                        : undefined,
+                    )}
                     onClick={onClose}
                     className="btn btn-ghost btn-sm gap-1 text-xs"
                   >

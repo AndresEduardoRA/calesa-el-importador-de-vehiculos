@@ -6,8 +6,13 @@ import {
   computeChinaQuote,
   defaultChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
+import {
+  computeDealerQuote,
+  defaultDealerInputs,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import type {
   ChinaFormulaParams,
+  DealerFormulaParams,
   QuoteRates,
   UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
@@ -108,4 +113,29 @@ export function previewChinaFormula(
       taxTotal: after.poliza.computed_tax_total,
     },
   }
+}
+
+/**
+ * Compra directa USA: el mismo FOB de referencia como precio del dealer (sin
+ * valor tabla, así la póliza sale de él) y contenedor de 20 Tn. El total es el
+ * expresado en paralelo, el que lee el Excel.
+ */
+export function previewDealerFormula(
+  oldParams: DealerFormulaParams,
+  newParams: DealerFormulaParams,
+  rates: QuoteRates,
+): FormulaPreview {
+  const run = (params: DealerFormulaParams): FormulaPreviewTotals => {
+    const c = computeDealerQuote({
+      ...defaultDealerInputs(params, rates, 20),
+      dealer_price: REFERENCE_FOB_USD,
+    })
+    return {
+      totalUsd: c.total_usd_blue,
+      totalBob: c.total_bob,
+      cif: c.poliza.computed_cif,
+      taxTotal: c.poliza.computed_tax_total,
+    }
+  }
+  return { before: run(oldParams), after: run(newParams) }
 }
