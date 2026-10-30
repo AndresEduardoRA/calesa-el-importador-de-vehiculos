@@ -43,7 +43,9 @@ import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import { OfficeVehicleHeaderActions } from '@/features/catalogo/components/office-vehicle-header-actions'
 import { OfficeVehicleTabs } from '@/features/catalogo/components/office-vehicle-tabs'
 import { OfficeVehicleDeleteButton } from '@/features/catalogo/components/office-vehicle-delete-button'
-import { CatalogLinkQuotesTab } from '@/features/catalogo/components/catalog-link-quotes-tab'
+import { CotizacionesTab } from '@/features/vehiculos/components/vehicle-detail-sections/cotizaciones-tab'
+import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
+import { displayDefaultsFor } from '@/features/configuracion/lib/quote-settings'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,7 +59,7 @@ export default async function OfficeVehicleDetailPage({
   const { id } = await params
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp[RETURN_TO_PARAM])
-  await requireProfile()
+  const profile = await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
   // Aparte de `canManage`: publicar en el sitio es su propia clave (perspectiva
@@ -79,6 +81,13 @@ export default async function OfficeVehicleDetailPage({
   }
 
   const status = (vehicle.status as OfficeStatus) ?? 'available'
+
+  // El modo de cambio con el que se ven las cotizaciones que no traen el suyo
+  // (las antiguas): el default de este origen.
+  const quoteExchangeMode = displayDefaultsFor(
+    (await getQuoteDisplaySettings()).defaults,
+    'office',
+  ).exchangeMode
   const soldInfo = byOfficeVehicle.get(id) ?? null
 
   const webVisibility = officeWebVisibility({
@@ -108,11 +117,18 @@ export default async function OfficeVehicleDetailPage({
       showLabel: false,
       icon: <FileText size={14} />,
       content: (
-        <CatalogLinkQuotesTab
-          column="office_vehicle_id"
-          linkedId={vehicle.id}
+        <CotizacionesTab
+          link={{ column: 'office_vehicle_id', id: vehicle.id }}
+          exchangeMode={quoteExchangeMode}
+          urlParam="vcot"
           title="Cotizaciones"
           emptyMessage="Todavía no hay cotizaciones para este vehículo."
+          currentUserId={profile.id}
+          currentUserRole={role}
+          advisor={{
+            name: profile.full_name ?? null,
+            phone: profile.phone ?? null,
+          }}
         />
       ),
     },

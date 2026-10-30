@@ -248,24 +248,22 @@ texto definitivo`: los cinco textos fijos que ve el cliente en la
 exportación de una venta de Oficina están centralizados a propósito para que
 reemplazarlos sea tocar solo ese bloque.
 
-## `cotizaciones` — dos pendientes que siguen a «China y Oficina tan completas como USA» (2026-10-30)
+## `cotizaciones` — pendientes que siguen a «China y Oficina tan completas como USA» (2026-10-30)
 
 Ese cambio dejó `/cotizaciones` con foto de portada en la card y el drawer, y fotos
 y ficha del vehículo de catálogo en Compartir (`src/features/cotizaciones/README.md`,
 «El vehículo de una cotización China u Oficina»). Quedan dos cosas a propósito
-afuera, **sin empezar**:
+afuera:
 
-1. **La pestaña Cotizaciones de `/vehiculos/china/[id]` y `/vehiculos/oficina/[id]`
-   igual a la de USA.** Hoy las dos usan `CatalogLinkQuotesTab`
-   (`column="catalog_vehicle_id"` / `"office_vehicle_id"`). La de USA
-   (`vehiculos/components/vehicle-detail-sections/cotizaciones-tab.tsx`) es una
-   lista maestro-detalle (`QuoteMasterDetail` + `QuoteMiniDetail` +
-   `QuoteItemActionsPanel`, alimentada por `fetchVehicleQuotes` y
-   `QUOTE_LINKS_SELECT`), con búsqueda, paginación y el atajo a «Nueva cotización».
-   Traer China y Oficina a ese mismo patrón. `QuoteItemActionsPanel` ya pasa por
-   `useShareLinkedVehicle`, así que Compartir funciona ahí; pero
-   `QUOTE_LINKS_SELECT` no trae el vehículo (a propósito: en `vehiculos` el
-   vehículo ES el contexto), así que decidir si esta pestaña necesita portada.
+1. ~~**La pestaña Cotizaciones de `/vehiculos/china/[id]` y `/vehiculos/oficina/[id]`
+   igual a la de USA.**~~ · **hecho 2026-10-30.** Las dos montan ahora el
+   `CotizacionesTab` de USA (`vehiculos/components/vehicle-detail-sections/`),
+   generalizado por columna (`QuoteLink`: `vehicle_id` / `catalog_vehicle_id` /
+   `office_vehicle_id`) y compuesto desde las páginas; el `CatalogLinkQuotesTab` y su
+   `catalog-link-quotes.client.ts` se borraron. China/Oficina leen con
+   `QUOTE_DETAIL_SELECT` + `onlyCoverPhoto`; los índices sobre `catalog_vehicle_id` y
+   `office_vehicle_id` ya existían. Detalle en `vehiculos/README.md` y
+   `catalogo/README.md`; verificado en `e2e/vehiculo-cotizaciones-tab.spec.ts`.
 2. **La cotización «Compra directa USA» sin vehículo**: una cotización USA que no
    parte de un lote de Copart, con la póliza calculada y una opción manual para
    fijarla, y **sólo preventa** (no puede pasar a final). Sin diseñar. A revisar

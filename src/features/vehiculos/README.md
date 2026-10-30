@@ -29,7 +29,7 @@ vehiculos/
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
 │   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y distintos acotados para el panel de filtros)
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
-│   ├── vehicle-quotes.client.ts     #   fetchVehicleQuotes (paginado + búsqueda, vía browser) — tab "Cotizaciones" del drawer
+│   ├── vehicle-quotes.client.ts     #   fetchQuotesByLink (paginado + búsqueda, vía browser, por columna: vehicle_id / catalog_vehicle_id / office_vehicle_id) + fetchVehicleQuotes (su forma USA) — tab "Cotizaciones"
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer
 │   ├── vehicle-logistics.ts         #   getVehicleLogisticsData (documentos+gastos+catálogos+requisitos) — tab "Logística"
 │   ├── vehicle-margin.ts            #   getVehicleMargin (get_vehicle_margin(), gateado por canReadMargin) — bloque "Margen real"
@@ -171,10 +171,24 @@ El drawer reagrupa todo lo demás en 5 tabs (`@/components/ui/detail-tabs`,
   fetches nuevos.
 - **Cotizaciones** (`cotizaciones-tab.tsx`) — búsqueda (`ListSearch`) +
   paginación (`SimplePagination`) real (no el tope-3 de la card) vía
-  `fetchVehicleQuotes({ vehicle, page, q })` (fetch on-demand al abrir el tab,
+  `fetchQuotesByLink({ link, page, q })` (fetch on-demand al abrir el tab,
   mismo patrón que `leads/queries/lead-phones.client.ts`), botón "Nueva
-  cotización" y "Compartir" por cotización (delega a `ShareModal`, manejado en
-  `vehicles-list-client.tsx`).
+  cotización" y, al elegir una, su detalle en la misma pestaña
+  (`QuoteMasterDetail` + `QuoteMiniDetail` + `QuoteItemActionsPanel`, que trae
+  Compartir, PDF y el resto de las acciones según rol).
+  **Es el mismo componente para los tres orígenes**; lo único que cambia es
+  `link` (`QuoteLink`): `{ column: 'vehicle_id', vehicle }` en USA (ficha, drawer
+  del inventario), `{ column: 'catalog_vehicle_id' | 'office_vehicle_id', id }`
+  en las fichas de catálogo. USA usa `QUOTE_LINKS_SELECT` y reinyecta el
+  `vehicle` de contexto en cada fila; China y Oficina usan `QUOTE_DETAIL_SELECT`
+  con `onlyCoverPhoto` (el mismo SELECT del listado de `/cotizaciones`; el
+  vehículo de catálogo vive en sus embeds, así que `vehicle` queda `null`).
+  Opcionales para quien lo compone: `title` y `emptyMessage` (el texto de «sin
+  cotizaciones» de cada origen); «Nueva cotización» sólo aparece con `link` USA —
+  las fichas de catálogo la tienen en su cabecera (`quoteReady`). Los tres
+  índices (`vehicle_id`, `idx_quotes_catalog`, `idx_quotes_office_vehicle`)
+  existen: la query es un Index Scan + sort sobre las cotizaciones de UN
+  vehículo, con `count: 'exact'` sobre ese mismo conjunto.
 - **Seguimientos** (`seguimientos-tab.tsx`) — búsqueda + paginación vía
   `fetchVehicleFollowUps({ vehicleId, page, q })`, reutiliza
   `AddVehicleFollowUp` y el nuevo `EditVehicleFollowUpButton` (`vehicle-detail/`,
@@ -502,6 +516,13 @@ normal) — sin eso, ambos casos se ven idénticos.
   detalle/drawer es literalmente el mismo `ScrapedVehicleModal` del
   cotizador en modo `'manual-edit'`, no un formulario propio.
 - **`@/features/share`** (solo lectura): compartir vehículo desde el listado.
+- **`catalogo` consume `CotizacionesTab`** (la pestaña Cotizaciones de
+  `/vehiculos/china/[id]` y `/vehiculos/oficina/[id]`), pero **lo compone la
+  página** (`src/app/(dashboard)/vehiculos/{china,oficina}/[id]/page.tsx`) y se
+  lo pasa a `ChinaVehicleTabs`/`OfficeVehicleTabs` como `extraTabs`: ni `catalogo`
+  importa de aquí ni aquí de `catalogo`. Es la dirección que ya existe
+  (`catalogo` → `vehiculos`, ver «Consumida por `catalogo`» abajo). El componente
+  se importa por su archivo, no por el barrel de `vehicle-detail-sections`.
 - **`@/features/live`** (solo lectura, `useLive`).
 - **`@/components/ui`**: `Modal`, `Drawer`, `SearchCombobox`,
   `photo-swipe-viewer`, `use-confirm`, `use-reorderable-list`,

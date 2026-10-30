@@ -18,7 +18,9 @@ import { getCatalogCategories } from '@/features/catalogo/queries/catalog-catego
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import { ChinaVehicleHeaderActions } from '@/features/catalogo/components/china-vehicle-header-actions'
 import { ChinaVehicleTabs } from '@/features/catalogo/components/china-vehicle-tabs'
-import { CatalogLinkQuotesTab } from '@/features/catalogo/components/catalog-link-quotes-tab'
+import { CotizacionesTab } from '@/features/vehiculos/components/vehicle-detail-sections/cotizaciones-tab'
+import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
+import { displayDefaultsFor } from '@/features/configuracion/lib/quote-settings'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +34,7 @@ export default async function ChinaVehicleDetailPage({
   const { id } = await params
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp[RETURN_TO_PARAM])
-  await requireProfile()
+  const profile = await requireProfile()
   const { role } = await getPerspective()
   const canManage = role === 'admin' || role === 'owner'
   // Aparte de `canManage`: publicar en el sitio es su propia clave (perspectiva
@@ -53,6 +55,13 @@ export default async function ChinaVehicleDetailPage({
 
   const category = categories.find((c) => c.id === vehicle.category_id)
 
+  // El modo de cambio con el que se ven las cotizaciones que no traen el suyo
+  // (las antiguas): el default de este origen.
+  const quoteExchangeMode = displayDefaultsFor(
+    (await getQuoteDisplaySettings()).defaults,
+    'china',
+  ).exchangeMode
+
   const webVisibility = chinaWebVisibility({
     isPublic: vehicle.is_public,
     isActive: vehicle.is_active,
@@ -70,11 +79,18 @@ export default async function ChinaVehicleDetailPage({
       showLabel: false,
       icon: <FileText size={14} />,
       content: (
-        <CatalogLinkQuotesTab
-          column="catalog_vehicle_id"
-          linkedId={vehicle.id}
+        <CotizacionesTab
+          link={{ column: 'catalog_vehicle_id', id: vehicle.id }}
+          exchangeMode={quoteExchangeMode}
+          urlParam="vcot"
           title="Cotizaciones de este modelo"
           emptyMessage="Todavía no hay cotizaciones de este modelo."
+          currentUserId={profile.id}
+          currentUserRole={role}
+          advisor={{
+            name: profile.full_name ?? null,
+            phone: profile.phone ?? null,
+          }}
         />
       ),
     },

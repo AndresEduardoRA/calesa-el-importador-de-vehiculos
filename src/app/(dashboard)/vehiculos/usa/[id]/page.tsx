@@ -240,7 +240,7 @@ export default async function VehicleDetailPage({
       icon: <FileText size={15} />,
       content: (
         <CotizacionesTab
-          vehicle={vehicle}
+          link={{ column: 'vehicle_id', vehicle }}
           exchangeMode={exchangeMode as ExchangeMode}
           urlParam="vcot"
           currentUserId={profile.id}

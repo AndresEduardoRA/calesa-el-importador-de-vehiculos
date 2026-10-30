@@ -76,7 +76,7 @@ export function VehicleQuickDrawerBody({
       icon: <FileText size={14} />,
       content: (
         <CotizacionesTab
-          vehicle={vehicle}
+          link={{ column: 'vehicle_id', vehicle }}
           exchangeMode={exchangeMode}
           onClose={onClose}
           currentUserId={currentUserId}

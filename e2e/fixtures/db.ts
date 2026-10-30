@@ -7057,6 +7057,28 @@ export interface OrigenFotosFixture {
   names: { china: string; office: string; noPhotos: string }
   /** Cuántas fotos tiene cada uno. */
   photoCount: { china: number; office: number }
+  /** Los ids del modelo China, su categoría y la unidad de Oficina. */
+  ids: { chinaVehicle: string; chinaCategory: string; officeVehicle: string }
+}
+
+/**
+ * `count` cotizaciones China más sobre el modelo con fotos del fixture, más nuevas que las demás
+ * (la lista va por `created_at` desc): llenan la primera página de la pestaña de la ficha y
+ * empujan la del fixture a la segunda. Se limpian con el resto, por el prefijo `E2E OF`.
+ */
+export function addChinaQuotesToFixture(
+  fx: OrigenFotosFixture,
+  count: number,
+): void {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  psql(`
+    insert into quotes (created_by, import_source, kind, status, title, catalog_vehicle_id,
+                        computed_total_usd, computed_total_usd_blue, computed_total_bob)
+    select '${ownerId}', 'china', 'preliminary', 'active', '${OF_PREFIX} extra ' || g || ' ' || ${Date.now()},
+           '${fx.ids.chinaVehicle}', 10000 + g, 10000 + g, 70000 + g
+      from generate_series(1, ${count}) g`)
 }
 
 /** Todo lo que `createOrigenFotosFixture` crea, por el prefijo `E2E OF`. */
@@ -7150,6 +7172,11 @@ export function createOrigenFotosFixture(): OrigenFotosFixture {
     chinaNoVehicle: quote('china', 'china sin vehiculo', {}),
     names,
     photoCount: { china: 3, office: 2 },
+    ids: {
+      chinaVehicle: chinaId,
+      chinaCategory: categoryId,
+      officeVehicle: officeId,
+    },
   }
   trashShowcaseVehicle('catalog_vehicles', trashedId)
   return fx

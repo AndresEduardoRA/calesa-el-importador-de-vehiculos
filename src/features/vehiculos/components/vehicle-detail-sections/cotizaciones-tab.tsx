@@ -19,27 +19,41 @@ import type {
   ExchangeMode,
   QuoteWithLinks,
 } from '@/features/cotizaciones/types'
-import type { Vehicle } from '@/types/database'
 import {
-  fetchVehicleQuotes,
+  fetchQuotesByLink,
   VEHICLE_QUOTES_PAGE_SIZE,
+  type QuoteLink,
 } from '@/features/vehiculos/queries/vehicle-quotes.client'
 import { newQuoteHref } from '@/features/vehiculos/components/vehicle-list/lib/list-helpers'
 import { useCurrentReturnTo } from '@/hooks/use-return-to'
 import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
 
+/**
+ * Las cotizaciones de un vehículo, con su detalle en la misma pestaña. Sirve a
+ * los tres orígenes: la ficha de USA, el drawer del inventario y las fichas de
+ * catálogo China y Oficina (que la componen desde sus páginas, ver
+ * `catalogo/README.md`). Lo único que cambia entre ellos es `link`, la columna
+ * de `quotes` por la que se filtra (`fetchQuotesByLink`).
+ */
 export function CotizacionesTab({
-  vehicle,
+  link,
   exchangeMode,
   onClose,
   urlParam,
   currentUserId,
   currentUserRole,
   advisor,
+  title,
+  emptyMessage = 'Sin cotizaciones.',
 }: {
-  vehicle: Vehicle
+  /** Por qué columna se filtran las cotizaciones: `vehicle_id` (USA) o la del catálogo. */
+  link: QuoteLink
   exchangeMode: ExchangeMode
   onClose?: () => void
+  /** Encabezado opcional sobre la lista (las fichas de catálogo lo ponen). */
+  title?: string | undefined
+  /** Qué decir cuando el vehículo no tiene cotizaciones. */
+  emptyMessage?: string | undefined
   /** Param donde guardar la cotización expandida; sin él, estado local. */
   urlParam?: string | undefined
   currentUserId?: string | undefined
@@ -50,6 +64,7 @@ export function CotizacionesTab({
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [result, setResult] = useState<{
     items: QuoteWithLinks[]
     total: number
@@ -75,18 +90,37 @@ export function CotizacionesTab({
     }
   }
 
+  // `link` suele llegar como un literal nuevo en cada render del padre: el efecto
+  // depende de sus piezas, no del objeto, para no volver a pedir en cada uno.
+  const linkColumn = link.column
+  const linkId = link.column === 'vehicle_id' ? link.vehicle.id : link.id
+  const usaVehicle = link.column === 'vehicle_id' ? link.vehicle : null
   useEffect(() => {
     let canceled = false
-    fetchVehicleQuotes({ vehicle, page, q }).then((res) => {
-      if (!canceled) {
-        setResult(res)
-        setLoaded(true)
-      }
-    })
+    const resolved: QuoteLink = usaVehicle
+      ? { column: 'vehicle_id', vehicle: usaVehicle }
+      : {
+          column: linkColumn as 'catalog_vehicle_id' | 'office_vehicle_id',
+          id: linkId,
+        }
+    fetchQuotesByLink({ link: resolved, page, q })
+      .then((res) => {
+        if (!canceled) {
+          setResult(res)
+          setFailed(false)
+          setLoaded(true)
+        }
+      })
+      .catch(() => {
+        if (!canceled) {
+          setFailed(true)
+          setLoaded(true)
+        }
+      })
     return () => {
       canceled = true
     }
-  }, [vehicle, page, q])
+  }, [linkColumn, linkId, usaVehicle, page, q])
 
   const totalPages = Math.max(
     1,
@@ -99,13 +133,19 @@ export function CotizacionesTab({
 
   const list = (
     <div className="space-y-3">
-      <Link
-        href={newQuoteHref(vehicle, returnTo)}
-        {...(onClose ? { onClick: onClose } : {})}
-        className="btn btn-primary btn-sm w-full justify-center gap-1"
-      >
-        <Plus size={13} /> Nueva cotización
-      </Link>
+      {title && <h3 className="font-semibold">{title}</h3>}
+
+      {/* «Nueva cotización» con el vehículo de subasta ya cargado. Las fichas
+          de catálogo lo tienen en su cabecera (`quoteReady`). */}
+      {link.column === 'vehicle_id' && (
+        <Link
+          href={newQuoteHref(link.vehicle, returnTo)}
+          {...(onClose ? { onClick: onClose } : {})}
+          className="btn btn-primary btn-sm w-full justify-center gap-1"
+        >
+          <Plus size={13} /> Nueva cotización
+        </Link>
+      )}
 
       <ListSearch
         value={q}
@@ -123,9 +163,13 @@ export function CotizacionesTab({
             className="animate-spin text-(--color-ink-faint)"
           />
         </div>
+      ) : failed ? (
+        <p className="rounded border border-(--color-rust)/40 bg-(--color-rust)/5 px-3 py-2 text-sm text-(--color-rust)">
+          No se pudieron cargar las cotizaciones.
+        </p>
       ) : result.items.length === 0 ? (
         <p className="py-4 text-center text-sm italic text-(--color-ink-faint)">
-          Sin cotizaciones.
+          {emptyMessage}
         </p>
       ) : (
         <div className="space-y-2">

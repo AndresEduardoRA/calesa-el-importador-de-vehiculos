@@ -162,11 +162,11 @@ subir vía `lib/catalog-images.ts` → `@/lib/images/uploads`).
 Son **tres** y no uno porque hay dos formas de cotización, que espejan los tipos
 de `types.ts`:
 
-| Constante             | Produce          | La usan                                                                                      |
-| --------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
-| `QUOTE_LINKS_SELECT`  | `QuoteWithLinks` | `vehiculos/queries/vehicles-list.ts` (+ `vehicle_id`) y `vehicle-quotes.client.ts`           |
-| `QUOTE_DETAIL_SELECT` | `QuoteDetail`    | listado, historial del lead y «última cotización entregada» — las tres abren el mismo drawer |
-| `QUOTE_SHARE_SELECT`  | `QuoteForShare`  | `/compartir/[id]` (detalle + fotos del catálogo China y del catálogo Oficina)                |
+| Constante             | Produce          | La usan                                                                                                                                                                                            |
+| --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `QUOTE_LINKS_SELECT`  | `QuoteWithLinks` | `vehiculos/queries/vehicles-list.ts` (+ `vehicle_id`) y `vehicle-quotes.client.ts`                                                                                                                 |
+| `QUOTE_DETAIL_SELECT` | `QuoteDetail`    | listado, historial del lead y «última cotización entregada» — las tres abren el mismo drawer; y la pestaña Cotizaciones de las fichas China/Oficina (`vehiculos/queries/vehicle-quotes.client.ts`) |
+| `QUOTE_SHARE_SELECT`  | `QuoteForShare`  | `/compartir/[id]` (detalle + fotos del catálogo China y del catálogo Oficina)                                                                                                                      |
 
 La diferencia no es cosmética: `QUOTE_LINKS_SELECT` **omite a propósito** el
 embed `vehicle:vehicles(...)`, la moderación y `participation_guarantee_percent`.
@@ -208,8 +208,8 @@ sobre `catalogCover.images` y `office.images`. **Verificado contra PostgREST: el
 `order`/`limit` de un embed anidado se aplica por fila padre**, no al total —
 dos cotizaciones del mismo modelo con tres fotos volvieron con una cada una. No
 hizo falta una columna de portada denormalizada ni una función SQL. Va en las
-tres ramas de `getQuotesList` y en el historial de cotizaciones del lead (las
-queries de varias filas). Las de una sola fila (`fetchQuoteDetailById`, el
+tres ramas de `getQuotesList`, en el historial de cotizaciones del lead y en la
+pestaña Cotizaciones de las fichas China/Oficina (las queries de varias filas). Las de una sola fila (`fetchQuoteDetailById`, el
 editor) no la aplican: traen todas las fotos de UN vehículo, que no escala con
 nada. Medido sobre 20 filas con 8 fotos cada una: China +229 B/fila, Oficina
 +186 B/fila (una URL más las columnas nuevas); sin `onlyCoverPhoto` serían +1 314 B y +1 264 B.

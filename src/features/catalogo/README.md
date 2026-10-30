@@ -313,6 +313,17 @@ lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`
 - `@/features/auth/lib/permissions` — `getEffectivePermissions()` para `canPublish`
   (`vehicles.showcase.write`, perspectiva aplicada).
 - `@/features/cotizaciones/china` — fetcher y editor del catálogo China.
+- **La pestaña «Cotizaciones» de las fichas completas** (`/vehiculos/china/[id]`,
+  `/vehiculos/oficina/[id]`) es el `CotizacionesTab` de `vehiculos`
+  (`vehiculos/components/vehicle-detail-sections/cotizaciones-tab.tsx`),
+  el mismo de la ficha de USA, filtrado por `catalog_vehicle_id` /
+  `office_vehicle_id`. **La compone la página** y entra por `extraTabs` de
+  `ChinaVehicleTabs`/`OfficeVehicleTabs`: `catalogo` no lo importa. Antes había
+  un `CatalogLinkQuotesTab` propio (lista con enlace a `/cotizaciones?quote=`),
+  ya borrado junto con su `catalog-link-quotes.client.ts`. Elegir una
+  cotización abre su detalle en la misma pestaña (`?vcot=`), con Compartir, PDF y
+  las acciones por rol; ni el `?returnTo=` de la ficha ni `?vtab=` se tocan (ver
+  `e2e/vehiculo-cotizaciones-tab.spec.ts`).
 - `@/features/vehiculos/lib/trash`, `@/features/vehiculos/actions/
 trash-actions` y `@/features/vehiculos/components/trash/use-trash-confirm` —
   «Eliminar» de China y de Oficina (`ChinaVehicleDeleteButton`,
