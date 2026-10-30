@@ -213,6 +213,7 @@ const VARIABLES_BY_SOURCE: Record<
   usa: VARIABLES,
   china: VARIABLES,
   office: VARIABLES,
+  dealer: VARIABLES,
 }
 const CONTEXT: CardContext = { remate: 1234, hide_currency: false }
 
@@ -222,13 +223,20 @@ function baseProps() {
       usa: [makePublishedRow('usa')],
       china: [makePublishedRow('china')],
       office: [makePublishedRow('office')],
+      dealer: [makePublishedRow('dealer')],
     },
-    previewContexts: { usa: CONTEXT, china: CONTEXT, office: CONTEXT },
-    previewIsSample: { usa: false, china: false, office: false },
+    previewContexts: {
+      usa: CONTEXT,
+      china: CONTEXT,
+      office: CONTEXT,
+      dealer: CONTEXT,
+    },
+    previewIsSample: { usa: false, china: false, office: false, dealer: false },
     usageBySource: {
       usa: { total: 0, onPublished: 0 },
       china: { total: 0, onPublished: 0 },
       office: { total: 0, onPublished: 0 },
+      dealer: { total: 0, onPublished: 0 },
     },
     variablesBySource: VARIABLES_BY_SOURCE,
     onSaveDraft: vi.fn(async () => ({ ok: true as const, draftId: 'd1' })),
@@ -761,6 +769,7 @@ describe('CardTemplatesAdmin — teléfono (commit 12 de §14)', () => {
             usa: { remate: 0, hide_currency: false },
             china: CONTEXT,
             office: CONTEXT,
+            dealer: CONTEXT,
           }}
         />,
       )

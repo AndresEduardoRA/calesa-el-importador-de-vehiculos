@@ -3,13 +3,15 @@ import { validateCardDefinition } from '@/features/cotizaciones/lib/card-templat
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
+import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/dealer'
 import { CHINA_CARD_TEMPLATE_V1 } from './china'
 import { USA_CARD_TEMPLATE_V1 } from './usa'
 import { OFFICE_CARD_TEMPLATE_V1 } from './office'
+import { DEALER_CARD_TEMPLATE_V1 } from './dealer'
 
 /**
  * El hueco de verificación de la etapa 4-5: nada corría `validateCardDefinition`
- * contra las tres semillas reales. Es exactamente el test que habría atrapado
+ * contra las cuatro semillas reales. Es exactamente el test que habría atrapado
  * el bug de doble validación de las filas de totales (ver el comentario de
  * `checkFixedRowCells`/`checkFixedRow` en `card-template-validate.ts`) —
  * `resolveCardTemplate` sólo corre el validador en tiempo de lectura y
@@ -17,7 +19,7 @@ import { OFFICE_CARD_TEMPLATE_V1 } from './office'
  * de la etapa 6, el componente legado, en silencio), así que un error acá
  * podía pasar desapercibido hasta producción.
  */
-describe('validateCardDefinition contra las tres semillas v1', () => {
+describe('validateCardDefinition contra las cuatro semillas v1', () => {
   it('china', () => {
     const { errors } = validateCardDefinition(
       CHINA_CARD_TEMPLATE_V1,
@@ -41,6 +43,15 @@ describe('validateCardDefinition contra las tres semillas v1', () => {
       OFFICE_CARD_TEMPLATE_V1,
       Object.keys(OFFICE_CARD_VARIABLES),
       'office',
+    )
+    expect(errors).toEqual([])
+  })
+
+  it('dealer', () => {
+    const { errors } = validateCardDefinition(
+      DEALER_CARD_TEMPLATE_V1,
+      Object.keys(DEALER_CARD_VARIABLES),
+      'dealer',
     )
     expect(errors).toEqual([])
   })

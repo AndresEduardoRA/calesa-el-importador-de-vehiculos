@@ -109,6 +109,7 @@ describe('las migraciones', () => {
       '20261009120000_web_revalidate_profiles.sql',
       '20261010120000_whatsapp_unificado.sql',
       '20261030120000_compra_directa_usa.sql',
+      '20261030130000_tarjeta_compra_directa_usa.sql',
     ])
     const statements = enumMigration
       .split('\n')

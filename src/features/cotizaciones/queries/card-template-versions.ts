@@ -9,6 +9,7 @@ import { validateCardDefinition } from '@/features/cotizaciones/lib/card-templat
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
+import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/dealer'
 
 /**
  * Resuelve y escribe `card_template_version_id` (docs/plantillas-cotizacion.md
@@ -30,6 +31,7 @@ const CARD_VARIABLES_BY_SOURCE: Record<CardTemplateSource, readonly string[]> =
     china: Object.keys(CHINA_CARD_VARIABLES),
     usa: Object.keys(USA_CARD_VARIABLES),
     office: Object.keys(OFFICE_CARD_VARIABLES),
+    dealer: Object.keys(DEALER_CARD_VARIABLES),
   }
 
 interface CardTemplateRow {
@@ -109,11 +111,6 @@ export async function resolveCardTemplate(
   supabase: SupabaseClient<Database>,
   quote: { import_source: string; card_template_version_id: string | null },
 ): Promise<QuoteCardDefinition | null> {
-  // Compra directa USA todavía no tiene tarjeta (Parte B): `null` sin ruido,
-  // igual que una plantilla que no carga. Un origen que no existe sí se loguea.
-  if (quote.import_source === 'dealer') {
-    return null
-  }
   if (!hasCardTemplate(quote.import_source)) {
     console.error(
       `resolveCardTemplate: origen desconocido "${quote.import_source}"`,

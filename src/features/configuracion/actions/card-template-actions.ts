@@ -10,6 +10,7 @@ import { draftDigest } from '@/features/cotizaciones/lib/card-templates/draft-di
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
+import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/dealer'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import type { Database, Json } from '@/types/database'
 import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
@@ -30,6 +31,7 @@ const ORIGIN_LABEL: Record<CardTemplateSource, string> = {
   usa: 'USA',
   china: 'China',
   office: 'Oficina',
+  dealer: 'Compra directa USA',
 }
 
 /**
@@ -107,6 +109,7 @@ const CARD_VARIABLES_BY_SOURCE: Record<CardTemplateSource, readonly string[]> =
     china: Object.keys(CHINA_CARD_VARIABLES),
     usa: Object.keys(USA_CARD_VARIABLES),
     office: Object.keys(OFFICE_CARD_VARIABLES),
+    dealer: Object.keys(DEALER_CARD_VARIABLES),
   }
 
 function revalidateCardTemplates() {

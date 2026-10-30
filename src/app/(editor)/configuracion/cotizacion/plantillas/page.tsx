@@ -19,8 +19,12 @@ import { buildSampleCardContext } from '@/features/cotizaciones/lib/card-templat
 import { CHINA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/china'
 import { USA_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/usa'
 import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/office'
+import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/dealer'
 import type { CardContext } from '@/features/share/quote-card-definition'
-import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
+import {
+  CARD_TEMPLATE_SOURCES,
+  type CardTemplateSource,
+} from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,6 +32,7 @@ const VARIABLES_BY_SOURCE = {
   usa: USA_CARD_VARIABLES,
   china: CHINA_CARD_VARIABLES,
   office: OFFICE_CARD_VARIABLES,
+  dealer: DEALER_CARD_VARIABLES,
 }
 
 /**
@@ -42,41 +47,35 @@ const VARIABLES_BY_SOURCE = {
 export default async function CardTemplatesPage() {
   await requireRole('admin', 'owner')
 
-  const [usaHistory, chinaHistory, officeHistory] = await Promise.all([
-    getCardTemplateVersionHistory('usa'),
-    getCardTemplateVersionHistory('china'),
-    getCardTemplateVersionHistory('office'),
-  ])
-  const history: Record<CardTemplateSource, typeof usaHistory> = {
-    usa: usaHistory,
-    china: chinaHistory,
-    office: officeHistory,
-  }
-  const [usaQuote, chinaQuote, officeQuote] = await Promise.all([
-    getPreviewQuote('usa'),
-    getPreviewQuote('china'),
-    getPreviewQuote('office'),
-  ])
+  // Por origen y en el orden de `CARD_TEMPLATE_SOURCES`: un origen nuevo entra
+  // solo, sin repetir el bloque por cada uno.
+  const perSource = await Promise.all(
+    CARD_TEMPLATE_SOURCES.map(async (source) => {
+      const [versions, quote] = await Promise.all([
+        getCardTemplateVersionHistory(source),
+        getPreviewQuote(source),
+      ])
+      return { source, versions, quote }
+    }),
+  )
+  const history = Object.fromEntries(
+    perSource.map((p) => [p.source, p.versions]),
+  ) as Record<CardTemplateSource, (typeof perSource)[number]['versions']>
 
   // §10 caso 8: un origen sin ninguna cotización todavía cae a una muestra
   // armada del catálogo de variables (§4.2), no a un `EmptyState` sin
   // tarjeta — `previewIsSample` es lo que distingue una de otra en pantalla.
-  const previewContexts: Record<CardTemplateSource, CardContext> = {
-    usa: usaQuote
-      ? previewContextOf(usaQuote)
-      : buildSampleCardContext(VARIABLES_BY_SOURCE.usa),
-    china: chinaQuote
-      ? previewContextOf(chinaQuote)
-      : buildSampleCardContext(VARIABLES_BY_SOURCE.china),
-    office: officeQuote
-      ? previewContextOf(officeQuote)
-      : buildSampleCardContext(VARIABLES_BY_SOURCE.office),
-  }
-  const previewIsSample: Record<CardTemplateSource, boolean> = {
-    usa: !usaQuote,
-    china: !chinaQuote,
-    office: !officeQuote,
-  }
+  const previewContexts = Object.fromEntries(
+    perSource.map((p) => [
+      p.source,
+      p.quote
+        ? previewContextOf(p.quote)
+        : buildSampleCardContext(VARIABLES_BY_SOURCE[p.source]),
+    ]),
+  ) as Record<CardTemplateSource, CardContext>
+  const previewIsSample = Object.fromEntries(
+    perSource.map((p) => [p.source, !p.quote]),
+  ) as Record<CardTemplateSource, boolean>
 
   // Decisión 5, §7.b: sólo tiene sentido contar cuando hay una publicada —
   // sin ella no hay nada que "proteger" al publicar (origen recién creado).

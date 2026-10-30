@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { CHINA_CARD_VARIABLES } from './china'
 import { USA_CARD_VARIABLES } from './usa'
 import { OFFICE_CARD_VARIABLES } from './office'
+import { DEALER_CARD_VARIABLES } from './dealer'
 
 /**
  * Compara el catálogo de TypeScript contra el array literal
@@ -18,14 +19,15 @@ import { OFFICE_CARD_VARIABLES } from './office'
  * contrato hecho código.
  */
 
+// La función se redefinió al sumar Compra directa USA: la que manda es la última.
 const MIGRATION_PATH = path.resolve(
   import.meta.dirname,
-  '../../../../../supabase/migrations/20261007120000_esquema.sql',
+  '../../../../../supabase/migrations/20261030130000_tarjeta_compra_directa_usa.sql',
 )
 
 function extractAllowedVars(
   sql: string,
-  source: 'china' | 'usa' | 'office',
+  source: 'china' | 'usa' | 'office' | 'dealer',
 ): string[] {
   const caseBlock = sql.match(
     /v_allowed_vars\s*:=\s*case p_source([\s\S]*?)end;/,
@@ -34,10 +36,7 @@ function extractAllowedVars(
     throw new Error('No se encontró el bloque v_allowed_vars en la migración')
   }
   const body = caseBlock[1]!
-  const branchRe =
-    source === 'office'
-      ? /else array\[([\s\S]*?)\]\s*$/
-      : new RegExp(`when '${source}' then array\\[([\\s\\S]*?)\\]`)
+  const branchRe = new RegExp(`when '${source}' then array\\[([\\s\\S]*?)\\]`)
   const branch = body.match(branchRe)
   if (!branch) {
     throw new Error(`No se encontró la rama de ${source} en v_allowed_vars`)
@@ -64,5 +63,15 @@ describe('catálogo de variables ↔ allowlist SQL', () => {
     const fromSql = extractAllowedVars(sql, 'office').toSorted()
     const fromTs = Object.keys(OFFICE_CARD_VARIABLES).toSorted()
     expect(fromTs).toEqual(fromSql)
+  })
+
+  it('dealer: TypeScript y SQL nombran exactamente el mismo conjunto', () => {
+    const fromSql = extractAllowedVars(sql, 'dealer').toSorted()
+    const fromTs = Object.keys(DEALER_CARD_VARIABLES).toSorted()
+    expect(fromTs).toEqual(fromSql)
+  })
+
+  it('un origen desconocido no hereda la lista de ninguno (else vacío)', () => {
+    expect(sql).toMatch(/else array\[\]::text\[\]\s+end;/)
   })
 })
