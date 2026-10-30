@@ -59,9 +59,44 @@ export const QUOTE_DETAIL_SELECT = [
   'formula_version_id',
   'reported_by, reported_at, report_reason',
   VEHICLE_EMBED,
-  'office:office_vehicles(id, title, brand, model, year, price_usd, status)',
+  // Las fotos de ambos embeds sólo sirven para la PORTADA de la card y del drawer:
+  // `onlyCoverPhoto` las acota a una por fila en el listado.
+  'catalogCover:catalog_vehicles(description, year, images:catalog_vehicle_images(url, sort_order))',
+  'office:office_vehicles(id, title, brand, model, year, price_usd, status, images:office_vehicle_images(url, sort_order))',
   'reporter:profiles!quotes_reported_by_fkey(full_name)',
 ].join(', ')
+
+/** Las dos rutas de embed que llevan fotos en `QUOTE_DETAIL_SELECT`. */
+const COVER_EMBEDS = ['catalogCover.images', 'office.images'] as const
+
+/** Lo mínimo de un builder de PostgREST que necesita `onlyCoverPhoto`. */
+interface CoverLimitable<T> {
+  order: (column: string, options: { referencedTable: string }) => T
+  limit: (count: number, options: { referencedTable: string }) => T
+}
+
+/**
+ * Acota las fotos embebidas de `QUOTE_DETAIL_SELECT` a la de portada (menor
+ * `sort_order`) POR FILA del resultado. Aplicarla a toda query de varias filas
+ * que use ese SELECT: sin ella cada cotización China/Oficina arrastra todas las
+ * fotos de su vehículo.
+ *
+ * Verificado contra PostgREST: `order` y `limit` sobre un embed anidado
+ * (`catalogCover.images`) se aplican por fila padre, no una vez al total. El
+ * desempate por `created_at` fija la portada cuando dos fotos comparten
+ * `sort_order`. `coverPhotoUrl` igual elige el mínimo en JS, así que una query
+ * que no la aplique sólo trae más bytes, nunca otra foto.
+ */
+export function onlyCoverPhoto<T extends CoverLimitable<T>>(query: T): T {
+  let q = query
+  for (const referencedTable of COVER_EMBEDS) {
+    q = q
+      .order('sort_order', { referencedTable })
+      .order('created_at', { referencedTable })
+      .limit(1, { referencedTable })
+  }
+  return q
+}
 
 /**
  * El detalle más el vehículo del catálogo China con sus fotos, para

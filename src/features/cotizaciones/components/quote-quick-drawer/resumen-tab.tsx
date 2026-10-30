@@ -13,6 +13,7 @@ import {
   rateForMode,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
+import type { QuoteLinkedVehicle } from '@/features/cotizaciones/lib/quote-linked-vehicle'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
@@ -34,6 +35,7 @@ export function ResumenTab({
   vehicleId,
   perUnitLabel = null,
   chinaUnits = null,
+  linkedVehicle = null,
 }: {
   appraisal: QuoteAppraisalData
   status: string
@@ -55,6 +57,11 @@ export function ResumenTab({
   perUnitLabel?: string | null
   /** El bloque «Unidades China» (ranura: este tab no sabe de China). */
   chinaUnits?: React.ReactNode
+  /**
+   * El vehículo enlazado de una cotización China u Oficina (nombre, año y foto de portada). Sólo se
+   * usa cuando no hay vehículo de subasta (`appraisal.vehicle`), que es lo que trae el detalle USA.
+   */
+  linkedVehicle?: QuoteLinkedVehicle | null
 }) {
   // El drawer vive en la URL (`?quote=`, `?qtab=`), así que volver acá lo
   // reabre tal cual — con los filtros y la página del listado intactos.
@@ -65,16 +72,19 @@ export function ResumenTab({
   const canOpenLogistics = useCanOpenVehicleLogistics(vehicleId)
   const phase = vehicleId ? phases.get(vehicleId) : undefined
   const suffix = perUnitLabel ? ` · ${perUnitLabel}` : ''
+  const coverUrl = appraisal.vehicle
+    ? appraisal.vehicle.imageUrl
+    : (linkedVehicle?.coverUrl ?? null)
 
   return (
     <div className="space-y-4">
       {/* ── Identificación: vehículo, cliente y estado ── */}
       <Card className="p-4">
         <div className="flex flex-wrap gap-4">
-          {appraisal.vehicle?.imageUrl && (
+          {coverUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={appraisal.vehicle.imageUrl}
+              src={coverUrl}
               alt=""
               className="h-28 w-40 shrink-0 rounded object-cover"
             />
@@ -86,6 +96,11 @@ export function ResumenTab({
                 <span className="font-semibold">
                   {appraisal.vehicle.name}
                   {appraisal.vehicle.year ? ` (${appraisal.vehicle.year})` : ''}
+                </span>
+              ) : linkedVehicle?.name ? (
+                <span className="font-semibold">
+                  {linkedVehicle.name}
+                  {linkedVehicle.year ? ` (${linkedVehicle.year})` : ''}
                 </span>
               ) : (
                 <span className="text-(--color-ink-faint) italic">

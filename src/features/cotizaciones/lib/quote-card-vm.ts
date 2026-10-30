@@ -3,6 +3,7 @@ import {
   KIND_LABEL,
 } from '@/features/cotizaciones/constants'
 import { assertFinalVehicleLink } from '@/features/cotizaciones/lib/quote-validation'
+import { resolveLinkedVehicle } from '@/features/cotizaciones/lib/quote-linked-vehicle'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
@@ -220,8 +221,16 @@ export interface QuoteCardVM {
   identity: {
     id: string
     title: string | null
+    /** El vehículo enlazado, sea del origen que sea (o el rótulo de la papelera). */
     vehicleName: string | null
+    /** Portada del vehículo enlazado; `null` = la card pinta el placeholder. */
     vehicleImageUrl: string | null
+    /**
+     * Línea «modelo (año)» bajo el título. Sólo China y Oficina, y sólo si dice
+     * algo que el título no dice: en USA el título ya es el vehículo, y esa
+     * card no cambia.
+     */
+    vehicleLine: string | null
     creatorName: string | null
     leadName: string | null
     createdAt: string
@@ -311,12 +320,24 @@ export function toQuoteCardVM(
       ? 'Venta'
       : ACTION_LABEL[actionKey]
 
+  const title = quote.title ?? quote.vehicle?.name ?? null
+  const linked = resolveLinkedVehicle(quote, { seesTrash: isAdminOrOwner })
+  const vehicleLine =
+    quote.import_source === 'usa' ||
+    linked.name == null ||
+    linked.name === title
+      ? null
+      : linked.year != null
+        ? `${linked.name} (${linked.year})`
+        : linked.name
+
   return {
     identity: {
       id: quote.id,
-      title: quote.title ?? quote.vehicle?.name ?? null,
-      vehicleName: quote.vehicle?.name ?? null,
-      vehicleImageUrl: quote.vehicle?.image_url ?? null,
+      title,
+      vehicleName: linked.name,
+      vehicleImageUrl: linked.coverUrl,
+      vehicleLine,
       creatorName: quote.creator?.full_name ?? null,
       leadName: quote.lead?.full_name ?? null,
       createdAt: quote.created_at,

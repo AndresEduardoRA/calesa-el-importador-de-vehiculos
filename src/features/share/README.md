@@ -28,7 +28,7 @@ share/
 ├── utils.ts                        # formatAuctionDate
 ├── social.ts                       # Network, CopyMode, BRAND (iconos/colores por red), AI_CHIPS
 ├── share.ts                        # SHARE_ZONES, buildVehicleText, formatForNetwork, buildShareUrl
-├── quote-share.ts                  # ShareableQuote (tipo de entrada de ShareModal y del editor)
+├── quote-share.ts                  # ShareableQuote (tipo de entrada de ShareModal y del editor) + ShareLinkedVehicle
 ├── quote-export.ts                 # QuoteExportData/QuoteGroup/QuoteLineItem (tipo de export a imagen)
 ├── lib/
 │   ├── quote-appraisal.ts          # QuoteAppraisalData y tipos afines (ver Dependencias)
@@ -99,6 +99,25 @@ los tres orígenes—, inyectado por quien lo abre — `cotizaciones`/`vehiculos
 porque el diseño de la tarjeta vive en el dominio que la usa, no aquí). Todo el estado vive en
 `ShareModal`; los 4 archivos de `components/share-modal/` son de solo
 presentación (mismo patrón que `oportunidades/pipeline-config`).
+
+**Vehículo de catálogo (China/Oficina).** `ShareableQuote.vehicle` es el de
+subasta (USA). Para los otros dos orígenes la cotización trae además
+`linkedVehicle?: ShareLinkedVehicle` —`{ name, photos, facts }`, ya aplanado: las
+fotos en orden y las características como pares `{ label, value }` ya
+rotulados—, que arma `cotizaciones` por origen (`toShareLinkedVehicle`) y pide
+recién al abrir el modal (`useShareLinkedVehicle`); `share/` no sabe de qué tabla
+salió. Se usa **sólo cuando `vehicle` es `null`**, así que USA no cambia:
+
+- **Texto** (`buildVehicleText`): título, `Vehículo: <modelo>` si el título no lo
+  repite, una línea `Etiqueta: valor` por característica y el asesor. Sin URL,
+  lote ni subasta — no son datos de ese origen. Con `linkedVehicle` en
+  `null`/`undefined` (sin vehículo, en la papelera o aún sin cargar) cae al
+  título solo, como antes.
+- **Fotos** (`vehicleImages`): `linkedVehicle.photos`. Mientras se piden, el prop
+  `linkedVehiclePending` hace que `ImagePhotosTab` diga «Cargando fotos…» en vez
+  de «no tiene fotos».
+- Lo que **no** cubre: el redactor de texto del editor (`/compartir/[id]`,
+  `use-share-text`) todavía arma su texto con `vehicle` solo — queda como estaba.
 
 ## El editor
 

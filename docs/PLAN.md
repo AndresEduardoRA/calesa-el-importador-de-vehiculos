@@ -248,6 +248,36 @@ texto definitivo`: los cinco textos fijos que ve el cliente en la
 exportación de una venta de Oficina están centralizados a propósito para que
 reemplazarlos sea tocar solo ese bloque.
 
+## `cotizaciones` — dos pendientes que siguen a «China y Oficina tan completas como USA» (2026-10-30)
+
+Ese cambio dejó `/cotizaciones` con foto de portada en la card y el drawer, y fotos
+y ficha del vehículo de catálogo en Compartir (`src/features/cotizaciones/README.md`,
+«El vehículo de una cotización China u Oficina»). Quedan dos cosas a propósito
+afuera, **sin empezar**:
+
+1. **La pestaña Cotizaciones de `/vehiculos/china/[id]` y `/vehiculos/oficina/[id]`
+   igual a la de USA.** Hoy las dos usan `CatalogLinkQuotesTab`
+   (`column="catalog_vehicle_id"` / `"office_vehicle_id"`). La de USA
+   (`vehiculos/components/vehicle-detail-sections/cotizaciones-tab.tsx`) es una
+   lista maestro-detalle (`QuoteMasterDetail` + `QuoteMiniDetail` +
+   `QuoteItemActionsPanel`, alimentada por `fetchVehicleQuotes` y
+   `QUOTE_LINKS_SELECT`), con búsqueda, paginación y el atajo a «Nueva cotización».
+   Traer China y Oficina a ese mismo patrón. `QuoteItemActionsPanel` ya pasa por
+   `useShareLinkedVehicle`, así que Compartir funciona ahí; pero
+   `QUOTE_LINKS_SELECT` no trae el vehículo (a propósito: en `vehiculos` el
+   vehículo ES el contexto), así que decidir si esta pestaña necesita portada.
+2. **La cotización «Compra directa USA» sin vehículo**: una cotización USA que no
+   parte de un lote de Copart, con la póliza calculada y una opción manual para
+   fijarla, y **sólo preventa** (no puede pasar a final). Sin diseñar. A revisar
+   cuando se empiece (no verificado): el wizard USA y `lib/poliza.ts`, y que
+   `assertFinalVehicleLink` / `quotes_final_requires_vehicle` hoy exigen vehículo
+   para una venta final.
+
+Además, `use-share-text` del editor (`/compartir/[id]`) arma su texto con `vehicle`
+solo: el texto de una cotización China u Oficina sale sin ficha ahí (en el modal
+sí). `QuoteForShare` ya trae el vehículo de catálogo completo, falta pasarle un
+`linkedVehicle`.
+
 ## Mantenimiento pendiente ya señalado en `CLAUDE.md`
 
 `vehicle_documents` se borra **suave** y a propósito no toca Storage (un

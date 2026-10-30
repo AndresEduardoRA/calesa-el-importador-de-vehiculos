@@ -7,7 +7,10 @@ import {
   parseQuoteFilters,
   type QuoteFilters,
 } from '@/features/cotizaciones/lib/quotes-filters'
-import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
+import {
+  onlyCoverPhoto,
+  QUOTE_DETAIL_SELECT,
+} from '@/features/cotizaciones/queries/quote-select'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import {
   FALLBACK_QUOTE_PRESENTATION_SETTINGS,
@@ -249,11 +252,8 @@ export async function getQuotesList({
     // La búsqueda abarca campos de tablas unidas, así que necesita el SELECT
     // completo: el colapsado se aplica después del filtro en memoria (sigue
     // siendo servidor; el cliente recibe la lista ya colapsada).
-    const { data, error } = await buildQuotesQuery(
-      supabase,
-      SELECT,
-      f,
-      scope,
+    const { data, error } = await onlyCoverPhoto(
+      buildQuotesQuery(supabase, SELECT, f, scope),
     ).limit(QUOTES_SEARCH_CAP)
     if (error) {
       return {
@@ -342,11 +342,9 @@ export async function getQuotesList({
     }
 
     // Paso 2: el detalle completo, solo de las filas visibles.
-    const { data, error } = await supabase
-      .from('quotes')
-      .select(SELECT)
-      .in('id', pageIds)
-      .order('created_at', { ascending: false })
+    const { data, error } = await onlyCoverPhoto(
+      supabase.from('quotes').select(SELECT).in('id', pageIds),
+    ).order('created_at', { ascending: false })
     if (error) {
       return {
         quotes: null,
@@ -366,11 +364,8 @@ export async function getQuotesList({
   }
 
   // ── Paginación server-side (con o sin filtro por vehículo) ───────────────
-  const { data, count, error } = await buildQuotesQuery(
-    supabase,
-    SELECT,
-    f,
-    scope,
+  const { data, count, error } = await onlyCoverPhoto(
+    buildQuotesQuery(supabase, SELECT, f, scope),
   ).range(from, to)
   if (error) {
     return {

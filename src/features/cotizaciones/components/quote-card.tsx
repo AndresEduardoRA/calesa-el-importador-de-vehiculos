@@ -34,6 +34,7 @@ import {
 } from '@/features/cotizaciones/list/lib/prefill-params'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { useResolvedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
+import { useShareLinkedVehicle } from '@/features/cotizaciones/hooks/use-share-linked-vehicle'
 import {
   convertQuoteToSale,
   deleteQuote,
@@ -154,6 +155,12 @@ export function QuoteCard({
   const cardDefinition = useResolvedCardTemplate(
     attachmentsRequested ? quote : null,
   )
+  // Y lo mismo las fotos completas y características del vehículo China/Oficina:
+  // la card sólo trae la portada.
+  const { shareQuote, pending: shareVehiclePending } = useShareLinkedVehicle(
+    quote,
+    attachmentsRequested,
+  )
 
   const {
     confirming,
@@ -271,6 +278,11 @@ export function QuoteCard({
               ) : (
                 <p className="text-sm text-(--color-ink-faint) italic">
                   Sin título
+                </p>
+              )}
+              {identity.vehicleLine && (
+                <p className="mt-0.5 truncate text-xs text-(--color-ink-soft)">
+                  {identity.vehicleLine}
                 </p>
               )}
               <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-(--color-ink-faint)">
@@ -542,7 +554,8 @@ export function QuoteCard({
         <ShareModal
           open={shareOpen}
           onClose={() => setShareOpen(false)}
-          quote={quote}
+          quote={shareQuote}
+          linkedVehiclePending={shareVehiclePending}
           exportData={exportData}
           exportTemplate={resolveExportTemplate()}
           titleText={identity.title ?? undefined}

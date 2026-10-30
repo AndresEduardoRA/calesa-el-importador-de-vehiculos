@@ -37,14 +37,17 @@ cotizaciones/
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos
 │   ├── quote-select.ts          #   QUOTE_LINKS_SELECT · QUOTE_DETAIL_SELECT · QUOTE_SHARE_SELECT (ver abajo)
 │   ├── quote-for-share.ts       #   getQuoteForShare (QuoteDetail + fotos de catálogo China y de Oficina) para /compartir/[id]
+│   ├── share-linked-vehicle.client.ts #  fetchShareLinkedVehicle: fotos completas + ficha del vehículo China/Oficina, al abrir Compartir
 │   ├── quote-revisions.client.ts #  fetchQuoteRevisions (historial de ediciones, tab «Cambios»)
 │   ├── quote-comments.client.ts · quote-attachments.client.ts   # fetch + realtime (cliente browser)
 │   ├── vehicle-quote-history.client.ts   # otras cotizaciones del mismo vehículo (tab Historial)
 │   ├── vehicle-quote-link-history.client.ts   # "cotizado"/historial del vehículo vinculado (wizard USA, ver abajo)
 │   └── tax-reference.client.ts · transport-routes.client.ts
-├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference
+├── hooks/                       # use-quote-wizard, use-quote-attachments, use-tax-reference, use-share-linked-vehicle (el gate de Compartir)
 ├── lib/                         # poliza.ts, catalog-images.ts, quote-appraisal.ts y quote-appraisal-amounts.ts (ver Dependencias), quotes-filters.ts (panel del listado), formula-diff.ts (diffFormulaParams), formula-cell-format.ts (formateo de celdas de la grilla de fórmula)
 │   ├── build-editor-quote.ts    #   aplana los tres orígenes al EditorQuote de share (fotos: columnas de vehicles / catalog_vehicle_images / office_vehicle_images)
+│   ├── quote-linked-vehicle.ts  #   resolveLinkedVehicle / coverPhotoUrl: nombre + año + PORTADA por origen, para la card y el drawer
+│   ├── share-linked-vehicle.ts  #   toShareLinkedVehicle: fila de catálogo China/Oficina → nombre, fotos y ficha rotulada para Compartir
 │   └── export-data.ts           #   buildAccordionExportData: elige el BUILDER de datos por origen (hermano de resolveExportTemplate)
 ├── stores/                      # scraping-store.ts (zustand del scraping USA)
 ├── components/                  # compartidos entre subdominios (new-quote-switcher, tax-modal, client-assign-modal, quote-attachments-section, x-cell — envoltorio del núcleo `@/components/ui/x-cell`, ver «Valores por defecto vs. valor de esta cotización»)
@@ -188,6 +191,52 @@ para nada. Verificado contra PostgREST: **el alias alcanza, no hace falta
 desambiguar la FK con `!fk`**. Y las imágenes **vuelven desordenadas** —igual que
 las del catálogo China—, por eso `buildEditorQuote` las ordena por `sort_order`
 en JS y no en la query.
+
+## El vehículo de una cotización China u Oficina: portada en el listado, el resto al abrir Compartir
+
+Una cotización USA trae su vehículo en `vehicle:vehicles(...)` (una foto en
+`image_url`). China y Oficina viven en otras tablas con **muchas** fotos por
+vehículo, y el listado puede tener decenas de miles de filas. Por eso el
+contrato tiene dos tiempos:
+
+**1 · En el listado: UNA foto de portada por fila, en la misma query.**
+`QUOTE_DETAIL_SELECT` embebe `catalogCover:catalog_vehicles(description, year,
+images:catalog_vehicle_images(url, sort_order))` y suma `images:office_vehicle_images(...)`
+al embed `office:`. Quien lista llama a `onlyCoverPhoto(query)`
+(`queries/quote-select.ts`), que agrega `order=sort_order,created_at` y `limit=1`
+sobre `catalogCover.images` y `office.images`. **Verificado contra PostgREST: el
+`order`/`limit` de un embed anidado se aplica por fila padre**, no al total —
+dos cotizaciones del mismo modelo con tres fotos volvieron con una cada una. No
+hizo falta una columna de portada denormalizada ni una función SQL. Va en las
+tres ramas de `getQuotesList` y en el historial de cotizaciones del lead (las
+queries de varias filas). Las de una sola fila (`fetchQuoteDetailById`, el
+editor) no la aplican: traen todas las fotos de UN vehículo, que no escala con
+nada. Medido sobre 20 filas con 8 fotos cada una: China +229 B/fila, Oficina
++186 B/fila (una URL más las columnas nuevas); sin `onlyCoverPhoto` serían +1 314 B y +1 264 B.
+
+`resolveLinkedVehicle(quote, { seesTrash })` (`lib/quote-linked-vehicle.ts`) lo
+lee todo por `import_source`: **nombre, año y portada** de USA, China u Oficina.
+Elige la portada en JS (`coverPhotoUrl`, menor `sort_order`), así que no depende
+de que la query la haya acotado. Lo usan `toQuoteCardVM` (la foto de la card y la
+línea «modelo (año)» bajo el título, **sólo China/Oficina**) y el drawer
+(`ResumenTab`, que usa la portada sólo cuando no hay `appraisal.vehicle`, o sea
+fuera de USA). Si el vínculo está puesto pero el embed vino `null` (el vehículo
+está en la papelera) el nombre es el rótulo de `linkedVehicleName` — el mismo que
+`/compartir/[id]` —, sin foto; y sin vínculo, `null` y el placeholder `Car` de
+siempre. El `<img>` es el mismo de la card USA (sin `loading="lazy"`).
+
+**2 · Al abrir Compartir: todas las fotos y la ficha.** El listado **no** trae
+las fotos completas ni las características. `useShareLinkedVehicle(quote,
+requested)` pide recién cuando `requested` es `true` —`attachmentsRequested` en
+la card, `shareOpen` en el drawer y en el panel de acciones: el mismo gate que
+los adjuntos y la plantilla— una lectura `*.client.ts` por modelo
+(`fetchShareLinkedVehicle`) y devuelve la cotización con `linkedVehicle` puesto,
+lista para `ShareModal`. `toShareLinkedVehicle` (`lib/share-linked-vehicle.ts`)
+es el adaptador por origen: fotos ordenadas, y la ficha **ya rotulada** (`Año:
+2025`, `Combustible: Híbrido enchufable`) con el vocabulario de
+`china/lib/catalog-vehicle-options`. **Lista blanca**: la lectura pide columnas
+con nombre, nunca `*`, porque esas tablas guardan FOB, precio de compra, notas,
+VIN y placa y el resultado se manda a un cliente. USA no pasa por acá.
 
 ## Cotizar de nuevo: qué se hereda y qué no
 
@@ -521,7 +570,12 @@ TABLE` del dump, así que va `DROP` + `ADD`, no `ALTER`) y sumar la rama al
   7. **Tasación**: `build*AppraisalData` en `lib/quote-appraisal.ts` + las 2
      ramas que lo eligen (`quote-quick-drawer-body`, `quote-item-actions-panel`).
   8. **Editor de compartir**: rama en `lib/build-editor-quote.ts` (de dónde
-     salen las fotos) y el embed correspondiente en `QUOTE_SHARE_SELECT`.
+     salen las fotos) y el embed correspondiente en `QUOTE_SHARE_SELECT`. Y lo
+     mismo para el **listado y el modal**: rama en `resolveLinkedVehicle`
+     (portada de la card y el drawer), el embed con fotos en `QUOTE_DETAIL_SELECT`
+     - su ruta en `COVER_EMBEDS` (para que `onlyCoverPhoto` la acote), y rama en
+       `fetchShareLinkedVehicle`/`toShareLinkedVehicle` (fotos y ficha de Compartir).
+       Sin estas tres, la cotización del origen nuevo sale sin foto ni ficha.
   9. **Prefills**: `build*PrefillParams` (`list/lib/prefill-params.ts`) y
      `build*EditPrefill` (`lib/quote-edit-prefill.ts`), más las 2 ramas de
      «Cotizar de nuevo» (drawer y ficha de lead).

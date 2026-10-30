@@ -77,3 +77,60 @@ describe('buildVehicleText', () => {
     expect(lines).toContain('Año: 2020')
   })
 })
+
+describe('buildVehicleText · vehículo de catálogo (China/Oficina)', () => {
+  const linked = {
+    name: 'BYD Song Plus',
+    photos: ['https://img/1.webp'],
+    facts: [
+      { label: 'Año', value: '2025' },
+      { label: 'Combustible', value: 'Híbrido enchufable' },
+    ],
+  }
+  const catalogQuote = (
+    over: Partial<ShareableQuote> = {},
+  ): ShareableQuote => ({
+    ...makeQuote(),
+    vehicle: null,
+    title: 'Song Plus para Juana',
+    linkedVehicle: linked,
+    ...over,
+  })
+
+  it('lista título, modelo y características, con asesor al final', () => {
+    expect(buildVehicleText(catalogQuote(), 'bolivia', 'Marcos')).toBe(
+      [
+        'Song Plus para Juana',
+        'Vehículo: BYD Song Plus',
+        'Año: 2025',
+        'Combustible: Híbrido enchufable',
+        'Asesor: Marcos',
+      ].join('\n'),
+    )
+  })
+
+  it('no repite el nombre si el título ya es el modelo, y no inventa URL ni lote', () => {
+    const text = buildVehicleText(catalogQuote({ title: 'BYD Song Plus' }))
+    expect(text.split('\n')[0]).toBe('BYD Song Plus')
+    expect(text).not.toMatch(/Vehículo:|URL|Lote|subasta/i)
+  })
+
+  it('sin título usa el nombre del modelo', () => {
+    expect(buildVehicleText(catalogQuote({ title: null })).split('\n')[0]).toBe(
+      'BYD Song Plus',
+    )
+  })
+
+  it('sin vehículo de catálogo (null o aún sin cargar) cae al texto de siempre', () => {
+    expect(buildVehicleText(catalogQuote({ linkedVehicle: null }))).toBe(
+      'Song Plus para Juana',
+    )
+    const { linkedVehicle: _drop, ...pending } = catalogQuote()
+    expect(buildVehicleText(pending)).toBe('Song Plus para Juana')
+  })
+
+  it('USA no cambia: con `vehicle` manda el texto de subasta aunque venga linkedVehicle', () => {
+    const usa = { ...makeQuote(), linkedVehicle: linked }
+    expect(buildVehicleText(usa)).toBe(buildVehicleText(makeQuote()))
+  })
+})

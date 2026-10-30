@@ -7030,3 +7030,127 @@ export function setProfileWhatsapp(
            is_public_profile = ${state.isPublicProfile}
      where email = '${email}'`)
 }
+
+// ── Fotos y características de las cotizaciones China y Oficina ──────────────
+
+const OF_PREFIX = 'E2E OF'
+
+/** La portada va con `sort_order` 0 pero se INSERTA segunda: el orden de inserción no es el del catálogo. */
+export const OF_COVER_URL = '/img/hero.jpg?e2e=portada'
+const OF_OTHER_URLS = [
+  '/img/logo_ip.png?e2e=foto2',
+  '/img/logo_ip-dark.png?e2e=foto3',
+]
+
+export interface OrigenFotosFixture {
+  /** China con tres fotos y su ficha técnica sembrada. */
+  china: { quoteId: string; title: string }
+  /** Oficina con dos fotos y su ficha técnica sembrada. */
+  office: { quoteId: string; title: string }
+  /** China cuyo modelo no tiene fotos: la card y el drawer pintan el placeholder. */
+  chinaNoPhotos: { quoteId: string; title: string }
+  /** China cuyo modelo está en la papelera: el vínculo sigue puesto, el embed vuelve null. */
+  chinaTrashed: { quoteId: string; title: string }
+  /** China sin modelo vinculado. */
+  chinaNoVehicle: { quoteId: string; title: string }
+  /** El nombre de los vehículos sembrados, para buscarlos en las pantallas. */
+  names: { china: string; office: string; noPhotos: string }
+  /** Cuántas fotos tiene cada uno. */
+  photoCount: { china: number; office: number }
+}
+
+/** Todo lo que `createOrigenFotosFixture` crea, por el prefijo `E2E OF`. */
+export function cleanupOrigenFotos(): void {
+  psql(`
+    create temp table _of_batches as
+      select trash_batch_id as id from catalog_vehicles
+       where description like '${OF_PREFIX}%' and trash_batch_id is not null;
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${OF_PREFIX}%');
+    delete from quotes where title like '${OF_PREFIX}%';
+    delete from catalog_vehicles where description like '${OF_PREFIX}%';
+    delete from office_vehicles where title like '${OF_PREFIX}%';
+    delete from catalog_categories where name like '${OF_PREFIX}%';
+    delete from trash_batches where id in (select id from _of_batches);
+    drop table _of_batches;
+  `)
+}
+
+export function createOrigenFotosFixture(): OrigenFotosFixture {
+  cleanupOrigenFotos()
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const categoryId = psql(`
+    insert into catalog_categories (name, created_by, is_active)
+    values ('${OF_PREFIX} categoría ${ts}', '${ownerId}', true) returning id`)
+
+  const names = {
+    china: `${OF_PREFIX} Song ${ts}`,
+    office: `${OF_PREFIX} Hilux ${ts}`,
+    noPhotos: `${OF_PREFIX} sin fotos ${ts}`,
+  }
+
+  const catalog = (description: string) =>
+    psql(`
+      insert into catalog_vehicles
+        (category_id, description, brand, model, year, condition, mileage_km, fuel_type,
+         displacement_cc, drivetrain, transmission, body_style, created_by, fob_usd, purchase_price_china, note)
+      values ('${categoryId}', '${description}', 'E2E Marca', 'Modelo OF', 2033, 'used', 12345,
+              'plugin_hybrid', 1498, 'delantera', 'automatic', 'crossover', '${ownerId}',
+              99111, 88222, 'nota interna que no debe salir')
+      returning id`)
+  const chinaId = catalog(names.china)
+  const noPhotosId = catalog(names.noPhotos)
+  const trashedId = catalog(`${OF_PREFIX} papelera ${ts}`)
+
+  // La portada (sort_order 0) se inserta en el medio.
+  psql(`
+    insert into catalog_vehicle_images (catalog_vehicle_id, url, sort_order) values
+      ('${chinaId}', '${OF_OTHER_URLS[1]}', 2),
+      ('${chinaId}', '${OF_COVER_URL}', 0),
+      ('${chinaId}', '${OF_OTHER_URLS[0]}', 1)`)
+
+  const officeId = psql(`
+    insert into office_vehicles
+      (title, brand, model, year, color, condition, mileage_km, transmission, fuel_type,
+       engine_type, drivetrain, doors, passengers, price_usd, vin, plate, note, created_by)
+    values ('${names.office}', 'Toyota', 'Hilux', 2034, 'Blanco OF', 'used', 45678, 'manual',
+            'diesel', '2.8 turbo OF', '4x4', 4, 5, 31000, 'VIN-OF-NO-SALE', 'PLACA-OF', 'nota interna oficina',
+            '${ownerId}')
+    returning id`)
+  psql(`
+    insert into office_vehicle_images (office_vehicle_id, url, sort_order) values
+      ('${officeId}', '${OF_OTHER_URLS[0]}', 1),
+      ('${officeId}', '${OF_COVER_URL}', 0)`)
+
+  const quote = (
+    source: 'china' | 'office',
+    tag: string,
+    link: { catalog?: string; office?: string },
+  ) => {
+    const title = `${OF_PREFIX} ${tag} ${ts}`
+    const id = psql(`
+      insert into quotes (created_by, import_source, kind, status, title,
+                          catalog_vehicle_id, office_vehicle_id,
+                          computed_total_usd, computed_total_usd_blue, computed_total_bob, computed_cif, computed_fees)
+      values ('${ownerId}', '${source}', 'preliminary', 'active', '${title}',
+              ${link.catalog ? `'${link.catalog}'` : 'null'}, ${link.office ? `'${link.office}'` : 'null'},
+              23450.50, 23450.50, 163500, 19800, 1250)
+      returning id`)
+    return { quoteId: id, title }
+  }
+
+  const fx: OrigenFotosFixture = {
+    china: quote('china', 'china con fotos', { catalog: chinaId }),
+    office: quote('office', 'oficina con fotos', { office: officeId }),
+    chinaNoPhotos: quote('china', 'china sin fotos', { catalog: noPhotosId }),
+    chinaTrashed: quote('china', 'china en papelera', { catalog: trashedId }),
+    chinaNoVehicle: quote('china', 'china sin vehiculo', {}),
+    names,
+    photoCount: { china: 3, office: 2 },
+  }
+  trashShowcaseVehicle('catalog_vehicles', trashedId)
+  return fx
+}

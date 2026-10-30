@@ -1,5 +1,5 @@
 import { toZonedTime } from 'date-fns-tz'
-import type { ShareableQuote } from './quote-share'
+import type { ShareableQuote, ShareLinkedVehicle } from './quote-share'
 import type { Network } from './social'
 import { DEFAULT_YARD_TZ } from '@/lib/dates'
 
@@ -78,6 +78,29 @@ function buildAuctionLine(
 
 // ── Build rich vehicle text ─────────────────────────────────────────────────
 
+/**
+ * Texto de una cotización con vehículo de catálogo (China/Oficina): título,
+ * el nombre del modelo si el título no lo repite, y sus características. No
+ * lleva URL, lote ni subasta: no son datos de ese origen.
+ */
+function buildLinkedVehicleText(
+  quote: ShareableQuote,
+  linked: ShareLinkedVehicle,
+  advisorName: string | null,
+): string {
+  const lines: string[] = [quote.title ?? linked.name]
+  if (quote.title && quote.title !== linked.name) {
+    lines.push(`Vehículo: ${linked.name}`)
+  }
+  for (const fact of linked.facts) {
+    lines.push(`${fact.label}: ${fact.value}`)
+  }
+  if (advisorName) {
+    lines.push(`Asesor: ${advisorName}`)
+  }
+  return lines.join('\n')
+}
+
 export function buildVehicleText(
   quote: ShareableQuote,
   zoneKey: ShareZoneKey = 'bolivia',
@@ -86,7 +109,11 @@ export function buildVehicleText(
   const v = quote.vehicle
 
   if (!v) {
-    return quote.title ?? 'Sin vehículo'
+    const linked = quote.linkedVehicle
+    if (!linked) {
+      return quote.title ?? 'Sin vehículo'
+    }
+    return buildLinkedVehicleText(quote, linked, advisorName)
   }
 
   const lines: string[] = [quote.title ?? v.name]

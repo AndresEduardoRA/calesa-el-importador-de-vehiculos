@@ -1,6 +1,9 @@
 import { createClient } from '@/lib/supabase/client'
 import { escapeLikePattern } from '@/lib/search-pattern'
-import { QUOTE_DETAIL_SELECT } from '@/features/cotizaciones/queries/quote-select'
+import {
+  onlyCoverPhoto,
+  QUOTE_DETAIL_SELECT,
+} from '@/features/cotizaciones/queries/quote-select'
 import type { LeadQuoteHistoryItem } from './lead-quote-history'
 
 export const LEAD_QUOTE_HISTORY_PAGE_SIZE = 10
@@ -37,7 +40,7 @@ export async function fetchLeadQuoteHistory({
     query = query.ilike('title', `%${escapeLikePattern(trimmed)}%`)
   }
 
-  const { data, count } = await query
+  const { data, count } = await onlyCoverPhoto(query)
     .order('created_at', { ascending: false })
     .range(from, to)
 

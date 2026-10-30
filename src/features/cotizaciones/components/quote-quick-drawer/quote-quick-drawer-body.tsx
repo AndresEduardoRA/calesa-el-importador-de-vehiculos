@@ -22,6 +22,8 @@ import {
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
+import { useShareLinkedVehicle } from '@/features/cotizaciones/hooks/use-share-linked-vehicle'
+import { resolveLinkedVehicle } from '@/features/cotizaciones/lib/quote-linked-vehicle'
 import {
   buildAppraisalData,
   buildChinaAppraisalData,
@@ -132,6 +134,11 @@ export function QuoteQuickDrawerBody({
   // por la clave de nuqs.
   const [, setActiveTab] = useUrlState(tabParam ?? null)
   const [shareOpen, setShareOpen] = useState(false)
+  // Las fotos completas y características del vehículo China/Oficina, recién al abrir Compartir.
+  const { shareQuote, pending: shareVehiclePending } = useShareLinkedVehicle(
+    quote,
+    shareOpen,
+  )
   const [attachments, setAttachments] = useState<QuoteAppraisalAttachment[]>([])
   const [attachmentsLoaded, setAttachmentsLoaded] = useState(false)
   const [invoices, setInvoices] = useState<QuoteInvoiceRow[]>([])
@@ -312,6 +319,10 @@ export function QuoteQuickDrawerBody({
           exchangeLabels={exchangeLabels}
           live={live}
           vehicleId={quote.vehicle?.id ?? null}
+          linkedVehicle={resolveLinkedVehicle(quote, {
+            seesTrash:
+              currentUserRole === 'owner' || currentUserRole === 'admin',
+          })}
           perUnitLabel={
             chinaOn ? perUnitLabel(chinaUnits.data?.declared ?? 1) : null
           }
@@ -517,7 +528,8 @@ export function QuoteQuickDrawerBody({
         <ShareModal
           open={shareOpen}
           onClose={() => setShareOpen(false)}
-          quote={quote}
+          quote={shareQuote}
+          linkedVehiclePending={shareVehiclePending}
           exportData={exportData}
           exportTemplate={resolveExportTemplate()}
           titleText={titleText}

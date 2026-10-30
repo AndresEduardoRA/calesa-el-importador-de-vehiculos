@@ -16,6 +16,7 @@ import {
   fetchQuoteFavoriteStatus,
 } from '@/features/cotizaciones/queries/quote-detail.client'
 import { useResolvedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
+import { useShareLinkedVehicle } from '@/features/cotizaciones/hooks/use-share-linked-vehicle'
 import {
   deleteQuote,
   reportQuote,
@@ -132,6 +133,10 @@ function QuoteItemActionsPanelLoaded({
   const live = useLive()
   const [shareOpen, setShareOpen] = useState(false)
   const cardDefinition = useResolvedCardTemplate(quote)
+  const { shareQuote, pending: shareVehiclePending } = useShareLinkedVehicle(
+    quote,
+    shareOpen,
+  )
 
   const {
     confirming,
@@ -226,7 +231,8 @@ function QuoteItemActionsPanelLoaded({
       <ShareModal
         open={shareOpen}
         onClose={() => setShareOpen(false)}
-        quote={quote}
+        quote={shareQuote}
+        linkedVehiclePending={shareVehiclePending}
         exportData={exportData}
         exportTemplate={resolveExportTemplate()}
         titleText={titleText}

@@ -33,6 +33,7 @@ export function ShareModal({
   titleText,
   defaultMode = 'cotizacion',
   advisor,
+  linkedVehiclePending = false,
 }: {
   open: boolean
   onClose: () => void
@@ -43,6 +44,8 @@ export function ShareModal({
   titleText?: string | undefined
   defaultMode?: 'cotizacion' | 'fotos' | undefined
   advisor?: { name: string | null; phone: string | null } | null | undefined
+  /** Las fotos/características del vehículo de catálogo se están pidiendo. */
+  linkedVehiclePending?: boolean | undefined
 }) {
   const [shareTab, setShareTab] = useState<'texto' | 'imagen'>('imagen')
   const [imageMode, setImageMode] = useState<'cotizacion' | 'fotos'>(
@@ -124,7 +127,7 @@ export function ShareModal({
   const vehicleImages = useMemo(() => {
     const v = quote.vehicle
     if (!v) {
-      return []
+      return quote.linkedVehicle?.photos ?? []
     }
     return [
       v.image_url,
@@ -133,7 +136,7 @@ export function ShareModal({
       v.image_url_4,
       v.image_url_5,
     ].filter((u): u is string => typeof u === 'string' && u.trim() !== '')
-  }, [quote.vehicle])
+  }, [quote.vehicle, quote.linkedVehicle])
 
   const copartUrl = useMemo(() => {
     if (quote.vehicle?.source_url) {
@@ -370,6 +373,7 @@ export function ShareModal({
                 ) : (
                   <ImagePhotosTab
                     vehicleImages={vehicleImages}
+                    loading={linkedVehiclePending}
                     copyImageUrl={copyImageUrl}
                     copyingImages={copyingImages}
                   />

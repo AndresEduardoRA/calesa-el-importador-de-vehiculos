@@ -6,11 +6,22 @@ export function ImagePhotosTab({
   vehicleImages,
   copyImageUrl,
   copyingImages,
+  loading = false,
 }: {
+  /** Las fotos de un vehículo de catálogo se piden al abrir: aún no llegaron. */
+  loading?: boolean
   vehicleImages: string[]
   copyImageUrl: (url: string) => void
   copyingImages: boolean
 }) {
+  if (loading && vehicleImages.length === 0) {
+    return (
+      <p className="py-8 text-center text-sm text-(--color-ink-faint)">
+        Cargando fotos…
+      </p>
+    )
+  }
+
   if (vehicleImages.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-(--color-ink-faint)">

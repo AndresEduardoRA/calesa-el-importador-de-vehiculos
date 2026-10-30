@@ -142,6 +142,12 @@ export type QuoteWithLinks = Omit<
   creator: { handle: string | null; full_name: string } | null
 }
 
+/** Una foto embebida de un vehículo del catálogo (China u Oficina). */
+export interface CoverPhotoRow {
+  url: string
+  sort_order: number
+}
+
 /**
  * Superset de `QuoteWithLinks` con los campos que solo necesita el detalle
  * (drawer): garantía en %, moderación y VIN. Es lo que devuelve `getQuotesList`
@@ -168,6 +174,19 @@ export type QuoteDetail = QuoteWithLinks & {
     year: number | null
     price_usd: number | null
     status: string
+    /** Sólo la portada en el listado (`onlyCoverPhoto`); sin ordenar en otros. */
+    images?: CoverPhotoRow[]
+  } | null
+  /**
+   * Modelo del catálogo China enlazado, con su(s) foto(s) de portada. `null` =
+   * sin vínculo, o vínculo a un modelo en la papelera (la RLS lo esconde y la FK
+   * `catalog_vehicle_id` sigue puesta). Opcional: lo traen `QUOTE_DETAIL_SELECT`
+   * y sus derivados, no las superficies que arman un `QuoteDetail` a mano.
+   */
+  catalogCover?: {
+    description: string
+    year: number | null
+    images: CoverPhotoRow[]
   } | null
   vehicle:
     | (QuoteWithLinks['vehicle'] & {

@@ -595,3 +595,121 @@ describe('toQuoteCardVM — identity y siblings', () => {
     })
   })
 })
+
+describe('toQuoteCardVM · vehículo enlazado por origen', () => {
+  const chinaCover = {
+    description: 'BYD Song Plus',
+    year: 2025,
+    images: [{ url: 'https://img/song-cover.webp', sort_order: 0 }],
+  }
+
+  it('USA no cambia: nombre y foto salen de `vehicle`, sin línea de vehículo', () => {
+    const vm = toQuoteCardVM(baseQuote(), baseCtx())
+    expect(vm.identity.vehicleName).toBe('Toyota Corolla 2020')
+    expect(vm.identity.vehicleImageUrl).toBe(
+      baseQuote().vehicle?.image_url ?? null,
+    )
+    expect(vm.identity.vehicleLine).toBeNull()
+  })
+
+  it('China: la foto es la portada del catálogo y la línea dice «modelo (año)»', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'china',
+        title: 'Cotización para Juana',
+        vehicle: null,
+        catalog_vehicle_id: 'cat-1',
+        catalogCover: chinaCover,
+      }),
+      baseCtx(),
+    )
+    expect(vm.identity.vehicleImageUrl).toBe('https://img/song-cover.webp')
+    expect(vm.identity.vehicleName).toBe('BYD Song Plus')
+    expect(vm.identity.vehicleLine).toBe('BYD Song Plus (2025)')
+  })
+
+  it('Oficina: la foto es la portada de la unidad y el nombre su título', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'office',
+        title: 'Venta plaza',
+        vehicle: null,
+        office_vehicle_id: 'off-1',
+        office: {
+          id: 'off-1',
+          title: 'Hilux 2022 blanca',
+          brand: 'Toyota',
+          model: 'Hilux',
+          year: 2022,
+          price_usd: 30000,
+          status: 'available',
+          images: [{ url: 'https://img/hilux.webp', sort_order: 0 }],
+        },
+      }),
+      baseCtx(),
+    )
+    expect(vm.identity.vehicleImageUrl).toBe('https://img/hilux.webp')
+    expect(vm.identity.vehicleLine).toBe('Hilux 2022 blanca (2022)')
+  })
+
+  it('sin fotos: imagen null (la card pinta el placeholder, nunca un <img> roto)', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'china',
+        vehicle: null,
+        catalog_vehicle_id: 'cat-1',
+        catalogCover: { ...chinaCover, images: [] },
+      }),
+      baseCtx(),
+    )
+    expect(vm.identity.vehicleImageUrl).toBeNull()
+    expect(vm.identity.vehicleName).toBe('BYD Song Plus')
+  })
+
+  it('vehículo en la papelera (vínculo puesto, embed null): rótulo según rol y sin foto', () => {
+    const quote = baseQuote({
+      import_source: 'china',
+      vehicle: null,
+      catalog_vehicle_id: 'cat-1',
+      catalogCover: null,
+    })
+    const asAdvisor = toQuoteCardVM(quote, baseCtx())
+    expect(asAdvisor.identity.vehicleName).toBe('Vehículo no disponible')
+    expect(asAdvisor.identity.vehicleImageUrl).toBeNull()
+
+    const asAdmin = toQuoteCardVM(quote, baseCtx({ currentUserRole: 'admin' }))
+    expect(asAdmin.identity.vehicleName).toBe('Vehículo en la papelera')
+    expect(asAdmin.identity.vehicleLine).toBe('Vehículo en la papelera')
+  })
+
+  it('China u Oficina sin vehículo: sin nombre, sin foto, sin línea', () => {
+    for (const source of ['china', 'office'] as const) {
+      const vm = toQuoteCardVM(
+        baseQuote({
+          import_source: source,
+          vehicle: null,
+          catalog_vehicle_id: null,
+          office_vehicle_id: null,
+        }),
+        baseCtx(),
+      )
+      expect(vm.identity.vehicleName).toBeNull()
+      expect(vm.identity.vehicleImageUrl).toBeNull()
+      expect(vm.identity.vehicleLine).toBeNull()
+    }
+  })
+
+  it('la línea no repite el título cuando el título ya es el modelo', () => {
+    const vm = toQuoteCardVM(
+      baseQuote({
+        import_source: 'china',
+        title: 'BYD Song Plus',
+        vehicle: null,
+        catalog_vehicle_id: 'cat-1',
+        catalogCover: chinaCover,
+      }),
+      baseCtx(),
+    )
+    expect(vm.identity.vehicleLine).toBeNull()
+  })
+})
