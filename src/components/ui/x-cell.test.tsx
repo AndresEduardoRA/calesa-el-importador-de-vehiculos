@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { XCell, type XCellProps } from './x-cell'
 
 describe('XCell (núcleo)', () => {
@@ -204,6 +204,82 @@ describe('XCell (núcleo)', () => {
       expect(container.firstElementChild?.className).not.toContain('h-11')
       render()
       expect(container.firstElementChild?.className).toContain('h-11')
+    })
+  })
+
+  describe('rótulo: nunca pisa el contenido', () => {
+    function rect(left: number, width: number): DOMRect {
+      return {
+        left,
+        width,
+        right: left + width,
+        x: left,
+        y: 0,
+        top: 0,
+        bottom: 44,
+        height: 44,
+        toJSON: () => ({}),
+      }
+    }
+
+    /** jsdom no maqueta: la celda mide 276 px y el texto del monto empieza en 190. */
+    function conMedidas(labelNatural: number) {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+        function (this: Element) {
+          if (this.matches('div.group')) {
+            return rect(0, 276)
+          }
+          if (this.matches('button > span')) {
+            return rect(190, 70)
+          }
+          return rect(0, 0)
+        },
+      )
+      vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(
+        labelNatural,
+      )
+    }
+
+    afterEach(() => vi.restoreAllMocks())
+
+    it('sin rótulo no agrega ni estilo ni title: las celdas de las hojas no cambian', () => {
+      conMedidas(500)
+      render({ compact: true })
+      expect(container.firstElementChild?.getAttribute('style')).toBeNull()
+      expect(container.querySelector('button')?.hasAttribute('title')).toBe(
+        false,
+      )
+    })
+
+    it('publica el espacio libre a la izquierda del monto (190 − 12 − 6)', () => {
+      conMedidas(100)
+      render({ label: 'Fee / tax del dealer' })
+      const cell = container.firstElementChild as HTMLElement
+      expect(cell.style.getPropertyValue('--xcell-label-max')).toBe('172px')
+      // Cabe entero: sin title.
+      expect(container.querySelector('button')?.hasAttribute('title')).toBe(
+        false,
+      )
+    })
+
+    it('si no cabe se recorta y el texto completo queda en el title; el aria-label no cambia', () => {
+      conMedidas(300)
+      render({ label: 'Fee / tax del dealer' })
+      const button = container.querySelector('button')
+      expect(button?.getAttribute('title')).toBe('Fee / tax del dealer')
+      expect(button?.getAttribute('aria-label')).toBe('Fee / tax del dealer')
+    })
+
+    it('en edición no se mide: el rótulo flota con el foco', () => {
+      conMedidas(300)
+      render({ label: 'Fee / tax del dealer' })
+      const cell = container.firstElementChild as HTMLElement
+      const before = cell.style.getPropertyValue('--xcell-label-max')
+      act(() => {
+        container.querySelector('button')?.click()
+      })
+      expect(container.querySelector('input')).not.toBeNull()
+      expect(cell.style.getPropertyValue('--xcell-label-max')).toBe(before)
     })
   })
 })

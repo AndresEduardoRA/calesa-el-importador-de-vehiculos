@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HelpCircle, Lock, RotateCcw } from 'lucide-react'
 import { fmtUsd, cn } from '@/lib/utils'
 
@@ -113,6 +113,109 @@ function formatValue(
   return String(n)
 }
 
+/** El rótulo nace a `left-3` y deja este aire antes del contenido de la derecha. */
+const LABEL_LEFT_PX = 12
+const LABEL_GAP_PX = 6
+/** Tope del rótulo en reposo: lo lee `max-w-[min(58%,var(--xcell-label-max,58%))]`. */
+const LABEL_MAX_VAR = '--xcell-label-max'
+
+/**
+ * El rótulo en reposo es un `span` absoluto: no ocupa lugar en la fila, así que a un ancho
+ * chico un monto con chip de % y ⚙ se le metía debajo. Acá se mide cuánto espacio queda a su
+ * derecha antes del contenido (el texto del monto, el chip, el ⚙, la ayuda, el revertir) y se
+ * publica en `--xcell-label-max`; el CSS toma el menor entre eso y el 58 % de siempre, así que
+ * donde nunca hubo solape no cambia nada. Si no cabe, se recorta con «…» y el texto completo
+ * queda en el `title` del botón. El rótulo flotante (hover/foco) conserva su propio tope.
+ */
+function fitLabel(cell: HTMLElement, label: HTMLElement, instant: boolean) {
+  const cellRect = cell.getBoundingClientRect()
+  if (cellRect.width === 0) {
+    return
+  }
+  let contentLeft = Infinity
+  let main = true
+  for (const child of Array.from(cell.children)) {
+    const el = child as HTMLElement
+    // El rótulo mismo y el punto de «sugerida» (también absoluto) no son contenido.
+    if (el === label || el.classList.contains('absolute')) {
+      continue
+    }
+    const isButton = el.tagName === 'BUTTON'
+    // El botón principal ocupa toda la celda: lo que cuenta es su texto, alineado a la derecha.
+    const box = isButton && main ? (el.querySelector('span') ?? el) : el
+    if (isButton) {
+      main = false
+    }
+    const rect = box.getBoundingClientRect()
+    if (rect.width > 0) {
+      contentLeft = Math.min(contentLeft, rect.left)
+    }
+  }
+  if (contentLeft === Infinity) {
+    cell.style.removeProperty(LABEL_MAX_VAR)
+    return
+  }
+  const room = contentLeft - cellRect.left - LABEL_LEFT_PX - LABEL_GAP_PX
+  const max = Math.max(Math.floor(room), 0)
+  const next = `${max}px`
+  if (cell.style.getPropertyValue(LABEL_MAX_VAR) !== next) {
+    if (instant) {
+      // La primera medida no se anima: el rótulo no tiene que «encogerse» al cargar.
+      label.style.transition = 'none'
+      cell.style.setProperty(LABEL_MAX_VAR, next)
+      void label.offsetWidth
+      label.style.transition = ''
+    } else {
+      cell.style.setProperty(LABEL_MAX_VAR, next)
+    }
+  }
+  // Con el ratón o el foco encima el rótulo está flotando, más chico: no sirve para medir.
+  if (!cell.matches(':hover, :focus-within')) {
+    const cap = Math.min(cellRect.width * 0.58, max)
+    const truncated = label.scrollWidth > Math.floor(cap) - 1
+    const text = label.textContent ?? ''
+    const button = cell.querySelector(':scope > button')
+    if (button) {
+      if (truncated) {
+        button.setAttribute('title', text)
+      } else if (button.getAttribute('title') === text) {
+        button.removeAttribute('title')
+      }
+    }
+  }
+}
+
+function useLabelFit(
+  cellRef: React.RefObject<HTMLDivElement | null>,
+  labelRef: React.RefObject<HTMLSpanElement | null>,
+  active: boolean,
+) {
+  const first = useRef(true)
+  // En cada render: el monto, el chip y los botones cambian de ancho con el valor.
+  useLayoutEffect(() => {
+    const cell = cellRef.current
+    const label = labelRef.current
+    if (!active || !cell || !label) {
+      return
+    }
+    fitLabel(cell, label, first.current)
+    first.current = false
+  })
+  // Y cuando cambia el ancho de la celda o del rótulo sin que haya render (rotar el celular,
+  // abrir el menú lateral, cargar la tipografía).
+  useLayoutEffect(() => {
+    const cell = cellRef.current
+    const label = labelRef.current
+    if (!active || !cell || !label || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => fitLabel(cell, label, false))
+    observer.observe(cell)
+    observer.observe(label)
+    return () => observer.disconnect()
+  }, [active, cellRef, labelRef])
+}
+
 export function XCell({
   value,
   onChange,
@@ -145,6 +248,8 @@ export function XCell({
 }: XCellProps) {
   const [mode, setMode] = useState<XMode>('view')
   const [draft, setDraft] = useState<string | null>(null)
+  const cellRef = useRef<HTMLDivElement>(null)
+  const labelRef = useRef<HTMLSpanElement>(null)
   const disabled = disabledReason != null
 
   const isModified = defaultValue !== undefined && value !== defaultValue
@@ -154,6 +259,7 @@ export function XCell({
     (formulaValue ?? 0) !== formulaDefaultValue
   const editing = mode !== 'view' && !disabled
   const isFormula = mode === 'formula'
+  useLabelFit(cellRef, labelRef, !!label && !editing)
 
   // En modo formula con formato pct, mostramos y editamos el valor ×100
   const formulaRaw = formulaValue ?? 0
@@ -210,6 +316,7 @@ export function XCell({
 
   return (
     <div
+      ref={cellRef}
       title={disabled ? disabledReason : undefined}
       className={cn(
         'group relative flex w-full items-center rounded-md border transition-colors',
@@ -239,9 +346,10 @@ export function XCell({
       {/* Floating label */}
       {label && (
         <span
+          ref={labelRef}
           className={cn(
             'pointer-events-none absolute left-3 z-10 inline-block select-none overflow-hidden text-ellipsis whitespace-nowrap rounded-sm leading-none transition-all duration-200 ease-out',
-            'top-1/2 max-w-[58%] -translate-y-1/2 text-sm text-(--color-ink-soft)',
+            'top-1/2 max-w-[min(58%,var(--xcell-label-max,58%))] -translate-y-1/2 text-sm text-(--color-ink-soft)',
             'group-hover:top-0 group-hover:max-w-[88%] group-hover:-translate-y-1/2 group-hover:bg-(--color-surface) group-hover:px-1 group-hover:text-[11px] group-hover:font-medium group-hover:text-(--color-copper)',
             'group-focus-within:top-0 group-focus-within:max-w-[88%] group-focus-within:-translate-y-1/2 group-focus-within:bg-(--color-surface) group-focus-within:px-1 group-focus-within:text-[11px] group-focus-within:font-medium group-focus-within:text-(--color-copper)',
           )}
