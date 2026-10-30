@@ -5,9 +5,11 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/claims'
 import { normFuel } from '@/features/vehiculos/lib/vehicle-fields'
 import {
-  findSourceUrlMatch,
   normalizedVinOrNull,
+  pickOldest,
+  pickSourceKeyMatch,
 } from '@/features/vehiculos/lib/duplicate-detection'
+import { sourceKeyFromUrl } from '@/features/vehiculos/lib/source-key'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import {
   classifyUpdateError,
@@ -72,10 +74,23 @@ export type LookupVehicle = Pick<
   updateBlock?: VehicleUpdateBlock
   /** La fila no tiene `platform` (legada o de alta manual): el índice único no la protege. */
   platformUnknown?: true
+  /**
+   * Cuántas filas vivas MÁS coinciden con la misma búsqueda (mismo listado, mismo
+   * VIN) además de ésta. La lookup elige una y lo dice: callar que había otras es
+   * lo que dejaba crecer los duplicados. Ausente si es la única.
+   */
+  extraMatches?: number
 }
 
 const LOOKUP_COLUMNS =
-  'id, lot, name, image_url, auction_end_at, created_by, platform'
+  'id, lot, name, image_url, auction_end_at, created_by, platform, created_at'
+
+/**
+ * Cuántos candidatos se traen para elegir entre varios. Muy por encima de
+ * cualquier caso real (dos, tres filas del mismo listado); el total EXACTO viaja
+ * aparte (`count: 'exact'`), así que pasarse de la cota se dice, no se trunca.
+ */
+const CANDIDATE_LIMIT = 20
 
 type LookupRow = Pick<
   Vehicle,
@@ -86,12 +101,14 @@ type LookupRow = Pick<
   | 'auction_end_at'
   | 'created_by'
   | 'platform'
+  | 'created_at'
 >
 
-/** La fila de la base → lo que viaja al cliente (sin `created_by` ni `platform`). */
+/** La fila de la base → lo que viaja al cliente (sin `created_by`, `platform` ni `created_at`). */
 function toLookupVehicle(
   row: LookupRow,
   actor: UpdateActor | null,
+  extraMatches = 0,
 ): LookupVehicle {
   const block = actor ? updateBlockFor(actor, row.created_by) : undefined
   return {
@@ -102,6 +119,7 @@ function toLookupVehicle(
     auction_end_at: row.auction_end_at,
     ...(block ? { updateBlock: block } : {}),
     ...(row.platform == null ? { platformUnknown: true as const } : {}),
+    ...(extraMatches > 0 ? { extraMatches } : {}),
   }
 }
 
@@ -112,6 +130,12 @@ interface LookupResult {
   error?: string
 }
 
+// `lot` es el número que la subasta llama «lote»: en Copart el de la URL; en IAAI el
+// `lot_number` (Stock #) que devuelve apibara, que NO es el itemID de
+// `/VehicleDetail/<id>`. Buscar un itemID acá encuentra otro vehículo o ninguno:
+// con una URL de IAAI se busca por clave de origen (`lookupVehicleBySourceUrl`), y
+// al lote se llega solo desde `auctionLotOf` (source-key.ts).
+//
 // `lot` por sí solo no es único entre plataformas (índice único real es
 // (platform, lot), ver migración 20260901080000_vehicles_platform.sql). Si
 // el caller conoce la plataforma (URL pegada resuelta con
@@ -179,40 +203,49 @@ export async function lookupVehicleByLot(
 // ── Lookup vehicle by pasted URL (capa 1 de duplicados) ─────────────────────
 
 /**
- * Busca un vehículo ya guardado cuya `source_url` apunte al mismo listado
- * que `sourceUrl` (mismo host+path, ignorando parámetros de tracking — ver
- * `sameAuctionListing`). Es el fallback que arregla la detección de
- * duplicados para IAAI: su URL trae el itemID interno, no el `lot_number`
- * que apibara devuelve y que se guarda en `vehicles.lot`, así que
- * `lookupVehicleByLot` nunca encuentra coincidencias ahí. Para Copart el
- * lote sigue siendo el chequeo primario (sin cambios) — este es solo el
- * segundo intento cuando el lote no encontró nada.
+ * Busca un vehículo ya guardado del MISMO LISTADO que `sourceUrl`: igualdad
+ * exacta sobre `vehicles.source_key` (`copart:<lote>` / `iaai:<itemID>`, que la
+ * base deriva de `source_url` con un trigger y sostiene con un índice). Tolera
+ * http/https, www, query, slug y el sufijo `~US`. Arregla IAAI, cuya URL trae el
+ * itemID y no el `lot_number` que se guarda en `vehicles.lot`, así que
+ * `lookupVehicleByLot` nunca encuentra coincidencias ahí.
+ *
+ * Antes era un `ILIKE '%host%'` sobre toda la tabla que PostgREST cortaba en
+ * 1000 filas sin avisar (con 50.000 vehículos encontraba 3 % de los existentes).
+ * Si hay más de una fila viva del mismo listado devuelve una (`pickSourceKeyMatch`)
+ * y `extraMatches` dice cuántas más: no se calla ni se trunca.
  */
 export async function lookupVehicleBySourceUrl(
   sourceUrl: string,
 ): Promise<{ vehicle: LookupVehicle | null; error?: string }> {
-  let host: string
-  try {
-    host = new URL(sourceUrl).hostname.replace(/^www\./, '').toLowerCase()
-  } catch {
+  const key = sourceKeyFromUrl(sourceUrl)
+  if (!key) {
     return { vehicle: null }
   }
 
   const supabase = await createClient()
-  const [actor, { data, error }] = await Promise.all([
+  const [actor, { data, count, error }] = await Promise.all([
     getUpdateActor(),
     supabase
       .from('vehicles')
-      .select(`${LOOKUP_COLUMNS}, source_url`)
-      .ilike('source_url', `%${host}%`)
-      .is('deleted_at', null),
+      .select(LOOKUP_COLUMNS, { count: 'exact' })
+      .eq('source_key', key)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(CANDIDATE_LIMIT),
   ])
   if (error) {
     return { vehicle: null, error: error.message }
   }
 
-  const match = findSourceUrlMatch(sourceUrl, data ?? [])
-  return { vehicle: match ? toLookupVehicle(match, actor) : null }
+  const rows = data ?? []
+  const match = pickSourceKeyMatch(key, rows)
+  return {
+    vehicle: match
+      ? toLookupVehicle(match, actor, (count ?? rows.length) - 1)
+      : null,
+  }
 }
 
 // ── Lookup vehicle by VIN (capa 2 de duplicados) ─────────────────────────────
@@ -237,19 +270,30 @@ export async function lookupVehicleByVin(
     return { vehicle: null }
   }
   const supabase = await createClient()
-  const [actor, { data, error }] = await Promise.all([
+  const [actor, { data, count, error }] = await Promise.all([
     getUpdateActor(),
+    // Sin `.maybeSingle()`: un VIN puede estar en dos filas vivas (un relistado
+    // es justamente eso) y `.maybeSingle()` falla con 2, que es cuando el aviso
+    // más hace falta. Se elige la más antigua y `extraMatches` dice cuántas más.
     supabase
       .from('vehicles')
-      .select(LOOKUP_COLUMNS)
+      .select(LOOKUP_COLUMNS, { count: 'exact' })
       .eq('vin', clean)
       .is('deleted_at', null)
-      .maybeSingle(),
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(CANDIDATE_LIMIT),
   ])
   if (error) {
     return { vehicle: null, error: error.message }
   }
-  return { vehicle: data ? toLookupVehicle(data, actor) : null }
+  const rows = data ?? []
+  const match = pickOldest(rows)
+  return {
+    vehicle: match
+      ? toLookupVehicle(match, actor, (count ?? rows.length) - 1)
+      : null,
+  }
 }
 
 // ── Fetch vehicle for editing in the quote wizard ──────────────────────────

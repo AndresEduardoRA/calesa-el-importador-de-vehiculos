@@ -6,7 +6,9 @@ import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-cop
 import {
   lookupVehicleByLot,
   lookupVehicleBySourceUrl,
+  type LookupVehicle,
 } from '@/features/vehiculos/actions/vehicle-crud'
+import { auctionLotOf } from '@/features/vehiculos/lib/source-key'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type { AuctionPlatform } from '@/types/database'
 import {
@@ -61,8 +63,8 @@ function looksLikeImportInput(input: string): boolean {
  *
  * - Texto libre → busca en BD (con debounce, vía `onSearchQueryChange`, que
  *   filtra `VehiclePickerList` en el componente padre).
- * - Link/lote de subasta → comprueba PRIMERO en BD (`lookupVehicleByLot`,
- *   obligatorio antes de scrapear, la API es cara).
+ * - Link/lote de subasta → comprueba PRIMERO en BD (por clave de origen y por
+ *   lote, obligatorio antes de scrapear, la API es cara).
  *
  * Este componente es el **dueño del estado**: la decisión de qué mostrar vive
  * entera en `resolveQuickFindSituation` (pura y testeada) y el dibujo en
@@ -209,12 +211,16 @@ export function VehicleQuickFind({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Comprobación PRIMERO en la BD: si el lote ya existe, no scrapear. El
-  // lote sigue siendo el chequeo primario (Copart funciona igual que
-  // siempre) — solo si no encuentra nada Y hay una URL pegada, un segundo
-  // chequeo por source_url (capa 1 de duplicados): arregla IAAI, cuya URL
-  // trae un itemID que no es el lot_number que apibara devuelve, así que el
-  // chequeo por lote nunca matchea ahí.
+  // Comprobación PRIMERO en la BD: si el listado ya existe, no scrapear.
+  //
+  // Con una URL, el listado se identifica por su clave de origen (plataforma + id
+  // de la URL): `lookupVehicleBySourceUrl`, igualdad exacta sobre una columna
+  // indexada. El número de la URL solo es un LOTE en Copart; en IAAI es el itemID
+  // del listado, distinto del `lot_number` que se guarda en `vehicles.lot`
+  // (`auctionLotOf`), y buscarlo como lote encuentra otro vehículo o ninguno. Por
+  // lote se busca cuando el número ES un lote —lote suelto o Copart—: eso cubre
+  // las filas viejas sin URL, que la clave no ve, y desambigua un lote suelto que
+  // existe en las dos subastas (la URL es justamente lo que lo resuelve).
   async function checkExisting(lot: string, original?: string, raw?: string) {
     const mine = ++seq.current
     setActiveLot(lot)
@@ -226,21 +232,24 @@ export function VehicleQuickFind({
     setLookupFailed(false)
     setLotAmbiguous(false)
     const platform = original ? detectPlatformFromUrl(original) : null
-    let { vehicle, error, ambiguous } = await lookupVehicleByLot(
-      lot,
-      platform ?? undefined,
-    )
-    if (!vehicle && original) {
-      // El chequeo por URL corre también cuando el del lote falló o fue
-      // ambiguo: la URL es justamente lo que desambigua un lote que existe en
-      // las dos plataformas (o en dos filas sin plataforma).
+    const auctionLot = auctionLotOf({ lot, original })
+    let vehicle: LookupVehicle | null = null
+    let error: string | undefined
+    let ambiguous: true | undefined
+    if (original) {
       const byUrl = await lookupVehicleBySourceUrl(original)
-      if (byUrl.vehicle) {
-        vehicle = byUrl.vehicle
+      vehicle = byUrl.vehicle
+      error = byUrl.error
+    }
+    if (!vehicle && auctionLot) {
+      const byLot = await lookupVehicleByLot(auctionLot, platform ?? undefined)
+      if (byLot.vehicle) {
+        // Existe: el fallo de la otra comprobación ya no importa.
+        vehicle = byLot.vehicle
         error = undefined
-        ambiguous = undefined
-      } else if (!error) {
-        error = byUrl.error
+      } else {
+        error = error ?? byLot.error
+        ambiguous = byLot.ambiguous
       }
     }
     if (mine !== seq.current) {
@@ -268,7 +277,8 @@ export function VehicleQuickFind({
       setExisting({ ...vehicle, id: vehicle.id })
       setNotFound(false)
       // También lo refleja como búsqueda: aparece en la lista si está "en subasta".
-      onSearchQueryChange(lot)
+      // Con su lote, no con el número pegado (en IAAI es el itemID de la URL).
+      onSearchQueryChange(vehicle.lot)
     } else {
       setExisting(null)
       setNotFound(true)
@@ -366,7 +376,12 @@ export function VehicleQuickFind({
       return
     }
     onImported({
-      lot: importedData.lot ?? activeLot,
+      // Sin lote en lo importado, el número de la URL solo vale si es un lote
+      // (no el itemID de IAAI); si no, queda vacío y el formulario lo pide.
+      lot:
+        importedData.lot ??
+        auctionLotOf({ lot: activeLot, original: activeSourceUrl }) ??
+        '',
       data: importedData,
       sourceUrl: activeSourceUrl,
       vehicleId: existing?.id,

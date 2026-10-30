@@ -3,7 +3,7 @@ import { TransportModal } from './transport-modal'
 import { FobModal } from './fob-modal'
 import { TaxModal } from '../../../components/tax-modal'
 import { DepreciationModal } from '../../../components/depreciation-modal'
-import { extractLot } from '../../utils'
+import { manualVehicleSeed } from '../../utils/copart-input'
 import type { WizardState, WizardUpdate } from '../../types'
 import type { useVehicleSearch } from '../../../hooks/use-quote-wizard'
 import type { DepreciationScope } from '@/features/configuracion/types'
@@ -36,12 +36,9 @@ export function QuoteModals({
   // (manualSeed); state.lotOrUrl queda como fallback para el único otro
   // escritor con URL potencial (prefill de "cotizar de nuevo").
   const raw = (vehicle.manualSeed || state.lotOrUrl).trim()
-  // `extractLot` devuelve el input entero cuando no reconoce ningún patrón,
-  // así que sin este filtro el alta manual tras un enlace no soportado (o una
-  // URL de búsqueda) sembraba el campo obligatorio "Lote" con la URL completa.
-  const extracted = extractLot(raw)
-  const lot = /^\d{6,9}$/.test(extracted) ? extracted : ''
-  const sourceUrl = raw.includes('://') ? raw : undefined
+  // Ver `manualVehicleSeed`: en IAAI el campo Lote queda vacío (la URL trae el
+  // itemID, no el lote) y la URL se guarda con su esquema.
+  const { lot, sourceUrl } = manualVehicleSeed(raw)
   const imported = vehicle.importPayload
 
   return (

@@ -28,6 +28,7 @@ import {
   MIN_VEHICLE_YEAR,
   isYearBelowMinimum,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
+import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import {
   resolveUpdateFailureActions,
   resolveVehicleModalMode,
@@ -446,7 +447,14 @@ export function ScrapedVehicleModal({
               <div className="flex min-w-0 flex-col gap-6">
                 <Section title="El lote">
                   <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-                    <Field label="Lote *">
+                    <Field
+                      label="Lote *"
+                      hint={
+                        detectPlatformFromUrl(defaults.source_url) === 'iaai'
+                          ? 'En IAAI es el Stock #, no el número del enlace.'
+                          : undefined
+                      }
+                    >
                       <input
                         name="lot"
                         required

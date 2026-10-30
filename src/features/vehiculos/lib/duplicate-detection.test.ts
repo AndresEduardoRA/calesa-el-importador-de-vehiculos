@@ -1,127 +1,100 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findSourceUrlMatch,
-  normalizeListingUrl,
   normalizedVinOrNull,
-  sameAuctionListing,
+  pickOldest,
+  pickSourceKeyMatch,
 } from './duplicate-detection'
 
-describe('normalizeListingUrl / sameAuctionListing', () => {
-  it('misma URL exacta: matchea', () => {
-    expect(
-      sameAuctionListing(
-        'https://www.iaai.com/VehicleDetail/45862440',
-        'https://www.iaai.com/VehicleDetail/45862440',
-      ),
-    ).toBe(true)
+function row(id: string, lot: string, createdAt: string) {
+  return { id, lot, created_at: createdAt }
+}
+
+describe('pickOldest', () => {
+  it('sin filas: null', () => {
+    expect(pickOldest([])).toBeNull()
   })
 
-  it('mismo listado con distintos parámetros de tracking: matchea (ignora query)', () => {
-    expect(
-      sameAuctionListing(
-        'https://www.iaai.com/VehicleDetail/45862440?utm_source=email&session=abc',
-        'https://www.iaai.com/VehicleDetail/45862440?ref=whatsapp',
-      ),
-    ).toBe(true)
+  it('con una sola fila: esa', () => {
+    expect(pickOldest([row('a', '1', '2026-10-01T10:00:00Z')])?.id).toBe('a')
   })
 
-  it('pegar la misma URL de IAAI dos veces (con y sin tracking): se detecta', () => {
-    // El caso explícito de la consigna: una URL "ya guardada" en
-    // vehicles.source_url (tal cual se pegó la primera vez) contra la
-    // misma URL pegada de nuevo con otros parámetros.
-    const yaGuardada = 'https://www.iaai.com/VehicleDetail/45862440'
-    const pegadaDeNuevo =
-      'https://www.iaai.com/VehicleDetail/45862440?utm_campaign=fall2026'
-    expect(sameAuctionListing(pegadaDeNuevo, yaGuardada)).toBe(true)
+  it('elige la más antigua sin importar el orden en que llegan', () => {
+    const rows = [
+      row('nueva', '3', '2026-10-03T10:00:00Z'),
+      row('vieja', '1', '2026-10-01T10:00:00Z'),
+      row('media', '2', '2026-10-02T10:00:00Z'),
+    ]
+    expect(pickOldest(rows)?.id).toBe('vieja')
+    expect(pickOldest([...rows].reverse())?.id).toBe('vieja')
   })
 
-  it('distinto host: no matchea', () => {
-    expect(
-      sameAuctionListing(
-        'https://www.copart.com/lot/51015256',
-        'https://www.iaai.com/lot/51015256',
-      ),
-    ).toBe(false)
+  it('misma fecha: desempata por id, siempre el mismo', () => {
+    const rows = [
+      row('b', '2', '2026-10-01T10:00:00Z'),
+      row('a', '1', '2026-10-01T10:00:00Z'),
+    ]
+    expect(pickOldest(rows)?.id).toBe('a')
+    expect(pickOldest([...rows].reverse())?.id).toBe('a')
   })
 
-  it('distinto path (distinto vehículo, mismo host): no matchea', () => {
-    expect(
-      sameAuctionListing(
-        'https://www.iaai.com/VehicleDetail/45862440',
-        'https://www.iaai.com/VehicleDetail/99999999',
-      ),
-    ).toBe(false)
-  })
-
-  it('www. vs sin www.: igual', () => {
-    expect(
-      sameAuctionListing(
-        'https://www.copart.com/lot/51015256',
-        'https://copart.com/lot/51015256',
-      ),
-    ).toBe(true)
-  })
-
-  it('mayúsculas de host: igual', () => {
-    expect(
-      sameAuctionListing(
-        'https://WWW.Copart.com/lot/51015256',
-        'https://copart.com/lot/51015256',
-      ),
-    ).toBe(true)
-  })
-
-  it('barra final: igual', () => {
-    expect(
-      sameAuctionListing(
-        'https://www.copart.com/lot/51015256/',
-        'https://www.copart.com/lot/51015256',
-      ),
-    ).toBe(true)
-  })
-
-  it('URL malformada: normalizeListingUrl da null, sameAuctionListing no explota', () => {
-    expect(normalizeListingUrl('no es una url')).toBeNull()
-    expect(
-      sameAuctionListing(
-        'no es una url',
-        'https://www.copart.com/lot/51015256',
-      ),
-    ).toBe(false)
-    expect(sameAuctionListing('no es una url', 'tampoco esta')).toBe(false)
+  it('no muta el arreglo que recibe', () => {
+    const rows = [
+      row('b', '2', '2026-10-02T10:00:00Z'),
+      row('a', '1', '2026-10-01T10:00:00Z'),
+    ]
+    pickOldest(rows)
+    expect(rows.map((r) => r.id)).toEqual(['b', 'a'])
   })
 })
 
-describe('findSourceUrlMatch', () => {
-  const pastedUrl = 'https://www.iaai.com/VehicleDetail/45862440?ref=whatsapp'
-
-  it('encuentra el candidato correcto entre varios', () => {
-    const candidates = [
-      { id: '1', source_url: 'https://www.copart.com/lot/11111111' },
-      { id: '2', source_url: 'https://www.iaai.com/VehicleDetail/45862440' },
-      { id: '3', source_url: 'https://www.iaai.com/VehicleDetail/99999999' },
-    ]
-    expect(findSourceUrlMatch(pastedUrl, candidates)).toEqual(candidates[1])
+describe('pickSourceKeyMatch', () => {
+  it('sin filas: null', () => {
+    expect(pickSourceKeyMatch('copart:12345678', [])).toBeNull()
   })
 
-  it('candidato con source_url null: se salta, no rompe ni matchea', () => {
-    const candidates = [
-      { id: '1', source_url: null },
-      { id: '2', source_url: null },
+  it('Copart: la más antigua (el lote es el número de la URL, no hay fila «sembrada»)', () => {
+    const rows = [
+      row('nueva', '12345678', '2026-10-02T10:00:00Z'),
+      row('vieja', '12345678', '2026-10-01T10:00:00Z'),
     ]
-    expect(findSourceUrlMatch(pastedUrl, candidates)).toBeNull()
+    expect(pickSourceKeyMatch('copart:12345678', rows)?.id).toBe('vieja')
   })
 
-  it('lista vacía: null', () => {
-    expect(findSourceUrlMatch(pastedUrl, [])).toBeNull()
+  it('IAAI: prefiere la fila cuyo lot NO es el itemID aunque sea más nueva', () => {
+    // La manual del alta viejo (lot = itemID) y la scrapeada (lot = lot_number):
+    // actualizar la manual desde el scrape chocaría con el índice (platform, lot).
+    const rows = [
+      row('manual', '45862440', '2026-10-01T10:00:00Z'),
+      row('scrapeada', '45364479', '2026-10-02T10:00:00Z'),
+    ]
+    expect(pickSourceKeyMatch('iaai:45862440', rows)?.id).toBe('scrapeada')
+    expect(pickSourceKeyMatch('iaai:45862440', [...rows].reverse())?.id).toBe(
+      'scrapeada',
+    )
   })
 
-  it('mezcla de source_url null y uno real: encuentra el real', () => {
-    const candidates = [
-      { id: '1', source_url: null },
-      { id: '2', source_url: 'https://www.iaai.com/VehicleDetail/45862440' },
+  it('IAAI: si todas llevan el itemID como lot, la más antigua', () => {
+    const rows = [
+      row('b', '45862440', '2026-10-02T10:00:00Z'),
+      row('a', '45862440', '2026-10-01T10:00:00Z'),
     ]
-    expect(findSourceUrlMatch(pastedUrl, candidates)?.id).toBe('2')
+    expect(pickSourceKeyMatch('iaai:45862440', rows)?.id).toBe('a')
+  })
+
+  it('IAAI: entre dos scrapeadas, la más antigua', () => {
+    const rows = [
+      row('b', '45364479', '2026-10-02T10:00:00Z'),
+      row('a', '45111111', '2026-10-01T10:00:00Z'),
+    ]
+    expect(pickSourceKeyMatch('iaai:45862440', rows)?.id).toBe('a')
+  })
+
+  it('la regla del itemID no se aplica a una clave de Copart con el mismo número', () => {
+    const rows = [
+      row('a', '45862440', '2026-10-02T10:00:00Z'),
+      row('b', '45000000', '2026-10-01T10:00:00Z'),
+    ]
+    expect(pickSourceKeyMatch('copart:45862440', rows)?.id).toBe('b')
   })
 })
 

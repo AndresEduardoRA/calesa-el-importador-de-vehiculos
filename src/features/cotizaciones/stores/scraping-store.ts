@@ -47,6 +47,8 @@ export interface LotScrape {
   cooldownUntil: number
   /** Vehículo existente con el mismo VIN (capa 2 de duplicados) — aviso, no bloquea. */
   possibleDuplicate?: ScrapeResult['possibleDuplicate']
+  /** La comprobación por VIN falló: no se sabe si ya está en la base. */
+  duplicateCheckFailed?: true
 }
 
 const EMPTY_LOT: LotScrape = {
@@ -166,6 +168,9 @@ function buildDoneEntry(result: ScrapeResult): LotScrape {
     ...(result.source ? { source: result.source } : {}),
     ...(result.possibleDuplicate
       ? { possibleDuplicate: result.possibleDuplicate }
+      : {}),
+    ...(result.duplicateCheckFailed
+      ? { duplicateCheckFailed: true as const }
       : {}),
     partial: result.partial ?? false,
     imagesError: result.imagesError ?? false,

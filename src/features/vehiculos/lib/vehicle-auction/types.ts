@@ -190,5 +190,9 @@ export interface ScrapeResult {
     lot: string
     name: string
     image_url: string | null
+    /** Cuántas filas vivas MÁS tienen ese VIN (se muestra la más antigua). */
+    extraMatches?: number
   }
+  /** La comprobación por VIN falló: no se sabe si ya está en la base. */
+  duplicateCheckFailed?: true
 }

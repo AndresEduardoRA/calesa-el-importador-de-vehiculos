@@ -85,6 +85,11 @@ export interface QuickFindExisting {
   updateBlock?: VehicleUpdateBlock | undefined
   /** Sin plataforma registrada: el índice único (plataforma, lote) no la protege. */
   platformUnknown?: boolean | undefined
+  /**
+   * Cuántas filas vivas MÁS son del mismo listado: la lookup eligió una y lo
+   * dice, porque callarlo es lo que deja crecer los duplicados.
+   */
+  extraMatches?: number | undefined
 }
 
 export interface QuickFindInput {
@@ -112,6 +117,14 @@ export interface QuickFindInput {
 }
 
 const NONE: QuickFindSituation = { kind: 'none', tone: 'neutral', title: '' }
+
+/** «Hay 1 más…» / «Hay 3 más…»: el aviso de que la base tiene el mismo listado repetido. */
+function repeatedListingNote(extraMatches: number | undefined): string | null {
+  if (!extraMatches || extraMatches < 1) {
+    return null
+  }
+  return `Hay ${extraMatches} más guardado${extraMatches === 1 ? '' : 's'} con este mismo listado y se eligió uno. Conviene revisar los duplicados.`
+}
 
 /**
  * Normaliza una situación antes de devolverla. Hace estructuralmente
@@ -469,6 +482,7 @@ function resolveImportedSituation(
       tone: 'warn',
       title: `Datos importados${from}, pero no podés actualizar este vehículo.`,
       detail: `${UPDATE_BLOCK_NOTES[existing.updateBlock]} Podés usarlo tal cual.`,
+      note: repeatedListingNote(existing.extraMatches) ?? undefined,
       thumb: thumbOf(existing),
       primary: { action: 'select-existing', label: 'Usar el que ya está' },
       secondary: { action: 'clear', label: 'Limpiar' },
@@ -499,8 +513,22 @@ function resolveImportedSituation(
   if (noPhotos) {
     notes.push('Vino sin fotos: hay que agregarlas a mano.')
   }
+  const repeatedNote = repeatedListingNote(existing?.extraMatches)
+  if (repeatedNote) {
+    notes.push(repeatedNote)
+  }
+  const checkFailedNote = lotState.duplicateCheckFailed
+    ? 'No se pudo comprobar si el VIN ya está en la base.'
+    : null
+  if (checkFailedNote) {
+    notes.push(checkFailedNote)
+  }
+  const vinMore =
+    realDup?.extraMatches && realDup.extraMatches > 0
+      ? ` (y ${realDup.extraMatches} más con ese VIN)`
+      : ''
   const dupNote = realDup
-    ? `Ojo: mismo VIN que el lote ${realDup.lot} (${realDup.name}) — puede ser un relistado.`
+    ? `Ojo: mismo VIN que el lote ${realDup.lot} (${realDup.name})${vinMore} — puede ser un relistado.`
     : null
 
   // Sin lote o sin nombre no se puede confirmar. El scrape NO se descarta: se
@@ -529,7 +557,7 @@ function resolveImportedSituation(
       kind: 'imported-duplicate',
       tone: 'warn',
       title: `Datos importados${from}, pero puede ser un duplicado.`,
-      detail: `Mismo VIN que el lote ${realDup.lot}, ya en la base. Revisalo antes de guardar.`,
+      detail: `Mismo VIN que el lote ${realDup.lot}${vinMore}, ya en la base. Revisalo antes de guardar.`,
       note: notes.join(' ') || undefined,
       thumb: thumbOf(realDup),
       primary: confirm,
@@ -566,7 +594,11 @@ function resolveImportedSituation(
       tone: 'warn',
       title: `Datos importados${from}, pero ${reasons.join(' y ')}.`,
       detail: detailParts.join(' '),
-      note: dupNote ?? undefined,
+      // «Sin fotos» ya está en el título y en el detalle: la nota lleva solo los avisos de duplicados.
+      note:
+        [repeatedNote, checkFailedNote, dupNote]
+          .filter((n) => n != null)
+          .join(' ') || undefined,
       primary: confirm,
       secondary: clear,
     })
@@ -598,9 +630,15 @@ function resolveExistingSituation(
     ? undefined
     : { action: 'rescrape', label: 'Actualizar' }
   const blockNote = block ? ` · ${UPDATE_BLOCK_NOTES[block]}` : ''
-  const note = existing.platformUnknown
-    ? 'No tiene plataforma registrada; se completa al actualizar desde el enlace del lote.'
-    : undefined
+  const note =
+    [
+      existing.platformUnknown
+        ? 'No tiene plataforma registrada; se completa al actualizar desde el enlace del lote.'
+        : null,
+      repeatedListingNote(existing.extraMatches),
+    ]
+      .filter((n) => n != null)
+      .join(' ') || undefined
 
   if (existing.id === input.linkedVehicleId) {
     return situation({

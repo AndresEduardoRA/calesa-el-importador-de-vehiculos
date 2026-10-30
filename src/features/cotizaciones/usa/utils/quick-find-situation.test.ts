@@ -594,6 +594,105 @@ describe('resolveQuickFindSituation — lo que la base no le deja actualizar', (
   })
 })
 
+describe('resolveQuickFindSituation — el mismo listado guardado más de una vez', () => {
+  it('un existente con otros del mismo listado lo dice en una nota, sin esconder la acción', () => {
+    const s = resolve({ existing: { ...EXISTING, extraMatches: 1 } })
+    expect(s.kind).toBe('existing-ok')
+    expect(s.note).toContain('Hay 1 más guardado con este mismo listado')
+    expect(s.note).toContain('duplicados')
+    expect(s.primary?.action).toBe('select-existing')
+  })
+
+  it('en plural concuerda', () => {
+    const s = resolve({ existing: { ...EXISTING, extraMatches: 3 } })
+    expect(s.note).toContain('Hay 3 más guardados')
+  })
+
+  it('sin otros no hay nota; 0 tampoco', () => {
+    expect(resolve({ existing: EXISTING }).note).toBeUndefined()
+    expect(
+      resolve({ existing: { ...EXISTING, extraMatches: 0 } }).note,
+    ).toBeUndefined()
+  })
+
+  it('se suma a la nota de plataforma desconocida en vez de pisarla', () => {
+    const s = resolve({
+      existing: { ...EXISTING, platformUnknown: true, extraMatches: 2 },
+    })
+    expect(s.note).toContain('plataforma')
+    expect(s.note).toContain('Hay 2 más guardados')
+  })
+
+  it('también con el remate vencido y con el vehículo ya vinculado', () => {
+    const stale = resolve({
+      existing: {
+        ...EXISTING,
+        auction_end_at: '2026-08-01T12:00:00Z',
+        extraMatches: 1,
+      },
+    })
+    expect(stale.kind).toBe('existing-stale')
+    expect(stale.note).toContain('Hay 1 más')
+    const linked = resolve({
+      existing: { ...EXISTING, extraMatches: 1 },
+      linkedVehicleId: EXISTING.id,
+    })
+    expect(linked.kind).toBe('existing-linked')
+    expect(linked.note).toContain('Hay 1 más')
+  })
+
+  it('con datos importados que actualizan una de las repetidas, la nota viaja', () => {
+    const s = resolve({
+      existing: { ...EXISTING, extraMatches: 1 },
+      lotState: done(),
+      forcedByUser: true,
+    })
+    expect(s.kind).toBe('imported-ok')
+    expect(s.note).toContain('Hay 1 más guardado')
+  })
+
+  it('si no se puede actualizar el elegido, también lo dice', () => {
+    const s = resolve({
+      existing: { ...EXISTING, extraMatches: 1, updateBlock: 'not_owner' },
+      lotState: done(),
+      forcedByUser: true,
+    })
+    expect(s.kind).toBe('imported-blocked')
+    expect(s.note).toContain('Hay 1 más guardado')
+  })
+
+  it('el aviso de VIN dice cuántas filas más lo tienen', () => {
+    const s = resolve({
+      lotState: done({
+        possibleDuplicate: {
+          id: 'otro',
+          lot: '87654321',
+          name: 'Honda Civic 2025',
+          image_url: null,
+          extraMatches: 2,
+        },
+      }),
+    })
+    expect(s.kind).toBe('imported-duplicate')
+    expect(s.detail).toContain('(y 2 más con ese VIN)')
+  })
+
+  it('una comprobación de VIN que falló se dice (no se calla ni se toma por «no hay»)', () => {
+    const s = resolve({ lotState: done({ duplicateCheckFailed: true }) })
+    expect(s.kind).toBe('imported-ok')
+    expect(s.note).toContain('No se pudo comprobar si el VIN')
+  })
+
+  it('con fotos incompletas la comprobación fallida sigue a la vista', () => {
+    const s = resolve({
+      lotState: done({ partial: true, duplicateCheckFailed: true }),
+    })
+    expect(s.kind).toBe('imported-partial')
+    expect(s.note).toContain('No se pudo comprobar si el VIN')
+    expect(s.note).not.toContain('Vino sin fotos')
+  })
+})
+
 describe('resolveQuickFindSituation — lote en las dos subastas', () => {
   it('no es un fallo de la base: pide la URL y no ofrece crear a mano', () => {
     const s = resolve({ lotAmbiguous: true, hasSourceUrl: false })

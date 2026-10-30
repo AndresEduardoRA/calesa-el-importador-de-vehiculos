@@ -7333,6 +7333,8 @@ export interface MotivosVehicleInput {
   vin?: string
   /** Fase propia (de `createMotivosPhase`). */
   phaseId?: string
+  /** El enlace del listado, tal cual se guardaría: la base deriva de él `source_key`. */
+  sourceUrl?: string
 }
 
 /** Borra todo lo del spec y deja desbloqueados a los asesores que se bloquearon. */
@@ -7367,12 +7369,37 @@ export function createMotivosVehicle(i: MotivosVehicleInput): MotivosVehicle {
   const creator = psql(`select id from profiles where email = '${i.createdBy}'`)
   const platform = i.platform ? `'${i.platform}'::auction_platform` : 'null'
   const id = psql(`
-    insert into vehicles (lot, name, created_by, platform, vin, current_state_id)
+    insert into vehicles (lot, name, created_by, platform, vin, current_state_id, source_url)
     values ('${i.lot}', '${name}', '${creator}', ${platform},
             ${i.vin ? `'${i.vin}'` : 'null'},
-            ${i.phaseId ? `'${i.phaseId}'` : 'null'})
+            ${i.phaseId ? `'${i.phaseId}'` : 'null'},
+            ${i.sourceUrl ? `'${i.sourceUrl}'` : 'null'})
     returning id`)
   return { id, lot: i.lot, name }
+}
+
+/** Lo que quedó guardado de un vehículo por nombre (lo lee postgres, papelera incluida), o `null`. */
+export function motivosVehicleRow(name: string): {
+  lot: string
+  platform: string | null
+  sourceUrl: string | null
+  sourceKey: string | null
+} | null {
+  const row = psql(`
+    select concat_ws('|', lot, coalesce(platform::text, ''),
+                     coalesce(source_url, ''), coalesce(source_key, ''))
+      from vehicles where name = '${name}'`)
+  if (!row) {
+    return null
+  }
+  const [lot = '', platform = '', sourceUrl = '', sourceKey = ''] =
+    row.split('|')
+  return {
+    lot,
+    platform: platform || null,
+    sourceUrl: sourceUrl || null,
+    sourceKey: sourceKey || null,
+  }
 }
 
 /** A la papelera como lo marca la base (el CHECK de par pide la tanda). */

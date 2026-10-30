@@ -10,6 +10,7 @@ import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/
 import type { ScrapeResult } from '@/features/vehiculos/lib/vehicle-auction/types'
 import { lookupVehicleByVin } from '@/features/vehiculos/actions/vehicle-crud'
 import { normalizedVinOrNull } from '@/features/vehiculos/lib/duplicate-detection'
+import { auctionLotOf } from '@/features/vehiculos/lib/source-key'
 
 // Re-export del tipo para mantener estable `@/features/vehiculos/actions/actions-copart`
 // como origen de `CopartScrapedData` (lo importan cotizaciones y este módulo).
@@ -84,7 +85,13 @@ export async function scrapeVehicle(input: {
 
   const data = mapApibaraVehicleToScrapedData(fetched.vehicle)
   if (!data.lot) {
-    data.lot = input.lot
+    // El número que viene del input solo es un lote si no es el itemID de una
+    // URL de IAAI (ahí `vehicles.lot` guarda el lot_number y el itemID es otra
+    // cosa). Sin lote, el formulario lo pide: `imported-incomplete`.
+    const lot = auctionLotOf(input)
+    if (lot) {
+      data.lot = lot
+    }
   }
   if (!data.name) {
     return {
@@ -104,7 +111,9 @@ export async function scrapeVehicle(input: {
   // cuesta la llamada extra cuando apibara trajo VIN. Avisa, no bloquea: el
   // caller decide con el vehículo existente a la vista.
   const vin = normalizedVinOrNull(data.vin)
-  const duplicate = vin ? await lookupVehicleByVin(vin) : { vehicle: null }
+  const duplicate = vin
+    ? await lookupVehicleByVin(vin)
+    : { vehicle: null, error: undefined }
 
   const imagesOk = (data.images?.length ?? 0) > 0
   return {
@@ -114,5 +123,7 @@ export async function scrapeVehicle(input: {
     imagesError: !imagesOk,
     yearWarning: isYearBelowMinimum(data.year),
     ...(duplicate.vehicle ? { possibleDuplicate: duplicate.vehicle } : {}),
+    // No se sabe si el VIN ya está en la base: se dice, no se calla.
+    ...(duplicate.error ? { duplicateCheckFailed: true as const } : {}),
   }
 }

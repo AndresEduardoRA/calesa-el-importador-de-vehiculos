@@ -1,3 +1,4 @@
+import { auctionLotOf } from '@/features/vehiculos/lib/source-key'
 import { extractLot } from './index'
 import { isAuctionUrl, isSupportedAuctionUrl } from './url'
 
@@ -5,7 +6,7 @@ import { isAuctionUrl, isSupportedAuctionUrl } from './url'
  * Antepone `https://` si el texto no arranca ya con `http://`/`https://`.
  * No reescribe nada más — mismo host/path/query que pegó el usuario, solo
  * garantiza una URL absoluta parseable con `new URL()` río abajo (server
- * action, `lookupVehicleBySourceUrl`, `duplicate-detection.ts`).
+ * action, `lookupVehicleBySourceUrl` / `sourceKeyFromUrl`).
  */
 function withScheme(url: string): string {
   return /^https?:\/\//i.test(url) ? url : `https://${url}`
@@ -86,4 +87,29 @@ export function normalizeCopartInput(raw: string): CopartInput {
       'Ingresa un número de lote válido (6–9 dígitos) o un enlace de Copart/IAAI.',
     code: 'not_a_lot',
   }
+}
+
+/**
+ * Con qué se abre el formulario del alta manual a partir de lo que la persona
+ * tecleó o pegó en el campo único.
+ *
+ * - `lot`: solo si el número ES un lote. Una URL de IAAI trae el itemID del
+ *   listado, que no es el `lot_number` (Stock #) que se guarda en `vehicles.lot`:
+ *   sembrarlo ahí fue lo que creó filas duplicadas (`auctionLotOf`). En IAAI el
+ *   campo queda vacío y lo escribe la persona. Un enlace que no es de un lote
+ *   (búsqueda, otro host) tampoco siembra el campo obligatorio con la URL entera.
+ * - `sourceUrl`: la URL con su esquema (sin él, `source_url` y `platform`
+ *   quedaban en NULL y la fila se escapaba de la detección de duplicados); un
+ *   enlace de otro sitio se conserva tal cual.
+ */
+export function manualVehicleSeed(raw: string): {
+  lot: string
+  sourceUrl: string | undefined
+} {
+  const text = raw.trim()
+  const parsed = normalizeCopartInput(text)
+  if ('error' in parsed) {
+    return { lot: '', sourceUrl: text.includes('://') ? text : undefined }
+  }
+  return { lot: auctionLotOf(parsed) ?? '', sourceUrl: parsed.original }
 }

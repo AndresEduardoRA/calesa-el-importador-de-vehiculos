@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { sameAuctionListing } from '@/features/vehiculos/lib/duplicate-detection'
-import { normalizeCopartInput } from './copart-input'
+import { sourceKeyFromUrl } from '@/features/vehiculos/lib/source-key'
+import { manualVehicleSeed, normalizeCopartInput } from './copart-input'
 import { extractLot } from './index'
 
 describe('normalizeCopartInput', () => {
@@ -87,8 +87,22 @@ describe('normalizeCopartInput', () => {
     ) {
       throw new Error('se esperaba original en ambos resultados')
     }
-    expect(sameAuctionListing(guardado.original, pegadoDeNuevo.original)).toBe(
-      true,
+    expect(sourceKeyFromUrl(guardado.original)).toBe('copart:12345678')
+    expect(sourceKeyFromUrl(pegadoDeNuevo.original)).toBe(
+      sourceKeyFromUrl(guardado.original),
+    )
+  })
+
+  it('una URL de IAAI con sufijo ~US y query resuelve al itemID de siempre y a la misma clave', () => {
+    const result = normalizeCopartInput(
+      'http://iaai.com/vehicledetail/45862440~US?rd=1',
+    )
+    expect(result).toEqual({
+      lot: '45862440',
+      original: 'http://iaai.com/vehicledetail/45862440~US?rd=1',
+    })
+    expect(sourceKeyFromUrl('original' in result ? result.original : '')).toBe(
+      'iaai:45862440',
     )
   })
 
@@ -148,5 +162,53 @@ describe('extractLot', () => {
 
   it('sin patrón reconocido: devuelve el input recortado tal cual', () => {
     expect(extractLot('  12345678  ')).toBe('12345678')
+  })
+})
+
+describe('manualVehicleSeed', () => {
+  it('Copart: el número de la URL es el lote y la URL viaja con su esquema', () => {
+    expect(manualVehicleSeed('copart.com/lot/12345678')).toEqual({
+      lot: '12345678',
+      sourceUrl: 'https://copart.com/lot/12345678',
+    })
+  })
+
+  it('IAAI: el campo Lote queda vacío (el número de la URL es el itemID, no el lote)', () => {
+    expect(
+      manualVehicleSeed('https://www.iaai.com/VehicleDetail/45862440~US'),
+    ).toEqual({
+      lot: '',
+      sourceUrl: 'https://www.iaai.com/VehicleDetail/45862440~US',
+    })
+  })
+
+  it('IAAI sin esquema: la URL se guarda igual con https:// (antes quedaba sin source_url ni plataforma)', () => {
+    expect(manualVehicleSeed('iaai.com/VehicleDetail/45862440~US')).toEqual({
+      lot: '',
+      sourceUrl: 'https://iaai.com/VehicleDetail/45862440~US',
+    })
+  })
+
+  it('un lote suelto siembra el lote y no inventa una URL', () => {
+    expect(manualVehicleSeed(' 45364479 ')).toEqual({
+      lot: '45364479',
+      sourceUrl: undefined,
+    })
+  })
+
+  it('un enlace que no es de un lote no siembra el campo obligatorio con la URL entera', () => {
+    expect(
+      manualVehicleSeed('https://www.copart.com/lotSearchResults/?query=honda'),
+    ).toEqual({
+      lot: '',
+      sourceUrl: 'https://www.copart.com/lotSearchResults/?query=honda',
+    })
+  })
+
+  it('texto libre: ni lote ni URL', () => {
+    expect(manualVehicleSeed('toyota corolla 2020')).toEqual({
+      lot: '',
+      sourceUrl: undefined,
+    })
   })
 })

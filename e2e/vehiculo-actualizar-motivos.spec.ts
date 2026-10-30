@@ -4,6 +4,7 @@ import {
   createMotivosPhase,
   createMotivosVehicle,
   motivosVehicleName,
+  motivosVehicleRow,
   reassignMotivosVehicle,
   MOTIVOS_PREFIX,
   setProfileBlocked,
@@ -35,7 +36,13 @@ import { loginAs } from './fixtures/login'
  *    la persona ya está editando ese campo);
  *  - índice único (plataforma, lote): el mensaje del conflicto;
  *  - un lote suelto que existe en Copart y en IAAI: avisa y pide la URL (antes «no se pudo
- *    comprobar»), y con la URL se elige; una fila sin plataforma se encuentra y se avisa.
+ *    comprobar»), y con la URL se elige; una fila sin plataforma se encuentra y se avisa;
+ *  - la clave de origen en IAAI (`vehicles.source_key`): la URL trae el itemID, no el
+ *    `lot_number` que se guarda en `lot`. Se encuentra la fila por su listado aunque la URL
+ *    venga con http, sin www, en minúsculas, con query y con el sufijo ~US; un itemID que es el
+ *    `lot_number` de OTRO vehículo no lo encuentra; con el mismo listado dos veces se avisa y se
+ *    elige la que no lleva el itemID como lote; y el alta manual desde una URL de IAAI deja el
+ *    campo Lote vacío y guarda la plataforma y la clave.
  *
  * Los botones «Editar a mano» / «Dejarlo como está» de H2 sólo existen en una importación que
  * actualiza, y eso exige un scrape de apibara (pago, sin forma de simularlo acá): los cubre el
@@ -73,6 +80,14 @@ let conflictB: MotivosVehicle
 let twinCopart: MotivosVehicle
 let twinIaai: MotivosVehicle
 let legacy: MotivosVehicle
+let iaaiScraped: MotivosVehicle
+let iaaiOtherLot: MotivosVehicle
+let iaaiSeeded: MotivosVehicle
+let iaaiCanonical: MotivosVehicle
+let iaaiNoPlatform: MotivosVehicle
+
+/** Un itemID de IAAI con el que no existe ningún vehículo (ni como URL ni como lote). */
+const FREE_ITEM_ID = '45870555'
 
 test.beforeAll(() => {
   cleanupMotivos()
@@ -152,6 +167,46 @@ test.beforeAll(() => {
     lot: '91900009',
     createdBy: ASESOR,
     platform: null,
+  })
+  // IAAI: `lot` es el lot_number (Stock #); la URL trae otro número, el itemID.
+  iaaiScraped = createMotivosVehicle({
+    label: 'IAAI scrapeada',
+    lot: '91900101',
+    createdBy: ASESOR,
+    platform: 'iaai',
+    sourceUrl: 'https://www.iaai.com/VehicleDetail/45862440~US',
+  })
+  // Su `lot_number` coincide con el itemID de OTRO listado (45870001): buscar ese itemID
+  // como lote la encontraba.
+  iaaiOtherLot = createMotivosVehicle({
+    label: 'IAAI con lote parecido',
+    lot: '45870001',
+    createdBy: ASESOR,
+    platform: 'iaai',
+    sourceUrl: 'https://www.iaai.com/VehicleDetail/45111111~US',
+  })
+  // El mismo listado dos veces: la que sembró el alta manual vieja (lot = itemID) y la
+  // scrapeada (lot = lot_number). Se crean en este orden: la sembrada es la más antigua.
+  iaaiSeeded = createMotivosVehicle({
+    label: 'IAAI sembrada con el itemID',
+    lot: '45862999',
+    createdBy: ASESOR,
+    platform: 'iaai',
+    sourceUrl: 'https://www.iaai.com/VehicleDetail/45862999~US',
+  })
+  iaaiCanonical = createMotivosVehicle({
+    label: 'IAAI canónica',
+    lot: '91900102',
+    createdBy: ASESOR,
+    platform: 'iaai',
+    sourceUrl: 'http://iaai.com/vehicledetail/45862999',
+  })
+  iaaiNoPlatform = createMotivosVehicle({
+    label: 'IAAI sin plataforma',
+    lot: '91900104',
+    createdBy: ASESOR,
+    platform: null,
+    sourceUrl: 'https://www.iaai.com/VehicleDetail/45863000~US',
   })
 })
 
@@ -488,5 +543,110 @@ test.describe('el lookup del lote', () => {
     ).toBeVisible()
     await expect(drawer.getByText('No está en la base todavía.')).toHaveCount(0)
     await page.screenshot({ path: `${SHOTS}/sin-plataforma.png` })
+  })
+})
+
+test.describe('la clave de origen en IAAI', () => {
+  test('una URL con http, sin www, en minúsculas, con ~US y query encuentra la fila por su listado', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    // La fila guardó https://www.iaai.com/VehicleDetail/45862440~US y su lote es 91900101.
+    await paste(drawer, 'http://iaai.com/vehicledetail/45862440~US?rd=1')
+
+    await expect(drawer.getByText(iaaiScraped.name).first()).toBeVisible()
+    await expect(drawer.getByText('No está en la base todavía.')).toHaveCount(0)
+    // Es suya: se puede actualizar.
+    await expect(
+      drawer.getByRole('button', { name: /^Actualizar/ }),
+    ).toBeVisible()
+    await page.screenshot({ path: `${SHOTS}/iaai-url-con-sufijo.png` })
+  })
+
+  test('un itemID que es el lot_number de OTRO vehículo no lo encuentra', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    // iaaiOtherLot tiene lot = 45870001; este listado (itemID 45870001) no está en la base.
+    await paste(drawer, 'https://www.iaai.com/VehicleDetail/45870001~US')
+
+    await expect(drawer.getByText('No está en la base todavía.')).toBeVisible()
+    await expect(drawer.getByText(iaaiOtherLot.name)).toHaveCount(0)
+    await page.screenshot({ path: `${SHOTS}/iaai-itemid-no-es-lote.png` })
+  })
+
+  test('una fila de IAAI sin plataforma se encuentra por su URL y se avisa', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, 'https://www.iaai.com/VehicleDetail/45863000')
+
+    await expect(drawer.getByText(iaaiNoPlatform.name).first()).toBeVisible()
+    await expect(
+      drawer.getByText(/No tiene plataforma registrada/),
+    ).toBeVisible()
+  })
+
+  test('el mismo listado guardado dos veces: se dice y se elige la que no lleva el itemID como lote', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, 'https://www.iaai.com/VehicleDetail/45862999~US?rd=1')
+
+    await expect(drawer.getByText(iaaiCanonical.name).first()).toBeVisible()
+    await expect(drawer.getByText(iaaiSeeded.name)).toHaveCount(0)
+    await expect(
+      drawer.getByText(/Hay 1 más guardado con este mismo listado/),
+    ).toBeVisible()
+    await expect(
+      drawer.getByRole('button', { name: /^Actualizar/ }),
+    ).toBeVisible()
+    await page.screenshot({ path: `${SHOTS}/iaai-listado-repetido.png` })
+  })
+
+  test('el alta manual desde una URL de IAAI deja el Lote vacío y guarda la plataforma y la clave', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    // Sin esquema a propósito: antes quedaba sin source_url ni plataforma.
+    const url = `iaai.com/VehicleDetail/${FREE_ITEM_ID}~US`
+    await paste(drawer, url)
+    await expect(drawer.getByText('No está en la base todavía.')).toBeVisible()
+    await drawer.getByRole('button', { name: 'Crear manualmente' }).click()
+
+    const modal = page.locator('form').filter({
+      has: page.getByRole('button', { name: 'Guardar y vincular' }),
+    })
+    await expect(
+      modal.getByRole('button', { name: 'Guardar y vincular' }),
+    ).toBeVisible()
+    // El número de la URL es el itemID, no el lote: el campo no se siembra con él.
+    const lot = modal.locator('input[name="lot"]')
+    await expect(lot).toHaveValue('')
+    await expect(
+      modal.getByText('En IAAI es el Stock #, no el número del enlace.'),
+    ).toBeVisible()
+    await expect(modal.locator('input[name="source_url"]')).toHaveValue(
+      `https://${url}`,
+    )
+    await page.screenshot({ path: `${SHOTS}/iaai-alta-manual.png` })
+
+    const name = `${MOTIVOS_PREFIX} IAAI alta manual`
+    await lot.fill('91900105')
+    await modal.locator('input[name="name"]').fill(name)
+    await modal.getByRole('button', { name: 'Guardar y vincular' }).click()
+    await expect(modal).toBeHidden()
+
+    expect(motivosVehicleRow(name)).toEqual({
+      lot: '91900105',
+      platform: 'iaai',
+      sourceUrl: `https://${url}`,
+      sourceKey: `iaai:${FREE_ITEM_ID}`,
+    })
   })
 })
