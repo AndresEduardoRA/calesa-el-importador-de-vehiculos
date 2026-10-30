@@ -11,9 +11,14 @@ import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quo
 import { buildUsaCardContext } from '@/features/cotizaciones/lib/card-context/usa'
 import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
 import { buildOfficeCardContext } from '@/features/cotizaciones/lib/card-context/office'
+import {
+  buildDealerCardContext,
+  type DealerCardParams,
+} from '@/features/cotizaciones/lib/card-context/dealer'
 import { USA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/usa'
 import { CHINA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/china'
 import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/office'
+import { DEALER_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
 import { QuoteCard } from '@/features/cotizaciones/components/quote-card-template/quote-card'
 import { CHINA_FULL_SNAPSHOT } from '@/features/cotizaciones/components/quote-card-template/card-template-fixtures'
 import golden from '@/features/cotizaciones/components/quote-card-template/card-template-golden.json'
@@ -22,13 +27,13 @@ import { layoutOf, matchLayoutToTable, type CardLayout } from './layout'
 // ─────────────────────────────────────────────────────────────────────────
 // El riesgo que describe la decisión 1 del plan es que el recorrido de
 // `layoutOf` se desalinee en silencio del que hace `QuoteCard`. Esta suite
-// lo ata contra los 61 casos reales, leídos del golden CONGELADO
+// lo ata contra los 80 casos reales, leídos del golden CONGELADO
 // (`card-template-golden.json`, generado por `pnpm gen:card-template-golden`
 // y revisado a mano) — no de `buildCardTemplateFixtures()` recalculado en
 // vivo, que sería una segunda verdad que nunca podría desalinearse del
 // propio archivo que se supone que vigila.
 //
-// No se puede importar la generación de parámetros de esos 61 casos
+// No se puede importar la generación de parámetros de esos 80 casos
 // (`usaFixture`, `chinaFixture`, `officeFixture` no están exportadas; viven
 // dentro de `components/quote-card-template/`, que este frente no toca ni un
 // byte — es el renderer congelado, §1 del plan). Por eso la matriz de abajo
@@ -258,8 +263,91 @@ function officeCases(): LayoutCase[] {
   return cases
 }
 
+// ── COMPRA DIRECTA USA — mismos valores que dealerFixture en card-template-fixtures.ts
+
+const DEALER_20: DealerCardParams = {
+  date: 'Sunday, June 07, 2026',
+  title: '2025 TOYOTA COROLLA LE',
+  asesor: 'Diego Blanco',
+  container: 20,
+  dealerPrice: 65000,
+  fees: 6500,
+  transferPercent: 0.04,
+  transferUsa: 2860,
+  crane: 1200,
+  transport: 9000,
+  hybridExportRemoved: false,
+  hybridExportCost: 1200,
+  commission: 1000,
+  documentation: 700,
+  nationalization: 23000,
+  blueDollar: 12.3,
+  officialDollar: 11.84,
+  totalUsdBlue: 109600,
+  totalUsdNominal: 110460,
+  totalBob: 1348078,
+}
+
+const DEALER_40: DealerCardParams = {
+  ...DEALER_20,
+  container: 40,
+  dealerPrice: 36000,
+  fees: 3600,
+  transferUsa: 1584,
+  transport: 5300,
+  hybridExportCost: 600,
+  nationalization: 14000,
+  totalUsdBlue: 63460,
+  totalUsdNominal: 63984,
+  totalBob: 780563.2,
+}
+
+function dealerCase(
+  label: string,
+  base: DealerCardParams,
+  overrides: Partial<DealerCardParams> = {},
+): LayoutCase {
+  return {
+    label: `dealer: ${label}`,
+    definition: DEALER_CARD_TEMPLATE_V1,
+    context: asCardContext(buildDealerCardContext({ ...base, ...overrides })),
+  }
+}
+
+function dealerCases(): LayoutCase[] {
+  const cases: LayoutCase[] = []
+  for (const exchangeMode of MODES) {
+    for (const showBob of BOOLS) {
+      for (const hideCurrency of BOOLS) {
+        cases.push(
+          dealerCase(
+            `20 Tn modo=${exchangeMode} showBob=${showBob} hideCurrency=${hideCurrency}`,
+            DEALER_20,
+            { exchangeMode, showBob, hideCurrency },
+          ),
+        )
+      }
+    }
+  }
+  cases.push(dealerCase('40 Tn', DEALER_40, { exchangeMode: 'blue' }))
+  cases.push(
+    dealerCase('20 Tn sin export híbrido', DEALER_20, {
+      exchangeMode: 'blue',
+      hybridExportRemoved: true,
+      hybridExportCost: 0,
+    }),
+  )
+  cases.push(
+    dealerCase('20 Tn sin nacionalización', DEALER_20, {
+      exchangeMode: 'blue',
+      nationalization: 0,
+    }),
+  )
+  return cases
+}
+
 function allCases(): LayoutCase[] {
-  return [...usaCases(), ...chinaCases(), ...officeCases()]
+  return [...usaCases(), ...chinaCases(), ...officeCases(), ...dealerCases()]
 }
 
 function renderHtml(
@@ -278,12 +366,12 @@ function tableFromHtml(html: string): HTMLTableElement {
   return table
 }
 
-describe('layoutOf: reconstrucción de la matriz de 61 casos del golden congelado', () => {
+describe('layoutOf: reconstrucción de la matriz de 80 casos del golden congelado', () => {
   const cases = allCases()
 
-  it('reconstruye exactamente los 61 casos del golden', () => {
-    expect(cases.length).toBe(61)
-    expect(Object.keys(golden).length).toBe(61)
+  it('reconstruye exactamente los 80 casos del golden', () => {
+    expect(cases.length).toBe(80)
+    expect(Object.keys(golden).length).toBe(80)
   })
 
   it.each(cases)(

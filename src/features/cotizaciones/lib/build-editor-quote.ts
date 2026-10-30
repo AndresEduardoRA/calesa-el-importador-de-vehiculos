@@ -38,20 +38,24 @@ export function buildEditorQuote(
   const catalog = quote.catalog
   const office = quote.office
 
+  // Compra directa USA no tiene vehículo: ni fotos, ni año, ni lote. El editor
+  // muestra el estado vacío de fotos y el título que puso el asesor.
   const photos =
     source === 'china'
       ? sortedUrls(catalog?.images)
       : source === 'office'
         ? sortedUrls(quote.officeImages?.images)
-        : [
-            vehicle?.image_url,
-            vehicle?.image_url_2,
-            vehicle?.image_url_3,
-            vehicle?.image_url_4,
-            vehicle?.image_url_5,
-          ].filter(
-            (url): url is string => typeof url === 'string' && url !== '',
-          )
+        : source === 'dealer'
+          ? []
+          : [
+              vehicle?.image_url,
+              vehicle?.image_url_2,
+              vehicle?.image_url_3,
+              vehicle?.image_url_4,
+              vehicle?.image_url_5,
+            ].filter(
+              (url): url is string => typeof url === 'string' && url !== '',
+            )
 
   // En el catálogo China el nombre visible es `description` (así lo pintan
   // quote-catalog-card y catalog-detail-body); `model` es un dato secundario.
@@ -61,7 +65,9 @@ export function buildEditorQuote(
       ? (catalog?.description ?? null)
       : source === 'office'
         ? (office?.title ?? null)
-        : (vehicle?.name ?? null)
+        : source === 'dealer'
+          ? null
+          : (vehicle?.name ?? null)
 
   // Una cotización viva cuyo vehículo enlazado está en la papelera: la FK
   // sigue puesta y el embed volvió null (docs/papelera-vehiculos.md §1.4,
@@ -80,7 +86,9 @@ export function buildEditorQuote(
       ? catalog?.year
       : source === 'office'
         ? office?.year
-        : vehicle?.year) ?? null
+        : source === 'dealer'
+          ? null
+          : vehicle?.year) ?? null
 
   // Sólo la subasta USA tiene lote.
   const lot = source === 'usa' ? (vehicle?.lot ?? null) : null

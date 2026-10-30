@@ -3,6 +3,7 @@ import {
   buildOfficePrefillParams,
   buildUsaPrefillParams,
 } from '@/features/cotizaciones/list/lib/prefill-params'
+import { buildDealerEditPrefill } from '@/features/cotizaciones/dealer/lib/dealer-prefill'
 import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/prefill'
 import {
   CHINA_CONSTANT_KEYS,
@@ -157,3 +158,5 @@ export function buildOfficeEditPrefill(
     lead: quote.lead ? { id: quote.lead.id, name: quote.lead.full_name } : null,
   }
 }
+
+export { buildDealerEditPrefill }

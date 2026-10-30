@@ -6,7 +6,10 @@ import {
 import { officeDisplayRate } from '@/features/cotizaciones/office/lib/build-quote-office'
 import { chinaNominalTotalUsd } from '@/features/cotizaciones/china/lib/build-quote-china'
 import { snapNum } from '@/features/cotizaciones/list/components/quote-item/utils'
-import { storedDealerNationalization } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import {
+  storedDealerNationalization,
+  storedDealerPolicyManual,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import { isImportSource } from '@/lib/import-source'
 import type {
   AppraisalAmountLine,
@@ -508,15 +511,21 @@ function buildOfficeAmounts(
 
 /**
  * Compra directa USA — tres tramos, como China: el precio del dealer y el resto
- * del lado Estados Unidos al paralelo, y la nacionalización al oficial. La
- * versión mínima que exige `QuoteAppraisalData.amounts`; el informe de
- * tasación completo de dealer es la Parte B (docs/PLAN.md).
+ * del lado Estados Unidos al paralelo, y la nacionalización al oficial.
+ *
+ * La nacionalización se explica según de dónde salió: por fórmula se abre en
+ * impuestos (GA, IVA, ICE) y despacho, y la base imponible (CIF) se ve aparte,
+ * como en USA; si la póliza se fijó a mano (`policy_manual`) es UN solo número
+ * y no hay base ni impuestos que mostrar —las columnas de impuestos están en
+ * `NULL`—, y el informe lo dice.
  */
 function buildDealerAmounts(
   quote: QuoteDetail,
   opts: BuildAmountsOpts,
 ): AppraisalAmounts {
+  const snap = quote.constants_snapshot
   const nationalization = storedDealerNationalization(quote)
+  const manual = storedDealerPolicyManual(quote)
 
   const originItems: AppraisalAmountLine[] = [
     { label: 'Fee / tax del dealer', amountUsd: quote.computed_fees ?? 0 },
@@ -535,6 +544,43 @@ function buildDealerAmounts(
     { label: 'Documentación', amountUsd: quote.documentation },
   ]
 
+  const nationalizationItems: AppraisalAmountLine[] = manual
+    ? [
+        {
+          label: 'Nacionalización (póliza manual)',
+          amountUsd: nationalization,
+          hint: 'fijada a mano',
+        },
+      ]
+    : [
+        {
+          label: 'Gravamen arancelario',
+          amountUsd: quote.computed_tax_ga ?? 0,
+          hint: pctLabel(snapNum(snap, 'ga_percent')),
+        },
+        {
+          label: 'IVA',
+          amountUsd: quote.computed_tax_iva ?? 0,
+          hint: pctLabel(snapNum(snap, 'iva_percent')),
+        },
+        {
+          label: 'ICE',
+          amountUsd: quote.computed_tax_ice ?? 0,
+          hint: pctLabel(snapNum(snap, 'ice_percent')),
+        },
+        {
+          label: 'Factura de garaje',
+          amountUsd: snapNum(snap, 'policy_garage_invoice'),
+        },
+        { label: 'Agencia', amountUsd: snapNum(snap, 'policy_agencia') },
+        { label: 'Gas y SAO', amountUsd: snapNum(snap, 'policy_gas_and_sao') },
+        {
+          label: 'Factura de venta',
+          amountUsd: snapNum(snap, 'policy_sales_invoice'),
+        },
+        { label: 'Almacenaje', amountUsd: snapNum(snap, 'policy_storage') },
+      ]
+
   const drafts: DraftTramo[] = [
     {
       key: 'compra',
@@ -542,7 +588,18 @@ function buildDealerAmounts(
       note: 'compra directa',
       rateBasis: 'parallel',
       nominalUsd: quote.auction,
-      items: [{ label: 'Precio del dealer', amountUsd: quote.auction }],
+      items: [
+        { label: 'Precio del dealer', amountUsd: quote.auction },
+        ...(quote.fob_or_msrp > 0
+          ? [
+              {
+                label: 'Valor de tabla (base de la póliza)',
+                amountUsd: quote.fob_or_msrp,
+                informational: true,
+              },
+            ]
+          : []),
+      ],
     },
     {
       key: 'origen',
@@ -555,12 +612,41 @@ function buildDealerAmounts(
     {
       key: 'poliza',
       label: 'Nacionalización',
-      note: 'impuestos y despacho, en un solo número',
+      note: manual
+        ? 'póliza fijada a mano, en un solo número'
+        : 'impuestos y despacho',
       rateBasis: 'official',
       nominalUsd: nationalization,
-      items: [{ label: 'Nacionalización', amountUsd: nationalization }],
+      items: nationalizationItems,
     },
   ]
+
+  // La base imponible sólo existe si la póliza salió de la fórmula; con la
+  // manual no se calculó ningún CIF (`computed_cif` es NULL).
+  const fobRaw = quote.fob_or_msrp > 0 ? quote.fob_or_msrp : quote.auction
+  const fobBase = fobRaw * snapNum(snap, 'gasoline_dp_factor')
+  const taxBase: AppraisalTaxBase | null = manual
+    ? null
+    : {
+        label: 'Base imponible (CIF)',
+        amountUsd: quote.computed_cif ?? 0,
+        note: 'El IVA y el ICE se calculan sobre el CIF más el GA, no sobre el CIF solo.',
+        parts: [
+          { label: 'Valor de tabla ajustado', amountUsd: fobBase },
+          {
+            label: 'Seguro',
+            amountUsd: fobBase * snapNum(snap, 'sure_percent'),
+            hint: pctLabel(snapNum(snap, 'sure_percent')),
+          },
+          { label: 'Flete marítimo', amountUsd: snapNum(snap, 'flete') },
+          { label: 'Gastos de puerto', amountUsd: snapNum(snap, 'gto_pto') },
+          {
+            label: 'Gastos de garaje',
+            amountUsd: snapNum(snap, 'gto_garage'),
+          },
+          { label: 'Utilidad', amountUsd: snapNum(snap, 'utility') },
+        ],
+      }
 
   const isOfficialBasis = opts.exchangeMode === 'official'
   return finalize({
@@ -571,7 +657,7 @@ function buildDealerAmounts(
       ? (quote.computed_total_usd ?? 0)
       : (quote.computed_total_usd_blue ?? 0),
     storedTotalBob: quote.computed_total_bob ?? 0,
-    taxBase: null,
+    taxBase,
     aside: null,
   })
 }

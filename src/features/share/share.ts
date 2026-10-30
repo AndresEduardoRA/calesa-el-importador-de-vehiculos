@@ -1,5 +1,9 @@
 import { toZonedTime } from 'date-fns-tz'
-import type { ShareableQuote, ShareLinkedVehicle } from './quote-share'
+import type {
+  ShareableQuote,
+  ShareLinkedVehicle,
+  ShareSummary,
+} from './quote-share'
 import type { Network } from './social'
 import { DEFAULT_YARD_TZ } from '@/lib/dates'
 
@@ -101,6 +105,28 @@ function buildLinkedVehicleText(
   return lines.join('\n')
 }
 
+/**
+ * Texto de una cotización sin vehículo (Compra directa USA): el título que
+ * puso el asesor, el contenedor, los rubros con el total y el asesor. Nada de
+ * URL, lote ni subasta.
+ */
+function buildSummaryText(
+  quote: ShareableQuote,
+  summary: ShareSummary,
+  advisorName: string | null,
+): string {
+  const lines: string[] = [
+    ...(quote.title ? [quote.title] : []),
+    summary.heading,
+    ...summary.lines,
+    ...(summary.footer ? [summary.footer] : []),
+  ]
+  if (advisorName) {
+    lines.push(`Asesor: ${advisorName}`)
+  }
+  return lines.join('\n')
+}
+
 export function buildVehicleText(
   quote: ShareableQuote,
   zoneKey: ShareZoneKey = 'bolivia',
@@ -111,7 +137,9 @@ export function buildVehicleText(
   if (!v) {
     const linked = quote.linkedVehicle
     if (!linked) {
-      return quote.title ?? 'Sin vehículo'
+      return quote.summary
+        ? buildSummaryText(quote, quote.summary, advisorName)
+        : (quote.title ?? 'Sin vehículo')
     }
     return buildLinkedVehicleText(quote, linked, advisorName)
   }

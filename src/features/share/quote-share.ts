@@ -15,6 +15,21 @@ export type ShareLinkedVehicle = {
 }
 
 /**
+ * El resumen en texto de una cotización que no tiene vehículo del que sacar
+ * datos (Compra directa USA): lo arma el dominio con sus rubros y total, y
+ * `buildVehicleText` lo pone en el lugar de la ficha. Va ya formateado: `share/`
+ * no sabe qué es un contenedor ni una póliza.
+ */
+export type ShareSummary = {
+  /** Encabezado, ej. «1 VEHÍCULO CONTENEDOR DE 20 TN». */
+  heading: string
+  /** Una línea por rubro y la del total, ej. «Grúa: $1,200». */
+  lines: string[]
+  /** Cierre opcional, ej. la nota del total. */
+  footer?: string
+}
+
+/**
  * Forma mínima y neutral de una cotización que necesita la capa de compartir
  * (texto, imagen y social art). Es un subconjunto estructural: el dominio
  * (`cotizaciones`) pasa su `QuoteWithLinks`, que es asignable a este tipo.
@@ -36,6 +51,11 @@ export type ShareableQuote = {
    * subasta) es `null`; `undefined`/`null` = no hay o aún no se cargó.
    */
   linkedVehicle?: ShareLinkedVehicle | null | undefined
+  /**
+   * Resumen en texto cuando no hay ningún vehículo (Compra directa USA). Sólo
+   * se usa si `vehicle` y `linkedVehicle` faltan.
+   */
+  summary?: ShareSummary | null | undefined
   vehicle: {
     id: string
     name: string

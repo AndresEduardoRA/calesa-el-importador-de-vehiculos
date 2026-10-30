@@ -1,0 +1,288 @@
+import type {
+  QuoteExportData,
+  QuoteGroup,
+  QuoteLineItem,
+} from '@/features/share/quote-export'
+import type { ShareSummary } from '@/features/share/quote-share'
+import type {
+  ExchangeMode,
+  QuoteWithLinks,
+} from '@/features/cotizaciones/types'
+import {
+  FALLBACK_QUOTE_EXCHANGE_LABELS,
+  type QuoteExchangeLabels,
+} from '@/features/configuracion/lib/quote-settings'
+import {
+  buildDealerCardContext,
+  type DealerCardContext,
+  type DealerCardParams,
+} from '@/features/cotizaciones/lib/card-context/dealer'
+import {
+  storedDealerHybridRemoved,
+  storedDealerNationalization,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import { formatAdvisorName } from '@/features/cotizaciones/utils'
+
+/**
+ * Los datos de exportación de una Compra directa USA: la tarjeta (vía
+ * `buildDealerCardContext`, que es lo que pinta `QuoteCard`), los grupos de pago
+ * que lee el resto de Compartir y el resumen en texto.
+ *
+ * Una sola fuente de textos: los rubros y sus descripciones son los del bloque
+ * de la hoja COTIZACIÓN del Excel oficial (filas 80-111) y los mismos que lleva
+ * la plantilla `seed/dealer.ts`; cambiar uno obliga a cambiar el otro.
+ */
+
+const COPY = {
+  category: 'COTIZACIÓN VEHÍCULOS DEALER EEUU - BOL',
+  totalLabel: 'TOTAL DÓLARES (APROX.)',
+  totalNote: 'Todo con papeles, fuera de Aduana Nacional Cochabamba',
+  disclaimer:
+    'Nota: Esta es una cotización referencial. Los valores deben ajustarse según el tipo de cambio del día que se realicen los pagos.',
+  plazoPrimero: '2 días',
+  plazoSegundo: '7 días',
+  plazoNacionalizacion: '4 meses (aprox.)',
+} as const
+
+/** «1 VEHÍCULO CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN». */
+export function dealerContainerTitle(container: number): string {
+  return container === 40
+    ? '2 VEHÍCULOS CONTENEDOR DE 40 TN'
+    : '1 VEHÍCULO CONTENEDOR DE 20 TN'
+}
+
+function fmtQuoteDate(createdAt: string): string {
+  return new Date(createdAt).toLocaleDateString('es-BO', {
+    timeZone: 'America/La_Paz',
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  })
+}
+
+/**
+ * Los números de la tarjeta a partir de las columnas de la fila. Es el único
+ * lugar que lee `quotes` para esta tarjeta, así que el export, el contexto de la
+ * plantilla y el texto de Compartir no pueden divergir.
+ */
+export function dealerCardParamsFromQuote(
+  quote: QuoteWithLinks,
+  opts: {
+    title: string
+    advisorName?: string | null | undefined
+    exchangeMode: ExchangeMode
+    live?: boolean | undefined
+    exchangeLabels?: QuoteExchangeLabels | undefined
+  },
+): DealerCardParams {
+  const removed = storedDealerHybridRemoved(quote)
+  return {
+    date: fmtQuoteDate(quote.created_at),
+    title: opts.title,
+    asesor:
+      opts.advisorName ??
+      quote.creator?.full_name ??
+      quote.creator?.handle ??
+      '—',
+    container: quote.dealer_container ?? 20,
+    dealerPrice: quote.auction,
+    fees: quote.computed_fees ?? 0,
+    transferPercent: quote.transfer_percent,
+    transferUsa: quote.computed_transfer_usa ?? 0,
+    crane: quote.crane,
+    transport: quote.transport,
+    hybridExportRemoved: removed,
+    hybridExportCost: removed ? 0 : quote.hybrid_export_cost,
+    commission: quote.commission,
+    documentation: quote.documentation,
+    nationalization: storedDealerNationalization(quote),
+    blueDollar: quote.blue_dollar,
+    officialDollar: quote.official_dollar,
+    totalUsdBlue: quote.computed_total_usd_blue ?? 0,
+    totalUsdNominal: quote.computed_total_usd ?? 0,
+    totalBob: quote.computed_total_bob ?? 0,
+    exchangeMode: opts.exchangeMode,
+    showBob: quote.show_bob,
+    hideCurrency: opts.live ?? false,
+    ...(opts.exchangeLabels ? { exchangeLabels: opts.exchangeLabels } : {}),
+  }
+}
+
+type Line = Pick<QuoteLineItem, 'label' | 'value' | 'description'>
+
+/** Los rubros de cada bloque, en el orden del Excel; el que vale 0 no aparece
+ * (lo mismo que hacen los `hideWhen` de la plantilla). */
+function blocks(p: DealerCardParams): {
+  primero: Line[]
+  segundo: Line[]
+  nacionalizacion: Line[]
+} {
+  const keep = (lines: Line[]) => lines.filter((l) => l.value > 0)
+  return {
+    primero: [
+      {
+        label: 'Precio Dealer',
+        value: p.dealerPrice,
+        description: 'Costo de la compra en dealer USA',
+      },
+      ...keep([
+        {
+          label: 'Fees y/o tax',
+          value: p.fees,
+          description: 'Tarifas del dealer USA, aprox.',
+        },
+        {
+          label: 'Transferencia a USA',
+          value: p.transferUsa,
+          description: `Comisión giro ${Math.round(p.transferPercent * 100)}%`,
+        },
+      ]),
+    ],
+    segundo: keep([
+      {
+        label: 'Grúa',
+        value: p.crane,
+        description: 'Traslado al puerto USA',
+      },
+      {
+        label: 'Export. Hybrid o Electric',
+        value: p.hybridExportRemoved ? 0 : p.hybridExportCost,
+        description: 'Trámite en USA',
+      },
+      {
+        label: 'Transporte',
+        value: p.transport,
+        description: 'USA - Chile / Chile - Bolivia Cbba.',
+      },
+      {
+        label: 'Comisión',
+        value: p.commission,
+        description: 'Servicio de logística',
+      },
+      {
+        label: 'Documentación de ingreso',
+        value: p.documentation,
+        description: 'Facturas y documento de ingreso',
+      },
+    ]),
+    nacionalizacion: keep([
+      {
+        label: 'Nacionalización',
+        value: p.nationalization,
+        description: 'Póliza y gastos aduaneros',
+      },
+    ]),
+  }
+}
+
+/** El contexto de la plantilla `dealer` para una cotización del listado. */
+export function buildDealerCardContextFromQuote(
+  quote: QuoteWithLinks,
+  opts: Parameters<typeof dealerCardParamsFromQuote>[1],
+): DealerCardContext {
+  return buildDealerCardContext(dealerCardParamsFromQuote(quote, opts))
+}
+
+/**
+ * `QuoteExportData` de una compra directa. Los grupos repiten los tres bloques
+ * de la tarjeta (paralelo 2 días · paralelo 7 días · oficial 4 meses); el total
+ * es el del Excel (en dólar paralelo) y el oficial es la suma nominal.
+ */
+export function buildDealerExportData(
+  quoteId: string,
+  p: DealerCardParams,
+): QuoteExportData {
+  const labels = p.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS
+  const b = blocks(p)
+  const toItems = (lines: Line[]): QuoteLineItem[] =>
+    lines.map((l) => ({ ...l }))
+
+  const allGroups: QuoteGroup[] = [
+    {
+      items: toItems(b.primero),
+      tipoCambio: labels.blue,
+      rate: p.blueDollar,
+      plazo: COPY.plazoPrimero,
+      accent: 'parallel',
+      defaultValueAccent: 'green',
+    },
+    {
+      items: toItems(b.segundo),
+      tipoCambio: labels.blue,
+      rate: p.blueDollar,
+      plazo: COPY.plazoSegundo,
+      accent: 'parallel',
+      defaultValueAccent: 'yellow',
+      exchangeColor: 'yellow',
+      plazoColor: 'yellow',
+    },
+    {
+      items: toItems(b.nacionalizacion),
+      tipoCambio: labels.official,
+      rate: p.officialDollar,
+      plazo: COPY.plazoNacionalizacion,
+      accent: 'official',
+      defaultValueAccent: 'orange',
+    },
+  ]
+  const groups = allGroups.filter((g) => g.items.length > 0)
+
+  return {
+    quoteId,
+    date: p.date,
+    category: COPY.category,
+    title: p.title,
+    asesor: formatAdvisorName(p.asesor, 'first-two-initials'),
+    groups,
+    totalUsd: p.totalUsdBlue,
+    totalUsdOfficial: p.totalUsdNominal,
+    totalBob: p.totalBob,
+    exchangeMode: p.exchangeMode,
+    showBob: p.showBob,
+    hideCurrency: p.hideCurrency,
+    totalNote: COPY.totalNote,
+    disclaimer: COPY.disclaimer,
+    // Requeridos por el tipo compartido aunque esta tarjeta no tiene garantía.
+    garantiaLabel: COPY.totalLabel,
+    garantiaValue: Math.round(p.totalUsdBlue),
+    showParticipationGuarantee: false,
+  }
+}
+
+const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
+
+/**
+ * El resumen que Compartir pone en el texto de una compra directa, que no tiene
+ * vehículo del que sacar datos: el contenedor, los rubros por bloque y el total.
+ */
+export function buildDealerShareSummary(p: DealerCardParams): ShareSummary {
+  const b = blocks(p)
+  const line = (l: Line) => `${l.label}: ${usd(l.value)}`
+  return {
+    heading: dealerContainerTitle(p.container),
+    lines: [
+      ...b.primero.map(line),
+      ...b.segundo.map(line),
+      ...b.nacionalizacion.map(line),
+      `${COPY.totalLabel}: ${usd(p.totalUsdBlue)}`,
+    ],
+    footer: COPY.totalNote,
+  }
+}
+
+/** El resumen de Compartir a partir de una cotización del listado. `null` si no
+ * es una compra directa: ningún otro origen lo necesita (tienen vehículo). */
+export function dealerShareSummaryOf(
+  quote: QuoteWithLinks,
+): ShareSummary | null {
+  if (quote.import_source !== 'dealer') {
+    return null
+  }
+  return buildDealerShareSummary(
+    dealerCardParamsFromQuote(quote, {
+      title: quote.title ?? '',
+      exchangeMode: quote.exchange_mode ?? 'blue',
+    }),
+  )
+}

@@ -413,3 +413,12 @@ export function storedDealerPolicyManual(row: {
   const snap = row.constants_snapshot as Record<string, unknown> | null
   return snap?.['policy_manual'] === true
 }
+
+/** `true` si la compra directa guardada tiene el export híbrido quitado (el
+ * vehículo no es híbrido ni eléctrico). */
+export function storedDealerHybridRemoved(row: {
+  constants_snapshot: unknown
+}): boolean {
+  const snap = row.constants_snapshot as Record<string, unknown> | null
+  return snap?.['hybrid_export_removed'] === true
+}

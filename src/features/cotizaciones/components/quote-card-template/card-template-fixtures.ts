@@ -6,9 +6,14 @@ import { QuoteCard } from './quote-card'
 import { buildUsaCardContext } from '@/features/cotizaciones/lib/card-context/usa'
 import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
 import { buildOfficeCardContext } from '@/features/cotizaciones/lib/card-context/office'
+import {
+  buildDealerCardContext,
+  type DealerCardParams,
+} from '@/features/cotizaciones/lib/card-context/dealer'
 import { USA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/usa'
 import { CHINA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/china'
 import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/office'
+import { DEALER_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
 
 // ─────────────────────────────────────────────────────────────────────────
 // La MISMA matriz de casos de `card-template-parity.test.ts` (docs/
@@ -275,6 +280,99 @@ function officeFixtures(): Fixture[] {
   return fixtures
 }
 
+// ── COMPRA DIRECTA USA ───────────────────────────────────────────────────
+// Los dos dorados de la hoja COTIZACIÓN del Excel oficial (TCO 11,84 · TCP
+// 12,30, póliza manual): 20 Tn con dealer 65.000 → 109.600 y 40 Tn con dealer
+// 36.000 → 63.460.
+
+const DEALER_20: DealerCardParams = {
+  date: 'Sunday, June 07, 2026',
+  title: '2025 TOYOTA COROLLA LE',
+  asesor: 'Diego Blanco',
+  container: 20,
+  dealerPrice: 65000,
+  fees: 6500,
+  transferPercent: 0.04,
+  transferUsa: 2860,
+  crane: 1200,
+  transport: 9000,
+  hybridExportRemoved: false,
+  hybridExportCost: 1200,
+  commission: 1000,
+  documentation: 700,
+  nationalization: 23000,
+  blueDollar: 12.3,
+  officialDollar: 11.84,
+  totalUsdBlue: 109600,
+  totalUsdNominal: 110460,
+  totalBob: 1348078,
+}
+
+const DEALER_40: DealerCardParams = {
+  ...DEALER_20,
+  container: 40,
+  dealerPrice: 36000,
+  fees: 3600,
+  transferUsa: 1584,
+  transport: 5300,
+  hybridExportCost: 600,
+  nationalization: 14000,
+  totalUsdBlue: 63460,
+  totalUsdNominal: 63984,
+  totalBob: 780563.2,
+}
+
+function dealerFixture(
+  label: string,
+  base: DealerCardParams,
+  overrides: Partial<DealerCardParams> = {},
+): Fixture {
+  const html = renderToStaticMarkup(
+    QuoteCard({
+      definition: DEALER_CARD_TEMPLATE_V1,
+      context: asCardContext(buildDealerCardContext({ ...base, ...overrides })),
+    }),
+  )
+  return { label: `dealer: ${label}`, html }
+}
+
+function dealerFixtures(): Fixture[] {
+  const fixtures: Fixture[] = []
+  for (const exchangeMode of MODES) {
+    for (const showBob of BOOLS) {
+      for (const hideCurrency of BOOLS) {
+        fixtures.push(
+          dealerFixture(
+            `20 Tn modo=${exchangeMode} showBob=${showBob} hideCurrency=${hideCurrency}`,
+            DEALER_20,
+            { exchangeMode, showBob, hideCurrency },
+          ),
+        )
+      }
+    }
+  }
+  fixtures.push(dealerFixture('40 Tn', DEALER_40, { exchangeMode: 'blue' }))
+  fixtures.push(
+    dealerFixture('20 Tn sin export híbrido', DEALER_20, {
+      exchangeMode: 'blue',
+      hybridExportRemoved: true,
+      hybridExportCost: 0,
+    }),
+  )
+  fixtures.push(
+    dealerFixture('20 Tn sin nacionalización', DEALER_20, {
+      exchangeMode: 'blue',
+      nationalization: 0,
+    }),
+  )
+  return fixtures
+}
+
 export function buildCardTemplateFixtures(): Fixture[] {
-  return [...usaFixtures(), ...chinaFixtures(), ...officeFixtures()]
+  return [
+    ...usaFixtures(),
+    ...chinaFixtures(),
+    ...officeFixtures(),
+    ...dealerFixtures(),
+  ]
 }

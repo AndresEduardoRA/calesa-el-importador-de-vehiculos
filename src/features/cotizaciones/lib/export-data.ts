@@ -6,6 +6,11 @@ import {
 } from '@/features/cotizaciones/usa/lib/export-data'
 import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
 import { buildOfficeCardContext } from '@/features/cotizaciones/lib/card-context/office'
+import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
+import {
+  buildDealerExportData,
+  dealerCardParamsFromQuote,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer-export-data'
 import type { QuoteExportData } from '@/features/share/quote-export'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import type {
@@ -46,7 +51,7 @@ function advisorOf(
 
 /**
  * Ensambla el `QuoteExportData` de una cotización del listado, eligiendo el
- * builder USA, China u Oficina según `import_source` y aplicando `hideCurrency`
+ * builder USA, China, Oficina o Compra directa según `import_source` y aplicando `hideCurrency`
  * (live).
  *
  * Además arma el `cardContext` (docs/plantillas-cotizacion.md §4) del mismo
@@ -77,30 +82,25 @@ export function buildAccordionExportData(
 ): QuoteExportData {
   const title = (quote.title ?? quote.vehicle?.name ?? '‎').toUpperCase()
 
-  // Compra directa USA todavía no tiene tarjeta ni export (Parte B,
-  // docs/PLAN.md): datos mínimos y SIN plantilla, así `resolveExportTemplate`
-  // muestra «tarjeta no disponible» en vez de caer en el armador de USA y
-  // pintar una tarjeta de subasta con los números de un dealer.
+  // Compra directa USA: no tiene vehículo ni snapshot, lee columnas planas
+  // (`dealerCardParamsFromQuote`) y su tarjeta es la plantilla `dealer`.
   if (quote.import_source === 'dealer') {
-    return {
-      quoteId: quote.id,
-      date: fmtQuoteDate(quote.created_at),
-      category: 'COMPRA DIRECTA USA',
+    const params = dealerCardParamsFromQuote(quote, {
       title,
-      asesor: advisorOf(quote, advisorName),
-      groups: [],
-      totalUsd: quote.computed_total_usd_blue ?? 0,
-      totalUsdOfficial: quote.computed_total_usd ?? 0,
-      totalBob: quote.computed_total_bob ?? 0,
+      advisorName,
       exchangeMode: resolvedExchangeMode,
-      showBob: quote.show_bob,
-      totalNote: '',
-      disclaimer: '',
-      garantiaLabel: '',
-      garantiaValue: 0,
-      showParticipationGuarantee: false,
-      hideCurrency: live,
-      cardDefinition: null,
+      live,
+      exchangeLabels,
+    })
+    return {
+      ...buildDealerExportData(quote.id, params),
+      cardDefinition,
+      cardContext: {
+        ...buildDealerCardContext(params),
+        exchange_label_official: exchangeLabels.official,
+        exchange_label_blue: exchangeLabels.blue,
+        exchange_label_unified: exchangeLabels.unified,
+      },
     }
   }
 
