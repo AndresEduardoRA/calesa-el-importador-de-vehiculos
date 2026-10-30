@@ -9,7 +9,20 @@ import {
   normalizedVinOrNull,
 } from '@/features/vehiculos/lib/duplicate-detection'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
+import {
+  classifyUpdateError,
+  updateBlockFor,
+  type UpdateActor,
+} from '@/features/vehiculos/lib/update-failure'
+import {
+  explainZeroRowUpdate,
+  getUpdateActor,
+} from '@/features/vehiculos/queries/vehicle-update-access'
 import { recalculateUsaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
+import type {
+  UpdateVehicleResult,
+  VehicleUpdateBlock,
+} from '@/features/vehiculos/types'
 import type { Vehicle, AuctionPlatform } from '@/types/database'
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -47,39 +60,118 @@ function readSaleFlags(formData: FormData): string[] {
 export type LookupVehicle = Pick<
   Vehicle,
   'id' | 'lot' | 'name' | 'image_url' | 'auction_end_at'
+> & {
+  /**
+   * Por qué la base NO le va a dejar a quien consulta actualizar este vehículo
+   * (lo cargó otro asesor, o su cuenta está bloqueada). Lo calcula el servidor
+   * con la misma regla de la policy `"vehicles: editar"`, así el panel del
+   * cotizador no ofrece «Actualizar» a quien va a recibir un rechazo.
+   */
+  updateBlock?: VehicleUpdateBlock
+  /** La fila no tiene `platform` (legada o de alta manual): el índice único no la protege. */
+  platformUnknown?: true
+}
+
+const LOOKUP_COLUMNS =
+  'id, lot, name, image_url, auction_end_at, created_by, platform'
+
+type LookupRow = Pick<
+  Vehicle,
+  | 'id'
+  | 'lot'
+  | 'name'
+  | 'image_url'
+  | 'auction_end_at'
+  | 'created_by'
+  | 'platform'
 >
 
-const LOOKUP_COLUMNS = 'id, lot, name, image_url, auction_end_at'
+/** La fila de la base → lo que viaja al cliente (sin `created_by` ni `platform`). */
+function toLookupVehicle(
+  row: LookupRow,
+  actor: UpdateActor | null,
+): LookupVehicle {
+  const block = actor ? updateBlockFor(actor, row.created_by) : undefined
+  return {
+    id: row.id,
+    lot: row.lot,
+    name: row.name,
+    image_url: row.image_url,
+    auction_end_at: row.auction_end_at,
+    ...(block ? { updateBlock: block } : {}),
+    ...(row.platform == null ? { platformUnknown: true as const } : {}),
+  }
+}
+
+interface LookupResult {
+  vehicle: LookupVehicle | null
+  /** Dos vehículos vivos con ese lote y no hay forma de elegir sin la URL. */
+  ambiguous?: true
+  error?: string
+}
 
 // `lot` por sí solo no es único entre plataformas (índice único real es
 // (platform, lot), ver migración 20260901080000_vehicles_platform.sql). Si
 // el caller conoce la plataforma (URL pegada resuelta con
 // `detectPlatformFromUrl`), pasarla acota la búsqueda y evita el falso
-// positivo de devolver el vehículo de la otra plataforma. Sin plataforma
-// (lote suelto, sin URL) sigue siendo ambiguo — no hay forma honesta de
-// resolverlo sin esa evidencia.
+// positivo de devolver el vehículo de la otra plataforma.
+//
+// Sin plataforma (lote suelto, sin URL) puede haber dos filas vivas, una de
+// Copart y otra de IAAI: antes el `.maybeSingle()` fallaba y el panel decía
+// «no se pudo comprobar», sin salida. Ahora se devuelve `ambiguous` y el panel
+// pide la URL, que es justamente lo que lo desambigua.
+//
+// Con plataforma, además de la fila exacta se mira la que no tiene
+// plataforma (legada o de alta manual): el índice no la protege (NULL no choca
+// con NULL) y, filtrando sólo por `platform = X`, era invisible: el alta creaba
+// un duplicado en silencio.
 export async function lookupVehicleByLot(
   lot: string,
   platform?: AuctionPlatform,
-): Promise<{ vehicle: LookupVehicle | null; error?: string }> {
+): Promise<LookupResult> {
   const clean = lot.trim()
   if (!clean) {
     return { vehicle: null }
   }
   const supabase = await createClient()
-  let query = supabase
-    .from('vehicles')
-    .select(LOOKUP_COLUMNS)
-    .eq('lot', clean)
-    .is('deleted_at', null)
+  const actor = await getUpdateActor()
+
+  const base = () =>
+    supabase
+      .from('vehicles')
+      .select(LOOKUP_COLUMNS)
+      .eq('lot', clean)
+      .is('deleted_at', null)
+
   if (platform) {
-    query = query.eq('platform', platform)
+    // El índice único (platform, lot) garantiza a lo sumo una fila exacta.
+    const exact = await base().eq('platform', platform).maybeSingle()
+    if (exact.error) {
+      return { vehicle: null, error: exact.error.message }
+    }
+    if (exact.data) {
+      return { vehicle: toLookupVehicle(exact.data, actor) }
+    }
+    const legacy = await base().is('platform', null).limit(2)
+    if (legacy.error) {
+      return { vehicle: null, error: legacy.error.message }
+    }
+    const rows = legacy.data ?? []
+    if (rows.length > 1) {
+      return { vehicle: null, ambiguous: true }
+    }
+    return { vehicle: rows[0] ? toLookupVehicle(rows[0], actor) : null }
   }
-  const { data, error } = await query.maybeSingle()
+
+  const { data, error } = await base().limit(2)
   if (error) {
     return { vehicle: null, error: error.message }
   }
-  return { vehicle: data }
+  const rows = data ?? []
+  if (rows.length > 1) {
+    return { vehicle: null, ambiguous: true }
+  }
+  return { vehicle: rows[0] ? toLookupVehicle(rows[0], actor) : null }
 }
 
 // ── Lookup vehicle by pasted URL (capa 1 de duplicados) ─────────────────────
@@ -105,27 +197,20 @@ export async function lookupVehicleBySourceUrl(
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('vehicles')
-    .select(`${LOOKUP_COLUMNS}, source_url`)
-    .ilike('source_url', `%${host}%`)
-    .is('deleted_at', null)
+  const [actor, { data, error }] = await Promise.all([
+    getUpdateActor(),
+    supabase
+      .from('vehicles')
+      .select(`${LOOKUP_COLUMNS}, source_url`)
+      .ilike('source_url', `%${host}%`)
+      .is('deleted_at', null),
+  ])
   if (error) {
     return { vehicle: null, error: error.message }
   }
 
   const match = findSourceUrlMatch(sourceUrl, data ?? [])
-  return {
-    vehicle: match
-      ? {
-          id: match.id,
-          lot: match.lot,
-          name: match.name,
-          image_url: match.image_url,
-          auction_end_at: match.auction_end_at,
-        }
-      : null,
-  }
+  return { vehicle: match ? toLookupVehicle(match, actor) : null }
 }
 
 // ── Lookup vehicle by VIN (capa 2 de duplicados) ─────────────────────────────
@@ -150,16 +235,19 @@ export async function lookupVehicleByVin(
     return { vehicle: null }
   }
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('vehicles')
-    .select(LOOKUP_COLUMNS)
-    .eq('vin', clean)
-    .is('deleted_at', null)
-    .maybeSingle()
+  const [actor, { data, error }] = await Promise.all([
+    getUpdateActor(),
+    supabase
+      .from('vehicles')
+      .select(LOOKUP_COLUMNS)
+      .eq('vin', clean)
+      .is('deleted_at', null)
+      .maybeSingle(),
+  ])
   if (error) {
     return { vehicle: null, error: error.message }
   }
-  return { vehicle: data }
+  return { vehicle: data ? toLookupVehicle(data, actor) : null }
 }
 
 // ── Fetch vehicle for editing in the quote wizard ──────────────────────────
@@ -197,6 +285,7 @@ export async function fetchVehicleById(id: string): Promise<{
   auction_date?: string | undefined
   auction_end_at?: string | undefined
   auction_note?: string | undefined
+  yard_time_zone?: string | undefined
   sale_status?: string | undefined
   sale_flags?: string[] | undefined
 }> {
@@ -204,7 +293,7 @@ export async function fetchVehicleById(id: string): Promise<{
   const { data, error } = await supabase
     .from('vehicles')
     .select(
-      'lot, name, vin, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, auction_note, sale_status, sale_flags',
+      'lot, name, vin, year, transmission, color, mileage, location, engine_type, cylinders, drivetrain, fuel_type, has_key, title_code, run_and_drive, buy_now_price, estimated_retail_value, primary_damage, secondary_damage, vehicle_type, body_style, image_url, image_url_2, image_url_3, image_url_4, image_url_5, source_url, auction_date, auction_end_at, auction_note, yard_time_zone, sale_status, sale_flags',
     )
     .eq('id', id)
     .is('deleted_at', null)
@@ -251,6 +340,7 @@ export async function fetchVehicleById(id: string): Promise<{
     auction_date: data.auction_date ?? undefined,
     auction_end_at: data.auction_end_at ?? undefined,
     auction_note: data.auction_note ?? undefined,
+    yard_time_zone: data.yard_time_zone ?? undefined,
     sale_status: data.sale_status ?? undefined,
     sale_flags: data.sale_flags ?? undefined,
   }
@@ -261,7 +351,8 @@ export async function fetchVehicleById(id: string): Promise<{
 export async function updateVehicleFromForm(
   id: string,
   formData: FormData,
-): Promise<{ error?: string }> {
+  platformHint?: AuctionPlatform,
+): Promise<UpdateVehicleResult> {
   const supabase = await createClient()
   const user = await getSessionUser(supabase)
   if (!user) {
@@ -297,6 +388,10 @@ export async function updateVehicleFromForm(
   const hasKey = hkRaw === 'true' ? true : hkRaw === 'false' ? false : null
 
   const sourceUrlValue = fd('source_url')
+  // La plataforma sale de la URL; sin URL, de la pista del scrape. Si ninguna
+  // la deduce NO se escribe: antes un `null` borraba la plataforma conocida y
+  // con ella la protección del índice único (NULL no choca con NULL).
+  const platform = detectPlatformFromUrl(sourceUrlValue) ?? platformHint ?? null
 
   const { data, error } = await supabase
     .from('vehicles')
@@ -323,7 +418,7 @@ export async function updateVehicleFromForm(
       image_url_4: fd('image_url_4'),
       image_url_5: fd('image_url_5'),
       source_url: sourceUrlValue,
-      platform: detectPlatformFromUrl(sourceUrlValue),
+      ...(platform ? { platform } : {}),
       auction_date: fd('auction_date'),
       auction_end_at: fd('auction_end_at'),
       yard_time_zone: fd('yard_time_zone'),
@@ -344,19 +439,22 @@ export async function updateVehicleFromForm(
     .maybeSingle()
 
   if (error) {
-    if (error.code === '23505') {
+    const reason = classifyUpdateError(error)
+    if (reason === 'duplicate_lot') {
       return {
+        reason,
         error:
           'Ya existe otro vehículo con ese lote y esa plataforma. Revisá el lote antes de guardar.',
       }
     }
-    return { error: error.message }
+    // El resto (incluido H2: el mensaje ya nombra la fase y el requisito) se
+    // muestra tal cual lo dijo la base.
+    return { error: error.message, ...(reason ? { reason } : {}) }
   }
   if (!data) {
-    return {
-      error:
-        'Este vehículo fue eliminado del inventario y ya no se puede actualizar.',
-    }
+    // 0 filas sin error: la RLS no avisa. Papelera, otro dueño y perfil
+    // bloqueado dan lo mismo; se relee para decir cuál es.
+    return explainZeroRowUpdate(id)
   }
   await recalculateUsaVehiclePublicPrice(id)
   revalidatePath(`/vehiculos/usa/${id}`)
@@ -371,6 +469,7 @@ export async function updateVehicleFromForm(
 export async function createVehicleFromForm(
   formData: FormData,
   sourceUrl?: string,
+  platformHint?: AuctionPlatform,
 ): Promise<{ id?: string; error?: string }> {
   const supabase = await createClient()
   const user = await getSessionUser(supabase)
@@ -445,7 +544,9 @@ export async function createVehicleFromForm(
       vehicle_type: fd('vehicle_type'),
       body_style: fd('body_style'),
       source_url: sourceUrlValue,
-      platform: detectPlatformFromUrl(sourceUrlValue),
+      // Sin URL, la plataforma que resolvió el scrape: un lote suelto sin
+      // plataforma queda fuera del índice único y duplica en silencio.
+      platform: detectPlatformFromUrl(sourceUrlValue) ?? platformHint ?? null,
       created_by: user.id,
     })
     .select('id')

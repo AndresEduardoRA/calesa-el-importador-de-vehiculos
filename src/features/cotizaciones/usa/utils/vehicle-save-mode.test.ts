@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { VehicleUpdateFailure } from '@/features/vehiculos/types'
 import {
+  resolveUpdateFailureActions,
   resolveVehicleModalMode,
   resolveVehicleSaveMode,
+  type VehicleModalMode,
 } from './vehicle-save-mode'
 
 describe('resolveVehicleSaveMode', () => {
@@ -51,5 +54,49 @@ describe('resolveVehicleModalMode', () => {
     expect(
       resolveVehicleModalMode({ hasScrapedData: true, vehicleId: '' }),
     ).toBe('import-create')
+  })
+})
+
+describe('resolveUpdateFailureActions', () => {
+  it('H2 al actualizar con datos importados: editar a mano o dejarlo como está', () => {
+    expect(resolveUpdateFailureActions('phase_keep', 'import-update')).toEqual([
+      'edit-manual',
+      'leave-as-is',
+    ])
+  })
+
+  it('H2 en una edición manual: solo el mensaje (ya está editando a mano ese campo)', () => {
+    expect(resolveUpdateFailureActions('phase_keep', 'manual-edit')).toEqual([])
+  })
+
+  it('H2 en un alta: no hay vehículo guardado al que volver', () => {
+    expect(resolveUpdateFailureActions('phase_keep', 'import-create')).toEqual(
+      [],
+    )
+    expect(resolveUpdateFailureActions('phase_keep', 'manual-create')).toEqual(
+      [],
+    )
+  })
+
+  it('ningún otro motivo ofrece salidas: no se arreglan desde el formulario', () => {
+    const modes: VehicleModalMode[] = [
+      'import-create',
+      'import-update',
+      'manual-create',
+      'manual-edit',
+    ]
+    const others: (VehicleUpdateFailure | undefined)[] = [
+      'trashed',
+      'not_owner',
+      'blocked',
+      'duplicate_lot',
+      'unknown',
+      undefined,
+    ]
+    for (const reason of others) {
+      for (const mode of modes) {
+        expect(resolveUpdateFailureActions(reason, mode)).toEqual([])
+      }
+    }
   })
 })

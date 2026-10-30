@@ -54,6 +54,7 @@ export function QuoteModals({
             data={imported.data}
             sourceUrl={imported.sourceUrl}
             vehicleId={imported.vehicleId}
+            platformHint={imported.platform}
             onSave={vehicle.handleManualSave}
             onClose={vehicle.closeManualModal}
           />

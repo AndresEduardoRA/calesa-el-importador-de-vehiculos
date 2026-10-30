@@ -10,6 +10,7 @@ import {
 import { uploadQuoteAttachment } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
 import { useReturnTo } from '@/hooks/use-return-to'
+import { toastError } from '@/lib/toast-error'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
 import { toQuoteInputs } from '../usa/utils'
 import type { ImportedPayload } from '../usa/components/quote/vehicle-section/vehicle-quick-find'
@@ -88,6 +89,8 @@ export function useVehicleSearch({
     }
     const res = await fetchVehicleById(state.linkedVehicle.id)
     if (res.error) {
+      // Antes volvía sin decir nada y el lápiz parecía muerto.
+      toastError(res.error)
       return
     }
     setEditDefaults(res as VehicleFormDefaults)

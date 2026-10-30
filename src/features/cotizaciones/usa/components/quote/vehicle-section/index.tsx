@@ -62,6 +62,7 @@ export function VehicleSection({
             onSelectExisting={onSelectVehicle}
             onSearchQueryChange={setQuery}
             onOpenCreate={onOpenCreate}
+            onEditLinked={onEditVehicle}
           />
         </div>
 

@@ -7,6 +7,8 @@ import { boliviaToday } from '@/lib/dates'
 import type { VehiclePaymentPurpose } from '@/types/database'
 import { imagesToColumns } from '@/features/vehiculos/lib/vehicle-images'
 import { getLogisticsPermissions } from '@/features/logistica/queries/logistics-permissions'
+import { explainZeroRowUpdate } from '@/features/vehiculos/queries/vehicle-update-access'
+import type { UpdateVehicleResult } from '@/features/vehiculos/types'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -28,23 +30,32 @@ function n(v: FormDataEntryValue | null): number | null {
 
 // ─── Vehicle CRUD ─────────────────────────────────────────────────────────────
 
-export async function updateVehicleImages(vehicleId: string, urls: string[]) {
+export async function updateVehicleImages(
+  vehicleId: string,
+  urls: string[],
+): Promise<UpdateVehicleResult & { ok?: true }> {
   const supabase = await createClient()
   const user = await getSessionUser(supabase)
   if (!user) {
     return { error: 'No autenticado' }
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('vehicles')
     .update({
       ...imagesToColumns(urls),
       updated_by: user.id,
     })
     .eq('id', vehicleId)
+    .select('id')
 
   if (error) {
     return { error: error.message }
+  }
+  if (!data || data.length === 0) {
+    // 0 filas sin error: la RLS no avisa. Antes esto devolvía `{ ok: true }` y
+    // la pantalla anunciaba «Imágenes actualizadas» sin haber guardado nada.
+    return explainZeroRowUpdate(vehicleId)
   }
   revalidatePath('/vehiculos')
   return { ok: true }

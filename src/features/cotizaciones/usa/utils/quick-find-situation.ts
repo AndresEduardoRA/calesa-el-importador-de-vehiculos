@@ -1,6 +1,8 @@
 import type { LotScrape } from '@/features/cotizaciones/stores/scraping-store'
 import type { CopartInputErrorCode } from '@/features/cotizaciones/usa/utils/copart-input'
 import { isAuctionOver } from '@/features/vehiculos/lib/auction-state'
+import { UPDATE_BLOCK_NOTES } from '@/features/vehiculos/lib/update-failure'
+import type { VehicleUpdateBlock } from '@/features/vehiculos/types'
 
 /**
  * Espejo de `MAX_ATTEMPTS` de `scraping-store.ts`, que es privado del módulo.
@@ -19,6 +21,8 @@ export type QuickFindAction =
   | 'create-manual'
   | 'cancel-retry'
   | 'confirm-import'
+  /** Abrir el vehículo ya vinculado en el modal de edición a mano (sin scrape). */
+  | 'edit-manual'
   /** Repetir la comprobación en la base (no gasta apibara). */
   | 'recheck'
   | 'clear'
@@ -39,10 +43,12 @@ export type QuickFindKind =
   | 'imported-duplicate'
   | 'imported-partial'
   | 'imported-ok'
+  | 'imported-blocked'
   | 'existing-linked'
   | 'existing-stale'
   | 'existing-ok'
   | 'not-found'
+  | 'lot-ambiguous'
 
 export interface QuickFindButton {
   action: QuickFindAction
@@ -72,6 +78,13 @@ export interface QuickFindExisting {
   name: string
   image_url: string | null
   auction_end_at?: string | null | undefined
+  /**
+   * La base no le va a dejar a esta persona actualizarlo (lo cargó otro asesor,
+   * o su cuenta está bloqueada). El panel no ofrece «Actualizar» y dice por qué.
+   */
+  updateBlock?: VehicleUpdateBlock | undefined
+  /** Sin plataforma registrada: el índice único (plataforma, lote) no la protege. */
+  platformUnknown?: boolean | undefined
 }
 
 export interface QuickFindInput {
@@ -83,6 +96,8 @@ export interface QuickFindInput {
   checking: boolean
   /** La comprobación en la base falló: no se sabe si existe o no. */
   lookupFailed: boolean
+  /** Lote suelto con una fila de Copart y otra de IAAI: sin la URL no se elige. */
+  lotAmbiguous: boolean
   /** `importLot` rechazó (server action caída): la entrada quedó en 'loading'. */
   scrapeCrashed: boolean
   existing: QuickFindExisting | null
@@ -136,13 +151,21 @@ function sourceSuffix(source: LotScrape['source']): string {
  * Con un vehículo ya en la base NUNCA es "crear manualmente": el alta chocaría
  * contra `idx_vehicles_platform_lot_active` y el asesor terminaría leyendo un
  * error de Postgres. Ahí la salida real es usar el que ya está (o, si ya está
- * vinculado, volver a traer datos).
+ * vinculado, editarlo a mano).
  */
 function escapeButton(input: QuickFindInput): QuickFindButton {
-  if (input.existing) {
-    return input.existing.id === input.linkedVehicleId
-      ? { action: 'rescrape', label: 'Actualizar datos' }
-      : { action: 'select-existing', label: 'Usar el que ya está' }
+  const { existing } = input
+  if (existing) {
+    if (existing.id !== input.linkedVehicleId) {
+      return { action: 'select-existing', label: 'Usar el que ya está' }
+    }
+    // Ya vinculado y el scrape no sirvió: volver a pedirlo («Actualizar
+    // datos», el mismo `rescrape` que acaba de fallar) era un lazo sin salida.
+    // La salida es editar a mano; si la base no le deja actualizarlo, no hay
+    // nada que ofrecer salvo limpiar.
+    return existing.updateBlock
+      ? { action: 'clear', label: 'Limpiar' }
+      : { action: 'edit-manual', label: 'Editar a mano' }
   }
   return { action: 'create-manual', label: 'Crear manualmente' }
 }
@@ -276,8 +299,20 @@ export function resolveQuickFindSituation(
     })
   }
 
-  // 7. El chequeo falló: no se puede afirmar que no existe. Un lote suelto que
-  //    existe en Copart y en IAAI a la vez hace fallar el `.maybeSingle()`.
+  // 6b. Lote suelto que existe en Copart y en IAAI: no es un fallo de la base,
+  //     es que sin la URL no hay forma de saber de cuál se habla. Crear a mano
+  //     sólo duplicaría uno de los dos, así que la única salida es la URL.
+  if (input.lotAmbiguous) {
+    return situation({
+      kind: 'lot-ambiguous',
+      tone: 'warn',
+      title: 'Ese lote existe en Copart y en IAAI.',
+      detail: 'Pegá el enlace del lote para elegir cuál.',
+      primary: { action: 'clear', label: 'Limpiar' },
+    })
+  }
+
+  // 7. El chequeo falló: no se puede afirmar que no existe.
   if (input.lookupFailed) {
     return situation({
       kind: 'lookup-failed',
@@ -425,6 +460,21 @@ function resolveImportedSituation(
   const { existing } = input
   const data = lotState.data!
   const from = sourceSuffix(lotState.source)
+
+  // La base no le va a dejar actualizar este vehículo: «Revisar y actualizar»
+  // terminaría en un rechazo. Lo único que se puede hacer es usarlo tal cual.
+  if (existing?.updateBlock) {
+    return situation({
+      kind: 'imported-blocked',
+      tone: 'warn',
+      title: `Datos importados${from}, pero no podés actualizar este vehículo.`,
+      detail: `${UPDATE_BLOCK_NOTES[existing.updateBlock]} Podés usarlo tal cual.`,
+      thumb: thumbOf(existing),
+      primary: { action: 'select-existing', label: 'Usar el que ya está' },
+      secondary: { action: 'clear', label: 'Limpiar' },
+    })
+  }
+
   const updating = existing != null
   const confirm: QuickFindButton = {
     action: 'confirm-import',
@@ -541,14 +591,24 @@ function resolveExistingSituation(
   now: number,
 ): QuickFindSituation {
   const thumb = thumbOf(existing)
-  const update: QuickFindButton = { action: 'rescrape', label: 'Actualizar' }
+  const block = existing.updateBlock
+  // Sin «Actualizar» cuando la base lo va a rechazar: se dice por qué en el
+  // detalle en vez de dejar que la persona lo descubra al guardar.
+  const update: QuickFindButton | undefined = block
+    ? undefined
+    : { action: 'rescrape', label: 'Actualizar' }
+  const blockNote = block ? ` · ${UPDATE_BLOCK_NOTES[block]}` : ''
+  const note = existing.platformUnknown
+    ? 'No tiene plataforma registrada; se completa al actualizar desde el enlace del lote.'
+    : undefined
 
   if (existing.id === input.linkedVehicleId) {
     return situation({
       kind: 'existing-linked',
       tone: 'success',
       title: existing.name,
-      detail: `Lote ${existing.lot}`,
+      detail: `Lote ${existing.lot}${blockNote}`,
+      note,
       thumb,
       badge: 'Ya seleccionado',
       primary: update,
@@ -567,10 +627,15 @@ function resolveExistingSituation(
       kind: 'existing-stale',
       tone: 'warn',
       title: existing.name,
-      detail: `Lote ${existing.lot} · su remate ya pasó — seleccionarlo casi siempre es un error.`,
+      detail: `Lote ${existing.lot} · su remate ya pasó — seleccionarlo casi siempre es un error.${blockNote}`,
+      note,
       thumb,
-      primary: { action: 'rescrape', label: 'Actualizar datos' },
-      secondary: { action: 'select-existing', label: 'Seleccionar igual' },
+      primary: update
+        ? { action: 'rescrape', label: 'Actualizar datos' }
+        : { action: 'select-existing', label: 'Seleccionar igual' },
+      secondary: update
+        ? { action: 'select-existing', label: 'Seleccionar igual' }
+        : undefined,
     })
   }
 
@@ -578,7 +643,8 @@ function resolveExistingSituation(
     kind: 'existing-ok',
     tone: 'neutral',
     title: existing.name,
-    detail: `Ya existe · Lote ${existing.lot}`,
+    detail: `Ya existe · Lote ${existing.lot}${blockNote}`,
+    note,
     thumb,
     primary: { action: 'select-existing', label: 'Seleccionar' },
     secondary: update,

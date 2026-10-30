@@ -7305,3 +7305,97 @@ export function resetFormulaTo(
      where import_source = '${source}' and version = ${version};
   `)
 }
+
+// ── Motivos del «actualizar» de un vehículo USA ──────────────────────────────
+//
+// `e2e/vehiculo-actualizar-motivos.spec.ts`: el UPDATE de un vehículo que afecta 0 filas lo
+// provocan la papelera, la policy `"vehicles: editar"` y el perfil bloqueado, y los tres dan lo
+// mismo sin error. Cada caso necesita un vehículo propio (creado por un asesor concreto) que la
+// propia app no puede armar por UI. Los lotes son de 8 dígitos porque el importador sólo
+// acepta 6 a 9; el nombre lleva el prefijo para poder borrarlos sin tocar nada del seed.
+
+export const MOTIVOS_PREFIX = 'E2E Motivos'
+
+export interface MotivosVehicle {
+  id: string
+  lot: string
+  name: string
+}
+
+export interface MotivosVehicleInput {
+  /** Etiqueta corta, parte del nombre: `E2E Motivos <label>`. */
+  label: string
+  /** Lote de 8 dígitos. */
+  lot: string
+  /** Email del asesor que lo creó (`created_by`). */
+  createdBy: string
+  platform: 'copart' | 'iaai' | null
+  vin?: string
+  /** Fase propia (de `createMotivosPhase`). */
+  phaseId?: string
+}
+
+/** Borra todo lo del spec y deja desbloqueados a los asesores que se bloquearon. */
+export function cleanupMotivos(): void {
+  psql(`
+    update profiles set is_blocked = false
+     where email in ('asesor5@importadora.bo') and is_blocked;
+    delete from vehicles where name like '${MOTIVOS_PREFIX} %';
+    delete from trash_batches where summary::text like '%${MOTIVOS_PREFIX}%';
+    delete from vehicle_state_requirements
+     where state_id in (select id from vehicle_states where name like '${MOTIVOS_PREFIX} %');
+    delete from vehicle_states where name like '${MOTIVOS_PREFIX} %';
+  `)
+}
+
+/** Una fase propia que pide el VIN como requisito bloqueante (el H2 de la fase actual). */
+export function createMotivosPhase(): { id: string; name: string } {
+  const ts = Date.now()
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const name = `${MOTIVOS_PREFIX} Embarcado ${ts}`
+  const id = psql(`
+    insert into vehicle_states (name, sort_order, created_by)
+    values ('${name}', 9960, '${ownerId}') returning id`)
+  addBlockingFieldRequirement('usa', id, 'vehicle.vin')
+  return { id, name }
+}
+
+export function createMotivosVehicle(i: MotivosVehicleInput): MotivosVehicle {
+  const name = `${MOTIVOS_PREFIX} ${i.label}`
+  const creator = psql(`select id from profiles where email = '${i.createdBy}'`)
+  const platform = i.platform ? `'${i.platform}'::auction_platform` : 'null'
+  const id = psql(`
+    insert into vehicles (lot, name, created_by, platform, vin, current_state_id)
+    values ('${i.lot}', '${name}', '${creator}', ${platform},
+            ${i.vin ? `'${i.vin}'` : 'null'},
+            ${i.phaseId ? `'${i.phaseId}'` : 'null'})
+    returning id`)
+  return { id, lot: i.lot, name }
+}
+
+/** A la papelera como lo marca la base (el CHECK de par pide la tanda). */
+export function trashMotivosVehicle(id: string): void {
+  const ownerId = psql(
+    `select id from profiles where email = 'owner@importadora.bo'`,
+  )
+  const batchId = psql(`
+    insert into trash_batches (kind, created_by, purge_after, summary)
+    values ('single', '${ownerId}', now() + interval '30 days',
+            '{"e2e": "${MOTIVOS_PREFIX}"}'::jsonb)
+    returning id`)
+  psql(`
+    update vehicles
+       set deleted_at = now(), deleted_by = '${ownerId}', trash_batch_id = '${batchId}'
+     where id = '${id}'`)
+}
+
+export function setProfileBlocked(email: string, blocked: boolean): void {
+  psql(`update profiles set is_blocked = ${blocked} where email = '${email}'`)
+}
+
+/** El nombre guardado de un vehículo, o `null` si no se ve (papelera incluida: lo lee postgres). */
+export function motivosVehicleName(id: string): string | null {
+  return psql(`select name from vehicles where id = '${id}'`) || null
+}

@@ -8,6 +8,7 @@ import {
   lookupVehicleBySourceUrl,
 } from '@/features/vehiculos/actions/vehicle-crud'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
+import type { AuctionPlatform } from '@/types/database'
 import {
   lotCacheKey,
   secondsUntil,
@@ -36,6 +37,12 @@ export interface ImportedPayload {
   /** Id del vehículo ya existente que este scrape debe actualizar (en vez de
    * crear uno nuevo), resuelto por `checkExisting()`. */
   vehicleId?: string | undefined
+  /**
+   * La subasta que resolvió el scrape. Sin URL pegada (lote suelto) es la única
+   * evidencia de la plataforma: sin ella el vehículo queda sin `platform` y el
+   * índice único (plataforma, lote) no lo protege.
+   */
+  platform?: AuctionPlatform | undefined
 }
 
 /** ¿Lo pegado/tecleado parece un link o lote de Copart (en vez de texto de búsqueda)? */
@@ -74,6 +81,7 @@ export function VehicleQuickFind({
   onSelectExisting,
   onSearchQueryChange,
   onOpenCreate,
+  onEditLinked,
 }: {
   /** Id del vehículo ya vinculado a la cotización, si hay uno. */
   linkedVehicleId?: string | undefined
@@ -81,6 +89,8 @@ export function VehicleQuickFind({
   onSelectExisting: (vehicle: ExistingVehicle) => void
   onSearchQueryChange: (query: string) => void
   onOpenCreate: (raw: string) => void
+  /** Abre el vehículo vinculado en el modal de edición a mano (sin scrape). */
+  onEditLinked: () => void
 }) {
   const byLot = useScrapingStore((s) => s.byLot)
   const setCurrentLot = useScrapingStore((s) => s.setCurrentLot)
@@ -114,6 +124,7 @@ export function VehicleQuickFind({
   const [existing, setExisting] = useState<ExistingVehicle | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [lookupFailed, setLookupFailed] = useState(false)
+  const [lotAmbiguous, setLotAmbiguous] = useState(false)
   const [scrapeCrashed, setScrapeCrashed] = useState(false)
   // Clave que el asesor pidió scrapear explícitamente. Guardar la CLAVE y no
   // un booleano hace que se auto-invalide al cambiar de lote: un `done`
@@ -213,19 +224,21 @@ export function VehicleQuickFind({
     setCurrentSourceUrl(original ?? null)
     setChecking(true)
     setLookupFailed(false)
+    setLotAmbiguous(false)
     const platform = original ? detectPlatformFromUrl(original) : null
-    let { vehicle, error } = await lookupVehicleByLot(
+    let { vehicle, error, ambiguous } = await lookupVehicleByLot(
       lot,
       platform ?? undefined,
     )
     if (!vehicle && original) {
-      // El chequeo por URL corre también cuando el del lote falló: un lote
-      // suelto que existe en las dos plataformas hace fallar el
-      // `.maybeSingle()`, y la URL es justamente lo que lo desambigua.
+      // El chequeo por URL corre también cuando el del lote falló o fue
+      // ambiguo: la URL es justamente lo que desambigua un lote que existe en
+      // las dos plataformas (o en dos filas sin plataforma).
       const byUrl = await lookupVehicleBySourceUrl(original)
       if (byUrl.vehicle) {
         vehicle = byUrl.vehicle
         error = undefined
+        ambiguous = undefined
       } else if (!error) {
         error = byUrl.error
       }
@@ -234,6 +247,15 @@ export function VehicleQuickFind({
       return
     }
     setChecking(false)
+    if (ambiguous) {
+      // No es un fallo de la base: hay dos candidatos y sin la URL no se sabe
+      // cuál. Distinto de `lookupFailed`, que ofrecía «Comprobar de nuevo»
+      // (que daba lo mismo) y «Crear manualmente» (que duplicaba uno de los dos).
+      setExisting(null)
+      setNotFound(false)
+      setLotAmbiguous(true)
+      return
+    }
     if (error) {
       // No se sabe si existe: afirmar "no está en la base" acá es lo que
       // termina creando el duplicado.
@@ -260,6 +282,7 @@ export function VehicleQuickFind({
     setExisting(null)
     setNotFound(false)
     setLookupFailed(false)
+    setLotAmbiguous(false)
     setScrapeCrashed(false)
     setScrapeRequestedKey(null)
   }
@@ -347,6 +370,7 @@ export function VehicleQuickFind({
       data: importedData,
       sourceUrl: activeSourceUrl,
       vehicleId: existing?.id,
+      ...(lotState?.source ? { platform: lotState.source } : {}),
     })
   }
 
@@ -376,6 +400,7 @@ export function VehicleQuickFind({
       inputBlock,
       checking,
       lookupFailed,
+      lotAmbiguous,
       scrapeCrashed,
       existing,
       linkedVehicleId,
@@ -420,6 +445,9 @@ export function VehicleQuickFind({
         return
       case 'confirm-import':
         confirmImported()
+        return
+      case 'edit-manual':
+        onEditLinked()
         return
       case 'recheck': {
         const parsed = normalizeCopartInput(rawForActions())

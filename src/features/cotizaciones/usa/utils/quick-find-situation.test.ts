@@ -26,6 +26,7 @@ function input(over: Partial<QuickFindInput> = {}): QuickFindInput {
     inputBlock: null,
     checking: false,
     lookupFailed: false,
+    lotAmbiguous: false,
     scrapeCrashed: false,
     existing: null,
     notFound: false,
@@ -506,6 +507,112 @@ describe('resolveQuickFindSituation — no encontrado y espera', () => {
   })
 })
 
+describe('resolveQuickFindSituation — lo que la base no le deja actualizar', () => {
+  const OTHER_OWNER: QuickFindExisting = {
+    ...EXISTING,
+    updateBlock: 'not_owner',
+  }
+  const BLOCKED: QuickFindExisting = { ...EXISTING, updateBlock: 'blocked' }
+
+  it('existente de otro asesor: se puede seleccionar, no actualizar, y dice por qué', () => {
+    const s = resolve({ existing: OTHER_OWNER })
+    expect(s.kind).toBe('existing-ok')
+    expect(actions(s)).toEqual(['select-existing'])
+    expect(s.detail).toContain('Lo cargó otro asesor')
+  })
+
+  it('cuenta bloqueada: lo mismo, con su propio motivo', () => {
+    const s = resolve({ existing: BLOCKED })
+    expect(actions(s)).toEqual(['select-existing'])
+    expect(s.detail).toContain('Tu cuenta está bloqueada')
+    expect(s.detail).not.toContain('otro asesor')
+  })
+
+  it('ya vinculado y no actualizable: píldora "Ya seleccionado" sin ninguna acción', () => {
+    const s = resolve({ existing: OTHER_OWNER, linkedVehicleId: EXISTING.id })
+    expect(s.kind).toBe('existing-linked')
+    expect(s.badge).toBe('Ya seleccionado')
+    expect(actions(s)).toEqual([])
+    expect(s.detail).toContain('Lo cargó otro asesor')
+  })
+
+  it('remate vencido y no actualizable: queda "Seleccionar igual" como única salida', () => {
+    const s = resolve({
+      existing: { ...OTHER_OWNER, auction_end_at: '2026-08-30T12:00:00Z' },
+    })
+    expect(s.kind).toBe('existing-stale')
+    expect(actions(s)).toEqual(['select-existing'])
+    expect(s.primary?.label).toBe('Seleccionar igual')
+  })
+
+  it('un done cacheado sobre un existente no actualizable no ofrece "Revisar y actualizar"', () => {
+    const s = resolve({
+      existing: OTHER_OWNER,
+      lotState: done(),
+      forcedByUser: true,
+    })
+    expect(s.kind).toBe('imported-blocked')
+    expect(actions(s)).toEqual(['select-existing', 'clear'])
+    expect(s.title).toContain('no podés actualizar')
+    expect(s.detail).toContain('Lo cargó otro asesor')
+  })
+
+  it('con el vinculado y el scrape caído, la salida es editar a mano (no el mismo reintento)', () => {
+    const s = resolve({
+      lotState: errored('not_found'),
+      existing: EXISTING,
+      linkedVehicleId: EXISTING.id,
+      forcedByUser: true,
+    })
+    expect(s.primary?.action).toBe('edit-manual')
+    expect(s.primary?.label).toBe('Editar a mano')
+    expect(actions(s)).not.toContain('rescrape')
+  })
+
+  it('con el vinculado no actualizable y el scrape caído, no queda nada que editar: solo limpiar', () => {
+    const s = resolve({
+      lotState: errored('not_found'),
+      existing: OTHER_OWNER,
+      linkedVehicleId: EXISTING.id,
+      forcedByUser: true,
+    })
+    expect(actions(s)).toEqual(['clear'])
+  })
+
+  it('sin vincular, la salida sigue siendo usar el que ya está', () => {
+    const s = resolve({
+      lotState: errored('not_found'),
+      existing: EXISTING,
+      forcedByUser: true,
+    })
+    expect(s.primary?.action).toBe('select-existing')
+  })
+
+  it('un existente sin plataforma lo avisa en una nota', () => {
+    const s = resolve({ existing: { ...EXISTING, platformUnknown: true } })
+    expect(s.note).toContain('plataforma')
+  })
+})
+
+describe('resolveQuickFindSituation — lote en las dos subastas', () => {
+  it('no es un fallo de la base: pide la URL y no ofrece crear a mano', () => {
+    const s = resolve({ lotAmbiguous: true, hasSourceUrl: false })
+    expect(s.kind).toBe('lot-ambiguous')
+    expect(s.title).toContain('Copart y en IAAI')
+    expect(s.detail).toContain('Pegá el enlace')
+    expect(actions(s)).toEqual(['clear'])
+  })
+
+  it('gana sobre un done cacheado, pero no sobre el chequeo en curso', () => {
+    expect(resolve({ lotAmbiguous: true, lotState: done() }).kind).toBe(
+      'lot-ambiguous',
+    )
+    expect(resolve({ lotAmbiguous: true, checking: true }).kind).toBe(
+      'checking',
+    )
+  })
+})
+
 describe('resolveQuickFindSituation — invariantes', () => {
   // Todas las situaciones alcanzables, para comprobarlas de una sola pasada.
   const ALL: QuickFindInput[] = [
@@ -590,6 +697,18 @@ describe('resolveQuickFindSituation — invariantes', () => {
     input({ existing: EXISTING, linkedVehicleId: EXISTING.id }),
     input({ notFound: true }),
     input({ notFound: true, hasSourceUrl: false }),
+    input({ lotAmbiguous: true, hasSourceUrl: false }),
+    input({ existing: { ...EXISTING, updateBlock: 'not_owner' } }),
+    input({ existing: { ...EXISTING, updateBlock: 'blocked' } }),
+    input({
+      existing: { ...EXISTING, updateBlock: 'not_owner' },
+      linkedVehicleId: EXISTING.id,
+    }),
+    input({
+      existing: { ...EXISTING, updateBlock: 'not_owner' },
+      lotState: done(),
+      forcedByUser: true,
+    }),
   ]
 
   const resolved = ALL.map((i) => resolveQuickFindSituation(i, NOW))
@@ -636,6 +755,17 @@ describe('resolveQuickFindSituation — invariantes', () => {
         (a) => a === 'select-existing' || a === 'select-duplicate',
       )
       expect(picks.length).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('a quien la base no le deja actualizar nunca se le ofrece actualizar', () => {
+    for (const [i, s] of resolved.entries()) {
+      const block = ALL[i]!.existing?.updateBlock
+      if (block && !ALL[i]!.lotState?.status?.match(/error|waiting/)) {
+        expect(actions(s)).not.toContain('rescrape')
+        expect(actions(s)).not.toContain('confirm-import')
+        expect(actions(s)).not.toContain('edit-manual')
+      }
     }
   })
 

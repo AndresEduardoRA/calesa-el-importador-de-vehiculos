@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/modal'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import {
   createVehicleFromForm,
+  fetchVehicleById,
   updateVehicleFromForm,
 } from '@/features/vehiculos/actions/vehicle-crud'
 import { FormField } from '@/features/vehiculos/components/vehicle-form/form-field'
@@ -28,10 +29,13 @@ import {
   isYearBelowMinimum,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
 import {
+  resolveUpdateFailureActions,
   resolveVehicleModalMode,
   resolveVehicleSaveMode,
 } from '../../utils/vehicle-save-mode'
 import type { LinkedVehicle } from '../../types'
+import type { VehicleUpdateFailure } from '@/features/vehiculos/types'
+import type { AuctionPlatform } from '@/types/database'
 
 // Campos por descriptor de `form-fields.ts`, elegidos uno por uno (no
 // mapeando el array entero) porque esta agrupación reparte los campos entre
@@ -158,6 +162,7 @@ export function ScrapedVehicleModal({
   data,
   sourceUrl,
   vehicleId,
+  platformHint,
   editDefaults,
   onSave,
   onClose,
@@ -168,6 +173,8 @@ export function ScrapedVehicleModal({
   data?: CopartScrapedData
   sourceUrl?: string | undefined
   vehicleId?: string | undefined
+  /** La subasta que resolvió el scrape: la plataforma cuando no hay URL. */
+  platformHint?: AuctionPlatform | undefined
   editDefaults?: VehicleFormDefaults
   onSave: (vehicle: LinkedVehicle) => void
   onClose: () => void
@@ -177,6 +184,15 @@ export function ScrapedVehicleModal({
   const formRef = useRef<HTMLFormElement>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Por qué se rechazó el último guardado (decide qué salidas se ofrecen).
+  const [failure, setFailure] = useState<VehicleUpdateFailure | undefined>(
+    undefined,
+  )
+  // Lo ya guardado en el vehículo, cuando la persona elige «Editar a mano» tras
+  // un rechazo de H2: reemplaza lo traído por el scrape como base del formulario.
+  const [manualDefaults, setManualDefaults] =
+    useState<VehicleFormDefaults | null>(null)
+  const [loadingManual, setLoadingManual] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const isEdit = resolveVehicleSaveMode(vehicleId) === 'update'
@@ -184,14 +200,15 @@ export function ScrapedVehicleModal({
   // existía / alta manual / edición manual), no de `isEdit`, que colapsaba
   // los dos primeros. `isEdit` sigue mandando en la rama de guardado.
   const modalMode = resolveVehicleModalMode({
-    hasScrapedData: data != null,
+    hasScrapedData: data != null && manualDefaults == null,
     vehicleId,
   })
 
-  const defaults: VehicleFormDefaults = editDefaults ?? {
-    ...scrapedToDefaults(lot, data),
-    source_url: sourceUrl,
-  }
+  const defaults: VehicleFormDefaults = manualDefaults ??
+    editDefaults ?? {
+      ...scrapedToDefaults(lot, data),
+      source_url: sourceUrl,
+    }
 
   // ── Estado de "campo importante vacío" (antes vivía en el viejo formulario
   // por tarjetas, ya eliminado) ──
@@ -321,33 +338,73 @@ export function ScrapedVehicleModal({
 
     setSaving(true)
     setError(null)
+    setFailure(undefined)
 
-    if (isEdit) {
-      const res = await updateVehicleFromForm(vehicleId!, fd)
+    // Sin el try/catch, una server action que rechaza (red, 500) dejaba
+    // `saving` en true para siempre y el botón de guardar quedaba muerto.
+    try {
+      if (isEdit) {
+        const res = await updateVehicleFromForm(vehicleId!, fd, platformHint)
+        if (res.error) {
+          setError(res.error)
+          setFailure(res.reason)
+          return
+        }
+        onSave({
+          id: vehicleId!,
+          lot: lotVal,
+          name: nameVal,
+          image_url: imageUrl,
+        })
+      } else {
+        const res = await createVehicleFromForm(fd, sourceUrl, platformHint)
+        if (res.error || !res.id) {
+          setError(res.error ?? 'Error al crear el vehículo.')
+          return
+        }
+        onSave({
+          id: res.id,
+          lot: lotVal,
+          name: nameVal,
+          image_url: imageUrl,
+        })
+      }
+    } catch {
+      setError('No se pudo guardar: se cortó la conexión. Probá de nuevo.')
+    } finally {
       setSaving(false)
+    }
+  }
+
+  // Tras un rechazo de H2 en una importación que actualiza: las salidas que
+  // ofrece el modal (la base decide; esto no intenta saltar la guarda).
+  const failureActions = resolveUpdateFailureActions(failure, modalMode)
+
+  /** «Editar a mano»: vuelve a lo guardado en el vehículo, sin lo traído del scrape. */
+  async function handleEditManually() {
+    if (!vehicleId || loadingManual) {
+      return
+    }
+    setLoadingManual(true)
+    try {
+      const res = await fetchVehicleById(vehicleId)
       if (res.error) {
         setError(res.error)
+        setFailure(undefined)
         return
       }
-      onSave({
-        id: vehicleId!,
-        lot: lotVal,
-        name: nameVal,
-        image_url: imageUrl,
-      })
-    } else {
-      const res = await createVehicleFromForm(fd, sourceUrl)
-      setSaving(false)
-      if (res.error || !res.id) {
-        setError(res.error ?? 'Error al crear el vehículo.')
-        return
-      }
-      onSave({
-        id: res.id,
-        lot: lotVal,
-        name: nameVal,
-        image_url: imageUrl,
-      })
+      const stored = res as VehicleFormDefaults
+      setManualDefaults(stored)
+      setWarnedFields(new Set())
+      const y = parseYearInput(stored.year)
+      setYearWarningText(isYearBelowMinimum(y) ? yearWarningMessage(y!) : null)
+      setFieldErrors({})
+      setError(null)
+      setFailure(undefined)
+    } catch {
+      setError('No se pudo leer el vehículo guardado. Probá de nuevo.')
+    } finally {
+      setLoadingManual(false)
     }
   }
 
@@ -360,7 +417,12 @@ export function ScrapedVehicleModal({
       size="2xl"
       noPadding
     >
-      <form ref={formRef} onSubmit={handleSave} className="contents">
+      <form
+        key={manualDefaults ? 'stored' : 'initial'}
+        ref={formRef}
+        onSubmit={handleSave}
+        className="contents"
+      >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
             {showIncompleteBanner && (
@@ -616,6 +678,29 @@ export function ScrapedVehicleModal({
                 <p role="alert" className="text-sm text-(--color-rust-ink)">
                   {error}
                 </p>
+              )}
+              {failureActions.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {failureActions.includes('edit-manual') && (
+                    <button
+                      type="button"
+                      onClick={handleEditManually}
+                      disabled={loadingManual || saving}
+                      className="btn btn-copper btn-sm"
+                    >
+                      Editar a mano
+                    </button>
+                  )}
+                  {failureActions.includes('leave-as-is') && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="btn btn-ghost btn-sm"
+                    >
+                      Dejarlo como está
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             <div className="flex gap-2">

@@ -12830,3 +12830,24 @@ Ningún test fijaba «sin GRANT» del `COMMENT` ni el ACL de `_trash_purge_one`/
 - El e2e cubre que «avanzado» abre su sección, la estructura desktop (posiciones relativas) y que el ⚙ de dealer publica sólo la serie `dealer` (y el de USA sólo la de USA). Lo que publica se deshace con `resetFormulaTo(source, version)` (`e2e/fixtures/db.ts`): `restoreSeedConfig` sólo repone filas que faltan, no versiones archivadas.
 - **Copiar la grilla de USA tal cual rompió el celular.** USA usa `grid-cols-2` también a 390 px porque sus celdas de grúa y transporte no llevan ⚙ ni montos grandes; las de dealer sí, y el rótulo se pisaba con el monto. En dealer esa grilla es `sm:grid-cols-2`, y el e2e fija el celular (apilado y sin desborde).
 - `resetFormulaTo(source, 0)` borra todas las versiones del origen: quien lo llame debe tener la versión de partida leída.
+
+## 2026-10-30 — Actualizar un vehículo USA: cada rechazo dice su motivo real (y el panel no ofrece lo que la base va a rechazar)
+
+**Problema**: `updateVehicleFromForm` respondía «Este vehículo fue eliminado del inventario y ya no se puede actualizar.» cada vez que el `UPDATE` afectaba 0 filas, y 0 filas sin error lo dan tres cosas que no tienen que ver con eliminar: la papelera (la RESTRICTIVE `"vehicles: fuera de la papelera"` esconde la fila hasta al owner), la policy `"vehicles: editar"` (sólo el creador, admin u owner) y el perfil bloqueado (`NOT is_blocked`). Un asesor veía el vehículo de otro, el panel del cotizador le ofrecía «Actualizar», y la base lo rechazaba en silencio con un texto falso. `updateVehicleImages` era peor: devolvía `{ ok: true }` y la pantalla anunciaba «Imágenes actualizadas» sin haber guardado nada.
+
+**Qué se midió antes de tocar nada**: ni la cotización final vinculada, ni la logística en curso, ni vendido, ni publicado en la web frenan el `UPDATE` de `vehicles`; no hay trigger ni policy que los mire. La papelera tampoco bloquea el actualizar: los lookups no la ven, el índice `idx_vehicles_platform_lot_active` es parcial, así que el alta crea un duplicado (y restaurar el viejo después queda bloqueado, `papelera-vehiculos.md` §8.1).
+
+**Qué se decidió**:
+
+- **Un motivo por rechazo, no un texto único.** `VehicleUpdateFailure` (`trashed`, `not_owner`, `blocked`, `phase_keep`, `duplicate_lot`, `unknown`) viaja en `{ error, reason }`. Con 0 filas se relee el vehículo con la sesión de quien guarda (`explainZeroRowUpdate`): sin fila visible = papelera o purgado; con fila, perfil bloqueado y después otro dueño; si nada lo explica, `unknown` (no se inventa un motivo). La regla pura espeja la policy y vive en `vehiculos/lib/update-failure.ts` con su test.
+- **H2 (23514) se muestra tal cual y no se salta.** El mensaje de la base ya nombra la fase y el requisito. Se reconoce por `23514` sin «violates check constraint» —H2 no tiene un SQLSTATE propio, a diferencia de PT409— y en una importación que **actualiza** el modal ofrece «Editar a mano» (recarga el formulario con lo guardado) o «Dejarlo como está». La base sigue mandando.
+- **El panel no ofrece «Actualizar» a quien la base va a rechazar.** Las lookups calculan `updateBlock` en el servidor (misma regla, `getCurrentProfile` + `created_by`) y no mandan `created_by` al cliente; el panel deja «Seleccionar» y dice por qué. Un vehículo ajeno queda **duro**: se explica, no se afloja (la RLS no se toca).
+- **Con el vinculado y el scrape caído, la salida es «Editar a mano»**, no otro «Actualizar datos» (era el mismo `rescrape` que acababa de fallar).
+- **Lookup robusto.** Sin `.maybeSingle()`: un lote suelto en Copart **y** en IAAI deja de ser «no se pudo comprobar» (sin salida) y pasa a pedir la URL; con plataforma conocida también se mira la fila sin plataforma (el índice no la protege y era invisible: el alta duplicaba en silencio). El `UPDATE` ya no escribe `platform = null` cuando no hay URL: borraba una plataforma conocida; sin URL se usa la que resolvió el scrape.
+
+**Lo que hay que saber**:
+
+- **Diferido a propósito**: mezclar el scrape sobre lo guardado en vez de pisarlo (P2: hoy un re-scrapeo vacía campos que apibara no trae) y «Sacar de la papelera y reintentar» (P4, necesita una RPC de lectura nueva). Mientras tanto un lote pegado que está en la papelera sigue diciendo «No está en la base todavía.»
+- Sin SQL ni migraciones: no hubo `gen:types` ni `gen:sql-snapshot`.
+- Los botones de H2 sólo existen en `import-update`, que exige un scrape de apibara (pago): los cubre el test unitario de `resolveUpdateFailureActions`; el e2e (`e2e/vehiculo-actualizar-motivos.spec.ts`) cubre el mensaje y la ausencia de botones en la edición manual.
+- Sin verificar: el límite de 1000 filas de `lookupVehicleBySourceUrl` (sin `.limit()` ni `max_rows` configurado) y que IAAI guarde en `vehicles.lot` el `lot_number` y no el itemID de la URL.

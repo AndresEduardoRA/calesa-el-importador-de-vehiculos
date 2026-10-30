@@ -10,6 +10,38 @@ export interface ActionResult {
   error?: string
 }
 
+/**
+ * Por qué una actualización de un vehículo no se guardó. Antes todo UPDATE que
+ * afectaba 0 filas decía «fue eliminado del inventario»: la papelera, la policy
+ * `"vehicles: editar"` (sólo el creador, admin u owner) y el perfil bloqueado
+ * dan el mismo 0 filas sin error, así que la persona no podía saber cuál era.
+ */
+export type VehicleUpdateFailure =
+  /** Está en la papelera (o ya se purgó): la RESTRICTIVE lo esconde hasta al owner. */
+  | 'trashed'
+  /** Lo cargó otro asesor: sólo el creador, un admin o el dueño lo actualizan. */
+  | 'not_owner'
+  /** El perfil de quien guarda está bloqueado (`profiles.is_blocked`). */
+  | 'blocked'
+  /** El trigger H2: la fase actual pide un dato o documento que esto vaciaría. */
+  | 'phase_keep'
+  /** Otro vehículo vivo ya tiene ese (plataforma, lote). */
+  | 'duplicate_lot'
+  /** 0 filas y ninguna de las causas conocidas: no se inventa un motivo. */
+  | 'unknown'
+
+/** Las dos razones por las que se sabe de antemano que no se puede actualizar. */
+export type VehicleUpdateBlock = Extract<
+  VehicleUpdateFailure,
+  'not_owner' | 'blocked'
+>
+
+/** Resultado de las actions que actualizan un vehículo. */
+export interface UpdateVehicleResult {
+  error?: string
+  reason?: VehicleUpdateFailure
+}
+
 /** Resumen de reservas por vehículo para las insignias de la tarjeta. */
 export interface ResSummary {
   pending: number

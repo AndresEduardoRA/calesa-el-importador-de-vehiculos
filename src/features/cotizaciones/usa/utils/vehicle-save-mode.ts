@@ -1,3 +1,5 @@
+import type { VehicleUpdateFailure } from '@/features/vehiculos/types'
+
 export type VehicleSaveMode = 'create' | 'update'
 
 /**
@@ -43,4 +45,29 @@ export function resolveVehicleModalMode({
     return update ? 'import-update' : 'import-create'
   }
   return update ? 'manual-edit' : 'manual-create'
+}
+
+export type UpdateFailureAction = 'edit-manual' | 'leave-as-is'
+
+/**
+ * Qué salidas ofrece el modal bajo el mensaje de un UPDATE rechazado.
+ *
+ * Sólo el rechazo de H2 (`phase_keep`: la fase actual pide un dato que el
+ * scrape vaciaría) en una **importación que actualiza** las ofrece: «Editar a
+ * mano» recarga el formulario con lo que el vehículo ya tiene guardado, y
+ * «Dejarlo como está» cierra sin tocar nada. No hay una tercera que salte la
+ * guarda: la base decide y la persona elige qué hacer con eso.
+ *
+ * En `manual-edit` la persona ya está editando a mano ese mismo campo, así que
+ * el mensaje solo basta; el resto de los motivos (papelera, otro dueño,
+ * bloqueado, lote repetido) no se arreglan desde este formulario.
+ */
+export function resolveUpdateFailureActions(
+  reason: VehicleUpdateFailure | undefined,
+  modalMode: VehicleModalMode,
+): UpdateFailureAction[] {
+  if (reason === 'phase_keep' && modalMode === 'import-update') {
+    return ['edit-manual', 'leave-as-is']
+  }
+  return []
 }
