@@ -36,6 +36,13 @@ export type VehicleUpdateBlock = Extract<
   'not_owner' | 'blocked'
 >
 
+/**
+ * Si quien consulta puede actualizar un vehículo, y si no, por qué. Es el mismo
+ * criterio que decide «Actualizar» en el panel del cotizador y el que explica
+ * un rechazo al guardar; lo usa también el lápiz de editar del vinculado.
+ */
+export type VehicleUpdateAccess = 'allowed' | 'trashed' | VehicleUpdateBlock
+
 /** Resultado de las actions que actualizan un vehículo. */
 export interface UpdateVehicleResult {
   error?: string

@@ -55,7 +55,8 @@ export function VehiclePickerList({
   deliveredWarning?: DeliveredWarning | null | undefined
   quoteHistory?: VehicleQuoteLinkHistoryItem[] | undefined
   onPreviewQuote?: ((quoteId: string) => void) | undefined
-  onEditVehicle: () => void
+  /** Sin él, la card del vinculado no muestra el lápiz de editar. */
+  onEditVehicle?: (() => void) | undefined
   onUnlinkVehicle: () => void
   onSelect: (vehicle: QuotePickerVehicle) => void
   onOpenDetail: (vehicleId: string) => void

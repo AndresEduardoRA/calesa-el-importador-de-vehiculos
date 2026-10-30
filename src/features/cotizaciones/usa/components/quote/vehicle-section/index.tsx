@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
+import { useVehicleUpdateAccess } from '@/features/cotizaciones/hooks/use-vehicle-update-access'
 import type { VehicleSectionProps } from './types'
 import { VehicleQuickFind } from './vehicle-quick-find'
 import { VehiclePickerList } from './vehicle-picker-list'
@@ -45,9 +46,18 @@ export function VehicleSection({
   onPreviewQuote,
 }: VehicleSectionProps) {
   const [query, setQuery] = useState('')
+  // El lápiz de editar sólo se muestra a quien la base le deja actualizar ese
+  // vehículo: el mismo criterio que decide «Actualizar» en el panel. Mientras
+  // no se sabe, no se muestra.
+  const updateAccess = useVehicleUpdateAccess(linkedVehicle?.id)
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-5">
+    <div
+      className="flex h-full min-h-0 flex-col gap-5"
+      data-vehicle-update-access={
+        linkedVehicle ? (updateAccess ?? 'loading') : undefined
+      }
+    >
       <section className="shrink-0">
         <SectionLabel>Título de la cotización</SectionLabel>
         <QuoteTitleField title={title} onTitleChange={onTitleChange} />
@@ -74,7 +84,9 @@ export function VehicleSection({
             deliveredWarning={deliveredWarning}
             quoteHistory={quoteHistory}
             onPreviewQuote={onPreviewQuote}
-            onEditVehicle={onEditVehicle}
+            onEditVehicle={
+              updateAccess === 'allowed' ? onEditVehicle : undefined
+            }
             onUnlinkVehicle={onUnlinkVehicle}
             onSelect={(v) =>
               onSelectVehicle({

@@ -7399,3 +7399,11 @@ export function setProfileBlocked(email: string, blocked: boolean): void {
 export function motivosVehicleName(id: string): string | null {
   return psql(`select name from vehicles where id = '${id}'`) || null
 }
+
+/** Le cambia el creador a un vehículo (lo que la app no hace: `created_by` sólo se escribe al alta). */
+export function reassignMotivosVehicle(id: string, email: string): void {
+  psql(`
+    update vehicles
+       set created_by = (select id from profiles where email = '${email}')
+     where id = '${id}'`)
+}

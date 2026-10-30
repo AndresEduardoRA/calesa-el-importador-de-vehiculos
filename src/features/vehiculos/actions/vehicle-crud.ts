@@ -17,10 +17,12 @@ import {
 import {
   explainZeroRowUpdate,
   getUpdateActor,
+  readVehicleUpdateAccess,
 } from '@/features/vehiculos/queries/vehicle-update-access'
 import { recalculateUsaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type {
   UpdateVehicleResult,
+  VehicleUpdateAccess,
   VehicleUpdateBlock,
 } from '@/features/vehiculos/types'
 import type { Vehicle, AuctionPlatform } from '@/types/database'
@@ -344,6 +346,14 @@ export async function fetchVehicleById(id: string): Promise<{
     sale_status: data.sale_status ?? undefined,
     sale_flags: data.sale_flags ?? undefined,
   }
+}
+
+// ── ¿Puede esta sesión actualizar el vehículo? (lápiz del cotizador) ────────
+
+export async function getVehicleUpdateAccess(
+  vehicleId: string,
+): Promise<VehicleUpdateAccess> {
+  return readVehicleUpdateAccess(vehicleId)
 }
 
 // ── Update vehicle from form data (quote wizard edit modal) ─────────────────

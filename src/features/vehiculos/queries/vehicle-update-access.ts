@@ -7,7 +7,10 @@ import {
   UPDATE_FAILURE_MESSAGES,
   type UpdateActor,
 } from '@/features/vehiculos/lib/update-failure'
-import type { UpdateVehicleResult } from '@/features/vehiculos/types'
+import type {
+  UpdateVehicleResult,
+  VehicleUpdateAccess,
+} from '@/features/vehiculos/types'
 
 /**
  * Quién es la sesión para decidir si la base le deja actualizar un vehículo.
@@ -27,13 +30,11 @@ export async function getUpdateActor(): Promise<UpdateActor | null> {
 }
 
 /**
- * Un UPDATE de `vehicles` que afectó 0 filas sin error: la RLS no avisa. Relee
- * el vehículo con la sesión de quien guarda y dice por qué (papelera, otro
- * dueño, bloqueado, o ningún motivo conocido). El resultado ya trae el texto.
+ * Relee el vehículo con la sesión de quien consulta y aplica la regla de la
+ * policy `"vehicles: editar"`: papelera (la fila no se ve), bloqueado, otro
+ * dueño, o ningún motivo conocido.
  */
-export async function explainZeroRowUpdate(
-  vehicleId: string,
-): Promise<Required<UpdateVehicleResult>> {
+async function diagnoseVehicle(vehicleId: string) {
   const supabase = await createClient()
   const [actor, { data: row }] = await Promise.all([
     getUpdateActor(),
@@ -43,6 +44,30 @@ export async function explainZeroRowUpdate(
       .eq('id', vehicleId)
       .maybeSingle(),
   ])
-  const reason = diagnoseZeroRows(actor, row)
+  return diagnoseZeroRows(actor, row)
+}
+
+/**
+ * Un UPDATE de `vehicles` que afectó 0 filas sin error: la RLS no avisa. Dice
+ * por qué (papelera, otro dueño, bloqueado, o ningún motivo conocido). El
+ * resultado ya trae el texto.
+ */
+export async function explainZeroRowUpdate(
+  vehicleId: string,
+): Promise<Required<UpdateVehicleResult>> {
+  const reason = await diagnoseVehicle(vehicleId)
   return { reason, error: UPDATE_FAILURE_MESSAGES[reason] }
+}
+
+/**
+ * ¿Puede quien consulta actualizar este vehículo? Es el mismo diagnóstico que
+ * `explainZeroRowUpdate`, antes de intentarlo: `unknown` (ningún motivo
+ * conocido) es «se puede». Lo usa el lápiz de editar del cotizador para no
+ * mostrarse a quien la base va a rechazar.
+ */
+export async function readVehicleUpdateAccess(
+  vehicleId: string,
+): Promise<VehicleUpdateAccess> {
+  const reason = await diagnoseVehicle(vehicleId)
+  return reason === 'unknown' ? 'allowed' : reason
 }
