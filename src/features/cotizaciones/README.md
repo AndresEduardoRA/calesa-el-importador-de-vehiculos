@@ -107,10 +107,12 @@ cotizaciones/
 │   ├── lib/                     #   build-quote-office(.export-data)
 │   └── types.ts                 #   OfficePrefill, OfficeState
 └── dealer/                      # subdominio Compra directa USA (sin vehículo, sólo preventa)
-    ├── actions.ts               #   saveDealerQuote, updateDealerQuote (su pantalla es la Parte B)
-    ├── components/quote/        #   index (cotizador) + dealer-total-card
+    ├── actions.ts               #   saveDealerQuote, updateDealerQuote (también fijan la plantilla de tarjeta)
+    ├── components/quote/        #   index (cotizador, alta y edición) + dealer-total-card
     ├── hooks/use-dealer-quote.ts
     ├── lib/build-quote-dealer.ts #  motor puro + tests dorados del Excel
+    ├── lib/build-quote-dealer-export-data.ts # tarjeta, grupos de pago y texto de Compartir
+    ├── lib/dealer-prefill.ts    #   «Cotizar de nuevo» y Editar (cotización ↔ URL ↔ cotizador)
     └── types.ts                 #   DealerPrefill, DealerState
 ```
 
@@ -618,14 +620,45 @@ incompleta), la opción del selector se ve deshabilitada con su motivo y USA,
 China y Oficina siguen funcionando. Es el precedente del 2026-09-17: faltó la
 v1 de Oficina y se cayó el cotizador entero.
 
-**Qué no tiene todavía (Parte B, docs/PLAN.md).** Tarjeta y export, Compartir,
-el informe de tasación, los prefills de «Cotizar de nuevo» y Editar. Mientras
-tanto esos botones están **deshabilitados con motivo** (`DEALER_NOT_YET`) en la
-card, el drawer, el panel de acciones y el historial del lead;
-`/cotizaciones/[id]/editar` muestra una tarjeta y `/compartir/[id]` da 404, en
-vez de caer en el cotizador o la tarjeta de USA. Todo lo de plantillas se tipa
-con `CardTemplateSource` (`Exclude<ImportSource, 'dealer'>`): el día que dealer
-tenga tarjeta se borra ese `Exclude` y el compilador marca lo que falta.
+**La tarjeta, Compartir, la tasación y los prefills** (Parte B).
+
+- **Tarjeta.** Plantilla propia `dealer` en `quote_card_template_versions`
+  (v1 de `lib/card-templates/seed/dealer.ts`, mismo JSON en la migración
+  `20261030130000` y en `supabase/seed/01_base.sql`; `dealer-card-template-seed.test.ts`
+  compara los tres). Réplica del bloque del Excel: título del contenedor por
+  `lookup` sobre `container` («1 VEHÍCULO CONTENEDOR DE 20 TN» / «2 VEHÍCULOS
+  CONTENEDOR DE 40 TN»), los nueve rubros con su descripción, paralelo 2 días ·
+  paralelo 7 días · oficial 4 meses (aprox.), `TOTAL DÓLARES (APROX.)` y la nota.
+  El export híbrido quitado no deja fila (`show_hybrid_export`). Sus variables
+  (22) están en `lib/card-variables/dealer.ts`, espejo de `validate_quote_card_definition`.
+  `dealerCardParamsFromQuote` es el único lugar que lee las columnas para la
+  tarjeta: de ahí salen el contexto de la plantilla, los grupos de
+  `QuoteExportData` y el texto. La cotización fija la plantilla publicada al
+  guardar y al editar (`card_template_version_id`). El cotizador tiene su «Vista
+  previa» con la publicada.
+- **Compartir.** Sin vehículo no hay ficha, así que `ShareableQuote` gana
+  `summary` (contenedor, rubros y total, ya formateados por
+  `buildDealerShareSummary`) y `buildVehicleText` lo usa cuando no hay vehículo ni
+  vehículo de catálogo: el texto sale con el título, el contenedor, cada rubro,
+  el total y el asesor, sin URL, lote ni subasta. La pestaña de fotos muestra su
+  estado vacío de siempre y `buildEditorQuote` tiene su rama (sin fotos, año ni
+  lote). `useShareLinkedVehicle` y `/compartir/[id]` ponen el `summary`.
+- **Tasación.** Los tres tramos de siempre (precio del dealer, lado EE. UU.,
+  nacionalización). La nacionalización se abre en GA/IVA/ICE y despacho, con su
+  base imponible (CIF) aparte, o es un solo número si la póliza es manual (ahí
+  `computed_cif` es `NULL` y no hay base que mostrar).
+- **«Cotizar de nuevo» y Editar** (`dealer/lib/dealer-prefill.ts`). Viajan los
+  montos que se guardaron —incluidas las constantes de la póliza del snapshot,
+  no las de hoy—, el contenedor, el export quitado (`hybrid_export_removed`) y la
+  póliza manual (`policy_manual_usd`); no hay `kind` ni `invoice_*`. Editar monta
+  el cotizador de dealer con SU versión de fórmula, deja el selector de origen
+  fijo y guarda con `updateDealerQuote`. La pestaña Cambios rotula `auction`,
+  `fob_or_msrp` y los fees como «Precio del dealer», «Valor tabla» y «Fee / tax
+  del dealer» (`quoteFieldLabel(field, source)`).
+- **Lo que queda**: la vista «como la ve el cliente» de la grilla de la fórmula
+  (`FormulaClientPreview`) no se monta para dealer, y el «Cotizar de nuevo» de la
+  pestaña Cotizaciones del drawer de un lead abre el cotizador de dealer sólo con
+  el título y el cliente (como China y Oficina, no lleva montos).
 
 **Dónde ramifica.** Los ternarios «china ? … : office ? … : USA» del listado,
 el drawer, el panel de acciones y el historial del lead pasaron a funciones con
@@ -690,25 +723,41 @@ Las listas literales de orígenes salen de `IMPORT_SOURCES`
      y el mismo motivo en `convertToSaleDisabledReason` (`lib/quote-card-vm.ts`)
      y en `convert_quote_to_sale` (SQL).
   6. **Export**: builder de `QuoteExportData` + tarjeta, y **los dos** puntos de
-     decisión de la sección anterior. Mientras no haya tarjeta, el origen va
-     fuera de `CardTemplateSource`.
+     decisión de la sección anterior. La tarjeta es una v1 publicada en
+     `quote_card_template_versions` por migración (con `qctv_import_source_chk`,
+     `validate_quote_card_definition` —su allowlist de variables— y
+     `quote_card_template_save_draft`), el mismo JSON en el seed TS, en la
+     migración y en `supabase/seed/01_base.sql` (`dealer-card-template-seed.test.ts`
+     es el modelo), su catálogo en `lib/card-variables/` y su contexto en
+     `lib/card-context/`. Los fixtures nuevos van al golden
+     (`pnpm gen:card-template-golden`: sólo puede **agregar**; que cambie uno de
+     los otros orígenes es un bug) y a `layout.test.ts`, que rearma la matriz.
+     Mientras no haya tarjeta, el origen va fuera de `CardTemplateSource`.
   7. **Tasación**: `build*AppraisalData` en `lib/quote-appraisal.ts` y su caso
      en `appraisalForQuote` y `buildAppraisalAmounts` (los `switch` exhaustivos
      que usan la card, el drawer, el panel de acciones y el historial del lead).
   8. **Editor de compartir**: rama en `lib/build-editor-quote.ts` (de dónde
-     salen las fotos) y el embed correspondiente en `QUOTE_SHARE_SELECT`. Y lo
+     salen las fotos) y el embed correspondiente en `QUOTE_SHARE_SELECT`. Si el
+     origen no tiene vehículo, el texto sale del `summary` de `ShareableQuote`
+     (`buildVehicleText`) y las fotos quedan en su estado vacío. Y lo
      mismo para el **listado y el modal**: rama en `resolveLinkedVehicle`
      (portada de la card y el drawer), el embed con fotos en `QUOTE_DETAIL_SELECT`
      - su ruta en `COVER_EMBEDS` (para que `onlyCoverPhoto` la acote), y rama en
        `fetchShareLinkedVehicle`/`toShareLinkedVehicle` (fotos y ficha de Compartir).
        Sin estas tres, la cotización del origen nuevo sale sin foto ni ficha.
        `/compartir/[id]` no ramifica: arma el editor para cualquier id, así que un
-       origen sin tarjeta necesita su guardia ahí.
+       origen sin tarjeta necesita su guardia ahí (dealer la tuvo hasta que tuvo
+       tarjeta).
   9. **Prefills**: `build*PrefillParams` (`list/lib/prefill-params.ts`) y su
      caso en `prefillParamsForQuote`, `build*EditPrefill`
      (`lib/quote-edit-prefill.ts`), y los «Cotizar de nuevo» de la card, el
      drawer, la ficha de lead (`quote-history-card.tsx`) y el drawer del lead
-     (`leads/components/lead-quick-drawer/cotizaciones-tab.tsx`).
+     (`leads/components/lead-quick-drawer/cotizaciones-tab.tsx`). Los params
+     tienen que llevar los montos **guardados** y las constantes del snapshot
+     (no las de hoy): un test que recalcula desde la URL y compara contra los
+     inputs originales (`dealer-share-prefill.test.ts`) es lo que lo prueba.
+     Y los rótulos de la pestaña Cambios si el origen reusa columnas con otro
+     nombre (`quote-field-labels.ts`).
   10. **UI**: `SOURCE_OPTIONS` en `quote-config-header.tsx`, su `case` en el
       `switch` de `new-quote-switcher.tsx`, y `initialSource`/prefill en
       `/cotizaciones/nuevo` y `/cotizaciones/[id]/editar`.

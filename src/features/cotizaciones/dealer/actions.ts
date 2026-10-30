@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/supabase/claims'
 import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-versions'
+import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
 import { quoteUpdateMissReason } from '@/features/cotizaciones/queries/quote-update-miss'
 import {
   computeDealerQuote,
@@ -23,8 +24,9 @@ export type SaveDealerQuoteResult =
  *
  * Siempre preventa: `DealerLinks` no tiene `kind` y `dealerQuoteRow` escribe
  * `'preliminary'`; la base lo exige igual (`quotes_dealer_preventa_chk`).
- * Todavía sin `card_template_version_id`: la tarjeta de dealer es la Parte B
- * (docs/PLAN.md) y la columna queda en NULL.
+ * `card_template_version_id` es la plantilla `dealer` publicada hoy: el aspecto
+ * de la tarjeta que se exporta queda fijo con la cotización (§6.3 de
+ * docs/plantillas-cotizacion.md).
  */
 export async function saveDealerQuote(
   inputs: DealerInputs,
@@ -50,11 +52,16 @@ export async function saveDealerQuote(
   }
 
   const c = computeDealerQuote(inputs)
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'dealer',
+  )
 
   const { data: created, error } = await supabase
     .from('quotes')
     .insert({
       ...dealerQuoteRow(inputs, c, links),
+      card_template_version_id: cardTemplateVersionId,
       created_by: user.id,
     })
     .select('id')
@@ -82,7 +89,7 @@ export type UpdateDealerQuoteResult =
  * cotización USA convertiría esa fila en una compra directa. Y `.select()` +
  * `maybeSingle()` detecta el UPDATE de cero filas (no es el autor, o se fue a
  * la papelera) que PostgREST devuelve sin error — `quoteUpdateMissReason` dice
- * cuál de los dos. Su pantalla (Editar) es la Parte B.
+ * cuál de los dos.
  */
 export async function updateDealerQuote(
   id: string,
@@ -109,10 +116,17 @@ export async function updateDealerQuote(
   }
 
   const c = computeDealerQuote(inputs)
+  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
+    supabase,
+    'dealer',
+  )
 
   const { data, error } = await supabase
     .from('quotes')
-    .update(dealerQuoteRow(inputs, c, links))
+    .update({
+      ...dealerQuoteRow(inputs, c, links),
+      card_template_version_id: cardTemplateVersionId,
+    })
     .eq('id', id)
     .eq('import_source', 'dealer')
     .select('id')

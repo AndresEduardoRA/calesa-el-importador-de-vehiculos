@@ -431,7 +431,12 @@ export function QuoteQuickDrawerBody({
             label: 'Cambios',
             showLabel: false,
             icon: <FileClock size={14} />,
-            content: <CambiosTab quoteId={quote.id} />,
+            content: (
+              <CambiosTab
+                quoteId={quote.id}
+                importSource={quote.import_source}
+              />
+            ),
           },
         ]
       : []),

@@ -24,7 +24,14 @@ import {
  * verlos": para quien no tiene permiso la tab ni siquiera se monta (ver
  * `quote-quick-drawer-body.tsx`).
  */
-export function CambiosTab({ quoteId }: { quoteId: string }) {
+export function CambiosTab({
+  quoteId,
+  importSource,
+}: {
+  quoteId: string
+  /** Para rotular las columnas que cambian de nombre según el origen. */
+  importSource?: string | undefined
+}) {
   const [rows, setRows] = useState<QuoteRevisionRow[] | null>(null)
 
   useEffect(() => {
@@ -84,7 +91,7 @@ export function CambiosTab({ quoteId }: { quoteId: string }) {
                   className="flex flex-wrap items-center gap-1.5 text-sm"
                 >
                   <span className="text-(--color-ink-soft)">
-                    {quoteFieldLabel(field)}
+                    {quoteFieldLabel(field, importSource)}
                   </span>
                   <span className="tabular-nums text-(--color-ink-faint) line-through">
                     {quoteFieldValue(field, change.from)}

@@ -11,6 +11,7 @@ import { getFormulaVersionById } from '@/features/cotizaciones/queries/formula-v
 import { getQuoteForEdit } from '@/features/cotizaciones/queries/quote-for-edit'
 import {
   buildChinaEditPrefill,
+  buildDealerEditPrefill,
   buildOfficeEditPrefill,
   buildUsaEditPrefill,
 } from '@/features/cotizaciones/lib/quote-edit-prefill'
@@ -61,35 +62,6 @@ export default async function EditarCotizacionPage({
     notFound()
   }
 
-  // Compra directa USA: su editor es la Parte B (docs/PLAN.md). Mejor decirlo
-  // que caer al cotizador USA, que escribiría la fórmula y la plantilla de USA
-  // sobre una fila de otro origen y rebotaría contra las FK compuestas.
-  if (quote.import_source === 'dealer') {
-    return (
-      <div className="section space-y-6">
-        <PageHeader
-          kicker="Cotización"
-          title={quote.title ?? 'Compra directa USA'}
-          action={
-            <Link
-              href={returnTo ?? `/cotizaciones?quote=${quote.id}`}
-              className="btn btn-secondary btn-sm"
-            >
-              <ArrowLeft size={14} />{' '}
-              {returnTo ? 'Volver' : 'Volver al detalle'}
-            </Link>
-          }
-        />
-        <Card className="p-6">
-          <p className="text-sm text-(--color-ink-soft)">
-            Editar una compra directa USA todavía no está disponible. Si hay que
-            cambiar un monto, creá una cotización nueva desde el cotizador.
-          </p>
-        </Card>
-      </div>
-    )
-  }
-
   const isFinal = quote.kind === 'final'
 
   // El gate real es el trigger `trg_quotes_enforce_final` + la RLS; esto evita
@@ -128,7 +100,9 @@ export default async function EditarCotizacionPage({
   // `import_source` no se cambia al editar, así que el origen guardado manda:
   // cada rama monta su wizard con su prefill.
   const editSource: ImportSource =
-    quote.import_source === 'china' || quote.import_source === 'office'
+    quote.import_source === 'china' ||
+    quote.import_source === 'office' ||
+    quote.import_source === 'dealer'
       ? quote.import_source
       : 'usa'
 
@@ -189,7 +163,9 @@ export default async function EditarCotizacionPage({
             ? { chinaPrefill: buildChinaEditPrefill(quote, exchangeMode) }
             : editSource === 'office'
               ? { officePrefill: buildOfficeEditPrefill(quote, exchangeMode) }
-              : { usaPrefill: buildUsaEditPrefill(quote, exchangeMode) })}
+              : editSource === 'dealer'
+                ? { dealerPrefill: buildDealerEditPrefill(quote, exchangeMode) }
+                : { usaPrefill: buildUsaEditPrefill(quote, exchangeMode) })}
         />
       ) : (
         <Card>No se pudieron cargar los ajustes del cotizador.</Card>

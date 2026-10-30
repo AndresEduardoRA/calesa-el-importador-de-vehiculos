@@ -23,14 +23,7 @@ async function captureCanvas(node: HTMLDivElement) {
   })
 }
 
-export function QuoteAppraisalButton({
-  data,
-  disabledReason,
-}: {
-  data: QuoteAppraisalData
-  /** Visible pero no se abre; el texto dice por qué (tooltip). */
-  disabledReason?: string | undefined
-}) {
+export function QuoteAppraisalButton({ data }: { data: QuoteAppraisalData }) {
   const [open, setOpen] = useState(false)
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
@@ -115,9 +108,7 @@ export function QuoteAppraisalButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        disabled={disabledReason != null}
-        {...(disabledReason != null ? { title: disabledReason } : {})}
-        className="btn btn-secondary gap-1 disabled:cursor-not-allowed disabled:opacity-50"
+        className="btn btn-secondary gap-1"
       >
         <FileText size={14} />
       </button>

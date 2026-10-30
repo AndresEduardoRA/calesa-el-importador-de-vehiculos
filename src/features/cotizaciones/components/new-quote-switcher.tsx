@@ -88,7 +88,7 @@ export function NewQuoteSwitcher({
   initialShowBob?: boolean | undefined
   /**
    * Si viene, se está EDITANDO esa cotización: los wizards guardan con
-   * `updateQuote`/`updateChinaQuote`/`updateOfficeQuote` y el selector de origen
+   * `updateQuote`/`updateChinaQuote`/`updateOfficeQuote`/`updateDealerQuote` y el selector de origen
    * queda fijo, porque `import_source` no se cambia sobre una cotización ya
    * guardada (el motor y las columnas que escribe son otros).
    */
@@ -251,15 +251,14 @@ export function NewQuoteSwitcher({
       case 'dealer':
         // Sin fórmula publicada no se llega acá (el estado inicial cae en USA
         // y la opción del selector está deshabilitada); el `null` es por tipos.
-        // Editar una compra directa es la Parte B: la página no monta el
-        // switcher para ella.
         return dealerParams ? (
           <DealerQuote
-            key="new"
+            key={editQuoteId ?? 'new'}
             settings={settings}
             formula={dealerParams}
             formulaVersionId={formulaVersionId}
             prefill={dealerPrefill}
+            asesor={asesor}
             currentUserId={currentUserId}
             currentUserRole={currentUserRole}
             source={source}
@@ -268,6 +267,7 @@ export function NewQuoteSwitcher({
             onExchangeModeChange={setExchangeMode}
             showBob={showBob}
             onShowBobChange={setShowBob}
+            editQuoteId={editQuoteId}
           />
         ) : null
     }

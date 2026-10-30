@@ -6,8 +6,12 @@ import {
   fetchShareLinkedVehicle,
   shareLinkedVehicleKey,
 } from '@/features/cotizaciones/queries/share-linked-vehicle.client'
-import type { ShareLinkedVehicle } from '@/features/share/quote-share'
-import type { QuoteDetail } from '@/features/cotizaciones/types'
+import { dealerShareSummaryOf } from '@/features/cotizaciones/dealer/lib/build-quote-dealer-export-data'
+import type {
+  ShareLinkedVehicle,
+  ShareSummary,
+} from '@/features/share/quote-share'
+import type { QuoteDetail, QuoteWithLinks } from '@/features/cotizaciones/types'
 
 type LinkRef = Pick<
   QuoteDetail,
@@ -23,14 +27,18 @@ type LinkRef = Pick<
  * abre Compartir (mismo gate que los adjuntos y la plantilla). USA y las
  * cotizaciones sin vehículo de catálogo nunca piden nada.
  *
- * Devuelve la cotización con `linkedVehicle` puesto —lista para pasarle a
+ * Devuelve la cotización con `linkedVehicle` (y `summary`, la de una compra
+ * directa) puesto —lista para pasarle a
  * `ShareModal`— y `pending` mientras la lectura está en curso.
  */
-export function useShareLinkedVehicle<Q extends LinkRef>(
+export function useShareLinkedVehicle<Q extends LinkRef & QuoteWithLinks>(
   quote: Q,
   requested: boolean,
 ): {
-  shareQuote: Q & { linkedVehicle: ShareLinkedVehicle | null }
+  shareQuote: Q & {
+    linkedVehicle: ShareLinkedVehicle | null
+    summary: ShareSummary | null
+  }
   pending: boolean
 } {
   const key = shareLinkedVehicleKey(quote)
@@ -65,8 +73,14 @@ export function useShareLinkedVehicle<Q extends LinkRef>(
   }, [requested, key, import_source, catalog_vehicle_id, office_vehicle_id])
 
   const value = loaded?.key === key ? loaded.value : null
+  // Compra directa USA no tiene vehículo: su texto sale del resumen de la
+  // propia cotización (contenedor, rubros y total).
   const shareQuote = useMemo(
-    () => ({ ...quote, linkedVehicle: value }),
+    () => ({
+      ...quote,
+      linkedVehicle: value,
+      summary: dealerShareSummaryOf(quote),
+    }),
     [quote, value],
   )
 

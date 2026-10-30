@@ -65,11 +65,3 @@ export function assertFinalVehicleLink(
  * cotizador, en «Convertir en venta» y en `convert_quote_to_sale` (SQL). */
 export const DEALER_PRELIMINARY_ONLY =
   'Una compra directa USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.'
-
-/**
- * Por qué Compartir, Tasación, Editar y «Cotizar de nuevo» están deshabilitados
- * en una Compra directa USA: su tarjeta, su informe y sus prefills son la Parte
- * B (docs/PLAN.md). Mientras tanto, mejor un botón gris que diga por qué que uno
- * que caiga en el cotizador o la tarjeta de USA.
- */
-export const DEALER_NOT_YET = 'Todavía no disponible en una compra directa USA.'

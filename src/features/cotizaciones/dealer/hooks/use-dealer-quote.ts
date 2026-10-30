@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import {
@@ -12,7 +12,11 @@ import {
   type DealerInputs,
   type DealerLinks,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
-import { saveDealerQuote } from '@/features/cotizaciones/dealer/actions'
+import {
+  saveDealerQuote,
+  updateDealerQuote,
+} from '@/features/cotizaciones/dealer/actions'
+import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
 import { useReturnTo } from '@/hooks/use-return-to'
 import {
   quoteRates,
@@ -38,6 +42,9 @@ export function useDealerQuote({
   prefill,
   exchangeMode,
   showBob,
+  asesor,
+  hideCurrency = false,
+  editQuoteId,
 }: {
   settings: AppSettings
   /** Los params de la versión publicada de dealer. */
@@ -46,13 +53,22 @@ export function useDealerQuote({
   prefill?: DealerPrefill | undefined
   exchangeMode: ExchangeMode
   showBob: boolean
+  /** Para la vista previa de la tarjeta. */
+  asesor: string
+  /** Modo Live: la vista previa oculta los símbolos de moneda. */
+  hideCurrency?: boolean | undefined
+  /** Si viene, se está EDITANDO esa cotización: «Guardar» actualiza la fila. */
+  editQuoteId?: string | undefined
 }) {
   const rates = useMemo(() => quoteRates(settings), [settings])
   const router = useRouter()
   const returnTo = useReturnTo()
 
+  // Los montos del prefill (recotizar o editar) pisan a los defaults de la
+  // fórmula; lo que no trae, el default del contenedor que traiga.
   const [state, setState] = useState<DealerState>(() => ({
-    ...defaultDealerInputs(formula, rates, 20),
+    ...defaultDealerInputs(formula, rates, prefill?.inputs?.container ?? 20),
+    ...prefill?.inputs,
     title: prefill?.title ?? '',
   }))
 
@@ -92,6 +108,51 @@ export function useDealerQuote({
 
   const computed = useMemo(() => computeDealerQuote(inputs), [inputs])
 
+  // ── Logo y contexto de la vista previa de la tarjeta ────────────────────
+  const [logoBase64, setLogoBase64] = useState<string | null>(null)
+  useEffect(() => {
+    fetch('/img/logo-text.png')
+      .then((r) => r.blob())
+      .then((blob) => {
+        const reader = new FileReader()
+        reader.onloadend = () => setLogoBase64(reader.result as string)
+        reader.readAsDataURL(blob)
+      })
+      .catch(() => {})
+  }, [])
+
+  const cardContext = buildDealerCardContext({
+    date: new Date().toLocaleDateString('es-BO', {
+      timeZone: 'America/La_Paz',
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }),
+    title: (state.title || '‎').toUpperCase(),
+    asesor,
+    container: state.container,
+    dealerPrice: state.dealer_price,
+    fees: computed.fees,
+    transferPercent: state.transfer_percent,
+    transferUsa: computed.transfer,
+    crane: state.crane,
+    transport: state.transport,
+    hybridExportRemoved: state.hybrid_export_cost === null,
+    hybridExportCost: computed.hybrid_export,
+    commission: state.commission,
+    documentation: state.documentation,
+    nationalization: computed.nationalization_usd,
+    blueDollar: state.blue_dollar,
+    officialDollar: state.official_dollar,
+    totalUsdBlue: computed.total_usd_blue,
+    totalUsdNominal: computed.total_usd,
+    totalBob: computed.total_bob,
+    exchangeMode,
+    showBob,
+    hideCurrency,
+  })
+
   const [selectedLead, setSelectedLead] = useState<SelectedLead>(
     prefill?.lead ?? null,
   )
@@ -116,21 +177,35 @@ export function useDealerQuote({
     setSaving(true)
     setSaveError(null)
 
-    const res = await saveDealerQuote(inputs, links).catch((e: unknown) => ({
-      error: e instanceof Error ? e.message : 'Error al guardar.',
-      id: undefined,
-    }))
+    const res = editQuoteId
+      ? await updateDealerQuote(editQuoteId, inputs, links).catch(
+          (e: unknown) => ({
+            error: e instanceof Error ? e.message : 'Error al guardar.',
+          }),
+        )
+      : await saveDealerQuote(inputs, links).catch((e: unknown) => ({
+          error: e instanceof Error ? e.message : 'Error al guardar.',
+        }))
 
-    if (res.error != null || !res.id) {
-      setSaveError(res.error ?? 'No se pudo guardar la cotización.')
+    if (res.error != null) {
+      setSaveError(res.error)
       setSaving(false)
       return
     }
 
-    toast.success('Cotización creada.')
+    const quoteId = editQuoteId ?? ('id' in res ? res.id : undefined)
+    if (!quoteId) {
+      setSaveError('No se pudo guardar la cotización.')
+      setSaving(false)
+      return
+    }
+
+    toast.success(
+      editQuoteId ? 'Cotización actualizada.' : 'Cotización creada.',
+    )
     // `saving` sigue activo hasta la navegación: un segundo click crearía una
     // cotización duplicada.
-    router.push(returnTo ?? `/cotizaciones?quote=${res.id}`)
+    router.push(returnTo ?? `/cotizaciones?quote=${quoteId}`)
   }
 
   return {
@@ -139,6 +214,8 @@ export function useDealerQuote({
     update,
     setContainer,
     computed,
+    cardContext,
+    logoBase64,
     selectedLead,
     setSelectedLead,
     saving,

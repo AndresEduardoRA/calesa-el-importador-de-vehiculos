@@ -24,7 +24,6 @@ import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
 import { appraisalForQuote } from '@/features/cotizaciones/lib/quote-appraisal'
 import { prefillParamsForQuote } from '@/features/cotizaciones/list/lib/prefill-params'
-import { DEALER_NOT_YET } from '@/features/cotizaciones/lib/quote-validation'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
 import { useResolvedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
 import { useShareLinkedVehicle } from '@/features/cotizaciones/hooks/use-share-linked-vehicle'
@@ -186,9 +185,6 @@ export function QuoteCard({
     attachments,
   }
   const appraisal = appraisalForQuote(quote, appraisalOpts)
-  // Compra directa USA: Compartir, Tasación, Editar y «Cotizar de nuevo» son la
-  // Parte B (docs/PLAN.md). Deshabilitados con motivo, no ocultos.
-  const notYet = quote.import_source === 'dealer' ? DEALER_NOT_YET : null
 
   const exportData = buildAccordionExportData(quote, {
     resolvedExchangeMode,
@@ -427,9 +423,8 @@ export function QuoteCard({
                       setAttachmentsRequested(true)
                       setShareOpen(true)
                     }}
-                    disabled={notYet != null}
-                    title={notYet ?? 'Compartir cotización'}
-                    className={`${ICON_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
+                    title="Compartir cotización"
+                    className={ICON_BUTTON_CLASS}
                   >
                     <Share2 size={14} className="mx-auto" />
                   </button>
@@ -438,10 +433,7 @@ export function QuoteCard({
                       (`btn btn-secondary`) — el wrapper sólo dispara el fetch
                       lazy de adjuntos al hacer click, no le suma otra caja. */}
                   <span onClickCapture={() => setAttachmentsRequested(true)}>
-                    <QuoteAppraisalButton
-                      data={appraisal}
-                      disabledReason={notYet ?? undefined}
-                    />
+                    <QuoteAppraisalButton data={appraisal} />
                   </span>
 
                   {vm.viewer.canDelete && (
@@ -493,54 +485,38 @@ export function QuoteCard({
                   {menuOpen && (
                     <div className="absolute right-0 bottom-full z-10 mb-1 w-52 rounded-lg border border-(--color-line) bg-(--color-card-bg) p-1 shadow-lg">
                       <a
-                        href={
-                          prefillParams
-                            ? withReturnTo(
-                                `/cotizaciones/nuevo?${prefillParams.toString()}`,
-                                returnTo,
-                              )
-                            : undefined
-                        }
-                        aria-disabled={!prefillParams}
-                        {...(notYet ? { title: notYet } : {})}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          if (!prefillParams) {
-                            e.preventDefault()
-                          }
-                        }}
-                        className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-                          prefillParams
-                            ? 'hover:bg-(--color-surface-2)'
-                            : 'cursor-not-allowed text-(--color-ink-faint)'
-                        }`}
+                        href={withReturnTo(
+                          `/cotizaciones/nuevo?${prefillParams.toString()}`,
+                          returnTo,
+                        )}
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-(--color-surface-2)"
                       >
                         <Copy size={13} /> Cotizar de nuevo
                       </a>
                       <a
                         href={
-                          vm.viewer.canEdit && !notYet
+                          vm.viewer.canEdit
                             ? withReturnTo(
                                 `/cotizaciones/${quote.id}/editar`,
                                 returnTo,
                               )
                             : undefined
                         }
-                        aria-disabled={!vm.viewer.canEdit || notYet != null}
+                        aria-disabled={!vm.viewer.canEdit}
                         title={
-                          notYet ??
-                          (vm.viewer.canEdit
+                          vm.viewer.canEdit
                             ? undefined
-                            : 'No podés editar esta cotización')
+                            : 'No podés editar esta cotización'
                         }
                         onClick={(e) => {
                           e.stopPropagation()
-                          if (!vm.viewer.canEdit || notYet) {
+                          if (!vm.viewer.canEdit) {
                             e.preventDefault()
                           }
                         }}
                         className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-                          vm.viewer.canEdit && !notYet
+                          vm.viewer.canEdit
                             ? 'hover:bg-(--color-surface-2)'
                             : 'cursor-not-allowed text-(--color-ink-faint)'
                         }`}

@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Lock, Save, Settings2, UserRound } from 'lucide-react'
+import { Eye, Loader2, Lock, Save, Settings2, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Drawer } from '@/components/ui/drawer'
+import { Modal } from '@/components/ui/modal'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import { TaxModal } from '@/features/cotizaciones/components/tax-modal'
@@ -35,6 +36,12 @@ import {
   DEALER_CONTAINERS,
   isDealerContainer,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import {
+  CardTemplateUnavailable,
+  QuoteCard,
+} from '@/features/cotizaciones/components/quote-card-template'
+import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-resolved-card-template'
+import type { CardContext } from '@/features/share/quote-card-definition'
 import { useDealerQuote } from '@/features/cotizaciones/dealer/hooks/use-dealer-quote'
 import { DealerTotalCard } from '@/features/cotizaciones/dealer/components/quote/dealer-total-card'
 import type { AppSettings } from '@/types/database'
@@ -72,6 +79,7 @@ export function DealerQuote({
   formula,
   formulaVersionId,
   prefill,
+  asesor,
   currentUserId,
   currentUserRole,
   source,
@@ -80,11 +88,15 @@ export function DealerQuote({
   onExchangeModeChange,
   showBob,
   onShowBobChange,
+  editQuoteId,
 }: {
   settings: AppSettings
   formula: DealerFormulaParams
   formulaVersionId: string | null
   prefill?: DealerPrefill | undefined
+  asesor: string
+  /** Si viene, se está EDITANDO esa cotización. */
+  editQuoteId?: string | undefined
   currentUserId?: string | undefined
   currentUserRole?: string | undefined
   source: ImportSource
@@ -106,6 +118,8 @@ export function DealerQuote({
     update,
     setContainer,
     computed,
+    cardContext,
+    logoBase64,
     selectedLead,
     setSelectedLead,
     saving,
@@ -118,7 +132,15 @@ export function DealerQuote({
     prefill,
     exchangeMode: effExchangeMode,
     showBob: effShowBob,
+    asesor,
+    hideCurrency: live,
+    editQuoteId,
   })
+
+  // Plantilla publicada de dealer, para la vista previa de una cotización que
+  // todavía no existe — ver `usePublishedCardTemplate`.
+  const previewCardTemplate = usePublishedCardTemplate('dealer')
+  const [showPreview, setShowPreview] = useState(false)
 
   const [clientOpen, setClientOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
@@ -177,6 +199,11 @@ export function DealerQuote({
           complete={selectedLead != null}
           valueLabel={selectedLead?.name}
           onClick={() => setClientOpen(true)}
+        />
+        <QuoteSectionButton
+          icon={<Eye size={14} />}
+          label="Vista previa"
+          onClick={() => setShowPreview(true)}
         />
         {/* Sin «Invoice» ni «final»: una compra directa es sólo preventa. */}
         <span
@@ -594,12 +621,31 @@ export function DealerQuote({
           ) : (
             <Save size={15} />
           )}
-          Guardar cotización
+          {editQuoteId ? 'Guardar cambios' : 'Guardar cotización'}
         </button>
         {saveError && (
           <p className="text-sm text-(--color-rust)">{saveError}</p>
         )}
       </div>
+
+      <Modal
+        open={showPreview}
+        onClose={() => setShowPreview(false)}
+        title="Vista previa"
+        size="xl"
+      >
+        <div className="overflow-x-auto">
+          {previewCardTemplate ? (
+            <QuoteCard
+              definition={previewCardTemplate}
+              context={cardContext as unknown as CardContext}
+              logoUrl={logoBase64}
+            />
+          ) : (
+            <CardTemplateUnavailable />
+          )}
+        </div>
+      </Modal>
 
       <Drawer
         open={clientOpen}

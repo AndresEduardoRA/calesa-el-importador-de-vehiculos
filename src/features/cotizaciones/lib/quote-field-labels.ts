@@ -28,6 +28,7 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
 
   auction: 'Subasta',
   fob_or_msrp: 'FOB / compra',
+  dealer_container: 'Contenedor (Tn)',
   crane: 'Grúa',
   transport: 'Transporte',
   commission: 'Comisión',
@@ -76,7 +77,28 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
   report_reason: 'Motivo del reporte',
 }
 
-export function quoteFieldLabel(field: string): string {
+/**
+ * Las columnas que una Compra directa USA reusa de la subasta con otro nombre:
+ * `auction` es el precio del dealer, `fob_or_msrp` el valor tabla (la base de
+ * la póliza) y los fees son los del dealer. Sin esto el historial de una compra
+ * directa hablaría de «Subasta».
+ */
+const DEALER_FIELD_LABEL: Record<string, string> = {
+  auction: 'Precio del dealer',
+  fob_or_msrp: 'Valor tabla',
+  fees_percent: 'Fee / tax del dealer (%)',
+  computed_fees: 'Fee / tax del dealer',
+  computed_transfer_usa: 'Transferencia a USA',
+  hybrid_export_cost: 'Export híbrido / eléctrico',
+  computed_policy: 'Despacho (póliza)',
+}
+
+/** El rótulo de una columna; `source` afina los de las que cambian de nombre
+ * según el origen de la cotización (hoy sólo Compra directa USA). */
+export function quoteFieldLabel(field: string, source?: string): string {
+  if (source === 'dealer' && field in DEALER_FIELD_LABEL) {
+    return DEALER_FIELD_LABEL[field] as string
+  }
   return QUOTE_FIELD_LABEL[field] ?? field
 }
 
