@@ -1,0 +1,390 @@
+import type { Json, TablesInsert } from '@/types/database'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type {
+  DealerFormulaParams,
+  QuoteRates,
+} from '@/features/configuracion/lib/quote-formula'
+import {
+  computeQuote,
+  type QuoteComputed,
+  type QuoteInputs,
+} from '@/features/cotizaciones/usa/lib/build-quote-usa'
+
+/**
+ * Motor de la Compra directa USA (`import_source = 'dealer'`): un vehículo que
+ * se compra directo a un dealer en EE. UU. (hoja COTIZACIÓN del Excel oficial,
+ * filas 80-111). Sin vehículo vinculado y sólo preventa.
+ *
+ * Todo va al tipo de cambio PARALELO menos la nacionalización (la póliza), que
+ * va al OFICIAL — igual que el Excel:
+ *
+ *   fee             = precio × fee%
+ *   transferencia   = (precio + fee) × transferencia%
+ *   lado EE. UU.    = precio + fee + transferencia + grúa + transporte
+ *                     + export híbrido + comisión + documentación
+ *   nacionalización = póliza manual ?? impuestos + despacho (motor USA sobre el
+ *                     valor tabla)
+ *   total Bs        = lado EE. UU. × TCP + nacionalización × TCO
+ *   total USD       = total Bs / TCP, redondeado a dólar entero
+ *
+ * Las columnas guardan la misma lectura que USA: `computed_total_usd` es la
+ * suma nominal (la lectura «oficial»), `computed_total_usd_blue` el total
+ * expresado en paralelo y `computed_total_bob` los bolivianos. Así la card, el
+ * drawer y los cuatro modos de cambio leen una dealer igual que una USA.
+ */
+
+export type DealerContainer = 20 | 40
+
+export const DEALER_CONTAINERS = [
+  20, 40,
+] as const satisfies readonly DealerContainer[]
+
+export function isDealerContainer(value: unknown): value is DealerContainer {
+  return value === 20 || value === 40
+}
+
+/** Los inputs del motor. Lo que es «por vehículo» arranca en 0; el resto sale
+ * de la fórmula publicada de dealer (o de la versión de la cotización). */
+export interface DealerInputs {
+  container: DealerContainer
+  /** Precio del dealer (USD). Se guarda en `quotes.auction`. */
+  dealer_price: number
+  /** Valor tabla (USD), la base de la póliza. Vacío (0) → el precio del dealer,
+   * la misma regla que USA con la subasta. Se guarda en `quotes.fob_or_msrp`. */
+  table_value: number
+  fees_percent: number
+  transfer_percent: number
+  crane: number
+  transport: number
+  /** `null` = quitado (el vehículo no es híbrido ni eléctrico). */
+  hybrid_export_cost: number | null
+  commission: number
+  documentation: number
+  blue_dollar: number
+  official_dollar: number
+  // Póliza (motor USA)
+  gasoline_dp_factor: number
+  sure_percent: number
+  flete: number
+  gto_pto: number
+  gto_garage: number
+  utility: number
+  ga_percent: number
+  iva_percent: number
+  ice_percent: number
+  policy_garage_invoice: number
+  policy_agencia: number
+  policy_gas_and_sao: number
+  policy_sales_invoice: number
+  policy_storage: number
+  /** Póliza manual (USD): reemplaza a la fórmula tal cual. `null` = fórmula. */
+  policy_manual_usd: number | null
+}
+
+export interface DealerComputed {
+  fees: number
+  transfer: number
+  /** El export híbrido que entra a la suma: 0 si se quitó. */
+  hybrid_export: number
+  /** Todo lo que se paga al paralelo, en USD. */
+  usa_side_usd: number
+  /** La póliza por fórmula (motor USA). Se calcula siempre, aunque la manual
+   * mande: la celda la muestra al volver a la fórmula. */
+  poliza: QuoteComputed
+  /** Lo que entra al total al oficial: la manual si la hay, si no la fórmula. */
+  nationalization_usd: number
+  policy_manual: boolean
+  total_bob: number
+  /** Total expresado en dólar paralelo, a dólar entero (el «redondeo del Excel»). */
+  total_usd_blue: number
+  /** Suma nominal (lado EE. UU. + nacionalización), a dólar entero. */
+  total_usd: number
+  constants_snapshot: Record<string, number | boolean>
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Transporte y export híbrido por vehículo según el contenedor. */
+export function dealerContainerDefaults(
+  p: DealerFormulaParams,
+  container: DealerContainer,
+): { transport: number; hybrid_export_cost: number } {
+  return container === 20
+    ? {
+        transport: p.quote_dealer_transport_20,
+        hybrid_export_cost: p.quote_dealer_hybrid_export_20,
+      }
+    : {
+        transport: p.quote_dealer_transport_40,
+        hybrid_export_cost: p.quote_dealer_hybrid_export_40,
+      }
+}
+
+/** Valores por defecto del cotizador para ese contenedor. */
+export function defaultDealerInputs(
+  p: DealerFormulaParams,
+  rates: QuoteRates,
+  container: DealerContainer = 20,
+): DealerInputs {
+  return {
+    container,
+    dealer_price: 0,
+    table_value: 0,
+    fees_percent: p.quote_dealer_fees_percent,
+    transfer_percent: p.quote_transfer_percent,
+    crane: p.quote_dealer_crane,
+    ...dealerContainerDefaults(p, container),
+    commission: p.quote_dealer_commission,
+    documentation: p.quote_dealer_documentation,
+    blue_dollar: rates.blue_dollar,
+    official_dollar: rates.official_dollar,
+    gasoline_dp_factor: p.quote_gasoline_dp_factor,
+    sure_percent: p.quote_sure_percent,
+    flete: p.quote_flete,
+    gto_pto: p.quote_gto_pto,
+    gto_garage: p.quote_gto_garage,
+    utility: p.quote_utility,
+    ga_percent: p.quote_ga_percent,
+    iva_percent: p.quote_iva_percent,
+    ice_percent: p.quote_ice_percent,
+    policy_garage_invoice: p.quote_policy_garage_invoice,
+    policy_agencia: p.quote_policy_agencia,
+    policy_gas_and_sao: p.quote_policy_gas_and_sao,
+    policy_sales_invoice: p.quote_policy_sales_invoice,
+    policy_storage: p.quote_policy_storage,
+    policy_manual_usd: null,
+  }
+}
+
+/**
+ * Los inputs del motor USA para calcular SÓLO la póliza: el lado EE. UU. en 0
+ * (lo arma este motor, con sus propias reglas) y el valor tabla como FOB. Es el
+ * mismo papel que `toPolizaInputs` de China, escrito acá para no tocar China.
+ */
+function toPolizaInputs(i: DealerInputs): QuoteInputs {
+  return {
+    auction: 0,
+    crane: 0,
+    transport: 0,
+    fob_or_msrp: i.table_value > 0 ? i.table_value : i.dealer_price,
+    hybrid_export_cost: 0,
+    commission: 0,
+    documentation: 0,
+    blue_dollar: i.blue_dollar,
+    official_dollar: i.official_dollar,
+    fees_percent: 0,
+    transfer_percent: 0,
+    gasoline_dp_factor: i.gasoline_dp_factor,
+    sure_percent: i.sure_percent,
+    flete: i.flete,
+    gto_pto: i.gto_pto,
+    gto_garage: i.gto_garage,
+    utility: i.utility,
+    ga_percent: i.ga_percent,
+    iva_percent: i.iva_percent,
+    ice_percent: i.ice_percent,
+    policy_garage_invoice: i.policy_garage_invoice,
+    policy_agencia: i.policy_agencia,
+    policy_gas_and_sao: i.policy_gas_and_sao,
+    policy_sales_invoice: i.policy_sales_invoice,
+    policy_storage: i.policy_storage,
+    participation_guarantee_percent: 0,
+  }
+}
+
+export function computeDealerQuote(i: DealerInputs): DealerComputed {
+  const poliza = computeQuote(toPolizaInputs(i))
+
+  const fees = i.dealer_price * i.fees_percent
+  const transfer = (i.dealer_price + fees) * i.transfer_percent
+  const hybridExport = i.hybrid_export_cost ?? 0
+
+  const usaSide =
+    i.dealer_price +
+    fees +
+    transfer +
+    i.crane +
+    i.transport +
+    hybridExport +
+    i.commission +
+    i.documentation
+
+  // La manual reemplaza a la fórmula tal cual. `?? null` también cubre a un
+  // cliente que no mande el campo.
+  const manual = i.policy_manual_usd ?? null
+  const policyManual = manual !== null
+  const nationalization =
+    manual ?? round2(poliza.computed_tax_total + poliza.computed_policy)
+
+  const totalBobExact =
+    usaSide * i.blue_dollar + nationalization * i.official_dollar
+  const totalUsdBlue =
+    i.blue_dollar > 0 ? Math.round(totalBobExact / i.blue_dollar) : 0
+
+  // Las constantes que congela el motor USA, menos la cuenta especial (no
+  // existe en una compra directa).
+  const {
+    special_usa_account: _special,
+    special_usa_account_enabled: _specialEnabled,
+    ...polizaConstants
+  } = poliza.constants_snapshot
+
+  return {
+    fees: round2(fees),
+    transfer: round2(transfer),
+    hybrid_export: hybridExport,
+    usa_side_usd: round2(usaSide),
+    poliza,
+    nationalization_usd: nationalization,
+    policy_manual: policyManual,
+    total_bob: round2(totalBobExact),
+    total_usd_blue: totalUsdBlue,
+    total_usd: Math.round(usaSide + nationalization),
+    constants_snapshot: {
+      ...polizaConstants,
+      nationalization_usd: nationalization,
+      ...(policyManual ? { policy_manual: true } : {}),
+      ...(i.hybrid_export_cost === null ? { hybrid_export_removed: true } : {}),
+    },
+  }
+}
+
+/** Vínculos y presentación de la cotización. No hay `kind`: una compra directa
+ * es siempre preventa. Ni vehículo: no tiene. */
+export interface DealerLinks {
+  lead_id?: string | null
+  title?: string | null
+  exchange_mode?: ExchangeMode | null
+  show_bob?: boolean
+  formula_version_id?: string | null
+}
+
+/**
+ * La fila de `public.quotes` de una compra directa. Insert y update comparten
+ * esta única función, igual que Oficina y China.
+ *
+ * A diferencia de Oficina, la lista es LARGA a propósito: una compra directa
+ * reusa las columnas de USA con el mismo concepto (`auction` = precio del
+ * dealer, `fob_or_msrp` = valor tabla, fees, transferencia, grúa, transporte,
+ * export híbrido, comisión, documentación), así que tiene que escribir cada
+ * una —sus defaults son valores de subasta— y dejar en 0 la garantía de
+ * participación, que en una compra directa no existe. Con póliza manual, las
+ * columnas de impuestos quedan en `NULL`: nadie tiene que sumar impuestos que
+ * no se cobraron.
+ */
+export function dealerQuoteRow(
+  i: DealerInputs,
+  c: DealerComputed,
+  links: DealerLinks = {},
+): Omit<TablesInsert<'quotes'>, 'created_by'> {
+  const fromFormula = !c.policy_manual
+  return {
+    import_source: 'dealer',
+    kind: 'preliminary',
+    dealer_container: i.container,
+    vehicle_id: null,
+    catalog_vehicle_id: null,
+    office_vehicle_id: null,
+    lead_id: links.lead_id ?? null,
+    title: links.title ?? null,
+    exchange_mode: links.exchange_mode ?? null,
+    show_bob: links.show_bob ?? false,
+    formula_version_id: links.formula_version_id ?? null,
+    auction: i.dealer_price,
+    fob_or_msrp: i.table_value,
+    fees_percent: i.fees_percent,
+    transfer_percent: i.transfer_percent,
+    crane: i.crane,
+    transport: i.transport,
+    hybrid_export_cost: c.hybrid_export,
+    commission: i.commission,
+    documentation: i.documentation,
+    blue_dollar: i.blue_dollar,
+    official_dollar: i.official_dollar,
+    computed_fees: c.fees,
+    computed_transfer_usa: c.transfer,
+    computed_cif: fromFormula ? c.poliza.computed_cif : null,
+    computed_tax_ga: fromFormula ? c.poliza.computed_tax_ga : null,
+    computed_tax_iva: fromFormula ? c.poliza.computed_tax_iva : null,
+    computed_tax_ice: fromFormula ? c.poliza.computed_tax_ice : null,
+    computed_tax_total: fromFormula ? c.poliza.computed_tax_total : null,
+    computed_policy: fromFormula ? c.poliza.computed_policy : null,
+    computed_total_usd: c.total_usd,
+    computed_total_bob: c.total_bob,
+    computed_total_usd_blue: c.total_usd_blue,
+    participation_guarantee: 0,
+    participation_guarantee_percent: 0,
+    show_participation_guarantee: false,
+    special_usa_account_enabled: false,
+    special_usa_account: null,
+    constants_snapshot: c.constants_snapshot as unknown as Json,
+    china_snapshot: null,
+    discount_usd: null,
+    invoice_number: null,
+    invoice_url: null,
+    invoice_amount_usd: null,
+    invoice_date: null,
+  }
+}
+
+const isNonNegative = (n: unknown): boolean =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 0
+
+/**
+ * Lo que el servidor rechaza antes de recalcular. Devuelve el mensaje, o
+ * `null` si se puede guardar. El cliente usa la misma función para habilitar
+ * «Guardar».
+ */
+export function dealerQuoteError(
+  i: DealerInputs,
+  links: DealerLinks,
+): string | null {
+  if ((links.title ?? '').trim() === '') {
+    return 'Poné un título: es lo único que identifica al vehículo de una compra directa.'
+  }
+  if (!isDealerContainer(i.container)) {
+    return 'El contenedor tiene que ser de 20 o de 40 Tn.'
+  }
+  if (!isNonNegative(i.dealer_price) || i.dealer_price === 0) {
+    return 'Falta el precio del dealer.'
+  }
+  if (
+    !(i.blue_dollar > 0 && Number.isFinite(i.blue_dollar)) ||
+    !(i.official_dollar > 0 && Number.isFinite(i.official_dollar))
+  ) {
+    return 'Los dos tipos de cambio tienen que ser mayores que 0.'
+  }
+  const amounts = [
+    i.table_value,
+    i.fees_percent,
+    i.transfer_percent,
+    i.crane,
+    i.transport,
+    i.commission,
+    i.documentation,
+    i.gasoline_dp_factor,
+    i.sure_percent,
+    i.flete,
+    i.gto_pto,
+    i.gto_garage,
+    i.utility,
+    i.ga_percent,
+    i.iva_percent,
+    i.ice_percent,
+    i.policy_garage_invoice,
+    i.policy_agencia,
+    i.policy_gas_and_sao,
+    i.policy_sales_invoice,
+    i.policy_storage,
+  ]
+  if (!amounts.every(isNonNegative)) {
+    return 'Los montos y porcentajes tienen que ser números mayores o iguales a 0.'
+  }
+  if (i.hybrid_export_cost !== null && !isNonNegative(i.hybrid_export_cost)) {
+    return 'El export híbrido tiene que ser un número mayor o igual a 0.'
+  }
+  if (i.policy_manual_usd != null && !isNonNegative(i.policy_manual_usd)) {
+    return 'La póliza manual debe ser un número mayor o igual a 0.'
+  }
+  return null
+}
