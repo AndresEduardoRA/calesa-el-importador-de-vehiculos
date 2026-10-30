@@ -138,7 +138,7 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
 - **`src/components/`** — UI compartida por **2+ features**. `ui/` = genérico
   (Modal, Drawer, SearchCombobox —botón + opciones en drawer—, DateTimePicker,
   ColorPicker, TagPill,
-  SegmentedControl, PhotoSwipeViewer, use-confirm, XCell —la celda numérica editable de los cotizadores y de la hoja de repuestos: núcleo sin features, cada feature le pone su ⚙—…); `ui/publish-to-web/` =
+  SegmentedControl, PhotoSwipeViewer, use-confirm, XCell —la celda numérica editable de los cotizadores y de la hoja de repuestos: núcleo sin features, cada feature le pone su ⚙; su rótulo nunca pisa el monto, el chip de % ni el ⚙: en reposo se recorta con «…» a lo que cabe (`--xcell-label-max`, medido en el navegador) y el texto completo queda en el `title` del botón, lo fija `e2e/xcell-solape.spec.ts`—…); `ui/publish-to-web/` =
   el panel y el badge de vitrina del sitio público, compartidos por
   `catalogo` (China/Oficina) y `vehiculos` (USA) — presentacionales: cada
   feature calcula su propio `WebVisibility` en su `lib/web-visibility.ts`,
