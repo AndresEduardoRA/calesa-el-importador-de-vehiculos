@@ -265,52 +265,44 @@ afuera:
    `office_vehicle_id` ya existían. Detalle en `vehiculos/README.md` y
    `catalogo/README.md`; verificado en `e2e/vehiculo-cotizaciones-tab.spec.ts`.
 2. **La cotización «Compra directa USA» sin vehículo** · **Parte A hecha
-   2026-10-30**. Es un origen propio, `import_source = 'dealer'` (decisión y
-   cálculo en [DECISIONES.md](DECISIONES.md), 2026-10-30, y en el README de
-   cotizaciones, «Compra directa USA»): migración `20261030120000`, motor con
-   los dorados del Excel, cotizador, listado, drawer, mini-desglose y su fórmula
-   en `/configuracion/cotizacion`; verificado en
-   `e2e/cotizacion-compra-directa.spec.ts`. Mientras falte la Parte B, una
-   dealer tiene **deshabilitados con motivo** Compartir, Tasación, Editar y
-   «Cotizar de nuevo» (`DEALER_NOT_YET`), editar muestra una tarjeta y
-   `/compartir/[id]` da 404.
+   2026-10-30 · Parte B hecha 2026-10-30**. Es un origen propio,
+   `import_source = 'dealer'` (decisión y cálculo en [DECISIONES.md](DECISIONES.md),
+   2026-10-30, dos entradas, y en el README de cotizaciones, «Compra directa USA»):
+   migraciones `20261030120000` (el origen, su fórmula y su presentación) y
+   `20261030130000` (su plantilla de tarjeta), motor con los dorados del Excel,
+   cotizador, listado, drawer, mini-desglose, tarjeta, Compartir, tasación,
+   Editar, «Cotizar de nuevo» y su fórmula en `/configuracion/cotizacion`;
+   verificado en `e2e/cotizacion-compra-directa.spec.ts`. Las dos migraciones van
+   **antes** que el código, en ese orden
+   ([despliegue-repuestos.md](despliegue-repuestos.md), caja de la cabecera).
 
-   **Parte B — pendiente**, en este orden (cada punto quita uno de esos
-   «todavía no»):
+   Quedan dos cosas a propósito afuera de la B:
 
-   1. **Tarjeta**: v1 de plantilla `dealer` — seed TS en
-      `lib/card-templates/seed/`, `lib/card-variables/` y `lib/card-context/`,
-      la fila en una migración (con `qctv_import_source_chk`,
-      `validate_quote_card_definition` y `quote_card_template_save_draft`
-      aceptando `dealer`) y su espejo en `supabase/seed/01_base.sql`; fixtures
-      nuevos en el golden (`pnpm gen:card-template-golden`), pestaña en
-      `/configuracion/cotizacion/plantillas`, `scripts/verify-card-templates.ts`.
-      Borrar el `Exclude` de `CardTemplateSource` y seguir al compilador. «Vista
-      previa» en el cotizador y `card_template_version_id` en
-      `saveDealerQuote`/`updateDealerQuote`.
-   2. **Export**: `buildDealerExportData` y su rama en
-      `buildAccordionExportData` (hoy devuelve datos mínimos sin plantilla).
-   3. **Compartir**: rama en `lib/build-editor-quote.ts` (sin fotos:
-      placeholder) y `use-share-text`; quitar la guardia de `/compartir/[id]` y
-      habilitar el botón.
-   4. **Tasación**: el informe de avalúo completo — hoy `buildDealerAmounts`
-      (`lib/quote-appraisal-amounts.ts`) arma la versión mínima que exige el
-      tipo —; habilitar `QuoteAppraisalButton`; `pnpm verify:appraisal-report`.
-   5. **Prefills**: `buildDealerPrefillParams` (montos, contenedor, export
-      quitado, póliza manual) en `prefillParamsForQuote`, su lectura en
-      `/cotizaciones/nuevo` (hoy sólo título y cliente) y `buildDealerEditPrefill`.
-   6. **«Cotizar de nuevo» y Editar**: los botones de la card, el drawer y la
-      ficha de lead; `/cotizaciones/[id]/editar` monta el cotizador de dealer con
-      SU versión de fórmula (`updateDealerQuote` ya existe); rótulos por origen
-      en la pestaña Cambios (`quote-field-labels.ts`: precio del dealer, valor
-      tabla, contenedor).
-   7. **Grilla**: la vista «como la ve el cliente» (`FormulaClientPreview`) para
-      dealer.
+   1. **Grilla**: la vista «como la ve el cliente» (`FormulaClientPreview`) para
+      dealer. Hoy no se monta para este origen.
+   2. **El «Cotizar de nuevo» de la pestaña Cotizaciones del drawer de un lead**
+      (`leads/components/lead-quick-drawer/cotizaciones-tab.tsx`) abre el cotizador
+      de dealer sólo con el título y el cliente, sin los montos. Es lo que hace ese
+      botón con China y Oficina (no tiene los montos a mano: lee un historial
+      resumido); si se quiere con montos, hay que pedir la cotización completa.
 
    Del lado de producto, sin decidir: si conviene un atajo «crear el vehículo USA
-   desde esta compra directa» cuando se compra. Y confirmar con el dueño el
-   redondeo del Excel (se asumió `ROUND(x;0)`; los dos dorados también calzan con
-   decenas).
+   desde esta compra directa» cuando se compra; si el título que escribe el asesor
+   debe salir en la tarjeta (hoy sólo sale el título del contenedor, como el
+   Excel); y confirmar con el dueño el redondeo del Excel (se asumió `ROUND(x;0)`;
+   los dos dorados también calzan con decenas).
+
+**`verify:formulas` falla sobre el seed de producción, y no es de esto (anotado
+2026-10-30).** `pnpm verify:formulas` contra la base reseteada con el seed normal
+da rojo en USA y China por `quote_gasoline_dp_factor`: la v2 publicada de cada
+fórmula trae **1** y `app_settings` trae **0,8** (de antes de que existiera la
+Compra directa USA). La sección de dealer pasa. Sobre `pnpm verify:demo` (que
+carga el seed viejo) los siete `verify:*` dan verde, así que el desvío es del
+seed de producción: o `app_settings.quote_gasoline_dp_factor` o la fórmula
+publicada tiene que moverse para que coincidan —y es una decisión de negocio,
+porque cambia qué factor usa el cotizador USA/China hoy—. Mientras tanto,
+`verify:formulas` sólo es una señal confiable dentro de `verify:demo`.
+**Costo** S (una vez decidido qué valor manda).
 
 **Bug existente, sin arreglar: `?vcot=` en una página que no es la 1.** El
 `CotizacionesTab` (USA, China y Oficina) busca la cotización seleccionada

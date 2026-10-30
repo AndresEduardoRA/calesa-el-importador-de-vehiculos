@@ -23,6 +23,31 @@
 > migraciones (1.2, 2A.4, 4.2) leen de ahí. Un `supabase db push` desde la raíz del repositorio empujaría el aplastado. Detalle:
 > [`DECISIONES.md`](DECISIONES.md), 2026-10-07.
 
+> **⚠ Compra directa USA (2026-10-30): dos migraciones nuevas, y cada una va ANTES del código que la usa.**
+> Son posteriores al aplastado y se aplican como las demás de esta guía, **en este orden**:
+>
+> 1. `20261030120000_compra_directa_usa.sql` — el origen `dealer` en `quotes` y en `quote_formula_versions`, la columna
+>    `dealer_container`, los CHECK que la dejan sólo preventa y sin vehículo, la v1 de su fórmula (23 claves) y los seis ajustes de
+>    presentación de `app_settings`.
+> 2. `20261030130000_tarjeta_compra_directa_usa.sql` — `dealer` en `qctv_import_source_chk`, el validador y `quote_card_template_save_draft`,
+>    y la v1 de su plantilla de tarjeta.
+> 3. Recién entonces, el código.
+>
+> Cada una es un solo `BEGIN … COMMIT` y **no se vuelve a correr** (el `ADD COLUMN` y los `ADD CONSTRAINT` fallan la segunda vez; las dos
+> filas v1 sí llevan `WHERE NOT EXISTS`). Comprobación de sólo lectura, después de aplicarlas: una fila publicada por serie.
+>
+> ```sql
+> select 'formula' as tabla, version, status from quote_formula_versions where import_source = 'dealer'
+> union all
+> select 'tarjeta', version, status from quote_card_template_versions where import_source = 'dealer';
+> -- esperado: dos filas, versión 1, status published
+> ```
+>
+> Si el código llega **antes** que la 1: la opción «Compra directa USA» del cotizador queda deshabilitada («Falta publicar la fórmula…») y
+> USA, China y Oficina siguen igual; la fórmula de dealer es opcional en `getPublishedFormulaVersions` justamente para eso. Si llega antes que la
+> 2: una compra directa se guarda con `card_template_version_id` en `NULL` y su tarjeta muestra «no disponible» hasta aplicarla (se resuelve
+> sola al aplicarla: una tarjeta con `NULL` lee la v1 del origen). Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-10-30.
+
 ## Índice
 
 1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.
