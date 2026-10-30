@@ -616,3 +616,42 @@ export const DEALER_CARD_TEMPLATE_V1: QuoteCardDefinition = {
     },
   ],
 }
+
+/**
+ * v2 de la plantilla COMPRA DIRECTA USA. Como el Excel (hoja COTIZACIÓN,
+ * filas 80-94): arriba de toda la tarjeta va el contenedor («1 VEHÍCULO
+ * CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN») y, donde antes
+ * estaba, el banner pasa a llevar el título que escribe el asesor. Todo lo
+ * demás es el de la v1 tal cual — se deriva de ella para que no pueda
+ * divergir. La v1 sigue publicada en las cotizaciones que ya la fijaron.
+ */
+export const DEALER_CARD_TEMPLATE_V2: QuoteCardDefinition = {
+  ...DEALER_CARD_TEMPLATE_V1,
+  header: [
+    {
+      id: 'contenedor',
+      cells: [
+        {
+          span: 'all',
+          style: 'title',
+          content: { kind: 'text', text: '{{containerTitle}}' },
+        },
+      ],
+    },
+    ...DEALER_CARD_TEMPLATE_V1.header.map((row) =>
+      row.id === 'titulo'
+        ? {
+            ...row,
+            cells: row.cells.map((cell) =>
+              cell.style === 'title'
+                ? {
+                    ...cell,
+                    content: { kind: 'text' as const, text: '{{title}}' },
+                  }
+                : cell,
+            ),
+          }
+        : row,
+    ),
+  ],
+}

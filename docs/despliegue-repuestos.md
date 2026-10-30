@@ -31,7 +31,9 @@
 >    presentación de `app_settings`.
 > 2. `20261030130000_tarjeta_compra_directa_usa.sql` — `dealer` en `qctv_import_source_chk`, el validador y `quote_card_template_save_draft`,
 >    y la v1 de su plantilla de tarjeta.
-> 3. Recién entonces, el código.
+> 3. `20261030140000_tarjeta_compra_directa_usa_v2.sql` — la v2 de la plantilla de tarjeta (contenedor arriba, título en el banner); archiva la v1.
+>    Idempotente. Las cotizaciones ya guardadas siguen en la v1 hasta que se editen y guarden.
+> 4. Recién entonces, el código.
 >
 > Cada una es un solo `BEGIN … COMMIT` y **no se vuelve a correr** (el `ADD COLUMN` y los `ADD CONSTRAINT` fallan la segunda vez; las dos
 > filas v1 sí llevan `WHERE NOT EXISTS`). Comprobación de sólo lectura, después de aplicarlas: una fila publicada por serie.

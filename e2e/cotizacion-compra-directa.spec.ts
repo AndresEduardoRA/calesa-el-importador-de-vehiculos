@@ -221,6 +221,23 @@ async function openShare(page: Page, card: Locator): Promise<Locator> {
   return modal
 }
 
+/**
+ * Como el Excel (hoja COTIZACIÓN, filas 80-94): el contenedor es la primera fila de toda la
+ * tarjeta y el título que escribió el asesor ocupa el banner de debajo, donde antes estaba
+ * el contenedor.
+ */
+async function expectContainerOnTop(
+  tarjeta: Locator,
+  container: string,
+  title: string,
+) {
+  await expect(tarjeta.locator('tr').first()).toHaveText(container)
+  const banner = tarjeta.locator('tr').filter({ hasText: 'Tipo $ Cambio' })
+  await expect(banner).toContainText(new RegExp(title, 'i'))
+  await expect(banner).not.toContainText(container)
+  await expect(tarjeta.getByText(container)).toHaveCount(1)
+}
+
 test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
   test('20 Tn: la tarjeta del Excel, el texto con los rubros y el total, y las fotos vacías', async ({
     page,
@@ -242,6 +259,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
       'COTIZACIÓN VEHÍCULOS DEALER EEUU - BOL',
     )
     await expect(tarjeta).toContainText('1 VEHÍCULO CONTENEDOR DE 20 TN')
+    await expectContainerOnTop(tarjeta, '1 VEHÍCULO CONTENEDOR DE 20 TN', title)
     for (const [rubro, descripcion, monto] of [
       ['Precio Dealer', 'Costo de la compra en dealer USA', '65,000 $'],
       ['Fees y/o tax', 'Tarifas del dealer USA, aprox.', '6,500 $'],
@@ -313,6 +331,11 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
     const modal = await openShare(page, card)
     const tarjeta = modal.locator('table').first()
     await expect(tarjeta).toContainText('2 VEHÍCULOS CONTENEDOR DE 40 TN')
+    await expectContainerOnTop(
+      tarjeta,
+      '2 VEHÍCULOS CONTENEDOR DE 40 TN',
+      title,
+    )
     await expect(tarjeta).toContainText('$63,460')
     await expect(
       tarjeta.locator('tr').filter({

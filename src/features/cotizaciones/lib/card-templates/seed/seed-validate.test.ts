@@ -7,7 +7,7 @@ import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variable
 import { CHINA_CARD_TEMPLATE_V1 } from './china'
 import { USA_CARD_TEMPLATE_V1 } from './usa'
 import { OFFICE_CARD_TEMPLATE_V1 } from './office'
-import { DEALER_CARD_TEMPLATE_V1 } from './dealer'
+import { DEALER_CARD_TEMPLATE_V1, DEALER_CARD_TEMPLATE_V2 } from './dealer'
 
 /**
  * El hueco de verificación de la etapa 4-5: nada corría `validateCardDefinition`
@@ -47,9 +47,12 @@ describe('validateCardDefinition contra las cuatro semillas v1', () => {
     expect(errors).toEqual([])
   })
 
-  it('dealer', () => {
+  it.each([
+    ['dealer v1', DEALER_CARD_TEMPLATE_V1],
+    ['dealer v2', DEALER_CARD_TEMPLATE_V2],
+  ])('%s', (_label, definition) => {
     const { errors } = validateCardDefinition(
-      DEALER_CARD_TEMPLATE_V1,
+      definition,
       Object.keys(DEALER_CARD_VARIABLES),
       'dealer',
     )

@@ -656,11 +656,15 @@ v1 de Oficina y se cayó el cotizador entero.
 **La tarjeta, Compartir, la tasación y los prefills** (Parte B).
 
 - **Tarjeta.** Plantilla propia `dealer` en `quote_card_template_versions`
-  (v1 de `lib/card-templates/seed/dealer.ts`, mismo JSON en la migración
-  `20261030130000` y en `supabase/seed/01_base.sql`; `dealer-card-template-seed.test.ts`
-  compara los tres). Réplica del bloque del Excel: título del contenedor por
+  (la v2 vigente de `lib/card-templates/seed/dealer.ts`, mismo JSON en la
+  migración `20261030140000` y en `supabase/seed/01_base.sql`;
+  `dealer-card-template-seed.test.ts` compara los tres, y lo mismo para la v1
+  de `20261030130000`, que queda archivada). Una cotización guarda la versión
+  con la que nació: las anteriores a la v2 siguen mostrando la v1 (contenedor
+  en el banner) hasta que se editan y guardan. Réplica del bloque del Excel
+  (filas 80-94): arriba de toda la tarjeta, una fila con el contenedor por
   `lookup` sobre `container` («1 VEHÍCULO CONTENEDOR DE 20 TN» / «2 VEHÍCULOS
-  CONTENEDOR DE 40 TN»), los nueve rubros con su descripción, paralelo 2 días ·
+  CONTENEDOR DE 40 TN»); el banner de abajo lleva el título del asesor; los nueve rubros con su descripción, paralelo 2 días ·
   paralelo 7 días · oficial 4 meses (aprox.), `TOTAL DÓLARES (APROX.)` y la nota.
   El export híbrido quitado no deja fila (`show_hybrid_export`). Sus variables
   (22) están en `lib/card-variables/dealer.ts`, espejo de `validate_quote_card_definition`.

@@ -13,7 +13,7 @@ import {
 import { USA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/usa'
 import { CHINA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/china'
 import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/office'
-import { DEALER_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
+import { DEALER_CARD_TEMPLATE_V2 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
 
 // ─────────────────────────────────────────────────────────────────────────
 // La MISMA matriz de casos de `card-template-parity.test.ts` (docs/
@@ -329,7 +329,7 @@ function dealerFixture(
 ): Fixture {
   const html = renderToStaticMarkup(
     QuoteCard({
-      definition: DEALER_CARD_TEMPLATE_V1,
+      definition: DEALER_CARD_TEMPLATE_V2,
       context: asCardContext(buildDealerCardContext({ ...base, ...overrides })),
     }),
   )
@@ -363,6 +363,20 @@ function dealerFixtures(): Fixture[] {
     dealerFixture('20 Tn sin nacionalización', DEALER_20, {
       exchangeMode: 'blue',
       nationalization: 0,
+    }),
+  )
+  fixtures.push(
+    dealerFixture('título vacío', DEALER_20, {
+      exchangeMode: 'blue',
+      title: '',
+    }),
+  )
+  fixtures.push(
+    dealerFixture('título muy largo', DEALER_20, {
+      exchangeMode: 'blue',
+      title: 'TOYOTA LAND CRUISER PRADO TXL 2.8 DIESEL AUTOMÁTICA 4X4 '.repeat(
+        4,
+      ),
     }),
   )
   return fixtures

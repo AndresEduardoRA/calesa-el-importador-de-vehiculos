@@ -39,8 +39,8 @@ describe('card-template-golden: QuoteCard(SEED, context) no cambió sin querer',
   })
 
   it('fija la cantidad de fixtures — que nadie borre un caso sin darse cuenta', () => {
-    expect(fixtures.length).toBe(80)
-    expect(Object.keys(golden).length).toBe(80)
+    expect(fixtures.length).toBe(82)
+    expect(Object.keys(golden).length).toBe(82)
   })
 
   it('china: "primer grupo vacío" difiere a propósito del resto (docs/plantillas-cotizacion.md §3.3)', () => {

@@ -18,7 +18,7 @@ import {
 import { USA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/usa'
 import { CHINA_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/china'
 import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/office'
-import { DEALER_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
+import { DEALER_CARD_TEMPLATE_V2 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
 import { QuoteCard } from '@/features/cotizaciones/components/quote-card-template/quote-card'
 import { CHINA_FULL_SNAPSHOT } from '@/features/cotizaciones/components/quote-card-template/card-template-fixtures'
 import golden from '@/features/cotizaciones/components/quote-card-template/card-template-golden.json'
@@ -27,13 +27,13 @@ import { layoutOf, matchLayoutToTable, type CardLayout } from './layout'
 // ─────────────────────────────────────────────────────────────────────────
 // El riesgo que describe la decisión 1 del plan es que el recorrido de
 // `layoutOf` se desalinee en silencio del que hace `QuoteCard`. Esta suite
-// lo ata contra los 80 casos reales, leídos del golden CONGELADO
+// lo ata contra los 82 casos reales, leídos del golden CONGELADO
 // (`card-template-golden.json`, generado por `pnpm gen:card-template-golden`
 // y revisado a mano) — no de `buildCardTemplateFixtures()` recalculado en
 // vivo, que sería una segunda verdad que nunca podría desalinearse del
 // propio archivo que se supone que vigila.
 //
-// No se puede importar la generación de parámetros de esos 80 casos
+// No se puede importar la generación de parámetros de esos 82 casos
 // (`usaFixture`, `chinaFixture`, `officeFixture` no están exportadas; viven
 // dentro de `components/quote-card-template/`, que este frente no toca ni un
 // byte — es el renderer congelado, §1 del plan). Por eso la matriz de abajo
@@ -309,7 +309,7 @@ function dealerCase(
 ): LayoutCase {
   return {
     label: `dealer: ${label}`,
-    definition: DEALER_CARD_TEMPLATE_V1,
+    definition: DEALER_CARD_TEMPLATE_V2,
     context: asCardContext(buildDealerCardContext({ ...base, ...overrides })),
   }
 }
@@ -343,6 +343,19 @@ function dealerCases(): LayoutCase[] {
       nationalization: 0,
     }),
   )
+  // El título de la v2 vive en el banner de la segunda fila: vacío no la rompe
+  // y uno larguísimo la hace crecer (wrap), no desborda la grilla.
+  cases.push(
+    dealerCase('título vacío', DEALER_20, { exchangeMode: 'blue', title: '' }),
+  )
+  cases.push(
+    dealerCase('título muy largo', DEALER_20, {
+      exchangeMode: 'blue',
+      title: 'TOYOTA LAND CRUISER PRADO TXL 2.8 DIESEL AUTOMÁTICA 4X4 '.repeat(
+        4,
+      ),
+    }),
+  )
   return cases
 }
 
@@ -366,12 +379,12 @@ function tableFromHtml(html: string): HTMLTableElement {
   return table
 }
 
-describe('layoutOf: reconstrucción de la matriz de 80 casos del golden congelado', () => {
+describe('layoutOf: reconstrucción de la matriz de 82 casos del golden congelado', () => {
   const cases = allCases()
 
-  it('reconstruye exactamente los 80 casos del golden', () => {
-    expect(cases.length).toBe(80)
-    expect(Object.keys(golden).length).toBe(80)
+  it('reconstruye exactamente los 82 casos del golden', () => {
+    expect(cases.length).toBe(82)
+    expect(Object.keys(golden).length).toBe(82)
   })
 
   it.each(cases)(
