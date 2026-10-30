@@ -597,7 +597,7 @@ export function ChinaQuote({
               }
             />
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <XCell
                 label="Grúa"
                 value={state.crane}
@@ -639,7 +639,7 @@ export function ChinaQuote({
                   label: 'Transporte terrestre',
                 }}
               />
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <XCell
                   label="Comisión"
                   value={state.logistics_commission}
@@ -653,7 +653,7 @@ export function ChinaQuote({
                   }}
                 />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <XCell
                   label="Documentos de ingreso"
                   value={state.entry_docs}

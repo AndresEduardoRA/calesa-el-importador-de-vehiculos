@@ -23,9 +23,18 @@ interface Celda {
   truncated: boolean
   /** > 0: el rótulo se mete en el contenido. */
   overlapPx: number
+  /** Ancho de la primera palabra del rótulo, y lo que se ve del rótulo. */
+  firstWordW: number
+  visibleW: number
   /** `title` del botón principal de la celda. */
   title: string | null
 }
+
+/**
+ * Pendientes conocidos, sin tocar: la grilla de USA sigue en dos columnas a 390 px y «Transporte»
+ * (132 px de celda) se ve en 56 px con una palabra de 70. Cuando USA apile esa grilla, se quita.
+ */
+const PENDIENTES = new Set(['usa:Transporte'])
 
 type Origen = 'dealer' | 'usa' | 'china' | 'office'
 
@@ -108,7 +117,19 @@ function medir(page: Page): Promise<Celda[]> {
           lefts.push(r.left)
         }
       }
+      const text = label.firstChild
+      let firstWordW = 0
+      if (text && text.nodeType === Node.TEXT_NODE) {
+        const value = text.textContent ?? ''
+        const end = value.search(/\s/)
+        const range = document.createRange()
+        range.setStart(text, 0)
+        range.setEnd(text, end === -1 ? value.length : end)
+        firstWordW = range.getBoundingClientRect().width
+      }
       out.push({
+        firstWordW: Math.round(firstWordW),
+        visibleW: label.clientWidth,
         label: label.textContent.trim(),
         cellW: Math.round(cr.width),
         labelW: Math.round(l.width),
@@ -155,6 +176,18 @@ for (const ancho of [390, 1440]) {
           `${source}: celdas con el rótulo sobre el contenido\n${salida}`,
         )
         .toEqual([])
+
+      // Nunca recortado a menos de su primera palabra completa.
+      for (const c of celdas.filter(
+        (x) => x.truncated && !PENDIENTES.has(`${source}:${x.label}`),
+      )) {
+        expect
+          .soft(
+            c.firstWordW,
+            `${source}: «${c.label}» se ve ${c.visibleW} px y su primera palabra mide ${c.firstWordW}`,
+          )
+          .toBeLessThanOrEqual(c.visibleW)
+      }
 
       // Recortado con «…» ⇒ el texto completo queda en el title del botón.
       for (const c of celdas.filter((x) => x.truncated)) {
