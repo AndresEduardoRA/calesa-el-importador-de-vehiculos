@@ -90,8 +90,9 @@ export function resolveCellStyle(
   const gridHex = resolveColor(definition, definition.grid, '#1a1a1a')
   const [paddingV, paddingH] = style.padding
 
+  const borderWidth = style.borderWidth ?? 1
   const css: CSSProperties = {
-    border: `1px solid ${gridHex}`,
+    border: borderWidth === 0 ? 'none' : `${borderWidth}px solid ${gridHex}`,
     padding: `${paddingV}px ${paddingH}px`,
     fontFamily: definition.fontFamily,
     verticalAlign: 'middle',

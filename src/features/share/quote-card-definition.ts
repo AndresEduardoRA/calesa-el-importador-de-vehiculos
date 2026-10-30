@@ -114,6 +114,9 @@ export interface CellStyle {
   /** `font-variant-numeric: tabular-nums`. */
   tabularNums?: boolean
   letterSpacing?: string
+  /** Grosor del borde en px (0–6; 0 = sin borde). AUSENTE = 1 px, el de toda
+   *  la grilla: las plantillas que no lo piden no cambian. */
+  borderWidth?: number
 }
 
 /** Lo único que una celda suelta puede pisar del rol. */

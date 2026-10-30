@@ -236,6 +236,37 @@ async function expectContainerOnTop(
   await expect(banner).toContainText(new RegExp(title, 'i'))
   await expect(banner).not.toContainText(container)
   await expect(tarjeta.getByText(container)).toHaveCount(1)
+
+  // La caja del contenedor es como la del Excel: fondo blanco, borde negro grueso, texto
+  // negro en negrita, centrada; no es el banner teal.
+  const box = tarjeta.getByText(container)
+  await expect(box).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(box).toHaveCSS('border-top-width', '3px')
+  await expect(box).toHaveCSS('border-top-color', 'rgb(26, 26, 26)')
+  await expect(box).toHaveCSS('color', 'rgb(17, 17, 17)')
+  await expect(box).toHaveCSS('font-weight', '700')
+  await expect(box).toHaveCSS('text-align', 'center')
+  // Sobre las columnas centrales (value–description), no a todo el ancho.
+  const [boxWidth, tableWidth] = await Promise.all([
+    box.evaluate((el) => el.getBoundingClientRect().width),
+    tarjeta.evaluate((el) => el.getBoundingClientRect().width),
+  ])
+  expect(boxWidth).toBeGreaterThan(tableWidth * 0.35)
+  expect(boxWidth).toBeLessThan(tableWidth * 0.5)
+}
+
+/** La tarjeta COMPLETA (hasta la nota final): el modal recorta, así que se clona fuera de él. */
+async function shootFullCard(page: Page, tarjeta: Locator, file: string) {
+  await tarjeta.evaluate((el) => {
+    const host = document.createElement('div')
+    host.id = 'shot-host'
+    host.style.cssText =
+      'position:fixed;top:0;left:0;z-index:2147483647;background:#fff;width:960px'
+    host.appendChild(el.cloneNode(true))
+    document.body.appendChild(host)
+  })
+  await page.locator('#shot-host').screenshot({ path: file })
+  await page.locator('#shot-host').evaluate((el) => el.remove())
 }
 
 test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
@@ -286,7 +317,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
       'Todo con papeles, fuera de Aduana Nacional Cochabamba',
     )
     await expect(tarjeta).toContainText('Esta es una cotización referencial')
-    await tarjeta.screenshot({ path: `${SHOTS}/tarjeta-20tn.png` })
+    await shootFullCard(page, tarjeta, `${SHOTS}/tarjeta-20tn.png`)
 
     // Fotos: no hay vehículo, así que el estado vacío de siempre.
     await modal.getByRole('button', { name: 'Fotos' }).click()
@@ -350,7 +381,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
         }),
       }),
     ).toContainText('600 $')
-    await tarjeta.screenshot({ path: `${SHOTS}/tarjeta-40tn.png` })
+    await shootFullCard(page, tarjeta, `${SHOTS}/tarjeta-40tn.png`)
   })
 
   test('sin export híbrido la fila no está en la tarjeta ni en el texto', async ({

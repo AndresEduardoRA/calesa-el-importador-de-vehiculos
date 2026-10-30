@@ -247,6 +247,16 @@ function validateStyle(
   if (!(FONT_WEIGHTS as readonly number[]).includes(style.fontWeight)) {
     errors.push(`styles.${styleId}.fontWeight inválido: ${style.fontWeight}`)
   }
+  if (
+    style.borderWidth != null &&
+    (!Number.isInteger(style.borderWidth) ||
+      style.borderWidth < 0 ||
+      style.borderWidth > 6)
+  ) {
+    errors.push(
+      `styles.${styleId}.borderWidth fuera de rango (${style.borderWidth}, 0-6)`,
+    )
+  }
 }
 
 interface GroupValidators {

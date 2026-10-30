@@ -620,21 +620,57 @@ export const DEALER_CARD_TEMPLATE_V1: QuoteCardDefinition = {
 /**
  * v2 de la plantilla COMPRA DIRECTA USA. Como el Excel (hoja COTIZACIÓN,
  * filas 80-94): arriba de toda la tarjeta va el contenedor («1 VEHÍCULO
- * CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN») y, donde antes
- * estaba, el banner pasa a llevar el título que escribe el asesor. Todo lo
- * demás es el de la v1 tal cual — se deriva de ella para que no pueda
- * divergir. La v1 sigue publicada en las cotizaciones que ya la fijaron.
+ * CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN») en una caja de
+ * fondo blanco, borde negro grueso y texto negro en negrita, centrada sobre las
+ * columnas centrales (`value`–`description`, las mismas de la categoría de la
+ * fila de abajo: desde después de la fecha hasta antes de «Asesor»), con el
+ * resto de la fila en blanco y sin borde. Donde antes estaba el contenedor, el
+ * banner pasa a llevar el título que escribe el asesor. Todo lo demás es el de
+ * la v1 tal cual — se deriva de ella para que no pueda divergir.
  */
 export const DEALER_CARD_TEMPLATE_V2: QuoteCardDefinition = {
   ...DEALER_CARD_TEMPLATE_V1,
+  styles: {
+    ...DEALER_CARD_TEMPLATE_V1.styles,
+    containerBox: {
+      bg: 'white',
+      fg: 'ink-soft',
+      fontSize: 18,
+      fontWeight: 700,
+      align: 'center',
+      padding: [6, 10],
+      lineHeight: 1.2,
+      wrap: true,
+      borderWidth: 3,
+    },
+    containerGap: {
+      bg: 'white',
+      fg: 'ink',
+      fontSize: 14,
+      fontWeight: 400,
+      align: 'center',
+      padding: [6, 10],
+      borderWidth: 0,
+    },
+  },
   header: [
     {
       id: 'contenedor',
       cells: [
         {
-          span: 'all',
-          style: 'title',
+          span: ['label', 'label'],
+          style: 'containerGap',
+          content: { kind: 'blank' },
+        },
+        {
+          span: ['value', 'description'],
+          style: 'containerBox',
           content: { kind: 'text', text: '{{containerTitle}}' },
+        },
+        {
+          span: ['exchange', 'term'],
+          style: 'containerGap',
+          content: { kind: 'blank' },
         },
       ],
     },

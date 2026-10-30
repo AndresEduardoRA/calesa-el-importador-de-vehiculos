@@ -177,6 +177,9 @@ export function RoleInspector({
           </>
         )}
         {style.tabularNums && <Row label="Números tabulares" value="sí" />}
+        {style.borderWidth != null && (
+          <Row label="Grosor del borde" value={`${style.borderWidth} px`} />
+        )}
         {style.letterSpacing != null && (
           <Row label="Espaciado de letras" value={style.letterSpacing} mono />
         )}
