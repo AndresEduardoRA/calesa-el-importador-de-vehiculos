@@ -334,7 +334,14 @@ no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
   `usa/utils/quick-find-situation.ts#resolveQuickFindSituation` — con sus
   invariantes testeadas — y el dibujo en `quick-find-status-panel.tsx`;
   `vehicle-quick-find.tsx` se queda solo con el estado, los handlers y el
-  mapeo de cada acción.
+  mapeo de cada acción. «¿Ya está en la base?» (`checkExisting`) busca por
+  la clave de origen del enlace (`lookupVehicleBySourceUrl`, igualdad sobre
+  `vehicles.source_key`) y, solo si el número ES un lote (Copart o lote
+  suelto, `auctionLotOf`), por lote; en IAAI el número de la URL es el itemID y
+  nunca se busca como lote. Si el listado está guardado más de una vez, el panel
+  lo dice (`extraMatches`). El alta manual abre con el Lote vacío en IAAI
+  (`manualVehicleSeed`). Ver `vehiculos/README.md`, «Detectar el vehículo USA
+  que ya existe».
 - **`components/quote-quick-drawer/`** — el detalle: cascarón `Drawer`, body con
   las tabs y los modales, footer de acciones, y una tab por archivo.
 - **`invoice-tab.tsx`** (`invoice_date`, string `"YYYY-MM-DD"` en

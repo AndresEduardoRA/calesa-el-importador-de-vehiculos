@@ -50,6 +50,39 @@
 > 2: una compra directa se guarda con `card_template_version_id` en `NULL` y su tarjeta muestra «no disponible» hasta aplicarla (se resuelve
 > sola al aplicarla: una tarjeta con `NULL` lee la v1 del origen). Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-10-30.
 
+> **⚠ Clave de origen de los vehículos USA (2026-10-30): una migración nueva, ANTES del código, y una consulta de sólo lectura ANTES de la migración.**
+> `20261030150000_clave_origen_vehiculos.sql` agrega `vehicles.source_key` (la deriva un trigger de `source_url`), su índice y rellena las filas que
+> ya existen. Es posterior al aplastado y se aplica como las demás de esta guía. En este orden:
+>
+> 1. **Pre-vuelo, en el SQL Editor de producción (sólo SELECT):** `scripts/auditoria-vehiculos-origen.sql`, **un bloque por vez**. Dice cuántas filas IAAI
+>    tienen `lot` = itemID de su URL, cuántos listados están guardados dos veces, cuántas filas quedarán sin clave y cuántas filas hay por host (la búsqueda
+>    vieja perdía vehículos desde las 1000). **No bloquea la migración** (el índice no es único); sirve para saber cuánto hay que limpiar a mano después.
+> 2. **La migración, en un momento tranquilo.** Toma ACCESS EXCLUSIVE sobre `vehicles` hasta el `COMMIT`: `ADD COLUMN`, el relleno y el índice. El relleno va por
+>    lotes de 5.000 pero comparten la transacción (como toda migración de acá), así que ordenan el trabajo y no acortan el bloqueo. Con 50.000 filas en el
+>    ensayo local tardó ~17 s (la mayor parte, el relleno); producción tiene bastantes menos. Con los triggers de usuario apagados: **no escribe en `audit_logs`
+>    ni mueve `updated_at`**. Es un solo `BEGIN … COMMIT` y se puede volver a correr (`IF NOT EXISTS`, relleno idempotente).
+> 3. **Leer los `NOTICE` que imprime**: vehículos con clave de Copart / de IAAI, sin `source_url`, con una URL que no identifica un listado (quedan en `NULL`),
+>    IAAI con `lot` = itemID y **listados repetidos entre las filas vivas**. No fusiona ni borra nada: decidir cuál es la fila buena es de una persona (el bloque 2
+>    de la auditoría las lista con ids, lotes y fechas).
+> 4. **Comprobación de sólo lectura, después:**
+>
+> ```sql
+> select count(*) filter (where source_url is not null and source_key is null) as url_sin_clave,
+>        count(*) filter (where source_key is not null)                         as con_clave
+>   from vehicles;
+> -- url_sin_clave = «URL que no identifica un listado» del NOTICE; con_clave = copart + iaai
+> select indexdef from pg_indexes where indexname = 'idx_vehicles_source_key';
+> -- esperado: btree (source_key) WHERE deleted_at IS NULL AND source_key IS NOT NULL — sin UNIQUE
+> ```
+>
+> 5. Recién entonces, el código.
+>
+> Si el código llega **antes**: el lookup falla con «column vehicles.source_key does not exist», que el panel muestra como «No se pudo comprobar si el lote ya está
+> en la base» con «Comprobar de nuevo» y, como salida secundaria, «Crear manualmente»; **no ofrece importar**, así que no gasta scrapes ni crea duplicados por su
+> cuenta. Se arregla aplicando la migración. Si el código viejo sigue andando después de la migración: ignora la columna y el trigger igual la mantiene.
+> **Rollback** (no se pierde ningún dato propio): `DROP TRIGGER trg_vehicles_source_key ON vehicles; DROP FUNCTION vehicles_set_source_key();
+DROP INDEX idx_vehicles_source_key; ALTER TABLE vehicles DROP COLUMN source_key; DROP FUNCTION vehicle_source_key(text);`. Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-10-30.
+
 ## Índice
 
 1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.

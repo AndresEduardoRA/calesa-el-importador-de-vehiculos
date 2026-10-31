@@ -211,6 +211,11 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
   `SECURITY DEFINER` explícita (como `trash_preview`/`trash_vehicles`), no un
   `createAdminClient().from(...)` suelto.
 
+**Escala:** toda búsqueda tiene un índice que la sostiene y ninguna respuesta se
+trunca en silencio (el corte de 1000 filas de PostgREST, el `414`); cómo se
+prueba, con `EXPLAIN (ANALYZE, BUFFERS)` sobre volumen sembrado, en
+[`.claude/rules/escala.md`](.claude/rules/escala.md).
+
 ### Acotar una query de seguimiento a los ids de una página ya paginada
 
 Cuando una query trae una página de filas (`.range()`, o un `.eq()` ya

@@ -20,7 +20,7 @@ vehiculos/
 ├── types.ts                         # ActionResult, ResSummary (reservas), VehicleFollowUpPreview
 ├── actions/                         # mutaciones ('use server')
 │   ├── actions.ts                   #   changeVehicleState, link/unlink a lead, pagos, reservas, follow-ups (add/update), interés
-│   ├── vehicle-crud.ts              #   create/updateVehicleFromForm, fetchVehicleById, lookupVehicleByLot
+│   ├── vehicle-crud.ts              #   create/updateVehicleFromForm, fetchVehicleById, lookupVehicleByLot/BySourceUrl/ByVin
 │   ├── search.ts                    #   searchVehicles (para VehicleCombobox)
 │   ├── actions-copart.ts            #   scrapeVehicle (Copart+IAAI vía apibara.tech); re-exporta CopartScrapedData
 │   ├── logistics-actions.ts         #   add/update/deleteVehicleExpense (gastos reales; soft delete)
@@ -48,6 +48,8 @@ vehiculos/
 │   ├── vehicles-filters.ts          #   esquema del panel de filtros del listado + parseVehicleFilters
 │   ├── vehicle-form-defaults.ts     #   vehicleToFormDefaults (Vehicle → VehicleFormDefaults, para el editDefaults del modal de edición)
 │   ├── state-targets.ts             #   resolveStateTargets/passesRoleGate: espejo del gate de rol de change_vehicle_state (A7)
+│   ├── source-key.ts · source-key.cases.ts  #   clave de origen (`copart:<lote>` | `iaai:<itemID>`) de una URL: espejo TS de `vehicle_source_key()`; la tabla de casos la comparten el test, la sonda del snapshot y el de paridad
+│   ├── duplicate-detection.ts       #   puro: `pickSourceKeyMatch`/`pickOldest` (elegir entre candidatos) y `normalizedVinOrNull`
 │   ├── blocked-reasons.ts           #   buildStateTargetBlockedReasons: por qué un destino no se elige todavía (lo leído + el preview de la base) — E2
 └── components/
     ├── vehicle-form/                # image-gallery, form-field, auction-card, advanced-section, inline-error, inline-warning, types — subcomponentes sueltos consumidos directamente por el ScrapedVehicleModal de cotizaciones, no por un formulario propio de vehiculos
@@ -579,6 +581,15 @@ normal) — sin eso, ambos casos se ven idénticos.
 ## Actualizar un vehículo existente: el motivo de cada rechazo
 
 `updateVehicleFromForm` y `updateVehicleImages` devuelven `{ error, reason }` (`VehicleUpdateFailure`, `types.ts`). Un `UPDATE` que afecta 0 filas no da error de Postgres: lo dan la papelera, la policy `"vehicles: editar"` (sólo el creador, admin u owner) y el perfil bloqueado, y `explainZeroRowUpdate` (`queries/vehicle-update-access.ts`) relee el vehículo con la sesión de quien guarda para decir cuál (papelera, otro dueño, bloqueado, o `unknown`). La regla pura vive en `lib/update-failure.ts` y espeja la policy; no hay clave de permiso para esto. El trigger H2 llega como `23514` sin «violates check constraint» y se muestra tal cual (`phase_keep`). Las lookups (`lookupVehicleByLot`/`BySourceUrl`/`ByVin`) devuelven `updateBlock` (`not_owner` | `blocked`) para que el panel del cotizador no ofrezca «Actualizar»; `lookupVehicleByLot` devuelve `ambiguous` para un lote suelto en Copart e IAAI y también mira la fila sin plataforma. El lápiz de editar del vinculado se oculta con el mismo criterio (`getVehicleUpdateAccess`, `cotizaciones/hooks/use-vehicle-update-access.ts`). Detalle y lo diferido: `docs/DECISIONES.md#2026-10-30--actualizar-un-vehículo-usa-cada-rechazo-dice-su-motivo-real-y-el-panel-no-ofrece-lo-que-la-base-va-a-rechazar`.
+
+## Detectar el vehículo USA que ya existe: la clave de origen
+
+`vehicles.source_key` (`copart:<lote>` | `iaai:<itemID>`) la deriva la base de `source_url` (trigger `trg_vehicles_source_key` + `vehicle_source_key()`, migración `20261030150000`) y la sostiene un índice parcial **no único** (`idx_vehicles_source_key`, vivos con clave). `lookupVehicleBySourceUrl` busca por igualdad exacta con `sourceKeyFromUrl(url)` (`lib/source-key.ts`, la misma regex que la función SQL: la fija `source-key.sql-parity.test.ts` sobre `source-key.cases.ts`). Tolera http/https, sin esquema, www, query, slug de Copart y el sufijo `~US`. La columna no tiene `GRANT`: la API no la escribe.
+
+- **En IAAI `vehicles.lot` es el `lot_number` (Stock #), la URL trae otro número: el itemID.** Con una URL de IAAI nunca se busca el itemID como lote: `auctionLotOf` (`lib/source-key.ts`) devuelve `null` y el alta manual abre con el Lote vacío (`manualVehicleSeed`, en `cotizaciones/usa/utils/copart-input.ts`).
+- **Varias filas vivas del mismo listado** (el itemID sembrado por el alta vieja + la scrapeada): `lookupVehicleBySourceUrl` y `lookupVehicleByVin` devuelven una y `extraMatches` con cuántas más hay (piden hasta 20 con el total exacto), y el panel lo dice; `lookupVehicleByLot` ya devolvía `ambiguous`. En IAAI se prefiere la fila cuyo `lot` no es el itemID y, de ahí en más, la más antigua (`pickSourceKeyMatch`). `lookupVehicleByVin` ya no usa `.maybeSingle()`: elige la más antigua y lo dice igual; si falla, `scrapeVehicle` lo informa (`duplicateCheckFailed`).
+- **No hay un único** sobre la clave a propósito (puede haber duplicados ya guardados, un único con un solo par abortaría la migración y cambiaría la restauración de la papelera). Pasa a único cuando `scripts/auditoria-vehiculos-origen.sql` dé 0 listados repetidos; ese día hay que extender `trash_restore_preview` y distinguir el constraint en `classifyUpdateError`.
+- Medido con 50.000 vehículos (`scripts/medicion-lookup-origen.sql`): antes Seq Scan, 1000 filas, 267 KB y 6 de 200 existentes encontrados; ahora Index Scan, 1 fila, 3 buffers, 259 bytes y 200 de 200. La regla general: `.claude/rules/escala.md`.
 
 ## Visibilidad para el cliente (`is_client_visible`)
 
