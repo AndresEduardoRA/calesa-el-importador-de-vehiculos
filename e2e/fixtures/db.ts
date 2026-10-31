@@ -7358,6 +7358,7 @@ export function cleanupMotivos(): void {
   psql(`
     update profiles set is_blocked = false
      where email in ('asesor5@importadora.bo') and is_blocked;
+    delete from quotes where title like '${MOTIVOS_PREFIX} %';
     delete from vehicles where name like '${MOTIVOS_PREFIX} %';
     delete from trash_batches where summary::text like '%${MOTIVOS_PREFIX}%';
     delete from vehicle_state_requirements
@@ -7431,20 +7432,75 @@ export function motivosVehicleRow(name: string): {
   }
 }
 
-/** A la papelera como lo marca la base (el CHECK de par pide la tanda). */
-export function trashMotivosVehicle(id: string): void {
-  const ownerId = psql(
-    `select id from profiles where email = 'owner@importadora.bo'`,
-  )
+/**
+ * A la papelera como lo marca la base (el CHECK de par pide la tanda). `by` es quien
+ * crea el lote de la papelera —el dueño por defecto—: decide quién puede restaurarlo
+ * (`trash_restore`: admin/owner o el creador del lote). Devuelve el lote.
+ */
+export function trashMotivosVehicle(
+  id: string,
+  by = 'owner@importadora.bo',
+): string {
+  const byId = psql(`select id from profiles where email = '${by}'`)
   const batchId = psql(`
     insert into trash_batches (kind, created_by, purge_after, summary)
-    values ('single', '${ownerId}', now() + interval '30 days',
+    values ('single', '${byId}', now() + interval '30 days',
             '{"e2e": "${MOTIVOS_PREFIX}"}'::jsonb)
     returning id`)
   psql(`
     update vehicles
-       set deleted_at = now(), deleted_by = '${ownerId}', trash_batch_id = '${batchId}'
+       set deleted_at = now(), deleted_by = '${byId}', trash_batch_id = '${batchId}'
      where id = '${id}'`)
+  return batchId
+}
+
+/**
+ * Lo que vuelve con un vehículo en la papelera (P4): una cotización del mismo lote de la
+ * papelera, un documento, un pago vivo (y uno borrado, que no cuenta) y la publicación en
+ * la web (público y en una fase de vitrina). Lo llama quien ya lo mandó a la papelera.
+ */
+export function seedMotivosRestoreChildren(
+  vehicleId: string,
+  batchId: string,
+): void {
+  psql(`
+    insert into quotes (created_by, import_source, kind, status, vehicle_id, title,
+                        deleted_at, trash_batch_id)
+    select id, 'usa', 'preliminary', 'active', '${vehicleId}', '${MOTIVOS_PREFIX} cotización papelera',
+           now(), '${batchId}'
+      from profiles where email = 'owner@importadora.bo';
+    insert into vehicle_documents (vehicle_id, document_type_id)
+    select '${vehicleId}', id from document_types order by name limit 1;
+    insert into vehicle_payments (vehicle_id, lead_id, concept, created_by, amount_usd, deleted_at)
+    select '${vehicleId}', l.id, c.concept, p.id, 100, c.deleted_at
+      from (select id from leads where deleted_at is null order by created_at limit 1) l,
+           (select id from profiles where email = 'owner@importadora.bo') p,
+           (values ('${MOTIVOS_PREFIX} pago', null::timestamptz),
+                   ('${MOTIVOS_PREFIX} pago borrado', now())) c(concept, deleted_at);
+    update vehicles
+       set is_public = true,
+           current_state_id = (select id from vehicle_states
+                                where is_public_listing and is_active order by name limit 1)
+     where id = '${vehicleId}';
+  `)
+}
+
+/** Si un vehículo sigue en la papelera y en qué estado quedó su lote (lo lee postgres). */
+export function motivosTrashState(id: string): {
+  inTrash: boolean
+  batchStatus: string | null
+} {
+  const row = psql(`
+    select concat_ws('|', (deleted_at is not null)::text,
+                     coalesce((select status from trash_batches b where b.id = v.trash_batch_id), ''))
+      from vehicles v where v.id = '${id}'`)
+  const [inTrash = '', status = ''] = row.split('|')
+  return { inTrash: inTrash === 'true', batchStatus: status || null }
+}
+
+/** Cuántas filas de `vehicles` (vivas o en la papelera) tienen ese lote: un alta duplicaría. */
+export function motivosLotCount(lot: string): number {
+  return Number(psql(`select count(*) from vehicles where lot = '${lot}'`))
 }
 
 export function setProfileBlocked(email: string, blocked: boolean): void {

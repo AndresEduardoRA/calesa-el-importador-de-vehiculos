@@ -732,6 +732,68 @@ describe('resolveQuickFindSituation — lote en las dos subastas', () => {
   })
 })
 
+const TRASHED_RESTORABLE = {
+  canRestore: true as const,
+  batchId: 'lote-1',
+  vehicleId: 'veh-papelera',
+  name: 'Toyota RAV4 2024',
+  lot: '12345678',
+  imageUrl: null,
+}
+
+describe('resolveQuickFindSituation — en la papelera (P4)', () => {
+  it('quien puede restaurar: lo dice, con su ficha, y ofrece sacarlo y reintentar', () => {
+    const s = resolve({ trashed: TRASHED_RESTORABLE })
+    expect(s.kind).toBe('trashed-restorable')
+    expect(s.title).toBe('Este lote está en la papelera.')
+    expect(s.detail).toContain('Toyota RAV4 2024 · Lote 12345678')
+    expect(s.thumb).toEqual({ name: 'Toyota RAV4 2024', imageUrl: null })
+    expect(s.primary).toEqual({
+      action: 'restore-trashed',
+      label: 'Sacar de la papelera y reintentar',
+    })
+    expect(s.secondary?.action).toBe('clear')
+  })
+
+  it('varios en la papelera: lo dice en una nota', () => {
+    expect(
+      resolve({ trashed: { ...TRASHED_RESTORABLE, extraMatches: 2 } }).note,
+    ).toBe('Hay 2 más en la papelera con este lote o enlace; se eligió uno.')
+  })
+
+  it('quien no puede: sólo que existe y a quién pedírselo, sin ficha ni botón', () => {
+    const s = resolve({ trashed: { canRestore: false } })
+    expect(s.kind).toBe('trashed-locked')
+    expect(s.title).toBe('Este lote está en la papelera.')
+    expect(s.detail).toBe('Pedile a un admin que lo restaure.')
+    expect(s.thumb).toBeUndefined()
+    expect(actions(s)).toEqual(['clear'])
+  })
+
+  it('nunca ofrece importar ni crear a mano (sería el duplicado)', () => {
+    for (const trashed of [
+      TRASHED_RESTORABLE,
+      { canRestore: false } as const,
+    ]) {
+      const s = resolve({ trashed, notFound: true })
+      expect(actions(s)).not.toContain('scrape')
+      expect(actions(s)).not.toContain('create-manual')
+    }
+  })
+
+  it('un scrape terminado de otra vuelta no le gana: no ofrece «Revisar y confirmar»', () => {
+    const s = resolve({ trashed: TRASHED_RESTORABLE, lotState: done() })
+    expect(s.kind).toBe('trashed-restorable')
+    expect(actions(s)).not.toContain('confirm-import')
+  })
+
+  it('un vivo le gana a la papelera', () => {
+    expect(
+      resolve({ trashed: TRASHED_RESTORABLE, existing: EXISTING }).kind,
+    ).toBe('existing-ok')
+  })
+})
+
 describe('resolveQuickFindSituation — invariantes', () => {
   // Todas las situaciones alcanzables, para comprobarlas de una sola pasada.
   const ALL: QuickFindInput[] = [
@@ -817,6 +879,9 @@ describe('resolveQuickFindSituation — invariantes', () => {
     input({ notFound: true }),
     input({ notFound: true, hasSourceUrl: false }),
     input({ lotAmbiguous: true, hasSourceUrl: false }),
+    input({ trashed: TRASHED_RESTORABLE }),
+    input({ trashed: { ...TRASHED_RESTORABLE, extraMatches: 1 } }),
+    input({ trashed: { canRestore: false } }),
     input({ existing: { ...EXISTING, updateBlock: 'not_owner' } }),
     input({ existing: { ...EXISTING, updateBlock: 'blocked' } }),
     input({

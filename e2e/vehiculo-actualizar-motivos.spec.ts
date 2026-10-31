@@ -3,10 +3,13 @@ import {
   cleanupMotivos,
   createMotivosPhase,
   createMotivosVehicle,
+  motivosLotCount,
+  motivosTrashState,
   motivosVehicleColumns,
   motivosVehicleName,
   motivosVehicleRow,
   reassignMotivosVehicle,
+  seedMotivosRestoreChildren,
   MOTIVOS_PREFIX,
   setProfileBlocked,
   trashMotivosVehicle,
@@ -29,8 +32,14 @@ import { loginAs } from './fixtures/login'
  *    guardar queda como red si el dueño cambia con el modal abierto;
  *  - admin y creador: sí hay «Actualizar», sí hay lápiz, y guardar funciona;
  *  - papelera: el lápiz desaparece al reabrir el drawer de un vinculado que se mandó a la
- *    papelera; con el modal ya abierto, guardar da el motivo `trashed`; y un lote pegado que
- *    está en la papelera sigue diciendo «No está en la base todavía.» (P4 lo cambia después);
+ *    papelera; con el modal ya abierto, guardar da el motivo `trashed`;
+ *  - un lote pegado que está en la papelera (P4): el panel lo dice en vez de «No está en la
+ *    base todavía.» (que terminaba en un duplicado). Admin y el creador del lote de la papelera
+ *    ven «Sacar de la papelera y reintentar», un modal con lo que vuelve (texto de la vista
+ *    previa) y, restaurado, el lote se busca solo y aparece como «Ya existe»; un asesor sin
+ *    acceso (y el creador del vehículo cuando lo borró el dueño) ve sólo «Pedile a un admin que
+ *    lo restaure», sin datos del vehículo ni botones de alta; y con un vivo de la misma
+ *    plataforma y lote (§8.1 de la papelera) el modal lo dice y no escribe nada;
  *  - perfil bloqueado: el lápiz desaparece al reabrir el drawer; con el modal abierto, guardar
  *    da el motivo `blocked`;
  *  - H2: el mensaje de la base nombra la fase y el dato, y NO hay salidas (en una edición manual
@@ -87,6 +96,9 @@ let reassignable: MotivosVehicle
 let trashedReopen: MotivosVehicle
 let trashable: MotivosVehicle
 let trashedLot: MotivosVehicle
+let trashedOwn: MotivosVehicle
+let trashedLocked: MotivosVehicle
+let trashedConflict: MotivosVehicle
 let blockable: MotivosVehicle
 let h2: MotivosVehicle
 let h2Phase: string
@@ -138,13 +150,47 @@ test.beforeAll(() => {
     createdBy: ASESOR,
     platform: 'copart',
   })
+  // P4. Lo borró el dueño; vuelve con una cotización, un documento, un pago y la web.
   trashedLot = createMotivosVehicle({
     label: 'ya en la papelera',
     lot: '91900003',
     createdBy: ASESOR,
     platform: 'copart',
+    sourceUrl: 'https://www.copart.com/lot/91900003',
   })
-  trashMotivosVehicle(trashedLot.id)
+  seedMotivosRestoreChildren(trashedLot.id, trashMotivosVehicle(trashedLot.id))
+  // Lo borró el mismo asesor que lo creó: él puede restaurarlo.
+  trashedOwn = createMotivosVehicle({
+    label: 'en la papelera, lote propio',
+    lot: '91900020',
+    createdBy: ASESOR,
+    platform: 'copart',
+  })
+  trashMotivosVehicle(trashedOwn.id, ASESOR)
+  // Lo creó el asesor y lo borró el dueño: ni él ni otro asesor pueden restaurarlo.
+  trashedLocked = createMotivosVehicle({
+    label: 'en la papelera, lote ajeno',
+    lot: '91900021',
+    createdBy: ASESOR,
+    platform: 'copart',
+  })
+  trashMotivosVehicle(trashedLocked.id)
+  // §8.1: el de la papelera tiene el enlace; después se cargó a mano un vivo de la misma
+  // plataforma y lote, sin enlace (la URL pegada no lo encuentra).
+  trashedConflict = createMotivosVehicle({
+    label: 'en la papelera con un vivo',
+    lot: '45991234',
+    createdBy: ASESOR,
+    platform: 'iaai',
+    sourceUrl: 'https://www.iaai.com/VehicleDetail/45990123~US',
+  })
+  trashMotivosVehicle(trashedConflict.id)
+  createMotivosVehicle({
+    label: 'vivo del mismo lote',
+    lot: '45991234',
+    createdBy: ADMIN,
+    platform: 'iaai',
+  })
   blockable = createMotivosVehicle({
     label: 'del bloqueado',
     lot: '91900004',
@@ -486,22 +532,147 @@ test.describe('papelera', () => {
     await page.waitForTimeout(500)
     await page.screenshot({ path: `${SHOTS}/papelera-sin-lapiz.png` })
   })
+})
 
-  test('un lote pegado que está en la papelera sigue diciendo «No está en la base todavía.»', async ({
+/** El panel de un lote en la papelera, y el botón que sólo ve quien puede restaurar. */
+const TRASHED_TITLE = 'Este lote está en la papelera.'
+const RESTORE = 'Sacar de la papelera y reintentar'
+
+/** El contenido del modal «Sacar de la papelera» (el Modal compartido no lleva role="dialog"). */
+function trashModal(page: Page): Locator {
+  return page.locator('[data-trash-restore-modal]')
+}
+
+/** Lo que ve quien no puede restaurar: que está en la papelera, a quién pedírselo, y nada más. */
+async function expectTrashedLocked(page: Page, drawer: Locator) {
+  await expect(drawer.getByText(TRASHED_TITLE)).toBeVisible()
+  await expect(
+    drawer.getByText('Pedile a un admin que lo restaure.'),
+  ).toBeVisible()
+  await expect(drawer.getByRole('button', { name: RESTORE })).toHaveCount(0)
+  await expect(
+    drawer.getByRole('button', { name: 'Importar datos' }),
+  ).toHaveCount(0)
+  await expect(drawer.getByText(trashedLocked.name)).toHaveCount(0)
+  expect(motivosTrashState(trashedLocked.id).inTrash).toBe(true)
+}
+
+test.describe('un lote pegado que está en la papelera (P4)', () => {
+  test('admin: el modal dice qué vuelve, restaura y el lote se busca solo', async ({
+    page,
+  }) => {
+    await loginAs(page, ADMIN)
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, 'https://www.copart.com/lot/91900003')
+
+    await expect(drawer.getByText(TRASHED_TITLE)).toBeVisible()
+    await expect(drawer.getByText('No está en la base todavía.')).toHaveCount(0)
+    await expect(drawer.getByText(trashedLot.name).first()).toBeVisible()
+    await expect(
+      drawer.getByRole('button', { name: 'Importar datos' }),
+    ).toHaveCount(0)
+    await expect(
+      drawer.getByRole('button', { name: 'Crear manualmente' }),
+    ).toHaveCount(0)
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `${SHOTS}/papelera-panel-admin.png` })
+
+    await drawer.getByRole('button', { name: RESTORE }).click()
+    const modal = trashModal(page)
+    await expect(modal.getByText('Vuelve con él:')).toBeVisible()
+    for (const line of [
+      '1 cotización',
+      '1 documento',
+      '1 pago',
+      'Vuelve a publicarse en la web.',
+    ]) {
+      await expect(modal.getByText(line, { exact: true })).toBeVisible()
+    }
+    await expect(modal.getByText(`Lote ${trashedLot.lot}`)).toBeVisible()
+    await page.screenshot({ path: `${SHOTS}/papelera-modal-admin.png` })
+
+    await modal.getByRole('button', { name: RESTORE }).click()
+    await expect(modal).toHaveCount(0)
+    await expect(
+      drawer.getByText(`Ya existe · Lote ${trashedLot.lot}`),
+    ).toBeVisible()
+    await expect(drawer.getByText(TRASHED_TITLE)).toHaveCount(0)
+    expect(motivosTrashState(trashedLot.id).inTrash).toBe(false)
+    expect(motivosLotCount(trashedLot.lot)).toBe(1)
+    await page.screenshot({ path: `${SHOTS}/papelera-restaurado-admin.png` })
+  })
+
+  test('el asesor que lo mandó a la papelera también puede restaurarlo', async ({
     page,
   }) => {
     await loginAs(page, ASESOR)
     const drawer = await openVehicleDrawer(page)
-    await paste(drawer, trashedLot.lot)
+    await paste(drawer, trashedOwn.lot)
 
-    await expect(drawer.getByText('No está en la base todavía.')).toBeVisible()
+    await expect(drawer.getByText(TRASHED_TITLE)).toBeVisible()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `${SHOTS}/papelera-panel-creador.png` })
+    await drawer.getByRole('button', { name: RESTORE }).click()
+    const modal = trashModal(page)
     await expect(
-      drawer.getByRole('button', { name: 'Importar datos' }),
+      modal.getByText('No tiene cotizaciones, documentos ni pagos.'),
+    ).toBeVisible()
+    await page.screenshot({ path: `${SHOTS}/papelera-modal-creador.png` })
+    await modal.getByRole('button', { name: RESTORE }).click()
+    await expect(
+      drawer.getByText(`Ya existe · Lote ${trashedOwn.lot}`),
+    ).toBeVisible()
+    expect(motivosTrashState(trashedOwn.id).inTrash).toBe(false)
+  })
+
+  test('otro asesor: sólo que está en la papelera y a quién pedírselo', async ({
+    page,
+  }) => {
+    await loginAs(page, OTRO_ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, trashedLocked.lot)
+    await expectTrashedLocked(page, drawer)
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `${SHOTS}/papelera-panel-sin-acceso.png` })
+  })
+
+  test('el creador del vehículo, si lo mandó a la papelera el dueño, tampoco puede restaurarlo', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, trashedLocked.lot)
+    await expectTrashedLocked(page, drawer)
+  })
+
+  test('§8.1: con un vivo de la misma plataforma y lote, el modal lo dice y no escribe nada', async ({
+    page,
+  }) => {
+    await loginAs(page, ADMIN)
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, 'https://www.iaai.com/VehicleDetail/45990123~US')
+
+    await expect(drawer.getByText(TRASHED_TITLE)).toBeVisible()
+    await drawer.getByRole('button', { name: RESTORE }).click()
+    const modal = trashModal(page)
+    await expect(
+      modal.getByText(
+        'Ya hay otro vehículo vivo con esa plataforma y lote. Este no se puede restaurar; el resto del lote sí.',
+      ),
     ).toBeVisible()
     await expect(
-      drawer.getByRole('button', { name: 'Crear manualmente' }),
+      modal.getByText(
+        `No se restaura nada. Pegá el lote ${trashedConflict.lot} para encontrar el que está vivo y usalo.`,
+      ),
     ).toBeVisible()
-    await page.screenshot({ path: `${SHOTS}/papelera-lote-pegado.png` })
+    await expect(modal.getByRole('button', { name: RESTORE })).toHaveCount(0)
+    await page.screenshot({ path: `${SHOTS}/papelera-modal-conflicto.png` })
+    await modal.getByRole('button', { name: 'Cerrar' }).click()
+
+    expect(motivosTrashState(trashedConflict.id)).toEqual({
+      inTrash: true,
+      batchStatus: 'trashed',
+    })
   })
 })
 

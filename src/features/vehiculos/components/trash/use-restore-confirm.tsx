@@ -8,6 +8,7 @@ import {
   restoreTrashBatch,
 } from '@/features/vehiculos/actions/trash-actions'
 import {
+  restoreReturnLines,
   TRASH_ORIGIN_LABEL,
   type TrashRestorePreview,
 } from '@/features/vehiculos/lib/trash'
@@ -97,6 +98,25 @@ export function useRestoreConfirm() {
                   {r.conflict.reason}
                 </p>
               )}
+              {!r.conflict?.blocking &&
+                (() => {
+                  // Qué vuelve con esta raíz (USA, desde 20261031120000): sale de la vista previa.
+                  const lines = restoreReturnLines(r.returns)
+                  return (
+                    <>
+                      {lines.comesBack.length > 0 && (
+                        <p className="text-ink-soft">
+                          Vuelve con él: {lines.comesBack.join(' · ')}
+                        </p>
+                      )}
+                      {lines.staysBehind.map((line) => (
+                        <p key={line} className="text-ink-soft">
+                          {line}
+                        </p>
+                      ))}
+                    </>
+                  )
+                })()}
               {r.advisory && (
                 <p className="rounded-md border border-copper/30 bg-copper/5 p-2 text-(--color-copper-ink)">
                   {r.advisory}

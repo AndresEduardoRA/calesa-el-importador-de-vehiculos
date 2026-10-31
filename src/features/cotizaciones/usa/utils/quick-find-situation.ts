@@ -2,6 +2,7 @@ import type { LotScrape } from '@/features/cotizaciones/stores/scraping-store'
 import type { CopartInputErrorCode } from '@/features/cotizaciones/usa/utils/copart-input'
 import { isAuctionOver } from '@/features/vehiculos/lib/auction-state'
 import { UPDATE_BLOCK_NOTES } from '@/features/vehiculos/lib/update-failure'
+import type { TrashedListing } from '@/features/vehiculos/lib/trash'
 import type { VehicleUpdateBlock } from '@/features/vehiculos/types'
 
 /**
@@ -25,6 +26,8 @@ export type QuickFindAction =
   | 'edit-manual'
   /** Repetir la comprobación en la base (no gasta apibara). */
   | 'recheck'
+  /** Abrir el modal de «Sacar de la papelera y reintentar» (P4). */
+  | 'restore-trashed'
   | 'clear'
 
 export type QuickFindTone =
@@ -49,6 +52,8 @@ export type QuickFindKind =
   | 'existing-ok'
   | 'not-found'
   | 'lot-ambiguous'
+  | 'trashed-restorable'
+  | 'trashed-locked'
 
 export interface QuickFindButton {
   action: QuickFindAction
@@ -106,6 +111,11 @@ export interface QuickFindInput {
   /** `importLot` rechazó (server action caída): la entrada quedó en 'loading'. */
   scrapeCrashed: boolean
   existing: QuickFindExisting | null
+  /**
+   * No hay un vivo, pero lo pegado es un vehículo en la papelera (P4). Sin esto el panel
+   * decía «No está en la base todavía» y el alta lo duplicaba.
+   */
+  trashed?: TrashedListing | null | undefined
   linkedVehicleId?: string | undefined
   notFound: boolean
   /** Hay URL pegada (si no, el lote es ambiguo entre Copart e IAAI). */
@@ -341,7 +351,10 @@ export function resolveQuickFindSituation(
   // El resultado del scrape solo manda si el asesor pidió ESTE scrape, o si no
   // hay un vehículo existente que contar. Es lo que hace que pegar un lote ya
   // importado y confirmado muestre "Ya seleccionado" y no el `done` cacheado.
-  const scrapeWins = input.forcedByUser || existing == null
+  // Lo mismo con uno en la papelera: un `done` cacheado de otra vuelta ofrecería
+  // «Revisar y confirmar», que crearía el duplicado.
+  const scrapeWins =
+    input.forcedByUser || (existing == null && input.trashed == null)
 
   // 8. Errores del scrape: una frase por `errorKind`, sin refritos genéricos.
   if (scrapeWins && lotState?.status === 'error') {
@@ -356,6 +369,13 @@ export function resolveQuickFindSituation(
   // 10. El lote ya está en la base.
   if (existing) {
     return resolveExistingSituation(input, existing, now)
+  }
+
+  // 10b. No está vivo, pero está en la papelera: importarlo lo duplicaría y el de la
+  //      papelera ya no se podría restaurar (papelera-vehiculos.md §8.1). Ni «Importar
+  //      datos» ni «Crear manualmente»: o se restaura, o se pide a quien puede.
+  if (input.trashed) {
+    return resolveTrashedSituation(input.trashed)
   }
 
   // 11. No está en la base.
@@ -690,5 +710,37 @@ function resolveExistingSituation(
     thumb,
     primary: { action: 'select-existing', label: 'Seleccionar' },
     secondary: update,
+  })
+}
+
+function resolveTrashedSituation(trashed: TrashedListing): QuickFindSituation {
+  const clear: QuickFindButton = { action: 'clear', label: 'Limpiar' }
+  if (!trashed.canRestore) {
+    // A quien no puede restaurarlo, sólo que existe: ni el nombre, ni la foto, ni quién
+    // lo borró (la RPC tampoco se los manda).
+    return situation({
+      kind: 'trashed-locked',
+      tone: 'warn',
+      title: 'Este lote está en la papelera.',
+      detail: 'Pedile a un admin que lo restaure.',
+      primary: clear,
+    })
+  }
+  const extra = trashed.extraMatches ?? 0
+  return situation({
+    kind: 'trashed-restorable',
+    tone: 'warn',
+    title: 'Este lote está en la papelera.',
+    detail: `${trashed.name} · Lote ${trashed.lot}. Importarlo de nuevo crearía un duplicado y el de la papelera ya no se podría restaurar.`,
+    note:
+      extra > 0
+        ? `Hay ${extra} más en la papelera con este lote o enlace; se eligió uno.`
+        : undefined,
+    thumb: { name: trashed.name, imageUrl: trashed.imageUrl },
+    primary: {
+      action: 'restore-trashed',
+      label: 'Sacar de la papelera y reintentar',
+    },
+    secondary: clear,
   })
 }

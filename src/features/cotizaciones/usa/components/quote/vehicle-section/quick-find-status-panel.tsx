@@ -127,7 +127,10 @@ export function QuickFindStatusPanel({
         <ToneIcon tone={situation.tone} />
       )}
 
-      <div className="min-w-0 flex-1">
+      {/* `min-w-[10rem]`: si las acciones no entran al lado (la etiqueta larga de
+          «Sacar de la papelera y reintentar»), bajan a otra línea en vez de
+          estrujar el texto a una columna de una palabra. */}
+      <div className="min-w-[10rem] flex-1">
         {/* Con miniatura el título es el nombre del vehículo (se recorta en
             una línea); sin ella es la frase de qué pasó, que tiene que poder
             leerse entera. */}
@@ -152,28 +155,34 @@ export function QuickFindStatusPanel({
         </span>
       )}
 
-      {situation.primary && (
-        <button
-          type="button"
-          onClick={() => onAction(situation.primary!.action)}
-          disabled={busy}
-          className={cn(
-            'btn btn-sm shrink-0',
-            quietPrimary ? 'btn-ghost' : 'btn-copper',
+      {(situation.primary || situation.secondary) && (
+        // Las acciones van juntas: si no entran al lado del texto, bajan las dos a la
+        // línea siguiente (alineadas a la derecha), no una sola.
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {situation.primary && (
+            <button
+              type="button"
+              onClick={() => onAction(situation.primary!.action)}
+              disabled={busy}
+              className={cn(
+                'btn btn-sm shrink-0',
+                quietPrimary ? 'btn-ghost' : 'btn-copper',
+              )}
+            >
+              {situation.primary.label}
+            </button>
           )}
-        >
-          {situation.primary.label}
-        </button>
-      )}
-      {situation.secondary && (
-        <button
-          type="button"
-          onClick={() => onAction(situation.secondary!.action)}
-          disabled={busy}
-          className="btn btn-ghost btn-sm shrink-0"
-        >
-          {situation.secondary.label}
-        </button>
+          {situation.secondary && (
+            <button
+              type="button"
+              onClick={() => onAction(situation.secondary!.action)}
+              disabled={busy}
+              className="btn btn-ghost btn-sm shrink-0"
+            >
+              {situation.secondary.label}
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

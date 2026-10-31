@@ -8,6 +8,8 @@ import {
   lookupVehicleBySourceUrl,
   type LookupVehicle,
 } from '@/features/vehiculos/actions/vehicle-crud'
+import { lookupTrashedListing } from '@/features/vehiculos/actions/trash-actions'
+import type { TrashedListing } from '@/features/vehiculos/lib/trash'
 import { auctionLotOf } from '@/features/vehiculos/lib/source-key'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type { AuctionPlatform } from '@/types/database'
@@ -29,6 +31,10 @@ import {
   type QuickFindExisting,
 } from '@/features/cotizaciones/usa/utils/quick-find-situation'
 import { QuickFindStatusPanel } from './quick-find-status-panel'
+import {
+  TrashRestoreModal,
+  type TrashRestoreTarget,
+} from './trash-restore-modal'
 
 const INPUT_DEBOUNCE_MS = 350
 
@@ -133,6 +139,12 @@ export function VehicleQuickFind({
   )
   const [checking, setChecking] = useState(false)
   const [existing, setExisting] = useState<ExistingVehicle | null>(null)
+  // No está vivo pero sí en la papelera (P4): sin esto, «No está en la base» y el
+  // alta lo duplicaba.
+  const [trashed, setTrashed] = useState<TrashedListing | null>(null)
+  const [restoreTarget, setRestoreTarget] = useState<TrashRestoreTarget | null>(
+    null,
+  )
   const [notFound, setNotFound] = useState(false)
   const [lookupFailed, setLookupFailed] = useState(false)
   const [lotAmbiguous, setLotAmbiguous] = useState(false)
@@ -245,6 +257,7 @@ export function VehicleQuickFind({
     let vehicle: LookupVehicle | null = null
     let error: string | undefined
     let ambiguous: true | undefined
+    let inTrash: TrashedListing | null = null
     if (original) {
       const byUrl = await lookupVehicleBySourceUrl(original)
       vehicle = byUrl.vehicle
@@ -261,10 +274,21 @@ export function VehicleQuickFind({
         ambiguous = byLot.ambiguous
       }
     }
+    // Sin un vivo (ni dudas sobre si lo hay), ¿está en la papelera? Un error acá es
+    // «no se pudo comprobar», no «no está»: tomarlo por ausencia es lo que duplica.
+    if (!vehicle && !error && !ambiguous) {
+      const res = await lookupTrashedListing(lot, original)
+      if ('error' in res) {
+        error = res.error
+      } else {
+        inTrash = res.trashed
+      }
+    }
     if (mine !== seq.current) {
       return
     }
     setChecking(false)
+    setTrashed(null)
     if (ambiguous) {
       // No es un fallo de la base: hay dos candidatos y sin la URL no se sabe
       // cuál. Distinto de `lookupFailed`, que ofrecía «Comprobar de nuevo»
@@ -290,7 +314,8 @@ export function VehicleQuickFind({
       onSearchQueryChange(vehicle.lot)
     } else {
       setExisting(null)
-      setNotFound(true)
+      setTrashed(inTrash)
+      setNotFound(inTrash == null)
     }
   }
 
@@ -299,6 +324,7 @@ export function VehicleQuickFind({
     seq.current++
     setInputBlock(null)
     setExisting(null)
+    setTrashed(null)
     setNotFound(false)
     setLookupFailed(false)
     setLotAmbiguous(false)
@@ -427,6 +453,7 @@ export function VehicleQuickFind({
       lotAmbiguous,
       scrapeCrashed,
       existing,
+      trashed,
       linkedVehicleId,
       notFound,
       hasSourceUrl: activeSourceUrl != null,
@@ -437,6 +464,16 @@ export function VehicleQuickFind({
     },
     nowTick,
   )
+
+  /** Vuelve a buscar lo pegado en la base (no gasta apibara). */
+  function recheck() {
+    const parsed = normalizeCopartInput(rawForActions())
+    if ('error' in parsed) {
+      setInputBlock(parsed.code)
+      return
+    }
+    checkExisting(parsed.lot, parsed.original, rawForActions())
+  }
 
   function runAction(action: QuickFindAction) {
     switch (action) {
@@ -473,15 +510,17 @@ export function VehicleQuickFind({
       case 'edit-manual':
         onEditLinked()
         return
-      case 'recheck': {
-        const parsed = normalizeCopartInput(rawForActions())
-        if ('error' in parsed) {
-          setInputBlock(parsed.code)
-          return
-        }
-        checkExisting(parsed.lot, parsed.original, rawForActions())
+      case 'recheck':
+        recheck()
         return
-      }
+      case 'restore-trashed':
+        if (trashed?.canRestore) {
+          setRestoreTarget({
+            batchId: trashed.batchId,
+            vehicleId: trashed.vehicleId,
+          })
+        }
+        return
       case 'clear':
         clearImport()
         return
@@ -560,6 +599,19 @@ export function VehicleQuickFind({
         busy={checking || scraping}
         onAction={runAction}
       />
+
+      {restoreTarget && (
+        <TrashRestoreModal
+          target={restoreTarget}
+          onClose={() => setRestoreTarget(null)}
+          onDone={() => {
+            setRestoreTarget(null)
+            // Restaurado (o ya no se puede): el lote se busca solo de nuevo y el panel
+            // pasa a «Ya existe» con sus botones de siempre.
+            recheck()
+          }}
+        />
+      )}
     </>
   )
 }
