@@ -3,9 +3,15 @@ import {
   cleanupCompraDirecta,
   COMPRA_DIRECTA_PREFIX,
   readCompraDirecta,
+  readDealerRate,
   readPublishedFormulaParam,
+  removeDealerTransportRoute,
   resetFormulaTo,
+  restoreDealerTransport,
+  seedDealerTransport,
+  type DealerRateSeed,
 } from './fixtures/db'
+import { loginAs } from './fixtures/login'
 
 /**
  * Compra dealer USA (`import_source = 'dealer'`): el cotizador de punta a punta —el primer spec
@@ -895,4 +901,253 @@ test('configuración: la fórmula de Compra dealer USA se edita en /configuracio
     }),
   ).toHaveValue('600')
   await page.screenshot({ path: `${SHOTS}/configuracion.png`, fullPage: true })
+})
+
+// ── El modal de tarifas de la celda «Transporte» ─────────────────────────────
+
+const MIAMI = 'Miami → Santa Cruz'
+const HOUSTON = 'Houston → Santa Cruz'
+const LOS_ANGELES = 'Los Ángeles → Santa Cruz'
+
+/** Houston no tiene precio de 40 Tn: el destino deshabilitado con su motivo. */
+const DESTINOS: readonly DealerRateSeed[] = [
+  { category: MIAMI, price_20: 9600, price_40: 5800 },
+  { category: HOUSTON, price_20: 9900, price_40: null },
+  { category: LOS_ANGELES, price_20: 10400, price_40: 6300 },
+]
+
+const ASESOR = 'asesor1@importadora.bo'
+const ADMIN = 'admin@importadora.bo'
+
+/** El ícono de ayuda de la celda «Transporte» (hay uno por cada celda con tabla). */
+function transportHelp(page: Page): Locator {
+  return page
+    .locator('div')
+    .filter({
+      has: page.getByRole('button', { name: 'Transporte', exact: true }),
+    })
+    .filter({ has: page.getByTitle('Ver tabla de referencia') })
+    .last()
+    .getByTitle('Ver tabla de referencia')
+}
+
+function transportCell(page: Page): Locator {
+  return page.getByRole('button', { name: 'Transporte', exact: true })
+}
+
+function modalTitle(page: Page): Locator {
+  return page.getByRole('heading', {
+    name: 'Precio de transporte · dealer USA',
+  })
+}
+
+function ratesTable(page: Page): Locator {
+  return page.getByTestId('dealer-rates-table')
+}
+
+async function openTransportModal(page: Page) {
+  await transportHelp(page).click()
+  await expect(modalTitle(page)).toBeVisible()
+}
+
+/** `$109,600`: el formato del total en la card. */
+function usd(n: number): string {
+  return `$${n.toLocaleString('en-US')}`
+}
+
+test.describe('Compra dealer USA — tarifas de transporte', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test.beforeEach(() => seedDealerTransport(DESTINOS))
+  test.afterAll(() => restoreDealerTransport())
+
+  test('el asesor elige un destino: el total sube lo de la tarifa de 20 Tn; al cambiar a 40 Tn vuelve a la fórmula', async ({
+    page,
+  }) => {
+    const formula20 = readPublishedFormulaParam(
+      'dealer',
+      'quote_dealer_transport_20',
+    )!.value
+    const formula40 = readPublishedFormulaParam(
+      'dealer',
+      'quote_dealer_transport_40',
+    )!.value
+    // El dorado de 20 Tn (109.600) corre con el transporte sembrado en 9.000.
+    const base = 109600 + (formula20 - 9000)
+
+    await loginAs(page, ASESOR)
+    await openDealer(page)
+    await fillGolden(page, {
+      title: `${COMPRA_DIRECTA_PREFIX} tarifas asesor`,
+      container: 20,
+      price: 65000,
+      policy: 23000,
+    })
+    await expect(totalCard(page)).toContainText(usd(base))
+    await expect(transportCell(page)).toContainText(
+      formula20.toLocaleString('en-US'),
+    )
+
+    await openTransportModal(page)
+    // La columna del contenedor actual va resaltada y es la única con botones.
+    await expect(ratesTable(page).locator('th[data-active="true"]')).toHaveText(
+      '20 Tn',
+    )
+    // El asesor sólo elige: nada de agregar, editar ni borrar, ni de crear la ruta.
+    await expect(
+      ratesTable(page).getByRole('button', { name: /Añadir|Editar|Eliminar/ }),
+    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Crear ruta' })).toHaveCount(
+      0,
+    )
+    await page.screenshot({
+      path: `${SHOTS}/transporte-modal-asesor-20tn.png`,
+      fullPage: true,
+    })
+
+    await ratesTable(page)
+      .getByRole('button', { name: new RegExp(`Aplicar .* · ${MIAMI}`) })
+      .click()
+    await expect(modalTitle(page)).toBeHidden()
+    await expect(transportCell(page)).toContainText('9,600')
+    // El total sube EXACTAMENTE lo que la tarifa cambia respecto del transporte anterior.
+    await expect(totalCard(page)).toContainText(usd(base + (9600 - formula20)))
+
+    // Cambiar de contenedor NO repone el destino: el transporte vuelve a la fórmula, igual
+    // que el export híbrido.
+    await page.getByRole('radio', { name: '40 Tn · 2 vehículos' }).click()
+    await expect(transportCell(page)).toContainText(
+      formula40.toLocaleString('en-US'),
+    )
+
+    await openTransportModal(page)
+    await expect(ratesTable(page).locator('th[data-active="true"]')).toHaveText(
+      '40 Tn',
+    )
+    // Houston no tiene precio de 40 Tn: deshabilitado, con su motivo.
+    const houston = ratesTable(page).getByRole('button', {
+      name: `${HOUSTON}: sin precio para 40 Tn`,
+    })
+    await expect(houston).toBeDisabled()
+    await expect(houston).toHaveText('Sin precio')
+    await expect(houston).toHaveAttribute('title', 'Sin precio para 40 Tn')
+    await page.screenshot({
+      path: `${SHOTS}/transporte-modal-asesor-40tn.png`,
+      fullPage: true,
+    })
+
+    await ratesTable(page)
+      .getByRole('button', { name: new RegExp(`Aplicar .* · ${LOS_ANGELES}`) })
+      .click()
+    await expect(transportCell(page)).toContainText('6,300')
+  })
+
+  test('estados: la ruta no existe, está vacía o la carga falla', async ({
+    page,
+  }) => {
+    // La ruta no existe: el asesor lo ve como «sin tarifas»; admin/owner pueden crearla.
+    removeDealerTransportRoute()
+    await loginAs(page, ASESOR)
+    await openDealer(page)
+    await openTransportModal(page)
+    await expect(page.getByText('Sin tarifas cargadas.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Crear ruta' })).toHaveCount(
+      0,
+    )
+    await expect(ratesTable(page)).toHaveCount(0)
+
+    // La ruta existe pero está vacía.
+    seedDealerTransport([])
+    await page.reload()
+    await openTransportModal(page)
+    await expect(page.getByText('Sin tarifas cargadas.')).toBeVisible()
+    await expect(ratesTable(page)).toHaveCount(0)
+
+    // La carga falla: se dice, y «Reintentar» la repite sin cerrar el modal.
+    seedDealerTransport(DESTINOS)
+    await page.reload()
+    // Un error de PostgREST (400), no un corte de red: supabase-js reintenta los cortes con
+    // espera y el aviso tardaría más que el timeout de la aserción.
+    await page.route('**/rest/v1/transport_routes*', (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'falla simulada' }),
+      }),
+    )
+    await transportHelp(page).click()
+    await expect(
+      page.getByRole('alert').filter({
+        hasText: 'No se pudieron cargar las tarifas de transporte.',
+      }),
+    ).toBeVisible()
+    await expect(ratesTable(page)).toHaveCount(0)
+    await page.unroute('**/rest/v1/transport_routes*')
+    await page.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(ratesTable(page)).toBeVisible()
+    await expect(
+      ratesTable(page).getByRole('button', { name: /Aplicar/ }),
+    ).toHaveCount(3)
+  })
+
+  test('el admin crea la ruta que falta y su primer destino', async ({
+    page,
+  }) => {
+    removeDealerTransportRoute()
+    await loginAs(page, ADMIN)
+    await openDealer(page)
+    await openTransportModal(page)
+    await page.getByRole('button', { name: 'Crear ruta' }).click()
+    await expect(page.getByText('Aún no hay destinos.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Añadir destino' }).click()
+    await page
+      .getByRole('textbox', { name: 'Destino' })
+      .fill('Orlando → Santa Cruz')
+    await page.getByRole('spinbutton', { name: 'Precio 20 Tn' }).fill('9800')
+    await page.getByRole('button', { name: 'Guardar destino' }).click()
+    await expect(
+      ratesTable(page).getByRole('button', {
+        name: /Aplicar .* · Orlando → Santa Cruz/,
+      }),
+    ).toBeVisible()
+    expect(readDealerRate('Orlando → Santa Cruz')).toEqual({
+      price_20: 9800,
+      price_40: null,
+    })
+  })
+
+  test('el admin edita un precio: se ve al instante, sin recargar, y al elegirlo se aplica', async ({
+    page,
+  }) => {
+    await loginAs(page, ADMIN)
+    await openDealer(page)
+    await openTransportModal(page)
+
+    // El admin sí ve los controles de edición.
+    await expect(
+      ratesTable(page).getByRole('button', { name: 'Añadir destino' }),
+    ).toBeVisible()
+    await expect(
+      ratesTable(page).getByRole('button', { name: `Eliminar ${MIAMI}` }),
+    ).toBeVisible()
+
+    await ratesTable(page)
+      .getByRole('button', { name: `Editar ${MIAMI}` })
+      .click()
+    await page.getByRole('spinbutton', { name: 'Precio 20 Tn' }).fill('9700')
+    await page.getByRole('button', { name: 'Guardar destino' }).click()
+
+    const miami = ratesTable(page).getByRole('button', {
+      name: new RegExp(`Aplicar .*9,700 · ${MIAMI}`),
+    })
+    await expect(miami).toBeVisible()
+    expect(readDealerRate(MIAMI)).toEqual({ price_20: 9700, price_40: 5800 })
+    await page.screenshot({
+      path: `${SHOTS}/transporte-modal-admin.png`,
+      fullPage: true,
+    })
+
+    await miami.click()
+    await expect(transportCell(page)).toContainText('9,700')
+  })
 })

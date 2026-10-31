@@ -30,7 +30,7 @@ export function TransportRouteMeta({
   onChanged,
 }: {
   route: RouteWithRates | null
-  /** Clave fija de la ruta (`usa_chile` / `usa_bolivia` / `china`). */
+  /** Clave fija de la ruta (`usa_chile` / `usa_bolivia` / `china` / `dealer`). */
   routeKey: TransportRouteKey
   /** Nombre con el que se crea la ruta si aún no existe. */
   defaultName: string

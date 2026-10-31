@@ -45,6 +45,7 @@ import type { CardContext } from '@/features/share/quote-card-definition'
 import { useDealerQuote } from '@/features/cotizaciones/dealer/hooks/use-dealer-quote'
 import { AdvancedDealerConfig } from '@/features/cotizaciones/dealer/components/quote/advanced-dealer-config'
 import { DealerTotalCard } from '@/features/cotizaciones/dealer/components/quote/dealer-total-card'
+import { DealerTransportModal } from '@/features/cotizaciones/dealer/components/quote/transport-modal'
 import type { AppSettings } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
@@ -150,6 +151,7 @@ export function DealerQuote({
 
   const [clientOpen, setClientOpen] = useState(false)
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
+  const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [depreciationHelpOpen, setDepreciationHelpOpen] = useState(false)
 
   const blueFieldWord = rateForMode(
@@ -512,6 +514,7 @@ export function DealerQuote({
                 onChange={(v) => update({ transport: v })}
                 defaultValue={defaults.transport}
                 color="yellow"
+                onHelp={() => setTransportHelpOpen(true)}
                 defaultSetting={{
                   key: transportKey,
                   label: `Transporte · ${state.container} Tn`,
@@ -703,6 +706,13 @@ export function DealerQuote({
         onSelectGa={(v) => update({ ga_percent: v })}
         onSelectIva={(v) => update({ iva_percent: v })}
         onSelectIce={(v) => update({ ice_percent: v })}
+      />
+
+      <DealerTransportModal
+        open={transportHelpOpen}
+        onClose={() => setTransportHelpOpen(false)}
+        container={state.container}
+        onSelect={(price) => update({ transport: price })}
       />
 
       <DepreciationModal

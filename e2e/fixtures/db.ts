@@ -7273,6 +7273,67 @@ export function readCompraDirecta(title: string): CompraDirectaRow | null {
   return out ? (JSON.parse(out) as CompraDirectaRow) : null
 }
 
+// ── Tarifas de transporte de dealer (el modal de la celda «Transporte») ──────
+//
+// La ruta `dealer` la siembra la migración sin tarifas; el spec arma los destinos que necesita
+// y los devuelve a como estaban con `restoreDealerTransport` (la ruta vuelve con su id sembrado).
+
+export interface DealerRateSeed {
+  category: string
+  /** `null` = el destino no tiene precio para ese contenedor. */
+  price_20: number | null
+  price_40: number | null
+}
+
+/** Deja la ruta `dealer` con exactamente estos destinos (la crea si no está). */
+export function seedDealerTransport(rates: readonly DealerRateSeed[]): void {
+  const n = (v: number | null) => (v === null ? 'null' : String(v))
+  psql(`
+    insert into public.transport_routes (key, name, sort_order)
+    values ('dealer', 'Transporte dealer USA', 4) on conflict (key) do nothing;
+    delete from public.transport_rates
+     where route_id = (select id from public.transport_routes where key = 'dealer');
+    ${rates
+      .map(
+        (
+          r,
+          i,
+        ) => `insert into public.transport_rates (route_id, category, price_20, price_40, sort_order)
+      select id, '${r.category.replace(/'/g, "''")}', ${n(r.price_20)}, ${n(r.price_40)}, ${i}
+        from public.transport_routes where key = 'dealer';`,
+      )
+      .join('\n    ')}
+  `)
+}
+
+/** Borra la ruta `dealer` (sus tarifas caen en cascada): el estado «la ruta no existe». */
+export function removeDealerTransportRoute(): void {
+  psql(`delete from public.transport_routes where key = 'dealer';`)
+}
+
+/** Devuelve la ruta `dealer` a la sembrada: sin tarifas. */
+export function restoreDealerTransport(): void {
+  removeDealerTransportRoute()
+  restoreSeedConfig(['transport_routes', 'transport_rates'])
+}
+
+/** Los precios guardados de un destino de la ruta `dealer`. */
+export function readDealerRate(
+  category: string,
+): { price_20: number | null; price_40: number | null } | null {
+  const out = psql(`
+    select row_to_json(q) from (
+      select r.price_20::float8 as price_20, r.price_40::float8 as price_40
+        from public.transport_rates r
+        join public.transport_routes t on t.id = r.route_id
+       where t.key = 'dealer' and r.category = '${category.replace(/'/g, "''")}'
+    ) q
+  `)
+  return out
+    ? (JSON.parse(out) as { price_20: number | null; price_40: number | null })
+    : null
+}
+
 /** La versión publicada de la fórmula de un origen y el valor de una de sus claves. */
 export function readPublishedFormulaParam(
   source: 'usa' | 'china' | 'dealer',

@@ -9,11 +9,35 @@ import type {
 } from '@/features/configuracion/types'
 
 // Las tarifas de transporte se editan desde el modal de transporte del
-// cotizador (`TransportModal`), no desde el panel de configuración.
+// cotizador (`TransportModal`, `ChinaTransportModal` y `DealerTransportModal`),
+// no desde el panel de configuración.
+
+/** Los precios por contenedor de la ruta `dealer`, sólo si vienen: el payload
+ * de USA y China no los lleva y su INSERT/UPDATE queda como siempre. */
+function containerPrices(input: TransportRateInput) {
+  return {
+    ...(input.price_20 !== undefined ? { price_20: input.price_20 } : {}),
+    ...(input.price_40 !== undefined ? { price_40: input.price_40 } : {}),
+  }
+}
+
+function invalidRate(input: TransportRateInput): string | null {
+  for (const price of [input.price_20, input.price_40]) {
+    if (price != null && (!Number.isFinite(price) || price < 0)) {
+      return 'El precio no puede ser negativo.'
+    }
+  }
+  const perContainer = input.price_20 != null || input.price_40 != null
+  const perAudience = input.office_price != null || input.client_price != null
+  if (perContainer && perAudience) {
+    return 'Una tarifa es por contenedor o por oficina/cliente, no las dos.'
+  }
+  return null
+}
 
 /**
  * Crea la fila de `transport_routes` para una clave que todavía no existe
- * (`usa_chile` / `usa_bolivia` / `china`). Sin esto, si la ruta nunca se
+ * (`usa_chile` / `usa_bolivia` / `china` / `dealer`). Sin esto, si la ruta nunca se
  * sembró en la BD, admin/owner no tienen forma de empezar a cargar tarifas:
  * `createTransportRate` exige un `route_id` existente.
  */
@@ -81,12 +105,18 @@ export async function createTransportRate(
     return { error: denied }
   }
 
+  const invalid = invalidRate(input)
+  if (invalid) {
+    return { error: invalid }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase.from('transport_rates').insert({
     route_id: routeId,
     category: input.category,
     office_price: input.office_price,
     client_price: input.client_price,
+    ...containerPrices(input),
     sort_order: input.sort_order,
     body_styles: input.body_styles,
   })
@@ -105,6 +135,11 @@ export async function updateTransportRate(
     return { error: denied }
   }
 
+  const invalid = invalidRate(input)
+  if (invalid) {
+    return { error: invalid }
+  }
+
   const supabase = await createClient()
   const { error } = await supabase
     .from('transport_rates')
@@ -112,6 +147,7 @@ export async function updateTransportRate(
       category: input.category,
       office_price: input.office_price,
       client_price: input.client_price,
+      ...containerPrices(input),
       sort_order: input.sort_order,
       is_active: input.is_active ?? true,
       body_styles: input.body_styles,
