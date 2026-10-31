@@ -13006,7 +13006,10 @@ recrea); no hacía falta para cerrar el flake.
 `mouse.move: Target page, context or browser has been closed` en `abrir`, tras 3,4 s (no es un
 timeout), más `browserContext.close`. No tiene que ver con el title y no se investigó: no se
 reprodujo en ninguna de las corridas sin esa carga y el costo de perseguirlo no se justificaba. Si
-reaparece: log en
-`/tmp/claude-1000/-home-andres-alpiri-Andres-business-without-name-proyectos-elimportadordevehiculos-ip/dae2e7f2-c22d-437b-86f4-f21f7d6601ee/scratchpad/f1.log`;
-spec instrumentado y analizadores (`zz-xcell-diag.spec.ts`, `analizar.mjs`, `tiempos.mjs`) y
-logs `antes.log`, `despues.log`, `f0.log`, `d0.log` en esa misma carpeta (efímera: `/tmp`).
+reaparece, se mide de nuevo con `DIAG_CPU` y 6 bucles de carga.
+
+**Herramientas**: el spec instrumentado y los analizadores (`zz-xcell-diag.spec.ts`,
+`analizar.mjs`, `tiempos.mjs`) están en `scripts/diagnosticos/xcell-solape/`, con un README de
+cómo correrlos (Playwright sólo mira `e2e/`: se copia ahí el tiempo que dura la medición). Los
+logs de las corridas (`antes.log`, `despues.log`, `f0.log`, `d0.log`, `f1.log`) quedaron en el
+scratchpad efímero de `/tmp` y no se guardaron: las cifras de esta nota son lo que queda de ellos.
