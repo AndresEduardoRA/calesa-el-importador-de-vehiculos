@@ -167,3 +167,21 @@ export const IAAI_RICH: ApibaraVehicle = {
     ],
   },
 }
+
+// Derivadas de COPART_RICH para los casos de VIN del e2e (no son grabadas: se
+// rotulan así para que nadie las tome por una respuesta real). Distinto lote
+// para que cada caso tenga su propio vehículo guardado.
+
+/** COPART_RICH sin VIN (lote 51015257): un scrape que no trae VIN. */
+export const COPART_NO_VIN: ApibaraVehicle = {
+  ...COPART_RICH,
+  lot_number: '51015257',
+  vin: '',
+}
+
+/** COPART_RICH con otro VIN (lote 51015258): un scrape que cambia el VIN guardado. */
+export const COPART_OTHER_VIN: ApibaraVehicle = {
+  ...COPART_RICH,
+  lot_number: '51015258',
+  vin: '1GYS4KEF1ER999999',
+}

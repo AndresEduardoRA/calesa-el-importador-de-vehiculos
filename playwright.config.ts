@@ -84,7 +84,16 @@ export default defineConfig({
         ? `pnpm exec next start -p ${PORT}`
         : `pnpm exec next dev -p ${PORT}`,
     url: BASE_URL,
-    env: { NEXT_DIST_DIR: DIST_DIR },
+    env: {
+      NEXT_DIST_DIR: DIST_DIR,
+      // Scrape de apibara con respuestas grabadas (`vehiculos/lib/vehicle-auction/fixture.ts`):
+      // sólo sobre lo compilado. Sobre dev el scrape sigue siendo el real. Sin esto el e2e no puede
+      // actualizar un vehículo por scrape (cada llamada es paga). El servidor exige las dos
+      // variables; en CI (compila y arranca acá) `E2E_PROD` no la pone nadie más, así que va aquí.
+      ...(process.env['E2E_PROD'] || process.env['CI']
+        ? { APIBARA_FIXTURE: '1', E2E_PROD: '1' }
+        : {}),
+    },
     reuseExistingServer: false,
     timeout: 120_000,
   },

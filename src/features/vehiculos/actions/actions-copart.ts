@@ -7,6 +7,10 @@ import {
   isYearBelowMinimum,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
+import {
+  apibaraFixtureEnabled,
+  fixtureFetch,
+} from '@/features/vehiculos/lib/vehicle-auction/fixture'
 import type { ScrapeResult } from '@/features/vehiculos/lib/vehicle-auction/types'
 import { lookupVehicleByVin } from '@/features/vehiculos/actions/vehicle-crud'
 import { normalizedVinOrNull } from '@/features/vehiculos/lib/duplicate-detection'
@@ -45,15 +49,18 @@ export async function scrapeVehicle(input: {
     }
   }
 
+  // Sólo el e2e compilado (`fixture.ts`): respuestas grabadas, sin clave ni red.
+  const fixture = apibaraFixtureEnabled() ? fixtureFetch(input) : null
+
   const apiKey = process.env.APIBARA_API_KEY
-  if (!apiKey) {
+  if (!fixture && !apiKey) {
     return {
       error: 'Servicio de importación no configurado.',
       errorKind: 'unauthorized',
     }
   }
 
-  const fetched = await fetchApibaraVehicle(input, apiKey)
+  const fetched = fixture ?? (await fetchApibaraVehicle(input, apiKey!))
 
   switch (fetched.kind) {
     case 'not_found':
