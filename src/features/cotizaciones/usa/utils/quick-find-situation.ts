@@ -511,7 +511,11 @@ function resolveImportedSituation(
 
   const notes: string[] = []
   if (noPhotos) {
-    notes.push('Vino sin fotos: hay que agregarlas a mano.')
+    notes.push(
+      updating
+        ? 'Vino sin fotos: se conservan las del vehículo.'
+        : 'Vino sin fotos: hay que agregarlas a mano.',
+    )
   }
   const repeatedNote = repeatedListingNote(existing?.extraMatches)
   if (repeatedNote) {
@@ -571,7 +575,7 @@ function resolveImportedSituation(
   if (noPhotos || yearOld) {
     const reasons: string[] = []
     if (noPhotos) {
-      reasons.push('sin fotos')
+      reasons.push(updating ? 'sin fotos nuevas' : 'sin fotos')
     }
     if (yearOld) {
       reasons.push(`es del ${data.year}, un año anterior al mínimo permitido`)
@@ -580,7 +584,7 @@ function resolveImportedSituation(
     if (noPhotos) {
       detailParts.push(
         updating
-          ? 'Se va a actualizar el vehículo que ya está en la base; las fotos hay que cargarlas a mano.'
+          ? 'Se va a actualizar el vehículo que ya está en la base; sus fotos guardadas se conservan.'
           : 'El resto de los datos llegaron bien. Las fotos hay que cargarlas a mano.',
       )
     }

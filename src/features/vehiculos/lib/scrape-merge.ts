@@ -289,7 +289,8 @@ export function mergePhotos(
   }
 }
 
-export type PhotoChoice = 'proposed' | 'scrape'
+/** `saved`: sólo las guardadas · `proposed`: guardadas + nuevas (por defecto) · `scrape`: las del scrape. */
+export type PhotoChoice = 'saved' | 'proposed' | 'scrape'
 
 /** Las 5 columnas del formulario (`''` en los huecos) para una lista de fotos. */
 export function photoDefaults(urls: readonly string[]): VehicleFormDefaults {
@@ -437,7 +438,7 @@ export function applyPhotoChoice(
 ): VehicleFormDefaults {
   return {
     ...base,
-    ...photoDefaults(choice === 'scrape' ? photos.scrape : photos.proposed),
+    ...photoDefaults(photos[choice]),
   }
 }
 
@@ -470,4 +471,26 @@ export function vinChangeWarning(
     return phaseLockHint(lock.phaseName)
   }
   return `El VIN cambia de ${saved} a ${final} y el vehículo está en «${lock.phaseName}», que pide el VIN. La base lo acepta; confirmá que es el mismo vehículo.`
+}
+
+/**
+ * El formulario vivo como defaults: lo que la persona ya tiene escrito, para
+ * rearmar el formulario (que usa `defaultValue`) sin perderlo cuando cambia una
+ * elección del diff. `sale_flags` es un campo repetido; el resto, un valor por nombre.
+ */
+export function formDataToDefaults(
+  fd: FormData,
+  allImages?: string[] | undefined,
+): VehicleFormDefaults {
+  const out: Record<string, unknown> = {}
+  for (const key of new Set(fd.keys())) {
+    out[key] =
+      key === 'sale_flags'
+        ? fd.getAll(key).map(String)
+        : String(fd.get(key) ?? '')
+  }
+  if (allImages) {
+    out['all_images'] = allImages
+  }
+  return out as VehicleFormDefaults
 }

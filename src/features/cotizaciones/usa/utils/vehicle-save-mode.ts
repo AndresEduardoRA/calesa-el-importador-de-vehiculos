@@ -14,6 +14,28 @@ export function resolveVehicleSaveMode(
   return vehicleId ? 'update' : 'create'
 }
 
+/**
+ * ¿Hay que MEZCLAR el scrape sobre lo guardado (en vez de sembrar el formulario sólo
+ * con el scrape)? Sí cuando llegaron datos del proveedor, el vehículo ya existe y se
+ * tiene su fila guardada. Si falta la fila el modal no guarda: pisar a ciegas borraría
+ * todo lo que apibara no trae.
+ */
+export function shouldMergeScrape({
+  hasScrapedData,
+  vehicleId,
+  hasStored,
+}: {
+  hasScrapedData: boolean
+  vehicleId: string | null | undefined
+  hasStored: boolean
+}): boolean {
+  return (
+    hasScrapedData &&
+    resolveVehicleSaveMode(vehicleId) === 'update' &&
+    hasStored
+  )
+}
+
 export type VehicleModalMode =
   'import-create' | 'import-update' | 'manual-create' | 'manual-edit'
 

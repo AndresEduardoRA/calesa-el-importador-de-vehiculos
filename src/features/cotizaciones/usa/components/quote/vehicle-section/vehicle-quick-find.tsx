@@ -11,6 +11,8 @@ import {
 import { auctionLotOf } from '@/features/vehiculos/lib/source-key'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type { AuctionPlatform } from '@/types/database'
+import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
+import type { PhaseLock } from '@/lib/phase-lock'
 import {
   lotCacheKey,
   secondsUntil,
@@ -45,6 +47,13 @@ export interface ImportedPayload {
    * índice único (plataforma, lote) no lo protege.
    */
   platform?: AuctionPlatform | undefined
+  /**
+   * Lo guardado en `vehicleId`, que `handleOpenImported` lee antes de abrir el modal: el
+   * scrape se mezcla sobre eso en vez de pisarlo. Lo agrega ese hook, no el panel.
+   */
+  stored?: VehicleFormDefaults | undefined
+  /** Lo que la fase actual de ese vehículo pide como bloqueante (aviso de cambio de VIN). */
+  phaseLock?: PhaseLock | null | undefined
 }
 
 /** ¿Lo pegado/tecleado parece un link o lote de Copart (en vez de texto de búsqueda)? */

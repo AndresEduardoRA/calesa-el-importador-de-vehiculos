@@ -5,6 +5,7 @@ import { Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Field } from '@/components/ui/ui'
 import { Modal } from '@/components/ui/modal'
+import { useConfirm } from '@/components/ui/use-confirm'
 import type { CopartScrapedData } from '@/features/vehiculos/actions/actions-copart'
 import {
   createVehicleFromForm,
@@ -28,12 +29,27 @@ import {
   MIN_VEHICLE_YEAR,
   isYearBelowMinimum,
 } from '@/features/vehiculos/lib/vehicle-auction/parse'
+import {
+  applyChoice,
+  applyPhotoChoice,
+  formDataToDefaults,
+  mergeScrapeOntoStored,
+  scrapedToFormValues,
+  vinChangeWarning,
+  type Choice,
+  type FieldChange,
+  type PhotoChoice,
+  type ScrapeMerge,
+} from '@/features/vehiculos/lib/scrape-merge'
+import type { PhaseLock } from '@/lib/phase-lock'
 import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import {
   resolveUpdateFailureActions,
   resolveVehicleModalMode,
   resolveVehicleSaveMode,
+  shouldMergeScrape,
 } from '../../utils/vehicle-save-mode'
+import { ScrapeDiffPanel } from './scraped-diff'
 import type { LinkedVehicle } from '../../types'
 import type { VehicleUpdateFailure } from '@/features/vehiculos/types'
 import type { AuctionPlatform } from '@/types/database'
@@ -109,55 +125,6 @@ function yearWarningMessage(year: number): string {
   return `Año ${year} anterior al mínimo permitido (${MIN_VEHICLE_YEAR}). Se puede guardar igual.`
 }
 
-function scrapedToDefaults(
-  lot: string,
-  data?: CopartScrapedData,
-): VehicleFormDefaults {
-  if (!data) {
-    return { lot }
-  }
-  return {
-    lot: data.lot ?? lot,
-    name: data.name,
-    vin: data.vin,
-    year: data.year != null ? String(data.year) : undefined,
-    color: data.color,
-    transmission: data.transmission,
-    mileage: data.mileage != null ? String(data.mileage) : undefined,
-    location: data.location,
-    engine_type: data.engine_type,
-    cylinders: data.cylinders,
-    drivetrain: data.drivetrain,
-    fuel_type:
-      data.fuel_type?.toLowerCase() === 'gas' ? 'gasolina' : data.fuel_type,
-    has_key: data.has_key != null ? String(data.has_key) : undefined,
-    title_code: data.title_code,
-    run_and_drive:
-      data.run_and_drive != null ? String(data.run_and_drive) : undefined,
-    image_url: data.images?.[0],
-    image_url_2: data.images?.[1],
-    image_url_3: data.images?.[2],
-    image_url_4: data.images?.[3],
-    image_url_5: data.images?.[4],
-    all_images: data.images,
-    auction_date: data.auction_date,
-    auction_end_at: data.auction_end_at,
-    yard_time_zone: data.yard_time_zone,
-    sale_status: data.sale_status,
-    sale_flags: data.sale_flags,
-    buy_now_price:
-      data.buy_now_price != null ? String(data.buy_now_price) : undefined,
-    estimated_retail_value:
-      data.estimated_retail_value != null
-        ? String(data.estimated_retail_value)
-        : undefined,
-    primary_damage: data.primary_damage,
-    secondary_damage: data.secondary_damage,
-    vehicle_type: data.vehicle_type,
-    body_style: data.body_style,
-  }
-}
-
 export function ScrapedVehicleModal({
   lot,
   data,
@@ -165,6 +132,8 @@ export function ScrapedVehicleModal({
   vehicleId,
   platformHint,
   editDefaults,
+  stored,
+  phaseLock,
   onSave,
   onClose,
   onIgnoreIncomplete,
@@ -177,6 +146,14 @@ export function ScrapedVehicleModal({
   /** La subasta que resolvió el scrape: la plataforma cuando no hay URL. */
   platformHint?: AuctionPlatform | undefined
   editDefaults?: VehicleFormDefaults
+  /**
+   * Lo guardado en el vehículo que este scrape actualiza. Con él el formulario NACE de lo
+   * guardado y el scrape se mezcla encima (`lib/scrape-merge.ts`), y el modal muestra qué
+   * cambia. Sin él, un `data` con `vehicleId` no se guarda: sería pisar a ciegas.
+   */
+  stored?: VehicleFormDefaults | undefined
+  /** Lo que la fase actual del vehículo pide como bloqueante (aviso de cambio de VIN). */
+  phaseLock?: PhaseLock | null | undefined
   onSave: (vehicle: LinkedVehicle) => void
   onClose: () => void
   onIgnoreIncomplete?: (() => void) | undefined
@@ -197,6 +174,37 @@ export function ScrapedVehicleModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const isEdit = resolveVehicleSaveMode(vehicleId) === 'update'
+  const merging = shouldMergeScrape({
+    hasScrapedData: data != null,
+    vehicleId,
+    hasStored: stored != null,
+  })
+
+  // Lo traído por el scrape como valores del formulario (para crear, o para mezclar encima de lo guardado).
+  const [incoming] = useState<VehicleFormDefaults>(() => ({
+    ...scrapedToFormValues(lot, data),
+    source_url: sourceUrl,
+  }))
+  // La mezcla se hace una vez, al abrir: lo que la persona elija después se aplica sobre el
+  // formulario vivo, no se recalcula.
+  const [merge] = useState<ScrapeMerge | null>(() =>
+    merging && stored ? mergeScrapeOntoStored(stored, incoming) : null,
+  )
+  // Elecciones del diff (campo → guardado/nuevo) y de las fotos.
+  const [choices, setChoices] = useState<Record<string, Choice>>(() =>
+    Object.fromEntries(
+      (merge?.changes ?? []).map((c) => [c.key, c.defaultChoice]),
+    ),
+  )
+  const [photoChoice, setPhotoChoice] = useState<PhotoChoice>('proposed')
+  // El formulario usa `defaultValue`: cambiar una elección rearma sus defaults desde lo que la
+  // persona ya escribió y lo remonta con otra `key`.
+  const [formBase, setFormBase] = useState<VehicleFormDefaults | null>(
+    () => merge?.merged ?? null,
+  )
+  const [formKey, setFormKey] = useState(0)
+  const { confirm, dialog } = useConfirm()
+
   // El copy sale del modo REAL (importado nuevo / actualizando uno que ya
   // existía / alta manual / edición manual), no de `isEdit`, que colapsaba
   // los dos primeros. `isEdit` sigue mandando en la rama de guardado.
@@ -206,10 +214,11 @@ export function ScrapedVehicleModal({
   })
 
   const defaults: VehicleFormDefaults = manualDefaults ??
+    formBase ??
     editDefaults ?? {
-      ...scrapedToDefaults(lot, data),
-      source_url: sourceUrl,
+      ...incoming,
     }
+  const showDiff = merge != null && manualDefaults == null
 
   // ── Estado de "campo importante vacío" (antes vivía en el viejo formulario
   // por tarjetas, ya eliminado) ──
@@ -295,7 +304,7 @@ export function ScrapedVehicleModal({
     'import-update': {
       title: 'Confirmar datos actualizados',
       subtitle:
-        'Este lote ya estaba en la base: revisá los datos traídos antes de sobrescribirlos.',
+        'Este lote ya estaba en la base. Abajo ves qué cambia; lo que el scrape no trae se conserva.',
       submit: 'Actualizar y vincular',
     },
     'manual-create': {
@@ -334,6 +343,32 @@ export function ScrapedVehicleModal({
       return
     }
     setFieldErrors({})
+
+    // Un scrape sobre un vehículo guardado sin tener lo guardado a la vista pisaría todo lo que
+    // apibara no trae. No pasa (quien abre el modal lee la fila antes), pero si pasara, no se guarda.
+    if (data && isEdit && !stored) {
+      setError(
+        'No se pudo leer lo guardado del vehículo: cerrá y volvé a intentar.',
+      )
+      return
+    }
+
+    // La fase actual pide el VIN y este guardado lo cambia: se avisa antes de escribir.
+    const vinWarn = vinChangeWarning(
+      phaseLock,
+      stored?.vin,
+      fd.get('vin') as string | null,
+    )
+    if (
+      vinWarn &&
+      !(await confirm(vinWarn, {
+        title: 'Cambia el VIN',
+        confirmLabel: 'Actualizar igual',
+        zIndex: 10_000,
+      }))
+    ) {
+      return
+    }
 
     const imageUrl = (fd.get('image_url') as string) || null
 
@@ -381,6 +416,65 @@ export function ScrapedVehicleModal({
   // ofrece el modal (la base decide; esto no intenta saltar la guarda).
   const failureActions = resolveUpdateFailureActions(failure, modalMode)
 
+  /** Rearma el formulario desde lo que la persona ya escribió, con `next` aplicado encima. */
+  function rebuildForm(
+    apply: (live: VehicleFormDefaults) => VehicleFormDefaults,
+  ) {
+    if (!formRef.current) {
+      return
+    }
+    const live = formDataToDefaults(
+      new FormData(formRef.current),
+      defaults.all_images,
+    )
+    const next = apply(live)
+    setFormBase(next)
+    setFormKey((k) => k + 1)
+    const y = parseYearInput(next.year)
+    setYearWarningText(isYearBelowMinimum(y) ? yearWarningMessage(y!) : null)
+  }
+
+  function chooseField(change: FieldChange, choice: Choice) {
+    if (!stored) {
+      return
+    }
+    setChoices((prev) => ({ ...prev, [change.key]: choice }))
+    rebuildForm((live) => applyChoice(live, change, choice, stored, incoming))
+  }
+
+  function choosePhotos(choice: PhotoChoice) {
+    if (!merge?.photos) {
+      return
+    }
+    const photos = merge.photos
+    setPhotoChoice(choice)
+    rebuildForm((live) => applyPhotoChoice(live, photos, choice))
+  }
+
+  function keepAllSaved() {
+    if (!stored || !merge) {
+      return
+    }
+    setChoices(
+      Object.fromEntries(merge.changes.map((c) => [c.key, 'saved' as Choice])),
+    )
+    setPhotoChoice('saved')
+    rebuildForm((live) => {
+      let next = live
+      for (const change of merge.changes) {
+        next = applyChoice(next, change, 'saved', stored, incoming)
+      }
+      return merge.photos ? applyPhotoChoice(next, merge.photos, 'saved') : next
+    })
+  }
+
+  // El VIN que quedaría con las elecciones de ahora, para avisar ya en el diff.
+  const vinChange = merge?.changes.find((c) => c.key === 'vin')
+  const vinWarningNow =
+    vinChange && choices['vin'] !== 'saved'
+      ? vinChangeWarning(phaseLock, stored?.vin, vinChange.incoming)
+      : null
+
   /** «Editar a mano»: vuelve a lo guardado en el vehículo, sin lo traído del scrape. */
   async function handleEditManually() {
     if (!vehicleId || loadingManual) {
@@ -394,10 +488,11 @@ export function ScrapedVehicleModal({
         setFailure(undefined)
         return
       }
-      const stored = res as VehicleFormDefaults
-      setManualDefaults(stored)
+      const saved = res as VehicleFormDefaults
+      setManualDefaults(saved)
+      setFormKey((k) => k + 1)
       setWarnedFields(new Set())
-      const y = parseYearInput(stored.year)
+      const y = parseYearInput(saved.year)
       setYearWarningText(isYearBelowMinimum(y) ? yearWarningMessage(y!) : null)
       setFieldErrors({})
       setError(null)
@@ -419,7 +514,7 @@ export function ScrapedVehicleModal({
       noPadding
     >
       <form
-        key={manualDefaults ? 'stored' : 'initial'}
+        key={formKey}
         ref={formRef}
         onSubmit={handleSave}
         className="contents"
@@ -440,6 +535,23 @@ export function ScrapedVehicleModal({
                   Ignorar
                 </button>
               </div>
+            )}
+
+            {showDiff && merge && (
+              <ScrapeDiffPanel
+                merge={merge}
+                choices={choices}
+                photoChoice={photoChoice}
+                vinWarning={vinWarningNow}
+                onChoose={(key, choice) => {
+                  const change = merge.changes.find((c) => c.key === key)
+                  if (change) {
+                    chooseField(change, choice)
+                  }
+                }}
+                onChoosePhotos={choosePhotos}
+                onKeepAllSaved={keepAllSaved}
+              />
             )}
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-x-8 gap-y-6">
@@ -735,6 +847,7 @@ export function ScrapedVehicleModal({
           </div>
         </div>
       </form>
+      {dialog}
     </Modal>
   )
 }

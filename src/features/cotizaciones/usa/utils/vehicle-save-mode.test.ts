@@ -4,6 +4,7 @@ import {
   resolveUpdateFailureActions,
   resolveVehicleModalMode,
   resolveVehicleSaveMode,
+  shouldMergeScrape,
   type VehicleModalMode,
 } from './vehicle-save-mode'
 
@@ -98,5 +99,47 @@ describe('resolveUpdateFailureActions', () => {
         expect(resolveUpdateFailureActions(reason, mode)).toEqual([])
       }
     }
+  })
+})
+
+describe('shouldMergeScrape', () => {
+  it('mezcla sólo con datos del scrape, un vehículo existente y su fila guardada', () => {
+    expect(
+      shouldMergeScrape({
+        hasScrapedData: true,
+        vehicleId: 'v1',
+        hasStored: true,
+      }),
+    ).toBe(true)
+  })
+
+  it('un alta (sin vehículo) no mezcla: no hay nada guardado', () => {
+    expect(
+      shouldMergeScrape({
+        hasScrapedData: true,
+        vehicleId: undefined,
+        hasStored: false,
+      }),
+    ).toBe(false)
+  })
+
+  it('una edición a mano no mezcla: no hay scrape', () => {
+    expect(
+      shouldMergeScrape({
+        hasScrapedData: false,
+        vehicleId: 'v1',
+        hasStored: true,
+      }),
+    ).toBe(false)
+  })
+
+  it('sin la fila guardada no mezcla (y el modal no guarda)', () => {
+    expect(
+      shouldMergeScrape({
+        hasScrapedData: true,
+        vehicleId: 'v1',
+        hasStored: false,
+      }),
+    ).toBe(false)
   })
 })

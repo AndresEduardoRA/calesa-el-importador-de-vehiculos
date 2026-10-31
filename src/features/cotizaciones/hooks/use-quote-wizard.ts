@@ -8,7 +8,10 @@ import {
   updateQuote,
 } from '@/features/cotizaciones/usa/actions/quotes'
 import { uploadQuoteAttachment } from '@/features/cotizaciones/queries/quote-attachments.client'
-import { fetchVehicleById } from '@/features/vehiculos/actions/vehicle-crud'
+import {
+  fetchVehicleById,
+  getVehicleForScrapeUpdate,
+} from '@/features/vehiculos/actions/vehicle-crud'
 import { useReturnTo } from '@/hooks/use-return-to'
 import { toastError } from '@/lib/toast-error'
 import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
@@ -73,9 +76,25 @@ export function useVehicleSearch({
     setShowManualModal(true)
   }, [])
 
-  // Abre el modal de crear con datos ya importados de Copart (confirmación).
-  const handleOpenImported = useCallback((payload: ImportedPayload) => {
-    setImportPayload(payload)
+  // Abre el modal de crear con datos ya importados de Copart (confirmación). Si el scrape
+  // ACTUALIZA un vehículo que ya existe, antes se lee lo guardado: el modal mezcla el scrape
+  // sobre eso (`lib/scrape-merge.ts`). Sin poder leerlo no se abre: el formulario nacería del
+  // scrape solo y el guardado borraría todo lo que apibara no trae.
+  const handleOpenImported = useCallback(async (payload: ImportedPayload) => {
+    if (payload.vehicleId) {
+      const res = await getVehicleForScrapeUpdate(payload.vehicleId)
+      if ('error' in res) {
+        toastError(res.error)
+        return
+      }
+      setImportPayload({
+        ...payload,
+        stored: res.stored,
+        phaseLock: res.phaseLock,
+      })
+    } else {
+      setImportPayload(payload)
+    }
     setShowManualModal(true)
   }, [])
 

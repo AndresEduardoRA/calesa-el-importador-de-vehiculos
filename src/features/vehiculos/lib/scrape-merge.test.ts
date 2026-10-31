@@ -5,6 +5,7 @@ import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicl
 import {
   applyChoice,
   applyPhotoChoice,
+  formDataToDefaults,
   mergePhotos,
   mergeScrapeOntoStored,
   scrapedToFormValues,
@@ -312,6 +313,10 @@ describe('mergePhotos', () => {
       image_url_5: '',
     })
     expect(applyPhotoChoice({}, p, 'proposed').image_url_3).toBe(u(3))
+    expect(applyPhotoChoice({}, p, 'saved')).toMatchObject({
+      image_url: u(1),
+      image_url_2: '',
+    })
   })
 
   it('el merge completo usa la propuesta', () => {
@@ -327,6 +332,22 @@ describe('mergePhotos', () => {
       'https://img/a.jpg',
       'https://img/b.jpg',
     ])
+  })
+})
+
+describe('formDataToDefaults', () => {
+  it('conserva lo escrito y los campos repetidos', () => {
+    const fd = new FormData()
+    fd.set('name', 'Mío')
+    fd.set('year', '2024')
+    fd.append('sale_flags', 'BUY_NOW')
+    fd.append('sale_flags', 'HAS_RESERVE')
+    expect(formDataToDefaults(fd, ['x'])).toEqual({
+      name: 'Mío',
+      year: '2024',
+      sale_flags: ['BUY_NOW', 'HAS_RESERVE'],
+      all_images: ['x'],
+    })
   })
 })
 

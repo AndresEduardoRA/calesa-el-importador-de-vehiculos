@@ -304,6 +304,26 @@ describe('resolveQuickFindSituation — datos importados', () => {
     expect(s.primary?.action).toBe('confirm-import')
   })
 
+  it('sin fotos sobre un existente: se conservan las guardadas, no hay que cargarlas', () => {
+    const s = resolve({
+      forcedByUser: true,
+      existing: EXISTING,
+      lotState: done({ partial: true, imagesError: true }),
+    })
+    expect(s.kind).toBe('imported-partial')
+    expect(s.title).toContain('sin fotos nuevas')
+    expect(s.detail).toContain('fotos guardadas se conservan')
+    expect(s.detail).not.toContain('a mano')
+    expect(s.primary?.label).toBe('Revisar y actualizar')
+  })
+
+  it('sin fotos y sin existente sigue pidiendo cargarlas a mano', () => {
+    const s = resolve({ lotState: done({ partial: true, imagesError: true }) })
+    expect(s.title).toContain('sin fotos')
+    expect(s.title).not.toContain('nuevas')
+    expect(s.detail).toContain('a mano')
+  })
+
   it('año viejo solo: advertencia que menciona el año, sin hablar de fotos', () => {
     const s = resolve({
       lotState: done({ data: { ...DATA, year: 2019 }, yearWarning: true }),
