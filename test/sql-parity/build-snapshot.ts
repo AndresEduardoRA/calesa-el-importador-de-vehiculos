@@ -108,6 +108,10 @@ import {
   publicPriceBatchProbeSql,
 } from './public-price-batch-probe'
 import {
+  parseVehicleFilterFacetsProbe,
+  vehicleFilterFacetsProbeSql,
+} from './vehicle-filter-facets-probe'
+import {
   parseVehicleShowcaseProbe,
   vehicleShowcaseProbeSql,
 } from './vehicle-showcase-probe'
@@ -873,6 +877,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // rechaza el lote sin escribir, los índices de la página por id y los permisos.
     publicPriceBatchProbe: parsePublicPriceBatchProbe(
       psql(publicPriceBatchProbeSql()),
+    ),
+    // Las opciones del panel de filtros de /vehiculos (`vehicle_filter_facets`): los
+    // valores distintos de los vivos por saltos sobre el índice, la papelera fuera,
+    // lo mismo para el asesor que para el dueño, y los permisos.
+    vehicleFilterFacetsProbe: parseVehicleFilterFacetsProbe(
+      psql(vehicleFilterFacetsProbeSql()),
     ),
     // R2 (docs/flujos-por-origen.md §6.2): `logistics.state.transition.any` — quién la
     // trae, que salta la lista de la fase y la de la transición y NO el grafo ni los

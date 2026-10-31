@@ -91,11 +91,11 @@ describe('la migración', () => {
   it('va después de la de confirmar pagos, sólo la siguen la de la auditoría de la purga y la que cierra la purga directa, y es un solo BEGIN … COMMIT, sin EXECUTE format', () => {
     const files = historyFiles()
     // Y 20261009120000_web_revalidate_profiles.sql (trigger de profiles), 20261010120000_whatsapp_unificado.sql (sólo datos)
-    // y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions) y 20261030150000_clave_origen_vehiculos.sql (la clave de origen de vehicles: columna, trigger e índice; no toca la papelera ni la logística) y 20261030160000_precio_publico_por_lotes.sql (apply_vehicle_public_prices y los índices parciales por id: escribe sólo las seis columnas del precio público de filas vivas) cierran la lista.
-    expect(files.at(-8)).toBe(ULTIMA)
-    expect(files.at(-9)).toBe(SIGUIENTE)
-    expect(files.at(-10)).toBe(FILE)
-    expect(files.at(-11)).toBe(ANTERIOR)
+    // y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions) y 20261030150000_clave_origen_vehiculos.sql (la clave de origen de vehicles: columna, trigger e índice; no toca la papelera ni la logística) y 20261030160000_precio_publico_por_lotes.sql (apply_vehicle_public_prices y los índices parciales por id: escribe sólo las seis columnas del precio público de filas vivas) y 20261030170000_facetas_filtro_vehiculos.sql (vehicle_filter_facets, INVOKER, y tres índices parciales de vehicles: sólo lee valores distintos de filas vivas) cierran la lista.
+    expect(files.at(-9)).toBe(ULTIMA)
+    expect(files.at(-10)).toBe(SIGUIENTE)
+    expect(files.at(-11)).toBe(FILE)
+    expect(files.at(-12)).toBe(ANTERIOR)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

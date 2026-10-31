@@ -28,6 +28,7 @@ import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
 import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
 import type { SourceKeyProbeSnapshot } from './source-key-probe'
 import type { PublicPriceBatchProbeSnapshot } from './public-price-batch-probe'
+import type { VehicleFilterFacetsProbeSnapshot } from './vehicle-filter-facets-probe'
 import type { VehicleTransitionAnyProbeSnapshot } from './vehicle-transition-any-probe'
 import type { FlowWaitsProbeSnapshot } from './flow-waits-probe'
 import type { FlowWaitsEvaluationProbeSnapshot } from './flow-waits-evaluation-probe'
@@ -356,6 +357,8 @@ export interface SchemaSnapshot {
   sourceKeyProbe: SourceKeyProbeSnapshot
   /** El precio público por lotes: el lote entra entero, la papelera no cuenta, una fila inválida lo rechaza sin escribir, índices de la página por id. */
   publicPriceBatchProbe: PublicPriceBatchProbeSnapshot
+  /** Las opciones del filtro de /vehiculos: valores distintos de los vivos por saltos de índice, papelera fuera, permisos. */
+  vehicleFilterFacetsProbe: VehicleFilterFacetsProbeSnapshot
   /** R2: la clave de mover en cualquier fase — quién la trae, qué salta (listas) y qué no (grafo, requisitos). */
   vehicleTransitionAnyProbe: VehicleTransitionAnyProbeSnapshot
   /** E1: las esperas entre flujos — lectores que las ignoran, formas que se rechazan, RPC de alta, auditoría y borrado de una fase esperada. */
@@ -734,6 +737,10 @@ export function sourceKeyProbe(): SourceKeyProbeSnapshot {
 
 export function publicPriceBatchProbe(): PublicPriceBatchProbeSnapshot {
   return loadSnapshot().publicPriceBatchProbe
+}
+
+export function vehicleFilterFacetsProbe(): VehicleFilterFacetsProbeSnapshot {
+  return loadSnapshot().vehicleFilterFacetsProbe
 }
 
 /** R2: `logistics.state.transition.any` en `change_vehicle_state`, por comportamiento. */

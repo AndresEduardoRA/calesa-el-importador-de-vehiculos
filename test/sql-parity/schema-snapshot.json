@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:0660f86ed2760b71b54eb46ca69ab92a45231fbd94a78b25eb0063355f5706fc",
+  "migrationsDigest": "sha256:3ef11ea93b50b2028fceed3632cb71f039fad46f87a4da67d429f0b5fd4c2ea3",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -25,7 +25,8 @@
     "20261030130000_tarjeta_compra_directa_usa.sql",
     "20261030140000_tarjeta_compra_directa_usa_v2.sql",
     "20261030150000_clave_origen_vehiculos.sql",
-    "20261030160000_precio_publico_por_lotes.sql"
+    "20261030160000_precio_publico_por_lotes.sql",
+    "20261030170000_facetas_filtro_vehiculos.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -1629,6 +1630,12 @@
       "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "vehicle_filter_facets": {
+      "src": "\n  with recursive\n  f(v) as (\n    (select fuel_type from public.vehicles\n      where deleted_at is null and fuel_type is not null\n      order by fuel_type limit 1)\n    union all\n    select (select fuel_type from public.vehicles\n             where deleted_at is null and fuel_type > f.v\n             order by fuel_type limit 1)\n      from f where f.v is not null\n  ),\n  d(v) as (\n    (select drivetrain from public.vehicles\n      where deleted_at is null and drivetrain is not null\n      order by drivetrain limit 1)\n    union all\n    select (select drivetrain from public.vehicles\n             where deleted_at is null and drivetrain > d.v\n             order by drivetrain limit 1)\n      from d where d.v is not null\n  ),\n  t(v) as (\n    (select title_code from public.vehicles\n      where deleted_at is null and title_code is not null\n      order by title_code limit 1)\n    union all\n    select (select title_code from public.vehicles\n             where deleted_at is null and title_code > t.v\n             order by title_code limit 1)\n      from t where t.v is not null\n  )\n  select coalesce((select array_agg(v order by v) from f where v is not null), '{}'::text[]),\n         coalesce((select array_agg(v order by v) from d where v is not null), '{}'::text[]),\n         coalesce((select array_agg(v order by v) from t where v is not null), '{}'::text[])\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "vehicle_out_of_rule": {
       "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  return query\n  with visible as materialized (\n    select v.id as vid, v.name as vname, v.lot as vlot, v.current_state_id as sid\n      from public.vehicles v\n     where v.deleted_at is null\n       and v.current_state_id is not null\n       and (p_state_id is null or v.current_state_id = p_state_id)\n       and (p_vehicle_ids is null or v.id = any (p_vehicle_ids))\n       and exists (\n         select 1\n           from public.vehicle_state_requirements req\n          where req.state_id = v.current_state_id\n            and req.is_blocking\n            and req.kind in ('field', 'document'))\n       and public.can_access_vehicle_logistics(v.id)\n  ), evaluated as (\n    select vis.sid, vis.vid, vis.vname, vis.vlot, o.missing_fields as mf, o.missing_docs as md\n      from visible vis\n     cross join lateral public._vehicle_out_of_rule_missing(vis.vid) o\n     where cardinality(o.missing_fields) > 0 or cardinality(o.missing_docs) > 0\n  ), ranked as (\n    select e.*,\n           count(*) over (partition by e.sid) as tot,\n           row_number() over (partition by e.sid order by e.vname, e.vlot, e.vid) as rn\n      from evaluated e\n  )\n  select r.sid, r.vid, r.vname, r.vlot, r.mf, r.md, r.tot\n    from ranked r\n   where p_limit is null or r.rn <= p_limit\n   order by r.sid, r.rn;\nend;\n",
@@ -6498,6 +6505,12 @@
       "tables": ["vehicles"],
       "webRelations": [],
       "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.vehicle_filter_facets": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": false,
       "mentionsDeletedAt": true
     },
     "public.vehicle_out_of_rule": {
@@ -28298,6 +28311,31 @@
       "china": true,
       "office": true
     }
+  },
+  "vehicleFilterFacetsProbe": {
+    "acl": {
+      "anonExecute": false,
+      "authenticatedExecute": true
+    },
+    "anon": {
+      "sqlstate": "42501"
+    },
+    "plan": {
+      "liveRows": 304,
+      "usesIndex": true,
+      "distinctValues": 7
+    },
+    "indexes": {
+      "idx_vehicles_live_fuel_type": "CREATE INDEX idx_vehicles_live_fuel_type ON public.vehicles USING btree (fuel_type) WHERE ((deleted_at IS NULL) AND (fuel_type IS NOT NULL))",
+      "idx_vehicles_live_drivetrain": "CREATE INDEX idx_vehicles_live_drivetrain ON public.vehicles USING btree (drivetrain) WHERE ((deleted_at IS NULL) AND (drivetrain IS NOT NULL))",
+      "idx_vehicles_live_title_code": "CREATE INDEX idx_vehicles_live_title_code ON public.vehicles USING btree (title_code) WHERE ((deleted_at IS NULL) AND (title_code IS NOT NULL))"
+    },
+    "asAdvisor": {
+      "fuel_types": ["", "Diésel", "Gasolina"],
+      "drivetrains": ["4x4", "AWD"],
+      "title_codes": ["CT", "SV"]
+    },
+    "sameForOwner": true
   },
   "vehicleTransitionAnyProbe": {
     "catalogRow": {

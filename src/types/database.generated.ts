@@ -12137,6 +12137,14 @@ export type Database = {
           is_vehicle_creator: boolean
         }[]
       }
+      vehicle_filter_facets: {
+        Args: never
+        Returns: {
+          drivetrains: string[]
+          fuel_types: string[]
+          title_codes: string[]
+        }[]
+      }
       vehicle_out_of_rule: {
         Args: {
           p_limit?: number

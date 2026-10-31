@@ -27,7 +27,7 @@ vehiculos/
 │   └── publish-actions.ts           #   setVehiclePublishing (RPC set_vehicle_showcase; clave vehicles.showcase.write)
 ├── queries/                         # lecturas server-only, salvo los *.client.ts (fetch on-demand desde el browser)
 │   ├── vehicles-list.ts             #   getVehiclesListData (paginado + filtros; previews tope 3 por vehículo para la card)
-│   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y distintos acotados para el panel de filtros)
+│   ├── vehicle-filter-options.ts    #   getVehicleFilterOptions (estados, puertos y los valores distintos de fuel_type/drivetrain/title_code vía `vehicle_filter_facets()`, por saltos de índice)
 │   ├── vehicle-detail.ts            #   getVehicleDetailData (+ tipo QuoteHistoryRow) — página completa /vehiculos/{id}
 │   ├── vehicle-quotes.client.ts     #   fetchQuotesByLink (paginado + búsqueda, vía browser, por columna: vehicle_id / catalog_vehicle_id / office_vehicle_id) + fetchVehicleQuotes (su forma USA) — tab "Cotizaciones"
 │   ├── vehicle-follow-ups.client.ts #   fetchVehicleFollowUps (paginado + búsqueda, vía browser) — tab "Seguimientos" del drawer

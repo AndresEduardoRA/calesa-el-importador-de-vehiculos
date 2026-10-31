@@ -80,16 +80,16 @@ describe('la migración', () => {
     // (papelera-auditoria-notas.sql-parity.test.ts) sólo redefine _trash_purge_one, y la última
     // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
     // Y 20261009120000_web_revalidate_profiles.sql (trigger de profiles), 20261010120000_whatsapp_unificado.sql (sólo datos)
-    // y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions) y 20261030150000_clave_origen_vehiculos.sql (la clave de origen de vehicles: columna, trigger e índice; no toca la papelera ni la logística) y 20261030160000_precio_publico_por_lotes.sql (apply_vehicle_public_prices y los índices parciales por id: escribe sólo las seis columnas del precio público de filas vivas) cierran la lista.
-    expect(files.at(-8)).toBe('20261008220000_cerrar_purga_directa.sql')
-    expect(files.at(-9)).toBe('20261008210000_papelera_auditoria_notas.sql')
-    expect(files.at(-10)).toBe(
+    // y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions) y 20261030150000_clave_origen_vehiculos.sql (la clave de origen de vehicles: columna, trigger e índice; no toca la papelera ni la logística) y 20261030160000_precio_publico_por_lotes.sql (apply_vehicle_public_prices y los índices parciales por id: escribe sólo las seis columnas del precio público de filas vivas) y 20261030170000_facetas_filtro_vehiculos.sql (vehicle_filter_facets, INVOKER, y tres índices parciales de vehicles: sólo lee valores distintos de filas vivas) cierran la lista.
+    expect(files.at(-9)).toBe('20261008220000_cerrar_purga_directa.sql')
+    expect(files.at(-10)).toBe('20261008210000_papelera_auditoria_notas.sql')
+    expect(files.at(-11)).toBe(
       '20261008200000_aviso_vencimientos_sin_fecha.sql',
     )
-    expect(files.at(-11)).toBe('20261008190000_pagos_confirmacion.sql')
-    expect(files.at(-12)).toBe('20261008180000_pagos_admin.sql')
-    expect(files.at(-13)).toBe(FILE)
-    expect(files.at(-14)).toBe(PASO_5)
+    expect(files.at(-12)).toBe('20261008190000_pagos_confirmacion.sql')
+    expect(files.at(-13)).toBe('20261008180000_pagos_admin.sql')
+    expect(files.at(-14)).toBe(FILE)
+    expect(files.at(-15)).toBe(PASO_5)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

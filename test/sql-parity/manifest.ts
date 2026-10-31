@@ -320,6 +320,10 @@ export const MANIFEST_FUNCTIONS = [
   // para un lote (una página del «recalcular todo»), en una sola sentencia.
   'apply_vehicle_public_prices',
 
+  // vehiculos/lib/vehicle-filter-facets.sql-parity.test.ts: las opciones de texto libre
+  // del panel de filtros de /vehiculos, valores distintos por saltos de índice (INVOKER).
+  'vehicle_filter_facets',
+
   // configuracion/lib/flow-rules.sql-parity.test.ts y stale-threshold.sql-parity.test.ts:
   // F1 de docs/flujos-por-origen.md (§4). Las reglas de un flujo —qué soporta el
   // código (`_flow_supports`), con qué valor nacen (`_flow_rule_default`), cuáles

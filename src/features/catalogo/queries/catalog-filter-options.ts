@@ -10,9 +10,12 @@ export interface CatalogFilterOptions {
 
 /**
  * Opciones del panel de filtros de `/vehiculos?origen=china` que salen de
- * datos y no de un enum: solo `brand`, texto libre. Igual que
- * `vehiculos/queries/vehicle-filter-options.ts`, lee solo esa columna
- * acotada a las filas más recientes en vez de traer todo el catálogo.
+ * datos y no de un enum: solo `brand`, texto libre. Lee esa columna de las
+ * filas más recientes en vez de traer todo el catálogo; es el patrón que
+ * `vehiculos/queries/vehicle-filter-options.ts` dejó el 2026-10-30 (pide 2000
+ * contra un `max_rows` de 1000: una marca que sólo tengan filas viejas no
+ * aparece). Anotado en docs/DECISIONES.md, sin arreglar: el arreglo es el
+ * mismo que allá, `vehicle_filter_facets()` sobre `catalog_vehicles.brand`.
  */
 export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   const supabase = await createClient()
