@@ -162,6 +162,14 @@ o sus hijas (consulta a `pg_proc`, 209 funciones revisadas):
 | `search_catalog_vehicles`, `search_office_vehicles`                   | INVOKER | tablas + portada                | No            | La RLS lo cubre; igual se agrega `deleted_at is null` explícito, como `search_vehicles_global` (índices parciales) | Aparece en el buscador global                                                                                                                                                                   |
 | `catalog_vehicles_set_public_slug`, `office_vehicles_set_public_slug` | INVOKER | trigger                         | —             | No                                                                                                                 | —                                                                                                                                                                                               |
 
+**Desde P4 (2026-10-31, `20261031120000`)** hay una lectora más, a propósito:
+`vehicle_trash_lookup(p_source_key, p_platform, p_lot)` (DEFINER, sólo lectura) le
+responde al cotizador USA si el lote o la URL pegada es un vehículo en la papelera. Busca
+**sólo** entre las filas de la papelera, por dos índices parciales propios
+(`idx_vehicles_trashed_source_key`, `idx_vehicles_trashed_lot`). A quien puede restaurarlo
+(la misma puerta que `trash_restore`) le da el lote y la ficha mínima; a cualquier otro,
+sólo que existe. Clasificada `ve-la-papelera` en `test/sql-parity/trash-readers.ts`.
+
 Y las de USA que **heredan** trabajo porque la papelera ahora hace viajar a
 los hijos (funciones `SECURITY DEFINER` que leen `vehicles` o sus hijas sin
 mencionar `deleted_at`):
@@ -1054,13 +1062,14 @@ previa de restaurar (`trash_restore_preview`), con la acción manual al lado.
 
 ### 8.1 Placa, VIN o lote reusado por un registro nuevo
 
-| Identidad                | ¿Constraint?                                                                                          | Conflicto                                     | Qué gana                                                                                                                                                                                                                                 |
-| ------------------------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| USA `(platform, lot)`    | Único **parcial** `WHERE deleted_at IS NULL`: con el viejo en la papelera, el nuevo se crea sin error | Restaurar el viejo → `23505`                  | **El nuevo.** Ese vehículo no se restaura (bloqueante en la vista previa); el resto del lote sí (restauración parcial, §3). El viejo se purga con su lote. Unir las cotizaciones del viejo al nuevo sería una fusión, y no se hace (§13) |
-| USA `vin`                | No (índice trigram). Un mismo VIN puede volver a remate con otro lote, legítimamente                  | Duplicado posible                             | Advertencia, restaura. Es el mismo aviso de `duplicate-detection` al crear                                                                                                                                                               |
-| Oficina `plate` / `vin`  | No                                                                                                    | Dos unidades físicas iguales en plaza         | **La nueva.** Bloqueante para esa unidad: una placa es una unidad física, dos filas vivas con la misma placa es un error de inventario, no un caso válido                                                                                |
-| China                    | Un modelo no tiene identidad única                                                                    | —                                             | Si hay otro modelo con la misma descripción, advertencia                                                                                                                                                                                 |
-| `public_slug` (las tres) | Único **global**, incluye la papelera                                                                 | Nunca: el slug queda reservado hasta la purga | El restaurado vuelve a su misma URL pública; recién la purga libera el slug                                                                                                                                                              |
+| Identidad                        | ¿Constraint?                                                                                          | Conflicto                                              | Qué gana                                                                                                                                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| USA `(platform, lot)`            | Único **parcial** `WHERE deleted_at IS NULL`: con el viejo en la papelera, el nuevo se crea sin error | Restaurar el viejo → `23505`                           | **El nuevo.** Ese vehículo no se restaura (bloqueante en la vista previa); el resto del lote sí (restauración parcial, §3). El viejo se purga con su lote. Unir las cotizaciones del viejo al nuevo sería una fusión, y no se hace (§13) |
+| USA mismo listado (`source_key`) | No: índice parcial **no único** (`idx_vehicles_source_key`, 20261030150000)                           | Restaurar el viejo deja el listado repetido, sin error | **El nuevo**, igual que `(platform, lot)`: bloqueante en la vista previa desde `20261031120000` (P4); el resto del lote sí se restaura                                                                                                   |
+| USA `vin`                        | No (índice trigram). Un mismo VIN puede volver a remate con otro lote, legítimamente                  | Duplicado posible                                      | Advertencia, restaura. Es el mismo aviso de `duplicate-detection` al crear                                                                                                                                                               |
+| Oficina `plate` / `vin`          | No                                                                                                    | Dos unidades físicas iguales en plaza                  | **La nueva.** Bloqueante para esa unidad: una placa es una unidad física, dos filas vivas con la misma placa es un error de inventario, no un caso válido                                                                                |
+| China                            | Un modelo no tiene identidad única                                                                    | —                                                      | Si hay otro modelo con la misma descripción, advertencia                                                                                                                                                                                 |
+| `public_slug` (las tres)         | Único **global**, incluye la papelera                                                                 | Nunca: el slug queda reservado hasta la purga          | El restaurado vuelve a su misma URL pública; recién la purga libera el slug                                                                                                                                                              |
 
 ### 8.2 Cotización cuya versión de fórmula o de plantilla fue archivada
 
@@ -1198,6 +1207,13 @@ Fase 4.
 | Extender la retención de un lote (+30 días) | Sí                                   | Sí     | No                                                                                                                                                                                                                                                                                                                                                                          |
 | **Purgar antes de tiempo**                  | Sí                                   | **No** | No                                                                                                                                                                                                                                                                                                                                                                          |
 | Purga automática a los 30 días              | El job (`service_role`), sin usuario |
+
+**Desde el cotizador USA (P4, 2026-10-31)** se restaura con la misma puerta: el botón
+«Sacar de la papelera y reintentar» lo ven admin, owner y quien creó el **lote** de la
+papelera (`vehicle_trash_lookup` espeja `trash_restore`). El creador del vehículo cuando lo
+borró un admin ve «Pedile a un admin que lo restaure», como cualquier asesor sin acceso:
+ese lote puede llevar pagos, finales o vínculos que él no podría haber mandado. Restaura
+sólo esa raíz (`p_roots`), nunca el lote entero.
 
 Por qué el admin puede mandar doscientos vehículos a la papelera y no puede
 vaciarla: los 30 días existen para cubrir el error de **quien borra**, y el

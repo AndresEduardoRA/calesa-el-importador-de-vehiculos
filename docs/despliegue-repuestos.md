@@ -23,6 +23,14 @@
 > migraciones (1.2, 2A.4, 4.2) leen de ahí. Un `supabase db push` desde la raíz del repositorio empujaría el aplastado. Detalle:
 > [`DECISIONES.md`](DECISIONES.md), 2026-10-07.
 
+> **⚠ P4 «Sacar de la papelera y reintentar» (2026-10-31): una migración nueva, ANTES del código.**
+> `20261031120000_papelera_en_el_cotizador.sql` — dos índices parciales sobre las filas de la papelera, `vehicle_trash_lookup`
+> (DEFINER de sólo lectura, sin `EXECUTE` para `anon`) y `trash_restore_preview` redefinida (bloquea el listado repetido y dice qué
+> vuelve). Un solo `BEGIN … COMMIT`, re-ejecutable (`IF NOT EXISTS`, `CREATE OR REPLACE`). Con el código antes que la migración, el
+> cotizador dice «No se pudo comprobar si el lote ya está en la base» en cada lote que no está vivo, hasta aplicarla. Comprobación de
+> sólo lectura, después: `select has_function_privilege('anon', 'public.vehicle_trash_lookup(text, public.auction_platform, text)', 'execute');`
+> tiene que dar `f`. Rollback: al pie de la cabecera de la migración.
+
 > **⚠ Compra directa USA (2026-10-30): dos migraciones nuevas, y cada una va ANTES del código que la usa.**
 > Son posteriores al aplastado y se aplican como las demás de esta guía, **en este orden**:
 >

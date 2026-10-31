@@ -347,7 +347,12 @@ no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
   la clave de origen del enlace (`lookupVehicleBySourceUrl`, igualdad sobre
   `vehicles.source_key`) y, solo si el número ES un lote (Copart o lote
   suelto, `auctionLotOf`), por lote; en IAAI el número de la URL es el itemID y
-  nunca se busca como lote. Si el listado está guardado más de una vez, el panel
+  nunca se busca como lote. Sin un vivo, pregunta si está en la papelera
+  (`lookupTrashedListing`, P4): a quien puede restaurarlo le muestra «Este lote
+  está en la papelera.» con «Sacar de la papelera y reintentar», que abre
+  `trash-restore-modal.tsx` (lo que vuelve, de `previewTrashRestore`; restaura sólo
+  esa raíz y vuelve a buscar el lote); a los demás, «Pedile a un admin que lo
+  restaure», sin datos. Ninguno de los dos ofrece importar ni crear a mano. Si el listado está guardado más de una vez, el panel
   lo dice (`extraMatches`). El alta manual abre con el Lote vacío en IAAI
   (`manualVehicleSeed`). Ver `vehiculos/README.md`, «Detectar el vehículo USA
   que ya existe».
