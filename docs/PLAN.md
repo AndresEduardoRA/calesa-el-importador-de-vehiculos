@@ -5,6 +5,30 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
+## `cotizaciones` — la pareja 20/40 Tn de Compra dealer USA ([dealer-pareja.md](dealer-pareja.md)) · **diseñado, sin empezar (2026-10-31)**
+
+Una cotización dealer nace a la vez en su versión de 20 Tn y en la de 40 Tn: dos filas de `quotes` con el
+mismo `dealer_pair_id` (sin FK), un trigger diferido que exige 0 o 2 filas iguales en lo compartido, alta
+con un solo insert en bloque y edición con una RPC que levanta `PT409`. Las cuatro decisiones de negocio
+están respondidas (póliza única, Compartir «las dos o una», cuenta 2, las sueltas quedan sueltas); tres
+menores quedan marcadas en el documento con su recomendación. Es la parte que dejó «pendiente a
+propósito» la entrada del 2026-10-31 de [DECISIONES.md](DECISIONES.md) sobre las tarifas de transporte
+dealer.
+
+La pareja no se puede crear desde la pantalla hasta P4: P2 y P3 se prueban con parejas sembradas, así que
+ningún estado a medias llega a un usuario. Criterio común de terminado en el §11 del documento.
+
+| Parte | Qué entrega                                                                                                                                                             | Se verifica con                                                                                                   | Estado      |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------- |
+| P1    | Datos: `dealer_pair_id` y `dealer_destination`, índice único, trigger diferido, `updated_at` sin contadores, RPC `update_dealer_quote_pair`, borrar/invalidar de pareja | `test/sql-parity/dealer-pair-probe.ts`, `dealer-pair.sql-parity.test.ts`; `cotizacion-compra-directa` sin cambios | sin empezar |
+| P2    | Listado, detalle y ciclo de vida: orden con desempate, índice medido, páginas que no parten parejas, la hermana en tarjeta y drawer, historial del lead, confirmaciones | `e2e/cotizaciones-dealer-pareja-listado.spec.ts` + medición `scripts/medicion-dealer-pareja-listado.sql`          | sin empezar |
+| P3    | Compartir: selector «Las dos · 20 Tn · 40 Tn», imagen con las dos tarjetas, texto combinado                                                                             | `e2e/compartir-dealer-pareja.spec.ts`                                                                             | sin empezar |
+| P4    | El cotizador de la pareja: celdas gemelas, dos totales, destino que llena las dos, alta y edición con 409, «Cotizar de nuevo»                                           | `e2e/cotizacion-dealer-pareja.spec.ts`; `cotizacion-compra-directa` adaptado                                      | sin empezar |
+
+Deuda que el diseño encontró y no arregla (§6.7): el tope de 2000 del colapsado de `/cotizaciones` es 1000
+en la práctica y trunca en silencio (`quotes-list.ts:317`, `max_rows`), y la consulta del monto del lead
+(`leads/queries/leads-list.ts:284`) no tiene cota. **Costo** S cada una.
+
 ## `configuracion/flujos` + `china` — flujos por origen: USA, China y Repuestos ([flujos-por-origen.md](flujos-por-origen.md)) · **en curso: F1, R1–R2, T1–T2, E1–E3, C1–C6 y D1 hechos (2026-10-04)**
 
 Tres flujos en `/configuracion/flujos` (USA, China —nuevo: cada unidad vendida, con tablas gemelas— y Repuestos), esperas entre
@@ -290,6 +314,9 @@ afuera:
    desde esta compra directa» cuando se compra; si el título que escribe el asesor
    debe salir en la tarjeta (hoy sólo sale el título del contenedor, como el
    Excel).
+
+   Crear la de 20 Tn y la de 40 Tn a la vez es un plan propio:
+   [dealer-pareja.md](dealer-pareja.md), sección de arriba.
 
 **`verify:formulas` falla sobre el seed de producción, y no es de esto (anotado
 2026-10-30).** `pnpm verify:formulas` contra la base reseteada con el seed normal

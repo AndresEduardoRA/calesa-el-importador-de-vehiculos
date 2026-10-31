@@ -239,6 +239,16 @@ FUNCTIONS FROM anon` + allowlist) y **opción D** (reescribir 11a para
   necesita para que `web.vehiculos_china` resuelva (evaluación como
   invocante). Entran en la allowlist de la opción C cuando se haga.
 
+## Planes de diseño abiertos
+
+Diseños aprobados que todavía no se ejecutaron del todo. El detalle de cada parte, con su criterio de
+terminado, está en su documento y en [PLAN.md](PLAN.md).
+
+- **La pareja 20/40 Tn de Compra dealer USA** ([dealer-pareja.md](dealer-pareja.md), 2026-10-31). Hoy
+  una cotización dealer es una sola fila con el contenedor elegido a mano; el diseño hace nacer las dos
+  versiones juntas, vinculadas por `dealer_pair_id`. Partes: **P1** datos · **P2** listado, detalle y
+  ciclo de vida · **P3** Compartir · **P4** el cotizador. Las cuatro **sin empezar**.
+
 ## Método
 
 ```bash
