@@ -7,7 +7,9 @@ export default defineConfig({
     // `e2e/` son specs de Playwright (`test`/`expect` de `@playwright/test`,
     // no de vitest) — sin esto, vitest los recoge igual y los corre con
     // fixtures que no entiende.
-    exclude: [...configDefaults.exclude, 'e2e/**'],
+    // `scripts/diagnosticos/` guarda specs de Playwright de un diagnóstico
+    // (se copian a `e2e/` para correrlos): por lo mismo, vitest no los toca.
+    exclude: [...configDefaults.exclude, 'e2e/**', 'scripts/diagnosticos/**'],
   },
   resolve: {
     alias: {
