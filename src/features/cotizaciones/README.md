@@ -319,6 +319,15 @@ error de lectura degrada a "sin historial" sin bloquear el wizard (no lanza,
 no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
 `active` en el `useEffect`, igual que el de la entregada).
 
+## Actualizar un vehículo USA desde un scrape (el diff del modal)
+
+«Actualizar» (import-update) abre `ScrapedVehicleModal` con **lo guardado y el scrape mezclado encima** (`vehiculos/lib/scrape-merge.ts`: las reglas, el porqué y lo que no se cubre están en `vehiculos/README.md`, «Actualizar desde un scrape»). `handleOpenImported` (`hooks/use-quote-wizard.ts`) lee antes la fila y la fase (`getVehicleForScrapeUpdate`) y las pasa por `ImportedPayload` (`stored`, `phaseLock`) hasta `QuoteModals`; sin lo guardado el modal no se abre.
+
+- **El diff** (`usa/components/quote/scraped-diff/`: `ScrapeDiffPanel`, `DiffRow`, `PhotoDiffRow`, sólo presentación): una fila por campo que cambia (guardado → nuevo, con «Guardado | Nuevo»), la de fotos, y plegados los campos que sólo se completan (nada que perder). Debajo, lo que quedó igual y lo que el scrape no trajo. El modal es el dueño del estado.
+- **El formulario usa `defaultValue`**, por eso cambiar una elección no es un `setValue`: `rebuildForm` toma el `FormData` vivo (`formDataToDefaults`), pisa sólo ese campo y remonta con otra `key`, así lo ya escrito sobrevive.
+- **Cambio de VIN en una fase que lo pide**: aviso en el diff y `useConfirm` al guardar (`vinChangeWarning`).
+- `vehicle-save-mode.ts` suma `shouldMergeScrape`; `quick-find-situation.ts` dice «se conservan las del vehículo» cuando un scrape sin fotos actualiza uno existente.
+
 ## Componentes/hooks principales
 
 - **`new-quote-switcher.tsx`** — elige entre los wizards USA, China y Oficina

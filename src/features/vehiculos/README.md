@@ -40,7 +40,8 @@ vehiculos/
 ├── hooks/
 │   └── use-vehicle-documents.ts     #   subir/revisar/borrar con toast + refresh, envuelve vehicle-documents.client.ts
 ├── lib/
-│   ├── vehicle-auction/             #   proveedor aislado (apibara.tech): fetch.ts (transporte), parse.ts (mapeo puro), types.ts
+│   ├── vehicle-auction/             #   proveedor aislado (apibara.tech): fetch.ts (transporte), parse.ts (mapeo puro), types.ts; fixture.ts + fixtures/ (respuestas grabadas: el modo fixture del e2e)
+│   ├── scrape-merge.ts              #   puro: mezcla un scrape sobre lo guardado (reglas por campo, fotos, aviso de VIN); la usa el modal de «Actualizar»
 │   ├── vehicle-images.ts            #   fuente única de image_url..image_url_5 (IMAGE_URL_COLUMNS, vehicleImageUrls…)
 │   ├── web-visibility.ts            #   espejo puro del WHERE de web.vehiculos_usa (is_public ∧ fase vitrina ∧ show_usa)
 │   ├── form-fields.ts · vehicle-fields.ts   # descriptores declarativos del formulario
@@ -590,6 +591,20 @@ normal) — sin eso, ambos casos se ven idénticos.
 - **Varias filas vivas del mismo listado** (el itemID sembrado por el alta vieja + la scrapeada): `lookupVehicleBySourceUrl` y `lookupVehicleByVin` devuelven una y `extraMatches` con cuántas más hay (piden hasta 20 con el total exacto), y el panel lo dice; `lookupVehicleByLot` ya devolvía `ambiguous`. En IAAI se prefiere la fila cuyo `lot` no es el itemID y, de ahí en más, la más antigua (`pickSourceKeyMatch`). `lookupVehicleByVin` ya no usa `.maybeSingle()`: elige la más antigua y lo dice igual; si falla, `scrapeVehicle` lo informa (`duplicateCheckFailed`).
 - **No hay un único** sobre la clave a propósito (puede haber duplicados ya guardados, un único con un solo par abortaría la migración y cambiaría la restauración de la papelera). Pasa a único cuando `scripts/auditoria-vehiculos-origen.sql` dé 0 listados repetidos; ese día hay que extender `trash_restore_preview` y distinguir el constraint en `classifyUpdateError`.
 - Medido con 50.000 vehículos (`scripts/medicion-lookup-origen.sql`): antes Seq Scan, 1000 filas, 267 KB y 6 de 200 existentes encontrados; ahora Index Scan, 1 fila, 3 buffers, 259 bytes y 200 de 200. La regla general: `.claude/rules/escala.md`.
+
+## Actualizar desde un scrape: mezclar, no pisar
+
+`updateVehicleFromForm` escribe **todas** las columnas del formulario, y un import-update nacía de los datos del scrape solos: lo que apibara no trae (`cylinders`, `estimated_retail_value`, `yard_time_zone`, `auction_note`, `sale_flags` y `sale_status`, que volvía a `UNKNOWN`) se borraba, y lo que traía vacío vaciaba lo guardado (con el VIN, H2 rechazaba el guardado en una fase que lo pide). Ahora `getVehicleForScrapeUpdate` lee la fila y la fase, y `lib/scrape-merge.ts` (pura, con test) arma el formulario **de lo guardado con el scrape encima**.
+
+- **Nunca vacía**: un valor del scrape vacío o ausente no entra; el modal lo lista en «No vino en el scrape, se conserva lo guardado».
+- **Gana el nuevo** salvo `name` (**protegido**: si hay uno guardado y difiere, se conserva por defecto; el asesor suele ajustarlo). `lot` gana (repara las filas IAAI sembradas con el itemID); `source_url` se conserva si tiene la misma clave de origen. Lo que el scrape nunca trae no se toca.
+- **Fotos**: se conservan las guardadas y las nuevas llenan los slots libres (hasta 5); «Sólo las del scrape» muestra, miniatura por miniatura, la guardada que se descartaría. El selector «elegir 5» ofrece las del scrape **y** las guardadas.
+- **VIN**: H2 sólo rechaza _vaciarlo_; cambiarlo a otro no vacío lo acepta la base. Si cambia y la fase actual pide `vehicle.vin` (`getVehiclePhaseGuards`), el modal avisa en el diff y pide confirmar al guardar.
+- **Cómo se sabe qué se editó a mano: no se sabe, y no se finge.** La auditoría guarda la fila entera pero un asesor no la lee (RLS) y un import-update y una edición a mano pasan los dos por `updateVehicleFromForm`. La única forma exacta sería escribir `last_scraped_at` (existe, nadie la escribe) y leer `audit_logs` con una RPC `SECURITY DEFINER`: migración, `REVOKE anon`, snapshot y orden de despliegue. No entra; la protección es por naturaleza del campo (`name`) y el diff a la vista es la red.
+- **Quien abre el modal lee lo guardado antes** (`handleOpenImported` de `use-quote-wizard`): si no se puede, no se abre (el formulario nacería del scrape solo y el guardado borraría lo que apibara no trae). El modal tampoco guarda un scrape sobre un vehículo sin su fila a la vista.
+- **Lo que sigue sin cubrir**: dos asesores actualizando a la vez (se lee la fila al abrir y el `UPDATE` escribe el formulario entero, sin valor esperado).
+
+**Modo fixture del scrape (sólo e2e).** `scrapeVehicle` desvía el _transporte_ a `lib/vehicle-auction/fixtures/apibara-recorded.ts` (las tres respuestas grabadas de `parse.test.ts` + derivadas rotuladas) cuando están `APIBARA_FIXTURE=1` **y** `E2E_PROD=1`; `playwright.config.ts` pone la primera sólo sobre lo compilado. `parse`, el chequeo por VIN y el guardado corren de verdad; sin las dos variables el camino real no cambia. Copart `51015260`–`51015269` devuelven la respuesta rica con su propio lote, para que cada caso del e2e tenga un listado propio. Cubierto en `e2e/vehiculo-actualizar-motivos.spec.ts` («actualizar por scrape»).
 
 ## Visibilidad para el cliente (`is_client_visible`)
 

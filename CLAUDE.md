@@ -47,7 +47,9 @@ typecheck están en verde.
   - `pnpm test:e2e` — Playwright contra el stack local (`supabase start`),
     **sobre la app compilada**: compila en `.next-e2e` (`NEXT_DIST_DIR`) y
     levanta **su propio `next start`** (`E2E_PROD=1`) en el puerto 3210
-    (`E2E_PORT`). No reaprovecha el `pnpm dev` del 3000: otra sesión lo
+    (`E2E_PORT`). El scrape de apibara (pago) corre ahí en **modo
+    fixture**: respuestas grabadas, sólo con `APIBARA_FIXTURE=1` **y** `E2E_PROD=1`
+    (`vehiculos/lib/vehicle-auction/fixture.ts`, README de `vehiculos`). No reaprovecha el `pnpm dev` del 3000: otra sesión lo
     reinicia cuando quiere y una corrida colgó por eso. Si el 3210 está
     ocupado, aborta. Sobre `next dev` la suite tardaba 25-30 min, caía sola
     por el servidor saturado y escondía dos bugs que sólo existen compilados
