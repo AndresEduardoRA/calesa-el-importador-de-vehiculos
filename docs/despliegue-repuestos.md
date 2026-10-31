@@ -83,6 +83,35 @@
 > **Rollback** (no se pierde ningún dato propio): `DROP TRIGGER trg_vehicles_source_key ON vehicles; DROP FUNCTION vehicles_set_source_key();
 DROP INDEX idx_vehicles_source_key; ALTER TABLE vehicles DROP COLUMN source_key; DROP FUNCTION vehicle_source_key(text);`. Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-10-30.
 
+> **⚠ Escala de dos lecturas de `vehicles` (2026-10-30): dos migraciones nuevas, ANTES del código, sin consulta previa.**
+> Son posteriores al aplastado y se aplican como las demás de esta guía, después de `20261030150000`, en este orden:
+>
+> 1. `20261030160000_precio_publico_por_lotes.sql` — `apply_vehicle_public_prices(text, jsonb)` (la versión por lote de `apply_vehicle_public_price`, misma
+>    clave `vehicles.showcase.write`) y tres índices parciales `(id) WHERE deleted_at IS NULL` en `vehicles`, `catalog_vehicles` y `office_vehicles`. No toca datos.
+> 2. `20261030170000_facetas_filtro_vehiculos.sql` — `vehicle_filter_facets()` (INVOKER) y tres índices parciales de `vehicles` sobre `fuel_type`, `drivetrain` y
+>    `title_code`. No toca datos.
+> 3. Recién entonces, el código.
+>
+> Cada una es un solo `BEGIN … COMMIT` y se puede volver a correr (`CREATE OR REPLACE`, `IF NOT EXISTS`). Los `CREATE INDEX` toman un bloqueo de escritura corto
+> sobre cada tabla (producción tiene pocos miles de filas; con 50.000 en el ensayo local fueron segundos). Comprobación de sólo lectura, después:
+>
+> ```sql
+> select proname, prosecdef from pg_proc where proname in ('apply_vehicle_public_prices', 'vehicle_filter_facets');
+> -- esperado: dos filas; apply_vehicle_public_prices con prosecdef = true, vehicle_filter_facets con false
+> select indexname from pg_indexes where indexname like 'idx_%_live_%' order by 1;
+> -- esperado: idx_catalog_vehicles_live_id, idx_office_vehicles_live_id, idx_vehicles_live_drivetrain,
+> --           idx_vehicles_live_fuel_type, idx_vehicles_live_id, idx_vehicles_live_title_code
+> select * from vehicle_filter_facets();
+> -- esperado: una fila con los valores distintos de las tres columnas entre los vehículos vivos
+> ```
+>
+> Si el código llega **antes** que la 1: guardar `/configuracion/sitio-web`, publicar una fórmula o mover el dólar devuelve «USA: ninguna de las N filas se
+> repreció; el primer lote no se pudo escribir (function … does not exist)» y, si se estaba prendiendo el interruptor de rangos, lo deja apagado; ningún precio
+> queda a medias (el primer lote ya falla). Si llega antes que la 2: `/vehiculos` carga igual, sin los grupos Combustible / Tracción / Título del panel de filtros,
+> y la consola del servidor dice por qué. El código viejo contra el esquema nuevo no usa ninguna de las dos funciones.
+> **Rollback** (no se pierde ningún dato): `DROP FUNCTION apply_vehicle_public_prices(text, jsonb); DROP FUNCTION vehicle_filter_facets(); DROP INDEX` de los seis
+> índices de arriba. Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-10-30 («repreciar todo y las opciones del filtro»).
+
 ## Índice
 
 1. [Antes de tocar nada](#1-antes-de-tocar-nada) — traer lo último y ver el diff real.

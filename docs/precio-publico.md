@@ -457,8 +457,17 @@ y en ninguno más:
   precios sin sellar es lo que este recálculo evita, y volver a guardar con él
   prendido ya no recalcularía.
 
-El volumen es irrisorio —43 activos en China, decenas en USA— así que el
-recálculo global es una sola sentencia y no necesita cola ni job.
+El recálculo global **recorre la tabla por páginas de id** (keyset: `id >
+cursor ORDER BY id LIMIT 1000`, sostenido por `idx_*_live_id`), calcula cada
+página con el motor y la escribe entera con **una** llamada a
+`apply_vehicle_public_prices` (una sentencia: el lote entra entero o no entra).
+No es una sola lectura «de todo»: PostgREST corta cualquier lectura en 1000
+filas sin avisar, y la versión que leía todo de una vez repreciaba 1000 y
+contaba esos 1000 como el total (medido con 50.000 vehículos: 2 %;
+`docs/DECISIONES.md`, 2026-10-30). Si una página falla, se corta ahí y el
+mensaje dice cuántas filas quedaron repreciadas y cuántas como estaban: lo
+escrito es un prefijo por id. Sigue sin cola ni job: 47.500 filas son 48
+llamadas y ~14 s dentro de la action.
 
 **3. El sello es lo que impide el «precio viejo».** La vista **no calcula**:
 compara. Devuelve el par de columnas si y sólo si el sello coincide con lo que
