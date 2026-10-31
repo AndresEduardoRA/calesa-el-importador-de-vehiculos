@@ -7335,6 +7335,22 @@ export interface MotivosVehicleInput {
   phaseId?: string
   /** El enlace del listado, tal cual se guardaría: la base deriva de él `source_key`. */
   sourceUrl?: string
+  /**
+   * Otras columnas de `vehicles` (color, motor, `image_url_2`, `sale_status`, `sale_flags`…):
+   * texto, número o lista de textos. Los nombres de columna los pone el test, no un usuario.
+   */
+  extra?: Record<string, string | number | string[]>
+}
+
+/** Un valor de `MotivosVehicleInput.extra` como literal SQL. */
+function sqlLiteral(v: string | number | string[]): string {
+  if (typeof v === 'number') {
+    return String(v)
+  }
+  const quote = (t: string) => `'${t.replace(/'/g, "''")}'`
+  return Array.isArray(v)
+    ? `array[${v.map(quote).join(',')}]::text[]`
+    : quote(v)
 }
 
 /** Borra todo lo del spec y deja desbloqueados a los asesores que se bloquearon. */
@@ -7368,14 +7384,27 @@ export function createMotivosVehicle(i: MotivosVehicleInput): MotivosVehicle {
   const name = `${MOTIVOS_PREFIX} ${i.label}`
   const creator = psql(`select id from profiles where email = '${i.createdBy}'`)
   const platform = i.platform ? `'${i.platform}'::auction_platform` : 'null'
+  const extra = Object.entries(i.extra ?? {})
   const id = psql(`
-    insert into vehicles (lot, name, created_by, platform, vin, current_state_id, source_url)
+    insert into vehicles (lot, name, created_by, platform, vin, current_state_id, source_url
+                          ${extra.map(([c]) => `, ${c}`).join('')})
     values ('${i.lot}', '${name}', '${creator}', ${platform},
             ${i.vin ? `'${i.vin}'` : 'null'},
             ${i.phaseId ? `'${i.phaseId}'` : 'null'},
-            ${i.sourceUrl ? `'${i.sourceUrl}'` : 'null'})
+            ${i.sourceUrl ? `'${i.sourceUrl}'` : 'null'}
+            ${extra.map(([, v]) => `, ${sqlLiteral(v)}`).join('')})
     returning id`)
   return { id, lot: i.lot, name }
+}
+
+/** Columnas de un vehículo tal como quedaron (lo lee postgres): texto, número o `null`; las listas, como JSON. */
+export function motivosVehicleColumns(
+  id: string,
+  columns: string[],
+): Record<string, string | number | string[] | null> {
+  const row = psql(`
+    select to_jsonb(t) from (select ${columns.join(', ')} from vehicles where id = '${id}') t`)
+  return JSON.parse(row) as Record<string, string | number | string[] | null>
 }
 
 /** Lo que quedó guardado de un vehículo por nombre (lo lee postgres, papelera incluida), o `null`. */

@@ -3,6 +3,7 @@ import {
   cleanupMotivos,
   createMotivosPhase,
   createMotivosVehicle,
+  motivosVehicleColumns,
   motivosVehicleName,
   motivosVehicleRow,
   reassignMotivosVehicle,
@@ -44,14 +45,28 @@ import { loginAs } from './fixtures/login'
  *    elige la que no lleva el itemID como lote; y el alta manual desde una URL de IAAI deja el
  *    campo Lote vacío y guarda la plataforma y la clave.
  *
+ * Actualizar POR SCRAPE (P2 del plan «actualizar vehículo USA»): el scrape se mezcla sobre lo
+ * guardado y el modal muestra qué cambia. El scrape de apibara es pago, así que el servidor
+ * compilado del e2e corre en modo fixture (`vehiculos/lib/vehicle-auction/fixture.ts`, lo activa
+ * `playwright.config.ts`): respuestas grabadas, y `parse`, el chequeo por VIN y el guardado
+ * son los de verdad. Se prueba que el diff se ve (guardado → nuevo), que se puede conservar lo
+ * guardado campo por campo, que un campo vacío del scrape no pisa nada (ni dispara H2 con el VIN),
+ * el aviso de un cambio de VIN en una fase que lo pide y que ninguna foto guardada se pierde.
+ *
  * Los botones «Editar a mano» / «Dejarlo como está» de H2 sólo existen en una importación que
- * actualiza, y eso exige un scrape de apibara (pago, sin forma de simularlo acá): los cubre el
- * test unitario de `resolveUpdateFailureActions`.
+ * actualiza y H2 ya no se dispara por un VIN vacío del scrape: los cubre el test unitario de
+ * `resolveUpdateFailureActions`.
  */
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
 const SHOTS = 'e2e/.screenshots/vehiculo-actualizar-motivos'
+
+/** Las dos fotos de COPART_RICH tal como las deja `parse.ts` (la `large`). */
+const RICH_IMAGES = [
+  'https://cs.copart.com/v1/AUTH_svc.pdoc00001/lpp/0426/ba0f2571_hrs.jpg',
+  'https://cs.copart.com/v1/AUTH_svc.pdoc00001/lpp/0426/e3451e93_hrs.jpg',
+]
 const ASESOR = 'asesor1@importadora.bo'
 const OTRO_ASESOR = 'asesor2@importadora.bo'
 const ASESOR_A_BLOQUEAR = 'asesor5@importadora.bo'
@@ -85,6 +100,12 @@ let iaaiOtherLot: MotivosVehicle
 let iaaiSeeded: MotivosVehicle
 let iaaiCanonical: MotivosVehicle
 let iaaiNoPlatform: MotivosVehicle
+let scrapeDiff: MotivosVehicle
+let scrapeSparse: MotivosVehicle
+let scrapeNoVin: MotivosVehicle
+let scrapeOtherVin: MotivosVehicle
+let scrapePhotosKeep: MotivosVehicle
+let scrapePhotosScrape: MotivosVehicle
 
 /** Un itemID de IAAI con el que no existe ningún vehículo (ni como URL ni como lote). */
 const FREE_ITEM_ID = '45870555'
@@ -208,6 +229,91 @@ test.beforeAll(() => {
     platform: null,
     sourceUrl: 'https://www.iaai.com/VehicleDetail/45863000~US',
   })
+
+  // ── Actualizar por scrape (fixture). Un listado propio por caso: con dos vehículos del mismo
+  // listado el panel elige uno y avisa. 5101526x = COPART_RICH con ese lote.
+  scrapeDiff = createMotivosVehicle({
+    label: 'scrape diff',
+    lot: '51015260',
+    createdBy: ASESOR,
+    platform: 'copart',
+    sourceUrl: 'https://www.copart.com/lot/51015260',
+    extra: {
+      color: 'Rojo',
+      location: 'Ciudad Vieja',
+      mileage: 1000,
+      year: 2014,
+      engine_type: '6.2L 8',
+      body_style: 'SUV',
+      cylinders: '8',
+      sale_status: 'SOLD',
+      auction_note: 'Nota del asesor',
+    },
+  })
+  // COPART_SPARSE: motor, transmisión, combustible, tracción, carrocería nulos y odómetro 0.
+  scrapeSparse = createMotivosVehicle({
+    label: 'scrape vacío',
+    lot: '98436375',
+    createdBy: ASESOR,
+    platform: 'copart',
+    sourceUrl: 'https://www.copart.com/lot/98436375',
+    vin: '3UTVS2533S8449039',
+    extra: {
+      engine_type: 'V6 guardado',
+      transmission: 'manual',
+      body_style: 'SUV',
+      fuel_type: 'gasolina',
+      drivetrain: 'RWD',
+      mileage: 5000,
+      cylinders: '6',
+      estimated_retail_value: 31000,
+      yard_time_zone: 'America/Chicago',
+      sale_status: 'SOLD',
+      sale_flags: ['BUY_NOW'],
+      auction_note: 'No tocar',
+    },
+  })
+  // COPART_NO_VIN / COPART_OTHER_VIN: la respuesta de RICH sin VIN, y con otro.
+  scrapeNoVin = createMotivosVehicle({
+    label: 'scrape sin VIN',
+    lot: '51015257',
+    createdBy: ASESOR,
+    platform: 'copart',
+    sourceUrl: 'https://www.copart.com/lot/51015257',
+    vin: 'E2EMOTIVOSVIN0002',
+    phaseId: phase.id,
+  })
+  scrapeOtherVin = createMotivosVehicle({
+    label: 'scrape otro VIN',
+    lot: '51015258',
+    createdBy: ASESOR,
+    platform: 'copart',
+    sourceUrl: 'https://www.copart.com/lot/51015258',
+    vin: 'E2EMOTIVOSVIN0003',
+    phaseId: phase.id,
+  })
+  for (const [label, lot] of [
+    ['scrape fotos', '51015261'],
+    ['scrape fotos solo scrape', '51015262'],
+  ] as const) {
+    const v = createMotivosVehicle({
+      label,
+      lot,
+      createdBy: ASESOR,
+      platform: 'copart',
+      sourceUrl: `https://www.copart.com/lot/${lot}`,
+      extra: {
+        // La primera guardada también la trae el scrape; la segunda es propia.
+        image_url: RICH_IMAGES[0]!,
+        image_url_2: '/icon-192.png',
+      },
+    })
+    if (lot === '51015261') {
+      scrapePhotosKeep = v
+    } else {
+      scrapePhotosScrape = v
+    }
+  }
 })
 
 test.afterAll(() => cleanupMotivos())
@@ -647,6 +753,290 @@ test.describe('la clave de origen en IAAI', () => {
       platform: 'iaai',
       sourceUrl: `https://${url}`,
       sourceKey: `iaai:${FREE_ITEM_ID}`,
+    })
+  })
+})
+
+test.describe('actualizar por scrape (fixture)', () => {
+  /** Pega el enlace, pide «Actualizar» y abre el modal «Revisar y actualizar». */
+  async function openUpdateModal(
+    page: Page,
+    lot: string,
+  ): Promise<{ drawer: Locator; modal: Locator }> {
+    const drawer = await openVehicleDrawer(page)
+    await paste(drawer, `https://www.copart.com/lot/${lot}`)
+    await drawer
+      .getByRole('button', { name: 'Actualizar', exact: true })
+      .click()
+    await drawer
+      .getByRole('button', { name: 'Revisar y actualizar', exact: true })
+      .click()
+    const modal = page.locator('form').filter({
+      has: page.getByRole('button', { name: 'Actualizar y vincular' }),
+    })
+    await expect(
+      modal.getByRole('button', { name: 'Actualizar y vincular' }),
+    ).toBeVisible()
+    return { drawer, modal }
+  }
+
+  const row = (modal: Locator, field: string) =>
+    modal.locator(`[data-testid="diff-row"][data-field="${field}"]`)
+  const save = (modal: Locator) =>
+    modal.getByRole('button', { name: 'Actualizar y vincular' }).click()
+
+  test('el diff se ve, el nombre está protegido y lo que el scrape no trae no se borra', async ({
+    page,
+  }) => {
+    // Alto de sobra para que la captura del diff entre entera.
+    await page.setViewportSize({ width: 1280, height: 1500 })
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapeDiff.lot)
+
+    const diff = modal.getByTestId('scrape-diff')
+    await expect(diff).toBeVisible()
+    // Guardado → nuevo, campo por campo.
+    await expect(row(modal, 'color')).toContainText('Rojo')
+    await expect(row(modal, 'color')).toContainText('Black')
+    await expect(row(modal, 'location')).toContainText('Ciudad Vieja')
+    await expect(row(modal, 'location')).toContainText('Windham (ME)')
+    await expect(row(modal, 'color')).toHaveAttribute('data-choice', 'new')
+    // El nombre guardado difiere del título de la subasta: protegido por defecto.
+    await expect(row(modal, 'name')).toHaveAttribute('data-choice', 'saved')
+    await expect(row(modal, 'name')).toContainText('Protegido')
+    // Lo igual no es un cambio; lo que el scrape no trajo se conserva y se dice.
+    await expect(row(modal, 'engine_type')).toHaveCount(0)
+    await expect(modal.getByTestId('diff-unchanged')).toContainText('Motor')
+    await expect(modal.getByTestId('diff-missing')).toContainText('Carrocería')
+    // El formulario muestra el resultado: lo nuevo, lo protegido y lo que el scrape nunca trae.
+    await expect(modal.locator('input[name="color"]')).toHaveValue('Black')
+    await expect(modal.locator('input[name="name"]')).toHaveValue(
+      scrapeDiff.name,
+    )
+    await expect(modal.locator('input[name="cylinders"]')).toHaveValue('8')
+    await expect(modal.locator('input[name="body_style"]')).toHaveValue('SUV')
+    await expect(modal.locator('input[name="sale_status"]')).toHaveValue('SOLD')
+    await expect(modal.locator('textarea[name="auction_note"]')).toHaveValue(
+      'Nota del asesor',
+    )
+    // Los campos que sólo se completan (nada que perder) van plegados.
+    await expect(modal.getByTestId('diff-fills')).toContainText('VIN')
+    await expect(row(modal, 'vin')).toBeHidden()
+    await diff.screenshot({ path: `${SHOTS}/scrape-diff.png` })
+    await modal.getByTestId('diff-fills').locator('summary').click()
+    await expect(row(modal, 'vin')).toBeVisible()
+    await diff.screenshot({ path: `${SHOTS}/scrape-diff-completados.png` })
+    await page.screenshot({ path: `${SHOTS}/scrape-modal.png` })
+  })
+
+  test('conservar lo guardado campo por campo, sin perder lo que ya se escribió', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapeDiff.lot)
+
+    // Algo escrito a mano ANTES de cambiar una elección: tiene que sobrevivir al remonte.
+    await modal.locator('input[name="location"]').fill('Escrito a mano')
+    await row(modal, 'color').getByRole('radio', { name: 'Guardado' }).click()
+    await expect(row(modal, 'color')).toHaveAttribute('data-choice', 'saved')
+    await expect(modal.locator('input[name="color"]')).toHaveValue('Rojo')
+    await expect(modal.locator('input[name="location"]')).toHaveValue(
+      'Escrito a mano',
+    )
+    await page.screenshot({ path: `${SHOTS}/scrape-conservar-color.png` })
+
+    await save(modal)
+    await expect(modal).toBeHidden()
+    expect(
+      motivosVehicleColumns(scrapeDiff.id, [
+        'name',
+        'color',
+        'location',
+        'mileage',
+        'body_style',
+        'cylinders',
+        'sale_status',
+        'auction_note',
+        'engine_type',
+      ]),
+    ).toEqual({
+      name: scrapeDiff.name,
+      color: 'Rojo',
+      location: 'Escrito a mano',
+      mileage: 269624,
+      body_style: 'SUV',
+      cylinders: '8',
+      sale_status: 'SOLD',
+      auction_note: 'Nota del asesor',
+      engine_type: '6.2L 8',
+    })
+  })
+
+  test('un campo vacío del scrape no pisa lo guardado', async ({ page }) => {
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapeSparse.lot)
+
+    const missing = modal.getByTestId('diff-missing')
+    for (const label of ['Motor', 'Transmisión', 'Carrocería', 'Kilometraje']) {
+      await expect(missing).toContainText(label)
+    }
+    await save(modal)
+    await expect(modal).toBeHidden()
+
+    expect(
+      motivosVehicleColumns(scrapeSparse.id, [
+        'engine_type',
+        'transmission',
+        'body_style',
+        'fuel_type',
+        'drivetrain',
+        'mileage',
+        'cylinders',
+        'estimated_retail_value',
+        'yard_time_zone',
+        'sale_status',
+        'sale_flags',
+        'auction_note',
+        'vin',
+      ]),
+    ).toEqual({
+      engine_type: 'V6 guardado',
+      transmission: 'manual',
+      body_style: 'SUV',
+      fuel_type: 'gasolina',
+      drivetrain: 'RWD',
+      mileage: 5000,
+      cylinders: '6',
+      estimated_retail_value: 31000,
+      yard_time_zone: 'America/Chicago',
+      sale_status: 'SOLD',
+      sale_flags: ['BUY_NOW'],
+      auction_note: 'No tocar',
+      vin: '3UTVS2533S8449039',
+    })
+  })
+
+  test('un scrape sin VIN no vacía el guardado ni dispara H2 en una fase que lo pide', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapeNoVin.lot)
+
+    await expect(modal.getByTestId('diff-missing')).toContainText('VIN')
+    await expect(modal.locator('input[name="vin"]')).toHaveValue(
+      'E2EMOTIVOSVIN0002',
+    )
+    await expect(modal.getByTestId('vin-warning')).toHaveCount(0)
+    await save(modal)
+    await expect(modal).toBeHidden()
+    expect(motivosVehicleColumns(scrapeNoVin.id, ['vin'])).toEqual({
+      vin: 'E2EMOTIVOSVIN0002',
+    })
+  })
+
+  test('un VIN distinto en una fase que lo pide avisa antes de guardar y pide confirmar', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapeOtherVin.lot)
+
+    const warning = modal.getByTestId('vin-warning')
+    await expect(warning).toContainText('E2EMOTIVOSVIN0003')
+    await expect(warning).toContainText('1GYS4KEF1ER999999')
+    await expect(warning).toContainText(h2Phase)
+    await expect(row(modal, 'vin')).toContainText('Identidad')
+    await page.screenshot({ path: `${SHOTS}/scrape-vin-aviso.png` })
+
+    // Cancelar la confirmación no guarda nada.
+    await save(modal)
+    const confirm = page.getByRole('button', { name: 'Actualizar igual' })
+    await expect(confirm).toBeVisible()
+    await page.screenshot({ path: `${SHOTS}/scrape-vin-confirmar.png` })
+    await page.getByRole('button', { name: 'Cancelar' }).last().click()
+    await expect(confirm).toBeHidden()
+    expect(motivosVehicleColumns(scrapeOtherVin.id, ['vin'])).toEqual({
+      vin: 'E2EMOTIVOSVIN0003',
+    })
+
+    // Aceptarla guarda el VIN nuevo (la base sólo rechaza vaciarlo).
+    await save(modal)
+    await page.getByRole('button', { name: 'Actualizar igual' }).click()
+    await expect(modal).toBeHidden()
+    expect(motivosVehicleColumns(scrapeOtherVin.id, ['vin'])).toEqual({
+      vin: '1GYS4KEF1ER999999',
+    })
+  })
+
+  test('las fotos guardadas se conservan y las nuevas llenan los slots libres', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapePhotosKeep.lot)
+
+    const photos = row(modal, 'photos')
+    await expect(photos).toBeVisible()
+    await expect(photos.getByTestId('photo-summary')).toContainText(
+      'Se suma 1 foto nueva',
+    )
+    await expect(photos.getByTestId('photo-summary')).toContainText(
+      'No se descarta ninguna guardada',
+    )
+    await expect(modal.locator('input[name="image_url"]')).toHaveValue(
+      RICH_IMAGES[0]!,
+    )
+    await expect(modal.locator('input[name="image_url_2"]')).toHaveValue(
+      '/icon-192.png',
+    )
+    await expect(modal.locator('input[name="image_url_3"]')).toHaveValue(
+      RICH_IMAGES[1]!,
+    )
+    await photos.screenshot({ path: `${SHOTS}/scrape-fotos-por-defecto.png` })
+
+    await save(modal)
+    await expect(modal).toBeHidden()
+    expect(
+      motivosVehicleColumns(scrapePhotosKeep.id, [
+        'image_url',
+        'image_url_2',
+        'image_url_3',
+      ]),
+    ).toEqual({
+      image_url: RICH_IMAGES[0],
+      image_url_2: '/icon-192.png',
+      image_url_3: RICH_IMAGES[1],
+    })
+  })
+
+  test('«sólo las del scrape» muestra la guardada que se descarta antes de guardar', async ({
+    page,
+  }) => {
+    await loginAs(page, ASESOR)
+    const { modal } = await openUpdateModal(page, scrapePhotosScrape.lot)
+
+    const photos = row(modal, 'photos')
+    await photos.getByRole('radio', { name: 'Sólo las del scrape' }).click()
+    await expect(photos.getByTestId('photo-summary')).toContainText(
+      'Se descarta 1 guardada',
+    )
+    await expect(photos.getByTestId('photo-dropped')).toBeVisible()
+    await expect(modal.locator('input[name="image_url_2"]')).toHaveValue(
+      RICH_IMAGES[1]!,
+    )
+    await expect(modal.locator('input[name="image_url_3"]')).toHaveValue('')
+    await photos.screenshot({ path: `${SHOTS}/scrape-fotos-solo-scrape.png` })
+
+    await save(modal)
+    await expect(modal).toBeHidden()
+    expect(
+      motivosVehicleColumns(scrapePhotosScrape.id, [
+        'image_url',
+        'image_url_2',
+        'image_url_3',
+      ]),
+    ).toEqual({
+      image_url: RICH_IMAGES[0],
+      image_url_2: RICH_IMAGES[1],
+      image_url_3: null,
     })
   })
 })

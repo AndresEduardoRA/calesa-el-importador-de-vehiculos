@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { COPART_RICH } from './fixtures/apibara-recorded'
 import { apibaraFixtureEnabled, fixtureFetch } from './fixture'
 
 describe('apibaraFixtureEnabled', () => {
@@ -35,6 +36,15 @@ describe('fixtureFetch', () => {
   it('sin URL resuelve por lote suelto', () => {
     const r = fixtureFetch({ lot: '98436375' })
     expect(r.kind === 'ok' && r.vehicle.platform).toBe('copart')
+  })
+
+  it('51015260 a 51015269 son COPART_RICH con su propio lote', () => {
+    const r = fixtureFetch({
+      lot: '51015263',
+      original: 'https://www.copart.com/lot/51015263',
+    })
+    expect(r.kind === 'ok' && r.vehicle.lot_number).toBe('51015263')
+    expect(r.kind === 'ok' && r.vehicle.title).toBe(COPART_RICH.title)
   })
 
   it('un listado desconocido es not_found', () => {

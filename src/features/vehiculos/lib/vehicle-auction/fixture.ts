@@ -38,13 +38,23 @@ const BY_KEY: Record<string, ApibaraVehicle> = {
 
 const ALL = Object.values(BY_KEY)
 
+/**
+ * Copart 51015260 a 51015269: la misma respuesta de COPART_RICH con otro lote. El e2e necesita un
+ * listado propio por caso (con dos vehículos del mismo listado el panel elige uno y avisa), y
+ * copiar el objeto diez veces no agrega nada.
+ */
+const RICH_CLONE = /^copart:(5101526\d)$/
+
 export function fixtureFetch(target: {
   lot: string
   original?: string | undefined
 }): ProviderFetchResult {
   const key = sourceKeyFromUrl(target.original)
-  const vehicle = key
-    ? BY_KEY[key]
-    : ALL.find((v) => v.lot_number === target.lot)
+  const clone = key ? RICH_CLONE.exec(key) : null
+  const vehicle = clone
+    ? { ...COPART_RICH, lot_number: clone[1]! }
+    : key
+      ? BY_KEY[key]
+      : ALL.find((v) => v.lot_number === target.lot)
   return vehicle ? { kind: 'ok', vehicle } : { kind: 'not_found' }
 }
