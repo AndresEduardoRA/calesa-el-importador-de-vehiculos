@@ -6860,6 +6860,8 @@ export type Database = {
           id: string
           is_active: boolean
           office_price: number | null
+          price_20: number | null
+          price_40: number | null
           route_id: string
           sort_order: number
           updated_at: string
@@ -6872,6 +6874,8 @@ export type Database = {
           id?: string
           is_active?: boolean
           office_price?: number | null
+          price_20?: number | null
+          price_40?: number | null
           route_id: string
           sort_order?: number
           updated_at?: string
@@ -6884,6 +6888,8 @@ export type Database = {
           id?: string
           is_active?: boolean
           office_price?: number | null
+          price_20?: number | null
+          price_40?: number | null
           route_id?: string
           sort_order?: number
           updated_at?: string

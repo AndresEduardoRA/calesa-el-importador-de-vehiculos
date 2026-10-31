@@ -492,15 +492,18 @@ ON CONFLICT (id) DO NOTHING;
 -- =============================================================================
 -- 9. RUTAS Y TARIFAS DE TRANSPORTE
 -- -----------------------------------------------------------------------------
--- `key` NO es libre: fetchTransportRoute() la consulta por los tres literales
--- del tipo TransportRouteKey ('china' | 'usa_chile' | 'usa_bolivia'). Cambiarlos
--- deja al cotizador sin tarifas y sin error visible.
+-- `key` NO es libre: fetchTransportRoute() la consulta por los literales del
+-- tipo TransportRouteKey ('china' | 'usa_chile' | 'usa_bolivia' | 'dealer').
+-- Cambiarlos deja al cotizador sin tarifas y sin error visible.
 -- office_price = lo que paga la empresa · client_price = lo que se cobra.
+-- La ruta `dealer` no usa ninguno de los dos: cada destino (category) trae su
+-- precio para 20 Tn (price_20) y para 40 Tn (price_40).
 -- =============================================================================
 INSERT INTO public.transport_routes (id, key, name, origins, note, sort_order, is_active, created_by) VALUES
   ('a6000000-0000-0000-0000-000000000001', 'usa_chile',   'USA → Chile (marítimo)',        ARRAY['California','Nevada','Arizona','Texas','Georgia','Florida'], 'Flete marítimo hasta Iquique. No incluye el tramo terrestre a Bolivia.', 10, true, '00000000-0000-0000-0000-000000000001'),
   ('a6000000-0000-0000-0000-000000000002', 'usa_bolivia', 'USA → Bolivia (puerta a puerta)', ARRAY['California','Nevada','Texas','Georgia','Florida'],          'Marítimo + terrestre hasta Santa Cruz, con nacionalización aparte.', 20, true, '00000000-0000-0000-0000-000000000001'),
-  ('a6000000-0000-0000-0000-000000000003', 'china',       'China → Bolivia',                 ARRAY['Shanghái','Guangzhou','Qingdao'],                            'Consolidado en contenedor 40 HQ. El precio se reparte por unidad.', 30, true, '00000000-0000-0000-0000-000000000001')
+  ('a6000000-0000-0000-0000-000000000003', 'china',       'China → Bolivia',                 ARRAY['Shanghái','Guangzhou','Qingdao'],                            'Consolidado en contenedor 40 HQ. El precio se reparte por unidad.', 30, true, '00000000-0000-0000-0000-000000000001'),
+  ('a6000000-0000-0000-0000-000000000004', 'dealer',      'Transporte dealer USA',           ARRAY['Miami','Houston','Los Ángeles'],                             'Contenedor completo hasta Santa Cruz. El precio es por contenedor.', 40, true, '00000000-0000-0000-0000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
 -- body_styles: mapeo a resolveTransportRate (configuracion/lib/tax-transport-resolver.ts).
@@ -525,6 +528,14 @@ INSERT INTO public.transport_rates (route_id, category, office_price, client_pri
   -- Caso borde: tarifa desactivada, para probar el filtro is_active. También
   -- es la única cobertura de camion/tracto_camion en toda la tabla.
   ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false, ARRAY['camion','tracto_camion']::public.catalog_body_style[])
+ON CONFLICT (route_id, category) DO NOTHING;
+
+-- Ruta dealer: destino → precio por contenedor. Houston no tiene precio de 40 Tn
+-- a propósito: es el caso «destino deshabilitado con su motivo» del modal.
+INSERT INTO public.transport_rates (route_id, category, price_20, price_40, sort_order, is_active) VALUES
+  ('a6000000-0000-0000-0000-000000000004', 'Miami → Santa Cruz',        9600.00, 5800.00, 10, true),
+  ('a6000000-0000-0000-0000-000000000004', 'Houston → Santa Cruz',      9900.00,    NULL, 20, true),
+  ('a6000000-0000-0000-0000-000000000004', 'Los Ángeles → Santa Cruz', 10400.00, 6300.00, 30, true)
 ON CONFLICT (route_id, category) DO NOTHING;
 
 

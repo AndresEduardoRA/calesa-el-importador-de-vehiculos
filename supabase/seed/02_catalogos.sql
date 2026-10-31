@@ -144,7 +144,8 @@ INSERT INTO public.tax_ice_brackets (id, year_offset, displacement, ice, sort_or
 INSERT INTO public.transport_routes (id, key, name, origins, note, is_active, sort_order, created_by, updated_by, created_at, updated_at) VALUES
   ('932c5222-329c-43ed-a05c-e8aea7a1d449', 'usa_bolivia', 'Transporte hasta Bolivia', '{"New Jersey - NY","Miami - FL","Houston - TX"}', NULL, 't', '1', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
   ('d87c89b2-c979-4070-b44d-7b8d24390fd1', 'usa_chile', 'Transporte hasta Chile', '{"New Jersey - NY","Miami - FL","Houston - TX"}', NULL, 't', '2', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
-  ('e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'china', 'Transporte (China)', '{China}', 'Extra: tramo Cochabamba → Santa Cruz +1800 Bs (no incluido).', 't', '3', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00');
+  ('e9ac4ef7-69ec-4928-a5c8-68b9b121482d', 'china', 'Transporte (China)', '{China}', 'Extra: tramo Cochabamba → Santa Cruz +1800 Bs (no incluido).', 't', '3', NULL, NULL, '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00'),
+  ('0b3f7a52-6c1e-4d8a-9f40-2e5d1c7b8a96', 'dealer', 'Transporte dealer USA', '{}', NULL, 't', '4', NULL, NULL, '2026-10-31 14:00:00+00', '2026-10-31 14:00:00+00');
 
 INSERT INTO public.transport_rates (id, route_id, category, office_price, client_price, sort_order, is_active, created_at, updated_at, body_styles) VALUES
   ('5a07878f-60a3-43eb-b1a0-58b31475d6b9', '932c5222-329c-43ed-a05c-e8aea7a1d449', 'Motos', NULL, NULL, '8', 't', '2026-07-02 21:03:28.564907+00', '2026-07-02 21:03:28.564907+00', '{}'),

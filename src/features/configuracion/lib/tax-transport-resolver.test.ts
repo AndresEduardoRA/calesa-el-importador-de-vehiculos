@@ -36,6 +36,8 @@ function makeRate(overrides: Partial<TransportRate> = {}): TransportRate {
     category: 'Categoría de prueba',
     office_price: null,
     client_price: null,
+    price_20: null,
+    price_40: null,
     sort_order: 0,
     is_active: true,
     created_at: '2026-01-01T00:00:00Z',
