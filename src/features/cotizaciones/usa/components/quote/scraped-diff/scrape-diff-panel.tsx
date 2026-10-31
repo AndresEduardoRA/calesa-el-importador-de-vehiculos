@@ -32,6 +32,10 @@ export function ScrapeDiffPanel({
   onKeepAllSaved: () => void
 }) {
   const rows = merge.changes.length + (merge.photos ? 1 : 0)
+  // Completar un campo vacío no pierde nada: esas filas van plegadas, para que lo que SÍ
+  // reemplaza algo guardado (y hay que mirar) no quede enterrado.
+  const replacing = merge.changes.filter((c) => !c.fills)
+  const filling = merge.changes.filter((c) => c.fills)
   return (
     <section
       data-testid="scrape-diff"
@@ -65,9 +69,9 @@ export function ScrapeDiffPanel({
         </p>
       )}
 
-      {rows > 0 && (
+      {(replacing.length > 0 || merge.photos) && (
         <ul className="m-0 mt-2 list-none divide-y divide-(--color-line) p-0">
-          {merge.changes.map((change) => (
+          {replacing.map((change) => (
             <DiffRow
               key={change.key}
               change={change}
@@ -83,6 +87,26 @@ export function ScrapeDiffPanel({
             />
           )}
         </ul>
+      )}
+
+      {filling.length > 0 && (
+        <details data-testid="diff-fills" className="mt-2">
+          <summary className="cursor-pointer py-1.5 text-sm font-medium">
+            Se completan {filling.length}{' '}
+            {filling.length === 1 ? 'campo vacío' : 'campos vacíos'} (nada que
+            perder): {filling.map((c) => c.label).join(', ')}
+          </summary>
+          <ul className="m-0 list-none divide-y divide-(--color-line) p-0">
+            {filling.map((change) => (
+              <DiffRow
+                key={change.key}
+                change={change}
+                choice={choices[change.key] ?? change.defaultChoice}
+                onChoose={(choice) => onChoose(change.key, choice)}
+              />
+            ))}
+          </ul>
+        </details>
       )}
 
       <div className="mt-3 space-y-1 text-xs text-(--color-ink-soft)">

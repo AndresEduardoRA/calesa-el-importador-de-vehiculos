@@ -65,14 +65,18 @@ export function PhotoDiffRow({
           data-testid="photo-summary"
           className="text-xs text-(--color-ink-soft)"
         >
-          {added.length > 0
-            ? `Se suman ${added.length} ${added.length === 1 ? 'foto nueva' : 'fotos nuevas'}. `
-            : ''}
-          {dropped.length > 0
-            ? `Se descartan ${dropped.length} ${dropped.length === 1 ? 'guardada' : 'guardadas'}. `
-            : 'No se descarta ninguna guardada. '}
-          {photos.lost.length > 0 && dropped.length === 0
-            ? `«Sólo las del scrape» descartaría ${photos.lost.length}.`
+          {added.length === 0
+            ? ''
+            : added.length === 1
+              ? 'Se suma 1 foto nueva. '
+              : `Se suman ${added.length} fotos nuevas. `}
+          {dropped.length === 0
+            ? 'No se descarta ninguna guardada.'
+            : dropped.length === 1
+              ? 'Se descarta 1 guardada.'
+              : `Se descartan ${dropped.length} guardadas.`}
+          {dropped.length === 0 && photos.lost.length > 0
+            ? ` «Sólo las del scrape» descartaría ${photos.lost.length}.`
             : ''}
         </p>
         {dropped.length > 0 && (

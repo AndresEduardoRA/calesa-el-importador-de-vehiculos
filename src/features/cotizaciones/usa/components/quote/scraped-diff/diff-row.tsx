@@ -46,9 +46,11 @@ export function DiffRow({
       <div
         data-testid="diff-saved"
         className={
-          kept
-            ? 'min-w-0 break-words text-sm font-medium'
-            : 'min-w-0 break-words text-sm text-(--color-ink-soft) line-through decoration-(--color-ink-faint)'
+          change.fills
+            ? 'min-w-0 text-sm'
+            : kept
+              ? 'min-w-0 break-words text-sm font-medium'
+              : 'min-w-0 break-words text-sm text-(--color-ink-soft) line-through decoration-(--color-ink-faint)'
         }
       >
         {change.fills ? (
