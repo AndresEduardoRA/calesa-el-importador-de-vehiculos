@@ -66,7 +66,7 @@ cotizaciones/
 │   ├── quote-default-modal.tsx       #   editor del valor por defecto global de una celda
 │   ├── quote-mode-default-modal.tsx  #   ⚙ del wizard: modo / show_bob / visibilidad de tipos de cambio, SOLO del origen abierto
 │   ├── quote-display-defaults-card.tsx  # los tres juntos (usa/china/office), en /configuracion/cotizacion
-│   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China)
+│   ├── transport-rates-table.tsx · transport-route-meta.tsx  # tabla de tarifas editable (USA + China); la meta también la usa dealer
 │   ├── depreciation-modal.tsx        #   modal del wizard (disparador junto a las pills «Factor DP»): tabs usa/usa_moto o solo china
 │   ├── depreciation-table-editor.tsx  #   tablas reusadas por el modal, filtradas por el prop `scopes`
 │   └── formulas/                      #   grilla admin de fórmula versionada (/configuracion/cotizacion)
@@ -109,6 +109,7 @@ cotizaciones/
 └── dealer/                      # subdominio Compra dealer USA (sin vehículo, sólo preventa)
     ├── actions.ts               #   saveDealerQuote, updateDealerQuote (también fijan la plantilla de tarjeta)
     ├── components/quote/        #   index (cotizador, alta y edición) + advanced-dealer-config («avanzado») + dealer-total-card
+    │                            #   + transport-modal / transport-rates-dealer-table (ayuda de «Transporte»: destinos con precio 20/40 Tn)
     ├── hooks/use-dealer-quote.ts
     ├── lib/build-quote-dealer.ts #  motor puro + tests dorados del Excel
     ├── lib/build-quote-dealer-export-data.ts # tarjeta, grupos de pago y texto de Compartir
@@ -633,7 +634,51 @@ la póliza con los mismos nombres que USA). Se edita en `/configuracion/cotizaci
 (su grilla: la unidad de ejemplo elige el contenedor) y desde el ⚙ del
 cotizador. Sus seis ajustes de presentación (`quote_exchange_mode_dealer`, por
 defecto `blue`, etc.) son columnas propias. Cambiar de contenedor repone
-transporte y export a los del contenedor nuevo.
+transporte y export a los del contenedor nuevo — **aunque el transporte venga
+de una tarifa del modal** (ver «Tarifas de transporte»).
+
+**Tarifas de transporte (la ayuda de la celda «Transporte»).** El ícono de
+ayuda abre `DealerTransportModal`: los destinos de la ruta `dealer`
+(`transport_routes.key = 'dealer'`) con su precio para 20 y para 40 Tn. Se
+guardan en `transport_rates` con dos columnas propias, `price_20` y
+`price_40` (`category` es el destino; `NULL` = el destino no tiene precio para
+ese contenedor), y un CHECK impide que una misma fila lleve a la vez precios
+por contenedor y `office_price`/`client_price`: las tarifas de USA y China no
+se enteran. Reusar `office_price`/`client_price` rotulados «20 Tn»/«40 Tn» no
+necesitaba migración, pero la base no diría qué es cada número y la parte
+siguiente (las dos cotizaciones, 20 y 40, a la vez) tendría que recordar el
+mapeo en cada lugar que lo lea; con `price_20`/`price_40` la fila elegida ya
+trae los dos precios con nombre.
+
+- La columna del contenedor de la cotización va resaltada y **sólo su precio es
+  botón**; la otra columna es informativa. Un destino sin precio para ese
+  contenedor se ve deshabilitado con su motivo («Sin precio»; un destino
+  inactivo, sólo visible para admin/owner, «Inactivo»).
+- **Cambiar de contenedor después de elegir un destino repone el transporte de
+  la fórmula** (`quote_dealer_transport_20/40`), no el precio del mismo
+  destino: es lo que hace el export híbrido con el switch encendido, y recordar
+  el destino sería estado nuevo que el guardado y «Cotizar de nuevo» tendrían
+  que ignorar. Reelegir es un clic: al reabrir el modal ya está resaltada la
+  columna del contenedor nuevo. Lo fija `e2e/cotizacion-compra-directa.spec.ts`.
+- **Quién edita**: admin y owner (`canEdit` de `useQuoteDefaults`) agregan,
+  editan y borran destinos ahí mismo, con las actions de
+  `configuracion/actions/transport-actions.ts` (`checkAdminOrOwner`); el asesor
+  sólo elige. La RLS de `transport_rates` (leer: `authenticated`; gestionar:
+  admin/owner, sin mirar la ruta) cubre la ruta nueva sin cambios, y se midió
+  contra la base como asesor, admin y owner.
+- **Estados**: cargando · **falló la lectura** («Reintentar»;
+  `loadTransportRoute` no traga el `error`, a diferencia de
+  `fetchTransportRoute`) · la ruta no existe (admin/owner: «Crear ruta»; asesor:
+  «Sin tarifas cargadas») · la ruta está vacía («Aún no hay destinos» con
+  «Añadir destino» para quien edita; «Sin tarifas cargadas» para el asesor).
+- **Escala**: es un catálogo acotado por diseño (decenas de destinos que carga
+  a mano admin/owner); la cota está escrita junto a `loadTransportRoute`.
+- **Tabla propia, no `TransportRatesTable`.** La compartida alterna una sola
+  columna oficina/cliente y arrastra el editor de carrocerías y los avisos de
+  mapeo, que no tienen sentido para un destino; parametrizarla habría tocado
+  USA y China (mismo criterio que «Avanzado es una sección por origen»). Reusa
+  de lo compartido `TransportRouteMeta` (crear la ruta, orígenes y nota) y el
+  `Modal`.
 
 **El cotizador, en desktop, tiene la estructura del de USA** (`dealer/components/quote/index.tsx`
 frente a `usa/components/quote/index.tsx`), para que quien cotiza en los dos encuentre cada celda
@@ -1041,8 +1086,8 @@ draft único por origen, qué significa revertir) está en
 
 Las tablas de ayuda (`tax_vehicle_types`, `tax_ice_brackets`,
 `transport_rates`) se editan inline dentro de su propio modal —`TaxModal`,
-`TransportModal`— con lápiz/papelera por fila y una fila «+ Añadir», también
-sólo para admin/owner. Las actions siguen viviendo en `configuracion/actions/`.
+`TransportModal`, `ChinaTransportModal`, `DealerTransportModal`— con
+lápiz/papelera por fila y una fila «+ Añadir», también sólo para admin/owner. Las actions siguen viviendo en `configuracion/actions/`.
 
 `quote_depreciation_factors` también se edita en un modal del wizard
 (`DepreciationModal`, disparador junto a las pills «Factor DP», antes tenía

@@ -41,6 +41,16 @@ no necesitaba un gate server-side antes del render, alcanza con esconder el
 disparador tras `canEdit`). Esta feature sigue siendo dueña de las
 **actions** que las escriben; el consumidor es `cotizaciones`.
 
+`transport_rates` sirve a cuatro rutas (`usa_chile`, `usa_bolivia`, `china` y
+`dealer`). Las tres primeras guardan `office_price`/`client_price` por categoría
+de vehículo; `dealer` guarda un destino (`category`) con `price_20` y `price_40`
+(precio por contenedor de 20 y 40 Tn, `NULL` = sin precio). Un CHECK obliga a
+que una fila sea de un solo tipo, y `TransportRateInput` suma `price_20?`/
+`price_40?`: `createTransportRate`/`updateTransportRate` los escriben sólo si
+vienen, así que el payload de USA y China no cambia. La RLS no mira la ruta:
+leer = `authenticated`, gestionar = admin/owner. Detalle de la ayuda de dealer:
+README de `cotizaciones`, «Tarifas de transporte».
+
 **Fórmulas de cotización sí vive acá, aunque su dueña es `cotizaciones`.**
 `/configuracion/cotizacion` es la UI completa de historial/borrador/
 publicación de `quote_formula_versions` por origen — vivió en
@@ -149,7 +159,7 @@ configuracion/
 │   ├── state-requirement-actions.ts # requisitos por fase (documento o dato, A6) + su forma (set_state_requirement_shape) + catálogo documental (crear/renombrar/jubilar/reordenar y borrar sólo huérfanos)
 │   ├── formula-actions.ts          # saveFormulaDraft/publishFormulaDraft/revertFormulaVersion — escriben quote_formula_versions
 │   ├── tax-actions.ts              # CRUD de tax_vehicle_types y tax_ice_brackets (payloads tipados)
-│   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados)
+│   ├── transport-actions.ts        # CRUD de transport_routes/transport_rates (payloads tipados); price_20/price_40 de la ruta `dealer` sólo si vienen
 │   ├── depreciation-actions.ts     # CRUD de quote_depreciation_factors; alta = upsert que reactiva, baja = lógica (is_active)
 │   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability) — sin cambios desde el rediseño
 │   ├── ports-default-actions.ts    # setPortsDefaultCountry — 'use server', escribe la cookie personal, calco de setPerspective()

@@ -182,7 +182,7 @@ Las preguntas que este diseño tenía que contestar:
   `is_available = false` (`logistica/queries/vehicle-transport.ts:45-49`,
   `repuestos/queries/project-detail.ts:288,311-314`), con la misma lista para
   origen y destino (`vehicle-transport-form-modal.tsx:92-121`). El cotizador no
-  usa `ports` (rutas fijas `'china' | 'usa_chile' | 'usa_bolivia'`,
+  usa `ports` (rutas fijas `'china' | 'usa_chile' | 'usa_bolivia' | 'dealer'`,
   `cotizaciones/queries/transport-routes.client.ts:7-22`). Todavía no hay ningún
   puerto chino cargado (`docs/rediseno/puertos-plan.md:199-211`).
 - **Navieras**: una sola categoría puede ser «la» naviera
