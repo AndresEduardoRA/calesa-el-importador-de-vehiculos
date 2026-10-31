@@ -1,3 +1,5 @@
+/* eslint-disable */
+// Script de diagnóstico: imprime con console.log a propósito (README de esta carpeta).
 // Uso: node scripts/diagnosticos/xcell-solape/tiempos.mjs diag.jsonl
 // Por iteración de `usa`: commit→mousemove(0,0), mousemove→próximo frame, mousemove→medir().
 import { readFileSync } from 'node:fs'

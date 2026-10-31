@@ -1,3 +1,5 @@
+/* eslint-disable */
+// Script de diagnóstico: imprime con console.log a propósito (README de esta carpeta).
 // Uso: node scripts/diagnosticos/xcell-solape/analizar.mjs diag.jsonl [--detalle]
 import { readFileSync } from 'node:fs'
 
