@@ -116,7 +116,7 @@ export function previewChinaFormula(
 }
 
 /**
- * Compra directa USA: el mismo FOB de referencia como precio del dealer (sin
+ * Compra dealer USA: el mismo FOB de referencia como precio del dealer (sin
  * valor tabla, así la póliza sale de él) y contenedor de 20 Tn. El total es el
  * expresado en paralelo, el que lee el Excel.
  */

@@ -31,7 +31,7 @@
 > sólo lectura, después: `select has_function_privilege('anon', 'public.vehicle_trash_lookup(text, public.auction_platform, text)', 'execute');`
 > tiene que dar `f`. Rollback: al pie de la cabecera de la migración.
 
-> **⚠ Compra directa USA (2026-10-30): dos migraciones nuevas, y cada una va ANTES del código que la usa.**
+> **⚠ Compra dealer USA (2026-10-30): dos migraciones nuevas, y cada una va ANTES del código que la usa.**
 > Son posteriores al aplastado y se aplican como las demás de esta guía, **en este orden**:
 >
 > 1. `20261030120000_compra_directa_usa.sql` — el origen `dealer` en `quotes` y en `quote_formula_versions`, la columna
@@ -53,9 +53,9 @@
 > -- esperado: dos filas, versión 1, status published
 > ```
 >
-> Si el código llega **antes** que la 1: la opción «Compra directa USA» del cotizador queda deshabilitada («Falta publicar la fórmula…») y
+> Si el código llega **antes** que la 1: la opción «Compra dealer USA» del cotizador queda deshabilitada («Falta publicar la fórmula…») y
 > USA, China y Oficina siguen igual; la fórmula de dealer es opcional en `getPublishedFormulaVersions` justamente para eso. Si llega antes que la
-> 2: una compra directa se guarda con `card_template_version_id` en `NULL` y su tarjeta muestra «no disponible» hasta aplicarla (se resuelve
+> 2: una compra dealer se guarda con `card_template_version_id` en `NULL` y su tarjeta muestra «no disponible» hasta aplicarla (se resuelve
 > sola al aplicarla: una tarjeta con `NULL` lee la v1 del origen). Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-10-30.
 
 > **⚠ Clave de origen de los vehículos USA (2026-10-30): una migración nueva, ANTES del código, y una consulta de sólo lectura ANTES de la migración.**

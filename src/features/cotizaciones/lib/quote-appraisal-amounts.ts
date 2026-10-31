@@ -507,10 +507,10 @@ function buildOfficeAmounts(
   })
 }
 
-// ── Compra directa USA ──────────────────────────────────────────────────────
+// ── Compra dealer USA ──────────────────────────────────────────────────────
 
 /**
- * Compra directa USA — tres tramos, como China: el precio del dealer y el resto
+ * Compra dealer USA — tres tramos, como China: el precio del dealer y el resto
  * del lado Estados Unidos al paralelo, y la nacionalización al oficial.
  *
  * La nacionalización se explica según de dónde salió: por fórmula se abre en
@@ -585,7 +585,7 @@ function buildDealerAmounts(
     {
       key: 'compra',
       label: 'Precio del dealer',
-      note: 'compra directa',
+      note: 'compra dealer',
       rateBasis: 'parallel',
       nominalUsd: quote.auction,
       items: [

@@ -2,7 +2,7 @@ import type { ImportSource } from '@/types/database'
 
 /**
  * Los orígenes que tienen plantilla de tarjeta (`quote_card_template_versions`):
- * los cuatro, desde que Compra directa USA (`dealer`) tiene la suya. Sigue
+ * los cuatro, desde que Compra dealer USA (`dealer`) tiene la suya. Sigue
  * siendo un tipo aparte para que un origen nuevo del cotizador no entre al
  * editor de plantillas hasta que alguien le escriba su v1.
  */

@@ -31,7 +31,7 @@ import type {
 } from '@/features/cotizaciones/dealer/types'
 
 /**
- * Estado, cálculo y guardado del cotizador Compra directa USA. La presentación
+ * Estado, cálculo y guardado del cotizador Compra dealer USA. La presentación
  * vive en `DealerQuote`. Calco de `use-office-quote.ts`, sin vehículo
  * vinculado, sin invoice y sin `kind`: es siempre preventa.
  */

@@ -7,7 +7,7 @@ import {
 import { IMPORT_SOURCE_LABEL } from '@/features/cotizaciones/constants'
 import type { ImportSource } from '@/types/database'
 
-/** «China y Compra directa USA» / «USA, China y Compra directa USA». */
+/** «China y Compra dealer USA» / «USA, China y Compra dealer USA». */
 function joinLabels(sources: readonly ImportSource[]): string {
   const labels = sources.map((s) => IMPORT_SOURCE_LABEL[s] ?? s)
   return labels.length <= 1

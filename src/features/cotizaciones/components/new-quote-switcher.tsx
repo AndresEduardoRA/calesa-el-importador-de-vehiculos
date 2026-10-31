@@ -56,7 +56,7 @@ export function NewQuoteSwitcher({
 }: {
   settings: AppSettings
   /** Las versiones publicadas: con las que se cotiza al crear. La de Compra
-   * directa USA puede faltar (`null`): la opción queda deshabilitada. */
+   * dealer USA puede faltar (`null`): la opción queda deshabilitada. */
   formulas: PublishedFormulas
   /**
    * Sólo al EDITAR: la versión con la que se creó esa cotización, que puede
@@ -176,7 +176,7 @@ export function NewQuoteSwitcher({
       ? activeFormula.params
       : (formulas.dealer?.params ?? null)
 
-  // Un `switch` exhaustivo y no una cadena de ternarios: hasta Compra directa
+  // Un `switch` exhaustivo y no una cadena de ternarios: hasta Compra dealer
   // USA, un origen sin rama montaba el cotizador de China en silencio.
   function renderWizard() {
     switch (source) {

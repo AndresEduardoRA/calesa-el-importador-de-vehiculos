@@ -51,7 +51,7 @@ function advisorOf(
 
 /**
  * Ensambla el `QuoteExportData` de una cotización del listado, eligiendo el
- * builder USA, China, Oficina o Compra directa según `import_source` y aplicando `hideCurrency`
+ * builder USA, China, Oficina o Compra dealer según `import_source` y aplicando `hideCurrency`
  * (live).
  *
  * Además arma el `cardContext` (docs/plantillas-cotizacion.md §4) del mismo
@@ -82,7 +82,7 @@ export function buildAccordionExportData(
 ): QuoteExportData {
   const title = (quote.title ?? quote.vehicle?.name ?? '‎').toUpperCase()
 
-  // Compra directa USA: no tiene vehículo ni snapshot, lee columnas planas
+  // Compra dealer USA: no tiene vehículo ni snapshot, lee columnas planas
   // (`dealerCardParamsFromQuote`) y su tarjeta es la plantilla `dealer`.
   if (quote.import_source === 'dealer') {
     const params = dealerCardParamsFromQuote(quote, {

@@ -32,7 +32,7 @@ export const QUOTE_SETTING_TYPES = {
   quote_china_land_transport: 'number',
   quote_china_logistics_commission: 'number',
   quote_china_entry_docs: 'number',
-  // Compra directa USA (sólo versionadas, sin columna en app_settings)
+  // Compra dealer USA (sólo versionadas, sin columna en app_settings)
   quote_dealer_transport_20: 'number',
   quote_dealer_transport_40: 'number',
   quote_dealer_hybrid_export_20: 'number',
@@ -144,7 +144,7 @@ export const EXCHANGE_MODES_BY_SOURCE = {
   // segmentado — agregar los dos nuevos al final no reordena los que ya había.
   china: ['blue', 'unified', 'official', 'both'],
   office: EXCHANGE_MODE_VALUES,
-  // Compra directa USA lee sus columnas como USA (nominal, paralelo y Bs), así
+  // Compra dealer USA lee sus columnas como USA (nominal, paralelo y Bs), así
   // que tiene los mismos cuatro. Su default es `blue` por la columna, no por
   // el orden.
   dealer: EXCHANGE_MODE_VALUES,

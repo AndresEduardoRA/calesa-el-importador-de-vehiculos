@@ -18,7 +18,7 @@ describe('parseQuoteFilters — showAllQuotes (agrupación por vehículo)', () =
 })
 
 describe('parseQuoteFilters — origen', () => {
-  it('Compra directa USA es su propio valor: «usa» no la incluye', () => {
+  it('Compra dealer USA es su propio valor: «usa» no la incluye', () => {
     expect(parseQuoteFilters({ fuente: 'dealer' }).importSources).toEqual([
       'dealer',
     ])

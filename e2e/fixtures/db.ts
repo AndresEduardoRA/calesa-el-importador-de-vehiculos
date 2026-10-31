@@ -7223,13 +7223,13 @@ export function createOrigenFotosFixture(): OrigenFotosFixture {
   return fx
 }
 
-// ── Compra directa USA (e2e/cotizacion-compra-directa.spec.ts) ────────────────
+// ── Compra dealer USA (e2e/cotizacion-compra-directa.spec.ts) ────────────────
 //
 // El spec crea sus cotizaciones por la UI (es el primero que maneja un cotizador de punta a
 // punta); acá sólo se limpian por prefijo de título y se lee la fila guardada para comprobar
 // lo que la pantalla no muestra (preventa, sin vehículo, contenedor, impuestos en NULL).
 
-export const COMPRA_DIRECTA_PREFIX = 'E2E compra directa'
+export const COMPRA_DIRECTA_PREFIX = 'E2E compra dealer'
 
 export function cleanupCompraDirecta(): void {
   psql(`

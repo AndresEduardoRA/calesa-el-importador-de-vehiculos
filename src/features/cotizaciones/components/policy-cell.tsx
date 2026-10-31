@@ -20,7 +20,7 @@ export function policyManualCellProps(manual: boolean): {
 }
 
 /** Los textos de la celda, que cambian con la base de la fórmula de cada
- * origen: el MSRP en China, el valor tabla en Compra directa USA. */
+ * origen: el MSRP en China, el valor tabla en Compra dealer USA. */
 export interface PolicyCellCopy {
   label: string
   manualNotice: string
@@ -44,7 +44,7 @@ export const CHINA_POLICY_COPY: PolicyCellCopy = {
     `se ajusta el MSRP para que la fórmula dé ${amount}; la compra lo sigue solo si está vinculada al MSRP.`,
 }
 
-/** Compra directa USA: la base de la fórmula es el valor tabla. */
+/** Compra dealer USA: la base de la fórmula es el valor tabla. */
 export const DEALER_POLICY_COPY: PolicyCellCopy = {
   label: 'Nacionalización (USD)',
   manualNotice:
@@ -57,8 +57,8 @@ export const DEALER_POLICY_COPY: PolicyCellCopy = {
 }
 
 /**
- * La celda de la póliza (China y Compra directa USA), con su modal y su aviso.
- * Nació en `china/` y se mudó acá al necesitarla también Compra directa USA.
+ * La celda de la póliza (China y Compra dealer USA), con su modal y su aviso.
+ * Nació en `china/` y se mudó acá al necesitarla también Compra dealer USA.
  *
  * - Póliza por fórmula: editar la celda NO aplica nada todavía; abre un modal
  *   que pregunta si la póliza pasa a ser independiente. «Sí» → `onMakeManual`;

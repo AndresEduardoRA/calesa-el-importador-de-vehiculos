@@ -31,7 +31,7 @@ const ORIGIN_LABEL: Record<CardTemplateSource, string> = {
   usa: 'USA',
   china: 'China',
   office: 'Oficina',
-  dealer: 'Compra directa USA',
+  dealer: 'Compra dealer USA',
 }
 
 /**

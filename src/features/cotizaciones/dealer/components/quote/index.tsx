@@ -66,7 +66,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Cotizador Compra directa USA (`import_source = 'dealer'`): un vehículo que se
+ * Cotizador Compra dealer USA (`import_source = 'dealer'`): un vehículo que se
  * compra directo a un dealer en EE. UU. Sin vehículo vinculado —el título es
  * lo único que lo identifica— y sólo preventa: cuando se compra, se crea el
  * vehículo USA y la final se cotiza ahí.
@@ -280,7 +280,7 @@ export function DealerQuote({
           label="Vista previa"
           onClick={() => setShowPreview(true)}
         />
-        {/* Sin «Invoice» ni «final»: una compra directa es sólo preventa. */}
+        {/* Sin «Invoice» ni «final»: una compra dealer es sólo preventa. */}
         <span
           className="badge inline-flex items-center gap-1 text-xs"
           title={DEALER_PRELIMINARY_ONLY}

@@ -189,7 +189,7 @@ export function FormulaGrid({
         },
       ]
     } else {
-      // Compra directa USA: el contenedor de la unidad de ejemplo elige qué
+      // Compra dealer USA: el contenedor de la unidad de ejemplo elige qué
       // transporte y qué export híbrido entran a la suma.
       const container = sampleUnit.container === 40 ? 40 : 20
       const inputs = {
@@ -294,7 +294,7 @@ export function FormulaGrid({
           totalBobFormatted={totalBobFormatted}
           breakdown={breakdown}
         />
-        {/* Compra directa USA no tiene todavía la vista «como la ve el
+        {/* Compra dealer USA no tiene todavía la vista «como la ve el
             cliente»: es la Parte B (docs/PLAN.md). */}
         {previewComputed && source !== 'dealer' && (
           <FormulaClientPreview

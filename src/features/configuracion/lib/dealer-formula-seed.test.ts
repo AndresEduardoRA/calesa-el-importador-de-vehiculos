@@ -8,7 +8,7 @@ import { readMigration } from '../../../../test/sql-parity/catalog'
 import { DEALER_FORMULA_KEYS } from './quote-formula'
 
 /**
- * La v1 de la fórmula de Compra directa USA vive en DOS lugares que tienen que
+ * La v1 de la fórmula de Compra dealer USA vive en DOS lugares que tienen que
  * moverse juntos: la migración que la inserta en producción
  * (`20261030120000_compra_directa_usa.sql`) y el espejo de producción que
  * siembra la base local (`supabase/seed/01_base.sql`, que trunca
@@ -52,7 +52,7 @@ function seedRow(): Record<string, unknown> {
   return JSON.parse(match[1] as string) as Record<string, unknown>
 }
 
-describe('v1 de la fórmula de Compra directa USA', () => {
+describe('v1 de la fórmula de Compra dealer USA', () => {
   it('la migración y el espejo del seed llevan los mismos params', () => {
     expect(seedRow()).toEqual(migrationLiteral())
   })

@@ -16,7 +16,7 @@ export type ShareLinkedVehicle = {
 
 /**
  * El resumen en texto de una cotización que no tiene vehículo del que sacar
- * datos (Compra directa USA): lo arma el dominio con sus rubros y total, y
+ * datos (Compra dealer USA): lo arma el dominio con sus rubros y total, y
  * `buildVehicleText` lo pone en el lugar de la ficha. Va ya formateado: `share/`
  * no sabe qué es un contenedor ni una póliza.
  */
@@ -52,7 +52,7 @@ export type ShareableQuote = {
    */
   linkedVehicle?: ShareLinkedVehicle | null | undefined
   /**
-   * Resumen en texto cuando no hay ningún vehículo (Compra directa USA). Sólo
+   * Resumen en texto cuando no hay ningún vehículo (Compra dealer USA). Sólo
    * se usa si `vehicle` y `linkedVehicle` faltan.
    */
   summary?: ShareSummary | null | undefined

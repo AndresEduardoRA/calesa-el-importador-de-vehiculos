@@ -358,13 +358,13 @@ describe('recalculatePublicPricesAfterRateChange — un movimiento del TC', () =
   })
 })
 
-describe('recalculatePublicPricesAfterFormulaPublish — Compra directa USA', () => {
+describe('recalculatePublicPricesAfterFormulaPublish — Compra dealer USA', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
-  it('publicar la fórmula de dealer no toca ningún precio público: una compra directa no tiene vehículo', async () => {
+  it('publicar la fórmula de dealer no toca ningún precio público: una compra dealer no tiene vehículo', async () => {
     const { written } = mockSupabase()
     await recalculatePublicPricesAfterFormulaPublish('dealer')
     expect(written).toEqual([])

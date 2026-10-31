@@ -338,7 +338,7 @@ describe('toQuoteCardVM — primaryAction "valid" (convertir en venta)', () => {
     expect(vm.primaryAction.disabledReason).toBeNull()
   })
 
-  it('Compra directa USA: deshabilitada con el motivo de «sólo preventa», aunque mire su autor', () => {
+  it('Compra dealer USA: deshabilitada con el motivo de «sólo preventa», aunque mire su autor', () => {
     const vm = toQuoteCardVM(
       baseQuote({
         import_source: 'dealer',
@@ -353,9 +353,9 @@ describe('toQuoteCardVM — primaryAction "valid" (convertir en venta)', () => {
       key: 'convert_to_sale',
       enabled: false,
       disabledReason:
-        'Una compra directa USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.',
+        'Una compra dealer USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.',
     })
-    expect(vm.identity.importSource.label).toBe('Compra directa USA')
+    expect(vm.identity.importSource.label).toBe('Compra dealer USA')
   })
 
   it('(5e) no es tu cotización ni admin/owner: deshabilitada con motivo de autoría', () => {

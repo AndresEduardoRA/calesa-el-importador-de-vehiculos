@@ -24,7 +24,7 @@ import {
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
- * Los datos de exportación de una Compra directa USA: la tarjeta (vía
+ * Los datos de exportación de una Compra dealer USA: la tarjeta (vía
  * `buildDealerCardContext`, que es lo que pinta `QuoteCard`), los grupos de pago
  * que lee el resto de Compartir y el resumen en texto.
  *
@@ -185,7 +185,7 @@ export function buildDealerCardContextFromQuote(
 }
 
 /**
- * `QuoteExportData` de una compra directa. Los grupos repiten los tres bloques
+ * `QuoteExportData` de una compra dealer. Los grupos repiten los tres bloques
  * de la tarjeta (paralelo 2 días · paralelo 7 días · oficial 4 meses); el total
  * es el del Excel (en dólar paralelo) y el oficial es la suma nominal.
  */
@@ -253,7 +253,7 @@ export function buildDealerExportData(
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
 
 /**
- * El resumen que Compartir pone en el texto de una compra directa, que no tiene
+ * El resumen que Compartir pone en el texto de una compra dealer, que no tiene
  * vehículo del que sacar datos: el contenedor, los rubros por bloque y el total.
  */
 export function buildDealerShareSummary(p: DealerCardParams): ShareSummary {
@@ -272,7 +272,7 @@ export function buildDealerShareSummary(p: DealerCardParams): ShareSummary {
 }
 
 /** El resumen de Compartir a partir de una cotización del listado. `null` si no
- * es una compra directa: ningún otro origen lo necesita (tienen vehículo). */
+ * es una compra dealer: ningún otro origen lo necesita (tienen vehículo). */
 export function dealerShareSummaryOf(
   quote: QuoteWithLinks,
 ): ShareSummary | null {

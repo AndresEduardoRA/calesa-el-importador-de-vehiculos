@@ -55,7 +55,7 @@ function quote(
   return { ...defaultDealerInputs(V1, RATES, container), ...over }
 }
 
-describe('Compra directa USA — los dorados del Excel (TCO 11,84 · TCP 12,30)', () => {
+describe('Compra dealer USA — los dorados del Excel (TCO 11,84 · TCP 12,30)', () => {
   it('20 Tn, dealer 65.000, póliza 23.000 → 109.600', () => {
     const c = computeDealerQuote(
       quote(20, { dealer_price: 65000, policy_manual_usd: 23000 }),

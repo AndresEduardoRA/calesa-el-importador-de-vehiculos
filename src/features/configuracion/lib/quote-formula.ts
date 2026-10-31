@@ -67,7 +67,7 @@ export const OFFICE_FORMULA_KEYS =
   [] as const satisfies readonly QuoteSettingKey[]
 
 /**
- * Compra directa USA (`import_source = 'dealer'`): sus ocho claves propias —
+ * Compra dealer USA (`import_source = 'dealer'`): sus ocho claves propias —
  * transporte y export híbrido POR CONTENEDOR (20 / 40 Tn), fee/tax del dealer,
  * grúa, comisión y documentación— más las de la póliza con los mismos nombres
  * que USA (las 12 compartidas y GA/IVA/ICE), en su propia serie de versiones:
@@ -109,7 +109,7 @@ export const RATE_KEYS = [
 
 /** No entran a ningún cálculo: eligen qué columna se muestra, qué opciones
  * aparecen en el header o cómo se llama cada modo. Seis ajustes por origen
- * (USA, China, Oficina y Compra directa USA) y los tres nombres globales — tocarlos no publica una fórmula N+1. */
+ * (USA, China, Oficina y Compra dealer USA) y los tres nombres globales — tocarlos no publica una fórmula N+1. */
 export const PRESENTATION_KEYS = [
   'quote_exchange_mode_usa',
   'quote_exchange_mode_china',
@@ -241,7 +241,7 @@ export type OfficeFormulaParams = Record<
   number
 >
 
-/** Compra directa USA: incompatible con `UsaFormulaParams` (le faltan las de
+/** Compra dealer USA: incompatible con `UsaFormulaParams` (le faltan las de
  * subasta y le sobran las ocho `quote_dealer_*`), así que tampoco se cruzan. */
 export type DealerFormulaParams = Record<
   (typeof DEALER_FORMULA_KEYS)[number],
@@ -616,7 +616,7 @@ export const CHINA_FIELD_META: Record<
 }
 
 /**
- * Compra directa USA. Las claves de la póliza reusan el rótulo y la
+ * Compra dealer USA. Las claves de la póliza reusan el rótulo y la
  * descripción de USA (es el mismo motor, `computeQuote`, sobre el valor
  * tabla); las ocho propias dicen de qué contenedor son cuando importa.
  */

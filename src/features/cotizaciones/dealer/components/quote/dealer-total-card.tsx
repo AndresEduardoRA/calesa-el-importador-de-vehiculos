@@ -4,7 +4,7 @@ import type { DealerComputed } from '@/features/cotizaciones/dealer/lib/build-qu
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
 /**
- * Total del cotizador Compra directa USA. Lee como el de USA
+ * Total del cotizador Compra dealer USA. Lee como el de USA
  * (`usa/components/quote/quote-total-card.tsx`), porque las columnas significan
  * lo mismo: la lectura «oficial» es la suma nominal y la «paralelo» es el total
  * en Bs expresado en dólar paralelo — el que lee el Excel, a dólar entero.

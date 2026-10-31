@@ -35,7 +35,7 @@ export type FormulaVersion =
 
 /**
  * Las versiones vigentes, una por origen. USA, China y Oficina son obligatorias
- * (sin ellas el cotizador no monta); Compra directa USA es OPCIONAL: si falta
+ * (sin ellas el cotizador no monta); Compra dealer USA es OPCIONAL: si falta
  * su versión (un despliegue del código antes que la migración 20261030120000,
  * o una versión incompleta) la opción aparece deshabilitada y los otros tres
  * siguen funcionando — precedente del 2026-09-17, cuando faltó la v1 de
@@ -77,7 +77,7 @@ function toVersion<S extends ImportSource>(
  *
  * Devuelve `null` si falta la de USA, China u Oficina, o si a alguna le falta
  * una clave de su origen: las páginas del cotizador ya tienen la tarjeta «No
- * se encontró la configuración de costos» y se reusa. La de Compra directa USA
+ * se encontró la configuración de costos» y se reusa. La de Compra dealer USA
  * no tumba nada: si falta, `dealer` vuelve `null` (ver `PublishedFormulas`). **No** se completa desde `app_settings`
  * — eso sería volver a atar USA y China a la misma columna.
  */
@@ -111,7 +111,7 @@ export async function getPublishedFormulaVersions(): Promise<PublishedFormulas |
   }
   if (!dealer) {
     console.error(
-      'getPublishedFormulaVersions: falta o está incompleta la versión publicada de dealer; la Compra directa USA queda deshabilitada',
+      'getPublishedFormulaVersions: falta o está incompleta la versión publicada de dealer; la Compra dealer USA queda deshabilitada',
     )
   }
   return { usa, china, office, dealer }

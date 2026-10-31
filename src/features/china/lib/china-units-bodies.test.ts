@@ -49,7 +49,7 @@ function code(file: string): string {
 const CARRIED_QUOTE_DELETE: Record<string, string> = {
   '20261008210000_papelera_auditoria_notas.sql':
     '  delete from public.quotes           where trash_batch_id = p_batch_id;',
-  // Compra directa USA redeclara convert_quote_to_sale (para su rama de «sólo preventa») con su UPDATE
+  // Compra dealer USA redeclara convert_quote_to_sale (para su rama de «sólo preventa») con su UPDATE
   // de siempre, intacto.
   '20261030120000_compra_directa_usa.sql':
     "  update public.quotes set kind = 'final', updated_at = now() where id = p_quote_id;",
@@ -57,7 +57,7 @@ const CARRIED_QUOTE_DELETE: Record<string, string> = {
 
 /**
  * Migraciones FUERA del plan de flujos por origen que cambian el esquema de `quotes` a propósito, con
- * la lista exacta de lo que le hacen. 20261030120000 agrega el cuarto origen (Compra directa USA,
+ * la lista exacta de lo que le hacen. 20261030120000 agrega el cuarto origen (Compra dealer USA,
  * docs/DECISIONES.md 2026-10-30): amplía el CHECK de `import_source`, suma la columna
  * `dealer_container` y sus dos CHECK. Ni triggers, ni `enforce_final_quote_edit`, ni escrituras: eso
  * lo siguen mirando las aserciones de abajo, y cualquier otro `ALTER TABLE` sobre `quotes` sigue fallando.

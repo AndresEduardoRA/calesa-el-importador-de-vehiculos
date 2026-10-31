@@ -23,7 +23,7 @@ function newQuoteHref(
   vehicle?: { id: string; name: string; lot: string } | null,
   /** URL del listado con este drawer abierto, para volver al guardar. */
   returnTo?: string,
-  /** Una Compra directa USA abre su propio cotizador con el título (sin
+  /** Una Compra dealer USA abre su propio cotizador con el título (sin
    * vehículo); el resto, el de USA como siempre. */
   dealerTitle?: string | null,
 ) {

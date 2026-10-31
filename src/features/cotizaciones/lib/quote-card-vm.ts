@@ -178,7 +178,7 @@ function convertToSaleDisabledReason(
   if (quote.kind === 'final') {
     return 'Esta cotización ya es una venta'
   }
-  // Compra directa USA: es un hecho del origen, no de quién mira — por eso va
+  // Compra dealer USA: es un hecho del origen, no de quién mira — por eso va
   // antes del chequeo de autor (el mismo texto que `convert_quote_to_sale`).
   if (quote.import_source === 'dealer') {
     return DEALER_PRELIMINARY_ONLY

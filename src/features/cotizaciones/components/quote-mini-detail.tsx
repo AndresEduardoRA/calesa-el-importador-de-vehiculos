@@ -46,7 +46,7 @@ export interface QuoteMiniDetailQuote {
   /** Sólo China (desglose) y Oficina (precio acordado − descuento); USA no los lee. */
   china_snapshot?: QuoteDetail['china_snapshot'] | undefined
   discount_usd?: number | null | undefined
-  /** Sólo Compra directa USA: el lado EE. UU. y la nacionalización. Hoy las dos
+  /** Sólo Compra dealer USA: el lado EE. UU. y la nacionalización. Hoy las dos
    * fuentes de este componente listan cotizaciones de UN vehículo y una compra
    * directa no tiene, así que no llegan; la rama existe para que, si llegan, se
    * vean con sus filas y no con las de subasta. */
@@ -64,7 +64,7 @@ export interface QuoteMiniDetailQuote {
 }
 
 /**
- * Las filas del desglose según el origen. China, Oficina y Compra directa USA
+ * Las filas del desglose según el origen. China, Oficina y Compra dealer USA
  * usan las MISMAS secciones que el Desglose del drawer
  * (`chinaAppraisalSections` / `officeAppraisalSections` /
  * `dealerAppraisalSections`): mismos conceptos y rótulos, sin un criterio

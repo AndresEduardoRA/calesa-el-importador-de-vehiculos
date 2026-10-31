@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { sqlCheckConstraint } from '../../../../test/sql-parity/catalog'
 
 /**
- * Una Compra directa USA (`import_source = 'dealer'`) no tiene vehículo: es
+ * Una Compra dealer USA (`import_source = 'dealer'`) no tiene vehículo: es
  * sólo preventa, y cuando se compra se crea el vehículo USA y la final se
  * cotiza ahí. El cotizador no ofrece «final», la acción fuerza `kind =
  * 'preliminary'` y «Convertir en venta» está deshabilitado — pero el candado
@@ -18,7 +18,7 @@ import { sqlCheckConstraint } from '../../../../test/sql-parity/catalog'
  * Lee el catálogo congelado (`test/sql-parity/schema-snapshot.json`).
  */
 
-describe('Compra directa USA: sólo preventa, sin vehículo', () => {
+describe('Compra dealer USA: sólo preventa, sin vehículo', () => {
   it('dealer es un import_source válido de quotes y de quote_formula_versions', () => {
     expect(
       sqlCheckConstraint('quotes_import_source_check').definition,

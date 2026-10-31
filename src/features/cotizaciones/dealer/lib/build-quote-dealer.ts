@@ -11,7 +11,7 @@ import {
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 
 /**
- * Motor de la Compra directa USA (`import_source = 'dealer'`): un vehículo que
+ * Motor de la Compra dealer USA (`import_source = 'dealer'`): un vehículo que
  * se compra directo a un dealer en EE. UU. (hoja COTIZACIÓN del Excel oficial,
  * filas 80-111). Sin vehículo vinculado y sólo preventa.
  *
@@ -222,7 +222,7 @@ export function computeDealerQuote(i: DealerInputs): DealerComputed {
     i.blue_dollar > 0 ? Math.round(totalBobExact / i.blue_dollar) : 0
 
   // Las constantes que congela el motor USA, menos la cuenta especial (no
-  // existe en una compra directa).
+  // existe en una compra dealer).
   const {
     special_usa_account: _special,
     special_usa_account_enabled: _specialEnabled,
@@ -249,7 +249,7 @@ export function computeDealerQuote(i: DealerInputs): DealerComputed {
   }
 }
 
-/** Vínculos y presentación de la cotización. No hay `kind`: una compra directa
+/** Vínculos y presentación de la cotización. No hay `kind`: una compra dealer
  * es siempre preventa. Ni vehículo: no tiene. */
 export interface DealerLinks {
   lead_id?: string | null
@@ -260,15 +260,15 @@ export interface DealerLinks {
 }
 
 /**
- * La fila de `public.quotes` de una compra directa. Insert y update comparten
+ * La fila de `public.quotes` de una compra dealer. Insert y update comparten
  * esta única función, igual que Oficina y China.
  *
- * A diferencia de Oficina, la lista es LARGA a propósito: una compra directa
+ * A diferencia de Oficina, la lista es LARGA a propósito: una compra dealer
  * reusa las columnas de USA con el mismo concepto (`auction` = precio del
  * dealer, `fob_or_msrp` = valor tabla, fees, transferencia, grúa, transporte,
  * export híbrido, comisión, documentación), así que tiene que escribir cada
  * una —sus defaults son valores de subasta— y dejar en 0 la garantía de
- * participación, que en una compra directa no existe. Con póliza manual, las
+ * participación, que en una compra dealer no existe. Con póliza manual, las
  * columnas de impuestos quedan en `NULL`: nadie tiene que sumar impuestos que
  * no se cobraron.
  */
@@ -340,7 +340,7 @@ export function dealerQuoteError(
   links: DealerLinks,
 ): string | null {
   if ((links.title ?? '').trim() === '') {
-    return 'Poné un título: es lo único que identifica al vehículo de una compra directa.'
+    return 'Poné un título: es lo único que identifica al vehículo de una compra dealer.'
   }
   if (!isDealerContainer(i.container)) {
     return 'El contenedor tiene que ser de 20 o de 40 Tn.'
@@ -390,7 +390,7 @@ export function dealerQuoteError(
 }
 
 /**
- * La nacionalización de una compra directa ya guardada: la del snapshot (manual
+ * La nacionalización de una compra dealer ya guardada: la del snapshot (manual
  * o por fórmula). Si una fila no la trajera, impuestos + despacho — con póliza
  * manual esas columnas son NULL, por eso el snapshot manda.
  */
@@ -414,7 +414,7 @@ export function storedDealerPolicyManual(row: {
   return snap?.['policy_manual'] === true
 }
 
-/** `true` si la compra directa guardada tiene el export híbrido quitado (el
+/** `true` si la compra dealer guardada tiene el export híbrido quitado (el
  * vehículo no es híbrido ni eléctrico). */
 export function storedDealerHybridRemoved(row: {
   constants_snapshot: unknown

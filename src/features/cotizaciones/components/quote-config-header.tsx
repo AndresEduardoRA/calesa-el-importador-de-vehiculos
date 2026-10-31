@@ -39,23 +39,23 @@ const SOURCE_OPTIONS = [
     // la página 15 px a 390 px de ancho): ahí va el corto.
     label: (
       <span className="flex items-center gap-1.5 text-center leading-tight">
-        <span className="sm:hidden">Directa USA</span>
+        <span className="sm:hidden">Dealer USA</span>
         <span className="hidden whitespace-nowrap sm:inline">
-          Compra directa USA
+          Compra dealer USA
         </span>
       </span>
     ),
   },
 ] as const satisfies readonly { value: ImportSource; label: React.ReactNode }[]
 
-/** Sin versión publicada de su fórmula, Compra directa USA se ve pero no se
+/** Sin versión publicada de su fórmula, Compra dealer USA se ve pero no se
  * elige (los otros tres orígenes siguen funcionando). */
 const DEALER_UNAVAILABLE =
-  'Falta publicar la fórmula de Compra directa USA en Configuración → Cotización.'
+  'Falta publicar la fórmula de Compra dealer USA en Configuración → Cotización.'
 
 /**
  * Controles de nivel superior de la cotización (encabezado de la zona
- * central): modo USA/China/Oficina/Compra directa USA, tipo de cambio (paralelo/oficial/ambos en
+ * central): modo USA/China/Oficina/Compra dealer USA, tipo de cambio (paralelo/oficial/ambos en
  * USA y Oficina; los cuatro modos también en China, vía
  * `exchangeModeOptions(source)`) y total en bolivianos. Las opciones del
  * selector se filtran con la configuración de ese origen; los XCell de las

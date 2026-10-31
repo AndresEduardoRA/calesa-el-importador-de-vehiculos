@@ -134,7 +134,7 @@ export default async function NuevoPage({
         }
       : undefined
 
-  // Compra directa USA: título, cliente y —en «Cotizar de nuevo»— los montos
+  // Compra dealer USA: título, cliente y —en «Cotizar de nuevo»— los montos
   // de la cotización de origen (`buildDealerPrefillParams`).
   const dealerPrefill: DealerPrefill | undefined =
     sp.source === 'dealer'

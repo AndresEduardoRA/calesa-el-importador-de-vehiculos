@@ -283,7 +283,7 @@ export type QuoteKind = 'preliminary' | 'final'
  * - `china`  — importación desde China (motor `build-quote-china`).
  * - `office` — venta en plaza a precio cerrado (motor `build-quote-office`):
  *   precio acordado − descuento, sin GA/IVA/ICE ni flete.
- * - `dealer` — Compra directa USA (motor `build-quote-dealer`, 20261030120000):
+ * - `dealer` — Compra dealer USA (motor `build-quote-dealer`, 20261030120000):
  *   un vehículo comprado a un dealer en EE. UU., sin vehículo vinculado y sólo
  *   preventa.
  */

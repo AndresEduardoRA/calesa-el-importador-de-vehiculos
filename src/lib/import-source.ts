@@ -29,7 +29,7 @@ const LABELS = {
   usa: 'USA',
   china: 'China',
   office: 'Oficina',
-  dealer: 'Compra directa USA',
+  dealer: 'Compra dealer USA',
 } as const satisfies Record<ImportSource, string>
 
 /**
@@ -38,7 +38,7 @@ const LABELS = {
  * que "USA" y "China" no se vieran idénticos. Ya existen, y encima resuelven el
  * modo oscuro (los tokens `-ink`), cosa que la copia a mano no hacía.
  *
- * Compra directa USA va SIN color (`badge` a secas): no es subasta, así que no
+ * Compra dealer USA va SIN color (`badge` a secas): no es subasta, así que no
  * lleva el cobre de USA, y tampoco el gris relleno de Oficina. El rótulo dice
  * «USA» igual.
  */

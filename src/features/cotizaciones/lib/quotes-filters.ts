@@ -36,7 +36,7 @@ export const QUOTE_FILTER_PARAMS = {
 /** `quotes.status` es `text`, pero la app solo escribe estos dos valores. */
 export const QUOTE_STATUS_VALUES = ['active', 'invalid'] as const
 export const QUOTE_KIND_VALUES = ['preliminary', 'final'] as const
-/** Los cuatro orígenes; «USA» del filtro es subasta, y Compra directa USA
+/** Los cuatro orígenes; «USA» del filtro es subasta, y Compra dealer USA
  * tiene su propia opción (no se mezclan). */
 export const QUOTE_IMPORT_SOURCES = IMPORT_SOURCES
 

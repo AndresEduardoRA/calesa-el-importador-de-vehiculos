@@ -106,7 +106,7 @@ function buildLinkedVehicleText(
 }
 
 /**
- * Texto de una cotización sin vehículo (Compra directa USA): el título que
+ * Texto de una cotización sin vehículo (Compra dealer USA): el título que
  * puso el asesor, el contenedor, los rubros con el total y el asesor. Nada de
  * URL, lote ni subasta.
  */

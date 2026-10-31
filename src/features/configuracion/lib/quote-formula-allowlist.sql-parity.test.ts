@@ -17,7 +17,7 @@ import {
  * `readFormulaParams`. Si divergen, o el editor ofrece una clave que la base
  * rechaza al guardar, o la base acepta una que ningún motor lee.
  *
- * Hasta Compra directa USA (20261030120000) el `else` de la allowlist caía en
+ * Hasta Compra dealer USA (20261030120000) el `else` de la allowlist caía en
  * Oficina (array vacío): un origen nuevo sin su rama no daba error, rechazaba
  * todo en silencio. Ahora cada origen tiene su `when` y este test los fija.
  *

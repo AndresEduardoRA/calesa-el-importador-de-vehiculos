@@ -18,7 +18,7 @@ export type SaveDealerQuoteResult =
   { id: string; error?: undefined } | { id?: undefined; error: string }
 
 /**
- * Crea una Compra directa USA. Mismo orden que Oficina y China: sesión →
+ * Crea una Compra dealer USA. Mismo orden que Oficina y China: sesión →
  * validación → versión de fórmula de ESTE origen → recálculo en el servidor
  * (no confía en el total del cliente) → insert.
  *
@@ -82,11 +82,11 @@ export type UpdateDealerQuoteResult =
   { ok: true; error?: undefined } | { ok?: undefined; error: string }
 
 /**
- * Edita una Compra directa USA. Comparte `dealerQuoteRow` con el alta: es la
+ * Edita una Compra dealer USA. Comparte `dealerQuoteRow` con el alta: es la
  * lista exacta de columnas que escribe este origen.
  *
  * El `.eq('import_source', 'dealer')` no es decorativo: sin él, un id de una
- * cotización USA convertiría esa fila en una compra directa. Y `.select()` +
+ * cotización USA convertiría esa fila en una compra dealer. Y `.select()` +
  * `maybeSingle()` detecta el UPDATE de cero filas (no es el autor, o se fue a
  * la papelera) que PostgREST devuelve sin error — `quoteUpdateMissReason` dice
  * cuál de los dos.

@@ -117,7 +117,7 @@ describe.each(ORIGENES)(
 )
 
 describe('defaultSampleUnit', () => {
-  it('Compra directa USA arranca con el contenedor de 20 Tn, el precio y el valor tabla', () => {
+  it('Compra dealer USA arranca con el contenedor de 20 Tn, el precio y el valor tabla', () => {
     expect(defaultSampleUnit('dealer')).toEqual({
       container: 20,
       dealer_price: 65000,

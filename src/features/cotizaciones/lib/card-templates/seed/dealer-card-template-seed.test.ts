@@ -8,7 +8,7 @@ import { readMigration } from '../../../../../../test/sql-parity/catalog'
 import { DEALER_CARD_TEMPLATE_V1, DEALER_CARD_TEMPLATE_V2 } from './dealer'
 
 /**
- * La v1 y la v2 de la tarjeta de Compra directa USA vive en TRES lugares que tienen que
+ * La v1 y la v2 de la tarjeta de Compra dealer USA vive en TRES lugares que tienen que
  * moverse juntos: el TypeScript (`seed/dealer.ts`, lo que edita quien toca la
  * plantilla y lo que usan los tests y el golden), la migración que la inserta
  * en producción (`20261030130000_tarjeta_compra_directa_usa.sql`) y el espejo
@@ -57,7 +57,7 @@ function seedRow(id: string, version: string, status: string): unknown {
   return JSON.parse(match[1] as string)
 }
 
-describe('las versiones de la tarjeta de Compra directa USA', () => {
+describe('las versiones de la tarjeta de Compra dealer USA', () => {
   it('v1: la migración, el espejo del seed y el TypeScript llevan la misma definición', () => {
     const fromTs = JSON.parse(JSON.stringify(DEALER_CARD_TEMPLATE_V1))
     expect(

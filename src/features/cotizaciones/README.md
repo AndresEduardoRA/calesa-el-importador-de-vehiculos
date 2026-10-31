@@ -11,11 +11,11 @@ Cotizador de vehículos con **cuatro orígenes** (`quotes.import_source`):
 - **`office`** — **venta en plaza a precio cerrado**: el vehículo ya está en
   Bolivia, publicado en el catálogo Oficina. Precio acordado − descuento, y
   nada más. Sin FOB, sin flete, sin CIF, sin GA/IVA/ICE, sin póliza.
-- **`dealer`** — **Compra directa USA**: un vehículo que se compra directo a
+- **`dealer`** — **Compra dealer USA**: un vehículo que se compra directo a
   un dealer en EE. UU. (hoja COTIZACIÓN del Excel oficial, filas 80-111). Sin
   vehículo vinculado —sólo un título— y **sólo preventa**: cuando se compra, se
   crea el vehículo USA y la final se cotiza ahí. Ver
-  [Compra directa USA](#compra-directa-usa-dealer).
+  [Compra dealer USA](#compra-directa-usa-dealer).
 
 Lo guarda como una `quote` y lo lista con historial, comentarios/moderación,
 favoritos y adjuntos. Es la feature más grande del proyecto; está partida en
@@ -106,7 +106,7 @@ cotizaciones/
 │   ├── hooks/use-office-quote.ts
 │   ├── lib/                     #   build-quote-office(.export-data)
 │   └── types.ts                 #   OfficePrefill, OfficeState
-└── dealer/                      # subdominio Compra directa USA (sin vehículo, sólo preventa)
+└── dealer/                      # subdominio Compra dealer USA (sin vehículo, sólo preventa)
     ├── actions.ts               #   saveDealerQuote, updateDealerQuote (también fijan la plantilla de tarjeta)
     ├── components/quote/        #   index (cotizador, alta y edición) + advanced-dealer-config («avanzado») + dealer-total-card
     ├── hooks/use-dealer-quote.ts
@@ -139,7 +139,7 @@ que delegan en `queries/` (nunca consultan Supabase directo):
   wizard `usa/`, `china/`, `office/` o `dealer/` con un `switch` exhaustivo. Si
   falta `settings` **o** la fórmula publicada de USA, China u Oficina, la
   página muestra una tarjeta en vez de calcular con números inventados; la de
-  Compra directa USA es opcional (sin ella, esa opción se ve deshabilitada).
+  Compra dealer USA es opcional (sin ella, esa opción se ve deshabilitada).
 - **`depreciacion/page.tsx` (editor)**: ruta propia, solo admin/owner
   (`requireRole`). `getDepreciationFactorRows(true)` (incluye inactivas) +
   `DepreciationTableEditor`; el enlace desde `nuevo/page.tsx` sale de la
@@ -571,7 +571,7 @@ sí: la tarjeta de exportación (`buildOfficeExportData`), la tasación del draw
 necesita**: solo pinta bolivianos en modo `both`, y ahí el TC de display ya es el
 paralelo, o sea la columna.
 
-## Compra directa USA (`dealer`)
+## Compra dealer USA (`dealer`)
 
 Un vehículo que se compra **directo a un dealer en EE. UU.** (hoja COTIZACIÓN
 del Excel oficial, filas 80-111). No hay lote ni vehículo cargado: el título es
@@ -662,7 +662,7 @@ en dos orígenes vive en **dos series de versiones distintas**; compartir el nom
 valor. Dealer no lee **ninguna** clave de otro origen: su v1 copió una sola vez 15 valores de la USA
 publicada (migración `20261030120000`) y desde ahí cada serie se publica sola.
 
-| Grupo                       | USA (21)                                                                                                                                 | China (21)                                                                                          | Compra directa USA (23)                                                                           |
+| Grupo                       | USA (21)                                                                                                                                 | China (21)                                                                                          | Compra dealer USA (23)                                                                            |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Propias del origen          | `quote_commission`, `_documentation`, `_fees_percent`, `_hybrid_export_cost`, `_special_usa_account`, `_participation_guarantee_percent` | seis `quote_china_*` (exportación, grúa, desconsolidación, transporte terrestre, comisión, ingreso) | ocho `quote_dealer_*` (transporte y export híbrido ×20/40 Tn, fee, grúa, comisión, documentación) |
 | Impuestos                   | `quote_ga_percent`, `_iva_percent`, `_ice_percent`                                                                                       | `quote_china_ga_percent`, `_iva_percent`, `_ice_percent`                                            | `quote_ga_percent`, `_iva_percent`, `_ice_percent` (serie propia)                                 |
@@ -732,7 +732,7 @@ Las listas literales de orígenes salen de `IMPORT_SOURCES`
   `pnpm gen:types`. Añadirlo también al snapshot y al export-data si debe verse
   en la imagen compartible.
 - **Nuevo origen de cotización** (el checklist que destiló agregar `office`, y
-  que Compra directa USA corrigió; se escribe acá porque descubrirlo a mano
+  que Compra dealer USA corrigió; se escribe acá porque descubrirlo a mano
   costó una fase entera de exploración las dos veces). Empezar por el tipo
   (paso 2): el compilador marca casi todo lo demás.
 
@@ -846,7 +846,7 @@ Las listas literales de orígenes salen de `IMPORT_SOURCES`
 - **Nuevo valor por defecto editable desde el wizard**: la clave a
   `QUOTE_SETTING_TYPES` (`configuracion/lib/quote-settings.ts`),
   **clasificarla** en uno de los seis conjuntos de
-  `configuracion/lib/quote-formula.ts` —USA, China, Oficina, Compra directa
+  `configuracion/lib/quote-formula.ts` —USA, China, Oficina, Compra dealer
   USA, tipo de cambio o presentación; si no, la guarda de exhaustividad deja de compilar a propósito,
   para que nadie agregue una clave sin decidir si se versiona—, la misma clave
   en el allowlist de `validate_quote_formula_params` (SQL, que es el candado
@@ -950,7 +950,7 @@ Dos cosas que conviene saber antes de tocar esto:
 ### Con qué versión calcula el wizard, y cuál se guarda
 
 `getPublishedFormulaVersions()` (`queries/formula-versions.ts`) baja las
-versiones publicadas (la de Compra directa USA, opcional) por props hasta `QuoteDefaultsProvider`, junto a
+versiones publicadas (la de Compra dealer USA, opcional) por props hasta `QuoteDefaultsProvider`, junto a
 `settings`. De ahí salen los `default*Inputs`; `app_settings` sólo aporta lo que
 no se versiona: los dos tipos de cambio, el modo de presentación y las
 preferencias visuales del editor.

@@ -216,12 +216,12 @@ console.log(
     ` (CIF ${chinaBase.poliza.computed_cif} → ${chinaProbe.poliza.computed_cif}) y USA sigue con flete ${usaBase.breakdown.freight}`,
 )
 
-// ── C · Compra directa USA (20261030120000) ──────────────────────────────────
+// ── C · Compra dealer USA (20261030120000) ──────────────────────────────────
 // No tiene columnas en app_settings (sus ocho claves nacieron versionadas), así
 // que no hay paridad versión ↔ app_settings que medir: se mide que la v1
 // publicada esté completa, que dé los defaults de la hoja COTIZACIÓN por
 // contenedor, y que su póliza calcule con SUS params y no con los de USA.
-console.log('\nC · Compra directa USA\n')
+console.log('\nC · Compra dealer USA\n')
 
 const dealerVersion = published.get('dealer')
 const dealerParams = dealerVersion

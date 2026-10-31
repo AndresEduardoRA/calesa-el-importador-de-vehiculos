@@ -19,7 +19,7 @@ import { DEALER_CARD_VARIABLES } from './dealer'
  * contrato hecho código.
  */
 
-// La función se redefinió al sumar Compra directa USA: la que manda es la última.
+// La función se redefinió al sumar Compra dealer USA: la que manda es la última.
 const MIGRATION_PATH = path.resolve(
   import.meta.dirname,
   '../../../../../supabase/migrations/20261030130000_tarjeta_compra_directa_usa.sql',

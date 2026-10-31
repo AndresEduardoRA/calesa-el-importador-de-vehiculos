@@ -8,7 +8,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Compra directa USA (`import_source = 'dealer'`): el cotizador de punta a punta —el primer spec
+ * Compra dealer USA (`import_source = 'dealer'`): el cotizador de punta a punta —el primer spec
  * que llena un cotizador en vez de sembrar la cotización por SQL—, con los dos dorados de la
  * hoja COTIZACIÓN del Excel oficial (TCO 11,84 · TCP 12,30, póliza manual):
  *
@@ -26,7 +26,7 @@ import {
 
 const SHOTS = 'e2e/.screenshots/cotizacion-compra-directa'
 const PRELIMINARY_ONLY =
-  'Una compra directa USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.'
+  'Una compra dealer USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.'
 
 test.beforeAll(() => cleanupCompraDirecta())
 test.afterAll(() => cleanupCompraDirecta())
@@ -46,9 +46,9 @@ function totalCard(page: Page): Locator {
 
 async function openDealer(page: Page) {
   await page.goto('/cotizaciones/nuevo?source=dealer')
-  // «Compra directa USA» desde `sm`; en celular el rótulo corto «Directa USA».
+  // «Compra dealer USA» desde `sm`; en celular el rótulo corto «Dealer USA».
   await expect(
-    page.getByRole('radio', { name: /directa USA$/i }),
+    page.getByRole('radio', { name: /dealer USA$/i }),
   ).toHaveAttribute('aria-checked', 'true')
 }
 
@@ -89,7 +89,7 @@ async function listCard(page: Page, title: string): Promise<Locator> {
   return card
 }
 
-test.describe('Compra directa USA — los dorados del Excel', () => {
+test.describe('Compra dealer USA — los dorados del Excel', () => {
   test('20 Tn: 109.600 en el cotizador, la card y el drawer; preventa sin vehículo', async ({
     page,
   }) => {
@@ -120,7 +120,7 @@ test.describe('Compra directa USA — los dorados del Excel', () => {
     await expect(drawer).toContainText('$109,600')
     await expect(drawer).toContainText(/Total \(paralelo\)/i)
     await expect(drawer).not.toContainText('Remate')
-    // Compartir y Editar ya funcionan en una compra directa.
+    // Compartir y Editar ya funcionan en una compra dealer.
     await expect(
       drawer.getByRole('button', { name: /Compartir/ }),
     ).toBeEnabled()
@@ -150,7 +150,7 @@ test.describe('Compra directa USA — los dorados del Excel', () => {
     await page.keyboard.press('Escape')
     const card = await listCard(page, title)
     await expect(card).toContainText('$109,600')
-    await expect(card).toContainText('Compra directa USA')
+    await expect(card).toContainText('Compra dealer USA')
     const convert = card.getByRole('button', { name: 'Convertir en venta' })
     await expect(convert).toBeDisabled()
     await expect(convert).toHaveAttribute('title', PRELIMINARY_ONLY)
@@ -193,7 +193,7 @@ test.describe('Compra directa USA — los dorados del Excel', () => {
   })
 })
 
-/** Crea una compra directa por el cotizador y devuelve su id (de `?quote=`). */
+/** Crea una compra dealer por el cotizador y devuelve su id (de `?quote=`). */
 async function createQuote(
   page: Page,
   q: { title: string; container: 20 | 40; price: number; policy: number },
@@ -269,7 +269,7 @@ async function shootFullCard(page: Page, tarjeta: Locator, file: string) {
   await page.locator('#shot-host').evaluate((el) => el.remove())
 }
 
-test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
+test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
   test('20 Tn: la tarjeta del Excel, el texto con los rubros y el total, y las fotos vacías', async ({
     page,
   }) => {
@@ -411,7 +411,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
     await expect(modal.locator('textarea').first()).not.toHaveValue(/Export/)
   })
 
-  test('el editor /compartir/[id] abre con la tarjeta de la compra directa', async ({
+  test('el editor /compartir/[id] abre con la tarjeta de la compra dealer', async ({
     page,
   }) => {
     const title = `${COMPRA_DIRECTA_PREFIX} editor ${Date.now()}`
@@ -429,7 +429,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
     await expect(page.getByText('$109,600').first()).toBeVisible()
   })
 
-  test('tasación: el informe abre con las secciones de la compra directa', async ({
+  test('tasación: el informe abre con las secciones de la compra dealer', async ({
     page,
   }) => {
     const title = `${COMPRA_DIRECTA_PREFIX} tasación ${Date.now()}`
@@ -449,7 +449,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
     ).toBeVisible()
     const p1 = page.getByTestId('appraisal-page-1')
     await expect(p1).toContainText('$109,600')
-    await expect(p1).toContainText('Compra directa USA')
+    await expect(p1).toContainText('Compra dealer USA')
     await p1.screenshot({ path: `${SHOTS}/tasacion-p1.png` })
     const p2 = page.getByTestId('appraisal-page-2')
     await expect(p2).toContainText('Precio del dealer')
@@ -459,7 +459,7 @@ test.describe('Compra directa USA — tarjeta, Compartir y tasación', () => {
   })
 })
 
-test.describe('Compra directa USA — editar y cotizar de nuevo', () => {
+test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
   test('editar recalcula con los montos guardados y mantiene el tipo de cambio', async ({
     page,
   }) => {
@@ -490,7 +490,7 @@ test.describe('Compra directa USA — editar y cotizar de nuevo', () => {
     ).toBeVisible()
     // El selector de origen no cambia una cotización ya guardada.
     await expect(
-      page.getByRole('radio', { name: /directa USA$/i }),
+      page.getByRole('radio', { name: /dealer USA$/i }),
     ).toHaveAttribute('aria-checked', 'true')
 
     // dealer 70.000: 70.000 + fee 7.000 + giro 3.080 + 1.200 + 9.000 + 1.200 + 1.000 + 700
@@ -531,7 +531,7 @@ test.describe('Compra directa USA — editar y cotizar de nuevo', () => {
 
     await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
     await expect(
-      page.getByRole('radio', { name: /directa USA$/i }),
+      page.getByRole('radio', { name: /dealer USA$/i }),
     ).toHaveAttribute('aria-checked', 'true')
     await expect(
       page.getByRole('textbox', { name: 'Vehículo (título)' }),
@@ -574,7 +574,7 @@ test.describe('Compra directa USA — editar y cotizar de nuevo', () => {
     await page.getByRole('dialog').last().getByTitle('Cotizar de nuevo').click()
     await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
     await expect(
-      page.getByRole('radio', { name: /directa USA$/i }),
+      page.getByRole('radio', { name: /dealer USA$/i }),
     ).toHaveAttribute('aria-checked', 'true')
     await expect(
       page.getByText('No aplica: no es híbrido ni eléctrico'),
@@ -583,7 +583,7 @@ test.describe('Compra directa USA — editar y cotizar de nuevo', () => {
   })
 })
 
-test.describe('Compra directa USA — el cotizador', () => {
+test.describe('Compra dealer USA — el cotizador', () => {
   test('quitar el export híbrido baja 1.200 (108.400) y ↺ lo devuelve', async ({
     page,
   }) => {
@@ -647,7 +647,7 @@ test.describe('Compra directa USA — el cotizador', () => {
     page,
   }) => {
     await page.goto('/cotizaciones/nuevo')
-    for (const name of ['China', 'Oficina', 'Compra directa USA', 'USA']) {
+    for (const name of ['China', 'Oficina', 'Compra dealer USA', 'USA']) {
       const radio = page.getByRole('radio', { name, exact: true })
       await radio.click()
       await expect(radio).toHaveAttribute('aria-checked', 'true')
@@ -672,7 +672,7 @@ test.describe('Compra directa USA — el cotizador', () => {
   })
 })
 
-test.describe('Compra directa USA — estructura de USA y «avanzado» propio', () => {
+test.describe('Compra dealer USA — estructura de USA y «avanzado» propio', () => {
   // Lo que publica un ⚙ en estos tests se deshace: dealer vuelve a su v1 y USA a la que tenía.
   let usaVersion = 0
   test.beforeAll(() => {
@@ -804,13 +804,13 @@ test.describe('Compra directa USA — estructura de USA y «avanzado» propio', 
       .click()
     await expect(
       page.getByRole('heading', {
-        name: /Valor por defecto — Flete marítimo · Compra directa USA/,
+        name: /Valor por defecto — Flete marítimo · Compra dealer USA/,
       }),
     ).toBeVisible()
     await page.getByLabel('Nuevo valor por defecto').fill(String(newFlete))
     await page.getByRole('button', { name: 'Guardar por defecto' }).click()
     await expect(
-      page.getByText(/Flete marítimo actualizado en Compra directa USA/),
+      page.getByText(/Flete marítimo actualizado en Compra dealer USA/),
     ).toBeVisible()
 
     expect(readPublishedFormulaParam('dealer', 'quote_flete')).toEqual({
@@ -843,12 +843,12 @@ test.describe('Compra directa USA — estructura de USA y «avanzado» propio', 
   })
 })
 
-test('configuración: la fórmula de Compra directa USA se edita en /configuracion/cotizacion', async ({
+test('configuración: la fórmula de Compra dealer USA se edita en /configuracion/cotizacion', async ({
   page,
 }) => {
   await page.goto('/configuracion/cotizacion')
   await page
-    .getByRole('button', { name: 'Compra directa USA', exact: true })
+    .getByRole('button', { name: 'Compra dealer USA', exact: true })
     .click()
   await expect(
     page.getByRole('spinbutton', { name: 'Transporte · 20 Tn', exact: true }),

@@ -27,7 +27,7 @@ import {
 import type { QuoteDetail, QuoteWithLinks } from '@/features/cotizaciones/types'
 
 /**
- * La compra directa de punta a punta SIN base: el motor arma la fila, y de esa
+ * La compra dealer de punta a punta SIN base: el motor arma la fila, y de esa
  * fila salen la tarjeta, el texto de Compartir, la tasación y el prefill de
  * «Cotizar de nuevo»/Editar. Los totales son los dos dorados del Excel (TCO 11,84
  * · TCP 12,30, póliza manual).
@@ -94,7 +94,7 @@ const golden40: DealerInputs = {
   hybrid_export_cost: null,
 }
 
-describe('la tarjeta de una compra directa', () => {
+describe('la tarjeta de una compra dealer', () => {
   it('lee los números de la fila: contenedor, rubros, nacionalización y total', () => {
     const p = dealerCardParamsFromQuote(quoteOf(golden20), {
       title: 'X',

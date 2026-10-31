@@ -73,7 +73,7 @@ export function useShareLinkedVehicle<Q extends LinkRef & QuoteWithLinks>(
   }, [requested, key, import_source, catalog_vehicle_id, office_vehicle_id])
 
   const value = loaded?.key === key ? loaded.value : null
-  // Compra directa USA no tiene vehículo: su texto sale del resumen de la
+  // Compra dealer USA no tiene vehículo: su texto sale del resumen de la
   // propia cotización (contenedor, rubros y total).
   const shareQuote = useMemo(
     () => ({

@@ -45,7 +45,7 @@ type RateKey = (typeof RATE_KEYS)[number]
 /**
  * Campo de `QuoteInputs` / `ChinaInputs` / `DealerInputs` que alimenta una fila
  * de la unidad de ejemplo. La grilla las aplica como
- * `{ ...defaultInputs(values, rates), ...sample }`. En Compra directa USA el
+ * `{ ...defaultInputs(values, rates), ...sample }`. En Compra dealer USA el
  * contenedor además elige qué transporte y qué export híbrido entran.
  */
 export type SampleUnitField =
@@ -89,7 +89,7 @@ export type ComputedValueName =
   | 'total_bob'
   | 'usa_side_costs'
   | 'china_side_costs'
-  // Compra directa USA (`DealerComputed`)
+  // Compra dealer USA (`DealerComputed`)
   | 'usa_side_usd'
   | 'nationalization_usd'
   | 'total_usd_blue'
@@ -122,7 +122,7 @@ export interface FormulaSampleRow extends FormulaRowBase {
   sampleField: SampleUnitField
   defaultValue: number
   /** Con opciones, la celda es un selector y no un monto (el contenedor de
-   * Compra directa USA). */
+   * Compra dealer USA). */
   options?: readonly { value: number; label: string }[]
 }
 
@@ -186,7 +186,7 @@ const RATE_BAND: FormulaBand = {
 
 /**
  * Banda CIF. `base` es la fila de la unidad de ejemplo de la que arranca todo:
- * el valor de tabla en USA y en Compra directa USA, la compra en China.
+ * el valor de tabla en USA y en Compra dealer USA, la compra en China.
  */
 function cifBand(base: {
   id: 'tabla' | 'compra'
@@ -827,7 +827,7 @@ export const CHINA_FORMULA_BANDS: readonly FormulaBand[] = [
  * tampoco le dibuja filas. */
 export const OFFICE_FORMULA_BANDS: readonly FormulaBand[] = []
 
-// ── Compra directa USA ──────────────────────────────────────────────────────
+// ── Compra dealer USA ──────────────────────────────────────────────────────
 
 /**
  * Hoja COTIZACIÓN del Excel oficial, filas 80-111. La póliza es la de USA (CIF,

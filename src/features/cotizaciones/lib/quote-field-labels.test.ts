@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { quoteFieldLabel } from '@/features/cotizaciones/lib/quote-field-labels'
 
 describe('quoteFieldLabel', () => {
-  it('una compra directa no habla de subasta', () => {
+  it('una compra dealer no habla de subasta', () => {
     expect(quoteFieldLabel('auction', 'dealer')).toBe('Precio del dealer')
     expect(quoteFieldLabel('fob_or_msrp', 'dealer')).toBe('Valor tabla')
     expect(quoteFieldLabel('computed_fees', 'dealer')).toBe(
@@ -16,7 +16,7 @@ describe('quoteFieldLabel', () => {
     expect(quoteFieldLabel('fob_or_msrp', 'china')).toBe('FOB / compra')
   })
 
-  it('lo que no cambia de nombre vale igual en una compra directa', () => {
+  it('lo que no cambia de nombre vale igual en una compra dealer', () => {
     expect(quoteFieldLabel('crane', 'dealer')).toBe('Grúa')
     expect(quoteFieldLabel('dealer_container', 'dealer')).toBe(
       'Contenedor (Tn)',

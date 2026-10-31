@@ -313,7 +313,7 @@ export function QuoteQuickDrawerBody({
           {...(quote.import_source === 'dealer'
             ? {
                 noVehicleLabel:
-                  'Compra directa USA: sin vehículo hasta que se compre',
+                  'Compra dealer USA: sin vehículo hasta que se compre',
               }
             : {})}
           linkedVehicle={resolveLinkedVehicle(quote, {

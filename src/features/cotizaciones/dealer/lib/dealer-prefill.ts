@@ -11,7 +11,7 @@ import {
 import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
 
 /**
- * «Cotizar de nuevo» y Editar de una Compra directa USA, de punta a punta por
+ * «Cotizar de nuevo» y Editar de una Compra dealer USA, de punta a punta por
  * `URLSearchParams`: `buildDealerPrefillParams` (cotización → URL),
  * `dealerPrefillFromParams` (URL → estado del cotizador) y
  * `buildDealerEditPrefill` (los dos juntos, para la pantalla de editar).

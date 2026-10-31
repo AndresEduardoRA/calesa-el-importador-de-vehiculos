@@ -8,7 +8,7 @@ import type { QuoteCardDefinition } from '@/features/share/quote-card-definition
  * paralelo 7 días · oficial 4 meses) y el total en dólares.
  *
  * Mismo aspecto que la tarjeta USA (es la misma hoja y la misma familia de
- * cotización), sin lo que una compra directa no tiene: ni remate, ni cuenta
+ * cotización), sin lo que una compra dealer no tiene: ni remate, ni cuenta
  * especial, ni garantía de participación. El título del contenedor sale de un
  * `lookup` sobre `container`.
  */

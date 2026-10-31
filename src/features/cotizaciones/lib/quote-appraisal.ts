@@ -402,7 +402,7 @@ export function buildOfficeAppraisalData(
 }
 
 /**
- * Las secciones del desglose de una Compra directa USA, desde sus columnas (las
+ * Las secciones del desglose de una Compra dealer USA, desde sus columnas (las
  * de USA con el mismo concepto) y `constants_snapshot`. Una sola fuente para el
  * Desglose del drawer y el mini-desglose, como China y Oficina.
  */
@@ -480,7 +480,7 @@ export function dealerAppraisalSections(
   ]
 }
 
-/** Compra directa USA — desde sus columnas, que leen como USA: el total
+/** Compra dealer USA — desde sus columnas, que leen como USA: el total
  * paralelo es el del Excel y el «oficial» es la suma nominal. */
 export function buildDealerAppraisalData(
   quote: QuoteDetail,
@@ -489,7 +489,7 @@ export function buildDealerAppraisalData(
   return {
     quoteId: quote.id,
     title: (quote.title ?? 'Cotización').toUpperCase(),
-    vehicleTypeLabel: 'Compra directa USA',
+    vehicleTypeLabel: 'Compra dealer USA',
     kindLabel: KIND_LABEL[quote.kind] ?? quote.kind,
     statusLabel: STATUS_LABEL[quote.status] ?? quote.status,
     statusClass: STATUS_CLASS[quote.status] ?? 'badge',
@@ -523,7 +523,7 @@ export function buildDealerAppraisalData(
  * Elige el armador según el origen. Un `switch` exhaustivo en un solo lugar en
  * vez de cuatro ternarios (card, drawer, panel de acciones, historial del
  * lead) que caían en USA con cualquier origen que no conocían — hasta Compra
- * directa USA, que habría salido con las filas de subasta.
+ * dealer USA, que habría salido con las filas de subasta.
  */
 export function appraisalForQuote(
   quote: QuoteDetail,

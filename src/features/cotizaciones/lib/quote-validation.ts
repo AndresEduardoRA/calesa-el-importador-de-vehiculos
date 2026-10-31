@@ -51,7 +51,7 @@ export function assertFinalVehicleLink(
       : 'Una cotización final de oficina necesita un vehículo del catálogo Oficina.'
   }
 
-  // Compra directa USA: no tiene vehículo, así que nunca es final
+  // Compra dealer USA: no tiene vehículo, así que nunca es final
   // (quotes_dealer_preventa_chk, 20261030120000). Cuando se compra, se crea el
   // vehículo USA y la final se cotiza ahí.
   if (importSource === 'dealer') {
@@ -61,7 +61,7 @@ export function assertFinalVehicleLink(
   return `Origen de cotización desconocido: ${importSource}.`
 }
 
-/** Por qué una Compra directa USA no pasa a final. El mismo texto en el
+/** Por qué una Compra dealer USA no pasa a final. El mismo texto en el
  * cotizador, en «Convertir en venta» y en `convert_quote_to_sale` (SQL). */
 export const DEALER_PRELIMINARY_ONLY =
-  'Una compra directa USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.'
+  'Una compra dealer USA es sólo preventa: cuando se compre, se crea el vehículo USA y se cotiza la final ahí.'
