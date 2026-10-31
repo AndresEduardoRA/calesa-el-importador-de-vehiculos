@@ -53,6 +53,9 @@ const CARRIED_QUOTE_DELETE: Record<string, string> = {
   // de siempre, intacto.
   '20261030120000_compra_directa_usa.sql':
     "  update public.quotes set kind = 'final', updated_at = now() where id = p_quote_id;",
+  // 20261031130000 repite convert_quote_to_sale con un solo mensaje cambiado: el mismo UPDATE, intacto.
+  '20261031130000_mensaje_preventa_compra_dealer.sql':
+    "  update public.quotes set kind = 'final', updated_at = now() where id = p_quote_id;",
 }
 
 /**

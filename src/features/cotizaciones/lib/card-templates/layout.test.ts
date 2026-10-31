@@ -263,7 +263,7 @@ function officeCases(): LayoutCase[] {
   return cases
 }
 
-// ── COMPRA DIRECTA USA — mismos valores que dealerFixture en card-template-fixtures.ts
+// ── COMPRA DEALER USA — mismos valores que dealerFixture en card-template-fixtures.ts
 
 const DEALER_20: DealerCardParams = {
   date: 'Sunday, June 07, 2026',

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:fa9e1af6ef16f3433935e6b2520dadd1f573dc02ada3bdd8a598153a3334df70",
+  "migrationsDigest": "sha256:4cd472c23923a8dce091554bb79c1ae03f8698f4ee9db79cd15474b8e3f29c75",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -27,7 +27,8 @@
     "20261030150000_clave_origen_vehiculos.sql",
     "20261030160000_precio_publico_por_lotes.sql",
     "20261030170000_facetas_filtro_vehiculos.sql",
-    "20261031120000_papelera_en_el_cotizador.sql"
+    "20261031120000_papelera_en_el_cotizador.sql",
+    "20261031130000_mensaje_preventa_compra_dealer.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {

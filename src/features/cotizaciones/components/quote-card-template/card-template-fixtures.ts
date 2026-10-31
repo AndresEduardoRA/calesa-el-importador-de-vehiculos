@@ -280,7 +280,7 @@ function officeFixtures(): Fixture[] {
   return fixtures
 }
 
-// ── COMPRA DIRECTA USA ───────────────────────────────────────────────────
+// ── COMPRA DEALER USA ───────────────────────────────────────────────────
 // Los dos dorados de la hoja COTIZACIÓN del Excel oficial (TCO 11,84 · TCP
 // 12,30, póliza manual): 20 Tn con dealer 65.000 → 109.600 y 40 Tn con dealer
 // 36.000 → 63.460.

@@ -1,7 +1,7 @@
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 
 /**
- * v1 de la plantilla COMPRA DIRECTA USA (`dealer`). Réplica del bloque de la
+ * v1 de la plantilla COMPRA DEALER USA (`dealer`). Réplica del bloque de la
  * hoja COTIZACIÓN del Excel oficial, filas 80-111: «1 VEHÍCULO CONTENEDOR DE
  * 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN», los nueve rubros con su
  * descripción, el tipo de cambio y el plazo por bloque (paralelo 2 días ·
@@ -618,7 +618,7 @@ export const DEALER_CARD_TEMPLATE_V1: QuoteCardDefinition = {
 }
 
 /**
- * v2 de la plantilla COMPRA DIRECTA USA. Como el Excel (hoja COTIZACIÓN,
+ * v2 de la plantilla COMPRA DEALER USA. Como el Excel (hoja COTIZACIÓN,
  * filas 80-94): arriba de toda la tarjeta va el contenedor («1 VEHÍCULO
  * CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN») en una caja de
  * fondo blanco, borde negro grueso y texto negro en negrita, centrada sobre las
