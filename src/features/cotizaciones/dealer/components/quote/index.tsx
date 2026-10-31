@@ -175,7 +175,7 @@ export function DealerQuote({
     state.container === 20
       ? 'quote_dealer_hybrid_export_20'
       : 'quote_dealer_hybrid_export_40'
-  const hybridRemoved = state.hybrid_export_cost === null
+  const hybridEnabled = state.hybrid_export_cost !== null
 
   // IVA e ICE comparten la misma base (CIF + GA).
   const taxCells = (
@@ -543,34 +543,56 @@ export function DealerQuote({
                   }}
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 space-y-2">
+                <label className="flex cursor-pointer items-center gap-2 select-none">
+                  <div className="relative">
+                    <input
+                      type="checkbox"
+                      className="sr-only"
+                      checked={hybridEnabled}
+                      onChange={(e) =>
+                        update({
+                          hybrid_export_cost: e.target.checked
+                            ? defaults.hybrid_export_cost
+                            : null,
+                        })
+                      }
+                    />
+                    <div
+                      className={`h-5 w-9 rounded-full transition-colors ${
+                        hybridEnabled
+                          ? 'bg-(--color-copper)'
+                          : 'bg-(--color-line)'
+                      }`}
+                    />
+                    <div
+                      className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        hybridEnabled ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </div>
+                  <span className="text-xs text-(--color-ink-soft)">
+                    Export híbrido / eléctrico
+                  </span>
+                </label>
+
                 <XCell
                   label="Export híbrido / eléctrico"
                   value={state.hybrid_export_cost ?? 0}
                   onChange={(v) => update({ hybrid_export_cost: v })}
                   defaultValue={defaults.hybrid_export_cost ?? 0}
-                  empty={hybridRemoved}
-                  emptyLabel="No aplica: no es híbrido ni eléctrico"
-                  onClear={() => update({ hybrid_export_cost: null })}
-                  onRevert={() =>
-                    update({ hybrid_export_cost: defaults.hybrid_export_cost })
-                  }
-                  revertTitle="Volver a sumar el export híbrido"
                   color="yellow"
                   defaultSetting={{
                     key: hybridKey,
                     label: `Export híbrido / eléctrico · ${state.container} Tn`,
                   }}
+                  {...(!hybridEnabled
+                    ? {
+                        disabledReason:
+                          'Activa "Export híbrido / eléctrico" para editar',
+                      }
+                    : {})}
                 />
-                {!hybridRemoved && !live && (
-                  <button
-                    type="button"
-                    onClick={() => update({ hybrid_export_cost: null })}
-                    className="mt-1 text-xs text-(--color-ink-faint) underline hover:text-(--color-ink)"
-                  >
-                    No es híbrido ni eléctrico: quitar
-                  </button>
-                )}
               </div>
             </div>
 

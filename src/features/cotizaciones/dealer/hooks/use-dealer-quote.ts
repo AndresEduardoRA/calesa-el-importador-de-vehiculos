@@ -68,6 +68,9 @@ export function useDealerQuote({
   // fórmula; lo que no trae, el default del contenedor que traiga.
   const [state, setState] = useState<DealerState>(() => ({
     ...defaultDealerInputs(formula, rates, prefill?.inputs?.container ?? 20),
+    // El export híbrido arranca apagado: sólo suma si se enciende (o si lo
+    // trae el prefill de una cotización que lo guardó).
+    hybrid_export_cost: null,
     ...prefill?.inputs,
     title: prefill?.title ?? '',
   }))
@@ -85,8 +88,8 @@ export function useDealerQuote({
   )
 
   /** Cambiar de contenedor repone transporte y export híbrido a los del
-   * contenedor nuevo (son dos bloques distintos en el Excel). Un export
-   * quitado sigue quitado. */
+   * contenedor nuevo (son dos bloques distintos en el Excel). Con el
+   * switch apagado sigue apagado. */
   const setContainer = useCallback(
     (container: DealerContainer) => {
       const next = dealerContainerDefaults(formula, container)

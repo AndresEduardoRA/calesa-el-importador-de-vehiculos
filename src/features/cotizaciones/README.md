@@ -640,7 +640,7 @@ frente a `usa/components/quote/index.tsx`), para que quien cotiza en los dos enc
 en el mismo sitio: título y contenedor arriba; dos columnas `xl:grid-cols-2` —a la izquierda los dos
 dólares (`lg:grid-cols-2`), el valor tabla y el factor DP, con la tarjeta de total abajo; a la derecha
 precio del dealer, fee, transferencia, una grilla `sm:grid-cols-2` (grúa, transporte y, a todo el ancho,
-comisión, documentación y export híbrido; en celular, una columna) y la póliza—; GA/IVA/ICE a todo el ancho en una fila
+comisión, documentación y el export híbrido, que lleva un switch como «Cuenta especial USA»: arranca apagado y la celda queda deshabilitada; al encenderlo carga el valor del contenedor, al apagarlo vuelve a `null`; en celular, una columna) y la póliza—; GA/IVA/ICE a todo el ancho en una fila
 (`lg:grid-cols-3`, en el orden de USA: IVA · GA · ICE) y, debajo, el botón **«avanzado»**
 (`AdvancedDealerConfig`), con el total sólo en pantallas chicas. Lo que no se parece es a propósito:
 `QuoteTitleField` + selector de contenedor donde USA tiene «publicar vehículo», `PolicyCell` (póliza

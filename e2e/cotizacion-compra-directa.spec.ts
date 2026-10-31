@@ -52,9 +52,22 @@ async function openDealer(page: Page) {
   ).toHaveAttribute('aria-checked', 'true')
 }
 
+/** El switch del export híbrido (arranca apagado en una cotización nueva). */
+function hybridSwitch(page: Page): Locator {
+  return page.getByRole('checkbox', { name: 'Export híbrido / eléctrico' })
+}
+
 async function fillGolden(
   page: Page,
-  q: { title: string; container: 20 | 40; price: number; policy: number },
+  q: {
+    title: string
+    container: 20 | 40
+    price: number
+    policy: number
+    /** `false` deja el export híbrido apagado (por defecto se enciende: los
+     * dorados del Excel lo suman). */
+    hybrid?: boolean
+  },
 ) {
   await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(q.title)
   if (q.container === 40) {
@@ -63,6 +76,9 @@ async function fillGolden(
   await setCell(page, 'Dólar oficial (Bs)', 11.84)
   await setCell(page, 'Dólar paralelo (Bs)', 12.3)
   await setCell(page, 'Precio del dealer', q.price)
+  if (q.hybrid !== false) {
+    await hybridSwitch(page).setChecked(true, { force: true })
+  }
   // Póliza manual: editar la celda pregunta si pasa a ser independiente.
   await setCell(page, 'Nacionalización (USD)', q.policy)
   await page.getByRole('button', { name: 'Sí', exact: true }).click()
@@ -394,10 +410,8 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
       container: 20,
       price: 65000,
       policy: 23000,
+      hybrid: false,
     })
-    await page
-      .getByRole('button', { name: 'No es híbrido ni eléctrico: quitar' })
-      .click()
     await expect(totalCard(page)).toContainText('$108,400')
     await save(page)
     await page.keyboard.press('Escape')
@@ -562,10 +576,8 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
       container: 20,
       price: 65000,
       policy: 23000,
+      hybrid: false,
     })
-    await page
-      .getByRole('button', { name: 'No es híbrido ni eléctrico: quitar' })
-      .click()
     await save(page)
     await page.keyboard.press('Escape')
 
@@ -576,37 +588,57 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
     await expect(
       page.getByRole('radio', { name: /dealer USA$/i }),
     ).toHaveAttribute('aria-checked', 'true')
-    await expect(
-      page.getByText('No aplica: no es híbrido ni eléctrico'),
-    ).toBeVisible()
+    await expect(hybridSwitch(page)).not.toBeChecked()
     await expect(totalCard(page)).toContainText('$108,400')
   })
 })
 
 test.describe('Compra dealer USA — el cotizador', () => {
-  test('quitar el export híbrido baja 1.200 (108.400) y ↺ lo devuelve', async ({
+  test('el switch del export híbrido arranca apagado: encenderlo suma 1.200 y guardar lo conserva', async ({
     page,
   }) => {
+    const title = `${COMPRA_DIRECTA_PREFIX} switch export ${Date.now()}`
     await openDealer(page)
     await fillGolden(page, {
-      title: `${COMPRA_DIRECTA_PREFIX} export`,
+      title,
       container: 20,
       price: 65000,
       policy: 23000,
+      hybrid: false,
     })
+    const exportCell = page.getByRole('button', {
+      name: 'Export híbrido / eléctrico',
+      exact: true,
+    })
+    await expect(hybridSwitch(page)).not.toBeChecked()
+    await expect(totalCard(page)).toContainText('$108,400')
+    await expect(exportCell).toBeDisabled()
+
+    await hybridSwitch(page).setChecked(true, { force: true })
+    await expect(totalCard(page)).toContainText('$109,600')
+    await expect(exportCell).toContainText('1,200')
+
+    // Cambiar de contenedor repone el export del contenedor nuevo (40 Tn: 600).
+    await page.getByRole('radio', { name: '40 Tn · 2 vehículos' }).click()
+    await expect(hybridSwitch(page)).toBeChecked()
+    await expect(exportCell).toContainText('600')
+    await page.getByRole('radio', { name: '20 Tn · 1 vehículo' }).click()
+
+    await hybridSwitch(page).setChecked(false, { force: true })
+    await expect(totalCard(page)).toContainText('$108,400')
+    await hybridSwitch(page).setChecked(true, { force: true })
     await expect(totalCard(page)).toContainText('$109,600')
 
+    await save(page)
+    await page.keyboard.press('Escape')
+    const card = await listCard(page, title)
+    await card.click()
     await page
-      .getByRole('button', { name: 'No es híbrido ni eléctrico: quitar' })
+      .getByRole('dialog')
+      .last()
+      .getByTitle('Editar cotización')
       .click()
-    await expect(
-      page.getByText('No aplica: no es híbrido ni eléctrico'),
-    ).toBeVisible()
-    await expect(totalCard(page)).toContainText('$108,400')
-
-    await page
-      .getByRole('button', { name: 'Volver a sumar el export híbrido' })
-      .click()
+    await expect(hybridSwitch(page)).toBeChecked()
     await expect(totalCard(page)).toContainText('$109,600')
   })
 
