@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:3ef11ea93b50b2028fceed3632cb71f039fad46f87a4da67d429f0b5fd4c2ea3",
+  "migrationsDigest": "sha256:fa9e1af6ef16f3433935e6b2520dadd1f573dc02ada3bdd8a598153a3334df70",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -26,7 +26,8 @@
     "20261030140000_tarjeta_compra_directa_usa_v2.sql",
     "20261030150000_clave_origen_vehiculos.sql",
     "20261030160000_precio_publico_por_lotes.sql",
-    "20261030170000_facetas_filtro_vehiculos.sql"
+    "20261030170000_facetas_filtro_vehiculos.sql",
+    "20261031120000_papelera_en_el_cotizador.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -1690,6 +1691,12 @@
       "args": "",
       "config": ["search_path=public"],
       "securityDefiner": false
+    },
+    "vehicle_trash_lookup": {
+      "src": "\ndeclare\n  v_uid uuid := auth.uid();\n  v_role public.user_role;\n  v_blocked boolean;\n  v_key text := nullif(btrim(p_source_key), '');\n  v_lot text := nullif(btrim(p_lot), '');\n  r record;\nbegin\n  perform public.assert_authenticated();\n  if v_key is null and v_lot is null then\n    return;\n  end if;\n\n  -- Sin assert_not_blocked(): un bloqueado recibe «está en la papelera» sin poder restaurar, no un\n  -- error que el panel mostraría como «no se pudo comprobar».\n  select p.role, p.is_blocked into v_role, v_blocked from public.profiles p where p.id = v_uid;\n\n  -- Las mismas formas que los lookups vivos (vehiculos/actions/vehicle-crud.ts), cada una con su\n  -- índice parcial: por clave de origen; por lote con la plataforma conocida (más la fila sin\n  -- plataforma, que el índice único no protege); por lote suelto si la plataforma no se conoce.\n  with candidates as (\n    select v.id from public.vehicles v\n     where v_key is not null and v.source_key = v_key and v.deleted_at is not null\n    union\n    select v.id from public.vehicles v\n     where v_lot is not null and p_platform is not null\n       and v.lot = v_lot and v.platform = p_platform and v.deleted_at is not null\n    union\n    select v.id from public.vehicles v\n     where v_lot is not null and p_platform is not null\n       and v.lot = v_lot and v.platform is null and v.deleted_at is not null\n    union\n    select v.id from public.vehicles v\n     where v_lot is not null and p_platform is null\n       and v.lot = v_lot and v.deleted_at is not null\n  ),\n  ranked as (\n    select v.id, v.trash_batch_id, v.name, v.lot, v.image_url, v.created_at,\n           -- La puerta de trash_restore: no bloqueado y (admin/owner o creador del lote).\n           (not coalesce(v_blocked, true)\n             and (v_role in ('admin', 'owner') or b.created_by = v_uid)) as restorable\n      from candidates c\n      join public.vehicles v on v.id = c.id\n      join public.trash_batches b on b.id = v.trash_batch_id\n  )\n  select count(*) over () as n, ranked.*\n    into r\n    from ranked\n   -- Determinista y estable: uno que se pueda restaurar primero, después el más antiguo.\n   order by restorable desc, created_at, id\n   limit 1;\n\n  if not found then\n    return;\n  end if;\n\n  if not r.restorable then\n    -- Sólo que existe: ni el lote, ni el vehículo, ni cuántos son.\n    return query select null::integer, false, null::uuid, null::uuid, null::text, null::text, null::text;\n    return;\n  end if;\n\n  return query select r.n::integer, true, r.trash_batch_id, r.id, r.name, r.lot, r.image_url;\nend;\n",
+      "args": "p_source_key text, p_platform auction_platform, p_lot text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
     },
     "vehicle_trash_wait_preview": {
       "src": "\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.read') then\n    return;\n  end if;\n\n  return query\n    select v.id, r.state_name, r.wait_state_name, r.items\n      from public.vehicles v\n     cross join lateral public._vehicle_trash_wait_lift_rows(v.id) r\n     where v.id = any (coalesce(p_vehicle_ids, array[]::uuid[]))\n       and v.deleted_at is null\n     order by v.id, r.state_name, r.wait_state_name;\nend;\n",
@@ -4113,6 +4120,7 @@
       "request_vehicle_document_renewal",
       "storage_object_refcount",
       "trash_bulk_candidates",
+      "trash_restore_preview",
       "vehicle_out_of_rule_expired_docs"
     ]
   },
@@ -6454,8 +6462,15 @@
       "mentionsDeletedAt": true
     },
     "public.trash_restore_preview": {
-      "tables": ["catalog_vehicles", "office_vehicles", "quotes", "vehicles"],
-      "webRelations": [],
+      "tables": [
+        "catalog_vehicles",
+        "office_vehicles",
+        "quotes",
+        "vehicle_documents",
+        "vehicle_payments",
+        "vehicles"
+      ],
+      "webRelations": ["vehiculos_usa"],
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
@@ -6554,6 +6569,12 @@
       "webRelations": [],
       "securityDefiner": false,
       "mentionsDeletedAt": false
+    },
+    "public.vehicle_trash_lookup": {
+      "tables": ["vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
     },
     "public.vehicle_trash_wait_preview": {
       "tables": ["vehicles"],
@@ -28336,6 +28357,192 @@
       "title_codes": ["CT", "SV"]
     },
     "sameForOwner": true
+  },
+  "vehicleTrashLookupProbe": {
+    "acl": {
+      "anonExecute": false,
+      "authenticatedExecute": true
+    },
+    "how": {
+      "empty": {
+        "rows": [],
+        "sqlstate": null
+      },
+      "liveOnly": {
+        "rows": [],
+        "sqlstate": null
+      },
+      "looseLot": {
+        "rows": [
+          {
+            "lot": "91990003",
+            "name": "SondaPapelera X3",
+            "batch": "lote-del-dueno",
+            "vehicle": "X3",
+            "can_restore": true,
+            "match_count": 1
+          }
+        ],
+        "sqlstate": null
+      },
+      "byPlatformLot": {
+        "rows": [
+          {
+            "lot": "91990005",
+            "name": "SondaPapelera X5",
+            "batch": "lote-del-dueno",
+            "vehicle": "X5",
+            "can_restore": true,
+            "match_count": 1
+          }
+        ],
+        "sqlstate": null
+      },
+      "twoCandidates": {
+        "rows": [
+          {
+            "lot": "91990001",
+            "name": "SondaPapelera X1",
+            "batch": "lote-del-asesor",
+            "vehicle": "X1",
+            "can_restore": true,
+            "match_count": 2
+          }
+        ],
+        "sqlstate": null
+      },
+      "platformNullRow": {
+        "rows": [
+          {
+            "lot": "91990003",
+            "name": "SondaPapelera X3",
+            "batch": "lote-del-dueno",
+            "vehicle": "X3",
+            "can_restore": true,
+            "match_count": 1
+          }
+        ],
+        "sqlstate": null
+      }
+    },
+    "who": {
+      "anon": {
+        "rows": [],
+        "sqlstate": "42501"
+      },
+      "admin": {
+        "rows": [
+          {
+            "lot": "91990005",
+            "name": "SondaPapelera X5",
+            "batch": "lote-del-dueno",
+            "vehicle": "X5",
+            "can_restore": true,
+            "match_count": 1
+          }
+        ],
+        "sqlstate": null
+      },
+      "owner": {
+        "rows": [
+          {
+            "lot": "91990005",
+            "name": "SondaPapelera X5",
+            "batch": "lote-del-dueno",
+            "vehicle": "X5",
+            "can_restore": true,
+            "match_count": 1
+          }
+        ],
+        "sqlstate": null
+      },
+      "blocked": {
+        "rows": [
+          {
+            "lot": null,
+            "name": null,
+            "batch": null,
+            "vehicle": null,
+            "can_restore": false,
+            "match_count": null
+          }
+        ],
+        "sqlstate": null
+      },
+      "batchCreator": {
+        "rows": [
+          {
+            "lot": "91990001",
+            "name": "SondaPapelera X1",
+            "batch": "lote-del-asesor",
+            "vehicle": "X1",
+            "can_restore": true,
+            "match_count": 1
+          }
+        ],
+        "sqlstate": null
+      },
+      "otherAdvisor": {
+        "rows": [
+          {
+            "lot": null,
+            "name": null,
+            "batch": null,
+            "vehicle": null,
+            "can_restore": false,
+            "match_count": null
+          }
+        ],
+        "sqlstate": null
+      },
+      "vehicleCreatorTrashedByOwner": {
+        "rows": [
+          {
+            "lot": null,
+            "name": null,
+            "batch": null,
+            "vehicle": null,
+            "can_restore": false,
+            "match_count": null
+          }
+        ],
+        "sqlstate": null
+      }
+    },
+    "plan": {
+      "key": true,
+      "lot": true
+    },
+    "indexes": {
+      "idx_vehicles_trashed_lot": "CREATE INDEX idx_vehicles_trashed_lot ON public.vehicles USING btree (lot, platform) WHERE (deleted_at IS NOT NULL)",
+      "idx_vehicles_trashed_source_key": "CREATE INDEX idx_vehicles_trashed_source_key ON public.vehicles USING btree (source_key) WHERE ((deleted_at IS NOT NULL) AND (source_key IS NOT NULL))"
+    },
+    "preview": {
+      "lotPublished": "91990005",
+      "returnsNoState": {
+        "web": false,
+        "quotes": 0,
+        "payments": 0,
+        "documents": 0,
+        "quotes_elsewhere": 0
+      },
+      "returnsPublished": {
+        "web": true,
+        "quotes": 1,
+        "payments": 1,
+        "documents": 1,
+        "quotes_elsewhere": 1
+      },
+      "sameListingConflict": {
+        "reason": "Ya hay otro vehículo vivo del mismo listado (el mismo enlace de la subasta). Este no se puede restaurar; el resto del lote sí.",
+        "blocking": true
+      }
+    },
+    "restore": {
+      "skippedSameListing": true,
+      "publishedInWebAfter": true,
+      "publishedInWebBefore": false
+    }
   },
   "vehicleTransitionAnyProbe": {
     "catalogRow": {

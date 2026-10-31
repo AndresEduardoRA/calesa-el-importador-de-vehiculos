@@ -422,8 +422,20 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
   },
   'public.trash_restore_preview': {
     kind: 've-la-papelera',
-    tables: ['catalog_vehicles', 'office_vehicles', 'quotes', 'vehicles'],
-    why: 'Tiene que leer las filas marcadas del lote (trash_batch_id) para calcular conflictos de identidad al restaurar (§8).',
+    tables: [
+      'catalog_vehicles',
+      'office_vehicles',
+      'quotes',
+      'vehicle_documents',
+      'vehicle_payments',
+      'vehicles',
+    ],
+    why: 'Tiene que leer las filas marcadas del lote (trash_batch_id) para calcular conflictos de identidad al restaurar (§8) y, desde 20261031120000, qué vuelve con cada raíz USA: cuenta documentos y pagos vivos (borrado suave propio) de una raíz que está en la papelera, sin devolver filas ni montos.',
+  },
+  'public.vehicle_trash_lookup': {
+    kind: 've-la-papelera',
+    tables: ['vehicles'],
+    why: 'P4: ¿el lote pegado en el cotizador USA está en la papelera? Busca SÓLO entre las filas de la papelera (deleted_at IS NOT NULL), que la RLS esconde a todos. A quien no puede restaurarlo (la puerta de trash_restore) le devuelve sólo que existe, todo lo demás NULL (sonda vehicle-trash-lookup-probe).',
   },
   'public.trash_restore': {
     kind: 've-la-papelera',

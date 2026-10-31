@@ -2,8 +2,14 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import {
+  auctionLotOf,
+  sourceKeyFromUrl,
+} from '@/features/vehiculos/lib/source-key'
+import { detectPlatformFromUrl } from '@/features/vehiculos/lib/vehicle-auction/platform'
 import type {
   TrashBulkCandidates,
+  TrashedListing,
   TrashOrigin,
   TrashPreview,
   TrashRestorePreview,
@@ -180,4 +186,57 @@ export async function restoreTrashBatch(
   revalidatePath(VEHICULOS_PATH)
   revalidatePath(`${VEHICULOS_PATH}/papelera`)
   return { ok: true, data: data as unknown as TrashRestoreResult }
+}
+
+/**
+ * ¿El lote o la URL pegada en el cotizador USA es un vehículo que está en la
+ * papelera? (P4, docs/DECISIONES.md 2026-10-31). Los lookups vivos no lo ven —la
+ * RESTRICTIVE de la papelera lo esconde a todos— y sin esto el panel decía «No está
+ * en la base todavía» y el alta lo duplicaba.
+ *
+ * Mismas entradas que `checkExisting` del cotizador: la clave de origen si la URL
+ * identifica un listado, y el lote sólo si el número ES un lote (en IAAI la URL trae
+ * el itemID, `auctionLotOf`). Lo resuelve `vehicle_trash_lookup` (SECURITY DEFINER,
+ * sólo lectura, por índice): a quien puede restaurar —la misma puerta que
+ * `trash_restore`— le da el lote y la ficha mínima; a cualquier otro, sólo que existe.
+ * Un error se devuelve como error: el cotizador no lo toma por «no está».
+ */
+export async function lookupTrashedListing(
+  lot: string,
+  sourceUrl?: string,
+): Promise<{ trashed: TrashedListing | null } | { error: string }> {
+  const key = sourceKeyFromUrl(sourceUrl)
+  const platform = sourceUrl ? detectPlatformFromUrl(sourceUrl) : null
+  const auctionLot = auctionLotOf({ lot: lot.trim(), original: sourceUrl })
+  if (!key && !auctionLot) {
+    return { trashed: null }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('vehicle_trash_lookup', {
+    ...(key ? { p_source_key: key } : {}),
+    ...(platform ? { p_platform: platform } : {}),
+    ...(auctionLot ? { p_lot: auctionLot } : {}),
+  })
+  if (error) {
+    return { error: error.message }
+  }
+  const row = data?.[0]
+  if (!row) {
+    return { trashed: null }
+  }
+  if (!row.can_restore) {
+    return { trashed: { canRestore: false } }
+  }
+  const extra = (row.match_count ?? 1) - 1
+  return {
+    trashed: {
+      canRestore: true,
+      batchId: row.batch_id,
+      vehicleId: row.vehicle_id,
+      name: row.name,
+      lot: row.lot,
+      imageUrl: row.image_url ?? null,
+      ...(extra > 0 ? { extraMatches: extra } : {}),
+    },
+  }
 }

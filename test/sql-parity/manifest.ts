@@ -324,6 +324,11 @@ export const MANIFEST_FUNCTIONS = [
   // del panel de filtros de /vehiculos, valores distintos por saltos de índice (INVOKER).
   'vehicle_filter_facets',
 
+  // vehiculos/lib/vehicle-trash-lookup.sql-parity.test.ts (P4): ¿el lote pegado en el
+  // cotizador está en la papelera? DEFINER de sólo lectura; y la vista previa de
+  // restaurar, que agregó el listado repetido como bloqueante y qué vuelve.
+  'vehicle_trash_lookup',
+
   // configuracion/lib/flow-rules.sql-parity.test.ts y stale-threshold.sql-parity.test.ts:
   // F1 de docs/flujos-por-origen.md (§4). Las reglas de un flujo —qué soporta el
   // código (`_flow_supports`), con qué valor nacen (`_flow_rule_default`), cuáles

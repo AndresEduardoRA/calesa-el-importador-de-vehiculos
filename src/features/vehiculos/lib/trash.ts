@@ -111,12 +111,30 @@ export interface TrashRestoreConflict {
   reason: string
 }
 
+/**
+ * Lo que vuelve con una raíz USA al restaurarla (`trash_restore_preview`, desde
+ * 20261031120000): las cotizaciones que este lote marcó ancladas a ella, las suyas que
+ * quedaron en otro lote (no vuelven), documentos y pagos vivos, y si vuelve a verse en
+ * la web. Sin montos.
+ */
+export interface TrashRestoreReturns {
+  quotes: number
+  quotes_elsewhere: number
+  documents: number
+  payments: number
+  web: boolean
+}
+
 export interface TrashRestorePreviewRoot {
   origin: TrashOrigin
   id: string
   label: string | null
+  /** Sólo USA. Ausente contra una base sin 20261031120000. */
+  lot?: string | null
   conflict: TrashRestoreConflict | null
   advisory: string | null
+  /** Sólo USA (`null` en China y Oficina). Ausente contra una base sin 20261031120000. */
+  returns?: TrashRestoreReturns | null
 }
 
 export interface TrashRestorePreviewLink {
@@ -223,3 +241,63 @@ export interface TrashBulkCandidates {
   truncated: boolean
   candidates: TrashBulkCandidate[]
 }
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+/**
+ * Las frases de «qué vuelve» de una raíz al restaurarla, para el modal. Los números
+ * salen de `trash_restore_preview` (nada fijo): una línea por cosa que no es cero, la
+ * web si vuelve a publicarse, y lo que NO vuelve (cotizaciones en otro lote). Sin
+ * `returns` (China, Oficina o una base vieja) no dice nada.
+ */
+export function restoreReturnLines(
+  returns: TrashRestoreReturns | null | undefined,
+): { comesBack: string[]; staysBehind: string[] } {
+  if (!returns) {
+    return { comesBack: [], staysBehind: [] }
+  }
+  const comesBack: string[] = []
+  if (returns.quotes > 0) {
+    comesBack.push(plural(returns.quotes, 'cotización', 'cotizaciones'))
+  }
+  if (returns.documents > 0) {
+    comesBack.push(plural(returns.documents, 'documento', 'documentos'))
+  }
+  if (returns.payments > 0) {
+    comesBack.push(plural(returns.payments, 'pago', 'pagos'))
+  }
+  if (comesBack.length === 0) {
+    comesBack.push('No tiene cotizaciones, documentos ni pagos.')
+  }
+  if (returns.web) {
+    comesBack.push('Vuelve a publicarse en la web.')
+  }
+  const staysBehind: string[] = []
+  if (returns.quotes_elsewhere > 0) {
+    const one = returns.quotes_elsewhere === 1
+    staysBehind.push(
+      `${plural(returns.quotes_elsewhere, 'cotización suya quedó', 'cotizaciones suyas quedaron')} en otro lote de la papelera y no ${one ? 'vuelve' : 'vuelven'} con él.`,
+    )
+  }
+  return { comesBack, staysBehind }
+}
+
+/**
+ * Lo que `vehicle_trash_lookup` le dice al cotizador sobre un lote pegado que está en
+ * la papelera. Discriminado a propósito: a quien no puede restaurarlo le llega SÓLO que
+ * existe — ni el lote de la papelera, ni el vehículo, ni su nombre.
+ */
+export type TrashedListing =
+  | { canRestore: false }
+  | {
+      canRestore: true
+      batchId: string
+      vehicleId: string
+      name: string
+      lot: string
+      imageUrl: string | null
+      /** Cuántos MÁS en la papelera coinciden con lo pegado (se eligió uno). */
+      extraMatches?: number
+    }

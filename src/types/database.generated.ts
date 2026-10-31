@@ -12221,6 +12221,22 @@ export type Database = {
         Args: { p_purpose: string }
         Returns: Json
       }
+      vehicle_trash_lookup: {
+        Args: {
+          p_lot?: string
+          p_platform?: Database['public']['Enums']['auction_platform']
+          p_source_key?: string
+        }
+        Returns: {
+          batch_id: string
+          can_restore: boolean
+          image_url: string
+          lot: string
+          match_count: number
+          name: string
+          vehicle_id: string
+        }[]
+      }
       vehicle_trash_wait_preview: {
         Args: { p_vehicle_ids: string[] }
         Returns: {

@@ -3017,6 +3017,7 @@ anon_rpc,anon,part_company_purchase_count,call,no_grant,-,-,42501,expect_no_gran
 anon_rpc,anon,delete_china_unit_document,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,create_china_document_type,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,delete_china_document_type,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,vehicle_trash_lookup,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_china_quote_units_blocker,execute_priv,revoked,-,-,-,condición de «venta China final» de set_china_quote_units y create_china_units_from_quote; pura
 internal_rpc,authenticated,_china_unit_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de unidades China; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_china_unit_parts_wait_facts,execute_priv,revoked,-,-,-,cuenta de una espera de una unidad a sus repuestos; sin gate, sólo la llaman funciones DEFINER

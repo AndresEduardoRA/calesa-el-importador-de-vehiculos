@@ -112,6 +112,10 @@ import {
   vehicleFilterFacetsProbeSql,
 } from './vehicle-filter-facets-probe'
 import {
+  parseVehicleTrashLookupProbe,
+  vehicleTrashLookupProbeSql,
+} from './vehicle-trash-lookup-probe'
+import {
   parseVehicleShowcaseProbe,
   vehicleShowcaseProbeSql,
 } from './vehicle-showcase-probe'
@@ -883,6 +887,13 @@ export function buildSnapshot(): SchemaSnapshot {
     // lo mismo para el asesor que para el dueño, y los permisos.
     vehicleFilterFacetsProbe: parseVehicleFilterFacetsProbe(
       psql(vehicleFilterFacetsProbeSql()),
+    ),
+    // P4: ¿el lote pegado en el cotizador está en la papelera? (`vehicle_trash_lookup`):
+    // quién ve qué (sólo «existe» para quien no puede restaurar), cómo encuentra, los
+    // índices de la papelera, y lo que trash_restore_preview agregó (listado repetido
+    // bloqueante y qué vuelve, con la web atada a web.vehiculos_usa).
+    vehicleTrashLookupProbe: parseVehicleTrashLookupProbe(
+      psql(vehicleTrashLookupProbeSql()),
     ),
     // R2 (docs/flujos-por-origen.md §6.2): `logistics.state.transition.any` — quién la
     // trae, que salta la lista de la fase y la de la transición y NO el grafo ni los

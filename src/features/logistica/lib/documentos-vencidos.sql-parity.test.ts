@@ -219,6 +219,7 @@ describe('la migración', () => {
       '20261030150000_clave_origen_vehiculos.sql',
       '20261030160000_precio_publico_por_lotes.sql',
       '20261030170000_facetas_filtro_vehiculos.sql',
+      '20261031120000_papelera_en_el_cotizador.sql',
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
@@ -378,6 +379,9 @@ describe('quién nombra vehicle_documents: la lista sale del catálogo y cada un
     'rename_document_type',
     'storage_object_refcount',
     'trash_bulk_candidates',
+    // P4 (20261031120000): cuenta los documentos vivos de una raíz de la papelera para decir
+    // qué vuelve al restaurarla. No mira estado ni vencimiento.
+    'trash_restore_preview',
   ]
   /**
    * Paso 5 (documentos-renovacion.sql-parity.test.ts): leen la MAYOR fecha de los aprobados vivos de un

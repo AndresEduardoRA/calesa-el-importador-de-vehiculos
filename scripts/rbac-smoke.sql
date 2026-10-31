@@ -764,7 +764,11 @@ begin
       -- naciera sin su REVOKE a anon.
       (96,'delete_china_unit_document',       format('select public.delete_china_unit_document(%L::uuid)::text', v_state),                    'expect_no_grant'),
       (97,'create_china_document_type',       format('select public.create_china_document_type(%L)::text', 'smoke'),                          'expect_no_grant'),
-      (98,'delete_china_document_type',       format('select public.delete_china_document_type(%L::uuid)::text', v_state),                    'expect_no_grant')
+      (98,'delete_china_document_type',       format('select public.delete_china_document_type(%L::uuid)::text', v_state),                    'expect_no_grant'),
+      -- P4 (20261031120000): ¿el lote pegado en el cotizador está en la papelera? SECURITY
+      -- DEFINER que lee las filas de la papelera (escondidas por RLS a todos): sin sonda
+      -- nadie notaría si naciera sin su REVOKE a anon.
+      (99,'vehicle_trash_lookup',             format('select count(*) from public.vehicle_trash_lookup(%L, null, %L)', 'copart:91990001', '91990001'), 'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
