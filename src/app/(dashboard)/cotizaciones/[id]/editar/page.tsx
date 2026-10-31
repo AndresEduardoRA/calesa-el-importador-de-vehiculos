@@ -35,7 +35,7 @@ export const dynamic = 'force-dynamic'
  * `canEdit`, porque las actions ya validan `checkAdminOrOwner()` en el
  * servidor y no hay nada que "ya se haya enviado" con solo ver el botón.
  *
- * Además el wizard necesita `getNewQuoteData()` —ajustes, vehículos, categorías
+ * Además el wizard necesita `getNewQuoteData()` —ajustes, fórmulas, categorías
  * y factores de depreciación— igual que `/cotizaciones/nuevo`. En un modal
  * habría que traer todo eso en cada render del listado, o pedirlo por cliente.
  *
@@ -77,15 +77,13 @@ export default async function EditarCotizacionPage({
   const canManageDepreciation =
     profile.role === 'admin' || profile.role === 'owner'
 
-  const [
-    { settings, formulas, vehicles, categories, depreciation },
-    depreciationRows,
-  ] = await Promise.all([
-    getNewQuoteData(),
-    canManageDepreciation
-      ? getDepreciationFactorRows(true)
-      : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
-  ])
+  const [{ settings, formulas, categories, depreciation }, depreciationRows] =
+    await Promise.all([
+      getNewQuoteData(),
+      canManageDepreciation
+        ? getDepreciationFactorRows(true)
+        : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
+    ])
 
   // La cotización se recalcula con SU versión, no con la vigente:
   // corregir un título no puede mover un
@@ -149,7 +147,6 @@ export default async function EditarCotizacionPage({
           settings={settings}
           formulas={formulas}
           editFormula={editFormula}
-          vehicles={vehicles}
           categories={categories}
           depreciation={depreciation}
           depreciationRows={depreciationRows}

@@ -41,7 +41,7 @@ import type {
   WizardState,
 } from '../../types'
 
-import type { AppSettings, Vehicle } from '@/types/database'
+import type { AppSettings } from '@/types/database'
 import {
   quoteRates,
   type UsaFormulaParams,
@@ -134,7 +134,6 @@ export function UsaQuote({
   settings,
   formula,
   formulaVersionId,
-  vehicles: _vehicles,
   prefill,
   asesor = '—',
   currentUserId,
@@ -153,7 +152,6 @@ export function UsaQuote({
   formula: UsaFormulaParams
   /** Id que se persiste en `quotes.formula_version_id`; `null` = anterior al versionado. */
   formulaVersionId: string | null
-  vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   prefill?: WizardPrefill | undefined
   asesor?: string
   currentUserId?: string | undefined

@@ -31,13 +31,12 @@ import type {
   FormulaVersion,
   PublishedFormulas,
 } from '@/features/cotizaciones/queries/formula-versions'
-import type { AppSettings, CatalogCategory, Vehicle } from '@/types/database'
+import type { AppSettings, CatalogCategory } from '@/types/database'
 
 export function NewQuoteSwitcher({
   settings,
   formulas,
   editFormula = null,
-  vehicles,
   asesor,
   usaPrefill,
   categories,
@@ -68,7 +67,6 @@ export function NewQuoteSwitcher({
    * falso con la autoridad de una FK.
    */
   editFormula?: FormulaVersion | null
-  vehicles: Pick<Vehicle, 'id' | 'name' | 'lot'>[]
   asesor: string
   usaPrefill?: WizardPrefill | undefined
   categories: CatalogCategory[]
@@ -211,7 +209,6 @@ export function NewQuoteSwitcher({
             settings={settings}
             formula={usaParams}
             formulaVersionId={formulaVersionId}
-            vehicles={vehicles}
             prefill={usaPrefill}
             asesor={asesor}
             currentUserId={currentUserId}

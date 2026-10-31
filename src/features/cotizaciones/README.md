@@ -37,7 +37,7 @@ cotizaciones/
 ├── actions.ts                   # moderación/comentarios/favoritos (report, invalidate, deleteQuote, addQuoteComment…)
 ├── catalog-actions.ts           # CRUD del catálogo China (categorías, vehículos de catálogo, imágenes)
 ├── queries/                     # lecturas server-only + clientes realtime (.client.ts)
-│   ├── new-quote.ts             #   getNewQuoteData (settings + fórmulas publicadas + catálogos + depreciación)
+│   ├── new-quote.ts             #   getNewQuoteData (settings + fórmulas publicadas + categorías + depreciación; el inventario USA no viaja: lo busca el drawer Vehículo)
 │   ├── formula-versions.ts      #   getPublishedFormulaVersions · getFormulaVersionById (la de una cotización, aunque esté archivada) · checkFormulaVersion
 │   ├── depreciation.ts          #   getDepreciationFactors (pills del wizard) · getDepreciationFactorRows (con id, para el editor)
 │   ├── quotes-list.ts           #   getQuotesList (devuelve QuoteDetail), getQuoteDisplaySettings, getVehicleFilterInfo, favoritos

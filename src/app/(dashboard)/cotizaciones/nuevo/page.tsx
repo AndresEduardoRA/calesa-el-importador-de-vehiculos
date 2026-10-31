@@ -46,16 +46,14 @@ export default async function NuevoPage({
   // usa/china `quote/index.tsx`) + `checkAdminOrOwner()` en las actions.
   const canManageDepreciation = role === 'admin' || role === 'owner'
 
-  const [
-    { settings, formulas, vehicles, categories, depreciation },
-    depreciationRows,
-  ] = await Promise.all([
-    getNewQuoteData(),
-    // Sólo se trae si puede editar: nadie más necesita las filas inactivas.
-    canManageDepreciation
-      ? getDepreciationFactorRows(true)
-      : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
-  ])
+  const [{ settings, formulas, categories, depreciation }, depreciationRows] =
+    await Promise.all([
+      getNewQuoteData(),
+      // Sólo se trae si puede editar: nadie más necesita las filas inactivas.
+      canManageDepreciation
+        ? getDepreciationFactorRows(true)
+        : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
+    ])
 
   const prefill = buildWizardPrefillFromParams(sp)
 
@@ -151,7 +149,6 @@ export default async function NuevoPage({
         <NewQuoteSwitcher
           settings={settings}
           formulas={formulas}
-          vehicles={vehicles}
           asesor={profile.full_name || profile.handle || '—'}
           usaPrefill={prefill}
           categories={categories}
