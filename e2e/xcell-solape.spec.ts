@@ -76,6 +76,15 @@ async function abrir(page: Page, source: Origen) {
   }
   // Ratón fuera de toda celda: se mide el rótulo en reposo, no el flotante del hover.
   await page.mouse.move(0, 0)
+  // Dos frames completos: al confirmar una edición React recrea el botón sin `title`, y como el
+  // puntero sigue encima `fitLabel` no lo pone; lo repone el ResizeObserver en el frame que
+  // sigue a soltar el hover (corre DESPUÉS del rAF de ese frame, por eso uno solo no alcanza).
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
 }
 
 /** Mide cada celda con rótulo visible de la página. */

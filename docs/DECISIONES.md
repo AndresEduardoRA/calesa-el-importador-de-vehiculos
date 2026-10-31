@@ -12963,3 +12963,50 @@ El conteo exacto que acompaña a la primera página (`count: 'exact'`, `head: tr
 - En el e2e las fotos de Copart no cargan (sin red): las miniaturas del scrape salen vacías en las capturas; las guardadas (`/icon-192.png`) sí.
 - `rbac-smoke --check` sigue marcando la deriva previa de `quote_card_template_versions` y `quote_formula_versions` (Compra directa USA), anotada arriba; no es de P2 y no se regeneró.
 - **P4 sigue después** («Sacar de la papelera y reintentar»).
+
+## 2026-10-31 — `xcell-solape` a 390 px: el `title` vuelve un frame tarde, y la prueba esperaba uno menos
+
+**Problema**: `e2e/xcell-solape.spec.ts` («a 390 px…») fallaba ~5 % de las veces con `usa:
+«VALOR TABLA (FOB o MSRP)» recortado sin title` (1 de 5 suites completas del 2026-10-30; sin
+tocar nada, 11/200 y 13/200 repitiéndolo). Sólo esa celda: la última que el test edita en `usa`.
+No eran las fuentes (con sus archivos demorados 1,5 s llegan después de la primera medida en
+50/50 corridas y el `ResizeObserver` vuelve a medir: ninguna otra celda perdió el title) ni el
+ancho (siempre 150 px, el correcto).
+
+**Causa** (medida con una copia instrumentada del spec que sólo observaba): `XCell` pone el `title`
+con `setAttribute` sobre el `<button>` (`fitLabel`), no por props. Al confirmar una edición React
+cambia `<input>` por un botón nuevo, sin title, y como el puntero sigue encima (`:hover`)
+`fitLabel` lo salta. Lo repone el `ResizeObserver` en el frame que sigue a soltar el hover. Un
+fallo real (ms desde el inicio de la página):
+
+| ms    | evento                                                |
+| ----- | ----------------------------------------------------- |
+| 402,8 | Enter                                                 |
+| 407,4 | botón nuevo sin title; `fitLabel` con `hover: true`   |
+| 416,5 | `mousemove(0,0)`: sin hover, recortado, `title: null` |
+| 422,9 | `medir()` lee `title = null`                          |
+| 430,8 | siguiente frame: el `rAF` aún ve `title: null`        |
+| 430,9 | el `ResizeObserver` pone el title                     |
+
+En 15/15 fallos `medir()` cayó antes de ese frame y en 0/185 pasadas. Con CPU ×4 por CDP, 0/100:
+más lento, `medir()` llega después del frame. Dos frames después el title está en el 100 %.
+Es de la prueba: el estado sin title dura menos de un frame, antes de pintar, y el `aria-label`
+ya lleva el texto completo.
+
+**Qué se cambió**: `abrir()` espera dos `requestAnimationFrame` después de `mouse.move(0, 0)`.
+Uno solo no alcanza: el `ResizeObserver` corre después del `rAF` del mismo frame. Nada en
+`x-cell.tsx`. Antes 13/200, después 0/200.
+
+**Mejora posible, no hecha** (opción 3): que React sea dueño del title (recorte en estado,
+`title={…}` por props) para que sobreviva al remontaje del botón. ~20 líneas en `x-cell.tsx` y
+re-verificar este spec. Es la fragilidad de fondo (title imperativo sobre un nodo que React
+recrea); no hacía falta para cerrar el flake.
+
+**Cierre de página bajo CPU cargada** (1 de 100, firma distinta): con 6 bucles de CPU,
+`mouse.move: Target page, context or browser has been closed` en `abrir`, tras 3,4 s (no es un
+timeout), más `browserContext.close`. No tiene que ver con el title y no se investigó: no se
+reprodujo en ninguna de las corridas sin esa carga y el costo de perseguirlo no se justificaba. Si
+reaparece: log en
+`/tmp/claude-1000/-home-andres-alpiri-Andres-business-without-name-proyectos-elimportadordevehiculos-ip/dae2e7f2-c22d-437b-86f4-f21f7d6601ee/scratchpad/f1.log`;
+spec instrumentado y analizadores (`zz-xcell-diag.spec.ts`, `analizar.mjs`, `tiempos.mjs`) y
+logs `antes.log`, `despues.log`, `f0.log`, `d0.log` en esa misma carpeta (efímera: `/tmp`).
