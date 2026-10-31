@@ -250,6 +250,11 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
     why: 'Materializa el precio público con `deleted_at is null` y rechaza con HINT en_papelera: la papelera no recalcula precios de lo que el sitio no muestra.',
   },
+  'public.apply_vehicle_public_prices': {
+    kind: 'filtra',
+    tables: ['catalog_vehicles', 'office_vehicles', 'vehicles'],
+    why: 'La misma materialización para un lote (una página del «recalcular todo»): el UPDATE … FROM lleva `deleted_at is null`, así que una fila que pasó a la papelera entre la lectura y la escritura no se escribe ni se cuenta; la restauración la recalcula (§1.4).',
+  },
 
   // ── USA: ya filtraban deleted_at desde antes de la papelera ───────────────
   'public.can_see_vehicle_directly': {

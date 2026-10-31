@@ -42,6 +42,15 @@ import type { ImportSource } from '@/types/database'
  * = todo escrito) para el caller que tiene pantalla donde mostrarlo: guardar
  * `/configuracion/sitio-web`. Los que no tienen dónde mostrarlo lo ignoran,
  * como antes.
+ *
+ * Los tres recorren la tabla por PÁGINAS DE ID (`recalculateAllPublicPrices`):
+ * PostgREST corta toda lectura en 1000 filas sin avisar, y la versión anterior
+ * leía «todo» de una vez, así que con más de 1000 vehículos repreciaba 1000 y
+ * contaba esos 1000 como el total (`.claude/rules/escala.md`; medido con
+ * 50.000: 2 %). Cada página se escribe entera con `apply_vehicle_public_prices`
+ * (una sentencia: entra entera o no entra), y si algo falla a mitad el mensaje
+ * dice cuántas filas quedaron repreciadas y cuántas como estaban — las páginas
+ * van en orden de id, así que lo escrito es un prefijo y lo demás no se tocó.
  */
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>
@@ -83,27 +92,166 @@ function pricedColumns(
 type PublicPriceOrigin = 'usa' | 'china' | 'office'
 
 /**
+ * Filas por página del «recalcular todo»: lo que se lee de una vez y lo que
+ * se escribe de una vez. Coincide con el `max_rows` de PostgREST (1000), pero
+ * no depende de él: el bucle termina en la página VACÍA, no en la primera
+ * página corta, así que un tope menor en producción no trunca nada.
+ */
+const RECALC_PAGE_SIZE = 1000
+
+/** Cursor inicial de la página por id: ningún uuid real es menor. */
+const RECALC_FIRST_CURSOR = '00000000-0000-0000-0000-000000000000'
+
+interface PageResult<Row> {
+  data: Row[] | null
+  error: { message: string } | null
+}
+
+interface RecalcSource<Row extends { id: string }> {
+  /** Cómo se nombra el origen en el mensaje: `USA`, `China`, `Oficina`. */
+  label: string
+  origin: PublicPriceOrigin
+  /** Cuántas filas vivas hay (el `N` del mensaje). */
+  count: () => PromiseLike<{
+    count: number | null
+    error: { message: string } | null
+  }>
+  /** Las filas vivas con `id > cursor`, por id, hasta `RECALC_PAGE_SIZE`. */
+  page: (cursor: string) => PromiseLike<PageResult<Row>>
+  /** El motor: de la fila a las seis columnas (o «sin precio»). */
+  compute: (row: Row) => PublicPriceColumns
+  /** No se pudieron leer los TC o la holgura: todo va a «sin precio». */
+  missingInputs: boolean
+}
+
+/** Una fila del lote tal como la espera `apply_vehicle_public_prices`. */
+function batchRow(id: string, cols: PublicPriceColumns) {
+  return {
+    id,
+    from: cols.public_price_from_usd,
+    to: cols.public_price_to_usd,
+    version_id: cols.public_price_version_id,
+    blue: cols.public_price_blue,
+    official: cols.public_price_official,
+  }
+}
+
+/**
  * Resultado de un «recalcular todo»: `null` si cada fila se escribió, o el
- * texto para mostrar. `missingInputs` es que no se pudieron leer los TC o la
- * holgura: ahí todas las filas quedaron en «sin precio» (el lado seguro), pero
- * el origen no quedó sellado y quien guardó tiene que enterarse.
+ * texto para mostrar. Dice cuántas filas quedaron repreciadas y cuántas como
+ * estaban: las páginas van por id, así que lo repreciado es un prefijo y lo
+ * demás no se tocó (su sello viejo lo esconde la vista; una holgura nueva no
+ * entra al sello, por eso hay que saber que faltan). `missingInputs` es que
+ * no se pudieron leer los TC o la holgura: las filas escritas quedaron en
+ * «sin precio» (el lado seguro), pero el origen no quedó sellado y quien
+ * guardó tiene que enterarse.
  */
 function recalcFailure(
   label: string,
-  total: number,
-  failed: number,
-  missingInputs: boolean,
+  outcome: {
+    total: number
+    written: number
+    /** Qué cortó el recorrido, si algo lo cortó. */
+    stopped: { what: string; batch: number | null } | null
+    missingInputs: boolean
+  },
 ): string | null {
   const problems: string[] = []
-  if (missingInputs) {
+  if (outcome.missingInputs) {
     problems.push(
       'no se pudieron leer los tipos de cambio o la holgura, así que quedó sin precio',
     )
   }
-  if (failed > 0) {
-    problems.push(`${failed} de ${total} filas no se pudieron escribir`)
+  if (outcome.stopped) {
+    const lot =
+      outcome.stopped.batch == null
+        ? 'el lote siguiente'
+        : `el lote siguiente (${outcome.stopped.batch} filas)`
+    const rest = outcome.total - outcome.written
+    problems.push(
+      outcome.written === 0
+        ? `ninguna de las ${outcome.total} filas se repreció; el primer lote no se pudo ${outcome.stopped.what}`
+        : `se repreciaron ${outcome.written} de ${outcome.total} filas; ${lot} no se pudo ${outcome.stopped.what} y las ${rest} restantes quedaron como estaban`,
+    )
   }
   return problems.length > 0 ? `${label}: ${problems.join(' y ')}` : null
+}
+
+/**
+ * El bucle de los tres «recalcular todo». Lee páginas por id (`id > cursor
+ * ORDER BY id LIMIT n`, sostenidas por `idx_*_live_id`), calcula cada fila con
+ * el motor del origen y escribe la página entera con una llamada a
+ * `apply_vehicle_public_prices`. Se corta en el primer fallo (de lectura o de
+ * escritura): seguir dejaría un patrón de huecos que el mensaje no podría
+ * describir; cortar deja un prefijo por id y un mensaje exacto. Una fila que
+ * pasó a la papelera entre la lectura y la escritura no se escribe y no es un
+ * fallo (la restauración la recalcula; papelera §1.4): se anota en consola.
+ *
+ * Nunca lanza.
+ */
+async function recalculateAllPublicPrices<Row extends { id: string }>(
+  supabase: ServerClient,
+  source: RecalcSource<Row>,
+): Promise<string | null> {
+  const tag = {
+    usa: 'recalculateAllUsaPublicPrices',
+    china: 'recalculateAllChinaPublicPrices',
+    office: 'recalculateAllOfficePublicPrices',
+  }[source.origin]
+  const { count, error: countError } = await source.count()
+  if (countError || count == null) {
+    const message = countError?.message ?? 'sin conteo'
+    console.error(`${tag}:`, message)
+    return `${source.label}: no se pudieron leer las filas (${message})`
+  }
+  const total = count
+  let written = 0
+  let skipped = 0
+  let cursor = RECALC_FIRST_CURSOR
+  let stopped: { what: string; batch: number | null } | null = null
+  for (;;) {
+    const { data: rows, error: pageError } = await source.page(cursor)
+    if (pageError) {
+      console.error(`${tag}:`, pageError.message)
+      if (written === 0) {
+        return `${source.label}: no se pudieron leer las filas (${pageError.message})`
+      }
+      stopped = { what: `leer (${pageError.message})`, batch: null }
+      break
+    }
+    if (!rows || rows.length === 0) {
+      break
+    }
+    const { data: updated, error: writeError } = await supabase.rpc(
+      'apply_vehicle_public_prices',
+      {
+        p_origin: source.origin,
+        p_rows: rows.map((row) => batchRow(row.id, source.compute(row))),
+      },
+    )
+    if (writeError) {
+      console.error(`${tag}:`, writeError.message)
+      stopped = {
+        what: `escribir (${writeError.message})`,
+        batch: rows.length,
+      }
+      break
+    }
+    written += updated ?? 0
+    skipped += rows.length - (updated ?? 0)
+    cursor = rows[rows.length - 1]!.id
+  }
+  if (skipped > 0) {
+    console.warn(
+      `${tag}: ${skipped} filas pasaron a la papelera durante el recálculo y no se escribieron`,
+    )
+  }
+  return recalcFailure(source.label, {
+    total,
+    written,
+    stopped,
+    missingInputs: source.missingInputs,
+  })
 }
 
 /**
@@ -311,38 +459,31 @@ export async function recalculateUsaVehiclePublicPrice(
 
 export async function recalculateAllUsaPublicPrices(): Promise<string | null> {
   const supabase = await createClient()
-  const [{ data: rows, error: rowsError }, version, rates, slack] =
-    await Promise.all([
+  const [version, rates, slack] = await Promise.all([
+    getPublishedFormulaVersion('usa'),
+    currentRates(),
+    priceRangeSlack(supabase),
+  ])
+  return recalculateAllPublicPrices<UsaBaseRow & { id: string }>(supabase, {
+    label: 'USA',
+    origin: 'usa',
+    count: () =>
+      supabase
+        .from('vehicles')
+        .select('id', { count: 'exact', head: true })
+        .is('deleted_at', null),
+    page: (cursor) =>
       supabase
         .from('vehicles')
         .select('id, buy_now_price, public_price_usd')
         .is('deleted_at', null)
+        .gt('id', cursor)
+        .order('id', { ascending: true })
+        .limit(RECALC_PAGE_SIZE)
         .returns<(UsaBaseRow & { id: string })[]>(),
-      getPublishedFormulaVersion('usa'),
-      currentRates(),
-      priceRangeSlack(supabase),
-    ])
-  if (rowsError) {
-    console.error('recalculateAllUsaPublicPrices:', rowsError.message)
-    return `USA: no se pudieron leer las filas (${rowsError.message})`
-  }
-  let failed = 0
-  for (const row of rows ?? []) {
-    const { error } = await supabase
-      .from('vehicles')
-      .update(usaWrite(row, version, rates, slack?.usa ?? null))
-      .eq('id', row.id)
-    if (error) {
-      failed += 1
-      console.error('recalculateAllUsaPublicPrices:', row.id, error.message)
-    }
-  }
-  return recalcFailure(
-    'USA',
-    (rows ?? []).length,
-    failed,
-    rates == null || slack == null,
-  )
+    compute: (row) => usaWrite(row, version, rates, slack?.usa ?? null),
+    missingInputs: rates == null || slack == null,
+  })
 }
 
 // ── China ────────────────────────────────────────────────────────────────
@@ -431,42 +572,35 @@ export async function recalculateAllChinaPublicPrices(): Promise<
   string | null
 > {
   const supabase = await createClient()
-  const [{ data: rows, error: rowsError }, version, rates, slack] =
-    await Promise.all([
-      // Fuera de la papelera, mismo criterio que USA. La RLS ya esconde esas
-      // filas; el filtro explícito es para no depender de ella (y restaurar
-      // un lote recalcula a los suyos: su sello quedó viejo mientras tanto —
-      // docs/papelera-vehiculos.md §1.4, punto 2).
+  const [version, rates, slack] = await Promise.all([
+    getPublishedFormulaVersion('china'),
+    currentRates(),
+    priceRangeSlack(supabase),
+  ])
+  return recalculateAllPublicPrices<ChinaBaseRow & { id: string }>(supabase, {
+    label: 'China',
+    origin: 'china',
+    // Fuera de la papelera, mismo criterio que USA. La RLS ya esconde esas
+    // filas; el filtro explícito es para no depender de ella (y restaurar
+    // un lote recalcula a los suyos: su sello quedó viejo mientras tanto —
+    // docs/papelera-vehiculos.md §1.4, punto 2).
+    count: () =>
+      supabase
+        .from('catalog_vehicles')
+        .select('id', { count: 'exact', head: true })
+        .is('deleted_at', null),
+    page: (cursor) =>
       supabase
         .from('catalog_vehicles')
         .select('id, purchase_price_china, public_price_usd')
         .is('deleted_at', null)
+        .gt('id', cursor)
+        .order('id', { ascending: true })
+        .limit(RECALC_PAGE_SIZE)
         .returns<(ChinaBaseRow & { id: string })[]>(),
-      getPublishedFormulaVersion('china'),
-      currentRates(),
-      priceRangeSlack(supabase),
-    ])
-  if (rowsError) {
-    console.error('recalculateAllChinaPublicPrices:', rowsError.message)
-    return `China: no se pudieron leer las filas (${rowsError.message})`
-  }
-  let failed = 0
-  for (const row of rows ?? []) {
-    const { error } = await supabase
-      .from('catalog_vehicles')
-      .update(chinaWrite(row, version, rates, slack?.china ?? null))
-      .eq('id', row.id)
-    if (error) {
-      failed += 1
-      console.error('recalculateAllChinaPublicPrices:', row.id, error.message)
-    }
-  }
-  return recalcFailure(
-    'China',
-    (rows ?? []).length,
-    failed,
-    rates == null || slack == null,
-  )
+    compute: (row) => chinaWrite(row, version, rates, slack?.china ?? null),
+    missingInputs: rates == null || slack == null,
+  })
 }
 
 // ── Oficina ──────────────────────────────────────────────────────────────
@@ -534,35 +668,32 @@ export async function recalculateAllOfficePublicPrices(): Promise<
   string | null
 > {
   const supabase = await createClient()
-  const [{ data: rows, error: rowsError }, rates, slack] = await Promise.all([
-    supabase
-      .from('office_vehicles')
-      .select('id, price_usd')
-      .is('deleted_at', null)
-      .returns<{ id: string; price_usd: number | null }[]>(),
+  const [rates, slack] = await Promise.all([
     currentRates(),
     priceRangeSlack(supabase),
   ])
-  if (rowsError) {
-    console.error('recalculateAllOfficePublicPrices:', rowsError.message)
-    return `Oficina: no se pudieron leer las filas (${rowsError.message})`
-  }
-  let failed = 0
-  for (const row of rows ?? []) {
-    const { error } = await supabase
-      .from('office_vehicles')
-      .update(officeWrite(row, rates, slack?.office ?? null))
-      .eq('id', row.id)
-    if (error) {
-      failed += 1
-      console.error('recalculateAllOfficePublicPrices:', row.id, error.message)
-    }
-  }
-  return recalcFailure(
-    'Oficina',
-    (rows ?? []).length,
-    failed,
-    rates == null || slack == null,
+  return recalculateAllPublicPrices<{ id: string; price_usd: number | null }>(
+    supabase,
+    {
+      label: 'Oficina',
+      origin: 'office',
+      count: () =>
+        supabase
+          .from('office_vehicles')
+          .select('id', { count: 'exact', head: true })
+          .is('deleted_at', null),
+      page: (cursor) =>
+        supabase
+          .from('office_vehicles')
+          .select('id, price_usd')
+          .is('deleted_at', null)
+          .gt('id', cursor)
+          .order('id', { ascending: true })
+          .limit(RECALC_PAGE_SIZE)
+          .returns<{ id: string; price_usd: number | null }[]>(),
+      compute: (row) => officeWrite(row, rates, slack?.office ?? null),
+      missingInputs: rates == null || slack == null,
+    },
   )
 }
 

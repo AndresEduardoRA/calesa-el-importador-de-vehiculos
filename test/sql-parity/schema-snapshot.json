@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:eda16e86c63a2b6fc7043d34a4e7d7fa59e187e7821db3ddc2ea9a574620e0ac",
+  "migrationsDigest": "sha256:0660f86ed2760b71b54eb46ca69ab92a45231fbd94a78b25eb0063355f5706fc",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -24,7 +24,8 @@
     "20261030120000_compra_directa_usa.sql",
     "20261030130000_tarjeta_compra_directa_usa.sql",
     "20261030140000_tarjeta_compra_directa_usa_v2.sql",
-    "20261030150000_clave_origen_vehiculos.sql"
+    "20261030150000_clave_origen_vehiculos.sql",
+    "20261030160000_precio_publico_por_lotes.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -468,6 +469,12 @@
     "apply_vehicle_public_price": {
       "src": "\ndeclare\n  v_priced boolean := \"p_from\" is not null;\n  v_at timestamptz;\n  v_exists boolean;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('vehicles.showcase.write') then\n    raise exception 'No tenés permiso para publicar vehículos en el sitio.'\n      using errcode = '42501';\n  end if;\n\n  if \"p_origin\" is null or \"p_origin\" not in ('usa', 'china', 'office') then\n    raise exception 'Origen inválido: %.', coalesce(\"p_origin\", 'null')\n      using errcode = '22023';\n  end if;\n\n  if (\"p_from\" is null) <> (\"p_to\" is null) then\n    raise exception 'El precio público lleva el desde y el hasta, o ninguno.' using errcode = '22023';\n  end if;\n  if v_priced and (\"p_from\" < 0 or \"p_to\" < \"p_from\") then\n    raise exception 'El rango del precio público es inválido.' using errcode = '22023';\n  end if;\n  if v_priced and (\"p_blue\" is null or \"p_official\" is null or \"p_blue\" <= 0 or \"p_official\" <= 0) then\n    raise exception 'Un precio público calculado lleva los dos tipos de cambio con que se calculó.' using errcode = '22023';\n  end if;\n\n  v_at := case when v_priced then now() else null end;\n\n  if \"p_origin\" = 'usa' then\n    update \"public\".\"vehicles\" set\n      \"public_price_from_usd\" = \"p_from\",\n      \"public_price_to_usd\" = \"p_to\",\n      \"public_price_version_id\" = case when v_priced then \"p_version_id\" else null end,\n      \"public_price_blue\" = case when v_priced then \"p_blue\" else null end,\n      \"public_price_official\" = case when v_priced then \"p_official\" else null end,\n      \"public_price_at\" = v_at\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  elsif \"p_origin\" = 'china' then\n    update \"public\".\"catalog_vehicles\" set\n      \"public_price_from_usd\" = \"p_from\",\n      \"public_price_to_usd\" = \"p_to\",\n      \"public_price_version_id\" = case when v_priced then \"p_version_id\" else null end,\n      \"public_price_blue\" = case when v_priced then \"p_blue\" else null end,\n      \"public_price_official\" = case when v_priced then \"p_official\" else null end,\n      \"public_price_at\" = v_at\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  else\n    update \"public\".\"office_vehicles\" set\n      \"public_price_from_usd\" = \"p_from\",\n      \"public_price_to_usd\" = \"p_to\",\n      \"public_price_version_id\" = case when v_priced then \"p_version_id\" else null end,\n      \"public_price_blue\" = case when v_priced then \"p_blue\" else null end,\n      \"public_price_official\" = case when v_priced then \"p_official\" else null end,\n      \"public_price_at\" = v_at\n    where \"id\" = \"p_id\" and \"deleted_at\" is null;\n  end if;\n\n  if found then\n    return;\n  end if;\n\n  if \"p_origin\" = 'usa' then\n    select exists (select 1 from \"public\".\"vehicles\" where \"id\" = \"p_id\") into v_exists;\n  elsif \"p_origin\" = 'china' then\n    select exists (select 1 from \"public\".\"catalog_vehicles\" where \"id\" = \"p_id\") into v_exists;\n  else\n    select exists (select 1 from \"public\".\"office_vehicles\" where \"id\" = \"p_id\") into v_exists;\n  end if;\n\n  if v_exists then\n    raise exception 'El vehículo está en la papelera: no se recalcula su precio público.'\n      using errcode = 'P0001', hint = 'en_papelera';\n  end if;\n  raise exception 'No se pudo guardar: la ficha ya no existe.'\n    using errcode = 'P0002', hint = 'no_existe';\nend;\n",
       "args": "p_origin text, p_id uuid, p_from numeric, p_to numeric, p_version_id uuid, p_blue numeric, p_official numeric",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "apply_vehicle_public_prices": {
+      "src": "\ndeclare\n  v_n  integer;\n  v_at timestamptz := now();\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('vehicles.showcase.write') then\n    raise exception 'No tenés permiso para publicar vehículos en el sitio.'\n      using errcode = '42501';\n  end if;\n\n  if \"p_origin\" is null or \"p_origin\" not in ('usa', 'china', 'office') then\n    raise exception 'Origen inválido: %.', coalesce(\"p_origin\", 'null')\n      using errcode = '22023';\n  end if;\n\n  if \"p_rows\" is null or jsonb_typeof(\"p_rows\") <> 'array' then\n    raise exception 'El lote de precios públicos tiene que ser una lista.' using errcode = '22023';\n  end if;\n  if jsonb_array_length(\"p_rows\") = 0 then\n    return 0;\n  end if;\n\n  -- Las mismas reglas que apply_vehicle_public_price, fila por fila; una sola inválida rechaza el\n  -- lote entero antes de escribir nada.\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where r.id is null\n  ) then\n    raise exception 'Cada fila del lote lleva el id del vehículo.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where (r.\"from\" is null) <> (r.\"to\" is null)\n  ) then\n    raise exception 'El precio público lleva el desde y el hasta, o ninguno.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where r.\"from\" is not null and (r.\"from\" < 0 or r.\"to\" < r.\"from\")\n  ) then\n    raise exception 'El rango del precio público es inválido.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where r.\"from\" is not null\n       and (r.blue is null or r.official is null or r.blue <= 0 or r.official <= 0)\n  ) then\n    raise exception 'Un precio público calculado lleva los dos tipos de cambio con que se calculó.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\") as r(id uuid)\n     group by r.id having count(*) > 1\n  ) then\n    raise exception 'El lote repite un vehículo.' using errcode = '22023';\n  end if;\n\n  if \"p_origin\" = 'usa' then\n    update \"public\".\"vehicles\" v set\n      \"public_price_from_usd\" = r.\"from\",\n      \"public_price_to_usd\" = r.\"to\",\n      \"public_price_version_id\" = case when r.\"from\" is not null then r.version_id end,\n      \"public_price_blue\" = case when r.\"from\" is not null then r.blue end,\n      \"public_price_official\" = case when r.\"from\" is not null then r.official end,\n      \"public_price_at\" = case when r.\"from\" is not null then v_at end\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where v.\"id\" = r.id and v.\"deleted_at\" is null;\n  elsif \"p_origin\" = 'china' then\n    update \"public\".\"catalog_vehicles\" v set\n      \"public_price_from_usd\" = r.\"from\",\n      \"public_price_to_usd\" = r.\"to\",\n      \"public_price_version_id\" = case when r.\"from\" is not null then r.version_id end,\n      \"public_price_blue\" = case when r.\"from\" is not null then r.blue end,\n      \"public_price_official\" = case when r.\"from\" is not null then r.official end,\n      \"public_price_at\" = case when r.\"from\" is not null then v_at end\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where v.\"id\" = r.id and v.\"deleted_at\" is null;\n  else\n    update \"public\".\"office_vehicles\" v set\n      \"public_price_from_usd\" = r.\"from\",\n      \"public_price_to_usd\" = r.\"to\",\n      \"public_price_version_id\" = case when r.\"from\" is not null then r.version_id end,\n      \"public_price_blue\" = case when r.\"from\" is not null then r.blue end,\n      \"public_price_official\" = case when r.\"from\" is not null then r.official end,\n      \"public_price_at\" = case when r.\"from\" is not null then v_at end\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where v.\"id\" = r.id and v.\"deleted_at\" is null;\n  end if;\n\n  get diagnostics v_n = row_count;\n  return v_n;\nend;\n",
+      "args": "p_origin text, p_rows jsonb",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -5959,6 +5966,12 @@
       "mentionsDeletedAt": true
     },
     "public.apply_vehicle_public_price": {
+      "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
+    "public.apply_vehicle_public_prices": {
       "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
       "webRelations": [],
       "securityDefiner": true,
@@ -28071,6 +28084,219 @@
       "onUpdateToCopart": "copart:12345678",
       "explicitKeyOverwritten": "copart:87654321",
       "onUpdateToOtherAuction": null
+    }
+  },
+  "publicPriceBatchProbe": {
+    "acl": {
+      "anonExecute": false,
+      "authenticatedExecute": true
+    },
+    "batch": {
+      "usa": {
+        "read": {
+          "a": {
+            "to": 12000,
+            "blue": 10.5,
+            "from": 10000,
+            "hasAt": true,
+            "version": false,
+            "official": 7
+          },
+          "b": {
+            "to": 22000,
+            "blue": 10.5,
+            "from": 20000,
+            "hasAt": true,
+            "version": true,
+            "official": 7
+          },
+          "c": {
+            "to": null,
+            "blue": null,
+            "from": null,
+            "hasAt": false,
+            "version": false,
+            "official": null
+          },
+          "returned": 3
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "china": {
+        "read": {
+          "a": {
+            "to": 12000,
+            "blue": 10.5,
+            "from": 10000,
+            "hasAt": true,
+            "version": false,
+            "official": 7
+          },
+          "b": {
+            "to": 22000,
+            "blue": 10.5,
+            "from": 20000,
+            "hasAt": true,
+            "version": true,
+            "official": 7
+          },
+          "c": {
+            "to": null,
+            "blue": null,
+            "from": null,
+            "hasAt": false,
+            "version": false,
+            "official": null
+          },
+          "returned": 3
+        },
+        "message": null,
+        "sqlstate": null
+      },
+      "office": {
+        "read": {
+          "a": {
+            "to": 12000,
+            "blue": 10.5,
+            "from": 10000,
+            "hasAt": true,
+            "version": false,
+            "official": 7
+          },
+          "b": {
+            "to": 22000,
+            "blue": 10.5,
+            "from": 20000,
+            "hasAt": true,
+            "version": true,
+            "official": 7
+          },
+          "c": {
+            "to": null,
+            "blue": null,
+            "from": null,
+            "hasAt": false,
+            "version": false,
+            "official": null
+          },
+          "returned": 3
+        },
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "empty": {
+      "read": {
+        "returned": 0
+      },
+      "message": null,
+      "sqlstate": null
+    },
+    "noKey": {
+      "read": null,
+      "message": "No tenés permiso para publicar vehículos en el sitio.",
+      "sqlstate": "42501"
+    },
+    "atomic": {
+      "read": null,
+      "message": "El rango del precio público es inválido.",
+      "sqlstate": "22023"
+    },
+    "blocked": {
+      "read": null,
+      "message": "Tu cuenta está bloqueada. Contacta al administrador.",
+      "sqlstate": "42501"
+    },
+    "indexes": {
+      "idx_vehicles_live_id": "CREATE INDEX idx_vehicles_live_id ON public.vehicles USING btree (id) WHERE (deleted_at IS NULL)",
+      "idx_office_vehicles_live_id": "CREATE INDEX idx_office_vehicles_live_id ON public.office_vehicles USING btree (id) WHERE (deleted_at IS NULL)",
+      "idx_catalog_vehicles_live_id": "CREATE INDEX idx_catalog_vehicles_live_id ON public.catalog_vehicles USING btree (id) WHERE (deleted_at IS NULL)"
+    },
+    "rejected": {
+      "nullId": {
+        "read": null,
+        "message": "Cada fila del lote lleva el id del vehículo.",
+        "sqlstate": "22023"
+      },
+      "noRates": {
+        "read": null,
+        "message": "Un precio público calculado lleva los dos tipos de cambio con que se calculó.",
+        "sqlstate": "22023"
+      },
+      "halfPair": {
+        "read": null,
+        "message": "El precio público lleva el desde y el hasta, o ninguno.",
+        "sqlstate": "22023"
+      },
+      "inverted": {
+        "read": null,
+        "message": "El rango del precio público es inválido.",
+        "sqlstate": "22023"
+      },
+      "negative": {
+        "read": null,
+        "message": "El rango del precio público es inválido.",
+        "sqlstate": "22023"
+      },
+      "notArray": {
+        "read": null,
+        "message": "El lote de precios públicos tiene que ser una lista.",
+        "sqlstate": "22023"
+      },
+      "nullRows": {
+        "read": null,
+        "message": "El lote de precios públicos tiene que ser una lista.",
+        "sqlstate": "22023"
+      },
+      "zeroRate": {
+        "read": null,
+        "message": "Un precio público calculado lleva los dos tipos de cambio con que se calculó.",
+        "sqlstate": "22023"
+      },
+      "badOrigin": {
+        "read": null,
+        "message": "Origen inválido: oficina.",
+        "sqlstate": "22023"
+      },
+      "nullOrigin": {
+        "read": null,
+        "message": "Origen inválido: null.",
+        "sqlstate": "22023"
+      },
+      "duplicateId": {
+        "read": null,
+        "message": "El lote repite un vehículo.",
+        "sqlstate": "22023"
+      }
+    },
+    "trashedSkipped": {
+      "read": {
+        "a": {
+          "to": 12000,
+          "blue": 10.5,
+          "from": 10000,
+          "hasAt": true,
+          "version": false,
+          "official": 7
+        },
+        "trashed": {
+          "to": null,
+          "blue": null,
+          "from": null,
+          "hasAt": false,
+          "version": false,
+          "official": null
+        },
+        "returned": 2
+      },
+      "message": null,
+      "sqlstate": null
+    },
+    "otherColumnsUntouched": {
+      "usa": true,
+      "china": true,
+      "office": true
     }
   },
   "vehicleTransitionAnyProbe": {

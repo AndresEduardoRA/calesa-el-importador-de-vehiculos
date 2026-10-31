@@ -104,6 +104,10 @@ import {
 } from './part-quote-config-probe'
 import { parseSourceKeyProbe, sourceKeyProbeSql } from './source-key-probe'
 import {
+  parsePublicPriceBatchProbe,
+  publicPriceBatchProbeSql,
+} from './public-price-batch-probe'
+import {
   parseVehicleShowcaseProbe,
   vehicleShowcaseProbeSql,
 } from './vehicle-showcase-probe'
@@ -864,6 +868,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // `source-key.cases.ts`, el trigger, el índice parcial no único que el lookup puede
     // usar y los permisos de la columna.
     sourceKeyProbe: parseSourceKeyProbe(psql(sourceKeyProbeSql())),
+    // El precio público por lotes (`apply_vehicle_public_prices`): el lote entra entero
+    // para quien no creó los vehículos, la papelera no cuenta, una fila inválida
+    // rechaza el lote sin escribir, los índices de la página por id y los permisos.
+    publicPriceBatchProbe: parsePublicPriceBatchProbe(
+      psql(publicPriceBatchProbeSql()),
+    ),
     // R2 (docs/flujos-por-origen.md §6.2): `logistics.state.transition.any` — quién la
     // trae, que salta la lista de la fase y la de la transición y NO el grafo ni los
     // requisitos, que dueño y admin siguen exentos por rol y que A7 sigue igual.

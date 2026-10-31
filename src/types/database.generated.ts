@@ -10562,6 +10562,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      apply_vehicle_public_prices: {
+        Args: { p_origin: string; p_rows: Json }
+        Returns: number
+      }
       assert_authenticated: { Args: never; Returns: undefined }
       assert_not_blocked: { Args: never; Returns: undefined }
       can_access_contact_company: {

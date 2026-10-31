@@ -12,19 +12,47 @@ import { createClient } from '@/lib/supabase/server'
 import { getExchangeRates } from '@/features/configuracion/queries/exchange-rates'
 import {
   recalculateAllOfficePublicPrices,
+  recalculateAllUsaPublicPrices,
   recalculatePublicPricesAfterFormulaPublish,
   recalculatePublicPricesAfterRateChange,
   recalculatePublicPricesForOrigins,
 } from './public-price-actions'
 
+type Origin = 'usa' | 'china' | 'office'
+
+interface Row {
+  id: string
+  price_usd?: number | null
+  buy_now_price?: number | null
+  public_price_usd?: number | null
+}
+
+interface BatchRow {
+  id: string
+  from: number | null
+  to: number | null
+  version_id: string | null
+  blue: number | null
+  official: number | null
+}
+
 interface Stub {
-  rows: { id: string; price_usd: number | null }[] | null
-  rowsError: { message: string } | null
+  /** Las filas vivas, las mismas para las tres tablas (ordenadas por id). */
+  rows: Row[]
+  /** El conteo falla (la primera lectura). */
+  countError: { message: string } | null
+  /** La lectura de la página con este índice (0 = primera) falla. */
+  failPage: number | null
   slack: Record<string, number> | null
-  /** ids cuyo UPDATE devuelve error */
-  failIds: string[]
-  /** tablas cuyos UPDATE devuelven error (todas sus filas) */
-  failTables: string[]
+  /** La escritura del lote con este índice falla, para estos orígenes. */
+  failBatch: { index: number; origins: Origin[] } | null
+  /** Cuántas filas «escribe» la RPC por lote; por defecto, todas las del lote. */
+  updatedOf: ((rows: BatchRow[]) => number) | null
+}
+
+interface Written {
+  origin: Origin
+  rows: BatchRow[]
 }
 
 function mockSupabase(over: Partial<Stub> = {}) {
@@ -33,21 +61,21 @@ function mockSupabase(over: Partial<Stub> = {}) {
       { id: 'a', price_usd: 10000 },
       { id: 'b', price_usd: 20000 },
     ],
-    rowsError: null,
+    countError: null,
+    failPage: null,
     slack: {
       price_range_slack_usa: 0.15,
       price_range_slack_china: 0.15,
       price_range_slack_office: 0.15,
     },
-    failIds: [],
-    failTables: [],
+    failBatch: null,
+    updatedOf: null,
     ...over,
   }
-  const written: {
-    table: string
-    id: string
-    cols: Record<string, unknown>
-  }[] = []
+  const written: Written[] = []
+  /** Cursores con que se pidió cada página, por tabla. */
+  const cursors: Record<string, string[]> = {}
+  const batchesByOrigin: Record<string, number> = {}
   const from = vi.fn((table: string) => {
     if (table === 'web_settings') {
       return {
@@ -59,65 +87,130 @@ function mockSupabase(over: Partial<Stub> = {}) {
       }
     }
     return {
-      select: () => ({
-        is: () => ({
-          returns: () =>
-            Promise.resolve({ data: stub.rows, error: stub.rowsError }),
-        }),
-      }),
-      update: (cols: Record<string, unknown>) => ({
-        eq: (_col: string, id: string) => {
-          written.push({ table, id, cols })
-          return Promise.resolve({
-            error:
-              stub.failIds.includes(id) || stub.failTables.includes(table)
-                ? { message: 'boom' }
-                : null,
-          })
-        },
-      }),
+      select: (_cols: string, opts?: { count?: string; head?: boolean }) => {
+        if (opts?.head) {
+          return {
+            is: () =>
+              Promise.resolve({
+                count: stub.countError ? null : stub.rows.length,
+                error: stub.countError,
+              }),
+          }
+        }
+        return {
+          is: () => ({
+            gt: (_col: string, cursor: string) => ({
+              order: () => ({
+                limit: (n: number) => ({
+                  returns: () => {
+                    const pages = (cursors[table] ??= [])
+                    const index = pages.length
+                    pages.push(cursor)
+                    if (stub.failPage === index) {
+                      return Promise.resolve({
+                        data: null,
+                        error: { message: 'net' },
+                      })
+                    }
+                    const data = stub.rows
+                      .filter((r) => r.id > cursor)
+                      .sort((x, y) => (x.id < y.id ? -1 : 1))
+                      .slice(0, n)
+                    return Promise.resolve({ data, error: null })
+                  },
+                }),
+              }),
+            }),
+          }),
+        }
+      },
     }
   })
+  const rpc = vi.fn(
+    (name: string, args: { p_origin: Origin; p_rows: BatchRow[] }) => {
+      expect(name).toBe('apply_vehicle_public_prices')
+      const index = batchesByOrigin[args.p_origin] ?? 0
+      batchesByOrigin[args.p_origin] = index + 1
+      if (
+        stub.failBatch &&
+        stub.failBatch.index === index &&
+        stub.failBatch.origins.includes(args.p_origin)
+      ) {
+        return Promise.resolve({ data: null, error: { message: 'boom' } })
+      }
+      written.push({ origin: args.p_origin, rows: args.p_rows })
+      return Promise.resolve({
+        data: stub.updatedOf ? stub.updatedOf(args.p_rows) : args.p_rows.length,
+        error: null,
+      })
+    },
+  )
   vi.mocked(createClient).mockResolvedValue({
     from,
+    rpc,
   } as unknown as Awaited<ReturnType<typeof createClient>>)
-  return { written }
+  return { written, cursors, rpc }
+}
+
+/** `n` filas de USA con ids que ordenan como texto igual que como uuid. */
+function usaRows(n: number): Row[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: String(i + 1).padStart(5, '0'),
+    buy_now_price: 5000 + i,
+    public_price_usd: null,
+  }))
+}
+
+function rates() {
+  vi.mocked(getExchangeRates).mockResolvedValue({
+    blue: 10,
+    official: 6.97,
+  } as Awaited<ReturnType<typeof getExchangeRates>>)
 }
 
 describe('recalculateAllOfficePublicPrices — devuelve el fallo, no lo traga', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.mocked(getExchangeRates).mockResolvedValue({
-      blue: 10,
-      official: 6.97,
-    } as Awaited<ReturnType<typeof getExchangeRates>>)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rates()
   })
 
-  it('todo escrito → null, con el sello (TC) puesto en cada fila', async () => {
+  it('todo escrito → null, con el sello (TC) puesto en cada fila del lote', async () => {
     const { written } = mockSupabase()
     expect(await recalculateAllOfficePublicPrices()).toBeNull()
-    expect(written).toHaveLength(2)
-    expect(written[0]!.cols).toMatchObject({
-      public_price_blue: 10,
-      public_price_official: 6.97,
-      public_price_version_id: null,
+    expect(written).toHaveLength(1)
+    expect(written[0]!.origin).toBe('office')
+    expect(written[0]!.rows).toHaveLength(2)
+    expect(written[0]!.rows[0]).toMatchObject({
+      id: 'a',
+      blue: 10,
+      official: 6.97,
+      version_id: null,
     })
-    expect(written[0]!.cols.public_price_from_usd).not.toBeNull()
+    expect(written[0]!.rows[0]!.from).not.toBeNull()
   })
 
-  it('una fila que no se pudo escribir → el mensaje cuenta cuántas', async () => {
-    mockSupabase({ failIds: ['b'] })
+  it('el lote no se pudo escribir → el mensaje dice que no se repreció ninguna y por qué', async () => {
+    mockSupabase({ failBatch: { index: 0, origins: ['office'] } })
     expect(await recalculateAllOfficePublicPrices()).toBe(
-      'Oficina: 1 de 2 filas no se pudieron escribir',
+      'Oficina: ninguna de las 2 filas se repreció; el primer lote no se pudo escribir (boom)',
     )
   })
 
-  it('no se pudo leer la lista → el mensaje lo dice', async () => {
-    mockSupabase({ rows: null, rowsError: { message: 'permission denied' } })
+  it('no se pudo contar → el mensaje lo dice', async () => {
+    mockSupabase({ countError: { message: 'permission denied' } })
     expect(await recalculateAllOfficePublicPrices()).toMatch(
       /Oficina: no se pudieron leer las filas \(permission denied\)/,
     )
+  })
+
+  it('no se pudo leer la primera página → el mensaje lo dice', async () => {
+    const { written } = mockSupabase({ failPage: 0 })
+    expect(await recalculateAllOfficePublicPrices()).toBe(
+      'Oficina: no se pudieron leer las filas (net)',
+    )
+    expect(written).toEqual([])
   })
 
   it('sin tipos de cambio: deja «sin precio» (lado seguro) y lo informa', async () => {
@@ -126,8 +219,77 @@ describe('recalculateAllOfficePublicPrices — devuelve el fallo, no lo traga', 
     expect(await recalculateAllOfficePublicPrices()).toMatch(
       /Oficina: no se pudieron leer los tipos de cambio/,
     )
-    expect(written.every((w) => w.cols.public_price_from_usd === null)).toBe(
+    expect(written[0]!.rows.every((r) => r.from === null)).toBe(true)
+  })
+
+  it('sin filas vivas → null, sin escribir nada', async () => {
+    const { written } = mockSupabase({ rows: [] })
+    expect(await recalculateAllOfficePublicPrices()).toBeNull()
+    expect(written).toEqual([])
+  })
+})
+
+describe('recalculateAllUsaPublicPrices — recorre TODAS las filas por páginas de id', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rates()
+  })
+
+  it('2.500 filas → tres lotes (1000, 1000, 500), el cursor avanza por id y termina en la página vacía', async () => {
+    const { written, cursors } = mockSupabase({ rows: usaRows(2500) })
+    expect(await recalculateAllUsaPublicPrices()).toBeNull()
+    expect(written.map((w) => w.rows.length)).toEqual([1000, 1000, 500])
+    expect(written.flatMap((w) => w.rows.map((r) => r.id))).toEqual(
+      usaRows(2500).map((r) => r.id),
+    )
+    // Cuatro lecturas: tres con filas y la cuarta vacía, que es la que corta.
+    expect(cursors.vehicles).toEqual([
+      '00000000-0000-0000-0000-000000000000',
+      '01000',
+      '02000',
+      '02500',
+    ])
+  })
+
+  it('la fórmula publicada falta → cada fila va «sin precio», pero igual se recorren todas', async () => {
+    const { written } = mockSupabase({ rows: usaRows(1200) })
+    expect(await recalculateAllUsaPublicPrices()).toBeNull()
+    expect(written.flatMap((w) => w.rows)).toHaveLength(1200)
+    expect(written.flatMap((w) => w.rows).every((r) => r.from === null)).toBe(
       true,
+    )
+  })
+
+  it('un lote a mitad no se pudo escribir → dice cuántas quedaron repreciadas y cuántas como estaban', async () => {
+    const { written } = mockSupabase({
+      rows: usaRows(2500),
+      failBatch: { index: 1, origins: ['usa'] },
+    })
+    expect(await recalculateAllUsaPublicPrices()).toBe(
+      'USA: se repreciaron 1000 de 2500 filas; el lote siguiente (1000 filas) no se pudo escribir (boom) y las 1500 restantes quedaron como estaban',
+    )
+    // Se corta ahí: no se intenta el tercer lote.
+    expect(written).toHaveLength(1)
+  })
+
+  it('una página a mitad no se pudo leer → ídem, y no se escribe nada más', async () => {
+    const { written } = mockSupabase({ rows: usaRows(2500), failPage: 1 })
+    expect(await recalculateAllUsaPublicPrices()).toBe(
+      'USA: se repreciaron 1000 de 2500 filas; el lote siguiente no se pudo leer (net) y las 1500 restantes quedaron como estaban',
+    )
+    expect(written).toHaveLength(1)
+  })
+
+  it('una fila que pasó a la papelera entre leer y escribir no es un fallo: se anota en consola', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockSupabase({ rows: usaRows(3), updatedOf: (rows) => rows.length - 1 })
+    expect(await recalculateAllUsaPublicPrices()).toBeNull()
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /recalculateAllUsaPublicPrices: 1 filas pasaron a la papelera/,
+      ),
     )
   })
 })
@@ -136,10 +298,7 @@ describe('recalculatePublicPricesForOrigins', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.mocked(getExchangeRates).mockResolvedValue({
-      blue: 10,
-      official: 6.97,
-    } as Awaited<ReturnType<typeof getExchangeRates>>)
+    rates()
   })
 
   it('sin fallos → null', async () => {
@@ -148,10 +307,10 @@ describe('recalculatePublicPricesForOrigins', () => {
   })
 
   it('junta los fallos de varios orígenes', async () => {
-    mockSupabase({ failIds: ['a'] })
+    mockSupabase({ failBatch: { index: 0, origins: ['office', 'china'] } })
     const res = await recalculatePublicPricesForOrigins(['office', 'china'])
-    expect(res).toMatch(/Oficina: 1 de 2 filas/)
-    expect(res).toMatch(/China: 1 de 2 filas/)
+    expect(res).toMatch(/Oficina: ninguna de las 2 filas se repreció/)
+    expect(res).toMatch(/China: ninguna de las 2 filas se repreció/)
   })
 })
 
@@ -168,31 +327,33 @@ describe('recalculatePublicPricesAfterRateChange — un movimiento del TC', () =
   it('recalcula los tres orígenes, Oficina incluida, con el TC nuevo en el sello', async () => {
     const { written } = mockSupabase()
     expect(await recalculatePublicPricesAfterRateChange()).toBeNull()
-    expect(new Set(written.map((w) => w.table))).toEqual(
-      new Set(['vehicles', 'catalog_vehicles', 'office_vehicles']),
+    expect(new Set(written.map((w) => w.origin))).toEqual(
+      new Set(['usa', 'china', 'office']),
     )
-    const office = written.filter((w) => w.table === 'office_vehicles')
-    expect(office).toHaveLength(2)
-    expect(office[0]!.cols).toMatchObject({
-      public_price_blue: 10.5,
-      public_price_official: 6.97,
-    })
-    expect(office[0]!.cols.public_price_from_usd).not.toBeNull()
+    const office = written.filter((w) => w.origin === 'office')
+    expect(office).toHaveLength(1)
+    expect(office[0]!.rows).toHaveLength(2)
+    expect(office[0]!.rows[0]).toMatchObject({ blue: 10.5, official: 6.97 })
+    expect(office[0]!.rows[0]!.from).not.toBeNull()
   })
 
   it('un fallo de Oficina se reporta, con USA y China ya escritos', async () => {
-    const { written } = mockSupabase({ failTables: ['office_vehicles'] })
+    const { written } = mockSupabase({
+      failBatch: { index: 0, origins: ['office'] },
+    })
     const res = await recalculatePublicPricesAfterRateChange()
-    expect(res).toBe('Oficina: 2 de 2 filas no se pudieron escribir')
-    expect(written.some((w) => w.table === 'vehicles')).toBe(true)
-    expect(written.some((w) => w.table === 'catalog_vehicles')).toBe(true)
+    expect(res).toBe(
+      'Oficina: ninguna de las 2 filas se repreció; el primer lote no se pudo escribir (boom)',
+    )
+    expect(written.some((w) => w.origin === 'usa')).toBe(true)
+    expect(written.some((w) => w.origin === 'china')).toBe(true)
   })
 
   it('los fallos de varios orígenes se reportan juntos', async () => {
-    mockSupabase({ failTables: ['vehicles', 'office_vehicles'] })
+    mockSupabase({ failBatch: { index: 0, origins: ['usa', 'office'] } })
     const res = await recalculatePublicPricesAfterRateChange()
-    expect(res).toMatch(/USA: 2 de 2 filas/)
-    expect(res).toMatch(/Oficina: 2 de 2 filas/)
+    expect(res).toMatch(/USA: ninguna de las 2 filas/)
+    expect(res).toMatch(/Oficina: ninguna de las 2 filas/)
     expect(res).not.toMatch(/China/)
   })
 })
@@ -217,8 +378,8 @@ describe('recalculatePublicPricesAfterFormulaPublish — Compra directa USA', ()
     } as Awaited<ReturnType<typeof getExchangeRates>>)
     const { written } = mockSupabase()
     await recalculatePublicPricesAfterRateChange()
-    expect(new Set(written.map((w) => w.table))).toEqual(
-      new Set(['vehicles', 'catalog_vehicles', 'office_vehicles']),
+    expect(new Set(written.map((w) => w.origin))).toEqual(
+      new Set(['usa', 'china', 'office']),
     )
   })
 })

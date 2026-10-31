@@ -316,6 +316,9 @@ export const MANIFEST_FUNCTIONS = [
   // de vitrina y el precio público derivado, sin abrir UPDATE sobre la fila entera.
   'set_vehicle_showcase',
   'apply_vehicle_public_price',
+  // cotizaciones/lib/public-price-batch.sql-parity.test.ts: la misma materialización
+  // para un lote (una página del «recalcular todo»), en una sola sentencia.
+  'apply_vehicle_public_prices',
 
   // configuracion/lib/flow-rules.sql-parity.test.ts y stale-threshold.sql-parity.test.ts:
   // F1 de docs/flujos-por-origen.md (§4). Las reglas de un flujo —qué soporta el

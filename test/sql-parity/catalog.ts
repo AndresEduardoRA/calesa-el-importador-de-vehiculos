@@ -27,6 +27,7 @@ import type { PartLeadLinkProbeSnapshot } from './part-lead-link-probe'
 import type { PartQuoteConfigProbeSnapshot } from './part-quote-config-probe'
 import type { VehicleShowcaseProbeSnapshot } from './vehicle-showcase-probe'
 import type { SourceKeyProbeSnapshot } from './source-key-probe'
+import type { PublicPriceBatchProbeSnapshot } from './public-price-batch-probe'
 import type { VehicleTransitionAnyProbeSnapshot } from './vehicle-transition-any-probe'
 import type { FlowWaitsProbeSnapshot } from './flow-waits-probe'
 import type { FlowWaitsEvaluationProbeSnapshot } from './flow-waits-evaluation-probe'
@@ -353,6 +354,8 @@ export interface SchemaSnapshot {
   vehicleShowcaseProbe: VehicleShowcaseProbeSnapshot
   /** La clave de origen de los vehículos USA: la función contra la tabla de casos, el trigger, el índice parcial no único y los permisos. */
   sourceKeyProbe: SourceKeyProbeSnapshot
+  /** El precio público por lotes: el lote entra entero, la papelera no cuenta, una fila inválida lo rechaza sin escribir, índices de la página por id. */
+  publicPriceBatchProbe: PublicPriceBatchProbeSnapshot
   /** R2: la clave de mover en cualquier fase — quién la trae, qué salta (listas) y qué no (grafo, requisitos). */
   vehicleTransitionAnyProbe: VehicleTransitionAnyProbeSnapshot
   /** E1: las esperas entre flujos — lectores que las ignoran, formas que se rechazan, RPC de alta, auditoría y borrado de una fase esperada. */
@@ -727,6 +730,10 @@ export function vehicleShowcaseProbe(): VehicleShowcaseProbeSnapshot {
 /** La clave de origen (`vehicles.source_key`), por comportamiento. */
 export function sourceKeyProbe(): SourceKeyProbeSnapshot {
   return loadSnapshot().sourceKeyProbe
+}
+
+export function publicPriceBatchProbe(): PublicPriceBatchProbeSnapshot {
+  return loadSnapshot().publicPriceBatchProbe
 }
 
 /** R2: `logistics.state.transition.any` en `change_vehicle_state`, por comportamiento. */

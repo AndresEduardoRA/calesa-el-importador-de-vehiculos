@@ -16,7 +16,12 @@
  *   · EL ÍNDICE. Es parcial y NO único (ver la cabecera de la migración) y el
  *     lookup del panel —`source_key = $1 AND deleted_at IS NULL`— lo puede usar:
  *     con el Seq Scan apagado el plan nombra el índice, o sea que el predicado
- *     parcial queda implicado por la consulta.
+ *     parcial queda implicado por la consulta. Se mide con 300 vehículos vivos
+ *     sembrados y `ANALYZE`: sobre dos filas sin estadísticas el planificador
+ *     empata los índices parciales de la tabla (desde 20261030160000 existe
+ *     `idx_vehicles_live_id`, también sobre vivos) y elige cualquiera; con
+ *     estadísticas reales la igualdad sobre `source_key` gana por selectividad,
+ *     que es lo que la medición a 50.000 filas confirma (scripts/medicion-lookup-origen.sql).
  *   · LOS PERMISOS. La API lee la columna y no la escribe; `anon` no la ve ni
  *     ejecuta la función.
  */
@@ -104,6 +109,12 @@ begin
   returning id into v_id;
   v_t := v_t || jsonb_build_object('insertWithoutUrl',
     (select source_key from public.vehicles where id = v_id));
+
+  -- Estadísticas reales para el plan: 300 vivos con clave de Copart (ver la cabecera).
+  insert into public.vehicles (lot, name, created_by, source_url)
+  select 'ZZ-SK-' || g, 'ZZ sonda plan ' || g, v_owner, 'https://www.copart.com/lot/' || (70000000 + g)
+    from generate_series(100, 399) g;
+  analyze public.vehicles;
 
   set local enable_seqscan = off;
   execute 'explain (format json) select id from public.vehicles '
