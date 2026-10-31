@@ -21,6 +21,9 @@ import {
   getUpdateActor,
   readVehicleUpdateAccess,
 } from '@/features/vehiculos/queries/vehicle-update-access'
+import { getVehiclePhaseGuards } from '@/features/logistica/queries/vehicle-transport'
+import type { VehicleFormDefaults } from '@/features/vehiculos/components/vehicle-form/types'
+import type { PhaseLock } from '@/lib/phase-lock'
 import { recalculateUsaVehiclePublicPrice } from '@/features/cotizaciones/public-price-actions'
 import type {
   UpdateVehicleResult,
@@ -389,6 +392,35 @@ export async function fetchVehicleById(id: string): Promise<{
     yard_time_zone: data.yard_time_zone ?? undefined,
     sale_status: data.sale_status ?? undefined,
     sale_flags: data.sale_flags ?? undefined,
+  }
+}
+
+// ── Lo guardado, para mezclar un scrape encima ──────────────────────────────
+
+/**
+ * Lo que el modal de «Actualizar» necesita para MEZCLAR el scrape sobre el vehículo
+ * en vez de pisarlo (`lib/scrape-merge.ts`): la fila guardada como valores de
+ * formulario y lo que su fase actual pide como bloqueante (para avisar de un cambio
+ * de VIN antes de guardar). Si la lectura falla devuelve `error`: quien llama NO
+ * abre el modal, porque sin lo guardado el formulario nacería del scrape solo y el
+ * `UPDATE` borraría todo lo que el scrape no trae.
+ */
+export async function getVehicleForScrapeUpdate(
+  vehicleId: string,
+): Promise<
+  | { error: string }
+  | { stored: VehicleFormDefaults; phaseLock: PhaseLock | null }
+> {
+  const [stored, guards] = await Promise.all([
+    fetchVehicleById(vehicleId),
+    getVehiclePhaseGuards(vehicleId),
+  ])
+  if (stored.error) {
+    return { error: stored.error }
+  }
+  return {
+    stored: stored as VehicleFormDefaults,
+    phaseLock: guards.phaseLock,
   }
 }
 
