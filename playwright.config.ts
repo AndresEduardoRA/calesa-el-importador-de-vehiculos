@@ -114,7 +114,7 @@ export default defineConfig({
     // ve): `testMatch` lo acota a ellos, el resto de la suite sigue corriendo una sola vez, en `chromium`.
     {
       name: 'movil',
-      testMatch: /fichas-tira-pestanas\.spec\.ts/,
+      testMatch: /(fichas-tira-pestanas|compartir-dealer-pareja)\.spec\.ts/,
       use: {
         ...devices['Pixel 7'],
         viewport: { width: 390, height: 844 },

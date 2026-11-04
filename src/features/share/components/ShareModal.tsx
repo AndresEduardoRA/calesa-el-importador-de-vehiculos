@@ -7,8 +7,9 @@ import { Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toPng } from 'html-to-image'
 import { Modal } from '@/components/ui/modal'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import type { QuoteExportData } from '../quote-export'
-import type { ShareableQuote } from '../quote-share'
+import type { ShareableQuote, SharePair } from '../quote-share'
 import { BRAND, type Network } from '../social'
 import {
   buildVehicleText,
@@ -20,9 +21,27 @@ import { useCopyVehicle } from '../hooks/useCopyVehicle'
 import { TextTab } from './share-modal/text-tab'
 import { ImageModeSwitcher } from './share-modal/image-mode-switcher'
 import { ImageQuoteTab } from './share-modal/image-quote-tab'
+import { ExportCards } from './share-modal/export-cards'
 import { ImagePhotosTab } from './share-modal/image-photos-tab'
 
 type ActiveSelection = Network | 'raw'
+
+/** Qué versión de una pareja se comparte: las dos, o la `0`/`1` de `SharePair.versions`. */
+type PairChoice = 'both' | 0 | 1
+
+/** La cotización cuyo texto se arma para la opción elegida (sin pareja, siempre la abierta). */
+function quoteForChoice(
+  quote: ShareableQuote,
+  pair: SharePair | undefined,
+  choice: PairChoice,
+): ShareableQuote {
+  if (!pair) {
+    return quote
+  }
+  return choice === 'both'
+    ? { ...quote, summary: pair.bothSummary }
+    : pair.versions[choice].quote
+}
 
 export function ShareModal({
   open,
@@ -34,6 +53,7 @@ export function ShareModal({
   defaultMode = 'cotizacion',
   advisor,
   linkedVehiclePending = false,
+  pair,
 }: {
   open: boolean
   onClose: () => void
@@ -46,11 +66,20 @@ export function ShareModal({
   advisor?: { name: string | null; phone: string | null } | null | undefined
   /** Las fotos/características del vehículo de catálogo se están pidiendo. */
   linkedVehiclePending?: boolean | undefined
+  /**
+   * La pareja de la cotización abierta (dealer 20/40 Tn): con ella aparece el
+   * selector «Las dos · …» y la imagen y el texto siguen la opción elegida. Sin
+   * ella el modal es el de siempre, sin selector. `quote`/`exportData` siguen
+   * siendo la cotización abierta (el editor se abre sobre ella).
+   */
+  pair?: SharePair | undefined
 }) {
   const [shareTab, setShareTab] = useState<'texto' | 'imagen'>('imagen')
   const [imageMode, setImageMode] = useState<'cotizacion' | 'fotos'>(
     defaultMode,
   )
+  // Con pareja, «Las dos» al abrir, cada vez.
+  const [pairChoice, setPairChoice] = useState<PairChoice>('both')
 
   // Zona horaria del texto base.
   const [zone, setZone] = useState<ShareZoneKey>('bolivia')
@@ -76,8 +105,13 @@ export function ShareModal({
   } = useCopyVehicle(quote)
 
   const vehicleText = useMemo(
-    () => buildVehicleText(quote, zone, advisor?.name ?? null),
-    [quote, zone, advisor?.name],
+    () =>
+      buildVehicleText(
+        quoteForChoice(quote, pair, pairChoice),
+        zone,
+        advisor?.name ?? null,
+      ),
+    [quote, pair, pairChoice, zone, advisor?.name],
   )
 
   // Ref so effects always read the latest vehicleText without stale closures
@@ -95,6 +129,7 @@ export function ShareModal({
       setActiveSelection('raw')
       setText(vehicleText)
       setImageMode(defaultMode)
+      setPairChoice('both')
     }
   }
   // Mutación del cache (no participa en el render) en un efecto aparte.
@@ -216,6 +251,25 @@ export function ShareModal({
     }
   }
 
+  /**
+   * Cambia la versión que se comparte. El texto de IA que hubiera era de la
+   * opción anterior, así que se vuelve al texto base de la nueva.
+   */
+  function selectPairChoice(choice: PairChoice) {
+    if (choice === pairChoice || generating) {
+      return
+    }
+    const next = buildVehicleText(
+      quoteForChoice(quote, pair, choice),
+      zone,
+      advisor?.name ?? null,
+    )
+    setPairChoice(choice)
+    setActiveSelection('raw')
+    setText(next)
+    cacheRef.current = { raw: next }
+  }
+
   function handleTextChange(value: string) {
     setText(value)
     cacheRef.current[activeSelection] = value
@@ -268,6 +322,17 @@ export function ShareModal({
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
+  // Las tarjetas que entran en la imagen: la abierta, o las que eligió el selector de la pareja.
+  const activeExports: readonly QuoteExportData[] = !pair
+    ? [exportData]
+    : pairChoice === 'both'
+      ? pair.versions.map((v) => v.exportData)
+      : [pair.versions[pairChoice].exportData]
+  // El nombre del PNG distingue la opción («… · 20 y 40 Tn»); sin pareja no cambia.
+  const fileSuffix = !pair
+    ? ''
+    : ` · ${pairChoice === 'both' ? pair.bothLabel : pair.versions[pairChoice].label}`
+
   async function handleDownloadImage() {
     const node = imageRef.current
     if (!node || downloading) {
@@ -282,7 +347,7 @@ export function ShareModal({
         height: node.scrollHeight,
       })
       const link = document.createElement('a')
-      link.download = `${titleText ?? 'cotizacion'}.png`
+      link.download = `${titleText ?? 'cotizacion'}${fileSuffix}.png`
       link.href = dataUrl
       link.click()
     } catch {
@@ -329,6 +394,23 @@ export function ShareModal({
               Creado por{' '}
               {quote.creator?.full_name ?? quote.creator?.handle ?? '—'}
             </p>
+            {pair && !(shareTab === 'imagen' && imageMode === 'fotos') && (
+              <SegmentedControl
+                ariaLabel="Versión a compartir"
+                className="mb-3"
+                value={String(pairChoice)}
+                options={[
+                  { value: 'both', label: 'Las dos' },
+                  ...pair.versions.map((v, i) => ({
+                    value: String(i),
+                    label: v.label,
+                  })),
+                ]}
+                onChange={(v) =>
+                  selectPairChoice(v === 'both' ? 'both' : v === '0' ? 0 : 1)
+                }
+              />
+            )}
             {shareTab === 'texto' ? (
               <TextTab
                 copartUrl={copartUrl}
@@ -361,7 +443,7 @@ export function ShareModal({
                   <ImageQuoteTab
                     imageRef={imageRef}
                     ExportTemplate={ExportTemplate}
-                    exportData={exportData}
+                    exports={activeExports}
                     logoBase64={logoBase64}
                     copyImg={copyImg}
                     copying={copying}
@@ -411,7 +493,11 @@ export function ShareModal({
             }}
           >
             <div ref={exportRef}>
-              <ExportTemplate data={{ ...exportData, logoUrl: logoBase64 }} />
+              <ExportCards
+                ExportTemplate={ExportTemplate}
+                exports={activeExports}
+                logoUrl={logoBase64}
+              />
             </div>
           </div>,
           document.body,

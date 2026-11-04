@@ -22,6 +22,7 @@ import { useLive } from '@/features/live/components/live-provider'
 import { IMPORT_SOURCE_BADGE } from '@/features/cotizaciones/constants'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
+import { buildShareDealerPair } from '@/features/cotizaciones/lib/share-dealer-pair'
 import { appraisalForQuote } from '@/features/cotizaciones/lib/quote-appraisal'
 import { prefillParamsForQuote } from '@/features/cotizaciones/list/lib/prefill-params'
 import { fetchQuoteAttachments } from '@/features/cotizaciones/queries/quote-attachments.client'
@@ -98,6 +99,7 @@ export function QuoteCard({
   advisor,
   onOpen,
   onOpenSibling,
+  pairSibling,
   compact = false,
 }: {
   vm: QuoteCardVM
@@ -109,6 +111,8 @@ export function QuoteCard({
   onOpen: () => void
   /** Abre la otra versión de la pareja dealer 20/40 (la línea «Pareja · 40 Tn: $…»). */
   onOpenSibling?: ((id: string) => void) | undefined
+  /** La otra versión de la pareja (la misma que alimenta la línea de arriba): Compartir ofrece las dos con ella. */
+  pairSibling?: QuoteDetail | null | undefined
   /** El kanban de cotizaciones (a futuro) apilaría el carril y ocultaría las
    * acciones secundarias, mismo rol que `compact` en `LeadListCard`. */
   compact?: boolean
@@ -189,13 +193,23 @@ export function QuoteCard({
   }
   const appraisal = appraisalForQuote(quote, appraisalOpts)
 
-  const exportData = buildAccordionExportData(quote, {
+  const exportOpts = {
     resolvedExchangeMode,
     advisorName: advisor.name,
     live,
     cardDefinition,
     exchangeLabels,
-  })
+  }
+  const exportData = buildAccordionExportData(quote, exportOpts)
+  // La pareja dealer 20/40 para Compartir, sólo con el modal abierto (la tarjeta se repite N veces por página): la
+  // hermana ya viene del listado y la plantilla es la de la pareja, así que no se pide nada.
+  const sharePair = shareOpen
+    ? buildShareDealerPair({
+        shareQuote,
+        sibling: pairSibling,
+        exportOf: (q) => buildAccordionExportData(q, exportOpts),
+      })
+    : null
 
   const prefillParams = prefillParamsForQuote(quote, resolvedExchangeMode)
 
@@ -566,6 +580,7 @@ export function QuoteCard({
           quote={shareQuote}
           linkedVehiclePending={shareVehiclePending}
           exportData={exportData}
+          pair={sharePair ?? undefined}
           exportTemplate={resolveExportTemplate()}
           titleText={identity.title ?? undefined}
           advisor={advisor}

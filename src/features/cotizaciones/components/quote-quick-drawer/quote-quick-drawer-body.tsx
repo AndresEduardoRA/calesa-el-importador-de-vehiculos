@@ -22,6 +22,7 @@ import {
 import { ShareModal } from '@/features/share/components/ShareModal'
 import { resolveExportTemplate } from '@/features/cotizaciones/components/quote-export-template'
 import { buildAccordionExportData } from '@/features/cotizaciones/lib/export-data'
+import { buildShareDealerPair } from '@/features/cotizaciones/lib/share-dealer-pair'
 import { useShareLinkedVehicle } from '@/features/cotizaciones/hooks/use-share-linked-vehicle'
 import { resolveLinkedVehicle } from '@/features/cotizaciones/lib/quote-linked-vehicle'
 import { appraisalForQuote } from '@/features/cotizaciones/lib/quote-appraisal'
@@ -271,13 +272,23 @@ export function QuoteQuickDrawerBody({
   // el problema que evita el gate de `QuoteCard` (§10).
   const cardDefinition = useResolvedCardTemplate(quote)
 
-  const exportData = buildAccordionExportData(quote, {
+  const exportOpts = {
     resolvedExchangeMode,
     advisorName: advisor?.name,
     live,
     cardDefinition,
     exchangeLabels,
-  })
+  }
+  const exportData = buildAccordionExportData(quote, exportOpts)
+  // La pareja dealer 20/40 para Compartir, sólo mientras el modal está abierto: la hermana ya está cargada
+  // (`pairSibling`) y la plantilla, el modo de cambio y `show_bob` son de la pareja, así que no se pide nada.
+  const sharePair = shareOpen
+    ? buildShareDealerPair({
+        shareQuote,
+        sibling: pairSibling,
+        exportOf: (q) => buildAccordionExportData(q, exportOpts),
+      })
+    : null
 
   const isAdminOrOwner =
     currentUserRole === 'owner' || currentUserRole === 'admin'
@@ -552,6 +563,7 @@ export function QuoteQuickDrawerBody({
           quote={shareQuote}
           linkedVehiclePending={shareVehiclePending}
           exportData={exportData}
+          pair={sharePair ?? undefined}
           exportTemplate={resolveExportTemplate()}
           titleText={titleText}
           advisor={advisor}

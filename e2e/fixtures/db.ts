@@ -7452,6 +7452,45 @@ export function cleanupFichas(): void {
   `)
 }
 
+// ── Compartir (e2e/compartir-dealer-pareja.spec.ts) ─────────────────────────────────────────────────────────────
+
+export const SHARE_USA_LOT = 'E2E-SHARE-USA'
+
+/**
+ * Una cotización USA con su vehículo, para el humo de Compartir (una tarjeta y ningún selector). Titulada con el
+ * prefijo de `DEALER_PAIR_PREFIX`, así que `cleanupDealerPairs` borra la cotización; el vehículo, `cleanupShareUsa`
+ * (después de aquélla: la cotización lo referencia).
+ */
+export function seedShareUsaQuote(o: {
+  title: string
+  /** ISO con zona: `2032-02-10T12:00:00Z`. */
+  createdAt: string
+}): string {
+  return psql(`
+    with v as (
+      insert into vehicles (lot, name, current_state_id, created_by)
+      values ('${SHARE_USA_LOT}', '${o.title.replace(/'/g, "''")}',
+              (select id from vehicle_states where is_initial limit 1), ${OWNER_ID_SQL})
+      returning id
+    )
+    insert into quotes
+      (created_by, created_at, updated_at, import_source, kind, status, title, vehicle_id,
+       computed_total_usd, computed_total_usd_blue, computed_total_bob, blue_dollar, official_dollar)
+    select ${OWNER_ID_SQL}, '${o.createdAt}', '${o.createdAt}', 'usa', 'preliminary', 'active',
+           '${o.title.replace(/'/g, "''")}', v.id, 21000, 21000, 258300, 12.3, 6.97
+      from v
+    returning id
+  `)
+}
+
+export function cleanupShareUsa(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from vehicles where lot = '${SHARE_USA_LOT}');
+    delete from vehicles where lot = '${SHARE_USA_LOT}';
+  `)
+}
+
 export interface DealerPairRow {
   id: string
   container: number | null

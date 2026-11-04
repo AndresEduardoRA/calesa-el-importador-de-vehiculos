@@ -3,11 +3,12 @@
 import type { RefObject } from 'react'
 import { Loader2, Image as ImageIcon, Download, Plus } from 'lucide-react'
 import type { QuoteExportData } from '../../quote-export'
+import { ExportCards } from './export-cards'
 
 export function ImageQuoteTab({
   imageRef,
   ExportTemplate,
-  exportData,
+  exports,
   logoBase64,
   copyImg,
   copying,
@@ -18,7 +19,8 @@ export function ImageQuoteTab({
 }: {
   imageRef: RefObject<HTMLDivElement | null>
   ExportTemplate: React.ComponentType<{ data: QuoteExportData }>
-  exportData: QuoteExportData
+  /** Las tarjetas de la imagen: una, o las dos de una pareja (la primera arriba). */
+  exports: readonly QuoteExportData[]
   logoBase64: string | null
   copyImg: () => void
   copying: boolean
@@ -31,7 +33,11 @@ export function ImageQuoteTab({
     <>
       <div className="overflow-x-auto rounded-lg border border-(--color-line)">
         <div ref={imageRef} className="inline-block">
-          <ExportTemplate data={{ ...exportData, logoUrl: logoBase64 }} />
+          <ExportCards
+            ExportTemplate={ExportTemplate}
+            exports={exports}
+            logoUrl={logoBase64}
+          />
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

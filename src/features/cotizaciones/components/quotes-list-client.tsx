@@ -117,6 +117,7 @@ export function QuotesListClient({
           const sourceDefaults = displayDefaultsFor(defaults, qt.import_source)
           const resolvedExchangeMode =
             qt.exchange_mode ?? sourceDefaults.exchangeMode
+          const pairSibling = pairSiblingOf(qt, pool)
           const ctx: QuoteCardVmContext = {
             currentUserId,
             currentUserRole: asEnum(currentUserRole, USER_ROLES) ?? 'advisor',
@@ -130,7 +131,7 @@ export function QuotesListClient({
               ? quoteCountByVehicle?.get(qt.vehicle.id)
               : undefined,
             soldElsewhere: soldInfoFor(qt),
-            pairSibling: pairSiblingOf(qt, pool),
+            pairSibling,
           }
           return (
             <QuoteCard
@@ -143,6 +144,7 @@ export function QuotesListClient({
               advisor={advisor}
               onOpen={() => openQuote(qt.id)}
               onOpenSibling={openQuote}
+              pairSibling={pairSibling}
             />
           )
         })}
