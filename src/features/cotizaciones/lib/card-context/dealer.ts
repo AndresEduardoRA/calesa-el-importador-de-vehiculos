@@ -3,7 +3,9 @@ import {
   rateForMode,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
+import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
@@ -23,7 +25,7 @@ export interface DealerCardContext {
   transfer_percent: number
   transfer_usa: number
   crane: number
-  /** `false` si se quitó el export híbrido/eléctrico (no es uno). */
+  /** `false` si el vehículo no es híbrido ni eléctrico (`vehicle_type !== 'hybrid'`). */
   show_hybrid_export: boolean
   hybrid_export_cost: number
   transport: number
@@ -52,8 +54,8 @@ export interface DealerCardParams {
   transferUsa: number
   crane: number
   transport: number
-  /** `true` si el export híbrido se quitó de la cotización. */
-  hybridExportRemoved: boolean
+  /** El tipo de vehículo: sólo Híbrido / Eléctrico muestra el export. */
+  vehicleType: VehicleType
   hybridExportCost: number
   commission: number
   documentation: number
@@ -83,7 +85,7 @@ export function buildDealerCardContext(p: DealerCardParams): DealerCardContext {
     transfer_percent: p.transferPercent,
     transfer_usa: p.transferUsa,
     crane: p.crane,
-    show_hybrid_export: !p.hybridExportRemoved,
+    show_hybrid_export: vehicleTypeRules(p.vehicleType).hasHybridExport,
     hybrid_export_cost: p.hybridExportCost,
     transport: p.transport,
     commission: p.commission,

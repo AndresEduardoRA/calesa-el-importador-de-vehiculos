@@ -18,9 +18,10 @@ import {
   type DealerCardParams,
 } from '@/features/cotizaciones/lib/card-context/dealer'
 import {
-  storedDealerHybridRemoved,
   storedDealerNationalization,
+  storedDealerVehicleType,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
@@ -76,7 +77,7 @@ export function dealerCardParamsFromQuote(
     exchangeLabels?: QuoteExchangeLabels | undefined
   },
 ): DealerCardParams {
-  const removed = storedDealerHybridRemoved(quote)
+  const vehicleType = storedDealerVehicleType(quote)
   return {
     date: fmtQuoteDate(quote.created_at),
     title: opts.title,
@@ -92,8 +93,10 @@ export function dealerCardParamsFromQuote(
     transferUsa: quote.computed_transfer_usa ?? 0,
     crane: quote.crane,
     transport: quote.transport,
-    hybridExportRemoved: removed,
-    hybridExportCost: removed ? 0 : quote.hybrid_export_cost,
+    vehicleType,
+    hybridExportCost: vehicleTypeRules(vehicleType).hasHybridExport
+      ? quote.hybrid_export_cost
+      : 0,
     commission: quote.commission,
     documentation: quote.documentation,
     nationalization: storedDealerNationalization(quote),
@@ -150,7 +153,9 @@ function blocks(p: DealerCardParams): {
       },
       {
         label: 'Export. Hybrid o Electric',
-        value: p.hybridExportRemoved ? 0 : p.hybridExportCost,
+        value: vehicleTypeRules(p.vehicleType).hasHybridExport
+          ? p.hybridExportCost
+          : 0,
         description: 'Trámite en USA',
         perContainer: true,
       },

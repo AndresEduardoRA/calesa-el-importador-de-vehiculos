@@ -7,6 +7,7 @@ import {
   defaultDealerInputs,
   defaultDealerPairInputs,
   resolveDealerPairInputs,
+  storedDealerVehicleType,
   type DealerInputs,
   type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
@@ -99,6 +100,7 @@ const golden40: DealerInputs = {
   ...defaultDealerInputs(PARAMS, RATES, 40),
   dealer_price: 36000,
   table_value: 30000,
+  vehicle_type: 'auto',
   hybrid_export_cost: null,
 }
 
@@ -115,7 +117,7 @@ describe('la tarjeta de una compra dealer', () => {
       transferUsa: 2860,
       crane: 1200,
       transport: 9000,
-      hybridExportRemoved: false,
+      vehicleType: 'hybrid',
       hybridExportCost: 1200,
       commission: 1000,
       documentation: 700,
@@ -314,10 +316,15 @@ describe('el texto de Compartir de la pareja 20/40 pies', () => {
   })
 
   it('el export quitado en la pareja no aparece en ningún bloque', () => {
-    const removed = { ...real40, hybrid_export_cost: null }
+    const removed: DealerInputs = {
+      ...real40,
+      vehicle_type: 'auto',
+      hybrid_export_cost: null,
+    }
     const summary = dealerPairShareSummaryOf(
       quoteOf({
         ...real20,
+        vehicle_type: 'auto' as const,
         hybrid_export_cost: null,
       }) as unknown as QuoteWithLinks,
       quoteOf(removed) as unknown as QuoteWithLinks,
@@ -431,6 +438,7 @@ describe('«Cotizar de nuevo» y Editar', () => {
   describe('sobre una PAREJA: trae los dos transportes, el export y el destino', () => {
     const base: DealerPairInputs = {
       ...defaultDealerPairInputs(PARAMS, RATES),
+      vehicle_type: 'hybrid',
       dealer_price: 65000,
       policy_manual_usd: 23000,
       transport_20: 9600,
@@ -488,11 +496,16 @@ describe('«Cotizar de nuevo» y Editar', () => {
       expect(pair.transport_20).toBe(9000)
     })
 
-    it('con el export quitado viaja la marca, ninguna celda de export y el round trip lo deja apagado', () => {
-      const off = { ...base, hybrid_export_20: null, hybrid_export_40: null }
+    it('sin Híbrido / Eléctrico viaja el tipo, ninguna celda de export y el round trip lo deja apagado', () => {
+      const off: DealerPairInputs = {
+        ...base,
+        vehicle_type: 'auto',
+        hybrid_export_20: null,
+        hybrid_export_40: null,
+      }
       const { q20, q40 } = pairQuotes(off, null)
       const params = buildDealerPrefillParams(q20, 'blue', q40)
-      expect(params.get('hybrid_export_removed')).toBe('true')
+      expect(params.get('vehicle_type')).toBe('auto')
       expect(params.has('hybrid_export_20')).toBe(false)
       expect(params.has('hybrid_export_40')).toBe(false)
       expect(params.has('destination')).toBe(false)
@@ -585,7 +598,7 @@ describe('«Cotizar de nuevo» y Editar', () => {
       'blue',
     )
     expect(formula.has('policy_manual_usd')).toBe(false)
-    expect(formula.get('hybrid_export_removed')).toBe('true')
+    expect(formula.get('vehicle_type')).toBe('auto')
   })
 
   it('un valor inválido en la URL se descarta, y el contenedor ya no se lee', () => {
@@ -598,5 +611,115 @@ describe('«Cotizar de nuevo» y Editar', () => {
     )
     expect(prefill.inputs).toBeUndefined()
     expect(prefill.container).toBeUndefined()
+  })
+})
+
+describe('una dealer anterior al tipo de vehículo abre con el tipo deducido y sin mover un monto', () => {
+  /** La fila como la guardaba el código anterior: sin `vehicle_type` en el snapshot. */
+  function oldQuoteOf(inputs: DealerInputs): QuoteDetail {
+    const q = quoteOf(inputs)
+    const { vehicle_type: _type, ...snap } = q.constants_snapshot as Record<
+      string,
+      unknown
+    >
+    return { ...q, constants_snapshot: snap } as unknown as QuoteDetail
+  }
+
+  const LINKS = {
+    title: '2025 Toyota Corolla',
+    exchange_mode: 'blue' as const,
+    show_bob: true,
+  }
+
+  it.each([
+    [20, 'con export presente → Híbrido / Eléctrico', golden20, 'hybrid'],
+    [40, 'con el export quitado → Auto Gasolina', golden40, 'auto'],
+  ] as const)(
+    '%i pies, %s: guardarla otra vez sin tocar nada deja la misma fila',
+    (container, _label, inputs, expected) => {
+      const old = oldQuoteOf(inputs)
+      expect(old.constants_snapshot).not.toHaveProperty('vehicle_type')
+      expect(storedDealerVehicleType(old)).toBe(expected)
+
+      const prefill = buildDealerEditPrefill(
+        old as unknown as QuoteWithLinks,
+        'blue',
+      )
+      const pair = resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)
+      expect(pair.vehicle_type).toBe(expected)
+
+      const original = dealerQuoteRow(inputs, computeDealerQuote(inputs), LINKS)
+      const reopened = dealerPairRows(pair, LINKS, {
+        pairId: 'p1',
+        destination: null,
+      })[container]
+      expect(reopened).toEqual({
+        ...original,
+        dealer_pair_id: 'p1',
+        dealer_destination: null,
+      })
+    },
+  )
+
+  it('un snapshot nulo (una suelta sembrada a mano) se lee con export: Híbrido / Eléctrico', () => {
+    expect(storedDealerVehicleType({ constants_snapshot: null })).toBe('hybrid')
+    expect(
+      storedDealerVehicleType({
+        constants_snapshot: { hybrid_export_removed: true },
+      }),
+    ).toBe('auto')
+  })
+
+  it('un tipo guardado que no es uno de los cuatro se ignora y se deduce', () => {
+    expect(
+      storedDealerVehicleType({ constants_snapshot: { vehicle_type: 'bus' } }),
+    ).toBe('hybrid')
+    expect(
+      storedDealerVehicleType({
+        constants_snapshot: { vehicle_type: 7, hybrid_export_removed: true },
+      }),
+    ).toBe('auto')
+  })
+
+  it('una URL anterior al tipo: el export quitado da Auto Gasolina y el valor del export, Híbrido / Eléctrico', () => {
+    const removed = dealerPrefillFromParams((k) =>
+      k === 'hybrid_export_removed' ? 'true' : undefined,
+    )
+    const off = resolveDealerPairInputs(PARAMS, RATES, removed.inputs)
+    expect(off.vehicle_type).toBe('auto')
+    expect(off.hybrid_export_20).toBeNull()
+    expect(off.hybrid_export_40).toBeNull()
+
+    const present = dealerPrefillFromParams((k) =>
+      k === 'hybrid_export_20' ? '1500' : undefined,
+    )
+    const on = resolveDealerPairInputs(PARAMS, RATES, present.inputs)
+    expect(on.vehicle_type).toBe('hybrid')
+    expect(on.hybrid_export_20).toBe(1500)
+    expect(on.hybrid_export_40).toBe(600)
+  })
+
+  it('un tipo inválido en la URL se descarta', () => {
+    const prefill = dealerPrefillFromParams((k) =>
+      k === 'vehicle_type' ? 'bus' : undefined,
+    )
+    expect(prefill.inputs).toBeUndefined()
+  })
+
+  it('el tipo manda sobre el export: sin Híbrido / Eléctrico las celdas quedan apagadas aunque el prefill las traiga', () => {
+    const pair = resolveDealerPairInputs(PARAMS, RATES, {
+      vehicle_type: 'moto',
+      hybrid_export_20: 1500,
+      hybrid_export_40: 650,
+    })
+    expect(pair.vehicle_type).toBe('moto')
+    expect(pair.hybrid_export_20).toBeNull()
+    expect(pair.hybrid_export_40).toBeNull()
+
+    const hybrid = resolveDealerPairInputs(PARAMS, RATES, {
+      vehicle_type: 'hybrid',
+    })
+    expect(hybrid.hybrid_export_20).toBe(1200)
+    expect(hybrid.hybrid_export_40).toBe(600)
   })
 })

@@ -5,10 +5,14 @@ import type {
 import {
   DEALER_CONTAINERS,
   isDealerContainer,
-  storedDealerHybridRemoved,
   storedDealerPolicyManual,
+  storedDealerVehicleType,
   type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import {
+  isVehicleType,
+  vehicleTypeRules,
+} from '@/features/cotizaciones/lib/vehicle-type'
 import type { DealerPairForEdit } from '@/features/cotizaciones/dealer/lib/dealer-pair-edit'
 import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
 
@@ -20,9 +24,15 @@ import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
  *
  * Viajan los MONTOS tal cual se guardaron —incluidas las constantes de la póliza
  * que congeló el snapshot—, no los de hoy: sin ellos recotizar daría otro total
- * sin avisar, que es justo lo que el snapshot existe para impedir. El export
- * híbrido quitado y la póliza manual viajan como marca; el `kind` no existe (es
- * siempre preventa) y tampoco `invoice_*`.
+ * sin avisar, que es justo lo que el snapshot existe para impedir. El tipo de
+ * vehículo (`vehicle_type`, el de USA) y la póliza manual viajan como marca; el
+ * `kind` no existe (es siempre preventa) y tampoco `invoice_*`.
+ *
+ * El tipo de una dealer anterior a él se deduce de su export (`storedDealerVehicleType`).
+ * Una USA → Chile guardó en 0 el valor tabla, el factor DP, GA/IVA/ICE y la póliza
+ * (no se cobran): esos NO viajan, así que al recotizarla o reabrirla toman la
+ * fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa.
+ * Mientras siga en USA → Chile el motor los vuelve a poner en 0: mismos montos.
  *
  * El cotizador de alta es siempre una PAREJA 20/40 pies (docs/dealer-pareja.md §3),
  * así que el transporte y el export viajan POR CONTENEDOR (`transport_20/40`,
@@ -83,6 +93,20 @@ const SNAPSHOT_FIELDS: readonly NumericField[] = [
   'policy_storage',
 ]
 
+/** Lo que USA → Chile guarda en 0 (`effectiveDealerInputs`): no se lleva al recotizar. */
+const ZEROED_BY_USA_CHILE: ReadonlySet<NumericField> = new Set<NumericField>([
+  'table_value',
+  'gasoline_dp_factor',
+  'ga_percent',
+  'iva_percent',
+  'ice_percent',
+  'policy_garage_invoice',
+  'policy_agencia',
+  'policy_gas_and_sao',
+  'policy_sales_invoice',
+  'policy_storage',
+])
+
 function finiteNumber(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined
 }
@@ -130,31 +154,34 @@ export function buildDealerPrefillParams(
     blue_dollar: quote.blue_dollar,
     official_dollar: quote.official_dollar,
   }
+  const vehicleType = storedDealerVehicleType(quote)
+  const usaChile = vehicleTypeRules(vehicleType).isUsaChile
+  params.set('vehicle_type', vehicleType)
   for (const [k, v] of Object.entries(fromColumns)) {
+    if (usaChile && ZEROED_BY_USA_CHILE.has(k as NumericField)) {
+      continue
+    }
     params.set(k, String(v))
   }
   for (const k of SNAPSHOT_FIELDS) {
     const v = finiteNumber(snap[k])
-    if (v !== undefined) {
+    if (v !== undefined && !(usaChile && ZEROED_BY_USA_CHILE.has(k))) {
       params.set(k, String(v))
     }
   }
 
   // Lo que cambia con el contenedor: el de esta fila y, si se la tiene a mano, el
   // de su hermana. Sin hermana, el otro lado queda fuera y toma el de la fórmula.
-  const removed = storedDealerHybridRemoved(quote)
+  const hybrid = vehicleTypeRules(vehicleType).hasHybridExport
   for (const c of DEALER_CONTAINERS) {
     const side = [quote, sibling].find((q) => q?.dealer_container === c)
     if (!side) {
       continue
     }
     params.set(`transport_${c}`, String(side.transport))
-    if (!removed) {
+    if (hybrid) {
       params.set(`hybrid_export_${c}`, String(side.hybrid_export_cost))
     }
-  }
-  if (removed) {
-    params.set('hybrid_export_removed', 'true')
   }
   if (quote.dealer_destination) {
     params.set('destination', quote.dealer_destination)
@@ -203,8 +230,15 @@ export function dealerPrefillFromParams(
   if (transport40 !== undefined) {
     inputs.transport_40 = transport40
   }
-  // El export híbrido es un solo switch: «quitado» apaga las dos celdas; con el
-  // valor de una sola, el cotizador deja la otra en su default (`resolveDealerPairInputs`).
+  // El tipo de vehículo manda sobre el export (`resolveDealerPairInputs`): sólo
+  // Híbrido / Eléctrico lleva las celdas, y con el valor de una sola el cotizador
+  // deja la otra en su default. Una URL anterior al tipo trae `hybrid_export_removed`
+  // (apaga las dos celdas → Auto Gasolina) o el valor del export (→ Híbrido):
+  // sin `vehicle_type`, el tipo se deduce de eso.
+  const vehicleType = get('vehicle_type')
+  if (isVehicleType(vehicleType)) {
+    inputs.vehicle_type = vehicleType
+  }
   if (get('hybrid_export_removed') === 'true') {
     inputs.hybrid_export_20 = null
     inputs.hybrid_export_40 = null

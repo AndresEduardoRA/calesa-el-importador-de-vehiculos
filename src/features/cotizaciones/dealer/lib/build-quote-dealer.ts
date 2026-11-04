@@ -13,6 +13,8 @@ import {
   DEALER_PAIR_PER_CONTAINER_COLUMNS,
   DEALER_PAIR_WRITTEN_SHARED_COLUMNS,
 } from '@/features/cotizaciones/dealer/lib/dealer-pair-columns'
+import { isVehicleType } from '@/features/cotizaciones/lib/vehicle-type'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 
 /**
  * Motor de la Compra dealer USA (`import_source = 'dealer'`): un vehículo que
@@ -51,6 +53,12 @@ export function isDealerContainer(value: unknown): value is DealerContainer {
  * de la fórmula publicada de dealer (o de la versión de la cotización). */
 export interface DealerInputs {
   container: DealerContainer
+  /**
+   * El tipo de vehículo, el mismo de USA (`constants_snapshot.vehicle_type`, sin
+   * columna). Decide documentación, export híbrido, tabla DP, póliza e impuestos
+   * (`cotizaciones/lib/vehicle-type.ts`). Es un dato de la PAREJA, no del contenedor.
+   */
+  vehicle_type: VehicleType
   /** Precio del dealer (USD). Se guarda en `quotes.auction`. */
   dealer_price: number
   /** Valor tabla (USD), la base de la póliza. Vacío (0) → el precio del dealer,
@@ -60,7 +68,7 @@ export interface DealerInputs {
   transfer_percent: number
   crane: number
   transport: number
-  /** `null` = quitado (el vehículo no es híbrido ni eléctrico). */
+  /** `null` = sin export: el vehículo no es híbrido ni eléctrico (`vehicle_type !== 'hybrid'`). */
   hybrid_export_cost: number | null
   commission: number
   documentation: number
@@ -121,7 +129,7 @@ export interface DealerComputed {
   total_usd_blue: number
   /** Suma nominal (lado EE. UU. + nacionalización), a dólar entero. */
   total_usd: number
-  constants_snapshot: Record<string, number | boolean>
+  constants_snapshot: Record<string, number | boolean | string>
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -150,6 +158,10 @@ export function defaultDealerInputs(
 ): DealerInputs {
   return {
     container,
+    // El motor de UN contenedor arranca con el export puesto: lo usan la vista
+    // previa de la fórmula, la grilla de /configuracion y `verify:formulas`, que
+    // lo suman. El cotizador (`defaultDealerPairInputs`) arranca en Auto Gasolina.
+    vehicle_type: 'hybrid',
     dealer_price: 0,
     table_value: 0,
     fees_percent: p.quote_dealer_fees_percent,
@@ -180,8 +192,9 @@ export function defaultDealerInputs(
 
 /**
  * Valores por defecto del cotizador de la pareja: lo compartido sale de la
- * fórmula, el transporte de cada contenedor es el suyo y el export híbrido
- * arranca apagado (sólo suma si se enciende, o si lo trae el prefill).
+ * fórmula, el transporte de cada contenedor es el suyo y el tipo de vehículo
+ * arranca en Auto Gasolina, sin export híbrido (sólo suma con Híbrido /
+ * Eléctrico, o si lo trae el prefill).
  */
 export function defaultDealerPairInputs(
   p: DealerFormulaParams,
@@ -195,6 +208,7 @@ export function defaultDealerPairInputs(
   } = defaultDealerInputs(p, rates, 20)
   return {
     ...shared,
+    vehicle_type: 'auto',
     transport_20: p.quote_dealer_transport_20,
     transport_40: p.quote_dealer_transport_40,
     hybrid_export_20: null,
@@ -203,28 +217,42 @@ export function defaultDealerPairInputs(
 }
 
 /**
+ * El tipo de una dealer ANTERIOR al tipo de vehículo, deducido de lo único que
+ * entonces lo decía: el export híbrido. Con export → Híbrido / Eléctrico; sin él
+ * (`hybrid_export_removed`) → Auto Gasolina. Nunca deduce Moto ni USA → Chile:
+ * una cotización vieja conserva su documentación, su tabla DP y su póliza tal
+ * cual, así que abrirla y guardarla sin tocar nada no mueve ningún monto.
+ */
+export function deduceDealerVehicleType(exportPresent: boolean): VehicleType {
+  return exportPresent ? 'hybrid' : 'auto'
+}
+
+/**
  * Los defaults de la pareja con lo que trae el prefill (recotizar o editar) por
- * encima. El export híbrido es un solo switch: con el valor de UNA celda, el
- * switch está prendido y la otra toma el default de su contenedor; sin ninguna
- * (o con `hybrid_export_*: null` en las dos, «quitado») sigue apagado. Lo que el
- * prefill no trae usa el default de la fórmula.
+ * encima. El tipo de vehículo manda sobre el export: con Híbrido / Eléctrico las
+ * dos celdas tienen valor (el del prefill, o el default de su contenedor si
+ * falta); con cualquier otro tipo, las dos son `null`. Sin tipo en el prefill (una
+ * URL o una cotización anteriores al tipo) se deduce del export con
+ * `deduceDealerVehicleType`. Lo que el prefill no trae usa el default de la fórmula.
  */
 export function resolveDealerPairInputs(
   p: DealerFormulaParams,
   rates: QuoteRates,
   prefill: Partial<DealerPairInputs> | undefined,
 ): DealerPairInputs {
-  const merged: DealerPairInputs = {
-    ...defaultDealerPairInputs(p, rates),
-    ...prefill,
-  }
   const h20 = prefill?.hybrid_export_20 ?? null
   const h40 = prefill?.hybrid_export_40 ?? null
-  if (h20 !== null || h40 !== null) {
-    merged.hybrid_export_20 = h20 ?? p.quote_dealer_hybrid_export_20
-    merged.hybrid_export_40 = h40 ?? p.quote_dealer_hybrid_export_40
+  const vehicleType =
+    prefill?.vehicle_type ??
+    deduceDealerVehicleType(h20 !== null || h40 !== null)
+  const hybrid = vehicleType === 'hybrid'
+  return {
+    ...defaultDealerPairInputs(p, rates),
+    ...prefill,
+    vehicle_type: vehicleType,
+    hybrid_export_20: hybrid ? (h20 ?? p.quote_dealer_hybrid_export_20) : null,
+    hybrid_export_40: hybrid ? (h40 ?? p.quote_dealer_hybrid_export_40) : null,
   }
-  return merged
 }
 
 /** La pareja vista como el motor de UN contenedor (las celdas de ese contenedor
@@ -334,6 +362,7 @@ export function computeDealerQuote(i: DealerInputs): DealerComputed {
     total_usd: Math.round(usaSide + nationalization),
     constants_snapshot: {
       ...polizaConstants,
+      vehicle_type: i.vehicle_type,
       nationalization_usd: nationalization,
       ...(policyManual ? { policy_manual: true } : {}),
       ...(i.hybrid_export_cost === null ? { hybrid_export_removed: true } : {}),
@@ -436,6 +465,9 @@ export function dealerQuoteError(
   }
   if (!isDealerContainer(i.container)) {
     return 'El contenedor tiene que ser de 20 o de 40 pies.'
+  }
+  if (!isVehicleType(i.vehicle_type)) {
+    return 'El tipo de vehículo no es válido.'
   }
   if (!isNonNegative(i.dealer_price) || i.dealer_price === 0) {
     return 'Falta el precio del dealer.'
@@ -619,4 +651,19 @@ export function storedDealerHybridRemoved(row: {
 }): boolean {
   const snap = row.constants_snapshot as Record<string, unknown> | null
   return snap?.['hybrid_export_removed'] === true
+}
+
+/**
+ * El tipo de vehículo de una compra dealer ya guardada: el del snapshot si es
+ * uno de los cuatro; si no (una cotización anterior al tipo, o un snapshot
+ * nulo), el que deduce `deduceDealerVehicleType` del export que tenía.
+ */
+export function storedDealerVehicleType(row: {
+  constants_snapshot: unknown
+}): VehicleType {
+  const snap = row.constants_snapshot as Record<string, unknown> | null
+  const stored = snap?.['vehicle_type']
+  return isVehicleType(stored)
+    ? stored
+    : deduceDealerVehicleType(!storedDealerHybridRemoved(row))
 }

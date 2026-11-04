@@ -276,7 +276,7 @@ const DEALER_20: DealerCardParams = {
   transferUsa: 2860,
   crane: 1200,
   transport: 9000,
-  hybridExportRemoved: false,
+  vehicleType: 'hybrid',
   hybridExportCost: 1200,
   commission: 1000,
   documentation: 700,
@@ -333,7 +333,7 @@ function dealerCases(): LayoutCase[] {
   cases.push(
     dealerCase('20 pies sin export híbrido', DEALER_20, {
       exchangeMode: 'blue',
-      hybridExportRemoved: true,
+      vehicleType: 'auto',
       hybridExportCost: 0,
     }),
   )

@@ -131,9 +131,7 @@ export function useDealerQuote({
   const setContainer = useCallback(
     (container: DealerContainer) => {
       setState((prev) => {
-        const off =
-          (container === 20 ? prev.hybrid_export_20 : prev.hybrid_export_40) ===
-          null
+        const off = prev.vehicle_type !== 'hybrid'
         return {
           ...prev,
           container,
@@ -151,13 +149,14 @@ export function useDealerQuote({
     [containerDefaults],
   )
 
-  /** El switch de export híbrido es UNO para la pareja (§5): apagado, las dos
-   * versiones quedan sin export; prendido, cada celda toma el valor de su
-   * contenedor y se edita por separado. */
+  /** El export híbrido es UNO para la pareja (§5) y lo decide el tipo de
+   * vehículo: Híbrido / Eléctrico, cada celda con el valor de su contenedor y
+   * editable por separado; cualquier otro, las dos versiones sin export. */
   const setHybridEnabled = useCallback(
     (enabled: boolean) =>
       setState((prev) => ({
         ...prev,
+        vehicle_type: enabled ? 'hybrid' : 'auto',
         hybrid_export_20: enabled
           ? containerDefaults[20].hybrid_export_cost
           : null,
@@ -190,7 +189,7 @@ export function useDealerQuote({
   // Fees, transferencia y póliza no dependen del contenedor: para lo compartido
   // da igual cuál; la suelta lee el suyo.
   const computed = computedByContainer[state.container ?? 20]
-  const hybridEnabled = state.hybrid_export_20 !== null
+  const hybridEnabled = state.vehicle_type === 'hybrid'
 
   // ── Logo y contexto de la vista previa de la tarjeta ────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
@@ -226,7 +225,7 @@ export function useDealerQuote({
       transferUsa: c.transfer,
       crane: inputs.crane,
       transport: inputs.transport,
-      hybridExportRemoved: inputs.hybrid_export_cost === null,
+      vehicleType: inputs.vehicle_type,
       hybridExportCost: c.hybrid_export,
       commission: inputs.commission,
       documentation: inputs.documentation,
