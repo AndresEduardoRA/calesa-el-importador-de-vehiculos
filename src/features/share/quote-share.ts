@@ -1,4 +1,5 @@
 import type { ShareExchangeMode } from '@/features/share/types'
+import type { QuoteExportData } from '@/features/share/quote-export'
 
 /**
  * El vehículo enlazado de una cotización que NO es de subasta (catálogo China u
@@ -27,6 +28,34 @@ export type ShareSummary = {
   lines: string[]
   /** Cierre opcional, ej. la nota del total. */
   footer?: string
+  /**
+   * Bloques que siguen a `lines`, uno por versión de una pareja (Compra dealer
+   * USA 20/40 Tn): cada uno con su encabezado y sus líneas. `lines` queda para lo
+   * que las versiones comparten. Sin `sections` el texto es el de siempre.
+   */
+  sections?: { heading: string; lines: string[] }[]
+}
+
+/** Una de las dos versiones de una pareja que Compartir puede mostrar. */
+export interface SharePairVersion {
+  /** Rótulo del selector, ej. «20 Tn». */
+  label: string
+  quote: ShareableQuote
+  exportData: QuoteExportData
+}
+
+/**
+ * La pareja de cotizaciones que Compartir ofrece con el selector «Las dos ·
+ * 20 Tn · 40 Tn» (docs/dealer-pareja.md §7). Genérica: `share/` no sabe qué es
+ * un contenedor, el dominio (`cotizaciones`) la arma y entrega las versiones en
+ * el orden en que se apilan (la primera arriba).
+ */
+export interface SharePair {
+  versions: readonly [SharePairVersion, SharePairVersion]
+  /** Resumen de texto de «Las dos», con una sección por versión. */
+  bothSummary: ShareSummary
+  /** Rótulo de «Las dos» en el nombre del archivo descargado, ej. «20 y 40 Tn». */
+  bothLabel: string
 }
 
 /**

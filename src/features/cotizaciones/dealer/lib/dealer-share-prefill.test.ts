@@ -8,9 +8,11 @@ import {
 import {
   buildDealerCardContextFromQuote,
   buildDealerExportData,
+  buildDealerPairShareSummary,
   buildDealerShareSummary,
   dealerCardParamsFromQuote,
   dealerContainerTitle,
+  dealerPairShareSummaryOf,
   dealerShareSummaryOf,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer-export-data'
 import {
@@ -217,6 +219,113 @@ describe('el texto de Compartir sin vehículo', () => {
     )
     expect(summary.heading).toBe('2 VEHÍCULOS CONTENEDOR DE 40 TN')
     expect(summary.lines.join('\n')).not.toContain('Export')
+  })
+})
+
+/** Una pareja de verdad: el 20 y el 40 con las mismas entradas (sólo cambian transporte y export, que son del contenedor). */
+const real20: DealerInputs = {
+  ...defaultDealerInputs(PARAMS, RATES, 20),
+  dealer_price: 65000,
+  policy_manual_usd: 23000,
+}
+const real40: DealerInputs = {
+  ...defaultDealerInputs(PARAMS, RATES, 40),
+  dealer_price: 65000,
+  policy_manual_usd: 23000,
+}
+
+/** El 40 Tn dorado del Excel (63.460): póliza manual 14.000, la misma forma que el 20 dorado. */
+const goldenManual40: DealerInputs = {
+  ...defaultDealerInputs(PARAMS, RATES, 40),
+  dealer_price: 36000,
+  policy_manual_usd: 14000,
+}
+
+const usd = (n: number) => `$${n.toLocaleString('en-US')}`
+
+describe('el texto de Compartir de la pareja 20/40 Tn', () => {
+  it('lo común una vez y un bloque por contenedor, el de 20 primero', () => {
+    const total40 = computeDealerQuote(real40).total_usd_blue
+    const summary = dealerPairShareSummaryOf(
+      quoteOf(real20) as unknown as QuoteWithLinks,
+      quoteOf(real40) as unknown as QuoteWithLinks,
+    )
+    expect(summary).not.toBeNull()
+    const text = buildVehicleText(
+      {
+        ...(quoteOf(real20) as unknown as QuoteWithLinks),
+        summary,
+      },
+      'bolivia',
+      'Diego B.',
+    )
+    expect(text.split('\n')).toEqual([
+      '2025 Toyota Corolla',
+      'COTIZACIÓN VEHÍCULOS DEALER EEUU - BOL',
+      'Precio Dealer: $65,000',
+      'Fees y/o tax: $6,500',
+      'Transferencia a USA: $2,860',
+      'Grúa: $1,200',
+      'Comisión: $1,000',
+      'Documentación de ingreso: $700',
+      'Nacionalización: $23,000',
+      '',
+      '1 VEHÍCULO CONTENEDOR DE 20 TN',
+      'Export. Hybrid o Electric: $1,200',
+      'Transporte: $9,000',
+      'TOTAL DÓLARES (APROX.): $109,600',
+      '',
+      '2 VEHÍCULOS CONTENEDOR DE 40 TN',
+      'Export. Hybrid o Electric: $600',
+      'Transporte: $5,300',
+      `TOTAL DÓLARES (APROX.): ${usd(total40)}`,
+      '',
+      'Todo con papeles, fuera de Aduana Nacional Cochabamba',
+      'Asesor: Diego B.',
+    ])
+  })
+
+  it('con los dos dorados del Excel: $109.600 en el bloque de 20 y $63.460 en el de 40', () => {
+    const paramsOf = (inputs: DealerInputs) =>
+      dealerCardParamsFromQuote(quoteOf(inputs), {
+        title: 'X',
+        exchangeMode: 'blue',
+      })
+    const summary = buildDealerPairShareSummary(
+      paramsOf(golden20),
+      paramsOf(goldenManual40),
+    )
+    const [s20, s40] = summary.sections ?? []
+    expect(s20?.heading).toBe(dealerContainerTitle(20))
+    expect(s40?.heading).toBe(dealerContainerTitle(40))
+    expect(s20?.lines.at(-1)).toBe('TOTAL DÓLARES (APROX.): $109,600')
+    expect(s40?.lines.at(-1)).toBe('TOTAL DÓLARES (APROX.): $63,460')
+    // Los dorados salen de entradas distintas (dealer 65.000 vs 36.000): lo que difiere no se
+    // esconde en lo común, cae en el bloque de cada contenedor.
+    expect(summary.lines.join('\n')).not.toContain('Precio Dealer')
+    expect(s20?.lines).toContain('Precio Dealer: $65,000')
+    expect(s40?.lines).toContain('Precio Dealer: $36,000')
+  })
+
+  it('el export quitado en la pareja no aparece en ningún bloque', () => {
+    const removed = { ...real40, hybrid_export_cost: null }
+    const summary = dealerPairShareSummaryOf(
+      quoteOf({
+        ...real20,
+        hybrid_export_cost: null,
+      }) as unknown as QuoteWithLinks,
+      quoteOf(removed) as unknown as QuoteWithLinks,
+    )
+    const all = [
+      ...(summary?.lines ?? []),
+      ...(summary?.sections ?? []).flatMap((s) => s.lines),
+    ]
+    expect(all.join('\n')).not.toContain('Export')
+  })
+
+  it('un origen con vehículo no arma resumen de pareja', () => {
+    const usa = { import_source: 'usa' } as unknown as QuoteWithLinks
+    expect(dealerPairShareSummaryOf(usa, usa)).toBeNull()
   })
 })
 

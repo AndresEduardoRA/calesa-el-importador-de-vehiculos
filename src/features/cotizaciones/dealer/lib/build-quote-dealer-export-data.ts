@@ -109,7 +109,10 @@ export function dealerCardParamsFromQuote(
   }
 }
 
-type Line = Pick<QuoteLineItem, 'label' | 'value' | 'description'>
+type Line = Pick<QuoteLineItem, 'label' | 'value' | 'description'> & {
+  /** Del contenedor, no de la pareja: Transporte y Export híbrido (docs/dealer-pareja.md §3.1). */
+  perContainer?: true
+}
 
 /** Los rubros de cada bloque, en el orden del Excel; el que vale 0 no aparece
  * (lo mismo que hacen los `hideWhen` de la plantilla). */
@@ -149,11 +152,13 @@ function blocks(p: DealerCardParams): {
         label: 'Export. Hybrid o Electric',
         value: p.hybridExportRemoved ? 0 : p.hybridExportCost,
         description: 'Trámite en USA',
+        perContainer: true,
       },
       {
         label: 'Transporte',
         value: p.transport,
         description: 'USA - Chile / Chile - Bolivia Cbba.',
+        perContainer: true,
       },
       {
         label: 'Comisión',
@@ -196,7 +201,11 @@ export function buildDealerExportData(
   const labels = p.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS
   const b = blocks(p)
   const toItems = (lines: Line[]): QuoteLineItem[] =>
-    lines.map((l) => ({ ...l }))
+    lines.map(({ label, value, description }) => ({
+      label,
+      value,
+      description,
+    }))
 
   const allGroups: QuoteGroup[] = [
     {
@@ -271,6 +280,50 @@ export function buildDealerShareSummary(p: DealerCardParams): ShareSummary {
   }
 }
 
+const isPlainLine = (l: Line) => l.perContainer !== true
+
+/**
+ * El resumen de Compartir de la pareja 20/40 Tn (docs/dealer-pareja.md §7), hermana de
+ * `buildDealerShareSummary`: lo que las dos versiones comparten sale **una vez** (`lines`) y cada
+ * contenedor lleva su bloque (encabezado, lo suyo —transporte y export, si lo hay— y su total).
+ *
+ * «Compartido» es lo que no es del contenedor **y** vale lo mismo en las dos. La base garantiza
+ * esa igualdad (`quotes_check_dealer_pair`), pero esta función es pura y no la da por hecha: un
+ * rubro común que difiera no se esconde ni se promedia, cae en el bloque de cada contenedor.
+ */
+export function buildDealerPairShareSummary(
+  p20: DealerCardParams,
+  p40: DealerCardParams,
+): ShareSummary {
+  const linesOf = (p: DealerCardParams): Line[] => {
+    const b = blocks(p)
+    return [...b.primero, ...b.segundo, ...b.nacionalizacion]
+  }
+  const l20 = linesOf(p20)
+  const l40 = linesOf(p40)
+  const same = (l: Line) =>
+    isPlainLine(l) &&
+    l40.some(
+      (o) => isPlainLine(o) && o.label === l.label && o.value === l.value,
+    )
+  const common = l20.filter(same)
+  const isCommon = (l: Line) => common.some((c) => c.label === l.label)
+  const line = (l: Line) => `${l.label}: ${usd(l.value)}`
+  const section = (p: DealerCardParams, lines: Line[]) => ({
+    heading: dealerContainerTitle(p.container),
+    lines: [
+      ...lines.filter((l) => !isCommon(l)).map(line),
+      `${COPY.totalLabel}: ${usd(p.totalUsdBlue)}`,
+    ],
+  })
+  return {
+    heading: COPY.category,
+    lines: common.map(line),
+    sections: [section(p20, l20), section(p40, l40)],
+    footer: COPY.totalNote,
+  }
+}
+
 /** El resumen de Compartir a partir de una cotización del listado. `null` si no
  * es una compra dealer: ningún otro origen lo necesita (tienen vehículo). */
 export function dealerShareSummaryOf(
@@ -285,4 +338,23 @@ export function dealerShareSummaryOf(
       exchangeMode: quote.exchange_mode ?? 'blue',
     }),
   )
+}
+
+/**
+ * El resumen de Compartir de la pareja a partir de sus dos filas (la de 20 y la de 40), con el
+ * mismo título y modo de cambio que `dealerShareSummaryOf`. `null` si alguna no es una compra dealer.
+ */
+export function dealerPairShareSummaryOf(
+  q20: QuoteWithLinks,
+  q40: QuoteWithLinks,
+): ShareSummary | null {
+  if (q20.import_source !== 'dealer' || q40.import_source !== 'dealer') {
+    return null
+  }
+  const paramsOf = (q: QuoteWithLinks) =>
+    dealerCardParamsFromQuote(q, {
+      title: q.title ?? '',
+      exchangeMode: q.exchange_mode ?? 'blue',
+    })
+  return buildDealerPairShareSummary(paramsOf(q20), paramsOf(q40))
 }

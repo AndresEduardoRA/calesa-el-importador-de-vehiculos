@@ -119,7 +119,10 @@ function buildSummaryText(
     ...(quote.title ? [quote.title] : []),
     summary.heading,
     ...summary.lines,
-    ...(summary.footer ? [summary.footer] : []),
+    ...(summary.sections ?? []).flatMap((s) => ['', s.heading, ...s.lines]),
+    ...(summary.footer
+      ? [...(summary.sections ? [''] : []), summary.footer]
+      : []),
   ]
   if (advisorName) {
     lines.push(`Asesor: ${advisorName}`)

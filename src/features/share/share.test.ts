@@ -134,3 +134,61 @@ describe('buildVehicleText · vehículo de catálogo (China/Oficina)', () => {
     expect(buildVehicleText(usa)).toBe(buildVehicleText(makeQuote()))
   })
 })
+
+describe('buildVehicleText · resumen sin vehículo (Compra dealer USA)', () => {
+  const dealer = (summary: ShareableQuote['summary']): ShareableQuote => ({
+    ...makeQuote(),
+    title: 'Corolla para Ana',
+    vehicle: null,
+    summary,
+  })
+
+  it('sin `sections` el texto es el de siempre: título, encabezado, líneas, nota y asesor', () => {
+    const text = buildVehicleText(
+      dealer({
+        heading: 'CONTENEDOR',
+        lines: ['A: $1', 'B: $2'],
+        footer: 'Nota',
+      }),
+      'bolivia',
+      'Marcos',
+    )
+    expect(text.split('\n')).toEqual([
+      'Corolla para Ana',
+      'CONTENEDOR',
+      'A: $1',
+      'B: $2',
+      'Nota',
+      'Asesor: Marcos',
+    ])
+  })
+
+  it('con `sections` cada bloque va separado por una línea en blanco y la nota al final', () => {
+    const text = buildVehicleText(
+      dealer({
+        heading: 'LAS DOS',
+        lines: ['Común: $1'],
+        sections: [
+          { heading: 'UNO', lines: ['X: $2', 'Total: $3'] },
+          { heading: 'DOS', lines: ['Y: $4', 'Total: $5'] },
+        ],
+        footer: 'Nota',
+      }),
+    )
+    expect(text.split('\n')).toEqual([
+      'Corolla para Ana',
+      'LAS DOS',
+      'Común: $1',
+      '',
+      'UNO',
+      'X: $2',
+      'Total: $3',
+      '',
+      'DOS',
+      'Y: $4',
+      'Total: $5',
+      '',
+      'Nota',
+    ])
+  })
+})
