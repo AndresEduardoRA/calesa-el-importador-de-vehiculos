@@ -20,6 +20,7 @@ import {
   dealerQuoteRow,
   defaultDealerInputs,
   defaultDealerPairInputs,
+  effectiveDealerInputs,
   normalizeDealerDestination,
   resolveDealerPairInputs,
   type DealerInputs,
@@ -141,6 +142,7 @@ describe('export híbrido', () => {
       quote(20, {
         dealer_price: 65000,
         policy_manual_usd: 23000,
+        vehicle_type: 'auto',
         hybrid_export_cost: null,
       }),
     )
@@ -153,6 +155,202 @@ describe('export híbrido', () => {
   it('con el export puesto, el snapshot no lleva la bandera', () => {
     const c = computeDealerQuote(quote(20, { dealer_price: 65000 }))
     expect(c.constants_snapshot).not.toHaveProperty('hybrid_export_removed')
+  })
+})
+
+/**
+ * El tipo de vehículo (docs: README de `cotizaciones`, «El tipo de vehículo de
+ * Compra dealer USA»). Las dos parejas doradas del Excel —A: dealer 65.000 con
+ * póliza manual 23.000 en 20 pies; B: dealer 36.000 con póliza manual 14.000 en
+ * 40 pies— con cada tipo. Los totales se hicieron a mano, por rubro:
+ *
+ *   20 pies  lado EE. UU. = 65.000 + 6.500 fee + 2.860 giro + 1.200 grúa + 9.000
+ *            transporte + 1.000 comisión = 85.560, más 700 de documentación
+ *            (Auto, Híbrido) y 1.200 de export (sólo Híbrido); la nacionalización
+ *            (23.000 al oficial) cuenta en todo menos USA → Chile.
+ *   40 pies  36.000 + 3.600 + 1.584 + 1.200 + 5.300 + 1.000 = 48.684, más 700 y 600;
+ *            nacionalización 14.000.
+ *
+ * `quote()` arranca con el export puesto (default de un contenedor): lo que prueba
+ * la tabla es que el MOTOR aplica el tipo, no que el llamador ponga los campos en 0.
+ */
+describe('el tipo de vehículo', () => {
+  type Row = [20 | 40, DealerInputs['vehicle_type'], number, number, number]
+  // [contenedor, tipo, total paralelo, total nominal, total Bs]
+  const casos: Row[] = [
+    [20, 'hybrid', 109600, 110460, 1348078],
+    [20, 'auto', 108400, 109260, 1333318],
+    [20, 'moto', 107700, 108560, 1324708],
+    [20, 'usa_chile', 85560, 85560, 1052388],
+    [40, 'hybrid', 63460, 63984, 780563.2],
+    [40, 'auto', 62860, 63384, 773183.2],
+    [40, 'moto', 62160, 62684, 764573.2],
+    [40, 'usa_chile', 48684, 48684, 598813.2],
+  ]
+  const gold = (container: 20 | 40, type: DealerInputs['vehicle_type']) =>
+    quote(container, {
+      vehicle_type: type,
+      dealer_price: container === 20 ? 65000 : 36000,
+      policy_manual_usd: container === 20 ? 23000 : 14000,
+    })
+
+  it.each(casos)(
+    '%i pies, %s → paralelo %i · nominal %i · %f Bs',
+    (container, type, blue, nominal, bob) => {
+      const c = computeDealerQuote(gold(container, type))
+      expect(c.total_usd_blue).toBe(blue)
+      expect(c.total_usd).toBe(nominal)
+      expect(c.total_bob).toBe(bob)
+    },
+  )
+
+  it.each(casos)(
+    '%i pies, %s: la fila guarda lo mismo que el motor sumó',
+    (container, type, blue, nominal, bob) => {
+      const inputs = gold(container, type)
+      const row = dealerQuoteRow(inputs, computeDealerQuote(inputs))
+      expect(row).toMatchObject({
+        computed_total_usd_blue: blue,
+        computed_total_usd: nominal,
+        computed_total_bob: bob,
+      })
+      expect(row.constants_snapshot).toMatchObject({ vehicle_type: type })
+    },
+  )
+
+  it('documentación: sólo Auto Gasolina e Híbrido / Eléctrico la cuentan, y la columna guarda lo efectivo', () => {
+    const doc = (type: DealerInputs['vehicle_type']) => {
+      const inputs = gold(20, type)
+      return dealerQuoteRow(inputs, computeDealerQuote(inputs)).documentation
+    }
+    expect(doc('auto')).toBe(700)
+    expect(doc('hybrid')).toBe(700)
+    expect(doc('moto')).toBe(0)
+    expect(doc('usa_chile')).toBe(0)
+  })
+
+  it('export: sólo Híbrido / Eléctrico lo cuenta; los demás quedan «sin export» en el snapshot y en la columna', () => {
+    for (const type of ['auto', 'moto', 'usa_chile'] as const) {
+      const inputs = gold(20, type)
+      const c = computeDealerQuote(inputs)
+      expect(c.hybrid_export, type).toBe(0)
+      expect(c.constants_snapshot, type).toMatchObject({
+        hybrid_export_removed: true,
+      })
+      expect(dealerQuoteRow(inputs, c).hybrid_export_cost, type).toBe(0)
+    }
+    const hybrid = computeDealerQuote(gold(20, 'hybrid'))
+    expect(hybrid.hybrid_export).toBe(1200)
+    expect(hybrid.constants_snapshot).not.toHaveProperty(
+      'hybrid_export_removed',
+    )
+  })
+
+  describe('USA → Chile no nacionaliza', () => {
+    // Póliza por fórmula, con valor tabla: sería una nacionalización real.
+    const formulaInputs = (type: DealerInputs['vehicle_type']) =>
+      quote(20, {
+        vehicle_type: type,
+        dealer_price: 65000,
+        table_value: 48000,
+      })
+
+    it('valor tabla, factor DP, GA/IVA/ICE y la póliza quedan en 0 en las columnas y en el snapshot', () => {
+      const inputs = formulaInputs('usa_chile')
+      const c = computeDealerQuote(inputs)
+      const row = dealerQuoteRow(inputs, c)
+
+      expect(c.nationalization_usd).toBe(0)
+      expect(c.poliza.computed_tax_total).toBe(0)
+      expect(c.poliza.computed_policy).toBe(0)
+      expect(row).toMatchObject({
+        fob_or_msrp: 0,
+        // 0 y no NULL: la póliza es por fórmula (como USA → Chile en USA).
+        computed_tax_ga: 0,
+        computed_tax_iva: 0,
+        computed_tax_ice: 0,
+        computed_tax_total: 0,
+        computed_policy: 0,
+      })
+      expect(row.constants_snapshot).toMatchObject({
+        vehicle_type: 'usa_chile',
+        gasoline_dp_factor: 0,
+        ga_percent: 0,
+        iva_percent: 0,
+        ice_percent: 0,
+        policy_garage_invoice: 0,
+        policy_agencia: 0,
+        policy_gas_and_sao: 0,
+        policy_sales_invoice: 0,
+        policy_storage: 0,
+        nationalization_usd: 0,
+      })
+    })
+
+    it('una póliza manual no manda: ni cuenta ni deja la marca en el snapshot', () => {
+      const c = computeDealerQuote({
+        ...formulaInputs('usa_chile'),
+        policy_manual_usd: 23000,
+      })
+      expect(c.policy_manual).toBe(false)
+      expect(c.nationalization_usd).toBe(0)
+      expect(c.constants_snapshot).not.toHaveProperty('policy_manual')
+    })
+
+    it('con cualquier otro tipo el mismo valor tabla sí nacionaliza', () => {
+      for (const type of ['auto', 'moto', 'hybrid'] as const) {
+        const c = computeDealerQuote(formulaInputs(type))
+        expect(c.nationalization_usd, type).toBeGreaterThan(0)
+        expect(c.poliza.computed_tax_total, type).toBeGreaterThan(0)
+      }
+    })
+  })
+
+  it('Moto usa su factor DP (multiplicador de la tabla usa_moto) y es el único cambio sobre Auto salvo la documentación', () => {
+    const moto = computeDealerQuote(
+      quote(20, {
+        vehicle_type: 'moto',
+        dealer_price: 3000,
+        table_value: 2000,
+        gasoline_dp_factor: 20,
+      }),
+    )
+    const auto = computeDealerQuote(
+      quote(20, {
+        vehicle_type: 'auto',
+        dealer_price: 3000,
+        table_value: 2000,
+        gasoline_dp_factor: 20,
+      }),
+    )
+    // 2.000 × 20 = 40.000 de base de la póliza, igual que Auto con ese factor.
+    expect(moto.poliza.breakdown.fob_base).toBe(40000)
+    expect(moto.nationalization_usd).toBe(auto.nationalization_usd)
+    expect(auto.usa_side_usd - moto.usa_side_usd).toBe(700)
+  })
+
+  describe('effectiveDealerInputs', () => {
+    it('no muta lo que recibe y es idempotente', () => {
+      const inputs = gold(20, 'usa_chile')
+      const before = JSON.stringify(inputs)
+      const once = effectiveDealerInputs(inputs)
+      expect(JSON.stringify(inputs)).toBe(before)
+      expect(effectiveDealerInputs(once)).toEqual(once)
+    })
+
+    it('Auto e Híbrido con sus valores de siempre quedan intactos', () => {
+      const auto = quote(20, { vehicle_type: 'auto', hybrid_export_cost: null })
+      expect(effectiveDealerInputs(auto)).toEqual(auto)
+      const hybrid = quote(20, { vehicle_type: 'hybrid' })
+      expect(effectiveDealerInputs(hybrid)).toEqual(hybrid)
+    })
+  })
+
+  it('un tipo que no es uno de los cuatro no se guarda', () => {
+    const bad = { ...quote(20, { dealer_price: 1000 }), vehicle_type: 'bus' }
+    expect(
+      dealerQuoteError(bad as unknown as DealerInputs, { title: 'RAV4' }),
+    ).toBe('El tipo de vehículo no es válido.')
   })
 })
 

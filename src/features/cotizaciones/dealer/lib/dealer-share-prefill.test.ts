@@ -12,6 +12,7 @@ import {
   type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import { buildDealerPairForEdit } from '@/features/cotizaciones/dealer/lib/dealer-pair-edit'
+import { dealerVehicleTypeChange } from '@/features/cotizaciones/dealer/lib/dealer-vehicle-type'
 import {
   buildDealerCardContextFromQuote,
   buildDealerExportData,
@@ -377,14 +378,14 @@ describe('la tasación', () => {
   })
 })
 
-describe('«Cotizar de nuevo» y Editar', () => {
-  /** Lo que el cotizador arma con la URL de «Cotizar de nuevo»: serializada y vuelta a leer. */
-  function throughTheUrl(params: URLSearchParams): DealerPairInputs {
-    const reread = new URLSearchParams(params.toString())
-    const prefill = dealerPrefillFromParams((k) => reread.get(k) ?? undefined)
-    return resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)
-  }
+/** Lo que el cotizador arma con la URL de «Cotizar de nuevo»: serializada y vuelta a leer. */
+function throughTheUrl(params: URLSearchParams): DealerPairInputs {
+  const reread = new URLSearchParams(params.toString())
+  const prefill = dealerPrefillFromParams((k) => reread.get(k) ?? undefined)
+  return resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)
+}
 
+describe('«Cotizar de nuevo» y Editar', () => {
   describe('sobre una dealer SUELTA: trae sus valores y el otro contenedor toma los de la fórmula', () => {
     it.each([
       [20, 'póliza manual', golden20],
@@ -721,5 +722,131 @@ describe('una dealer anterior al tipo de vehículo abre con el tipo deducido y s
     })
     expect(hybrid.hybrid_export_20).toBe(1200)
     expect(hybrid.hybrid_export_40).toBe(600)
+  })
+})
+
+describe('el tipo de vehículo de punta a punta: guardar, abrir y recotizar', () => {
+  const LINKS = {
+    title: '2025 Toyota Corolla',
+    exchange_mode: 'blue' as const,
+    show_bob: true,
+  }
+  /** Una pareja con póliza por fórmula y valor tabla, del tipo dado. */
+  const inputsOf = (type: DealerInputs['vehicle_type']): DealerInputs => ({
+    ...defaultDealerInputs(PARAMS, RATES, 20),
+    vehicle_type: type,
+    dealer_price: 65000,
+    table_value: 48000,
+  })
+  const types = ['moto', 'auto', 'usa_chile', 'hybrid'] as const
+
+  it.each(types)(
+    '%s: abrirla y guardarla otra vez sin tocar nada deja la misma fila',
+    (type) => {
+      const inputs = inputsOf(type)
+      const quote = quoteOf(inputs)
+      const prefill = buildDealerEditPrefill(
+        quote as unknown as QuoteWithLinks,
+        'blue',
+      )
+      const pair = resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)
+      expect(pair.vehicle_type).toBe(type)
+
+      const original = dealerQuoteRow(inputs, computeDealerQuote(inputs), LINKS)
+      const reopened = dealerPairRows(pair, LINKS, {
+        pairId: 'p1',
+        destination: null,
+      })[20]
+      expect(reopened).toEqual({
+        ...original,
+        dealer_pair_id: 'p1',
+        dealer_destination: null,
+      })
+    },
+  )
+
+  it('USA → Chile no lleva lo que guardó en 0: reabre con la fórmula de su propia cotización', () => {
+    const params = buildDealerPrefillParams(
+      quoteOf(inputsOf('usa_chile')) as unknown as QuoteWithLinks,
+      'blue',
+    )
+    expect(params.get('vehicle_type')).toBe('usa_chile')
+    for (const k of [
+      'table_value',
+      'gasoline_dp_factor',
+      'ga_percent',
+      'iva_percent',
+      'ice_percent',
+      'policy_garage_invoice',
+      'policy_agencia',
+      'policy_gas_and_sao',
+      'policy_sales_invoice',
+      'policy_storage',
+    ]) {
+      expect(params.has(k), k).toBe(false)
+    }
+    // Lo que el motor no apaga sí viaja: pasada a otro tipo, sale cotizada completa.
+    for (const k of [
+      'sure_percent',
+      'flete',
+      'gto_pto',
+      'gto_garage',
+      'utility',
+    ]) {
+      expect(params.has(k), k).toBe(true)
+    }
+
+    const reopened = throughTheUrl(params)
+    expect(reopened.gasoline_dp_factor).toBe(PARAMS.quote_gasoline_dp_factor)
+    expect(reopened.ga_percent).toBe(PARAMS.quote_ga_percent)
+    expect(reopened.policy_agencia).toBe(PARAMS.quote_policy_agencia)
+
+    // Mientras siga en USA → Chile, los mismos montos (nada se nacionaliza)...
+    const original = computeDealerQuote(inputsOf('usa_chile'))
+    const same = computeDealerQuote(dealerInputsOf(reopened, 20))
+    expect(same.total_usd_blue).toBe(original.total_usd_blue)
+    expect(same.nationalization_usd).toBe(0)
+
+    // ...y pasada a Auto Gasolina, la nacionalización de la fórmula.
+    const auto = {
+      ...reopened,
+      ...dealerVehicleTypeChange(reopened, 'auto', {
+        depreciation: { usa: [], usa_moto: [], china: [], china_moto: [] },
+        documentationDefault: PARAMS.quote_dealer_documentation,
+        hybridExportDefaults: { 20: 1200, 40: 600 },
+      }),
+    }
+    const full = computeDealerQuote(dealerInputsOf(auto, 20))
+    expect(full.nationalization_usd).toBeGreaterThan(0)
+  })
+
+  it('la tarjeta y Compartir leen el tipo: documentación, export y nacionalización de cada uno', () => {
+    const ctx = (type: DealerInputs['vehicle_type']) =>
+      buildDealerCardContextFromQuote(
+        quoteOf({ ...inputsOf(type), policy_manual_usd: 23000 }),
+        { title: 'X', exchangeMode: 'blue' },
+      )
+    expect(ctx('hybrid')).toMatchObject({
+      show_hybrid_export: true,
+      hybrid_export_cost: 1200,
+      documentation: 700,
+      nationalization: 23000,
+    })
+    expect(ctx('auto')).toMatchObject({
+      show_hybrid_export: false,
+      hybrid_export_cost: 0,
+      documentation: 700,
+      nationalization: 23000,
+    })
+    expect(ctx('moto')).toMatchObject({
+      show_hybrid_export: false,
+      documentation: 0,
+      nationalization: 23000,
+    })
+    expect(ctx('usa_chile')).toMatchObject({
+      show_hybrid_export: false,
+      documentation: 0,
+      nationalization: 0,
+    })
   })
 })

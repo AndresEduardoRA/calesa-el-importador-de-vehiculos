@@ -7545,7 +7545,14 @@ export interface DealerPairColumns {
   transport: number
   hybrid_export_cost: number
   dealer_price: number
+  /** `fob_or_msrp`: el valor tabla (0 con USA → Chile). */
+  table_value: number
+  documentation: number
   total_usd_blue: number
+  /** `constants_snapshot.vehicle_type`: `null` en una dealer anterior al tipo de vehículo. */
+  vehicle_type: string | null
+  /** El snapshot entero (póliza congelada, bandera del export quitado, tipo…). */
+  snapshot: Record<string, unknown> | null
   lead_id: string | null
   updated_at: string
 }
@@ -7556,12 +7563,26 @@ export function readDealerPairColumns(title: string): DealerPairColumns[] {
     select coalesce(json_agg(row_to_json(q) order by q.container nulls last, q.id), '[]'::json) from (
       select id, dealer_container as container, dealer_pair_id as pair_id, dealer_destination as destination,
              transport::float8 as transport, hybrid_export_cost::float8 as hybrid_export_cost,
-             auction::float8 as dealer_price, computed_total_usd_blue::float8 as total_usd_blue,
+             auction::float8 as dealer_price, fob_or_msrp::float8 as table_value,
+             documentation::float8 as documentation, computed_total_usd_blue::float8 as total_usd_blue,
+             constants_snapshot ->> 'vehicle_type' as vehicle_type, constants_snapshot as snapshot,
              lead_id, updated_at::text as updated_at
         from quotes where title = '${title.replace(/'/g, "''")}'
     ) q
   `)
   return JSON.parse(out) as DealerPairColumns[]
+}
+
+/**
+ * Deja la pareja de un título como la guardaba el código ANTERIOR al tipo de vehículo: sin `vehicle_type` en el
+ * snapshot de las dos filas (una sola sentencia: el trigger diferido compara el snapshot al commit). Todo lo demás
+ * —las columnas, la marca del export quitado— queda como lo escribió la pantalla.
+ */
+export function stripDealerVehicleType(title: string): void {
+  psql(`
+    update quotes set constants_snapshot = constants_snapshot - 'vehicle_type'
+     where import_source = 'dealer' and title = '${title.replace(/'/g, "''")}';
+  `)
 }
 
 /**

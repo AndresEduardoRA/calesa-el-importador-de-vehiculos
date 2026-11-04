@@ -7,6 +7,7 @@ import {
   restoreDealerTransport,
   seedDealerSingle,
   seedDealerTransport,
+  stripDealerVehicleType,
   type DealerRateSeed,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
@@ -84,8 +85,21 @@ function totalOf(page: Page, container: 20 | 40): Locator {
   )
 }
 
-function hybridSwitch(page: Page): Locator {
-  return page.getByRole('checkbox', { name: 'Export híbrido / eléctrico' })
+type TypeLabel =
+  'Moto' | 'Auto Gasolina' | 'USA → Chile' | 'Híbrido / Eléctrico'
+
+/** Una pill del tipo de vehículo (la misma que el cotizador USA). */
+function typePill(page: Page, label: TypeLabel): Locator {
+  return page.getByRole('button', { name: label, exact: true })
+}
+
+async function expectType(page: Page, label: TypeLabel) {
+  await expect(typePill(page, label)).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** Las filas sin lo que cambia en cada guardado (`updated_at`), para comparar antes y después. */
+function stable(rows: ReturnType<typeof readDealerPairColumns>) {
+  return rows.map(({ updated_at: _updatedAt, ...r }) => r)
 }
 
 function destination(page: Page): Locator {
@@ -107,18 +121,18 @@ async function fillPair(
     title: string
     price?: number
     policy?: number
-    /** `false` deja el export híbrido apagado (por defecto se enciende, como los dorados). */
+    /** `false` deja el tipo en Auto Gasolina, sin export (por defecto se elige Híbrido / Eléctrico, como los dorados). */
     hybrid?: boolean
+    /** El tipo de vehículo a elegir; gana sobre `hybrid`. */
+    type?: TypeLabel
   },
 ) {
   await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(q.title)
   await setCell(page, 'Dólar oficial (Bs)', 11.84)
   await setCell(page, 'Dólar paralelo (Bs)', 12.3)
   await setCell(page, 'Precio del dealer', q.price ?? 65000)
-  if (q.hybrid !== false) {
-    await hybridSwitch(page).setChecked(true, { force: true })
-  }
-  // Póliza manual: editar la celda pregunta si pasa a ser independiente.
+  // Póliza manual: editar la celda pregunta si pasa a ser independiente. Va ANTES del tipo:
+  // con USA → Chile la celda queda deshabilitada.
   await setCell(page, 'Nacionalización (USD)', q.policy ?? 23000)
   await page.getByRole('button', { name: 'Sí', exact: true }).click()
   await expect(
@@ -126,6 +140,11 @@ async function fillPair(
       'La póliza es manual: no depende del valor tabla ni de la fórmula.',
     ),
   ).toBeVisible()
+  const type = q.type ?? (q.hybrid === false ? null : 'Híbrido / Eléctrico')
+  if (type) {
+    await typePill(page, type).click()
+    await expectType(page, type)
+  }
 }
 
 function modalTitle(page: Page): Locator {
@@ -172,6 +191,7 @@ async function createPair(
     price?: number
     policy?: number
     hybrid?: boolean
+    type?: TypeLabel
     destino?: string
   },
 ): Promise<string> {
@@ -214,6 +234,27 @@ test.describe('El cotizador de la pareja', () => {
     }
     // Y ya no existe la celda única de antes.
     await expect(cell(page, 'Transporte')).toHaveCount(0)
+    // Ni el switch del export: el tipo de vehículo lo decide, y arranca en Auto Gasolina.
+    await expect(
+      page.getByRole('checkbox', { name: 'Export híbrido / eléctrico' }),
+    ).toHaveCount(0)
+    await expect(page.getByText('Export híbrido / eléctrico')).toHaveCount(0)
+    await expectType(page, 'Auto Gasolina')
+    // Las cuatro pills de USA, arriba de «Grúa».
+    const pills = page.getByRole('group', { name: 'Tipo de vehículo' })
+    await expect(pills.getByRole('button')).toHaveText([
+      'Moto',
+      'Auto Gasolina',
+      'USA → Chile',
+      'Híbrido / Eléctrico',
+    ])
+    const [pillsBox, cranebox] = await Promise.all([
+      pills.boundingBox(),
+      cell(page, 'Grúa').boundingBox(),
+    ])
+    expect((pillsBox?.y ?? 0) + (pillsBox?.height ?? 0)).toBeLessThanOrEqual(
+      cranebox?.y ?? 0,
+    )
     await page.screenshot({
       path: `${SHOTS}/alta-escritorio.png`,
       fullPage: true,
@@ -271,30 +312,29 @@ test.describe('El cotizador de la pareja', () => {
     expect(rows.map((r) => r.dealer_price)).toEqual([36000, 36000])
   })
 
-  test('el export híbrido es uno solo: apagado, las dos filas quedan sin export; prendido, cada celda por separado', async ({
+  test('el export híbrido es uno solo y lo decide el tipo: sin Híbrido / Eléctrico las dos filas quedan sin export; con él, cada celda por separado', async ({
     page,
   }) => {
     await openDealer(page)
-    // Arranca apagado: las dos celdas deshabilitadas y las dos versiones sin export.
-    await expect(hybridSwitch(page)).not.toBeChecked()
+    // Arranca en Auto Gasolina: las dos celdas deshabilitadas y las dos versiones sin export.
+    await expectType(page, 'Auto Gasolina')
     for (const c of [20, 40]) {
       await expect(cell(page, `Export híbrido · ${c} pies`)).toBeDisabled()
     }
 
-    // Prendido: cada celda toma el valor de su contenedor y se edita por separado.
-    await hybridSwitch(page).setChecked(true, { force: true })
+    // Híbrido / Eléctrico: cada celda toma el valor de su contenedor y se edita por separado.
+    const withExport = titleOf('export')
+    await fillPair(page, { title: withExport, type: 'Híbrido / Eléctrico' })
     await expect(cell(page, 'Export híbrido · 20 pies')).toContainText('1,200')
     await expect(cell(page, 'Export híbrido · 40 pies')).toContainText('600')
     await setCell(page, 'Export híbrido · 40 pies', 650)
     await expect(cell(page, 'Export híbrido · 20 pies')).toContainText('1,200')
-
-    const withExport = titleOf('export')
-    await fillPair(page, { title: withExport, hybrid: false })
     await savePair(page)
-    const rows = readDealerPairColumns(withExport)
-    expect(rows.map((r) => r.hybrid_export_cost)).toEqual([1200, 650])
+    expect(
+      readDealerPairColumns(withExport).map((r) => r.hybrid_export_cost),
+    ).toEqual([1200, 650])
 
-    // Apagado a mano: las dos filas sin export (el dorado de 20 pies baja exactamente 1.200).
+    // Auto Gasolina: las dos filas sin export (el dorado de 20 pies baja exactamente 1.200).
     const withoutExport = titleOf('sin export')
     await openDealer(page)
     await fillPair(page, { title: withoutExport, hybrid: false })
@@ -303,6 +343,274 @@ test.describe('El cotizador de la pareja', () => {
     expect(
       readDealerPairColumns(withoutExport).map((r) => r.hybrid_export_cost),
     ).toEqual([0, 0])
+  })
+
+  /**
+   * Cada tipo de vehículo con el dorado A (dealer 65.000, póliza manual 23.000, transporte y export de la fórmula).
+   * Los totales se hicieron a mano: lado EE. UU. de 20 pies = 85.560 + 700 de documentación (Auto, Híbrido) + 1.200 de
+   * export (Híbrido), más 23.000 al oficial salvo en USA → Chile; el de 40 pies cambia 9.000 → 5.300 y 1.200 → 600.
+   */
+  const TIPOS = [
+    {
+      label: 'Moto',
+      type: 'moto',
+      doc: 0,
+      exp: [0, 0],
+      t20: 107700,
+      t40: 104000,
+    },
+    {
+      label: 'Auto Gasolina',
+      type: 'auto',
+      doc: 700,
+      exp: [0, 0],
+      t20: 108400,
+      t40: 104700,
+    },
+    {
+      label: 'USA → Chile',
+      type: 'usa_chile',
+      doc: 0,
+      exp: [0, 0],
+      t20: 85560,
+      t40: 81860,
+    },
+    {
+      label: 'Híbrido / Eléctrico',
+      type: 'hybrid',
+      doc: 700,
+      exp: [1200, 600],
+      t20: 109600,
+      t40: 105300,
+    },
+  ] as const
+
+  for (const t of TIPOS) {
+    test(`${t.label}: elegirlo, guardar, reabrir y ver el mismo tipo y los mismos totales`, async ({
+      page,
+    }) => {
+      const title = titleOf(`tipo ${t.type}`)
+      await openDealer(page)
+      await fillPair(page, { title, type: t.label })
+
+      // Lo que el tipo enciende o apaga, en la pantalla.
+      await expect(totalOf(page, 20)).toContainText(usd(t.t20))
+      await expect(totalOf(page, 40)).toContainText(usd(t.t40))
+      for (const c of [20, 40]) {
+        const exportCell = cell(page, `Export híbrido · ${c} pies`)
+        if (t.type === 'hybrid') {
+          await expect(exportCell).toBeEnabled()
+        } else {
+          await expect(exportCell).toBeDisabled()
+        }
+      }
+      if (t.doc > 0) {
+        await expect(cell(page, 'Documentación')).toBeEnabled()
+      } else {
+        await expect(cell(page, 'Documentación')).toBeDisabled()
+      }
+      // Moto: el factor DP es de la tabla de motos.
+      await expect(
+        cell(page, t.type === 'moto' ? 'Factor DP moto' : 'Factor DP'),
+      ).toBeVisible()
+      await expect(
+        cell(page, t.type === 'moto' ? 'Factor DP' : 'Factor DP moto'),
+      ).toHaveCount(0)
+      // La póliza manual del dorado ya deja deshabilitado lo que sólo la alimenta (valor tabla, DP, impuestos) en
+      // todos los tipos; la celda de nacionalización sólo se apaga con USA → Chile, que no nacionaliza.
+      if (t.type === 'usa_chile') {
+        await expect(cell(page, 'Nacionalización (USD)')).toBeDisabled()
+      } else {
+        await expect(cell(page, 'Nacionalización (USD)')).toBeEnabled()
+      }
+      await page.screenshot({
+        path: `${SHOTS}/tipo-${t.type}-escritorio.png`,
+        fullPage: true,
+      })
+
+      // Guardado: las dos filas con el mismo tipo y lo que ese tipo deja entrar.
+      const id20 = await savePair(page)
+      const saved = readDealerPairColumns(title)
+      expect(saved.map((r) => r.vehicle_type)).toEqual([t.type, t.type])
+      expect(saved.map((r) => r.documentation)).toEqual([t.doc, t.doc])
+      expect(saved.map((r) => r.hybrid_export_cost)).toEqual([...t.exp])
+      expect(saved.map((r) => r.total_usd_blue)).toEqual([t.t20, t.t40])
+
+      // Reabierto: la misma pill y los mismos totales.
+      await openEditor(page, id20)
+      await expectType(page, t.label)
+      await expect(totalOf(page, 20)).toContainText(usd(t.t20))
+      await expect(totalOf(page, 40)).toContainText(usd(t.t40))
+
+      // Y guardado sin tocar nada no mueve ni una columna.
+      await page.getByRole('button', { name: 'Guardar cambios' }).click()
+      await page.waitForURL(/\/cotizaciones\?quote=/)
+      expect(stable(readDealerPairColumns(title))).toEqual(stable(saved))
+    })
+  }
+
+  test('USA → Chile con la póliza por fórmula: valor tabla, factor DP, impuestos y nacionalización quedan deshabilitados con su motivo y no suman', async ({
+    page,
+  }) => {
+    await openDealer(page)
+    await page
+      .getByRole('textbox', { name: 'Vehículo (título)' })
+      .fill(titleOf('usa chile formula'))
+    await setCell(page, 'Dólar oficial (Bs)', 11.84)
+    await setCell(page, 'Dólar paralelo (Bs)', 12.3)
+    await setCell(page, 'Precio del dealer', 65000)
+    await setCell(page, 'Valor tabla', 48000)
+
+    const apagadas = [
+      'Valor tabla',
+      'Factor DP',
+      'Nacionalización (USD)',
+      'IVA %',
+      'GA %',
+      'ICE %',
+    ]
+    // Auto Gasolina (el de partida): todo habilitado y la nacionalización de la fórmula suma.
+    for (const label of apagadas) {
+      await expect(cell(page, label), label).toBeEnabled()
+    }
+    await expect(totalOf(page, 20)).not.toContainText(usd(85560))
+
+    // USA → Chile: lo mismo, deshabilitado, con el motivo de USA; el total es sólo el lado de EE. UU.
+    await typePill(page, 'USA → Chile').click()
+    for (const label of apagadas) {
+      await expect(cell(page, label), label).toBeDisabled()
+      // El motivo va en el contenedor de la celda (el padre del botón).
+      await expect(
+        cell(page, label).locator('xpath=..'),
+        label,
+      ).toHaveAttribute('title', 'No aplica para USA → Chile')
+    }
+    // 65.000 + 6.500 + 2.860 + 1.200 + 9.000 + 1.000 = 85.560 (sin documentación, sin export, sin póliza).
+    await expect(totalOf(page, 20)).toContainText(usd(85560))
+    await expect(totalOf(page, 40)).toContainText(usd(81860))
+    await page.screenshot({
+      path: `${SHOTS}/usa-chile-formula-escritorio.png`,
+      fullPage: true,
+    })
+
+    // De vuelta a un auto, vuelve todo lo que no se había perdido: nada quedó en 0 en el estado.
+    await typePill(page, 'Auto Gasolina').click()
+    for (const label of apagadas) {
+      await expect(cell(page, label), label).toBeEnabled()
+    }
+    await expect(cell(page, 'Valor tabla')).toContainText('48,000')
+    await expect(totalOf(page, 20)).not.toContainText(usd(85560))
+  })
+
+  test('Moto lleva la tabla de motos y, al cambiar de tipo, el factor DP viaja por año', async ({
+    page,
+  }) => {
+    await openDealer(page)
+    // Semilla: 2025 vale 0,8 en la tabla de autos y 10 en la de motos.
+    const year2025 = page.getByRole('button', { name: '2025', exact: true })
+    await year2025.click()
+    await expect(cell(page, 'Factor DP')).toContainText('0.8')
+
+    await typePill(page, 'Moto').click()
+    await expect(cell(page, 'Factor DP moto')).toContainText('10')
+    await expect(cell(page, 'Factor DP moto')).not.toContainText('0.8')
+    // Las pills de año son ahora las de la tabla de motos.
+    await expect(year2025).toHaveAttribute('title', 'Factor 10')
+
+    // De vuelta a un auto, el mismo año: el factor vuelve a 0,8.
+    await typePill(page, 'Híbrido / Eléctrico').click()
+    await expect(cell(page, 'Factor DP')).toContainText('0.8')
+    await expect(year2025).toHaveAttribute('title', 'Factor 0.8')
+  })
+
+  for (const legacy of [
+    {
+      name: 'con export presente',
+      hybrid: true,
+      label: 'Híbrido / Eléctrico',
+      type: 'hybrid',
+      exp: [1200, 600],
+    },
+    {
+      name: 'con el export quitado',
+      hybrid: false,
+      label: 'Auto Gasolina',
+      type: 'auto',
+      exp: [0, 0],
+    },
+  ] as const) {
+    test(`una dealer anterior al tipo ${legacy.name} abre como ${legacy.label} y guardarla sin tocar nada no mueve un monto`, async ({
+      page,
+    }) => {
+      const title = titleOf(`vieja ${legacy.type}`)
+      const id20 = await createPair(page, { title, hybrid: legacy.hybrid })
+      // Como la guardaba el código anterior: sin `vehicle_type` en el snapshot de las dos filas.
+      stripDealerVehicleType(title)
+      const before = readDealerPairColumns(title)
+      expect(before.map((r) => r.vehicle_type)).toEqual([null, null])
+
+      await openEditor(page, id20)
+      await expectType(page, legacy.label)
+      await expect(totalOf(page, 20)).toContainText(
+        usd(before[0]!.total_usd_blue),
+      )
+      await expect(totalOf(page, 40)).toContainText(
+        usd(before[1]!.total_usd_blue),
+      )
+      for (const c of [20, 40]) {
+        const exportCell = cell(page, `Export híbrido · ${c} pies`)
+        if (legacy.type === 'hybrid') {
+          await expect(exportCell).toBeEnabled()
+        } else {
+          await expect(exportCell).toBeDisabled()
+        }
+      }
+      await page.screenshot({
+        path: `${SHOTS}/vieja-${legacy.type}-escritorio.png`,
+        fullPage: true,
+      })
+
+      await page.getByRole('button', { name: 'Guardar cambios' }).click()
+      await page.waitForURL(/\/cotizaciones\?quote=/)
+      const after = readDealerPairColumns(title)
+      // Se escribe el tipo deducido; todo lo demás —montos, export, documentación, snapshot— queda igual.
+      expect(after.map((r) => r.vehicle_type)).toEqual([
+        legacy.type,
+        legacy.type,
+      ])
+      expect(after.map((r) => r.hybrid_export_cost)).toEqual([...legacy.exp])
+      const withoutType = (rows: typeof before) =>
+        stable(rows).map(({ snapshot, vehicle_type: _type, ...r }) => ({
+          ...r,
+          snapshot: { ...snapshot, vehicle_type: undefined },
+        }))
+      expect(withoutType(after)).toEqual(withoutType(before))
+    })
+  }
+
+  test('«Cotizar de nuevo» lleva el tipo: una pareja Moto se recotiza como Moto, con los mismos totales', async ({
+    page,
+  }) => {
+    const title = titleOf('de nuevo moto')
+    await createPair(page, { title, type: 'Moto' })
+    const original = readDealerPairColumns(title)
+    expect(original.map((r) => r.vehicle_type)).toEqual(['moto', 'moto'])
+
+    await page.goto(`/cotizaciones?q=${encodeURIComponent(title)}`)
+    await page.getByRole('button').filter({ hasText: title }).first().click()
+    await page.getByRole('dialog').last().getByTitle('Cotizar de nuevo').click()
+    await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
+    await expect(page.getByTestId('dealer-pair-heading')).toBeVisible()
+    await expectType(page, 'Moto')
+    await expect(totalOf(page, 20)).toContainText(usd(107700))
+    await expect(totalOf(page, 40)).toContainText(usd(104000))
+
+    const nueva = `${title} (otra)`
+    await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(nueva)
+    await savePair(page)
+    const created = readDealerPairColumns(nueva)
+    expect(created.map((r) => r.vehicle_type)).toEqual(['moto', 'moto'])
+    expect(created.map((r) => r.total_usd_blue)).toEqual([107700, 104000])
   })
 
   test('editar una columna compartida cambia las dos filas, y cada total sigue el de su contenedor', async ({
@@ -512,7 +820,7 @@ test.describe('El cotizador de la pareja', () => {
     await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
     await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
-    await expect(hybridSwitch(page)).toBeChecked()
+    await expectType(page, 'Híbrido / Eléctrico')
     await expect(totalOf(page, 20)).toContainText(usd(MIAMI_20))
     await expect(totalOf(page, 40)).toContainText(usd(MIAMI_40))
 
@@ -677,6 +985,19 @@ test.describe('El cotizador de la pareja en el teléfono', () => {
       () => document.documentElement.scrollWidth - window.innerWidth,
     )
     expect(overflow).toBeLessThanOrEqual(0)
+    // Las pills del tipo de vehículo caben en 390 px y quedan arriba de «Grúa».
+    const pills = page.getByRole('group', { name: 'Tipo de vehículo' })
+    const [pillsBox, craneBox] = await Promise.all([
+      pills.boundingBox(),
+      cell(page, 'Grúa').boundingBox(),
+    ])
+    expect(
+      (pillsBox?.x ?? -1) >= 0 &&
+        (pillsBox?.x ?? 0) + (pillsBox?.width ?? 0) <= 390,
+    ).toBe(true)
+    expect((pillsBox?.y ?? 0) + (pillsBox?.height ?? 0)).toBeLessThanOrEqual(
+      craneBox?.y ?? 0,
+    )
     await page.screenshot({ path: `${SHOTS}/alta-390.png`, fullPage: true })
 
     // La tabla de destinos también cabe: la fila entera es el botón y la página no se ensancha.

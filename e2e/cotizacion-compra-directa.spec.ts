@@ -75,9 +75,12 @@ async function openDealer(page: Page) {
   ).toHaveAttribute('aria-checked', 'true')
 }
 
-/** El switch del export híbrido (arranca apagado en una cotización nueva). */
-function hybridSwitch(page: Page): Locator {
-  return page.getByRole('checkbox', { name: 'Export híbrido / eléctrico' })
+/** Una pill del tipo de vehículo (arranca en «Auto Gasolina» en una cotización nueva). */
+function typePill(
+  page: Page,
+  label: 'Moto' | 'Auto Gasolina' | 'USA → Chile' | 'Híbrido / Eléctrico',
+): Locator {
+  return page.getByRole('button', { name: label, exact: true })
 }
 
 async function fillGolden(
@@ -86,8 +89,8 @@ async function fillGolden(
     title: string
     price: number
     policy: number
-    /** `false` deja el export híbrido apagado (por defecto se enciende: los
-     * dorados del Excel lo suman). */
+    /** `false` deja el tipo en Auto Gasolina, sin export híbrido (por defecto se
+     * elige Híbrido / Eléctrico: los dorados del Excel lo suman). */
     hybrid?: boolean
   },
 ) {
@@ -96,7 +99,7 @@ async function fillGolden(
   await setCell(page, 'Dólar paralelo (Bs)', 12.3)
   await setCell(page, 'Precio del dealer', q.price)
   if (q.hybrid !== false) {
-    await hybridSwitch(page).setChecked(true, { force: true })
+    await typePill(page, 'Híbrido / Eléctrico').click()
   }
   // Póliza manual: editar la celda pregunta si pasa a ser independiente.
   await setCell(page, 'Nacionalización (USD)', q.policy)
@@ -653,16 +656,19 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
     await expect(
       page.getByRole('radio', { name: /dealer USA$/i }),
     ).toHaveAttribute('aria-checked', 'true')
-    await expect(hybridSwitch(page)).not.toBeChecked()
+    await expect(typePill(page, 'Auto Gasolina')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(totalCard(page, 20)).toContainText('$108,400')
   })
 })
 
 test.describe('Compra dealer USA — el cotizador', () => {
-  test('el switch del export híbrido arranca apagado: encenderlo suma 1.200 y guardar lo conserva', async ({
+  test('el export híbrido sólo cuenta con Híbrido / Eléctrico: elegirlo suma 1.200 y guardar lo conserva', async ({
     page,
   }) => {
-    const title = `${COMPRA_DIRECTA_PREFIX} switch export ${Date.now()}`
+    const title = `${COMPRA_DIRECTA_PREFIX} tipo export ${Date.now()}`
     await openDealer(page)
     await fillGolden(page, {
       title,
@@ -670,23 +676,29 @@ test.describe('Compra dealer USA — el cotizador', () => {
       policy: 23000,
       hybrid: false,
     })
-    // Un solo switch para la pareja y una celda de export por contenedor.
+    // Ya no hay switch: el tipo de vehículo decide, y es uno solo para la pareja.
+    await expect(
+      page.getByRole('checkbox', { name: 'Export híbrido / eléctrico' }),
+    ).toHaveCount(0)
     const export20 = pairCell(page, 'Export híbrido', 20)
     const export40 = pairCell(page, 'Export híbrido', 40)
-    await expect(hybridSwitch(page)).not.toBeChecked()
+    await expect(typePill(page, 'Auto Gasolina')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(totalCard(page, 20)).toContainText('$108,400')
     await expect(export20).toBeDisabled()
     await expect(export40).toBeDisabled()
 
-    await hybridSwitch(page).setChecked(true, { force: true })
+    await typePill(page, 'Híbrido / Eléctrico').click()
     await expect(totalCard(page, 20)).toContainText('$109,600')
     // Cada celda toma el valor de SU contenedor: 1.200 y 600.
     await expect(export20).toContainText('1,200')
     await expect(export40).toContainText('600')
 
-    await hybridSwitch(page).setChecked(false, { force: true })
+    await typePill(page, 'Auto Gasolina').click()
     await expect(totalCard(page, 20)).toContainText('$108,400')
-    await hybridSwitch(page).setChecked(true, { force: true })
+    await typePill(page, 'Híbrido / Eléctrico').click()
     await expect(totalCard(page, 20)).toContainText('$109,600')
 
     await save(page)
@@ -698,7 +710,10 @@ test.describe('Compra dealer USA — el cotizador', () => {
       .last()
       .getByTitle('Editar cotización')
       .click()
-    await expect(hybridSwitch(page)).toBeChecked()
+    await expect(typePill(page, 'Híbrido / Eléctrico')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(totalCard(page, 20)).toContainText('$109,600')
   })
 
