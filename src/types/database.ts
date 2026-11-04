@@ -420,6 +420,14 @@ export type VehicleEstimate = {
   quote_id: string | null
 }
 
+/** Lo que devuelve `update_dealer_quote_pair` (jsonb): los ids de la pareja por
+ * contenedor y el `updated_at` nuevo, como string (un `Date` pierde los
+ * microsegundos y el siguiente guardado volvería con 409). */
+export interface UpdateDealerQuotePairResult {
+  ids: Record<'20' | '40', string>
+  updated_at: string
+}
+
 export type OpportunityStatus = 'open' | 'won' | 'lost' | 'cancelled'
 
 export interface Analytics {

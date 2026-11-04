@@ -135,11 +135,20 @@ Lo que comprueba:
    `exchange_mode`, `show_bob`, `auction`, `fob_or_msrp`, `fees_percent`, `transfer_percent`, `crane`,
    `commission`, `documentation`, `blue_dollar`, `official_dollar`, `computed_fees`,
    `computed_transfer_usa`, `computed_cif`, `computed_tax_*`, `computed_policy`, `constants_snapshot`,
-   `dealer_destination`, `deleted_at` y `trash_batch_id`.
+   `dealer_destination`, `deleted_at` y `trash_batch_id` — **y las once constantes que `dealerQuoteRow` escribe siempre
+   iguales** (`participation_guarantee`, `participation_guarantee_percent`, `show_participation_guarantee`,
+   `special_usa_account_enabled`, `special_usa_account`, `china_snapshot`, `discount_usd`, `invoice_number`, `invoice_url`,
+   `invoice_amount_usd`, `invoice_date`). La primera redacción de esta lista no las nombraba; el test «las listas cubren las
+   claves de `dealerQuoteRow`» que pide el §3.3 las marcó al escribirlo (P1, 2026-11-04). No varían entre contenedores, pero
+   una lista que no las compara deja que un PATCH directo las difiera en una sola fila.
 
 Falla con `23514`: «Una cotización dealer en pareja no puede quedar sola ni distinta de su par». La
 lista de columnas compartidas vive **una vez** en la migración y espejada en TypeScript
-(`DEALER_PAIR_SHARED_COLUMNS`); un test de paridad (§11, P1) impide que se separen.
+(`DEALER_PAIR_SHARED_COLUMNS`); un test de paridad (§11, P1) impide que se separen. Son **tres** constantes, no
+una, porque «compartida» quería decir dos cosas: `DEALER_PAIR_SHARED_COLUMNS` (lo que el trigger compara: 42 columnas),
+`DEALER_PAIR_LIFECYCLE_COLUMNS` (de ésas, las seis que una edición nunca toca: `created_by`, `created_at`, `kind`, `status`,
+`deleted_at`, `trash_batch_id`) y `DEALER_PAIR_PER_CONTAINER_COLUMNS` (las cinco de §3.1). La RPC del §3.3 escribe
+`SHARED − LIFECYCLE` (36) más las cinco. Viven en `dealer/lib/dealer-pair-columns.ts`.
 
 La función es `SECURITY DEFINER` con `search_path = ''`: el chequeo de integridad **no depende de la
 política de lectura** de `quotes` (la misma lección que `storage_object_refcount` en `CLAUDE.md`: el
@@ -256,9 +265,11 @@ language plpgsql security invoker
    `created_at`.
 6. Devuelve los dos ids y el `updated_at` nuevo.
 
-Las dos listas de columnas son explícitas en el cuerpo y un test de paridad las fija contra
-`DEALER_PAIR_SHARED_COLUMNS` / `DEALER_PAIR_PER_CONTAINER_COLUMNS`, que a su vez tienen que cubrir las
-claves de `dealerQuoteRow` menos las de identidad. `REVOKE ALL … FROM PUBLIC, anon`, `GRANT EXECUTE …
+Las listas de columnas son explícitas en el cuerpo y un test de paridad las fija contra
+`DEALER_PAIR_SHARED_COLUMNS − DEALER_PAIR_LIFECYCLE_COLUMNS` y `DEALER_PAIR_PER_CONTAINER_COLUMNS` (§1.1), que a su vez tienen
+que cubrir las claves de `dealerQuoteRow` menos las de identidad (`import_source`, `kind`, `dealer_container` y las tres anclas
+a vehículo). Fuera de ellas quedan sólo `card_template_version_id`, que la action fija aparte, y `dealer_destination`, que llega
+con el cotizador de P4. `REVOKE ALL … FROM PUBLIC, anon`, `GRANT EXECUTE …
 TO authenticated` y entrada en `MANIFEST_FUNCTIONS`. Es `INVOKER`, así que no va en `trash-readers.ts`
 (esa red mira sólo las `DEFINER`).
 

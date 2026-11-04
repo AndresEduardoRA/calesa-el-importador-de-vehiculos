@@ -5997,6 +5997,8 @@ export type Database = {
           created_at: string
           created_by: string
           dealer_container: number | null
+          dealer_destination: string | null
+          dealer_pair_id: string | null
           deleted_at: string | null
           deleted_by: string | null
           discount_usd: number | null
@@ -6063,6 +6065,8 @@ export type Database = {
           created_at?: string
           created_by: string
           dealer_container?: number | null
+          dealer_destination?: string | null
+          dealer_pair_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null
@@ -6129,6 +6133,8 @@ export type Database = {
           created_at?: string
           created_by?: string
           dealer_container?: number | null
+          dealer_destination?: string | null
+          dealer_pair_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null
@@ -12051,6 +12057,15 @@ export type Database = {
       update_china_unit_state: {
         Args: { p_expected_updated_at?: string; p_id: string; p_patch: Json }
         Returns: undefined
+      }
+      update_dealer_quote_pair: {
+        Args: {
+          p_expected_updated_at: string
+          p_pair_id: string
+          p_per_container: Json
+          p_shared: Json
+        }
+        Returns: Json
       }
       update_lead_phone: {
         Args: { p_lead_id: string; p_new_phone: string }
