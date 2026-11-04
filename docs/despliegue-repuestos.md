@@ -69,7 +69,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > Rollback: `DROP INDEX public.quotes_list_order_idx;` y `GRANT EXECUTE ON FUNCTION public.quotes_check_dealer_pair() TO authenticated;`.
 > Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04.
 
-> **⚠ El catálogo de vehículos dealer, parte D1 (2026-11-05): una migración nueva, ANTES del código y DESPUÉS de las de la pareja.**
+> **⚠ El catálogo de vehículos dealer, parte D1 (2026-11-04): una migración nueva, ANTES del código y DESPUÉS de las de la pareja.**
 > `20261105120000_catalogo_dealer.sql` — las tablas `dealer_vehicles` y `dealer_vehicle_images` (RLS: leer, todo autenticado; escribir, **sólo dueño y
 > admin y sin bloqueo**, el mecanismo de `catalog_vehicles`; **no hay clave de permiso nueva**), el bucket público `dealer` con tres políticas
 > `TO authenticated`, una rama `'dealer'` en `storage_object_refcount`, `quotes.dealer_vehicle_id` (FK `RESTRICT`, CHECK «sólo dealer», índice parcial),
@@ -109,7 +109,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 >
 > Rollback: al pie de la cabecera de la migración (soltar el índice, el CHECK, la FK y la columna de `quotes`, las dos tablas, las tres funciones y las
 > políticas de storage; borrar el bucket **por la API**, no por SQL; las dos funciones de la pareja vuelven al cuerpo de `20261104120000` y el refcount al
-> de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-05 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
+> de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
 
 > **⚠ P4 «Sacar de la papelera y reintentar» (2026-10-31): una migración nueva, ANTES del código.**
 > `20261031120000_papelera_en_el_cotizador.sql` — dos índices parciales sobre las filas de la papelera, `vehicle_trash_lookup`

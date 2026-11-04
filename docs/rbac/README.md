@@ -3740,7 +3740,7 @@ Se regeneró sobre el `db reset` limpio posterior al e2e de esa tanda, sin escri
 
 Se regeneró con `./scripts/rbac-smoke.sh` sobre el `db reset` limpio con la CLI instalada (2.109.1), antes de cualquier e2e de esa base, y `--check` dio idéntico. `FAIL=0 · ROLE_GATE MISMATCH=0`, 3448 líneas de CSV.
 
-### 2026-11-05 · El catálogo de vehículos dealer, parte D1 (`20261105120000`) — dos tablas con RLS, un bucket, ningún permiso
+### 2026-11-04 · El catálogo de vehículos dealer, parte D1 (`20261105120000`) — dos tablas con RLS, un bucket, ningún permiso
 
 **64 líneas netas nuevas en `baseline.csv`** (3448 → 3512: 90 agregadas y 26 sustituidas) y **103 líneas nuevas en `baseline-policies.sql`**. La migración crea `dealer_vehicles` y `dealer_vehicle_images` (con RLS), el bucket público `dealer` con tres políticas de `storage.objects` y una columna de `quotes`. **No hay clave de permiso nueva** (P2: la escritura es por rol, dueño y admin, como `catalog_vehicles`), así que `permissions`, `role_permissions` y la matriz de roles **no cambian**.
 

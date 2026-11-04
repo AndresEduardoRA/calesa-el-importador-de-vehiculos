@@ -436,9 +436,13 @@ describe('la RPC search_dealer_vehicles', () => {
   const probe = dealerCatalogProbe()
   const fn = sqlFunction('search_dealer_vehicles')
 
-  it('es INVOKER (manda la RLS de quien llama), con search_path fijo y cinco argumentos', () => {
+  it('es INVOKER (manda la RLS de quien llama), con search_path fijo, plan a medida siempre y cinco argumentos', () => {
     expect(fn.securityDefiner).toBe(false)
-    expect(fn.config).toEqual(['search_path=public'])
+    // force_custom_plan: con un plan genérico un término raro o ausente recorre todas las fichas (medido, DECISIONES.md 2026-11-04).
+    expect(fn.config).toEqual([
+      'search_path=public',
+      'plan_cache_mode=force_custom_plan',
+    ])
     expect(fn.args).toBe(
       'p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer',
     )

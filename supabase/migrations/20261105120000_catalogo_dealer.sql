@@ -503,6 +503,12 @@ GRANT ALL ON FUNCTION public.update_dealer_quote_pair(uuid, timestamptz, jsonb, 
 GRANT ALL ON FUNCTION public.update_dealer_quote_pair(uuid, timestamptz, jsonb, jsonb) TO service_role;
 
 -- ── 8. La lista y la búsqueda (docs/catalogo-dealer.md §8) ──────────────────────────────────────────────────────────
+-- `SET plan_cache_mode TO 'force_custom_plan'`: una función plpgsql planifica a medida sus primeras 5 llamadas por conexión y,
+-- desde la 6.ª, puede pasar al plan GENÉRICO. Con el término de la búsqueda como parámetro, el genérico no puede usar el GIN
+-- trigram (la selectividad de un LIKE con parámetro es un valor por defecto) y elige el índice de orden con el término como
+-- filtro: para un VIN parcial o un término ausente recorre las 45.000 activas (medido a 50.000 fichas: de 1,4 ms a ~30 ms por
+-- llamada desde la 6.ª; docs/DECISIONES.md, 2026-11-04). PostgREST reusa la conexión, así que es el caso normal. Con el plan a
+-- medida cada llamada ve su término literal y usa el GIN; planificar cuesta décimas de milisegundo.
 CREATE OR REPLACE FUNCTION public.search_dealer_vehicles(
   p_q                text        DEFAULT NULL,
   p_status           text        DEFAULT 'active',
@@ -514,6 +520,7 @@ CREATE OR REPLACE FUNCTION public.search_dealer_vehicles(
                  created_at timestamptz, cover_url text)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'public'
+    SET plan_cache_mode TO 'force_custom_plan'
     AS $$
 DECLARE
   v_raw   constant text        := btrim(coalesce(p_q, ''));
@@ -569,7 +576,7 @@ END
 $$;
 
 COMMENT ON FUNCTION public.search_dealer_vehicles(text, text, timestamptz, uuid, integer) IS
-  'La lista y la búsqueda del catálogo dealer, con cursor (created_at, id): p_q vacío = la lista, 1-2 letras = nada, 3 o más = búsqueda por search_text (trigrama). p_status: active, archived o all (otro valor 22023); «archivadas» es un filtro de pantalla, no una frontera: la lectura de la tabla es para todo autenticado. El cursor es el created_at TAL CUAL lo devolvió la fila anterior (como texto) y su id. Tope de página 50 (DEALER_VEHICLES_MAX_PAGE). SECURITY INVOKER: manda la RLS de quien llama. Dos ramas estáticas (activas / archivadas) para que cada una implique el predicado de su índice parcial. docs/catalogo-dealer.md §8.';
+  'La lista y la búsqueda del catálogo dealer, con cursor (created_at, id): p_q vacío = la lista, 1-2 letras = nada, 3 o más = búsqueda por search_text (trigrama). p_status: active, archived o all (otro valor 22023); «archivadas» es un filtro de pantalla, no una frontera: la lectura de la tabla es para todo autenticado. El cursor es el created_at TAL CUAL lo devolvió la fila anterior (como texto) y su id. Tope de página 50 (DEALER_VEHICLES_MAX_PAGE). SECURITY INVOKER: manda la RLS de quien llama. Dos ramas estáticas (activas / archivadas) para que cada una implique el predicado de su índice parcial. plan_cache_mode = force_custom_plan: con un plan genérico el término de la búsqueda es un parámetro, el GIN no se usa y un término raro o ausente recorre todas las fichas. docs/catalogo-dealer.md §8.';
 
 REVOKE ALL ON FUNCTION public.search_dealer_vehicles(text, text, timestamptz, uuid, integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.search_dealer_vehicles(text, text, timestamptz, uuid, integer) FROM anon;
