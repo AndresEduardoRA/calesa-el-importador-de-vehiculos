@@ -92,11 +92,12 @@ nunca contra el barrel raíz de la otra.
     (`buscador/queries/global-search.ts:84-126`), 5 por sección (`lib/search-term.ts:27`). Reglas heredadas de
     `DECISIONES.md:115-122` y :200-207: piso de 3 letras (el trigrama no sirve con menos), sólo se busca por campos que el
     resultado muestra, y un índice de expresión sirve sólo si el `WHERE` repite la expresión carácter por carácter.
-15. **Una clave de permiso nueva** se siembra en `public.permissions` y se concede con `INSERT … SELECT` con el guardián de RBAC
-    apagado (`20261008120000_chaperia.sql:120-139`; el campo `enforced_at` dice dónde se aplica, :121). `has_permission` **no
-    mira el bloqueo** (esquema:11414-11424; el bloqueo se pone en la política, como `vehicles: insertar`, :45510) y en una
-    política va envuelta en `(SELECT …)` para evaluarse una vez (:11422). El módulo «Vehículos» ya existe en la matriz de
-    roles (`configuracion/lib/roles-ui.ts:14`).
+15. **Ni `get_my_role()` ni `has_permission` miran el bloqueo.** `get_my_role()` es `select role from profiles where id =
+auth.uid()` (esquema:11084-11089) y `has_permission` lo dice en su comentario (:11414-11424): el bloqueo se aplica con
+    `assert_not_blocked()` dentro de las RPC que mutan, con un `NOT COALESCE((SELECT p.is_blocked …), true)` explícito en la
+    política (como `vehicles: insertar`, :45510) y, en la app, con `requireProfile()` (redirige a `/bloqueado`,
+    `auth/lib/auth.ts:46`). Las políticas de `catalog_vehicles` y de `catalog_vehicle_images` **no lo ponen**: un admin o dueño
+    bloqueado escribe China por la API. Dealer **sí** lo pone (decisión 11).
 16. **Dealer no está en producción**: sus migraciones esperan en la tanda de [despliegue-repuestos.md](despliegue-repuestos.md)
     (:26-70). **Ningún e2e prueba hoy el selector de catálogo China ni el buscador global**; sólo hay specs vecinos
     (`cotizaciones-origen-fotos.spec.ts`, `vehiculo-cotizaciones-tab.spec.ts`).
@@ -105,30 +106,31 @@ nunca contra el barrel raíz de la otra.
 
 ## Decisiones
 
-| #   | Decisión                                                                                                                                                                                                                                                                                                                                                                                            | §        |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 1   | **Tabla nueva** `dealer_vehicles` + `dealer_vehicle_images`, no `catalog_vehicles` con una columna de origen: cada lector del hecho 2 tendría que filtrar, y uno que lo olvide publica un dealer en la vitrina China o le crea unidades China.                                                                                                                                                      | §1       |
-| 2   | **No es raíz de la papelera.** Archivar (`is_active = false`) la saca de las listas sin romper nada; borrar, sólo sin cotizaciones (FK `RESTRICT`, `23503` traducido). El enlace «Papelera» no se muestra en el origen dealer.                                                                                                                                                                      | §1, §9   |
-| 3   | **La ficha:** título obligatorio + marca, modelo, año, versión, millas, VIN, color, dealer, ubicación, enlace, nota; **tipo** (los cuatro de USA, `NOT NULL`, `auto` por defecto); **precio sugerido en USD con su fecha de referencia** (los dos o ninguno; la fecha se pone sola al cambiar el precio y se puede corregir).                                                                       | §2       |
-| 4   | **El vínculo va en `quotes.dealer_vehicle_id`** (FK, CHECK «sólo dealer», índice parcial), no en `constants_snapshot`. Es **columna compartida** de la pareja, en la misma posición en las cuatro listas, y entra por `DealerLinks` → `dealerQuoteRow`.                                                                                                                                             | §3       |
-| 5   | **Elegir** escribe vínculo, título y precio (si la ficha tiene) pisando lo escrito a mano, como China; el precio queda con el punto «sugerido» hasta que se toque. **El tipo** se aplica con la regla de la pill en un alta; **al editar no se cambia solo** (repondría documentación y export que un cliente ya vio): un aviso lo ofrece.                                                          | §4       |
-| 6   | **Desvincular** sólo borra el vínculo (y con él las fotos); título, precio y tipo quedan.                                                                                                                                                                                                                                                                                                           | §4       |
-| 7   | **Lo guardado no se mueve:** título, precio y tipo son columnas de la cotización; las fotos se leen en vivo de la ficha, como China, y la FK `RESTRICT` asegura que la ficha no desaparezca.                                                                                                                                                                                                        | §3, §5   |
-| 8   | **Ficha archivada vinculada:** carga y se comporta como un inactivo de China (fijada arriba, con ✕ para desvincular) **más** una etiqueta «Archivada»; el vínculo se conserva al guardar y al recotizar; no se ofrece para elegir. El caso «oculta» es idéntico al de China (rótulo, vínculo conservado), hoy inalcanzable.                                                                         | §4       |
-| 9   | **Montar el cotizador nunca aplica la ficha:** sólo la lee para el botón. «Cotizar» desde la ficha pasa id, título, precio y tipo por la URL; «Cotizar de nuevo» (tarjeta, drawer y drawer del lead) lleva el vínculo. Un id viejo da `23503` y sale traducido.                                                                                                                                     | §4       |
-| 10  | **Fotos en un bucket público nuevo `dealer`** (material de venta, como `catalog`): escritura **y lectura `TO authenticated`** por la clave y sin bloqueo; ninguna política `TO public`; una rama `'dealer'` insertada en `storage_object_refcount`; las cuatro capas contra huérfanos como Oficina.                                                                                                 | §1, §5   |
-| 11  | **Permisos:** clave nueva `vehicles.dealer.write` (crear, editar, archivar, borrar sin cotizaciones), concedida a quien tiene `vehicles.showcase.write` (dueño, admin, asesor); leer, todo autenticado. Se ejecuta así salvo que la pregunta P2 diga otra cosa.                                                                                                                                     | §7       |
-| 12  | **Pantallas:** pestaña «Dealer» en `/vehiculos?origen=dealer` (lista, drawer Resumen · Fotos · Cotizaciones, modal de alta y edición); el drawer lee la ficha **por id**, así `?dvid=` abre aunque no esté en la página (el de China no).                                                                                                                                                           | §6       |
-| 13  | **Buscador global:** sección «Catálogo dealer» servida por la misma RPC de la lista (límite 5), enlazada a `?dvid=`.                                                                                                                                                                                                                                                                                | §6       |
-| 14  | **Vitrina pública: fuera del diseño** hasta que el usuario conteste P1 (recomendación: no).                                                                                                                                                                                                                                                                                                         | §6, §12  |
-| 15  | **Escala:** una RPC `search_dealer_vehicles` en plpgsql con ramas estáticas (lista / búsqueda × activas / archivadas, unidas por `UNION ALL`), cursor como **comparación de fila con centinelas** que viaja como texto, dos btree parciales y dos GIN trigram parciales; tope de página en una constante con paridad SQL, tope de lo dibujado; medición a 50.000 rama por rama y con plan genérico. | §8       |
-| 16  | **Compartir:** la ficha aporta **sólo las fotos** (lista blanca de una columna, `url`); el texto sigue siendo el resumen dealer de hoy. «Las dos» usa la ficha de la abierta para las dos versiones.                                                                                                                                                                                                | §5       |
-| 17  | **Compatibilidad:** las dealer de hoy quedan con vínculo `NULL` y su título libre, que se edita dentro del drawer con el mismo rótulo «Vehículo (título)»; sin migración de datos.                                                                                                                                                                                                                  | §10      |
-| 18  | **Dónde vive el código: como Oficina.** El dominio (queries, actions, lib, modal, drawer) en `features/catalogo`; el cotizador importa submódulos, nunca el barrel (precedente `office/components/quote/index.tsx:30-33`).                                                                                                                                                                          | §6       |
-| 19  | **Orden:** D1 datos → D2 `/vehiculos` → D3 cotizador → D4 fotos, Compartir y buscador. Migración y código en la misma tanda (la RPC exige la clave nueva: código viejo contra base nueva no guarda una pareja).                                                                                                                                                                                     | §10, §11 |
+| #   | Decisión                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | §        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | **Tabla nueva** `dealer_vehicles` + `dealer_vehicle_images`, no `catalog_vehicles` con una columna de origen: cada lector del hecho 2 tendría que filtrar, y uno que lo olvide publica un dealer en la vitrina China o le crea unidades China.                                                                                                                                                                                                                                         | §1       |
+| 2   | **No es raíz de la papelera.** Archivar (`is_active = false`) la saca de las listas sin romper nada; borrar, sólo sin cotizaciones (FK `RESTRICT`, `23503` traducido). El enlace «Papelera» no se muestra en el origen dealer.                                                                                                                                                                                                                                                         | §1, §9   |
+| 3   | **La ficha:** título obligatorio + marca, modelo, año, versión, millas, VIN, color, dealer, ubicación, enlace, nota; **tipo** (los cuatro de USA, `NOT NULL`, `auto` por defecto); **precio sugerido en USD con su fecha de referencia** (los dos o ninguno; la fecha se pone sola al cambiar el precio y se puede corregir).                                                                                                                                                          | §2       |
+| 4   | **El vínculo va en `quotes.dealer_vehicle_id`** (FK, CHECK «sólo dealer», índice parcial), no en `constants_snapshot`. Es **columna compartida** de la pareja, en la misma posición en las cuatro listas, y entra por `DealerLinks` → `dealerQuoteRow`.                                                                                                                                                                                                                                | §3       |
+| 5   | **Elegir** escribe vínculo, título y precio (si la ficha tiene) pisando lo escrito a mano, como China; el precio queda con el punto «sugerido» hasta que se toque. **El tipo** se aplica con la regla de la pill en un alta; **al editar no se cambia solo** (repondría documentación y export que un cliente ya vio): un aviso lo ofrece.                                                                                                                                             | §4       |
+| 6   | **Desvincular** sólo borra el vínculo (y con él las fotos); título, precio y tipo quedan.                                                                                                                                                                                                                                                                                                                                                                                              | §4       |
+| 7   | **Lo guardado no se mueve:** título, precio y tipo son columnas de la cotización; las fotos se leen en vivo de la ficha, como China, y la FK `RESTRICT` asegura que la ficha no desaparezca.                                                                                                                                                                                                                                                                                           | §3, §5   |
+| 8   | **Ficha archivada vinculada:** carga y se comporta como un inactivo de China (fijada arriba, con ✕ para desvincular) **más** una etiqueta «Archivada»; el vínculo se conserva al guardar y al recotizar; no se ofrece para elegir. El caso «oculta» es idéntico al de China (rótulo, vínculo conservado), hoy inalcanzable.                                                                                                                                                            | §4       |
+| 9   | **Montar el cotizador nunca aplica la ficha:** sólo la lee para el botón. «Cotizar» desde la ficha pasa id, título, precio y tipo por la URL; «Cotizar de nuevo» (tarjeta, drawer y drawer del lead) lleva el vínculo. Un id viejo da `23503` y sale traducido.                                                                                                                                                                                                                        | §4       |
+| 10  | **Fotos en un bucket público nuevo `dealer`** (material de venta, como `catalog`): escritura **y lectura `TO authenticated`** por el rol (dueño y admin) y sin bloqueo; ninguna política `TO public`; una rama `'dealer'` insertada en `storage_object_refcount`; las cuatro capas contra huérfanos como Oficina.                                                                                                                                                                      | §1, §5   |
+| 11  | **Permisos (P2, respondida):** crear, editar, archivar y borrar fichas **sólo dueño y admin, por rol, con el mecanismo de `catalog_vehicles`** (`get_my_role() = ANY (admin, owner)` en RLS y storage, `requireRole('admin','owner')` en las actions). **Sin clave nueva**: no hay `vehicles.dealer.write`. Las políticas dealer suman `NOT is_blocked` (China no lo tiene). El asesor lee, elige y vincula una ficha a su cotización; no la crea ni la edita. Leer, todo autenticado. | §7       |
+| 12  | **Pantallas:** pestaña «Dealer» en `/vehiculos?origen=dealer` (lista, drawer Resumen · Fotos · Cotizaciones, modal de alta y edición); el drawer lee la ficha **por id**, así `?dvid=` abre aunque no esté en la página (el de China no).                                                                                                                                                                                                                                              | §6       |
+| 13  | **Buscador global:** sección «Catálogo dealer» servida por la misma RPC de la lista (límite 5), enlazada a `?dvid=`.                                                                                                                                                                                                                                                                                                                                                                   | §6       |
+| 14  | **Vitrina pública: fuera del diseño** (P1, respondida el 2026-11-04: no).                                                                                                                                                                                                                                                                                                                                                                                                              | §6, §12  |
+| 15  | **Escala:** una RPC `search_dealer_vehicles` en plpgsql con ramas estáticas (lista / búsqueda × activas / archivadas, unidas por `UNION ALL`), cursor como **comparación de fila con centinelas** que viaja como texto, dos btree parciales y dos GIN trigram parciales; tope de página en una constante con paridad SQL, tope de lo dibujado; medición a 50.000 rama por rama y con plan genérico.                                                                                    | §8       |
+| 16  | **Compartir:** la ficha aporta **sólo las fotos** (lista blanca de una columna, `url`); el texto sigue siendo el resumen dealer de hoy. «Las dos» usa la ficha de la abierta para las dos versiones.                                                                                                                                                                                                                                                                                   | §5       |
+| 17  | **Compatibilidad:** las dealer de hoy quedan con vínculo `NULL` y su título libre, que se edita dentro del drawer con el mismo rótulo «Vehículo (título)»; sin migración de datos.                                                                                                                                                                                                                                                                                                     | §10      |
+| 18  | **Dónde vive el código: como Oficina.** El dominio (queries, actions, lib, modal, drawer) en `features/catalogo`; el cotizador importa submódulos, nunca el barrel (precedente `office/components/quote/index.tsx:30-33`).                                                                                                                                                                                                                                                             | §6       |
+| 19  | **Orden:** D1 datos → D2 `/vehiculos` → D3 cotizador → D4 fotos, Compartir y buscador. Migración y código en la misma tanda (la RPC exige la columna nueva en `p_shared`: código viejo contra base nueva no guarda una pareja).                                                                                                                                                                                                                                                        | §10, §11 |
 
-**Preguntas para el usuario** (§12, juntas, cada una con su recomendación): **P1** vitrina pública, **P2** quién crea y
-edita, **P3** el precio sugerido que envejece. Se ejecuta con la recomendación salvo que se diga otra cosa.
+**Preguntas para el usuario** (§12): **P1** vitrina pública, **P2** quién crea y edita, **P3** el precio sugerido que
+envejece. **Las tres están respondidas (2026-11-04)**: P1 no, P2 sólo dueño y admin por rol (sin clave nueva), P3 sólo
+«al dd/mm/aaaa».
 
 ---
 
@@ -141,22 +143,12 @@ y **después** de las de la pareja.
 ```sql
 BEGIN;
 
--- ── 1. La clave y su concesión (patrón de 20261008120000_chaperia.sql:120-139) ─────────────────────────────────
-INSERT INTO public.permissions (key, module, resource, action, name, description, enforced_at, sort_order) VALUES
-  ('vehicles.dealer.write', 'vehicles', 'dealer', 'write',
-   'Gestionar el catálogo de vehículos dealer',
-   'Crear, editar, archivar y borrar (si ninguna cotización lo usa) las fichas de vehículos de Compra dealer USA y sus fotos. '
-   'Elegir una ficha en el cotizador no la necesita.',
-   '<política dealer_vehicles insertar/editar/eliminar, dealer_vehicle_images, storage dealer_*: el formato que fija el test>',
-   <siguiente sort_order>);
-
-ALTER TABLE public.role_permissions DISABLE TRIGGER rbac_guard_permission_admin_role_permissions;
-INSERT INTO public.role_permissions (role_id, permission_key)
-SELECT rp.role_id, 'vehicles.dealer.write'
-  FROM public.role_permissions rp
- WHERE rp.permission_key = 'vehicles.showcase.write'          -- por permiso y no por roles.key: no supone qué roles hay
-ON CONFLICT (role_id, permission_key) DO NOTHING;
-ALTER TABLE public.role_permissions ENABLE TRIGGER rbac_guard_permission_admin_role_permissions;
+-- ── 1. Sin clave nueva (P2) ──────────────────────────────────────────────────────────────────────────────────────
+-- La escritura es por ROL, como `catalog_vehicles` (esquema:42383, :42403; storage `catalog`, S:52-74): no hay
+-- `INSERT INTO permissions` ni concesión en `role_permissions`. Cada política de abajo lleva el mismo predicado:
+--   (SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
+--   AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)
+-- La segunda línea es lo único que China no tiene (hecho 15): un admin o dueño bloqueado no escribe.
 
 -- ── 2. La ficha ─────────────────────────────────────────────────────────────────────────────────────────────────
 CREATE TABLE public.dealer_vehicles (
@@ -244,22 +236,22 @@ CREATE INDEX idx_dealer_vehicle_images_vehicle   ON public.dealer_vehicle_images
 -- El refcount (más abajo) cuenta por el path del objeto; sin este índice leería la tabla entera. Es la misma expresión que usa.
 CREATE INDEX idx_dealer_vehicle_images_path ON public.dealer_vehicle_images ((public.storage_path_from_public_url('dealer', url)));
 
--- ── 4. RLS: leer, todo autenticado; escribir, la clave y sin bloqueo ─────────────────────────────────────────────
+-- ── 4. RLS: leer, todo autenticado; escribir, dueño y admin y sin bloqueo ─────────────────────────────────────────────
 ALTER TABLE public.dealer_vehicles       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.dealer_vehicle_images ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "dealer_vehicles: leer" ON public.dealer_vehicles FOR SELECT TO authenticated USING (true);
 CREATE POLICY "dealer_vehicles: insertar" ON public.dealer_vehicles FOR INSERT TO authenticated
-  WITH CHECK ((SELECT public.has_permission('vehicles.dealer.write'))
+  WITH CHECK ((SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
               AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)
               AND created_by = auth.uid());
 CREATE POLICY "dealer_vehicles: editar" ON public.dealer_vehicles FOR UPDATE TO authenticated
-  USING      ((SELECT public.has_permission('vehicles.dealer.write'))
+  USING      ((SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
               AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true))
-  WITH CHECK ((SELECT public.has_permission('vehicles.dealer.write'))
+  WITH CHECK ((SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
               AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true));
 CREATE POLICY "dealer_vehicles: eliminar" ON public.dealer_vehicles FOR DELETE TO authenticated
-  USING ((SELECT public.has_permission('vehicles.dealer.write'))
+  USING ((SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
          AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true));
 -- dealer_vehicle_images: las mismas cuatro, con el mismo predicado.
 
@@ -274,10 +266,11 @@ INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 -- Todas TO authenticated. Ninguna TO public: las URL públicas sirven igual (el flag `public` del bucket habilita
 -- /object/public/, medido en docs/web-publica.md:1100-1114 con web-testimonials) y la regla de anon no admite más excepciones
 -- (test/sql-parity/anon-legacy.ts:136-165). SELECT hace falta para quien escribe: sin él, `remove()` borra con
--- DELETE … RETURNING, no ve la fila y devuelve [] sin error (los objetos huérfanos se acumularían en silencio).
+-- DELETE … RETURNING, no ve la fila y devuelve [] sin error (los objetos huérfanos se acumularían en silencio). Ojo: `catalog`
+-- tiene su SELECT `TO public` (legado); dealer NO lo copia.
 -- No hay UPDATE: los objetos se nombran por hash de contenido y nunca se reescriben (`uploadImageByHash`, upsert:false).
 CREATE POLICY dealer_select_writer ON storage.objects FOR SELECT TO authenticated
-  USING (bucket_id = 'dealer' AND (SELECT public.has_permission('vehicles.dealer.write'))
+  USING (bucket_id = 'dealer' AND (SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
          AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true));
 -- dealer_insert_writer (INSERT … WITH CHECK) y dealer_delete_writer (DELETE … USING): el mismo predicado.
 
@@ -378,18 +371,18 @@ Detalles del SQL que el código y los tests tienen que respetar:
 
 Lo que cambiaría en cada lector de lo que hoy lee `catalog_vehicles`, con una columna `origin` o con una tabla aparte:
 
-| Lector                                                                                                            | `catalog_vehicles` + `origin`                                                                                                                                                                                                                                                     | Tabla nueva                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **RLS** (esquema:42397-42417)                                                                                     | Una sola política por rol (`admin/owner`). Una clave para el asesor exigiría mezclar rol y origen en la misma política: un descuido da al asesor escritura sobre `fob_usd` y `purchase_price_china` de China.                                                                     | Sus propias políticas con su clave; las de China no se tocan.                                  |
-| **Storage** (S:52-74, bucket `catalog`)                                                                           | Las políticas del bucket están en producción y son por rol; las fotos dealer irían por prefijo, y hay que tocarlas con `ALTER POLICY` insertando la condición (como `logistics`, `CLAUDE.md`).                                                                                    | Un bucket y sus políticas; nada en producción se altera.                                       |
-| **Categorías** (`category_id NOT NULL`, esquema:28303; picker anclado a la primera, `catalog-picker-list.tsx:50`) | Una categoría falsa «Dealer», o relajar el `NOT NULL` y cambiar `CatalogVehicleCard` y el picker de China.                                                                                                                                                                        | Sin categorías: la ficha no las tiene.                                                         |
-| **Búsqueda** (`search_catalog_vehicles`, esquema:19061)                                                           | Cambiar su firma (`DROP` + `CREATE`), el buscador y su sección «Catálogo China»; y su índice (que no existe) mezclaría las dos filas.                                                                                                                                             | Una RPC y dos GIN parciales propios; la de China queda como está.                              |
-| **Vitrina** (`web.vehiculos_china`, esquema:34077; `set_vehicle_showcase`, :22240)                                | El `WHERE` no mira origen: una fila dealer con `is_public = true` sale como China. La publicación va por id de tabla, así que un dealer se podría publicar por la RPC.                                                                                                            | Ninguna vista ni RPC de `web` la nombra. Publicarla sería agregar una vista (P1).              |
-| **Papelera** (raíz `'china'`, §1.2)                                                                               | La purga masiva (C1–C6, esquema:23563-23600) propondría fichas dealer; el conflicto de restauración compara `description`; los rótulos y rutas dicen «China».                                                                                                                     | No participa.                                                                                  |
-| **Unidades China** (esquema:39801, :7330-7356)                                                                    | Lo frena sólo el origen de la cotización (`_china_quote_units_blocker`, :409-428); la FK deja crear una unidad apuntando a una ficha dealer.                                                                                                                                      | La FK no existe.                                                                               |
-| **Precio público y costos** (`public_price_*`, `purchase_price_china`)                                            | Cada alta/edición dispara `recalculateChinaVehiclePublicPrice` (`catalog-actions.ts:226,258`); las columnas de costo significan «China».                                                                                                                                          | Sin columnas de China. `dealer_price_usd` es el precio del dealer, no un costo de importación. |
-| **El vínculo en la cotización** (`quotes.catalog_vehicle_id`)                                                     | Usar esa columna rompe `quotes_dealer_preventa_chk` (:38-48) y vuelve «anclada» a una dealer: si la ficha se fuera a la papelera, la regla de la ancla propia (`papelera-vehiculos.md` §2.1, :442-456) **mandaría la cotización dealer a la papelera**, y una dealer nunca viaja. | Una columna propia que **no** es un ancla.                                                     |
-| **El código de TypeScript**                                                                                       | `CatalogOrigin`, las pestañas, `chinaQuoteHref`, `OriginTag`, `shareLinkedVehicleKey`, el buscador: todos asumen `catalog_vehicles = China`.                                                                                                                                      | Se suma un caso a cada uno; ninguno cambia de significado.                                     |
+| Lector                                                                                                            | `catalog_vehicles` + `origin`                                                                                                                                                                                                                                                     | Tabla nueva                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **RLS** (esquema:42397-42417)                                                                                     | Una sola política por rol (`admin/owner`). Darle escritura al asesor exigiría mezclar rol y origen en la misma política: un descuido da al asesor escritura sobre `fob_usd` y `purchase_price_china` de China.                                                                    | Sus propias políticas, con el mismo predicado de rol (P2) y `NOT is_blocked`; las de China no se tocan. |
+| **Storage** (S:52-74, bucket `catalog`)                                                                           | Las políticas del bucket están en producción y son por rol; las fotos dealer irían por prefijo, y hay que tocarlas con `ALTER POLICY` insertando la condición (como `logistics`, `CLAUDE.md`).                                                                                    | Un bucket y sus políticas; nada en producción se altera.                                                |
+| **Categorías** (`category_id NOT NULL`, esquema:28303; picker anclado a la primera, `catalog-picker-list.tsx:50`) | Una categoría falsa «Dealer», o relajar el `NOT NULL` y cambiar `CatalogVehicleCard` y el picker de China.                                                                                                                                                                        | Sin categorías: la ficha no las tiene.                                                                  |
+| **Búsqueda** (`search_catalog_vehicles`, esquema:19061)                                                           | Cambiar su firma (`DROP` + `CREATE`), el buscador y su sección «Catálogo China»; y su índice (que no existe) mezclaría las dos filas.                                                                                                                                             | Una RPC y dos GIN parciales propios; la de China queda como está.                                       |
+| **Vitrina** (`web.vehiculos_china`, esquema:34077; `set_vehicle_showcase`, :22240)                                | El `WHERE` no mira origen: una fila dealer con `is_public = true` sale como China. La publicación va por id de tabla, así que un dealer se podría publicar por la RPC.                                                                                                            | Ninguna vista ni RPC de `web` la nombra. Publicarla sería agregar una vista (P1).                       |
+| **Papelera** (raíz `'china'`, §1.2)                                                                               | La purga masiva (C1–C6, esquema:23563-23600) propondría fichas dealer; el conflicto de restauración compara `description`; los rótulos y rutas dicen «China».                                                                                                                     | No participa.                                                                                           |
+| **Unidades China** (esquema:39801, :7330-7356)                                                                    | Lo frena sólo el origen de la cotización (`_china_quote_units_blocker`, :409-428); la FK deja crear una unidad apuntando a una ficha dealer.                                                                                                                                      | La FK no existe.                                                                                        |
+| **Precio público y costos** (`public_price_*`, `purchase_price_china`)                                            | Cada alta/edición dispara `recalculateChinaVehiclePublicPrice` (`catalog-actions.ts:226,258`); las columnas de costo significan «China».                                                                                                                                          | Sin columnas de China. `dealer_price_usd` es el precio del dealer, no un costo de importación.          |
+| **El vínculo en la cotización** (`quotes.catalog_vehicle_id`)                                                     | Usar esa columna rompe `quotes_dealer_preventa_chk` (:38-48) y vuelve «anclada» a una dealer: si la ficha se fuera a la papelera, la regla de la ancla propia (`papelera-vehiculos.md` §2.1, :442-456) **mandaría la cotización dealer a la papelera**, y una dealer nunca viaja. | Una columna propia que **no** es un ancla.                                                              |
+| **El código de TypeScript**                                                                                       | `CatalogOrigin`, las pestañas, `chinaQuoteHref`, `OriginTag`, `shareLinkedVehicleKey`, el buscador: todos asumen `catalog_vehicles = China`.                                                                                                                                      | Se suma un caso a cada uno; ninguno cambia de significado.                                              |
 
 **Lo que cuesta la tabla nueva**: sus políticas, su bucket, su rama de refcount, su RPC y su modal (§1.3). Es costo **de una vez**,
 visible y probado por una sonda; el de la columna de origen es un riesgo **por lector** que no falla en ningún test: la
@@ -425,7 +418,7 @@ ahora.
 | `catalog-vehicle-modal.tsx` (886 líneas: categoría, FOB, compra, dimensiones, qty/40HQ, ficha técnica de 9 enums) | `dealer-vehicle-modal.tsx` + `dealer-vehicle-draft.ts`: los campos del §2 y sus cuatro tipos; las fotos con `useReorderableList` y los mismos helpers de subida. |
 | `catalog-picker-list.tsx` / `catalog-tab.tsx` / `quote-catalog-card.tsx` / `catalog-detail-body.tsx`              | Las de dealer: **cursor y «Cargar más» en lugar de páginas**, sin categorías, tarjeta con foto, título, año, tipo y precio sugerido con su fecha.                |
 | `catalog-vehicles.client.ts` (offset, `.or(ilike)`)                                                               | `dealer-vehicles.client.ts` sobre `search_dealer_vehicles`.                                                                                                      |
-| `cotizaciones/catalog-actions.ts` (`requireRole`)                                                                 | `catalogo/actions/dealer-vehicles.ts`, comprobando la clave (UX; la RLS es la que manda, como dice `catalog-actions.ts:65`).                                     |
+| `cotizaciones/catalog-actions.ts` (`requireRole`)                                                                 | `catalogo/actions/dealer-vehicles.ts`, comprobando el rol con `requireRole('admin','owner')` (UX; la RLS es la que manda, como dice `catalog-actions.ts:65`).    |
 | `lib/catalog-images.ts` (`CATALOG_BUCKET`)                                                                        | `lib/dealer-images.ts` (`DEALER_BUCKET = 'dealer'`) sobre el mismo `uploadImageByHash`.                                                                          |
 | `china-quick-drawer` (Resumen · Ficha técnica · Fotos · Vitrina)                                                  | `dealer-quick-drawer` (Resumen · Fotos · Cotizaciones). Sin «Vitrina» (P1) ni «Ficha técnica».                                                                   |
 | Categorías (`catalog-category-*.tsx`)                                                                             | No existe.                                                                                                                                                       |
@@ -538,9 +531,9 @@ El `onClick` abre un `Drawer` «Catálogo dealer» (`size="lg"`, como el de Chin
   `catalog-tab.tsx:76-80`): así las dealer de hoy, sin ficha, siguen teniendo dónde escribirlo (§10) y los diez usos del campo en los
   e2e sólo suman abrir el drawer (§11).
 - **La búsqueda** (`ListSearch`) con el piso de 3 letras: con 1 o 2 no consulta y muestra «Escribí al menos 3 letras».
-- **El «+»** para crear una ficha desde acá, sólo con la clave (`vehicles.dealer.write`).
+- **El «+»** para crear una ficha desde acá, sólo para dueño y admin (por rol, como China).
 - **La lista** (la RPC con cursor, §8) con «Cargar más»; la ficha vinculada va **fijada arriba**, con ✕ para desvincular y ✎ para
-  editarla (con la clave), y se saca de las filas de abajo (la lista puede mostrar una menos o una más: no se cuentan páginas).
+  editarla (dueño y admin), y se saca de las filas de abajo (la lista puede mostrar una menos o una más: no se cuentan páginas).
 - **El detalle** (`QuoteMasterDetail`): todas las fotos (`PhotoSwipeViewer`), tipo, precio con su fecha, dealer, millas, VIN, nota.
 - **«Elegir»** en el detalle.
 
@@ -604,9 +597,9 @@ de la cotización o de la ficha, según el origen:
   igual llega a guardarse, la FK da `23503` y la action lo traduce (no un error crudo).
 
 **Quién puede crear o editar fichas desde el drawer.** Hoy `canManageCatalog` sale del **rol** (`nuevo/page.tsx:160`) y `/editar`
-no lo pasa (hecho 3): en edición ni un admin ve el «+». Dealer lo resuelve con la **clave**: las dos páginas leen
-`getEffectivePermissions().has('vehicles.dealer.write')` (como `vehiculos/page.tsx:65-67` hace con `vehicles.showcase.write`) y se
-la pasan al cotizador. Así el «+» y el ✎ aparecen también al editar. China no se toca.
+no lo pasa (hecho 3): en edición ni un admin ve el «+». Dealer usa **el mismo criterio de rol** (P2: dueño y admin) y lo
+resuelve en las dos páginas: `nuevo/page.tsx` ya lo calcula y `editar/page.tsx` pasa a calcularlo igual (perfil con rol
+`admin` u `owner`) y se lo pasa al cotizador dealer. Así el «+» y el ✎ aparecen también al editar. China no se toca.
 
 **Validación.** `dealerQuoteError` (`build-quote-dealer.ts:508-563`) sigue exigiendo título (:512-514); el mensaje «Poné un título…»
 pasa a «Elegí un vehículo del catálogo o escribí un título», porque el campo ahora vive dentro del drawer.
@@ -684,7 +677,7 @@ de C5 la anterior; si se escribiera sin comillas el test **no la vería y quedar
 - **`CatalogOrigin`** gana `'dealer'` (`catalogo/types.ts:67-77`, `asCatalogOrigin`), **`CatalogoTabs`** una pestaña «Dealer»
   (`catalogo-tabs.tsx:9-13`) y **`VEHICULOS_CHILDREN`** una entrada del menú (`lib/layout/nav.ts:84-86`).
 - Una rama `origen === 'dealer'` en `app/(dashboard)/vehiculos/page.tsx` (hoy `china` :84-117 y `oficina` :119-167): `FilterShell`
-  con `storageKey="catalogo-dealer"` y el `NewDealerVehicleButton` sólo con la clave. Filtros: **tipo** (los cuatro) y **estado**
+  con `storageKey="catalogo-dealer"` y el `NewDealerVehicleButton` sólo para dueño y admin. Filtros: **tipo** (los cuatro) y **estado**
   (Activas · Archivadas · Todas). **Sin faceta de marca**: la de China lee las últimas 2000 filas (`catalog-filter-options.ts`), un
   corte silencioso; el buscador ya encuentra por marca (`search_text`).
 - **Sin enlace «Papelera»** en este origen (`vehiculos/page.tsx:75-81` lo muestra en los tres de hoy): una ficha no va a la papelera.
@@ -699,10 +692,10 @@ de C5 la anterior; si se escribiera sin comillas el test **no la vería y quedar
 - **`?dvid=<id>`** abre el drawer (`dealer-quick-drawer`: Resumen · Fotos · Cotizaciones). **Lee la ficha por id** (`getDealerVehicle`,
   server, en la página), así abre aunque no esté en la página cargada: el `?cvid=` de China no (hecho 13), y es justo el enlace que
   genera el buscador.
-- **Resumen**: tipo, precio con su fecha, dealer y ubicación, millas, VIN, enlace, nota, quién la cargó. Acciones, sólo con la clave:
+- **Resumen**: tipo, precio con su fecha, dealer y ubicación, millas, VIN, enlace, nota, quién la cargó. Acciones, sólo para dueño y admin:
   **Editar**, **Archivar / Desarchivar** y **Borrar** (confirmación; si tiene cotizaciones, el mensaje dice cuántas y propone archivar).
   Para todos: **«Cotizar»** (`dealerQuoteHref`).
-- **Fotos**: las de la ficha, `PhotoSwipeViewer`, y con la clave el orden y el alta (las cuatro capas).
+- **Fotos**: las de la ficha, `PhotoSwipeViewer`, y, para dueño y admin, el orden y el alta (las cuatro capas).
 - **Cotizaciones**: las cotizaciones que la nombran. Reutiliza `CotizacionesTab` (`vehiculos/components/vehicle-detail-sections/`) y
   `fetchQuotesByLink` (`vehiculos/queries/vehicle-quotes.client.ts:29`), cuyo tipo `QuoteLink` gana `'dealer_vehicle_id'`. Hoy esa consulta
   ordena sólo por `created_at` (:82) y pagina con `.range()` de a 10, así que una pareja podría partirse entre dos páginas: para esta
@@ -712,11 +705,11 @@ de C5 la anterior; si se escribiera sin comillas el test **no la vería y quedar
 - **El modal** (`dealer-vehicle-modal`): alta y edición, con los campos del §2. Valida en cliente y en la action; las fotos siguen las
   cuatro capas.
 - **Actions** (`catalogo/actions/dealer-vehicles.ts`, `'use server'`): `createDealerVehicle`, `updateDealerVehicle`,
-  `setDealerVehicleActive`, `deleteDealerVehicle`, `syncDealerVehicleImages`. Cada una comprueba la clave (UX) y revalida
+  `setDealerVehicleActive`, `deleteDealerVehicle`, `syncDealerVehicleImages`. Cada una comprueba el rol con `requireRole('admin','owner')` (UX; la RLS es la que manda) y revalida
   `/vehiculos`; el drawer lee del servidor, así que revalida. **La lista se lee desde el navegador**, así que tras mutar se vuelve a
   pedir con un `refreshToken` (el caso (a)/(d) de `CLAUDE.md`: una lectura de cliente que ninguna revalidación alcanza). Una ficha
   que ya no existe (`VEHICLE_GONE`, como `updateVehicle` de China, `catalog-actions.ts:17-18,255-257`) y un `23503` salen con mensaje.
-- Quien no tiene la clave **ve todo y elige**, pero no ve «+», ✎, archivar ni borrar.
+- Quien no es dueño ni admin (el asesor) **ve todo, elige y vincula**, pero no ve «+», ✎, archivar ni borrar.
 
 ### 6.3 El buscador global
 
@@ -741,28 +734,32 @@ que hoy no tienen y su lugar en la unión `web.vehiculos`.
 
 ## 7. Permisos
 
-| Quién                        | Qué puede                                                                                                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Todo usuario autenticado** | Leer las fichas (activas y archivadas) y sus fotos; **elegir** una en el cotizador; «Cotizar» desde la ficha; verla en el buscador.                                     |
-| **`vehicles.dealer.write`**  | Crear, editar, archivar, desarchivar, borrar (sin cotizaciones) y gestionar las fotos. **Dueño, admin y asesor** de partida (los que tienen `vehicles.showcase.write`). |
-| **Un usuario bloqueado**     | Nada de lo que escribe: el bloqueo está en la política (`has_permission` no lo mira, hecho 15), igual que en `vehicles: insertar`.                                      |
-| **`anon`**                   | Nada: ni las tablas, ni la RPC, ni el bucket por la API (las URL públicas de las fotos sí, como las de `catalog` y `office`).                                           |
+| Quién                                    | Qué puede                                                                                                                                                            |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Todo usuario autenticado**             | Leer las fichas (activas y archivadas) y sus fotos; **elegir** una en el cotizador y **vincularla** a su cotización; «Cotizar» desde la ficha; verla en el buscador. |
+| **Dueño y admin** (`get_my_role()`)      | Además: crear, editar, archivar, desarchivar, borrar (sin cotizaciones) y gestionar las fotos. Es el mismo mecanismo que `catalog_vehicles` y su bucket `catalog`.   |
+| **El asesor**                            | Lee, elige y vincula (`quotes.dealer_vehicle_id`, `update_dealer_quote_pair`). **No** crea ni edita una ficha ni sus fotos: la RLS le devuelve 42501 / cero filas.   |
+| **Un usuario bloqueado** (cualquier rol) | Nada de lo que escribe: el bloqueo está en la política (`NOT is_blocked`). **Más estricto que China**, cuyas políticas no lo miran (hecho 15).                       |
+| **`anon`**                               | Nada: ni las tablas, ni la RPC, ni el bucket por la API (las URL públicas de las fotos sí, como las de `catalog` y `office`).                                        |
 
-**Por qué una clave y no el rol.** China y Oficina se gestionan por rol (hecho 3) y por eso `/editar` ni siquiera sabe quién es admin.
-Una clave aparece en la matriz de roles (`/configuracion/roles`, módulo «Vehículos», `roles-ui.ts:14`) y el dueño puede
-quitársela a un asesor sin tocar código. **Por qué incluye al asesor** (P2): es quien encuentra los autos en los dealers y quien
-cotiza; con sólo dueño y admin el asesor cotizaría sin fotos o le tendría que pedir cada ficha a alguien más.
+**Respuesta a P2 (2026-11-04).** Crear, editar y archivar fichas lo hacen **sólo dueño y admin**, igual que el catálogo China:
+**no hay clave nueva** (`vehicles.dealer.write` se descartó) y nada se siembra en `permissions` ni `role_permissions`. El
+mecanismo que se replica es el de `catalog_vehicles`: `get_my_role() = ANY (admin, owner)` en las políticas de tabla
+(esquema:42383, :42403) y de storage (S:52-74), y `requireRole('admin','owner')` en las actions
+(`cotizaciones/catalog-actions.ts:75…384`). El asesor, que encuentra los autos y cotiza, usa lo que carga el dueño o el admin.
+La única diferencia con China es `NOT is_blocked` en las políticas dealer: no se toca la de China.
 
-**Editar una ficha es colectivo:** quien tenga la clave edita las de otros (a diferencia de `vehicles: insertar`, que pide
-`created_by = auth.uid()`); `updated_by` deja el rastro. Sin Actividad (`audit_logs`), como `catalog_vehicles` y `office_vehicles`:
-sólo `vehicles`, `leads`, `quotes` y pagos tienen trigger de auditoría (esquema:38532-38567).
+**Editar una ficha es colectivo:** dueño o admin editan las de otros (a diferencia de `vehicles: insertar`, que pide
+`created_by` propio en el alta; el INSERT dealer sí lo pide, `created_by = auth.uid()`); `updated_by` deja el rastro. Sin
+Actividad (`audit_logs`), como `catalog_vehicles` y `office_vehicles`: sólo `vehicles`, `leads`, `quotes` y pagos tienen trigger
+de auditoría (esquema:38532-38567).
 
-**Una política de storage no se escribe sólo para escribir.** El bucket `dealer` tiene SELECT para quien tiene la clave porque
+**Una política de storage no se escribe sólo para escribir.** El bucket `dealer` tiene SELECT para dueño y admin porque
 `remove()` borra con `DELETE … RETURNING` y sin SELECT devolvería `[]` sin error (inferido de las reglas de RLS de Postgres; **la sonda
 de D1 lo confirma** contra el stack local, con lectura y borrado, antes de confiar en la inferencia).
 
-`rbac-smoke` barre toda tabla con RLS de `public`: las dos tablas y la clave nueva agregan filas a `docs/rbac/baseline.csv`, y su
-README pide una entrada en el historial del baseline.
+`rbac-smoke` barre toda tabla con RLS de `public`: las dos tablas nuevas agregan filas a `docs/rbac/baseline.csv`, y su
+README pide una entrada en el historial del baseline. No hay clave nueva en la matriz de roles.
 
 ---
 
@@ -850,15 +847,15 @@ carpeta de migraciones.
 
 ## 9. Ciclo de vida
 
-| Operación                                  | Qué pasa                                                                                                                                                                                                                                        |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Crear**                                  | El modal, con la clave. Las fotos se suben al guardar (capa 1). No se elige sola (§4.1).                                                                                                                                                        |
-| **Editar la ficha**                        | Gana la última escritura, como China (no hay `p_expected_*`; `updated_at` lo mueve el trigger). Cambiar precio o título **no mueve ninguna cotización guardada** (§4.6). Cambiar las fotos sí cambia lo que muestran.                           |
-| **Archivar / desarchivar**                 | `is_active`. Sale de «Activas» y no se ofrece para elegir; sigue legible, y las cotizaciones que la nombran siguen mostrando sus fotos. Se deshace con un clic. **No toca ninguna cotización.**                                                 |
-| **Borrar**                                 | Sólo con la clave y sólo **sin cotizaciones**: la FK `RESTRICT` falla con `23503` y el mensaje dice cuántas y propone archivar. Lee las URL **antes** del `DELETE`; las imágenes caen por `CASCADE`; cada objeto pasa por el refcount (capa 4). |
-| **Una cotización que la nombra**           | Sin cambios aunque la ficha se archive o se edite (§4.6). «Cotizar de nuevo» conserva el vínculo. Desvincular desde el cotizador la deja sin fotos.                                                                                             |
-| **Papelera**                               | No participa (§1.2). Una dealer nunca va a la papelera y la ficha tampoco.                                                                                                                                                                      |
-| **Borrar una cotización** (`delete_quote`) | Sin cambios: la FK es de la cotización hacia la ficha y el borrado de la cotización no la toca. La ficha puede quedar sin cotizaciones y borrarse después.                                                                                      |
+| Operación                                  | Qué pasa                                                                                                                                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Crear**                                  | El modal, sólo dueño y admin. Las fotos se suben al guardar (capa 1). No se elige sola (§4.1).                                                                                                                                                   |
+| **Editar la ficha**                        | Gana la última escritura, como China (no hay `p_expected_*`; `updated_at` lo mueve el trigger). Cambiar precio o título **no mueve ninguna cotización guardada** (§4.6). Cambiar las fotos sí cambia lo que muestran.                            |
+| **Archivar / desarchivar**                 | `is_active`. Sale de «Activas» y no se ofrece para elegir; sigue legible, y las cotizaciones que la nombran siguen mostrando sus fotos. Se deshace con un clic. **No toca ninguna cotización.**                                                  |
+| **Borrar**                                 | Sólo dueño y admin y sólo **sin cotizaciones**: la FK `RESTRICT` falla con `23503` y el mensaje dice cuántas y propone archivar. Lee las URL **antes** del `DELETE`; las imágenes caen por `CASCADE`; cada objeto pasa por el refcount (capa 4). |
+| **Una cotización que la nombra**           | Sin cambios aunque la ficha se archive o se edite (§4.6). «Cotizar de nuevo» conserva el vínculo. Desvincular desde el cotizador la deja sin fotos.                                                                                              |
+| **Papelera**                               | No participa (§1.2). Una dealer nunca va a la papelera y la ficha tampoco.                                                                                                                                                                       |
+| **Borrar una cotización** (`delete_quote`) | Sin cambios: la FK es de la cotización hacia la ficha y el borrado de la cotización no la toca. La ficha puede quedar sin cotizaciones y borrarse después.                                                                                       |
 
 ---
 
@@ -879,8 +876,8 @@ junta:
 - **Código nuevo contra la base vieja**: el `insert` escribe una columna que no existe y la RPC rechaza la clave de más.
 
 Su **caja** en `despliegue-repuestos.md` (junto a las de la pareja, :26-70) lleva: la advertencia de orden, una consulta previa de sólo
-lectura (que la tabla `dealer_vehicles` y la columna no existan, y que `vehicles.dealer.write` no esté en `permissions`), las de verificación
-(la clave concedida a tres roles; `has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)',
+lectura (que la tabla `dealer_vehicles` y la columna no existan), las de verificación
+(`has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)',
 'execute')` en `false`; el bucket `dealer` público; **ninguna** política `TO public` sobre `storage.objects` para `dealer`; los cuatro
 índices) y el rollback al pie de la cabecera de la migración (soltar la FK, la columna, las tablas y las políticas; las dos funciones de la
 pareja vuelven al cuerpo de `20261104120000`).
@@ -920,12 +917,14 @@ _Terminado_:
 
 - **`test/sql-parity/dealer-catalog-probe.ts`**, en `gen:sql-snapshot`, dentro de `BEGIN … ROLLBACK`, y su lector
   **`dealer-catalog.sql-parity.test.ts`** (el snapshot no guarda lo que la sonda mide; precedente `dealer-pair-probe.ts`):
-  - RLS: leer lo hace cualquier autenticado y no `anon`; escribir, sólo con la clave y sin bloqueo (dueño, admin, asesor con la clave;
-    un asesor sin ella y un bloqueado, no);
-  - **storage**: con la clave se sube, se lee y se **borra de verdad** (la sonda confirma que sin SELECT `remove()` no borra);
+  - RLS (P2, por rol): leer lo hace cualquier autenticado y no `anon`; escribir (insertar, editar, borrar, tablas y fotos), **sólo dueño y
+    admin** y sin bloqueo. El asesor (activo), el asesor bloqueado y un admin bloqueado **no** escriben; el asesor **sí puede vincular** una
+    ficha a su cotización con `update_dealer_quote_pair` (y no puede crearla ni editarla);
+  - **storage**: dueño y admin suben, leen y **borran de verdad** (la sonda confirma que sin SELECT `remove()` no borra); el asesor, un
+    bloqueado y `anon` no escriben;
   - el trigger de la fecha: precio nuevo pone hoy, una fecha corregida a mano se respeta, sin precio no hay fecha;
   - el tope de 12 fotos (`23514`);
-  - una pareja con fichas distintas falla (`23514` al commit) y con la misma pasa; `update_dealer_quote_pair` con la clave nueva pasa y sin ella da `22023`;
+  - una pareja con fichas distintas falla (`23514` al commit) y con la misma pasa; `update_dealer_quote_pair` con la columna `dealer_vehicle_id` en `p_shared` pasa y sin ella da `22023`;
   - **borrar una ficha con cotización da `23503`**; sin cotización, borra y las imágenes caen;
   - la RPC: el cursor no repite ni salta (se siembran **1005** y se pagina entera: la ficha 1001 aparece), archivadas, `p_status` inválido da
     `22023`, 1–2 letras no devuelven nada, y el tope de página;
@@ -945,7 +944,7 @@ archivar, desarchivar y borrar; «Cotizar»; los filtros; sin «Papelera». `cat
 _Terminado_: **`e2e/catalogo-dealer.spec.ts`**, a 1280 y a 390 px:
 
 - la pestaña «Dealer» aparece en las tabs y en el menú, y el origen dealer no muestra «Papelera»;
-- **crear una ficha con dos fotos** (con la clave): aparece primera en la lista y `?dvid=` la reabre al recargar;
+- **crear una ficha con dos fotos** (dueño o admin): aparece primera en la lista y `?dvid=` la reabre al recargar;
 - `?dvid=` de una ficha **fuera de la primera página abre** (el `?cvid=` de China no);
 - **editar el precio** deja la fecha de hoy; corregir la fecha a mano se respeta; las cotizaciones guardadas no se mueven;
 - **archivar** la saca de «Activas» y la pone en «Archivadas»; desarchivar la devuelve;
@@ -953,7 +952,7 @@ _Terminado_: **`e2e/catalogo-dealer.spec.ts`**, a 1280 y a 390 px:
   cuántas y propone archivar, y la ficha sigue;
 - **paginación por cursor**: con 130 fichas sembradas, «Cargar más» llega al tope de 120 y el botón pasa a «afiná la búsqueda»;
 - **búsqueda**: encuentra por VIN parcial y por marca, sin distinguir acentos; con 2 letras muestra la ayuda y no consulta;
-- un asesor **con** la clave ve «+», ✎, archivar y borrar; **sin** la clave ve la lista y el drawer pero ninguno de los cuatro;
+- un admin (o el dueño) ve «+», ✎, archivar y borrar; un **asesor** ve la lista y el drawer pero ninguno de los cuatro;
 - «Cotizar» abre el cotizador con título, precio y tipo en la URL (D3 verifica el efecto).
 
 ### D3 · El cotizador _(costo L)_
@@ -962,7 +961,7 @@ _Terminado_: **`e2e/catalogo-dealer.spec.ts`**, a 1280 y a 390 px:
 `dealer-catalog-card.tsx`); en `use-dealer-quote.ts`, `selectDealerVehicle` / `unlinkDealerVehicle`, `selectedVehicle`,
 `linkedVehicleHidden` y `priceSuggested`; `dealerVehicleSelection` (pura, con test); el aviso de tipo al editar; guardado en las
 dos filas y en la suelta (`updateDealerQuotePair`, `saveDealerQuotePair`, `updateDealerQuote`); prefill, `/editar` y «Cotizar de nuevo»
-(tarjeta, drawer y **drawer del lead**); la clave en `nuevo/page.tsx` y `editar/page.tsx`; el rótulo de «Cambios»; la traducción de `23503`; el mensaje de
+(tarjeta, drawer y **drawer del lead**); el rol (dueño/admin) en `nuevo/page.tsx` y `editar/page.tsx`; el rótulo de «Cambios»; la traducción de `23503`; el mensaje de
 validación y los comentarios viejos (§4.5).
 
 _Terminado_: **`e2e/cotizacion-dealer-catalogo.spec.ts`**, a 1280 y a 390 px:
@@ -977,8 +976,8 @@ _Terminado_: **`e2e/cotizacion-dealer-catalogo.spec.ts`**, a 1280 y a 390 px:
 - **ficha archivada vinculada**: el botón lleva «Archivada», guardar **conserva** el vínculo, no aparece en la lista de elegir y se puede
   desvincular; «Cotizar de nuevo» lo conserva;
 - **lo guardado no se mueve**: editar la ficha (precio y título) después de cotizar no cambia la cotización, y `/editar` muestra lo guardado;
-- **crear una ficha desde el «+»** (con la clave) la deja arriba de la lista y **sin elegir**;
-- un asesor **sin** la clave elige pero no ve «+» ni ✎, **también en `/editar`** (China no lo pasa ahí: este caso lo fija);
+- **crear una ficha desde el «+»** (admin o dueño) la deja arriba de la lista y **sin elegir**;
+- un **asesor** elige y vincula pero no ve «+» ni ✎, **también en `/editar`** (China no lo pasa ahí: este caso lo fija);
 - **una dealer suelta de hoy** sin ficha se sigue editando con su título libre dentro del drawer, y se puede vincular;
 - **«Cotizar» desde `/vehiculos`** abre el cotizador con la ficha vinculada, **sin que el montaje pise** lo que traía la URL; «Cotizar de nuevo»
   (tarjeta, drawer y drawer del lead) lleva el vínculo;
@@ -1011,13 +1010,15 @@ _Terminado_:
 
 ## 12. Preguntas para el usuario
 
-Se ejecutan con la **recomendación** salvo que se conteste otra cosa.
+**Respondidas por el usuario el 2026-11-04.** El diseño de arriba ya las incorpora.
 
-- **P1 · ¿Las fichas dealer salen en la vitrina pública del sitio?** **Recomendación: no.** No son inventario propio (el dealer las vende
-  cuando quiere), no tienen un precio público calculado, y sumarlas es una vista `web.vehiculos_dealer` más una rama en `set_vehicle_showcase`
-  y su lugar en la unión `web.vehiculos`. Se puede agregar después sin tocar nada de esto.
-- **P2 · ¿Quién crea, edita y archiva fichas?** **Recomendación: una clave nueva, `vehicles.dealer.write`, concedida de partida a dueño, admin y
-  asesor.** El asesor es quien encuentra los autos en los dealers; con sólo dueño y admin (como China y Oficina) cotizaría sin fotos. El dueño puede
-  quitársela a un rol desde `/configuracion/roles`.
-- **P3 · El precio sugerido envejece: ¿se avisa cuando es viejo?** **Recomendación: sólo mostrar siempre «al dd/mm/aaaa» junto al precio**, sin aviso ni
-  bloqueo por antigüedad en esta versión. Un precio de hace tres semanas no es un error: es una referencia, y el asesor lo ve con su fecha.
+- **P1 · ¿Las fichas dealer salen en la vitrina pública del sitio?** **Respuesta: no** (se queda la recomendación). No son inventario propio (el dealer
+  las vende cuando quiere), no tienen un precio público calculado, y sumarlas es una vista `web.vehiculos_dealer` más una rama en
+  `set_vehicle_showcase` y su lugar en la unión `web.vehiculos`. Se puede agregar después sin tocar nada de esto.
+- **P2 · ¿Quién crea, edita y archiva fichas?** **Respuesta: sólo dueño y admin, como el catálogo China.** No se crea `vehicles.dealer.write` para el
+  asesor: se usa exactamente el mismo mecanismo que hoy protege la escritura de `catalog_vehicles` y sus imágenes (RLS por rol, el bucket y
+  `requireRole('admin','owner')`). Como ese mecanismo es un **rol** y no una clave, no hay clave que conceder. El asesor lee y vincula una ficha a su
+  cotización (`quotes.dealer_vehicle_id` y `update_dealer_quote_pair` siguen funcionando para él), pero no la crea ni la edita. (La recomendación
+  original era una clave nueva concedida también al asesor; se descartó.)
+- **P3 · El precio sugerido envejece: ¿se avisa cuando es viejo?** **Respuesta: sólo «al dd/mm/aaaa» junto al precio**, sin aviso ni bloqueo por antigüedad
+  (se queda la recomendación). Un precio de hace tres semanas no es un error: es una referencia, y el asesor lo ve con su fecha.
