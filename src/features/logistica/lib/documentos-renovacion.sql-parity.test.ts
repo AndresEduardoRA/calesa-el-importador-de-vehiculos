@@ -98,7 +98,7 @@ describe('las migraciones', () => {
     // confirmar pagos (vehiculos/lib/payments-confirmation.sql-parity.test.ts), sólo un trigger de vehicle_payments,
     // y la del aviso sin fecha (aviso-vencimientos-sin-fecha.sql-parity.test.ts) redefine notify_document_expiry con UNA
     // cláusula más, (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one y la última
-    // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
+    // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones, y la última (catalogo-dealer.sql-parity.test.ts, 20261105120000) sólo agrega las tablas del catálogo dealer, su bucket, una columna de quotes y la RPC de la lista: ninguna toca la papelera ni estas funciones.
     expect(files.slice(at + 2)).toEqual([
       '20261008170000_fuera_de_regla_vencidos.sql',
       '20261008180000_pagos_admin.sql',
@@ -120,6 +120,7 @@ describe('las migraciones', () => {
       '20261104120000_dealer_pareja.sql',
       '20261104130000_dealer_pareja_listado.sql',
       '20261104140000_contenedor_en_pies.sql',
+      '20261105120000_catalogo_dealer.sql',
     ])
     const statements = enumMigration
       .split('\n')

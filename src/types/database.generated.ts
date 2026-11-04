@@ -1945,6 +1945,128 @@ export type Database = {
           },
         ]
       }
+      dealer_vehicle_images: {
+        Row: {
+          created_at: string
+          dealer_vehicle_id: string
+          id: string
+          sort_order: number
+          url: string
+        }
+        Insert: {
+          created_at?: string
+          dealer_vehicle_id: string
+          id?: string
+          sort_order?: number
+          url: string
+        }
+        Update: {
+          created_at?: string
+          dealer_vehicle_id?: string
+          id?: string
+          sort_order?: number
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'dealer_vehicle_images_dealer_vehicle_id_fkey'
+            columns: ['dealer_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'dealer_vehicles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      dealer_vehicles: {
+        Row: {
+          brand: string | null
+          color: string | null
+          created_at: string
+          created_by: string
+          dealer_location: string | null
+          dealer_name: string | null
+          dealer_price_at: string | null
+          dealer_price_usd: number | null
+          id: string
+          is_active: boolean
+          listing_url: string | null
+          mileage_mi: number | null
+          model: string | null
+          note: string | null
+          search_text: string | null
+          title: string
+          trim: string | null
+          updated_at: string
+          updated_by: string | null
+          vehicle_type: string
+          vin: string | null
+          year: number | null
+        }
+        Insert: {
+          brand?: string | null
+          color?: string | null
+          created_at?: string
+          created_by: string
+          dealer_location?: string | null
+          dealer_name?: string | null
+          dealer_price_at?: string | null
+          dealer_price_usd?: number | null
+          id?: string
+          is_active?: boolean
+          listing_url?: string | null
+          mileage_mi?: number | null
+          model?: string | null
+          note?: string | null
+          search_text?: string | null
+          title: string
+          trim?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_type?: string
+          vin?: string | null
+          year?: number | null
+        }
+        Update: {
+          brand?: string | null
+          color?: string | null
+          created_at?: string
+          created_by?: string
+          dealer_location?: string | null
+          dealer_name?: string | null
+          dealer_price_at?: string | null
+          dealer_price_usd?: number | null
+          id?: string
+          is_active?: boolean
+          listing_url?: string | null
+          mileage_mi?: number | null
+          model?: string | null
+          note?: string | null
+          search_text?: string | null
+          title?: string
+          trim?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_type?: string
+          vin?: string | null
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'dealer_vehicles_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'dealer_vehicles_updated_by_fkey'
+            columns: ['updated_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       document_types: {
         Row: {
           created_at: string
@@ -5999,6 +6121,7 @@ export type Database = {
           dealer_container: number | null
           dealer_destination: string | null
           dealer_pair_id: string | null
+          dealer_vehicle_id: string | null
           deleted_at: string | null
           deleted_by: string | null
           discount_usd: number | null
@@ -6067,6 +6190,7 @@ export type Database = {
           dealer_container?: number | null
           dealer_destination?: string | null
           dealer_pair_id?: string | null
+          dealer_vehicle_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null
@@ -6135,6 +6259,7 @@ export type Database = {
           dealer_container?: number | null
           dealer_destination?: string | null
           dealer_pair_id?: string | null
+          dealer_vehicle_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_usd?: number | null
@@ -6197,6 +6322,13 @@ export type Database = {
             columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quotes_dealer_vehicle_fkey'
+            columns: ['dealer_vehicle_id']
+            isOneToOne: false
+            referencedRelation: 'dealer_vehicles'
             referencedColumns: ['id']
           },
           {
@@ -11688,6 +11820,29 @@ export type Database = {
           image_url: string
           is_active: boolean
           model: string
+          year: number
+        }[]
+      }
+      search_dealer_vehicles: {
+        Args: {
+          p_after_created_at?: string
+          p_after_id?: string
+          p_limit?: number
+          p_q?: string
+          p_status?: string
+        }
+        Returns: {
+          brand: string
+          cover_url: string
+          created_at: string
+          dealer_name: string
+          dealer_price_at: string
+          dealer_price_usd: number
+          id: string
+          is_active: boolean
+          model: string
+          title: string
+          vehicle_type: string
           year: number
         }[]
       }

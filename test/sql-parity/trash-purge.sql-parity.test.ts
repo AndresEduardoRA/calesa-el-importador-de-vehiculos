@@ -261,6 +261,7 @@ describe('§4.2 — el mapa de referencias de storage no envejece solo', () => {
     expect(buckets).toEqual([
       'catalog',
       'catalog-files',
+      'dealer',
       'office',
       'quote-files',
       'vehicle-files',

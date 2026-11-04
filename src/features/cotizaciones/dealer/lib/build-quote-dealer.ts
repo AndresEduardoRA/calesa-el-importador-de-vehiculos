@@ -418,10 +418,12 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
 }
 
 /** Vínculos y presentación de la cotización. No hay `kind`: una compra dealer
- * es siempre preventa. Ni vehículo: no tiene. */
+ * es siempre preventa. Ni vehículo de inventario: no tiene (sólo puede vincular
+ * una ficha del catálogo dealer; hasta D3 la app la deja siempre en `null`). */
 export interface DealerLinks {
   lead_id?: string | null
   title?: string | null
+  dealer_vehicle_id?: string | null
   exchange_mode?: ExchangeMode | null
   show_bob?: boolean
   formula_version_id?: string | null
@@ -455,6 +457,7 @@ export function dealerQuoteRow(
     vehicle_id: null,
     catalog_vehicle_id: null,
     office_vehicle_id: null,
+    dealer_vehicle_id: links.dealer_vehicle_id ?? null,
     lead_id: links.lead_id ?? null,
     title: links.title ?? null,
     exchange_mode: links.exchange_mode ?? null,

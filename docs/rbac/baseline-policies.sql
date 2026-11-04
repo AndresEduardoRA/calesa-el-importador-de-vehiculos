@@ -30,6 +30,8 @@ ALTER TABLE public.contact_people ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_person_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.customs_declaration_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.customs_declarations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.dealer_vehicle_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.dealer_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.document_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.event_recipients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
@@ -719,6 +721,80 @@ CREATE POLICY "customs_declarations: leer"
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM customs_declaration_vehicles cdv
   WHERE ((cdv.declaration_id = customs_declarations.id) AND (cdv.removed_at IS NULL) AND can_access_vehicle_logistics(cdv.vehicle_id))))));
+
+CREATE POLICY "dealer_vehicle_images: editar"
+  ON public.dealer_vehicle_images
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY "dealer_vehicle_images: eliminar"
+  ON public.dealer_vehicle_images
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY "dealer_vehicle_images: insertar"
+  ON public.dealer_vehicle_images
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY "dealer_vehicle_images: leer"
+  ON public.dealer_vehicle_images
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
+
+CREATE POLICY "dealer_vehicles: editar"
+  ON public.dealer_vehicles
+  AS PERMISSIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY "dealer_vehicles: eliminar"
+  ON public.dealer_vehicles
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY "dealer_vehicles: insertar"
+  ON public.dealer_vehicles
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true)) AND (created_by = auth.uid())));
+
+CREATE POLICY "dealer_vehicles: leer"
+  ON public.dealer_vehicles
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (true);
 
 CREATE POLICY "document_types: gestionar"
   ON public.document_types
@@ -3070,6 +3146,33 @@ CREATE POLICY catalog_update_admin_owner
   TO authenticated
   USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
   WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY dealer_delete_writer
+  ON storage.objects
+  AS PERMISSIVE
+  FOR DELETE
+  TO authenticated
+  USING (((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY dealer_insert_writer
+  ON storage.objects
+  AS PERMISSIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY dealer_select_writer
+  ON storage.objects
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY office_delete_admin_owner
   ON storage.objects

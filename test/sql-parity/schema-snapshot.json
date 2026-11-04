@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:a1df696a1ccb39c5149779d1801da725ab98305b7d8c8b3bed58a37beee094f5",
+  "migrationsDigest": "sha256:e88a89ab5bb4672689562bf85433b19ae5bfb86c0d07c67e81b9a379ca8e045c",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -32,7 +32,8 @@
     "20261031140000_transporte_dealer_tarifas.sql",
     "20261104120000_dealer_pareja.sql",
     "20261104130000_dealer_pareja_listado.sql",
-    "20261104140000_contenedor_en_pies.sql"
+    "20261104140000_contenedor_en_pies.sql",
+    "20261105120000_catalogo_dealer.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -713,6 +714,18 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "dealer_vehicle_images_cap": {
+      "src": "\nBEGIN\n  IF (SELECT count(*) FROM public.dealer_vehicle_images WHERE dealer_vehicle_id = NEW.dealer_vehicle_id) >= 12 THEN\n    RAISE EXCEPTION 'Una ficha dealer admite hasta 12 fotos' USING ERRCODE = '23514';\n  END IF;\n  RETURN NEW;\nEND\n",
+      "args": "",
+      "config": ["search_path=\"\""],
+      "securityDefiner": false
+    },
+    "dealer_vehicles_price_date": {
+      "src": "\nBEGIN\n  IF NEW.dealer_price_usd IS NULL THEN\n    NEW.dealer_price_at := NULL;\n  ELSIF TG_OP = 'INSERT' THEN\n    NEW.dealer_price_at := coalesce(NEW.dealer_price_at, current_date);\n  ELSIF NEW.dealer_price_usd IS DISTINCT FROM OLD.dealer_price_usd\n        AND NEW.dealer_price_at IS NOT DISTINCT FROM OLD.dealer_price_at THEN\n    NEW.dealer_price_at := current_date;\n  ELSIF NEW.dealer_price_at IS NULL THEN\n    NEW.dealer_price_at := current_date;\n  END IF;\n  RETURN NEW;\nEND\n",
+      "args": "",
+      "config": ["search_path=\"\""],
+      "securityDefiner": false
+    },
     "delete_china_document_type": {
       "src": "\ndeclare\n  v_old   public.china_document_types;\n  v_sql   text;\n  v_count bigint := 0;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.catalog.write') then\n    raise exception 'No tenés permiso para editar los tipos de documento de China.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.china_document_types where id = p_id for update;\n  if not found then\n    raise exception 'El tipo de documento % no existe: puede que ya lo hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  v_sql := public._parts_catalog_reference_sql('china_document_types');\n  if v_sql is not null then\n    execute 'select coalesce(sum(r.reference_count), 0)::bigint from (' || v_sql || ') r where r.entry_id = $1'\n      into v_count using p_id;\n  end if;\n  if v_count > 0 then\n    raise exception 'No se puede borrar «%»: está en uso (% referencia(s)). Podés desactivarlo en su lugar: deja de ofrecerse y no toca lo que ya lo usa.',\n      v_old.name, v_count using errcode = '23514';\n  end if;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('document_type_deleted', auth.uid(), 'china_document_types', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'description', v_old.description,\n       'sort_order', v_old.sort_order,\n       'is_active', v_old.is_active));\n\n  delete from public.china_document_types where id = p_id;\nend;\n",
       "args": "p_id uuid",
@@ -1194,7 +1207,7 @@
       "securityDefiner": true
     },
     "quotes_check_dealer_pair": {
-      "src": "\nDECLARE\n  -- Lo que las dos filas de una pareja tienen que compartir. Se espeja en TypeScript\n  -- (DEALER_PAIR_SHARED_COLUMNS) y un test de paridad impide que se separen. NO está acá lo que cambia con el\n  -- contenedor: transport, hybrid_export_cost y computed_total_usd / _bob / _usd_blue.\n  v_shared constant text[] := ARRAY[\n    'created_by', 'created_at', 'kind', 'status',\n    'lead_id', 'title', 'formula_version_id', 'card_template_version_id',\n    'exchange_mode', 'show_bob',\n    'auction', 'fob_or_msrp', 'fees_percent', 'transfer_percent', 'crane',\n    'commission', 'documentation', 'blue_dollar', 'official_dollar',\n    'computed_fees', 'computed_transfer_usa', 'computed_cif',\n    'computed_tax_ga', 'computed_tax_iva', 'computed_tax_ice', 'computed_tax_total',\n    'computed_policy', 'constants_snapshot', 'dealer_destination',\n    'participation_guarantee', 'participation_guarantee_percent', 'show_participation_guarantee',\n    'special_usa_account_enabled', 'special_usa_account', 'china_snapshot', 'discount_usd',\n    'invoice_number', 'invoice_url', 'invoice_amount_usd', 'invoice_date',\n    'deleted_at', 'trash_batch_id'\n  ];\n  v_pair  uuid;\n  v_count integer;\n  v_a     public.quotes;\n  v_b     public.quotes;\n  v_ja    jsonb;\n  v_jb    jsonb;\n  k       text;\nBEGIN\n  IF tg_op = 'DELETE' THEN\n    v_pair := OLD.dealer_pair_id;\n  ELSE\n    v_pair := NEW.dealer_pair_id;\n    -- Una fila emparejada no cambia de pareja ni de contenedor: el 20 no se vuelve 40. (IF anidados: en un INSERT, OLD no\n    -- está asignado y un AND no garantiza el orden de evaluación.)\n    IF tg_op = 'UPDATE' THEN\n      IF OLD.dealer_pair_id IS NOT NULL\n         AND (OLD.dealer_pair_id IS DISTINCT FROM NEW.dealer_pair_id\n              OR OLD.dealer_container IS DISTINCT FROM NEW.dealer_container) THEN\n        RAISE EXCEPTION 'Una cotización dealer en pareja no puede cambiar de pareja ni de contenedor'\n          USING ERRCODE = '23514';\n      END IF;\n    END IF;\n  END IF;\n\n  SELECT count(*) INTO v_count FROM public.quotes WHERE dealer_pair_id = v_pair;\n\n  -- 0 = se borró entera (delete_quote, o el borrado en bloque de un fixture).\n  IF v_count = 0 THEN\n    RETURN NULL;\n  END IF;\n\n  IF v_count <> 2 THEN\n    RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n      USING ERRCODE = '23514', DETAIL = format('la pareja tiene %s fila(s), no 2', v_count);\n  END IF;\n\n  SELECT * INTO v_a FROM public.quotes WHERE dealer_pair_id = v_pair AND dealer_container = 20;\n  SELECT * INTO v_b FROM public.quotes WHERE dealer_pair_id = v_pair AND dealer_container = 40;\n  IF v_a.id IS NULL OR v_b.id IS NULL THEN\n    RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n      USING ERRCODE = '23514', DETAIL = 'la pareja no tiene una de 20 Tn y una de 40 Tn';\n  END IF;\n\n  v_ja := to_jsonb(v_a);\n  v_jb := to_jsonb(v_b);\n  FOREACH k IN ARRAY v_shared LOOP\n    -- jsonb, no «=»: varias de estas columnas pueden ser NULL en las dos (lead_id, title, exchange_mode…).\n    IF (v_ja -> k) IS DISTINCT FROM (v_jb -> k) THEN\n      RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n        USING ERRCODE = '23514', DETAIL = format('la columna %s difiere entre la de 20 Tn y la de 40 Tn', k);\n    END IF;\n  END LOOP;\n\n  RETURN NULL;  -- AFTER trigger: el valor de retorno se ignora.\nEND;\n",
+      "src": "\nDECLARE\n  -- Lo que las dos filas de una pareja tienen que compartir. Se espeja en TypeScript\n  -- (DEALER_PAIR_SHARED_COLUMNS) y un test de paridad impide que se separen. NO está acá lo que cambia con el\n  -- contenedor: transport, hybrid_export_cost y computed_total_usd / _bob / _usd_blue.\n  v_shared constant text[] := ARRAY[\n    'created_by', 'created_at', 'kind', 'status',\n    'lead_id', 'title', 'formula_version_id', 'card_template_version_id',\n    'exchange_mode', 'show_bob',\n    'auction', 'fob_or_msrp', 'fees_percent', 'transfer_percent', 'crane',\n    'commission', 'documentation', 'blue_dollar', 'official_dollar',\n    'computed_fees', 'computed_transfer_usa', 'computed_cif',\n    'computed_tax_ga', 'computed_tax_iva', 'computed_tax_ice', 'computed_tax_total',\n    'computed_policy', 'constants_snapshot', 'dealer_destination', 'dealer_vehicle_id',\n    'participation_guarantee', 'participation_guarantee_percent', 'show_participation_guarantee',\n    'special_usa_account_enabled', 'special_usa_account', 'china_snapshot', 'discount_usd',\n    'invoice_number', 'invoice_url', 'invoice_amount_usd', 'invoice_date',\n    'deleted_at', 'trash_batch_id'\n  ];\n  v_pair  uuid;\n  v_count integer;\n  v_a     public.quotes;\n  v_b     public.quotes;\n  v_ja    jsonb;\n  v_jb    jsonb;\n  k       text;\nBEGIN\n  IF tg_op = 'DELETE' THEN\n    v_pair := OLD.dealer_pair_id;\n  ELSE\n    v_pair := NEW.dealer_pair_id;\n    -- Una fila emparejada no cambia de pareja ni de contenedor: el 20 no se vuelve 40. (IF anidados: en un INSERT, OLD no\n    -- está asignado y un AND no garantiza el orden de evaluación.)\n    IF tg_op = 'UPDATE' THEN\n      IF OLD.dealer_pair_id IS NOT NULL\n         AND (OLD.dealer_pair_id IS DISTINCT FROM NEW.dealer_pair_id\n              OR OLD.dealer_container IS DISTINCT FROM NEW.dealer_container) THEN\n        RAISE EXCEPTION 'Una cotización dealer en pareja no puede cambiar de pareja ni de contenedor'\n          USING ERRCODE = '23514';\n      END IF;\n    END IF;\n  END IF;\n\n  SELECT count(*) INTO v_count FROM public.quotes WHERE dealer_pair_id = v_pair;\n\n  -- 0 = se borró entera (delete_quote, o el borrado en bloque de un fixture).\n  IF v_count = 0 THEN\n    RETURN NULL;\n  END IF;\n\n  IF v_count <> 2 THEN\n    RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n      USING ERRCODE = '23514', DETAIL = format('la pareja tiene %s fila(s), no 2', v_count);\n  END IF;\n\n  SELECT * INTO v_a FROM public.quotes WHERE dealer_pair_id = v_pair AND dealer_container = 20;\n  SELECT * INTO v_b FROM public.quotes WHERE dealer_pair_id = v_pair AND dealer_container = 40;\n  IF v_a.id IS NULL OR v_b.id IS NULL THEN\n    RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n      USING ERRCODE = '23514', DETAIL = 'la pareja no tiene una de 20 Tn y una de 40 Tn';\n  END IF;\n\n  v_ja := to_jsonb(v_a);\n  v_jb := to_jsonb(v_b);\n  FOREACH k IN ARRAY v_shared LOOP\n    -- jsonb, no «=»: varias de estas columnas pueden ser NULL en las dos (lead_id, title, exchange_mode…).\n    IF (v_ja -> k) IS DISTINCT FROM (v_jb -> k) THEN\n      RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n        USING ERRCODE = '23514', DETAIL = format('la columna %s difiere entre la de 20 Tn y la de 40 Tn', k);\n    END IF;\n  END LOOP;\n\n  RETURN NULL;  -- AFTER trigger: el valor de retorno se ignora.\nEND;\n",
       "args": "",
       "config": ["search_path=\"\""],
       "securityDefiner": true
@@ -1288,6 +1301,12 @@
       "args": "p_vehicle_id uuid, p_document_type_id uuid, p_recipient_id uuid, p_note text",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "search_dealer_vehicles": {
+      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
+      "args": "p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "set_china_container_transport": {
       "src": "\ndeclare\n  v_allowed       constant text[] := array[\n    'carrier_company_id', 'origin_port_id', 'destination_port_id',\n    'booking_reference', 'departed_at', 'eta'];\n  v_key           text;\n  v_norm          text := lower(btrim(coalesce(p_container, '')));\n  v_has_carrier   boolean;\n  v_has_origin    boolean;\n  v_has_dest      boolean;\n  v_has_booking   boolean;\n  v_has_departed  boolean;\n  v_has_eta       boolean;\n  v_carrier       uuid;\n  v_origin        uuid;\n  v_dest          uuid;\n  v_booking       text;\n  v_departed      date;\n  v_eta           date;\n  v_n             integer;\n  v_max           timestamptz;\n  v_written       integer := 0;\n  r               record;\n  n_carrier       uuid;\n  n_origin        uuid;\n  n_dest          uuid;\n  n_booking       text;\n  n_departed      date;\n  n_eta           date;\n  v_old           jsonb;\n  v_new           jsonb;\n  v_off_n         integer;\n  v_off_list      text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('china.unit.write') then\n    raise exception 'No tenés permiso para editar el transporte de las unidades China.'\n      using errcode = '42501';\n  end if;\n  if not public.has_permission('china.unit.read') then\n    raise exception 'No tenés permiso para ver las unidades China: sin verlas no se editan.'\n      using errcode = '42501';\n  end if;\n\n  if v_norm = '' then\n    raise exception 'Falta el número de contenedor.'\n      using errcode = '22023';\n  end if;\n  if p_expected_updated_at is null then\n    raise exception 'Falta la fecha de la última edición que viste del contenedor: sin ella no se puede saber si alguien lo cambió.'\n      using errcode = '22023';\n  end if;\n  if p_patch is null or jsonb_typeof(p_patch) <> 'object' or p_patch = '{}'::jsonb then\n    raise exception 'No hay nada que cambiar: el cambio viene vacío.'\n      using errcode = '22023';\n  end if;\n\n  for v_key in select jsonb_object_keys(p_patch) loop\n    if not (v_key = any (v_allowed)) then\n      raise exception 'El transporte de un contenedor no cambia «%»; se acepta: naviera, puertos, referencia y fechas (%).',\n        v_key, array_to_string(v_allowed, ', ')\n        using errcode = '22023';\n    end if;\n  end loop;\n\n  v_has_carrier  := p_patch ? 'carrier_company_id';\n  v_has_origin   := p_patch ? 'origin_port_id';\n  v_has_dest     := p_patch ? 'destination_port_id';\n  v_has_booking  := p_patch ? 'booking_reference';\n  v_has_departed := p_patch ? 'departed_at';\n  v_has_eta      := p_patch ? 'eta';\n\n  begin\n    if v_has_carrier then\n      v_carrier := nullif(btrim(p_patch ->> 'carrier_company_id'), '')::uuid;\n    end if;\n    if v_has_origin then\n      v_origin := nullif(btrim(p_patch ->> 'origin_port_id'), '')::uuid;\n    end if;\n    if v_has_dest then\n      v_dest := nullif(btrim(p_patch ->> 'destination_port_id'), '')::uuid;\n    end if;\n    if v_has_booking then\n      v_booking := nullif(btrim(p_patch ->> 'booking_reference'), '');\n    end if;\n    if v_has_departed then\n      v_departed := nullif(btrim(p_patch ->> 'departed_at'), '')::date;\n    end if;\n    if v_has_eta then\n      v_eta := nullif(btrim(p_patch ->> 'eta'), '')::date;\n    end if;\n  exception\n    when invalid_text_representation or invalid_datetime_format or datetime_field_overflow then\n      raise exception 'Un valor del cambio no es válido (un id, o una fecha con la forma AAAA-MM-DD).'\n        using errcode = '22023';\n  end;\n\n  if v_carrier is not null\n     and not exists (select 1 from public.contact_companies c where c.id = v_carrier) then\n    raise exception 'La naviera elegida ya no existe.' using errcode = '23503';\n  end if;\n  if v_origin is not null\n     and not exists (select 1 from public.ports p where p.id = v_origin) then\n    raise exception 'El puerto de origen elegido ya no existe.' using errcode = '23503';\n  end if;\n  if v_dest is not null\n     and not exists (select 1 from public.ports p where p.id = v_dest) then\n    raise exception 'El puerto de destino elegido ya no existe.' using errcode = '23503';\n  end if;\n\n  -- Los candados de fila de TODO el grupo, en orden de unidad y de una vez: dos ediciones del\n  -- mismo contenedor se serializan acá, y nada se compara antes de tenerlos.\n  perform 1\n     from public.china_unit_transport tr\n     join public.china_units u on u.id = tr.unit_id\n     join public.china_unit_states s on s.id = u.current_state_id\n    where lower(btrim(tr.container_number)) = v_norm\n      and not s.is_final\n    order by tr.unit_id\n      for update of tr;\n\n  -- Sentencia aparte: en READ COMMITTED toma una foto nueva y ve lo que otra transacción dejó\n  -- antes de soltar sus candados.\n  select count(*), max(tr.updated_at)\n    into v_n, v_max\n    from public.china_unit_transport tr\n    join public.china_units u on u.id = tr.unit_id\n    join public.china_unit_states s on s.id = u.current_state_id\n   where lower(btrim(tr.container_number)) = v_norm\n     and not s.is_final;\n\n  -- PT409 (HTTP 409), nunca 40001: PostgREST reintenta toda transacción que termina en 40001 y\n  -- un valor esperado viejo no se resuelve reintentando. Nada se escribió todavía.\n  if v_n = 0 then\n    raise exception 'El contenedor \"%\" ya no tiene unidades en curso: cambió mientras lo editabas. Recargá la hoja.', btrim(p_container)\n      using errcode = 'PT409';\n  end if;\n  if v_max is distinct from p_expected_updated_at then\n    raise exception 'El contenedor \"%\" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la hoja para ver cómo quedó.', btrim(p_container)\n      using errcode = 'PT409';\n  end if;\n\n  -- H9 (docs/auditoria-coherencia.md): editar el contenedor entero toca a TODAS sus unidades en\n  -- curso, así que ninguna puede estar en una fase donde no se asigna contenedor\n  -- (china_unit_states.allows_container_assignment). Se rechaza el cambio entero nombrando las\n  -- unidades y la fase; como todavía no se escribió nada, ninguna unidad queda tocada. Va DESPUÉS\n  -- del PT409: quien miraba una hoja vieja primero tiene que recargarla.\n  select count(*),\n         string_agg(x.label, ', ' order by x.unit_id) filter (where x.rn <= 3)\n    into v_off_n, v_off_list\n    from (\n      select tr.unit_id,\n             format('«%s»%s en «%s»', u.model_label,\n                    case when u.vin is null then '' else ' (VIN ' || u.vin || ')' end, s.name) as label,\n             row_number() over (order by tr.unit_id) as rn\n        from public.china_unit_transport tr\n        join public.china_units u on u.id = tr.unit_id\n        join public.china_unit_states s on s.id = u.current_state_id\n       where lower(btrim(tr.container_number)) = v_norm\n         and not s.is_final\n         and not s.allows_container_assignment\n    ) x;\n  if v_off_n > 0 then\n    raise exception 'No se pudo editar el contenedor \"%\": % en una fase donde no se asigna contenedor (%). Editarlo entero toca a todas sus unidades, y en esa fase el contenedor no se pone, no se cambia ni se vacía. No se cambió ninguna unidad. Pasá % a otra fase, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).',\n      btrim(p_container),\n      case when v_off_n = 1 then 'hay 1 unidad' else 'hay ' || v_off_n || ' unidades' end,\n      v_off_list || case when v_off_n > 3 then ' y ' || (v_off_n - 3) || ' más' else '' end,\n      case when v_off_n = 1 then 'esa unidad' else 'esas unidades' end\n      using errcode = '23514';\n  end if;\n\n  for r in\n    select tr.unit_id, tr.container_number, tr.carrier_company_id, tr.origin_port_id,\n           tr.destination_port_id, tr.booking_reference, tr.departed_at, tr.eta,\n           u.model_label, u.vin\n      from public.china_unit_transport tr\n      join public.china_units u on u.id = tr.unit_id\n      join public.china_unit_states s on s.id = u.current_state_id\n     where lower(btrim(tr.container_number)) = v_norm\n       and not s.is_final\n     order by tr.unit_id\n  loop\n    n_carrier  := case when v_has_carrier  then v_carrier  else r.carrier_company_id  end;\n    n_origin   := case when v_has_origin   then v_origin   else r.origin_port_id      end;\n    n_dest     := case when v_has_dest     then v_dest     else r.destination_port_id end;\n    n_booking  := case when v_has_booking  then v_booking  else r.booking_reference   end;\n    n_departed := case when v_has_departed then v_departed else r.departed_at         end;\n    n_eta      := case when v_has_eta      then v_eta      else r.eta                 end;\n\n    -- Sólo si el cambio TOCA una fecha: una unidad que ya tenía las fechas al revés no frena\n    -- un cambio de naviera.\n    if (v_has_departed or v_has_eta)\n       and n_departed is not null and n_eta is not null and n_eta < n_departed then\n      raise exception 'La llegada estimada no puede ser anterior a la salida: pasaría en «%»%. No se cambió ninguna unidad.',\n        r.model_label, case when r.vin is null then '' else ' (VIN ' || r.vin || ')' end\n        using errcode = '23514';\n    end if;\n\n    -- Una unidad que ya tiene lo pedido no se escribe ni se audita.\n    if n_carrier  is not distinct from r.carrier_company_id\n       and n_origin   is not distinct from r.origin_port_id\n       and n_dest     is not distinct from r.destination_port_id\n       and n_booking  is not distinct from r.booking_reference\n       and n_departed is not distinct from r.departed_at\n       and n_eta      is not distinct from r.eta then\n      continue;\n    end if;\n\n    -- La auditoría lleva el contenedor y SÓLO lo que cambió, con nombres (la fila de la\n    -- bitácora es una foto: un puerto que se borre después no la deja ilegible).\n    v_old := jsonb_build_object('container_number', r.container_number);\n    v_new := v_old;\n    if n_carrier is distinct from r.carrier_company_id then\n      v_old := v_old || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = r.carrier_company_id));\n      v_new := v_new || jsonb_build_object('carrier',\n        (select c.name from public.contact_companies c where c.id = n_carrier));\n    end if;\n    if n_origin is distinct from r.origin_port_id then\n      v_old := v_old || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = r.origin_port_id));\n      v_new := v_new || jsonb_build_object('origin_port',\n        (select p.name from public.ports p where p.id = n_origin));\n    end if;\n    if n_dest is distinct from r.destination_port_id then\n      v_old := v_old || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = r.destination_port_id));\n      v_new := v_new || jsonb_build_object('destination_port',\n        (select p.name from public.ports p where p.id = n_dest));\n    end if;\n    if n_booking is distinct from r.booking_reference then\n      v_old := v_old || jsonb_build_object('booking_reference', r.booking_reference);\n      v_new := v_new || jsonb_build_object('booking_reference', n_booking);\n    end if;\n    if n_departed is distinct from r.departed_at then\n      v_old := v_old || jsonb_build_object('departed_at', r.departed_at);\n      v_new := v_new || jsonb_build_object('departed_at', n_departed);\n    end if;\n    if n_eta is distinct from r.eta then\n      v_old := v_old || jsonb_build_object('eta', r.eta);\n      v_new := v_new || jsonb_build_object('eta', n_eta);\n    end if;\n\n    update public.china_unit_transport\n       set carrier_company_id  = n_carrier,\n           origin_port_id      = n_origin,\n           destination_port_id = n_dest,\n           booking_reference   = n_booking,\n           departed_at         = n_departed,\n           eta                 = n_eta,\n           updated_by          = auth.uid()\n     where unit_id = r.unit_id;\n\n    insert into public.audit_logs\n      (action, actor_id, target_table, target_id, old_data, new_data)\n    values\n      ('china_container_transport_updated', auth.uid(), 'china_unit_transport', r.unit_id,\n       v_old, v_new);\n\n    v_written := v_written + 1;\n  end loop;\n\n  return v_written;\nend;\n",
@@ -1494,7 +1513,7 @@
       "securityDefiner": false
     },
     "storage_object_refcount": {
-      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n           + (select count(*) from public.china_unit_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'dealer' then\n      select count(*) into v_n from public.dealer_vehicle_images\n       where public.storage_path_from_public_url('dealer', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n           + (select count(*) from public.china_unit_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
       "args": "p_bucket text, p_path text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1578,7 +1597,7 @@
       "securityDefiner": true
     },
     "update_dealer_quote_pair": {
-      "src": "\nDECLARE\n  -- Lo que se escribe igual en las dos filas (DEALER_PAIR_SHARED_COLUMNS menos created_by, created_at, kind, status,\n  -- deleted_at y trash_batch_id, que una edición nunca toca) y lo que lleva cada contenedor. Nunca se escribe\n  -- import_source, kind, dealer_container, dealer_pair_id, created_by ni created_at.\n  v_shared_keys constant text[] := ARRAY[\n    'lead_id', 'title', 'formula_version_id', 'card_template_version_id',\n    'exchange_mode', 'show_bob',\n    'auction', 'fob_or_msrp', 'fees_percent', 'transfer_percent', 'crane',\n    'commission', 'documentation', 'blue_dollar', 'official_dollar',\n    'computed_fees', 'computed_transfer_usa', 'computed_cif',\n    'computed_tax_ga', 'computed_tax_iva', 'computed_tax_ice', 'computed_tax_total',\n    'computed_policy', 'constants_snapshot', 'dealer_destination',\n    'participation_guarantee', 'participation_guarantee_percent', 'show_participation_guarantee',\n    'special_usa_account_enabled', 'special_usa_account', 'china_snapshot', 'discount_usd',\n    'invoice_number', 'invoice_url', 'invoice_amount_usd', 'invoice_date'\n  ];\n  v_container_keys constant text[] := ARRAY[\n    'transport', 'hybrid_export_cost', 'computed_total_usd', 'computed_total_bob', 'computed_total_usd_blue'\n  ];\n  v_row     record;\n  v_locked  integer := 0;\n  v_max     timestamptz;\n  v_c       text;\n  v_ids     jsonb;\n  v_updated timestamptz;\nBEGIN\n  PERFORM public.assert_authenticated();\n  PERFORM public.assert_not_blocked();\n\n  IF p_shared IS NULL OR jsonb_typeof(p_shared) <> 'object'\n     OR NOT (p_shared ?& v_shared_keys)\n     OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_shared) AS k WHERE k <> ALL (v_shared_keys)) THEN\n    RAISE EXCEPTION 'p_shared tiene que traer exactamente las columnas compartidas de la pareja'\n      USING ERRCODE = '22023';\n  END IF;\n\n  IF p_per_container IS NULL OR jsonb_typeof(p_per_container) <> 'object'\n     OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_per_container) AS k) IS DISTINCT FROM ARRAY['20', '40'] THEN\n    RAISE EXCEPTION 'p_per_container tiene que traer la clave 20 y la clave 40'\n      USING ERRCODE = '22023';\n  END IF;\n  FOREACH v_c IN ARRAY ARRAY['20', '40'] LOOP\n    IF jsonb_typeof(p_per_container -> v_c) <> 'object'\n       OR NOT ((p_per_container -> v_c) ?& v_container_keys)\n       OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_per_container -> v_c) AS k WHERE k <> ALL (v_container_keys)) THEN\n      RAISE EXCEPTION 'p_per_container.% tiene que traer exactamente las columnas por contenedor', v_c\n        USING ERRCODE = '22023';\n    END IF;\n  END LOOP;\n\n  -- Las dos filas, en orden de id (el mismo de delete_quote: sin abrazo mortal). Como invocador, la política de UPDATE\n  -- «quotes: editar» (autor o admin/owner) es la que autoriza: una fila que no la pasa no se bloquea ni se devuelve.\n  FOR v_row IN\n    SELECT id, updated_at FROM quotes WHERE dealer_pair_id = p_pair_id ORDER BY id FOR UPDATE\n  LOOP\n    v_locked := v_locked + 1;\n    v_max := greatest(v_max, v_row.updated_at);\n  END LOOP;\n\n  IF v_locked = 0 THEN\n    -- «quotes: leer» es USING (true): si la pareja existe, lo que falta es permiso; nunca sale como conflicto.\n    IF EXISTS (SELECT 1 FROM quotes WHERE dealer_pair_id = p_pair_id) THEN\n      RAISE EXCEPTION 'sin permiso para editar esta cotización' USING ERRCODE = '42501';\n    END IF;\n    RAISE EXCEPTION 'cotización no encontrada';\n  END IF;\n\n  IF v_locked <> 2 THEN\n    RAISE EXCEPTION 'la pareja de cotizaciones dealer no está completa (% fila(s))', v_locked;\n  END IF;\n\n  -- PT409 (no 40001): un updated_at viejo no se resuelve reintentando. Las dos filas comparten updated_at (se escriben en\n  -- la misma transacción y los contadores ya no lo mueven), así que alcanza un token.\n  IF v_max IS DISTINCT FROM p_expected_updated_at THEN\n    RAISE EXCEPTION 'La cotización cambió en otra pestaña o por otra persona desde que la abriste. Recargá para ver la versión actual.'\n      using errcode = 'PT409';\n  END IF;\n\n  -- UNA sola sentencia: las columnas compartidas salen de la misma fila `r` (iguales por construcción; el trigger diferido\n  -- sólo lo confirma) y las cinco por contenedor, de la clave de cada fila.\n  UPDATE quotes q SET\n    lead_id                         = r.lead_id,\n    title                           = r.title,\n    formula_version_id              = r.formula_version_id,\n    card_template_version_id        = r.card_template_version_id,\n    exchange_mode                   = r.exchange_mode,\n    show_bob                        = r.show_bob,\n    auction                         = r.auction,\n    fob_or_msrp                     = r.fob_or_msrp,\n    fees_percent                    = r.fees_percent,\n    transfer_percent                = r.transfer_percent,\n    crane                           = r.crane,\n    commission                      = r.commission,\n    documentation                   = r.documentation,\n    blue_dollar                     = r.blue_dollar,\n    official_dollar                 = r.official_dollar,\n    computed_fees                   = r.computed_fees,\n    computed_transfer_usa           = r.computed_transfer_usa,\n    computed_cif                    = r.computed_cif,\n    computed_tax_ga                 = r.computed_tax_ga,\n    computed_tax_iva                = r.computed_tax_iva,\n    computed_tax_ice                = r.computed_tax_ice,\n    computed_tax_total              = r.computed_tax_total,\n    computed_policy                 = r.computed_policy,\n    constants_snapshot              = r.constants_snapshot,\n    dealer_destination              = r.dealer_destination,\n    participation_guarantee         = r.participation_guarantee,\n    participation_guarantee_percent = r.participation_guarantee_percent,\n    show_participation_guarantee    = r.show_participation_guarantee,\n    special_usa_account_enabled     = r.special_usa_account_enabled,\n    special_usa_account             = r.special_usa_account,\n    china_snapshot                  = r.china_snapshot,\n    discount_usd                    = r.discount_usd,\n    invoice_number                  = r.invoice_number,\n    invoice_url                     = r.invoice_url,\n    invoice_amount_usd              = r.invoice_amount_usd,\n    invoice_date                    = r.invoice_date,\n    transport                       = (p_per_container -> q.dealer_container::text ->> 'transport')::numeric,\n    hybrid_export_cost              = (p_per_container -> q.dealer_container::text ->> 'hybrid_export_cost')::numeric,\n    computed_total_usd              = (p_per_container -> q.dealer_container::text ->> 'computed_total_usd')::numeric,\n    computed_total_bob              = (p_per_container -> q.dealer_container::text ->> 'computed_total_bob')::numeric,\n    computed_total_usd_blue         = (p_per_container -> q.dealer_container::text ->> 'computed_total_usd_blue')::numeric\n  FROM jsonb_populate_record(NULL::public.quotes, p_shared) AS r\n  WHERE q.dealer_pair_id = p_pair_id;\n\n  SELECT jsonb_object_agg(dealer_container::text, id), max(updated_at)\n    INTO v_ids, v_updated\n    FROM quotes WHERE dealer_pair_id = p_pair_id;\n\n  RETURN jsonb_build_object('ids', v_ids, 'updated_at', v_updated);\nEND;\n",
+      "src": "\nDECLARE\n  -- Lo que se escribe igual en las dos filas (DEALER_PAIR_SHARED_COLUMNS menos created_by, created_at, kind, status,\n  -- deleted_at y trash_batch_id, que una edición nunca toca) y lo que lleva cada contenedor. Nunca se escribe\n  -- import_source, kind, dealer_container, dealer_pair_id, created_by ni created_at.\n  v_shared_keys constant text[] := ARRAY[\n    'lead_id', 'title', 'formula_version_id', 'card_template_version_id',\n    'exchange_mode', 'show_bob',\n    'auction', 'fob_or_msrp', 'fees_percent', 'transfer_percent', 'crane',\n    'commission', 'documentation', 'blue_dollar', 'official_dollar',\n    'computed_fees', 'computed_transfer_usa', 'computed_cif',\n    'computed_tax_ga', 'computed_tax_iva', 'computed_tax_ice', 'computed_tax_total',\n    'computed_policy', 'constants_snapshot', 'dealer_destination', 'dealer_vehicle_id',\n    'participation_guarantee', 'participation_guarantee_percent', 'show_participation_guarantee',\n    'special_usa_account_enabled', 'special_usa_account', 'china_snapshot', 'discount_usd',\n    'invoice_number', 'invoice_url', 'invoice_amount_usd', 'invoice_date'\n  ];\n  v_container_keys constant text[] := ARRAY[\n    'transport', 'hybrid_export_cost', 'computed_total_usd', 'computed_total_bob', 'computed_total_usd_blue'\n  ];\n  v_row     record;\n  v_locked  integer := 0;\n  v_max     timestamptz;\n  v_c       text;\n  v_ids     jsonb;\n  v_updated timestamptz;\nBEGIN\n  PERFORM public.assert_authenticated();\n  PERFORM public.assert_not_blocked();\n\n  IF p_shared IS NULL OR jsonb_typeof(p_shared) <> 'object'\n     OR NOT (p_shared ?& v_shared_keys)\n     OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_shared) AS k WHERE k <> ALL (v_shared_keys)) THEN\n    RAISE EXCEPTION 'p_shared tiene que traer exactamente las columnas compartidas de la pareja'\n      USING ERRCODE = '22023';\n  END IF;\n\n  IF p_per_container IS NULL OR jsonb_typeof(p_per_container) <> 'object'\n     OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_per_container) AS k) IS DISTINCT FROM ARRAY['20', '40'] THEN\n    RAISE EXCEPTION 'p_per_container tiene que traer la clave 20 y la clave 40'\n      USING ERRCODE = '22023';\n  END IF;\n  FOREACH v_c IN ARRAY ARRAY['20', '40'] LOOP\n    IF jsonb_typeof(p_per_container -> v_c) <> 'object'\n       OR NOT ((p_per_container -> v_c) ?& v_container_keys)\n       OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_per_container -> v_c) AS k WHERE k <> ALL (v_container_keys)) THEN\n      RAISE EXCEPTION 'p_per_container.% tiene que traer exactamente las columnas por contenedor', v_c\n        USING ERRCODE = '22023';\n    END IF;\n  END LOOP;\n\n  -- Las dos filas, en orden de id (el mismo de delete_quote: sin abrazo mortal). Como invocador, la política de UPDATE\n  -- «quotes: editar» (autor o admin/owner) es la que autoriza: una fila que no la pasa no se bloquea ni se devuelve.\n  FOR v_row IN\n    SELECT id, updated_at FROM quotes WHERE dealer_pair_id = p_pair_id ORDER BY id FOR UPDATE\n  LOOP\n    v_locked := v_locked + 1;\n    v_max := greatest(v_max, v_row.updated_at);\n  END LOOP;\n\n  IF v_locked = 0 THEN\n    -- «quotes: leer» es USING (true): si la pareja existe, lo que falta es permiso; nunca sale como conflicto.\n    IF EXISTS (SELECT 1 FROM quotes WHERE dealer_pair_id = p_pair_id) THEN\n      RAISE EXCEPTION 'sin permiso para editar esta cotización' USING ERRCODE = '42501';\n    END IF;\n    RAISE EXCEPTION 'cotización no encontrada';\n  END IF;\n\n  IF v_locked <> 2 THEN\n    RAISE EXCEPTION 'la pareja de cotizaciones dealer no está completa (% fila(s))', v_locked;\n  END IF;\n\n  -- PT409 (no 40001): un updated_at viejo no se resuelve reintentando. Las dos filas comparten updated_at (se escriben en\n  -- la misma transacción y los contadores ya no lo mueven), así que alcanza un token.\n  IF v_max IS DISTINCT FROM p_expected_updated_at THEN\n    RAISE EXCEPTION 'La cotización cambió en otra pestaña o por otra persona desde que la abriste. Recargá para ver la versión actual.'\n      using errcode = 'PT409';\n  END IF;\n\n  -- UNA sola sentencia: las columnas compartidas salen de la misma fila `r` (iguales por construcción; el trigger diferido\n  -- sólo lo confirma) y las cinco por contenedor, de la clave de cada fila.\n  UPDATE quotes q SET\n    lead_id                         = r.lead_id,\n    title                           = r.title,\n    formula_version_id              = r.formula_version_id,\n    card_template_version_id        = r.card_template_version_id,\n    exchange_mode                   = r.exchange_mode,\n    show_bob                        = r.show_bob,\n    auction                         = r.auction,\n    fob_or_msrp                     = r.fob_or_msrp,\n    fees_percent                    = r.fees_percent,\n    transfer_percent                = r.transfer_percent,\n    crane                           = r.crane,\n    commission                      = r.commission,\n    documentation                   = r.documentation,\n    blue_dollar                     = r.blue_dollar,\n    official_dollar                 = r.official_dollar,\n    computed_fees                   = r.computed_fees,\n    computed_transfer_usa           = r.computed_transfer_usa,\n    computed_cif                    = r.computed_cif,\n    computed_tax_ga                 = r.computed_tax_ga,\n    computed_tax_iva                = r.computed_tax_iva,\n    computed_tax_ice                = r.computed_tax_ice,\n    computed_tax_total              = r.computed_tax_total,\n    computed_policy                 = r.computed_policy,\n    constants_snapshot              = r.constants_snapshot,\n    dealer_destination              = r.dealer_destination,\n    dealer_vehicle_id               = r.dealer_vehicle_id,\n    participation_guarantee         = r.participation_guarantee,\n    participation_guarantee_percent = r.participation_guarantee_percent,\n    show_participation_guarantee    = r.show_participation_guarantee,\n    special_usa_account_enabled     = r.special_usa_account_enabled,\n    special_usa_account             = r.special_usa_account,\n    china_snapshot                  = r.china_snapshot,\n    discount_usd                    = r.discount_usd,\n    invoice_number                  = r.invoice_number,\n    invoice_url                     = r.invoice_url,\n    invoice_amount_usd              = r.invoice_amount_usd,\n    invoice_date                    = r.invoice_date,\n    transport                       = (p_per_container -> q.dealer_container::text ->> 'transport')::numeric,\n    hybrid_export_cost              = (p_per_container -> q.dealer_container::text ->> 'hybrid_export_cost')::numeric,\n    computed_total_usd              = (p_per_container -> q.dealer_container::text ->> 'computed_total_usd')::numeric,\n    computed_total_bob              = (p_per_container -> q.dealer_container::text ->> 'computed_total_bob')::numeric,\n    computed_total_usd_blue         = (p_per_container -> q.dealer_container::text ->> 'computed_total_usd_blue')::numeric\n  FROM jsonb_populate_record(NULL::public.quotes, p_shared) AS r\n  WHERE q.dealer_pair_id = p_pair_id;\n\n  SELECT jsonb_object_agg(dealer_container::text, id), max(updated_at)\n    INTO v_ids, v_updated\n    FROM quotes WHERE dealer_pair_id = p_pair_id;\n\n  RETURN jsonb_build_object('ids', v_ids, 'updated_at', v_updated);\nEND;\n",
       "args": "p_pair_id uuid, p_expected_updated_at timestamp with time zone, p_shared jsonb, p_per_container jsonb",
       "config": ["search_path=public"],
       "securityDefiner": false
@@ -2010,6 +2029,70 @@
       "command": "SELECT",
       "withCheck": null,
       "permissive": "RESTRICTIVE"
+    },
+    "dealer_vehicle_images: editar": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicle_images",
+      "using": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "command": "UPDATE",
+      "withCheck": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicle_images: eliminar": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicle_images",
+      "using": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicle_images: insertar": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicle_images",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicle_images: leer": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicle_images",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicles: editar": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicles",
+      "using": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "command": "UPDATE",
+      "withCheck": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicles: eliminar": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicles",
+      "using": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+      "command": "DELETE",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicles: insertar": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicles",
+      "using": null,
+      "command": "INSERT",
+      "withCheck": "((( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)) AND (created_by = auth.uid()))",
+      "permissive": "PERMISSIVE"
+    },
+    "dealer_vehicles: leer": {
+      "roles": ["authenticated"],
+      "table": "dealer_vehicles",
+      "using": "true",
+      "command": "SELECT",
+      "withCheck": null,
+      "permissive": "PERMISSIVE"
     },
     "flow_settings: leer": {
       "roles": ["authenticated"],
@@ -3362,6 +3445,27 @@
       "enabled": true,
       "execFunction": "customs_keep_before"
     },
+    "trg_dealer_vehicle_images_cap": {
+      "table": "dealer_vehicle_images",
+      "events": ["INSERT"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "dealer_vehicle_images_cap"
+    },
+    "trg_dealer_vehicles_price_date": {
+      "table": "dealer_vehicles",
+      "events": ["INSERT", "UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "dealer_vehicles_price_date"
+    },
+    "trg_dealer_vehicles_upd": {
+      "table": "dealer_vehicles",
+      "events": ["UPDATE"],
+      "timing": "BEFORE",
+      "enabled": true,
+      "execFunction": "set_updated_at"
+    },
     "trg_expense_categories_customs_keep_a": {
       "table": "expense_categories",
       "events": ["DELETE", "UPDATE"],
@@ -3884,6 +3988,10 @@
       "table": "contact_categories",
       "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
     },
+    "dealer_vehicles_type_chk": {
+      "table": "dealer_vehicles",
+      "definition": "CHECK (vehicle_type = ANY (ARRAY['moto'::text, 'auto'::text, 'usa_chile'::text, 'hybrid'::text]))"
+    },
     "document_types_default_validity_days_check": {
       "table": "document_types",
       "definition": "CHECK (default_validity_days > 0)"
@@ -4043,6 +4151,10 @@
     "quotes_dealer_preventa_chk": {
       "table": "quotes",
       "definition": "CHECK (import_source <> 'dealer'::text OR kind = 'preliminary'::text AND dealer_container IS NOT NULL AND vehicle_id IS NULL AND catalog_vehicle_id IS NULL AND office_vehicle_id IS NULL)"
+    },
+    "quotes_dealer_vehicle_chk": {
+      "table": "quotes",
+      "definition": "CHECK (dealer_vehicle_id IS NULL OR import_source = 'dealer'::text)"
     },
     "quotes_exchange_mode_chk": {
       "table": "quotes",
@@ -5470,6 +5582,50 @@
       },
       {
         "name": "china_units: leer desde repuestos",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "dealer_vehicle_images": [
+      {
+        "name": "dealer_vehicle_images: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "dealer_vehicle_images: eliminar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "dealer_vehicle_images: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "dealer_vehicle_images: leer",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    ],
+    "dealer_vehicles": [
+      {
+        "name": "dealer_vehicles: editar",
+        "command": "UPDATE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "dealer_vehicles: eliminar",
+        "command": "DELETE",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "dealer_vehicles: insertar",
+        "command": "INSERT",
+        "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "dealer_vehicles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -26666,31 +26822,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 151,
+        "checked": 153,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 151,
+        "checked": 153,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 151,
+        "checked": 153,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 151,
+        "checked": 153,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 151,
+        "checked": 153,
         "skipped": 1
       }
     },
@@ -33393,6 +33549,8 @@
     "catalog_vehicle_files.storage_path",
     "catalog_vehicle_images.url",
     "china_unit_documents.storage_path",
+    "dealer_vehicle_images.url",
+    "dealer_vehicles.listing_url",
     "help_links.url",
     "office_vehicle_images.url",
     "part_item_documents.storage_path",

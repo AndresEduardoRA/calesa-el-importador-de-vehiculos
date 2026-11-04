@@ -284,6 +284,24 @@ al 4× de 1920/0.82. No se tocaron `IMAGE_MAX_SIDE`/`IMAGE_QUALITY` en
 `@/lib/images/compress`: es una decisión de producto, no de código, y necesita
 fotos reales para confirmarse con confianza alta.
 
+## Catálogo dealer — los datos (D1)
+
+El catálogo de vehículos de **Compra dealer USA** (`dealer_vehicles` + `dealer_vehicle_images`, bucket público
+`dealer`) tiene hoy **sólo la capa de datos**; no hay pantalla, query ni action todavía (D2 en adelante). Diseño y plan:
+[`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md). Es una tabla propia, **no** `catalog_vehicles` con un
+origen: cada lector de China tendría que filtrar.
+
+- **Permisos (P2, respondida el 2026-11-04).** Leer, todo usuario autenticado. Crear, editar, archivar y borrar fichas y
+  fotos, **sólo dueño y admin y sin bloqueo**: el mismo mecanismo que `catalog_vehicles` (`get_my_role() = ANY (admin,
+owner)` en las políticas de tabla y de storage), más `NOT is_blocked`, que las de China no tienen. **No hay clave de
+  permiso nueva.** El asesor lee, elige y vincula una ficha a su cotización; no la crea ni la edita.
+- **No es raíz de la papelera**: archivar es `is_active = false`; borrar sólo sin cotizaciones (FK `RESTRICT`).
+- **`search_dealer_vehicles`** (lista y búsqueda con cursor `(created_at, id)`, ramas activas/archivadas, piso de 3
+  letras, tope `DEALER_VEHICLES_MAX_PAGE` en `lib/dealer-vehicle-limits.ts`) con sus índices medidos a 50.000 fichas
+  (`scripts/medicion-catalogo-dealer.sql`, `docs/DECISIONES.md`).
+- **Fotos**: bucket `dealer`, con una rama `'dealer'` en `storage_object_refcount`; las cuatro capas contra huérfanos
+  llegan con D2.
+
 ## Componentes y hooks principales
 
 | Componente            | Rol                                                                                                                                                                                                                                                                                                                                                                                                                                            |

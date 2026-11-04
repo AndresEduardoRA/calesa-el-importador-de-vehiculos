@@ -53,6 +53,7 @@ export const DEALER_PAIR_SHARED_COLUMNS = [
   'computed_policy',
   'constants_snapshot',
   'dealer_destination',
+  'dealer_vehicle_id',
   'participation_guarantee',
   'participation_guarantee_percent',
   'show_participation_guarantee',

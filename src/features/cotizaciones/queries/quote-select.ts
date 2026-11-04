@@ -28,7 +28,7 @@ const QUOTE_BASE_COLUMNS = [
   'import_source, china_snapshot, catalog_vehicle_id, office_vehicle_id',
   // La pareja 20/40 de una Compra dealer USA: el contenedor, el id que une las dos filas (NULL = suelta) y el destino
   // de transporte elegido (foto del nombre, docs/dealer-pareja.md §4; el desglose lo rotula).
-  'dealer_container, dealer_pair_id, dealer_destination',
+  'dealer_container, dealer_pair_id, dealer_destination, dealer_vehicle_id',
   'status, kind, reference_url, title',
   'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
   'exchange_mode, show_bob',

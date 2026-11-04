@@ -628,6 +628,14 @@ en 0 el valor tabla, el DP, GA/IVA/ICE y la póliza; «Cotizar de nuevo» y Edit
 sí), así que reabre con la fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa.
 `docs/DECISIONES.md`, 2026-11-04, «El tipo de vehículo de Compra dealer USA».
 
+**El vínculo con una ficha del catálogo dealer (D1, sólo datos).** `quotes.dealer_vehicle_id` (migración
+`20261105120000_catalogo_dealer.sql`) apunta a una ficha de `dealer_vehicles` (FK `RESTRICT`, CHECK «sólo una
+dealer lo lleva»). **No es un ancla**: `quotes_dealer_preventa_chk` sigue exigiendo las tres de siempre en `NULL`
+y la papelera no la mira. Es **columna compartida de la pareja** (`DEALER_PAIR_SHARED_COLUMNS`, justo después de
+`dealer_destination`, 43 en total): entra por `DealerLinks` → `dealerQuoteRow`, y el trigger de la pareja y
+`update_dealer_quote_pair` la exigen igual en las dos filas. **Hasta D3 la app la deja siempre en `null`**: ninguna
+pantalla cambia. Diseño: [`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md).
+
 Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 pies, dealer 65.000, póliza
 23.000 → **109.600**; 40 pies, dealer 36.000, póliza 14.000 → **63.460**. Los fijan
 `build-quote-dealer.test.ts`, `verify:formulas` y el e2e.

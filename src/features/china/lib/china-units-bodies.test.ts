@@ -84,6 +84,13 @@ const DELIBERATE_QUOTE_ALTERS: Record<string, readonly string[]> = {
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_pair_chk',
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_destination_chk',
   ],
+  // El catálogo dealer (docs/catalogo-dealer.md §1, D1): la columna del vínculo con la ficha, su FK RESTRICT y el CHECK
+  // «sólo una dealer la lleva». Nada de lo que C2 promete conservar; y no hay relleno (ningún UPDATE de quotes).
+  '20261105120000_catalogo_dealer.sql': [
+    'ALTER TABLE public.quotes ADD COLUMN dealer_vehicle_id uuid;',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_vehicle_fkey',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_vehicle_chk',
+  ],
 }
 
 /**

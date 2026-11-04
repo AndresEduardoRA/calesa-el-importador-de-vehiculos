@@ -69,6 +69,48 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > Rollback: `DROP INDEX public.quotes_list_order_idx;` y `GRANT EXECUTE ON FUNCTION public.quotes_check_dealer_pair() TO authenticated;`.
 > Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04.
 
+> **⚠ El catálogo de vehículos dealer, parte D1 (2026-11-05): una migración nueva, ANTES del código y DESPUÉS de las de la pareja.**
+> `20261105120000_catalogo_dealer.sql` — las tablas `dealer_vehicles` y `dealer_vehicle_images` (RLS: leer, todo autenticado; escribir, **sólo dueño y
+> admin y sin bloqueo**, el mecanismo de `catalog_vehicles`; **no hay clave de permiso nueva**), el bucket público `dealer` con tres políticas
+> `TO authenticated`, una rama `'dealer'` en `storage_object_refcount`, `quotes.dealer_vehicle_id` (FK `RESTRICT`, CHECK «sólo dealer», índice parcial),
+> `quotes_check_dealer_pair()` y `update_dealer_quote_pair` redefinidas con esa columna como compartida de la pareja, y `search_dealer_vehicles`. Va
+> después de `20261104120000`, `20261104130000` y `20261104140000`. Un solo `BEGIN … COMMIT` que **no se vuelve a correr** (el `CREATE TABLE` falla la
+> segunda vez). **Migración y código viajan juntos:** `update_dealer_quote_pair` exige claves exactas (`22023`) y el código viejo no manda
+> `dealer_vehicle_id`, así que **no puede guardar la edición de ninguna pareja** contra la base nueva; el código nuevo contra la base vieja escribe una
+> columna que no existe. D1 no cambia ninguna pantalla.
+>
+> Comprobación **previa**, de sólo lectura (tiene que dar `0` y `f`, es decir, nada de esto existe todavía):
+>
+> ```sql
+> select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'dealer_vehicles';
+> -- esperado: 0
+> select exists (select 1 from information_schema.columns
+>                 where table_schema = 'public' and table_name = 'quotes' and column_name = 'dealer_vehicle_id') as ya_existe;
+> -- esperado: f
+> ```
+>
+> Comprobación de sólo lectura, **después** de aplicarla:
+>
+> ```sql
+> select has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)', 'execute') as anon,
+>        has_function_privilege('authenticated', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)', 'execute') as authenticated;
+> -- esperado: anon = f, authenticated = t
+> select public from storage.buckets where id = 'dealer';
+> -- esperado: t
+> select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'dealer\_%' and 'public' = any (roles);
+> -- esperado: 0   (ninguna política TO public para dealer)
+> select count(*) from pg_indexes where schemaname = 'public'
+>  and indexname in ('idx_dealer_vehicles_active_order', 'idx_dealer_vehicles_archived_order',
+>                    'idx_dealer_vehicles_search_active', 'idx_dealer_vehicles_search_archived');
+> -- esperado: 4
+> select count(*) from pg_policies where schemaname = 'public' and tablename in ('dealer_vehicles', 'dealer_vehicle_images');
+> -- esperado: 8
+> ```
+>
+> Rollback: al pie de la cabecera de la migración (soltar el índice, el CHECK, la FK y la columna de `quotes`, las dos tablas, las tres funciones y las
+> políticas de storage; borrar el bucket **por la API**, no por SQL; las dos funciones de la pareja vuelven al cuerpo de `20261104120000` y el refcount al
+> de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-05 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
+
 > **⚠ P4 «Sacar de la papelera y reintentar» (2026-10-31): una migración nueva, ANTES del código.**
 > `20261031120000_papelera_en_el_cotizador.sql` — dos índices parciales sobre las filas de la papelera, `vehicle_trash_lookup`
 > (DEFINER de sólo lectura, sin `EXECUTE` para `anon`) y `trash_restore_preview` redefinida (bloquea el listado repetido y dice qué

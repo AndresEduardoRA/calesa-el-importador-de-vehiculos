@@ -608,6 +608,12 @@ export const MANIFEST_FUNCTIONS = [
   'update_dealer_quote_pair',
   'delete_quote',
   'set_quote_status',
+
+  // test/sql-parity/dealer-catalog.sql-parity.test.ts (docs/catalogo-dealer.md, D1): la lista y la búsqueda con
+  // cursor (su tope de página), y los dos triggers de la ficha (la fecha del precio y el tope de fotos).
+  'search_dealer_vehicles',
+  'dealer_vehicles_price_date',
+  'dealer_vehicle_images_cap',
 ] as const
 
 /**
@@ -654,6 +660,16 @@ export const MANIFEST_POLICIES = [
   // contaría 0 y borraría una foto compartida que el restaurar necesita.
   'catalog_vehicle_images: leer autenticado',
   'office_vehicle_images: leer autenticado',
+  // test/sql-parity/dealer-catalog.sql-parity.test.ts (D1): el predicado de cada política del catálogo dealer. Leer,
+  // todo autenticado; escribir, sólo dueño y admin y sin bloqueo (el mecanismo de catalog_vehicles + NOT is_blocked).
+  'dealer_vehicles: leer',
+  'dealer_vehicles: insertar',
+  'dealer_vehicles: editar',
+  'dealer_vehicles: eliminar',
+  'dealer_vehicle_images: leer',
+  'dealer_vehicle_images: insertar',
+  'dealer_vehicle_images: editar',
+  'dealer_vehicle_images: eliminar',
   // La RESTRICTIVE de padre de cada hijo con lector propio (§2.2, etapa 3b).
   // La clasificación de cada FK vive en TRASH_FOREIGN_KEYS, más abajo.
   'vehicle_payments: vehículo fuera de la papelera',
@@ -885,6 +901,9 @@ export const MANIFEST_TABLE_POLICIES = [
   'flow_transport_carriers',
   'catalog_vehicle_images',
   'office_vehicle_images',
+  // D1 (dealer-catalog.sql-parity.test.ts): exactamente cuatro políticas por tabla, ninguna RESTRICTIVE ni `FOR ALL`.
+  'dealer_vehicles',
+  'dealer_vehicle_images',
   // A7 (vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts): las dos
   // tablas puente no tienen NINGUNA política de escritura — la única puerta
   // son las RPC con dominancia. Una FOR ALL nueva con otro nombre la saltearía.
@@ -1444,6 +1463,10 @@ export const MANIFEST_TRIGGERS = [
   'trg_quotes_dealer_pair_ins',
   'trg_quotes_dealer_pair_upd',
   'trg_quotes_dealer_pair_del',
+  // test/sql-parity/dealer-catalog.sql-parity.test.ts (D1): la fecha del precio, `updated_at` y el tope de fotos de la ficha dealer.
+  'trg_dealer_vehicles_price_date',
+  'trg_dealer_vehicles_upd',
+  'trg_dealer_vehicle_images_cap',
 ] as const
 
 /**
@@ -1458,6 +1481,9 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   // test/sql-parity/dealer-pair.sql-parity.test.ts (P1): `dealer_pair_id` y `dealer_destination` sólo existen en una dealer.
   'quotes_dealer_pair_chk',
   'quotes_dealer_destination_chk',
+  // test/sql-parity/dealer-catalog.sql-parity.test.ts (D1): los cuatro tipos de la ficha y «sólo una dealer lleva ficha».
+  'dealer_vehicles_type_chk',
+  'quotes_dealer_vehicle_chk',
   // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5): qué vence y con qué días.
   'document_types_expiry_mode_check',
   'document_types_default_validity_days_check',
@@ -1699,6 +1725,7 @@ export const STORAGE_REFERENCE_COLUMNS: Record<string, StorageColumnDecision> =
     // ── En el mapa: lo que storage_object_refcount cuenta ────────────────────
     'catalog_vehicle_images.url': { kind: 'en-el-mapa', bucket: 'catalog' },
     'office_vehicle_images.url': { kind: 'en-el-mapa', bucket: 'office' },
+    'dealer_vehicle_images.url': { kind: 'en-el-mapa', bucket: 'dealer' },
     'catalog_vehicle_files.storage_path': {
       kind: 'en-el-mapa',
       bucket: 'catalog-files',
@@ -1752,6 +1779,10 @@ export const STORAGE_REFERENCE_COLUMNS: Record<string, StorageColumnDecision> =
     'profiles.avatar_url': {
       kind: 'fuera',
       why: 'Bucket `avatars`, con su propio barrido (supabase/functions/avatar-gc) y su propia gracia de 24 h.',
+    },
+    'dealer_vehicles.listing_url': {
+      kind: 'fuera',
+      why: 'El enlace al anuncio del dealer (https://…), no un objeto de Storage: ningún archivo cuelga de él.',
     },
     'web_articles.cover_url': {
       kind: 'fuera',

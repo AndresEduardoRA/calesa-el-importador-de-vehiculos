@@ -22,6 +22,7 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
   import_source: 'Origen',
   vehicle_id: 'Vehículo de inventario',
   catalog_vehicle_id: 'Vehículo de catálogo China',
+  dealer_vehicle_id: 'Vehículo de catálogo dealer',
   office_vehicle_id: 'Vehículo de Oficina',
   lead_id: 'Cliente',
   reference_url: 'Link de referencia',

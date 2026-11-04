@@ -405,17 +405,20 @@ describe('lo que C5 NO borra de lo que ya funcionaba', () => {
 
 describe('storage_object_refcount (en producción): UNA línea más, nada reescrito', () => {
   const PREVIOUS = '20261002290000_part_item_documents.sql'
+  /** La migración del catálogo dealer (D1): redefine el refcount con una rama `'dealer'`. */
+  const DEALER_CATALOG = '20261105120000_catalogo_dealer.sql'
   const NEW_LINE =
     '+ (select count(*) from public.china_unit_documents where storage_path = p_path)'
 
-  it('C5 es su última definición y la anterior es la de B6', () => {
+  it('la del catálogo dealer (D1) es su última definición, la de C5 la anterior y la de B6 la anterior a esa', () => {
     const definers = historyFiles().filter((f) =>
       read(f).includes(
         'CREATE OR REPLACE FUNCTION "public"."storage_object_refcount"',
       ),
     )
-    expect(definers.at(-1)).toBe(CURRENT)
-    expect(definers.at(-2)).toBe(PREVIOUS)
+    expect(definers.at(-1)).toBe(DEALER_CATALOG)
+    expect(definers.at(-2)).toBe(CURRENT)
+    expect(definers.at(-3)).toBe(PREVIOUS)
   })
 
   it('el cuerpo de B6 sobrevive entero y en orden; lo único agregado es la cuenta de china_unit_documents, y no se quita nada', () => {
@@ -435,6 +438,19 @@ describe('storage_object_refcount (en producción): UNA línea más, nada reescr
       .filter((l) => l.replace(/\s+/g, ' ').trim() !== NEW_LINE)
       .join('\n')
     expect(withoutNew.trim()).toBe(before.trim())
+  })
+
+  it('el catálogo dealer (D1) sólo inserta su rama: el cuerpo de C5 sobrevive entero y en orden, y no se quita nada', () => {
+    const { removed, added } = diff(
+      codeLines(bodyOf(CURRENT, 'storage_object_refcount')),
+      codeLines(bodyOf(DEALER_CATALOG, 'storage_object_refcount')),
+    )
+    expect(removed).toEqual([])
+    expect(added).toEqual([
+      "when 'dealer' then",
+      'select count(*) into v_n from public.dealer_vehicle_images',
+      "where public.storage_path_from_public_url('dealer', url) = p_path;",
+    ])
   })
 })
 
