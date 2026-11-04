@@ -5,9 +5,9 @@ import { useUrlState } from '@/hooks/use-url-state'
 
 /**
  * Botón "+" para el slot `searchTrailing` de `FilterShell`, compartido por
- * China y Oficina: el contrato `?nuevo=1` → abrir el editor es idéntico en
- * los dos, y nunca se montan a la vez. Solo escribe la URL — quien la lee y
- * abre el modal es cada catalog client (`OfficeCatalogClient`/`ChinaCatalogClient`).
+ * China, Oficina y Dealer: el contrato `?nuevo=1` → abrir el editor es idéntico en
+ * los tres, y nunca se montan a la vez. Solo escribe la URL — quien la lee y
+ * abre el modal es cada catalog client (`OfficeCatalogClient`/`ChinaCatalogClient`/`DealerCatalogClient`).
  */
 export function NewVehicleButton() {
   const [, setNuevo] = useUrlState('nuevo', { history: 'push' })

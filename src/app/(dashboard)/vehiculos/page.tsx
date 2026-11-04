@@ -18,21 +18,25 @@ import {
 } from '@/features/vehiculos/queries/vehicles-list'
 import { CatalogoTabs } from '@/features/catalogo/components/catalogo-tabs'
 import { ChinaCatalogClient } from '@/features/catalogo/components/china-catalog-client'
+import { DealerCatalogClient } from '@/features/catalogo/components/dealer-catalog-client'
 import { OfficeCatalogClient } from '@/features/catalogo/components/office-catalog-client'
 import { NewVehicleButton } from '@/features/catalogo/components/new-vehicle-button'
 import { getCatalogCategories } from '@/features/catalogo/queries/catalog-categories'
 import { getCatalogFilterOptions } from '@/features/catalogo/queries/catalog-filter-options'
 import {
   buildChinaFilterGroups,
+  buildDealerFilterGroups,
   buildOfficeFilterGroups,
   parseChinaFilters,
 } from '@/features/catalogo/lib/catalog-filters'
+import { getDealerVehicle } from '@/features/catalogo/queries/dealer-vehicles'
 import {
   getOfficeVehicles,
   OFFICE_VEHICLES_PAGE_SIZE,
 } from '@/features/catalogo/queries/office-vehicles'
 import {
   asCatalogOrigin,
+  asDealerStatus,
   isOfficeStatus,
   type OfficeStatus,
 } from '@/features/catalogo/types'
@@ -43,9 +47,9 @@ import type { FilterSearchParams } from '@/lib/filter-params'
 export const dynamic = 'force-dynamic'
 
 /**
- * Inventario con tres orígenes conmutados por `?origen=`: `usa` (default,
- * `public.vehicles`, subasta Copart) es esta feature; `china` y `oficina`
- * vienen de `features/catalogo` (ver ese README). Server Component delgado:
+ * Inventario con cuatro orígenes conmutados por `?origen=`: `usa` (default,
+ * `public.vehicles`, subasta Copart) es esta feature; `china`, `oficina` y
+ * `dealer` vienen de `features/catalogo` (ver ese README). Server Component delgado:
  * resuelve el gate, lee los `searchParams` y baja todo por props — cada rama
  * pide solo lo que su origen necesita, no las tres en paralelo.
  */
@@ -69,17 +73,65 @@ export default async function VehiculosPage({
   // configuración de CUALQUIERA de los tres orígenes (ver isQuotingReady).
   const quoteReady = await isQuotingReady()
 
-  // Mismo conmutador de tabs en los tres orígenes, con el enlace a la
+  // Mismo conmutador de tabs en los cuatro orígenes, con el enlace a la
   // papelera al lado: visible para todos los roles (la RLS de
-  // `trash_batches` ya acota qué ve un asesor vs. admin/owner).
+  // `trash_batches` ya acota qué ve un asesor vs. admin/owner). El origen dealer
+  // no lo lleva: una ficha dealer no va a la papelera, se archiva
+  // (docs/catalogo-dealer.md §1.2).
   const toolbarTop = (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <CatalogoTabs key="catalogo-tabs" active={origen} />
-      <Link href="/vehiculos/papelera" className="btn btn-ghost btn-sm gap-1.5">
-        <Trash2 size={14} /> Papelera
-      </Link>
+      {origen !== 'dealer' && (
+        <Link
+          href="/vehiculos/papelera"
+          className="btn btn-ghost btn-sm gap-1.5"
+        >
+          <Trash2 size={14} /> Papelera
+        </Link>
+      )}
     </div>
   )
+
+  if (origen === 'dealer') {
+    // La ficha del drawer se lee por id y no de la lista: `?dvid=` abre aunque
+    // esté fuera de la primera página. Un error de lectura no es «no existe».
+    const dvid = sp.dvid?.trim() ?? ''
+    let detail = null
+    let detailFailed = false
+    if (dvid) {
+      try {
+        detail = await getDealerVehicle(dvid)
+      } catch {
+        detailFailed = true
+      }
+    }
+    return (
+      <div className="section space-y-6">
+        <PageHeader
+          kicker="Vehículos"
+          title="Vehículos Dealer"
+          subtitle="Autos de dealers de EEUU para cotizar la compra directa."
+        />
+        <FilterShell
+          storageKey="catalogo-dealer"
+          searchPlaceholder="Buscar por título, marca, modelo, VIN o dealer…"
+          groups={buildDealerFilterGroups()}
+          toolbarTop={toolbarTop}
+          {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
+        >
+          <DealerCatalogClient
+            q={q}
+            status={asDealerStatus(sp.estado)}
+            canManage={canManage}
+            quoteReady={quoteReady}
+            detail={detail}
+            missingId={dvid && !detail && !detailFailed ? dvid : null}
+            detailFailed={detailFailed}
+          />
+        </FilterShell>
+      </div>
+    )
+  }
 
   if (origen === 'china') {
     const [categories, filterOptions, showcase] = await Promise.all([

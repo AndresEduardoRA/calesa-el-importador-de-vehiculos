@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Car, Ship, Building2 } from 'lucide-react'
+import { Car, Ship, Building2, Handshake } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { CatalogOrigin } from '@/features/catalogo/types'
 
@@ -10,11 +10,12 @@ const TABS: { origin: CatalogOrigin; label: string; icon: typeof Ship }[] = [
   { origin: 'usa', label: 'USA', icon: Car },
   { origin: 'china', label: 'China', icon: Ship },
   { origin: 'oficina', label: 'Oficina', icon: Building2 },
+  { origin: 'dealer', label: 'Dealer', icon: Handshake },
 ]
 
 /**
- * Conmutador USA / China / Oficina. Son enlaces reales (`?origen=`) y no
- * estado local: el nav lateral ya apunta a `/vehiculos?origen=usa|china|oficina`
+ * Conmutador USA / China / Oficina / Dealer. Son enlaces reales (`?origen=`) y no
+ * estado local: el nav lateral ya apunta a `/vehiculos?origen=usa|china|oficina|dealer`
  * (`src/lib/layout/nav.ts`), así que el origen tiene que vivir en la URL para
  * que ese enlace marque el tab correcto y para que el back del navegador
  * funcione. Cambiar de tab descarta los filtros del anterior, que no aplican al
@@ -45,7 +46,7 @@ export function CatalogoTabs({ active }: { active: CatalogOrigin }) {
             role="tab"
             aria-selected={isActive}
             className={cn(
-              'flex w-full justify-center items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              'flex w-full min-w-0 justify-center items-center gap-1 rounded-md px-1.5 py-1.5 text-sm font-medium transition-colors sm:gap-1.5 sm:px-3',
               isActive
                 ? 'bg-(--color-surface) text-(--color-copper) shadow-sm'
                 : 'text-(--color-ink-faint) hover:text-(--color-ink)',

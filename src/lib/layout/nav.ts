@@ -15,6 +15,7 @@ import {
   Wallet,
   Wrench,
   Factory,
+  Handshake,
 } from 'lucide-react'
 import type { PermissionKey } from '@/types/database'
 
@@ -84,6 +85,7 @@ const VEHICULOS_CHILDREN: NavItem[] = [
   { href: '/vehiculos?origen=usa', label: 'USA', icon: Car },
   { href: '/vehiculos?origen=china', label: 'China', icon: Ship },
   { href: '/vehiculos?origen=oficina', label: 'Oficina', icon: Building2 },
+  { href: '/vehiculos?origen=dealer', label: 'Dealer', icon: Handshake },
 ]
 
 export const NAV: { section: string; items: NavItem[] }[] = [
