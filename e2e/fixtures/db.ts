@@ -7912,3 +7912,175 @@ export function reassignMotivosVehicle(id: string, email: string): void {
        set created_by = (select id from profiles where email = '${email}')
      where id = '${id}'`)
 }
+
+// ── El catálogo dealer (e2e/catalogo-dealer.spec.ts) ─────────────────────────────────────────────────────────
+//
+// Las fichas se siembran por SQL (la pantalla las crea, pero con 130 fichas, un archivo viejo o una cotización
+// que la nombra no se llega por la UI). Todas llevan el prefijo en el título, así `cleanupDealerVehicles` las
+// encuentra sin tocar nada que no sea de la prueba. El prefijo de las cotizaciones que las nombran es el de la
+// pareja (`DEALER_PAIR_PREFIX`): `cleanupDealerPairs` las borra.
+
+export const DEALER_VEHICLE_PREFIX = 'E2E ficha dealer'
+
+const sqlText = (s: string) => `'${s.replace(/'/g, "''")}'`
+const sqlOrNull = (s: string | null | undefined) =>
+  s == null ? 'null' : sqlText(s)
+
+export interface SeedDealerVehicle {
+  title: string
+  brand?: string
+  model?: string
+  year?: number
+  vin?: string
+  type?: 'moto' | 'auto' | 'usa_chile' | 'hybrid'
+  priceUsd?: number
+  /** `YYYY-MM-DD`; sin él, el trigger pone hoy. */
+  priceAt?: string
+  active?: boolean
+  dealerName?: string
+  /** ISO con zona; sin él, ahora. */
+  createdAt?: string
+}
+
+/** Una ficha dealer sembrada (sin fotos); devuelve su id. */
+export function seedDealerVehicle(o: SeedDealerVehicle): string {
+  return psql(`
+    insert into dealer_vehicles
+      (title, brand, model, year, vin, vehicle_type, dealer_price_usd, dealer_price_at, is_active,
+       dealer_name, created_by, created_at)
+    values (${sqlText(o.title)}, ${sqlOrNull(o.brand)}, ${sqlOrNull(o.model)}, ${o.year ?? 'null'},
+            ${sqlOrNull(o.vin)}, '${o.type ?? 'auto'}', ${o.priceUsd ?? 'null'}, ${sqlOrNull(o.priceAt)},
+            ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${OWNER_ID_SQL},
+            ${o.createdAt ? sqlText(o.createdAt) : 'now()'})
+    returning id
+  `)
+}
+
+/**
+ * `count` fichas tituladas `<prefijo> 001`, `002`…, la primera en `firstAt` y cada una `stepSeconds` más vieja
+ * que la anterior (la `001` es la más nueva). Para paginar por cursor con volumen.
+ */
+export function seedDealerVehicles(o: {
+  prefix: string
+  count: number
+  firstAt: string
+  stepSeconds?: number
+}): void {
+  psql(`
+    insert into dealer_vehicles (title, brand, model, year, vehicle_type, created_by, created_at)
+    select ${sqlText(o.prefix)} || ' ' || lpad(n::text, 3, '0'), 'Marca ' || (n % 7), 'Modelo ' || (n % 11),
+           2010 + (n % 15), (array['moto','auto','usa_chile','hybrid'])[1 + (n % 4)], ${OWNER_ID_SQL},
+           timestamptz ${sqlText(o.firstAt)} - make_interval(secs => n * ${o.stepSeconds ?? 60})
+      from generate_series(1, ${o.count}) n
+  `)
+}
+
+/**
+ * Una foto (sólo la fila) para una ficha sembrada: con `url` ajena el objeto no existe en el bucket (la
+ * prueba de volumen no lo necesita); con la URL de una foto subida por la pantalla, dos fichas comparten el objeto.
+ */
+export function seedDealerImage(
+  vehicleId: string,
+  url: string,
+  sortOrder = 0,
+): void {
+  psql(`
+    insert into dealer_vehicle_images (dealer_vehicle_id, url, sort_order)
+    values ('${vehicleId}', ${sqlText(url)}, ${sortOrder})
+  `)
+}
+
+export interface DealerVehicleDbRow {
+  id: string
+  title: string
+  vehicle_type: string
+  dealer_price_usd: number | null
+  dealer_price_at: string | null
+  is_active: boolean
+  note: string | null
+  updated_by: string | null
+}
+
+/** La fila guardada de una ficha por título (lo que la base sabe, no lo que la pantalla pinta). */
+export function dealerVehicleByTitle(title: string): DealerVehicleDbRow | null {
+  const out = psql(`
+    select coalesce(json_agg(row_to_json(d)), '[]'::json)
+      from (select id, title, vehicle_type, dealer_price_usd::float8 as dealer_price_usd,
+                   dealer_price_at::text as dealer_price_at, is_active, note, updated_by
+              from dealer_vehicles where title = ${sqlText(title)}) d
+  `)
+  return (JSON.parse(out) as DealerVehicleDbRow[])[0] ?? null
+}
+
+/** Las URL de las fotos de una ficha, en orden. */
+export function dealerImageUrls(vehicleId: string): string[] {
+  const out = psql(`
+    select coalesce(json_agg(url order by sort_order), '[]'::json)
+      from dealer_vehicle_images where dealer_vehicle_id = '${vehicleId}'
+  `)
+  return JSON.parse(out) as string[]
+}
+
+/** Cuántos objetos hay en el bucket `dealer` (la prueba de que no quedan huérfanos). */
+export function dealerStorageObjectCount(): number {
+  return Number(
+    psql(`select count(*) from storage.objects where bucket_id = 'dealer'`),
+  )
+}
+
+/** Cuántos objetos del bucket `dealer` referencia alguna ficha. */
+export function dealerStorageReferencedCount(): number {
+  return Number(
+    psql(`
+      select count(*) from storage.objects o
+       where o.bucket_id = 'dealer'
+         and public.storage_object_refcount('dealer', o.name) > 0
+    `),
+  )
+}
+
+/** La fecha de hoy según la base (`current_date`, UTC): la que pone el trigger del precio. */
+export function dbToday(): string {
+  return psql(`select current_date::text`)
+}
+
+/** Nombra una ficha en una cotización (las dos de una pareja, en una sentencia: el trigger las compara al commit). */
+export function linkDealerVehicleToPair(
+  pairId: string,
+  vehicleId: string,
+): void {
+  psql(
+    `update quotes set dealer_vehicle_id = '${vehicleId}' where dealer_pair_id = '${pairId}'`,
+  )
+}
+
+/** Lo que una cotización guardó: nada de esto se mueve al editar la ficha. */
+export function quoteTitleAndAuction(quoteId: string): {
+  title: string
+  auction: number | null
+} {
+  const out = psql(
+    `select row_to_json(q) from (select title, auction::float8 as auction from quotes where id = '${quoteId}') q`,
+  )
+  return JSON.parse(out) as { title: string; auction: number | null }
+}
+
+/**
+ * Limpia todo lo de esta sección: las cotizaciones que nombran las fichas (la FK `RESTRICT` no deja borrar la ficha
+ * antes), las fichas con sus fotos y los objetos del bucket. Los objetos se borran por SQL porque son de una base
+ * local descartable (en producción se borran por la API: `CLAUDE.md`, «Las cuatro capas»).
+ */
+export function cleanupDealerVehicles(): void {
+  psql(`
+    begin;
+    delete from audit_logs where target_id in
+      (select id from quotes where dealer_vehicle_id in
+        (select id from dealer_vehicles where title like '${DEALER_VEHICLE_PREFIX}%'));
+    delete from quotes where dealer_vehicle_id in
+      (select id from dealer_vehicles where title like '${DEALER_VEHICLE_PREFIX}%');
+    delete from dealer_vehicles where title like '${DEALER_VEHICLE_PREFIX}%';
+    set local storage.allow_delete_query = 'true';
+    delete from storage.objects where bucket_id = 'dealer';
+    commit;
+  `)
+}
