@@ -26,8 +26,9 @@ const QUOTE_BASE_COLUMNS = [
   'favorites_count, reports_count',
   'hybrid_export_cost, special_usa_account_enabled, special_usa_account, constants_snapshot',
   'import_source, china_snapshot, catalog_vehicle_id, office_vehicle_id',
-  // La pareja 20/40 de una Compra dealer USA: el contenedor y el id que une las dos filas (NULL = suelta).
-  'dealer_container, dealer_pair_id',
+  // La pareja 20/40 de una Compra dealer USA: el contenedor, el id que une las dos filas (NULL = suelta) y el destino
+  // de transporte elegido (foto del nombre, docs/dealer-pareja.md §4; el desglose lo rotula).
+  'dealer_container, dealer_pair_id, dealer_destination',
   'status, kind, reference_url, title',
   'invoice_number, invoice_url, invoice_amount_usd, invoice_date',
   'exchange_mode, show_bob',
@@ -35,6 +36,15 @@ const QUOTE_BASE_COLUMNS = [
   'lead:leads_safe(id, full_name)',
   'creator:profiles!quotes_created_by_fkey(handle, full_name)',
 ]
+
+/**
+ * Lo que el editor de una PAREJA dealer necesita de sus dos filas (`/cotizaciones/[id]/editar`): lo que cambia con el
+ * contenedor (transporte, export híbrido), el destino y `updated_at`, el token de versión del RPC
+ * `update_dealer_quote_pair` (docs/dealer-pareja.md §3.3). Lo compartido ya viene en `QUOTE_DETAIL_SELECT` de la fila
+ * que se abrió; `updated_at` va acá y no ahí para no ensanchar el drawer ni el listado.
+ */
+export const DEALER_PAIR_EDIT_SELECT =
+  'id, dealer_container, transport, hybrid_export_cost, dealer_destination, updated_at'
 
 /** Vehículo de subasta enlazado. Incluye `vin`, que sólo usa el detalle. */
 const VEHICLE_EMBED =

@@ -54,6 +54,7 @@ describe('chinaAppraisalSections', () => {
 describe('dealerAppraisalSections', () => {
   const base = {
     dealer_container: 20,
+    dealer_destination: null,
     auction: 65000,
     fees_percent: 0.1,
     computed_fees: 6500,
@@ -108,5 +109,19 @@ describe('dealerAppraisalSections', () => {
       ['Despacho', 730],
     ])
     expect(JSON.stringify(sections)).not.toMatch(/Remate|subasta/)
+  })
+
+  it('con el destino elegido en la tabla de tarifas, el transporte lo nombra (docs/dealer-pareja.md §4)', () => {
+    const sections = dealerAppraisalSections({
+      ...base,
+      dealer_destination: 'Miami',
+      constants_snapshot: { policy_manual: true, nationalization_usd: 23000 },
+      computed_tax_total: null,
+      computed_policy: null,
+    })
+    const transporte = sections[0]?.items.find((i) =>
+      i.label.startsWith('Transporte'),
+    )
+    expect(transporte).toEqual({ label: 'Transporte · Miami', value: 9000 })
   })
 })

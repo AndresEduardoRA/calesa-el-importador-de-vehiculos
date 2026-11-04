@@ -29,6 +29,7 @@ export const QUOTE_FIELD_LABEL: Record<string, string> = {
   auction: 'Subasta',
   fob_or_msrp: 'FOB / compra',
   dealer_container: 'Contenedor (Tn)',
+  dealer_destination: 'Destino del transporte',
   crane: 'Grúa',
   transport: 'Transporte',
   commission: 'Comisión',

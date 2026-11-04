@@ -4,8 +4,10 @@ import type { DealerFormulaParams } from '@/features/configuracion/lib/quote-for
 
 import {
   computeDealerQuote,
+  dealerPairRows,
   dealerQuoteRow,
   defaultDealerInputs,
+  defaultDealerPairInputs,
 } from './build-quote-dealer'
 import {
   DEALER_PAIR_IDENTITY_COLUMNS,
@@ -129,15 +131,33 @@ describe('columnas de la pareja dealer', () => {
     },
   )
 
-  it('toda columna que la RPC escribe sale de dealerQuoteRow, salvo las que fija la action (plantilla) o llegan en P4 (destino)', () => {
-    const keys = new Set(rowKeys(20, null))
+  it('toda columna que la RPC escribe sale de dealerPairRows, salvo la plantilla, que fija la action', () => {
+    const rows = dealerPairRows(
+      { ...defaultDealerPairInputs(V1, RATES), dealer_price: 65000 },
+      { title: 'RAV4' },
+      { pairId: 'pair-1', destination: 'Miami' },
+    )
+    const keys = new Set(Object.keys(rows[20]))
     const written = [
       ...DEALER_PAIR_WRITTEN_SHARED_COLUMNS,
       ...DEALER_PAIR_PER_CONTAINER_COLUMNS,
     ] as string[]
     expect(written.filter((c) => !keys.has(c))).toEqual([
       'card_template_version_id',
-      'dealer_destination',
     ])
+  })
+
+  it('lo único que dealerPairRows suma a dealerQuoteRow es la pareja y el destino, y la pareja no se escribe por columna', () => {
+    const rows = dealerPairRows(
+      { ...defaultDealerPairInputs(V1, RATES), dealer_price: 65000 },
+      { title: 'RAV4' },
+      { pairId: 'pair-1', destination: null },
+    )
+    const base = new Set(rowKeys(20, null))
+    expect(
+      Object.keys(rows[20])
+        .filter((k) => !base.has(k))
+        .sort(),
+    ).toEqual(['dealer_destination', 'dealer_pair_id'])
   })
 })

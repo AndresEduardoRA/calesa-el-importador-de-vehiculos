@@ -52,6 +52,7 @@ export interface QuoteMiniDetailQuote {
    * vean con sus filas y no con las de subasta. */
   constants_snapshot?: QuoteDetail['constants_snapshot'] | undefined
   dealer_container?: number | null | undefined
+  dealer_destination?: string | null | undefined
   fees_percent?: number | undefined
   computed_fees?: number | null | undefined
   transfer_percent?: number | undefined
@@ -84,6 +85,7 @@ function breakdownSections(quote: QuoteMiniDetailQuote): AppraisalSection[] {
     return dealerAppraisalSections({
       constants_snapshot: quote.constants_snapshot ?? null,
       dealer_container: quote.dealer_container ?? null,
+      dealer_destination: quote.dealer_destination ?? null,
       auction: quote.auction ?? 0,
       fees_percent: quote.fees_percent ?? 0,
       computed_fees: quote.computed_fees ?? null,

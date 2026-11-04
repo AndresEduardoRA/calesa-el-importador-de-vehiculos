@@ -124,6 +124,7 @@ export type QuoteWithLinks = Omit<
     | 'office_vehicle_id'
     | 'dealer_container'
     | 'dealer_pair_id'
+    | 'dealer_destination'
     | 'status'
     | 'kind'
     | 'reference_url'

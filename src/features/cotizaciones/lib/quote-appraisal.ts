@@ -411,6 +411,7 @@ export function dealerAppraisalSections(
     QuoteDetail,
     | 'constants_snapshot'
     | 'dealer_container'
+    | 'dealer_destination'
     | 'auction'
     | 'fees_percent'
     | 'computed_fees'
@@ -445,7 +446,13 @@ export function dealerAppraisalSections(
           hint: pctLabel(quote.transfer_percent),
         },
         { label: 'Grúa', value: quote.crane },
-        { label: 'Transporte', value: quote.transport },
+        {
+          // El destino elegido en la tabla de tarifas (§4): sólo acá, no en la tarjeta ni en Compartir.
+          label: quote.dealer_destination
+            ? `Transporte · ${quote.dealer_destination}`
+            : 'Transporte',
+          value: quote.transport,
+        },
         ...(quote.hybrid_export_cost > 0
           ? [
               {

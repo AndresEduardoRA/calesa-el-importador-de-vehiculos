@@ -9,6 +9,10 @@ import {
   type QuoteComputed,
   type QuoteInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import {
+  DEALER_PAIR_PER_CONTAINER_COLUMNS,
+  DEALER_PAIR_WRITTEN_SHARED_COLUMNS,
+} from '@/features/cotizaciones/dealer/lib/dealer-pair-columns'
 
 /**
  * Motor de la Compra dealer USA (`import_source = 'dealer'`): un vehículo que
@@ -79,6 +83,24 @@ export interface DealerInputs {
   policy_storage: number
   /** Póliza manual (USD): reemplaza a la fórmula tal cual. `null` = fórmula. */
   policy_manual_usd: number | null
+}
+
+/**
+ * Los inputs de la PAREJA 20/40 Tn (docs/dealer-pareja.md §3.1): todo lo de
+ * `DealerInputs` menos lo que cambia con el contenedor, que lleva una celda por
+ * contenedor. El export híbrido es un solo switch para la pareja (§5): los dos
+ * `null` = apagado en las dos; los dos con valor = prendido, cada celda
+ * editable por separado. `dealerInputsOf` baja la pareja al motor de un
+ * contenedor.
+ */
+export interface DealerPairInputs extends Omit<
+  DealerInputs,
+  'container' | 'transport' | 'hybrid_export_cost'
+> {
+  transport_20: number
+  transport_40: number
+  hybrid_export_20: number | null
+  hybrid_export_40: number | null
 }
 
 export interface DealerComputed {
@@ -153,6 +175,51 @@ export function defaultDealerInputs(
     policy_sales_invoice: p.quote_policy_sales_invoice,
     policy_storage: p.quote_policy_storage,
     policy_manual_usd: null,
+  }
+}
+
+/**
+ * Valores por defecto del cotizador de la pareja: lo compartido sale de la
+ * fórmula, el transporte de cada contenedor es el suyo y el export híbrido
+ * arranca apagado (sólo suma si se enciende, o si lo trae el prefill).
+ */
+export function defaultDealerPairInputs(
+  p: DealerFormulaParams,
+  rates: QuoteRates,
+): DealerPairInputs {
+  const {
+    container: _container,
+    transport: _transport,
+    hybrid_export_cost: _hybrid,
+    ...shared
+  } = defaultDealerInputs(p, rates, 20)
+  return {
+    ...shared,
+    transport_20: p.quote_dealer_transport_20,
+    transport_40: p.quote_dealer_transport_40,
+    hybrid_export_20: null,
+    hybrid_export_40: null,
+  }
+}
+
+/** La pareja vista como el motor de UN contenedor (las celdas de ese contenedor
+ * pasan a `transport` y `hybrid_export_cost`). */
+export function dealerInputsOf(
+  pair: DealerPairInputs,
+  container: DealerContainer,
+): DealerInputs {
+  const {
+    transport_20,
+    transport_40,
+    hybrid_export_20,
+    hybrid_export_40,
+    ...shared
+  } = pair
+  return {
+    ...shared,
+    container,
+    transport: container === 20 ? transport_20 : transport_40,
+    hybrid_export_cost: container === 20 ? hybrid_export_20 : hybrid_export_40,
   }
 }
 
@@ -387,6 +454,112 @@ export function dealerQuoteError(
     return 'La póliza manual debe ser un número mayor o igual a 0.'
   }
   return null
+}
+
+/** Largo máximo del nombre del destino guardado (`dealer_destination`, §4). */
+export const DEALER_DESTINATION_MAX_LENGTH = 120
+
+/** El destino tal como se guarda: sin espacios sobrantes, y `null` si queda vacío. */
+export function normalizeDealerDestination(
+  destination: string | null | undefined,
+): string | null {
+  const t = (destination ?? '').trim()
+  return t === '' ? null : t
+}
+
+/**
+ * Lo que el servidor rechaza de una pareja antes de recalcular: la validación de
+ * `dealerQuoteError` sobre cada contenedor, que el switch de export híbrido sea
+ * uno solo (dos filas con snapshots distintos morirían en el commit con `23514`,
+ * sin un mensaje que alguien entienda) y el largo del destino. `null` = se puede
+ * guardar. El cliente usa la misma función para avisar sin ida y vuelta.
+ */
+export function dealerPairError(
+  pair: DealerPairInputs,
+  links: DealerLinks,
+  destination: string | null,
+): string | null {
+  if ((pair.hybrid_export_20 === null) !== (pair.hybrid_export_40 === null)) {
+    return 'El export híbrido es uno solo para la pareja: va en las dos versiones o en ninguna.'
+  }
+  for (const container of DEALER_CONTAINERS) {
+    const invalid = dealerQuoteError(dealerInputsOf(pair, container), links)
+    if (invalid) {
+      return invalid
+    }
+  }
+  if (
+    destination !== null &&
+    destination.length > DEALER_DESTINATION_MAX_LENGTH
+  ) {
+    return `El destino no puede pasar de ${DEALER_DESTINATION_MAX_LENGTH} caracteres.`
+  }
+  return null
+}
+
+/** Una fila de la pareja, sin `created_by` ni la plantilla: los fija la action. */
+export type DealerPairRow = Omit<TablesInsert<'quotes'>, 'created_by'>
+
+/**
+ * Las dos filas de `public.quotes` de una pareja: cada una es `dealerQuoteRow`
+ * de su contenedor (con su transporte, su export y los totales que salen de
+ * ellos) más `dealer_pair_id` y `dealer_destination`, iguales en las dos. Lo
+ * compartido sale igual en las dos porque el motor no lee el contenedor (§0,
+ * hecho 3); lo prueba el test. `pairId` lo genera la action una vez.
+ */
+export function dealerPairRows(
+  pair: DealerPairInputs,
+  links: DealerLinks,
+  { pairId, destination }: { pairId: string; destination: string | null },
+): Record<DealerContainer, DealerPairRow> {
+  const rowOf = (container: DealerContainer): DealerPairRow => {
+    const inputs = dealerInputsOf(pair, container)
+    return {
+      ...dealerQuoteRow(inputs, computeDealerQuote(inputs), links),
+      dealer_pair_id: pairId,
+      dealer_destination: destination,
+    }
+  }
+  return { 20: rowOf(20), 40: rowOf(40) }
+}
+
+/** Los argumentos jsonb de `update_dealer_quote_pair` (§3.3). */
+export interface DealerPairUpdateArgs {
+  /** Las columnas compartidas, iguales en las dos filas. */
+  shared: Record<string, Json>
+  /** `{"20": {…}, "40": {…}}`: transporte, export y los tres totales. */
+  perContainer: Record<'20' | '40', Record<string, Json>>
+}
+
+/**
+ * Los dos jsonb del RPC, armados con las listas de `dealer-pair-columns.ts` (no
+ * copiadas: el RPC valida con `22023` que lleguen EXACTAMENTE esas claves). Una
+ * columna sin valor viaja `null`, no ausente: `JSON.stringify` descarta
+ * `undefined` y el RPC rechazaría el argumento incompleto. `cardTemplateVersionId`
+ * la fija la action, igual que en el alta.
+ */
+export function dealerPairUpdateArgs(
+  rows: Record<DealerContainer, DealerPairRow>,
+  { cardTemplateVersionId }: { cardTemplateVersionId: string | null },
+): DealerPairUpdateArgs {
+  const pick = (
+    row: Record<string, unknown>,
+    columns: readonly string[],
+  ): Record<string, Json> =>
+    Object.fromEntries(
+      columns.map((c) => [c, (row[c] ?? null) as Json] as const),
+    )
+  const shared = {
+    ...rows[20],
+    card_template_version_id: cardTemplateVersionId,
+  }
+  return {
+    shared: pick(shared, DEALER_PAIR_WRITTEN_SHARED_COLUMNS),
+    perContainer: {
+      '20': pick(rows[20], DEALER_PAIR_PER_CONTAINER_COLUMNS),
+      '40': pick(rows[40], DEALER_PAIR_PER_CONTAINER_COLUMNS),
+    },
+  }
 }
 
 /**

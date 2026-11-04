@@ -12,11 +12,22 @@ import {
 import {
   computeDealerQuote,
   dealerContainerDefaults,
+  dealerInputsOf,
+  dealerPairError,
+  dealerPairRows,
+  dealerPairUpdateArgs,
   dealerQuoteError,
   dealerQuoteRow,
   defaultDealerInputs,
+  defaultDealerPairInputs,
+  normalizeDealerDestination,
   type DealerInputs,
+  type DealerPairInputs,
 } from './build-quote-dealer'
+import {
+  DEALER_PAIR_PER_CONTAINER_COLUMNS,
+  DEALER_PAIR_WRITTEN_SHARED_COLUMNS,
+} from './dealer-pair-columns'
 
 /** La v1 publicada (migración 20261030120000 y su espejo en el seed). */
 const V1: DealerFormulaParams = {
@@ -334,5 +345,279 @@ describe('dealerQuoteError', () => {
     expect(
       dealerQuoteError({ ...ok, policy_manual_usd: null }, links),
     ).toBeNull()
+  })
+})
+
+describe('la pareja 20/40 Tn', () => {
+  const links = {
+    title: 'Toyota RAV4 2024 (dealer Miami)',
+    lead_id: 'lead-1',
+    exchange_mode: 'blue' as const,
+    show_bob: true,
+    formula_version_id: 'v1',
+  }
+  const PAIR_ID = '11111111-1111-4111-8111-111111111111'
+
+  /** La pareja con el export prendido (1.200 / 600 de la v1), como en los dorados. */
+  function pair(over: Partial<DealerPairInputs> = {}): DealerPairInputs {
+    return {
+      ...defaultDealerPairInputs(V1, RATES),
+      hybrid_export_20: 1200,
+      hybrid_export_40: 600,
+      ...over,
+    }
+  }
+  const rowsOf = (p: DealerPairInputs, destination: string | null = null) =>
+    dealerPairRows(p, links, { pairId: PAIR_ID, destination })
+
+  describe('los dos dorados del Excel salen de entradas distintas: cada uno es su propia pareja', () => {
+    it('pareja A (dealer 65.000, póliza 23.000): el total de la de 20 Tn es 109.600', () => {
+      const rows = rowsOf(
+        pair({ dealer_price: 65000, policy_manual_usd: 23000 }),
+      )
+      expect(rows[20]).toMatchObject({
+        dealer_container: 20,
+        transport: 9000,
+        hybrid_export_cost: 1200,
+        computed_total_usd_blue: 109600,
+        computed_total_usd: 110460,
+        computed_total_bob: 1348078,
+      })
+      // La de 40 Tn de la MISMA pareja: 5.300 de transporte y 600 de export.
+      // 83.160 al paralelo + 23.000 al oficial = 106.160; en paralelo 105.300.
+      expect(rows[40]).toMatchObject({
+        dealer_container: 40,
+        transport: 5300,
+        hybrid_export_cost: 600,
+        computed_total_usd: 106160,
+        computed_total_usd_blue: 105300,
+      })
+    })
+
+    it('pareja B (dealer 36.000, póliza 14.000): el total de la de 40 Tn es 63.460', () => {
+      const rows = rowsOf(
+        pair({ dealer_price: 36000, policy_manual_usd: 14000 }),
+      )
+      expect(rows[40]).toMatchObject({
+        dealer_container: 40,
+        transport: 5300,
+        hybrid_export_cost: 600,
+        computed_total_usd_blue: 63460,
+        computed_total_usd: 63984,
+        computed_total_bob: 780563.2,
+      })
+      // La de 20 Tn de esa pareja: 54.284 + 14.000 = 68.284 (paralelo 67.760).
+      expect(rows[20]).toMatchObject({
+        dealer_container: 20,
+        transport: 9000,
+        hybrid_export_cost: 1200,
+        computed_total_usd: 68284,
+        computed_total_usd_blue: 67760,
+      })
+    })
+  })
+
+  it('cada fila es la de dealerQuoteRow de su contenedor, con la pareja y el destino', () => {
+    const p = pair({ dealer_price: 65000, policy_manual_usd: 23000 })
+    const rows = rowsOf(p, 'Miami')
+    for (const container of [20, 40] as const) {
+      const inputs = dealerInputsOf(p, container)
+      expect(rows[container]).toEqual({
+        ...dealerQuoteRow(inputs, computeDealerQuote(inputs), links),
+        dealer_pair_id: PAIR_ID,
+        dealer_destination: 'Miami',
+      })
+    }
+  })
+
+  it('lo compartido sale IGUAL en las dos filas y sólo difieren transporte, export y totales', () => {
+    // Con póliza por fórmula: los impuestos y la póliza (compartidos) son números reales.
+    const rows = rowsOf(
+      pair({ dealer_price: 52000, table_value: 41000 }),
+      'Houston',
+    )
+    expect(rows[20].computed_tax_total).toBeGreaterThan(0)
+    for (const column of DEALER_PAIR_WRITTEN_SHARED_COLUMNS) {
+      if (column === 'card_template_version_id') {
+        continue // lo fija la action, no la función pura
+      }
+      const [a, b] = [rows[20], rows[40]].map(
+        (r) => (r as Record<string, unknown>)[column],
+      )
+      expect(a, column).toEqual(b)
+    }
+    const differing = (Object.keys(rows[20]) as (keyof (typeof rows)[20])[])
+      .filter(
+        (k) => JSON.stringify(rows[20][k]) !== JSON.stringify(rows[40][k]),
+      )
+      .sort()
+    expect(differing).toEqual(
+      [...DEALER_PAIR_PER_CONTAINER_COLUMNS, 'dealer_container'].sort(),
+    )
+  })
+
+  it('export apagado: las dos filas sin export y con la bandera en los dos snapshots', () => {
+    const rows = rowsOf(
+      pair({
+        dealer_price: 65000,
+        policy_manual_usd: 23000,
+        hybrid_export_20: null,
+        hybrid_export_40: null,
+      }),
+    )
+    for (const container of [20, 40] as const) {
+      expect(rows[container].hybrid_export_cost).toBe(0)
+      expect(rows[container].constants_snapshot).toMatchObject({
+        hybrid_export_removed: true,
+      })
+    }
+    // Quitarlo en 20 Tn baja exactamente 1.200 dólares: 108.400.
+    expect(rows[20].computed_total_usd_blue).toBe(108400)
+  })
+
+  it('export prendido: cada celda se edita por separado y el snapshot no lleva la bandera', () => {
+    const rows = rowsOf(
+      pair({
+        dealer_price: 65000,
+        hybrid_export_20: 1500,
+        hybrid_export_40: 650,
+      }),
+    )
+    expect(rows[20].hybrid_export_cost).toBe(1500)
+    expect(rows[40].hybrid_export_cost).toBe(650)
+    expect(rows[20].constants_snapshot).not.toHaveProperty(
+      'hybrid_export_removed',
+    )
+  })
+
+  it('dealerInputsOf baja la pareja al motor de cada contenedor', () => {
+    const p = pair({ transport_20: 9600, transport_40: 5800 })
+    expect(dealerInputsOf(p, 20)).toMatchObject({
+      container: 20,
+      transport: 9600,
+      hybrid_export_cost: 1200,
+    })
+    expect(dealerInputsOf(p, 40)).toMatchObject({
+      container: 40,
+      transport: 5800,
+      hybrid_export_cost: 600,
+    })
+    // Lo compartido es el mismo objeto de valores, y no se cuela ninguna celda por contenedor.
+    expect(dealerInputsOf(p, 20)).not.toHaveProperty('transport_20')
+  })
+
+  it('los defaults de la pareja: transporte de cada contenedor y export apagado', () => {
+    const d = defaultDealerPairInputs(V1, RATES)
+    expect(d).toMatchObject({
+      transport_20: 9000,
+      transport_40: 5300,
+      hybrid_export_20: null,
+      hybrid_export_40: null,
+      fees_percent: 0.1,
+    })
+    expect(d).not.toHaveProperty('container')
+  })
+
+  describe('dealerPairUpdateArgs (los dos jsonb del RPC)', () => {
+    const rows = rowsOf(
+      pair({ dealer_price: 65000, policy_manual_usd: 23000 }),
+      'Miami',
+    )
+    const args = dealerPairUpdateArgs(rows, { cardTemplateVersionId: 'tpl-1' })
+
+    it('las claves son EXACTAMENTE las de las constantes (el RPC rechaza otra cosa con 22023)', () => {
+      expect(Object.keys(args.shared).sort()).toEqual(
+        [...DEALER_PAIR_WRITTEN_SHARED_COLUMNS].sort(),
+      )
+      expect(Object.keys(args.perContainer).sort()).toEqual(['20', '40'])
+      for (const c of ['20', '40'] as const) {
+        expect(Object.keys(args.perContainer[c]).sort()).toEqual(
+          [...DEALER_PAIR_PER_CONTAINER_COLUMNS].sort(),
+        )
+      }
+    })
+
+    it('lleva los valores de cada fila, la plantilla y el destino; lo ausente viaja null, nunca omitido', () => {
+      expect(args.shared).toMatchObject({
+        title: links.title,
+        auction: 65000,
+        card_template_version_id: 'tpl-1',
+        dealer_destination: 'Miami',
+        // Con póliza manual los impuestos son NULL: tienen que llegar como null.
+        computed_cif: null,
+        special_usa_account: null,
+      })
+      expect(args.perContainer['20']).toMatchObject({
+        transport: 9000,
+        computed_total_usd_blue: 109600,
+      })
+      expect(args.perContainer['40']).toMatchObject({
+        transport: 5300,
+        hybrid_export_cost: 600,
+      })
+      // Sobrevive a JSON: ninguna clave desaparece.
+      const wire = JSON.parse(JSON.stringify(args)) as typeof args
+      expect(Object.keys(wire.shared).length).toBe(
+        DEALER_PAIR_WRITTEN_SHARED_COLUMNS.length,
+      )
+    })
+
+    it('sin plantilla publicada, card_template_version_id viaja null', () => {
+      expect(
+        dealerPairUpdateArgs(rows, { cardTemplateVersionId: null }).shared
+          .card_template_version_id,
+      ).toBeNull()
+    })
+  })
+
+  describe('dealerPairError', () => {
+    const ok = pair({ dealer_price: 65000 })
+
+    it('acepta una pareja completa, con o sin destino', () => {
+      expect(dealerPairError(ok, links, null)).toBeNull()
+      expect(dealerPairError(ok, links, 'Miami')).toBeNull()
+    })
+
+    it('valida cada contenedor: un transporte negativo en 40 Tn se rechaza', () => {
+      expect(dealerPairError({ ...ok, transport_40: -1 }, links, null)).toMatch(
+        /montos/,
+      )
+      expect(dealerPairError({ ...ok, transport_20: -1 }, links, null)).toMatch(
+        /montos/,
+      )
+    })
+
+    it('el export es uno solo: una celda con valor y la otra apagada se rechaza', () => {
+      expect(
+        dealerPairError({ ...ok, hybrid_export_40: null }, links, null),
+      ).toMatch(/uno solo/)
+      expect(
+        dealerPairError(
+          { ...ok, hybrid_export_20: null, hybrid_export_40: null },
+          links,
+          null,
+        ),
+      ).toBeNull()
+    })
+
+    it('hereda las reglas de una dealer: título, precio del dealer', () => {
+      expect(dealerPairError(ok, { title: ' ' }, null)).toMatch(/título/)
+      expect(dealerPairError({ ...ok, dealer_price: 0 }, links, null)).toMatch(
+        /precio del dealer/,
+      )
+    })
+
+    it('acota el largo del destino', () => {
+      expect(dealerPairError(ok, links, 'x'.repeat(120))).toBeNull()
+      expect(dealerPairError(ok, links, 'x'.repeat(121))).toMatch(/destino/)
+    })
+  })
+
+  it('normalizeDealerDestination: sin espacios sobrantes y vacío = null', () => {
+    expect(normalizeDealerDestination('  Miami ')).toBe('Miami')
+    expect(normalizeDealerDestination('   ')).toBeNull()
+    expect(normalizeDealerDestination('')).toBeNull()
+    expect(normalizeDealerDestination(null)).toBeNull()
+    expect(normalizeDealerDestination(undefined)).toBeNull()
   })
 })

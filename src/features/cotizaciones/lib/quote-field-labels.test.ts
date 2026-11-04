@@ -23,6 +23,12 @@ describe('quoteFieldLabel', () => {
     )
   })
 
+  it('el destino del transporte de la pareja tiene su rótulo (Revisiones)', () => {
+    expect(quoteFieldLabel('dealer_destination', 'dealer')).toBe(
+      'Destino del transporte',
+    )
+  })
+
   it('una columna sin rótulo se muestra con su nombre crudo', () => {
     expect(quoteFieldLabel('columna_nueva', 'dealer')).toBe('columna_nueva')
   })
