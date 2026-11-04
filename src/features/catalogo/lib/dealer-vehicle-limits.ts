@@ -27,3 +27,6 @@ export const DEALER_VEHICLE_TYPES = [
 ] as const
 
 export type DealerVehicleType = (typeof DEALER_VEHICLE_TYPES)[number]
+
+/** El piso de la búsqueda: con 1 o 2 letras la RPC devuelve nada y la pantalla ni consulta. */
+export const DEALER_VEHICLES_MIN_SEARCH = 3

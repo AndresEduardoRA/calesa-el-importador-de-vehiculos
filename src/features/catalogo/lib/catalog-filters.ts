@@ -70,6 +70,34 @@ export function buildOfficeFilterGroups(): FilterGroupDef[] {
   ]
 }
 
+/**
+ * Dealer: sólo el estado (Activas · Archivadas · Todas), el `p_status` de la RPC.
+ * Sin faceta de marca (la de China lee las últimas 2000 filas, un corte
+ * silencioso: el buscador ya encuentra por marca) y sin filtro de tipo (la RPC
+ * no lo tiene: filtrar una página ya paginada escondería fichas sin avisar).
+ */
+export function buildDealerFilterGroups(): FilterGroupDef[] {
+  return [
+    {
+      id: 'estado',
+      label: 'Estado',
+      defaultOpen: true,
+      fields: [
+        {
+          kind: 'single',
+          label: 'Estado',
+          param: CATALOG_FILTER_PARAMS.status,
+          options: [
+            { value: 'active', label: 'Activas' },
+            { value: 'archived', label: 'Archivadas' },
+            { value: 'all', label: 'Todas' },
+          ],
+        },
+      ],
+    },
+  ]
+}
+
 /** Filtros de ficha técnica China ya normalizados desde la URL. */
 export interface ChinaFilters {
   categoryId: string
