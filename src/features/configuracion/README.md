@@ -44,7 +44,7 @@ disparador tras `canEdit`). Esta feature sigue siendo dueña de las
 `transport_rates` sirve a cuatro rutas (`usa_chile`, `usa_bolivia`, `china` y
 `dealer`). Las tres primeras guardan `office_price`/`client_price` por categoría
 de vehículo; `dealer` guarda un destino (`category`) con `price_20` y `price_40`
-(precio por contenedor de 20 y 40 Tn, `NULL` = sin precio). Un CHECK obliga a
+(precio por contenedor de 20 y 40 pies, `NULL` = sin precio). Un CHECK obliga a
 que una fila sea de un solo tipo, y `TransportRateInput` suma `price_20?`/
 `price_40?`: `createTransportRate`/`updateTransportRate` los escriben sólo si
 vienen, así que el payload de USA y China no cambia. La RLS no mira la ruta:

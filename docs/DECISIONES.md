@@ -13235,3 +13235,7 @@ Las tres variantes juntas dejaron 43 errores de upstream en Kong (todos de A y B
 2. **~45 `count: 'exact'` por render de `/configuracion/flujos`.** Siguen siendo un conteo por estado/tipo, en paralelo. Ya no rompen conexiones, pero siguen siendo ~45 viajes a PostgREST por render. No se tocó la cantidad.
 
 Sin cobertura e2e hoy (sólo tests unitarios con cliente falso): puertos, artículos/testimonios/categorías de la web, cola web, plantillas de tarjeta, precios públicos, agenda y contactos (empresas).
+
+## 2026-11-04 — El contenedor de Compra dealer USA se muestra en pies
+
+El contenedor se muestra en pies («20 pies», «40 pies», «20/40 pies»); los identificadores siguen con 20/40 (`transport_20`, `price_40`, `hybrid_export_20`, `DEALER_CONTAINERS`, `quote_dealer_*`, `dealer_container`). Sólo cambia texto visible; ningún cálculo. En la base, `20261104140000_contenedor_en_pies.sql` reemplaza el texto de las plantillas de tarjeta dealer, la nota de la fórmula inicial y los dos mensajes de `delete_quote`. Los documentos de diseño (`docs/dealer-pareja.md`) conservan «Tn» a propósito: son el registro de cómo se decidió.

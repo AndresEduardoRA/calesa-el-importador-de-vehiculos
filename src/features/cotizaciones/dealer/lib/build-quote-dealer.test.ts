@@ -68,7 +68,7 @@ function quote(
 }
 
 describe('Compra dealer USA — los dorados del Excel (TCO 11,84 · TCP 12,30)', () => {
-  it('20 Tn, dealer 65.000, póliza 23.000 → 109.600', () => {
+  it('20 pies, dealer 65.000, póliza 23.000 → 109.600', () => {
     const c = computeDealerQuote(
       quote(20, { dealer_price: 65000, policy_manual_usd: 23000 }),
     )
@@ -84,7 +84,7 @@ describe('Compra dealer USA — los dorados del Excel (TCO 11,84 · TCP 12,30)',
     expect(c.total_usd).toBe(110460)
   })
 
-  it('40 Tn, dealer 36.000, póliza 14.000 → 63.460', () => {
+  it('40 pies, dealer 36.000, póliza 14.000 → 63.460', () => {
     const c = computeDealerQuote(
       quote(40, { dealer_price: 36000, policy_manual_usd: 14000 }),
     )
@@ -101,7 +101,7 @@ describe('Compra dealer USA — los dorados del Excel (TCO 11,84 · TCP 12,30)',
 })
 
 describe('contenedor', () => {
-  it('20 Tn: transporte 9.000 y export 1.200; 40 Tn: 5.300 y 600', () => {
+  it('20 pies: transporte 9.000 y export 1.200; 40 pies: 5.300 y 600', () => {
     expect(dealerContainerDefaults(V1, 20)).toEqual({
       transport: 9000,
       hybrid_export_cost: 1200,
@@ -136,7 +136,7 @@ describe('contenedor', () => {
 })
 
 describe('export híbrido', () => {
-  it('quitarlo en 20 Tn baja exactamente 1.200 dólares: 108.400', () => {
+  it('quitarlo en 20 pies baja exactamente 1.200 dólares: 108.400', () => {
     const c = computeDealerQuote(
       quote(20, {
         dealer_price: 65000,
@@ -349,7 +349,7 @@ describe('dealerQuoteError', () => {
   })
 })
 
-describe('la pareja 20/40 Tn', () => {
+describe('la pareja 20/40 pies', () => {
   const links = {
     title: 'Toyota RAV4 2024 (dealer Miami)',
     lead_id: 'lead-1',
@@ -372,7 +372,7 @@ describe('la pareja 20/40 Tn', () => {
     dealerPairRows(p, links, { pairId: PAIR_ID, destination })
 
   describe('los dos dorados del Excel salen de entradas distintas: cada uno es su propia pareja', () => {
-    it('pareja A (dealer 65.000, póliza 23.000): el total de la de 20 Tn es 109.600', () => {
+    it('pareja A (dealer 65.000, póliza 23.000): el total de la de 20 pies es 109.600', () => {
       const rows = rowsOf(
         pair({ dealer_price: 65000, policy_manual_usd: 23000 }),
       )
@@ -384,7 +384,7 @@ describe('la pareja 20/40 Tn', () => {
         computed_total_usd: 110460,
         computed_total_bob: 1348078,
       })
-      // La de 40 Tn de la MISMA pareja: 5.300 de transporte y 600 de export.
+      // La de 40 pies de la MISMA pareja: 5.300 de transporte y 600 de export.
       // 83.160 al paralelo + 23.000 al oficial = 106.160; en paralelo 105.300.
       expect(rows[40]).toMatchObject({
         dealer_container: 40,
@@ -395,7 +395,7 @@ describe('la pareja 20/40 Tn', () => {
       })
     })
 
-    it('pareja B (dealer 36.000, póliza 14.000): el total de la de 40 Tn es 63.460', () => {
+    it('pareja B (dealer 36.000, póliza 14.000): el total de la de 40 pies es 63.460', () => {
       const rows = rowsOf(
         pair({ dealer_price: 36000, policy_manual_usd: 14000 }),
       )
@@ -407,7 +407,7 @@ describe('la pareja 20/40 Tn', () => {
         computed_total_usd: 63984,
         computed_total_bob: 780563.2,
       })
-      // La de 20 Tn de esa pareja: 54.284 + 14.000 = 68.284 (paralelo 67.760).
+      // La de 20 pies de esa pareja: 54.284 + 14.000 = 68.284 (paralelo 67.760).
       expect(rows[20]).toMatchObject({
         dealer_container: 20,
         transport: 9000,
@@ -472,7 +472,7 @@ describe('la pareja 20/40 Tn', () => {
         hybrid_export_removed: true,
       })
     }
-    // Quitarlo en 20 Tn baja exactamente 1.200 dólares: 108.400.
+    // Quitarlo en 20 pies baja exactamente 1.200 dólares: 108.400.
     expect(rows[20].computed_total_usd_blue).toBe(108400)
   })
 
@@ -579,7 +579,7 @@ describe('la pareja 20/40 Tn', () => {
       expect(dealerPairError(ok, links, 'Miami')).toBeNull()
     })
 
-    it('valida cada contenedor: un transporte negativo en 40 Tn se rechaza', () => {
+    it('valida cada contenedor: un transporte negativo en 40 pies se rechaza', () => {
       expect(dealerPairError({ ...ok, transport_40: -1 }, links, null)).toMatch(
         /montos/,
       )

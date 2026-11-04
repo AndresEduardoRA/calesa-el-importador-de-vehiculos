@@ -16,7 +16,7 @@ import {
 } from './catalog'
 
 /**
- * La pareja 20/40 Tn de la Compra dealer USA, parte P1 (docs/dealer-pareja.md
+ * La pareja 20/40 pies de la Compra dealer USA, parte P1 (docs/dealer-pareja.md
  * §1, §1.2, §3.3, §8 y §11). Dos capas, como `trash-triggers`:
  *
  *  1. El TEXTO: las listas de columnas del trigger y de la RPC son las de
@@ -443,10 +443,10 @@ describe('borrar e invalidar van con la pareja junta', () => {
   it('los frenos de siempre miran las dos filas y nombran el contenedor que frena', () => {
     const p = dealerPairProbe()
     expect(p.cases['deleteQuote/chatBlocks40']?.message).toBe(
-      'No se puede eliminar una cotización referenciada en un chat (la de 40 Tn).',
+      'No se puede eliminar una cotización referenciada en un chat (la de 40 pies).',
     )
     expect(p.cases['deleteQuote/invoiceBlocks20']?.message).toBe(
-      'No se puede eliminar una cotización con comprobantes emitidos (la de 20 Tn).',
+      'No se puede eliminar una cotización con comprobantes emitidos (la de 20 pies).',
     )
     // Frenada, la pareja queda entera.
     expect(p.pairs['p5/afterBlocked']?.map((r) => r.container)).toEqual([

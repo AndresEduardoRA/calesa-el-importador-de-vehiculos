@@ -54,13 +54,13 @@ describe('buildShareDealerPair', () => {
     expect(
       pair?.versions.map((v) => [v.label, v.quote.id, v.exportData.quoteId]),
     ).toEqual([
-      ['20 Tn', 'q20', 'q20'],
-      ['40 Tn', 'q40', 'q40'],
+      ['20 pies', 'q20', 'q20'],
+      ['40 pies', 'q40', 'q40'],
     ])
-    expect(pair?.bothLabel).toBe('20 y 40 Tn')
+    expect(pair?.bothLabel).toBe('20 y 40 pies')
     expect(pair?.bothSummary.sections?.map((s) => s.heading)).toEqual([
-      '1 VEHÍCULO CONTENEDOR DE 20 TN',
-      '2 VEHÍCULOS CONTENEDOR DE 40 TN',
+      '1 VEHÍCULO CONTENEDOR DE 20 PIES',
+      '2 VEHÍCULOS CONTENEDOR DE 40 PIES',
     ])
   })
 
@@ -74,7 +74,7 @@ describe('buildShareDealerPair', () => {
     const pair = pairOf(open, dealer('q40', 40))
     const sibling = pair?.versions[1].quote
     expect(sibling?.linkedVehicle).toBeNull()
-    expect(sibling?.summary?.heading).toBe('2 VEHÍCULOS CONTENEDOR DE 40 TN')
+    expect(sibling?.summary?.heading).toBe('2 VEHÍCULOS CONTENEDOR DE 40 PIES')
     // La abierta se pasa tal cual (ya viene con lo suyo).
     expect(pair?.versions[0].quote).toBe(open)
   })

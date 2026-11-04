@@ -33,7 +33,7 @@ const ACTIVE_COL = 'bg-(--color-copper)/10'
 
 /**
  * Qué hace un clic en la tabla. En la PAREJA (el cotizador de alta y su edición)
- * la fila entera es el botón: aplica el precio de 20 Tn y el de 40 Tn y guarda
+ * la fila entera es el botón: aplica el precio de 20 pies y el de 40 pies y guarda
  * el destino (docs/dealer-pareja.md §4). En una dealer SUELTA se conserva el
  * comportamiento de siempre: un clic en el precio del contenedor que se cotiza.
  */
@@ -62,7 +62,7 @@ export function missingPairPrices(
     ...(rate.price_40 === null ? ['40'] : []),
   ]
   return missing.length > 0
-    ? `Falta el precio de ${missing.join(' y ')} Tn`
+    ? `Falta el precio de ${missing.join(' y ')} pies`
     : null
 }
 
@@ -88,8 +88,8 @@ function toPrice(v: string): number | null {
 }
 
 /**
- * Tabla de destinos de la ruta `dealer`: un precio para el contenedor de 20 Tn
- * y otro para el de 40 Tn. Propia de dealer, no `TransportRatesTable`: aquella
+ * Tabla de destinos de la ruta `dealer`: un precio para el contenedor de 20 pies
+ * y otro para el de 40 pies. Propia de dealer, no `TransportRatesTable`: aquella
  * alterna UNA columna oficina/cliente y arrastra el editor de carrocerías y los
  * avisos de mapeo, que no tienen sentido para un destino.
  *
@@ -196,7 +196,7 @@ export function TransportRatesDealerTable({
           return (
             <td key={c} colSpan={c === 40 ? 2 : 1} className="px-2 pt-2 pb-1">
               <input
-                aria-label={`Precio ${c} Tn`}
+                aria-label={`Precio ${c} pies`}
                 className={cn(editInput, 'min-w-14 text-right')}
                 type="number"
                 min="0"
@@ -303,7 +303,7 @@ export function TransportRatesDealerTable({
                     c === container && ACTIVE_COL,
                   )}
                 >
-                  {c} Tn
+                  {c} pies
                 </th>
               ))}
               {canEdit && <th className={cn(thCls, 'w-16')} />}
@@ -358,7 +358,7 @@ export function TransportRatesDealerTable({
                         aria-label={
                           unavailable
                             ? `${row.category}: ${unavailable.toLowerCase()}`
-                            : `Aplicar ${row.category}: 20 Tn ${fmtUsd(price_20 ?? 0)} · 40 Tn ${fmtUsd(price_40 ?? 0)}`
+                            : `Aplicar ${row.category}: 20 pies ${fmtUsd(price_20 ?? 0)} · 40 pies ${fmtUsd(price_40 ?? 0)}`
                         }
                         className="block w-full text-left disabled:cursor-not-allowed"
                       >
@@ -445,12 +445,12 @@ export function TransportRatesDealerTable({
                             disabled
                             title={
                               row.is_active
-                                ? `Sin precio para ${c} Tn`
+                                ? `Sin precio para ${c} pies`
                                 : 'Destino inactivo'
                             }
                             aria-label={`${row.category}: ${
                               row.is_active
-                                ? `sin precio para ${c} Tn`
+                                ? `sin precio para ${c} pies`
                                 : 'destino inactivo'
                             }`}
                             className="cursor-not-allowed rounded px-1.5 py-0.5 text-xs font-normal text-(--color-ink-faint)"

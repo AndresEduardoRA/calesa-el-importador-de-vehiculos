@@ -174,8 +174,8 @@ describe('la tarjeta de una compra dealer', () => {
   })
 
   it('el título del contenedor', () => {
-    expect(dealerContainerTitle(20)).toBe('1 VEHÍCULO CONTENEDOR DE 20 TN')
-    expect(dealerContainerTitle(40)).toBe('2 VEHÍCULOS CONTENEDOR DE 40 TN')
+    expect(dealerContainerTitle(20)).toBe('1 VEHÍCULO CONTENEDOR DE 20 PIES')
+    expect(dealerContainerTitle(40)).toBe('2 VEHÍCULOS CONTENEDOR DE 40 PIES')
   })
 })
 
@@ -192,7 +192,7 @@ describe('el texto de Compartir sin vehículo', () => {
     )
     expect(text.split('\n')).toEqual([
       '2025 Toyota Corolla',
-      '1 VEHÍCULO CONTENEDOR DE 20 TN',
+      '1 VEHÍCULO CONTENEDOR DE 20 PIES',
       'Precio Dealer: $65,000',
       'Fees y/o tax: $6,500',
       'Transferencia a USA: $2,860',
@@ -223,7 +223,7 @@ describe('el texto de Compartir sin vehículo', () => {
         exchangeMode: 'blue',
       }),
     )
-    expect(summary.heading).toBe('2 VEHÍCULOS CONTENEDOR DE 40 TN')
+    expect(summary.heading).toBe('2 VEHÍCULOS CONTENEDOR DE 40 PIES')
     expect(summary.lines.join('\n')).not.toContain('Export')
   })
 })
@@ -240,7 +240,7 @@ const real40: DealerInputs = {
   policy_manual_usd: 23000,
 }
 
-/** El 40 Tn dorado del Excel (63.460): póliza manual 14.000, la misma forma que el 20 dorado. */
+/** El 40 pies dorado del Excel (63.460): póliza manual 14.000, la misma forma que el 20 dorado. */
 const goldenManual40: DealerInputs = {
   ...defaultDealerInputs(PARAMS, RATES, 40),
   dealer_price: 36000,
@@ -249,7 +249,7 @@ const goldenManual40: DealerInputs = {
 
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`
 
-describe('el texto de Compartir de la pareja 20/40 Tn', () => {
+describe('el texto de Compartir de la pareja 20/40 pies', () => {
   it('lo común una vez y un bloque por contenedor, el de 20 primero', () => {
     const total40 = computeDealerQuote(real40).total_usd_blue
     const summary = dealerPairShareSummaryOf(
@@ -276,12 +276,12 @@ describe('el texto de Compartir de la pareja 20/40 Tn', () => {
       'Documentación de ingreso: $700',
       'Nacionalización: $23,000',
       '',
-      '1 VEHÍCULO CONTENEDOR DE 20 TN',
+      '1 VEHÍCULO CONTENEDOR DE 20 PIES',
       'Export. Hybrid o Electric: $1,200',
       'Transporte: $9,000',
       'TOTAL DÓLARES (APROX.): $109,600',
       '',
-      '2 VEHÍCULOS CONTENEDOR DE 40 TN',
+      '2 VEHÍCULOS CONTENEDOR DE 40 PIES',
       'Export. Hybrid o Electric: $600',
       'Transporte: $5,300',
       `TOTAL DÓLARES (APROX.): ${usd(total40)}`,
@@ -383,7 +383,7 @@ describe('«Cotizar de nuevo» y Editar', () => {
       [20, 'póliza manual', golden20],
       [40, 'póliza por fórmula y sin export híbrido', golden40],
     ] as const)(
-      '%i Tn, %s: reproduce los inputs y el mismo total',
+      '%i pies, %s: reproduce los inputs y el mismo total',
       (container, _label, inputs) => {
         const quote = quoteOf(inputs)
         const params = buildDealerPrefillParams(

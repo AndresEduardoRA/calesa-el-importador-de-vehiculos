@@ -753,14 +753,14 @@ describe('toQuoteCardVM — la pareja dealer 20/40', () => {
 
   it('el chip de contenedor sale en toda dealer (en pareja o suelta) y en ningún otro origen', () => {
     expect(toQuoteCardVM(dealer(), baseCtx()).identity.dealerContainer).toBe(
-      '20 Tn',
+      '20 pies',
     )
     expect(
       toQuoteCardVM(
         dealer({ dealer_container: 40, dealer_pair_id: null }),
         baseCtx(),
       ).identity.dealerContainer,
-    ).toBe('40 Tn')
+    ).toBe('40 pies')
     expect(
       toQuoteCardVM(baseQuote(), baseCtx()).identity.dealerContainer,
     ).toBeNull()
@@ -779,7 +779,7 @@ describe('toQuoteCardVM — la pareja dealer 20/40', () => {
     )
     expect(official.siblings.pair).toEqual({
       id: 'quote-40',
-      containerLabel: '40 Tn',
+      containerLabel: '40 pies',
       amountUsd: 18000,
     })
     const blue = toQuoteCardVM(

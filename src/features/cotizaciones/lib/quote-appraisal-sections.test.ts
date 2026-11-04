@@ -75,7 +75,7 @@ describe('dealerAppraisalSections', () => {
       computed_policy: null,
     })
     expect(sections.map((s) => s.title)).toEqual([
-      'Lado Estados Unidos · 20 Tn (al paralelo)',
+      'Lado Estados Unidos · 20 pies (al paralelo)',
       'Nacionalización (al oficial)',
     ])
     expect(sections[0]?.items.map((i) => i.label)).toEqual([

@@ -11,7 +11,7 @@ import {
 } from './fixtures/db'
 
 /**
- * La pareja 20/40 Tn de Compra dealer USA en el listado, el drawer y la ficha del lead
+ * La pareja 20/40 pies de Compra dealer USA en el listado, el drawer y la ficha del lead
  * (docs/dealer-pareja.md §6, §8 y §11 P2).
  *
  * La pantalla no crea parejas hasta P4: todo se prueba con parejas sembradas por SQL, cada una en
@@ -34,14 +34,14 @@ function cards(page: Page): Locator {
   return page.getByRole('button').filter({ hasText: DEALER_PAIR_PREFIX })
 }
 
-/** La tarjeta de un título y contenedor: el chip «20 Tn»/«40 Tn» es un `badge` que dice sólo eso. */
+/** La tarjeta de un título y contenedor: el chip «20 pies»/«40 pies» es un `badge` que dice sólo eso. */
 function cardOf(page: Page, title: string, container: 20 | 40): Locator {
   return page
     .getByRole('button')
     .filter({ hasText: title })
     .filter({
       has: page.locator('span.badge', {
-        hasText: new RegExp(`^${container} Tn$`),
+        hasText: new RegExp(`^${container} pies$`),
       }),
     })
 }
@@ -102,17 +102,17 @@ test.describe('el corte de página no parte una pareja', () => {
       await expect(
         cards(page)
           .nth(0)
-          .locator('span.badge', { hasText: /^20 Tn$/ }),
+          .locator('span.badge', { hasText: /^20 pies$/ }),
       ).toBeVisible()
       await expect(cards(page).nth(1)).toContainText(title)
       await expect(
         cards(page)
           .nth(1)
-          .locator('span.badge', { hasText: /^40 Tn$/ }),
+          .locator('span.badge', { hasText: /^40 pies$/ }),
       ).toBeVisible()
       // La línea hacia la otra mitad, con su monto.
-      await expect(cards(page).nth(0)).toContainText(/Pareja · 40 Tn: \$/)
-      await expect(cards(page).nth(1)).toContainText(/Pareja · 20 Tn: \$/)
+      await expect(cards(page).nth(0)).toContainText(/Pareja · 40 pies: \$/)
+      await expect(cards(page).nth(1)).toContainText(/Pareja · 20 pies: \$/)
       if (extra === '') {
         await page.screenshot({
           path: `${SHOTS}/borde-pagina-2.png`,
@@ -141,7 +141,7 @@ test.describe('el drawer pasa de una a otra', () => {
     id40 = pair.id40
   })
 
-  test('«20 Tn | 40 Tn» cambia ?quote= y el contenido; la pestaña se conserva', async ({
+  test('«20 pies | 40 pies» cambia ?quote= y el contenido; la pestaña se conserva', async ({
     page,
   }) => {
     await page.goto(listUrl(from, to))
@@ -149,42 +149,42 @@ test.describe('el drawer pasa de una a otra', () => {
     await expect(page).toHaveURL(new RegExp(`quote=${id20}`))
 
     const group = pairSwitch(page)
-    await expect(group.getByRole('radio', { name: '20 Tn' })).toHaveAttribute(
+    await expect(group.getByRole('radio', { name: '20 pies' })).toHaveAttribute(
       'aria-checked',
       'true',
     )
-    await expect(group.getByRole('radio', { name: '40 Tn' })).toHaveAttribute(
+    await expect(group.getByRole('radio', { name: '40 pies' })).toHaveAttribute(
       'aria-checked',
       'false',
     )
     await expect(drawerOf(page)).toContainText(/109[.,]600/)
     await page.screenshot({ path: `${SHOTS}/drawer-20.png` })
 
-    await group.getByRole('radio', { name: '40 Tn' }).click()
+    await group.getByRole('radio', { name: '40 pies' }).click()
     await expect(page).toHaveURL(new RegExp(`quote=${id40}`))
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '40 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '40 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
     await expect(drawerOf(page)).toContainText(/63[.,]460/)
     await expect(drawerOf(page)).not.toContainText(/109[.,]600/)
     await page.screenshot({ path: `${SHOTS}/drawer-40.png` })
 
     // Y de vuelta, sin cerrar el drawer.
-    await pairSwitch(page).getByRole('radio', { name: '20 Tn' }).click()
+    await pairSwitch(page).getByRole('radio', { name: '20 pies' }).click()
     await expect(page).toHaveURL(new RegExp(`quote=${id20}`))
     await expect(drawerOf(page)).toContainText(/109[.,]600/)
   })
 
-  test('la línea «Pareja · 40 Tn» de la tarjeta abre la otra versión', async ({
+  test('la línea «Pareja · 40 pies» de la tarjeta abre la otra versión', async ({
     page,
   }) => {
     await page.goto(listUrl(from, to))
     await cardOf(page, title, 20)
-      .getByRole('button', { name: /Pareja · 40 Tn/ })
+      .getByRole('button', { name: /Pareja · 40 pies/ })
       .click()
     await expect(page).toHaveURL(new RegExp(`quote=${id40}`))
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '40 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '40 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
   })
 })
@@ -210,19 +210,19 @@ test.describe('un filtro que deja sólo una de las dos', () => {
   test('muestra una tarjeta (la de 40) con su línea hacia la de 20, y el drawer abre la de 20', async ({
     page,
   }) => {
-    // El total sólo alcanza a la de 40 Tn.
+    // El total sólo alcanza a la de 40 pies.
     await page.goto(listUrl(from, to, '&total_min=15000&total_max=20000'))
     await expect(cards(page)).toHaveCount(1)
     const card = cardOf(page, title, 40)
     await expect(card).toBeVisible()
-    await expect(card).toContainText(/Pareja · 20 Tn: \$/)
+    await expect(card).toContainText(/Pareja · 20 pies: \$/)
     await page.screenshot({ path: `${SHOTS}/filtro-una-tarjeta.png` })
 
     // La de 20 NO está en la página: se hidrata aparte, y el drawer la abre igual.
-    await card.getByRole('button', { name: /Pareja · 20 Tn/ }).click()
+    await card.getByRole('button', { name: /Pareja · 20 pies/ }).click()
     await expect(page).toHaveURL(new RegExp(`quote=${id20}`))
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '20 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '20 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
 
     // Un enlace directo a la que el filtro dejó afuera no se limpia solo.
@@ -230,10 +230,10 @@ test.describe('un filtro que deja sólo una de las dos', () => {
       listUrl(from, to, `&total_min=15000&total_max=20000&quote=${id20}`),
     )
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '20 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '20 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
     await expect(page).toHaveURL(new RegExp(`quote=${id20}`))
-    await pairSwitch(page).getByRole('radio', { name: '40 Tn' }).click()
+    await pairSwitch(page).getByRole('radio', { name: '40 pies' }).click()
     await expect(page).toHaveURL(new RegExp(`quote=${id40}`))
   })
 })
@@ -271,18 +271,18 @@ test.describe('la pestaña Cotizaciones del lead', () => {
 
     await page.goto(`/leads/${leadId}?tab=cotizaciones&page_cot=2`)
     await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText('20 Tn')
-    await expect(rows.nth(1)).toContainText('40 Tn')
+    await expect(rows.nth(0)).toContainText('20 pies')
+    await expect(rows.nth(1)).toContainText('40 pies')
     await page.screenshot({ path: `${SHOTS}/lead-pagina-2.png` })
 
     // El drawer de la ficha también cambia de una a otra.
     await rows.nth(0).getByRole('button').first().click()
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '20 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '20 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
-    await pairSwitch(page).getByRole('radio', { name: '40 Tn' }).click()
+    await pairSwitch(page).getByRole('radio', { name: '40 pies' }).click()
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '40 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '40 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
   })
 })
@@ -305,7 +305,7 @@ test.describe('borrar e invalidar van siempre con la pareja', () => {
     // Se borra desde la de 40: la RPC resuelve la pareja por cualquiera de las dos.
     await cardOf(page, title, 40).getByTitle('Eliminar cotización').click()
     await expect(
-      page.getByText('Se borran las dos versiones (20 y 40 Tn)'),
+      page.getByText('Se borran las dos versiones (20 y 40 pies)'),
     ).toBeVisible()
     await page.screenshot({ path: `${SHOTS}/confirmar-borrar.png` })
     await page.getByRole('button', { name: 'Confirmar' }).click()
@@ -327,7 +327,7 @@ test.describe('borrar e invalidar van siempre con la pareja', () => {
     await drawerOf(page).getByRole('tab', { name: 'Moderación' }).click()
     await drawerOf(page).getByRole('button', { name: 'Invalidar' }).click()
     await expect(
-      page.getByText(/Se invalidan las dos versiones \(20 y 40 Tn\)/),
+      page.getByText(/Se invalidan las dos versiones \(20 y 40 pies\)/),
     ).toBeVisible()
     await page.getByRole('button', { name: 'Confirmar' }).click()
 
@@ -355,7 +355,7 @@ test.describe('borrar e invalidar van siempre con la pareja', () => {
     await page.getByRole('button', { name: 'Confirmar' }).click()
 
     await expect(
-      page.getByText(/referenciada en un chat \(la de 40 Tn\)/),
+      page.getByText(/referenciada en un chat \(la de 40 pies\)/),
     ).toBeVisible()
     // Ninguna se borró, y las dos tarjetas siguen ahí.
     expect(readDealerPairRows(title)).toHaveLength(2)
@@ -391,8 +391,8 @@ test.describe('la burbuja del chat', () => {
       .filter({ hasText: DEALER_PAIR_PREFIX })
     await expect(bubbles).toHaveCount(3)
 
-    const b20 = bubbles.filter({ hasText: `${title} · 20 Tn` })
-    const b40 = bubbles.filter({ hasText: `${title} · 40 Tn` })
+    const b20 = bubbles.filter({ hasText: `${title} · 20 pies` })
+    const b40 = bubbles.filter({ hasText: `${title} · 40 pies` })
     await expect(b20).toHaveCount(1)
     await expect(b40).toHaveCount(1)
     // Cada una con su monto: no son dos burbujas iguales.
@@ -401,13 +401,13 @@ test.describe('la burbuja del chat', () => {
     // La suelta sale sin contenedor.
     const bSingle = bubbles.filter({ hasText: single })
     await expect(bSingle).toHaveCount(1)
-    await expect(bSingle).not.toContainText(/ · \d+ Tn/)
+    await expect(bSingle).not.toContainText(/ · \d+ pies/)
     await page.screenshot({ path: `${SHOTS}/chat-burbujas.png` })
 
     // Y abrir cada una abre su versión (la ficha cambia con el selector).
     await b40.click()
     await expect(
-      pairSwitch(page).getByRole('radio', { name: '40 Tn' }),
+      pairSwitch(page).getByRole('radio', { name: '40 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
   })
 })

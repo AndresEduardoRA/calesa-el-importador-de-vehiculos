@@ -92,7 +92,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  * OFICIAL, con el motor de póliza de USA o un monto manual). Los ⚙ de este
  * cotizador escriben en la serie de fórmula `dealer`, nunca en la de USA.
  *
- * Es el cotizador de la PAREJA 20/40 Tn (docs/dealer-pareja.md §3): sin selector
+ * Es el cotizador de la PAREJA 20/40 pies (docs/dealer-pareja.md §3): sin selector
  * de contenedor, con las dos versiones a la vez —una celda de transporte y una de
  * export por contenedor, y dos totales— y un solo switch de export híbrido. Una
  * dealer SUELTA anterior a la pareja se edita en el modo de siempre, con su
@@ -338,7 +338,7 @@ export function DealerQuote({
         {looseContainer === null ? (
           <div className="space-y-1.5" data-testid="dealer-pair-heading">
             <SectionTitle>
-              Dos versiones: 20 Tn (1 vehículo) y 40 Tn (2 vehículos) · los
+              Dos versiones: 20 pies (1 vehículo) y 40 pies (2 vehículos) · los
               montos son por vehículo
             </SectionTitle>
           </div>
@@ -579,7 +579,7 @@ export function DealerQuote({
                   onHelp={() => setTransportHelpOpen(true)}
                   defaultSetting={{
                     key: `quote_dealer_transport_${looseContainer}`,
-                    label: `Transporte · ${looseContainer} Tn`,
+                    label: `Transporte · ${looseContainer} pies`,
                   }}
                 />
               )}
@@ -598,7 +598,7 @@ export function DealerQuote({
                     {DEALER_CONTAINERS.map((c) => (
                       <XCell
                         key={c}
-                        label={`Transporte · ${c} Tn`}
+                        label={`Transporte · ${c} pies`}
                         value={
                           c === 20 ? state.transport_20 : state.transport_40
                         }
@@ -613,7 +613,7 @@ export function DealerQuote({
                         color="yellow"
                         defaultSetting={{
                           key: `quote_dealer_transport_${c}`,
-                          label: `Transporte · ${c} Tn`,
+                          label: `Transporte · ${c} pies`,
                         }}
                       />
                     ))}
@@ -711,7 +711,7 @@ export function DealerQuote({
                         key={c}
                         label={
                           isPair
-                            ? `Export híbrido · ${c} Tn`
+                            ? `Export híbrido · ${c} pies`
                             : 'Export híbrido / eléctrico'
                         }
                         value={
@@ -730,7 +730,7 @@ export function DealerQuote({
                         color="yellow"
                         defaultSetting={{
                           key: `quote_dealer_hybrid_export_${c}`,
-                          label: `Export híbrido / eléctrico · ${c} Tn`,
+                          label: `Export híbrido / eléctrico · ${c} pies`,
                         }}
                         {...(!hybridEnabled
                           ? {

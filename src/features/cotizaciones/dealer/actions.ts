@@ -92,7 +92,7 @@ export type SaveDealerQuotePairResult =
   { id: string; error?: undefined } | { id?: undefined; error: string }
 
 /**
- * Crea la PAREJA 20/40 Tn de una Compra dealer USA: las dos o ninguna
+ * Crea la PAREJA 20/40 pies de una Compra dealer USA: las dos o ninguna
  * (docs/dealer-pareja.md §2). Mismo orden que el alta suelta —sesión →
  * validación → versión de fórmula → recálculo en el servidor (no confía en los
  * totales del cliente)— pero la versión de fórmula y la plantilla publicada se
@@ -103,7 +103,7 @@ export type SaveDealerQuotePairResult =
  * pareja al commit. Una RPC haría falta sólo para escribir dos filas distintas
  * Y comprobar una versión esperada: eso pasa al editar, no al crear.
  *
- * Devuelve el id de la de 20 Tn, elegido por `dealer_container` y no por el
+ * Devuelve el id de la de 20 pies, elegido por `dealer_container` y no por el
  * orden del `RETURNING` (que Postgres no garantiza).
  */
 export async function saveDealerQuotePair(

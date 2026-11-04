@@ -3,7 +3,7 @@ import type { QuoteCardDefinition } from '@/features/share/quote-card-definition
 /**
  * v1 de la plantilla COMPRA DEALER USA (`dealer`). Réplica del bloque de la
  * hoja COTIZACIÓN del Excel oficial, filas 80-111: «1 VEHÍCULO CONTENEDOR DE
- * 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN», los nueve rubros con su
+ * 20 PIES» / «2 VEHÍCULOS CONTENEDOR DE 40 PIES», los nueve rubros con su
  * descripción, el tipo de cambio y el plazo por bloque (paralelo 2 días ·
  * paralelo 7 días · oficial 4 meses) y el total en dólares.
  *
@@ -214,8 +214,8 @@ export const DEALER_CARD_TEMPLATE_V1: QuoteCardDefinition = {
     containerTitle: {
       by: 'container',
       values: {
-        '20': '1 VEHÍCULO CONTENEDOR DE 20 TN',
-        '40': '2 VEHÍCULOS CONTENEDOR DE 40 TN',
+        '20': '1 VEHÍCULO CONTENEDOR DE 20 PIES',
+        '40': '2 VEHÍCULOS CONTENEDOR DE 40 PIES',
       },
       default: 'CONTENEDOR',
     },
@@ -620,7 +620,7 @@ export const DEALER_CARD_TEMPLATE_V1: QuoteCardDefinition = {
 /**
  * v2 de la plantilla COMPRA DEALER USA. Como el Excel (hoja COTIZACIÓN,
  * filas 80-94): arriba de toda la tarjeta va el contenedor («1 VEHÍCULO
- * CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN») en una caja de
+ * CONTENEDOR DE 20 PIES» / «2 VEHÍCULOS CONTENEDOR DE 40 PIES») en una caja de
  * fondo blanco, borde negro grueso y texto negro en negrita, centrada sobre las
  * columnas centrales (`value`–`description`, las mismas de la categoría de la
  * fila de abajo: desde después de la fecha hasta antes de «Asesor»), con el

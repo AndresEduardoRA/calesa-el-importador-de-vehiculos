@@ -67,7 +67,7 @@ export function ShareModal({
   /** Las fotos/características del vehículo de catálogo se están pidiendo. */
   linkedVehiclePending?: boolean | undefined
   /**
-   * La pareja de la cotización abierta (dealer 20/40 Tn): con ella aparece el
+   * La pareja de la cotización abierta (dealer 20/40 pies): con ella aparece el
    * selector «Las dos · …» y la imagen y el texto siguen la opción elegida. Sin
    * ella el modal es el de siempre, sin selector. `quote`/`exportData` siguen
    * siendo la cotización abierta (el editor se abre sobre ella).
@@ -328,7 +328,7 @@ export function ShareModal({
     : pairChoice === 'both'
       ? pair.versions.map((v) => v.exportData)
       : [pair.versions[pairChoice].exportData]
-  // El nombre del PNG distingue la opción («… · 20 y 40 Tn»); sin pareja no cambia.
+  // El nombre del PNG distingue la opción («… · 20 y 40 pies»); sin pareja no cambia.
   const fileSuffix = !pair
     ? ''
     : ` · ${pairChoice === 'both' ? pair.bothLabel : pair.versions[pairChoice].label}`

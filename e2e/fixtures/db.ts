@@ -7257,7 +7257,7 @@ export interface CompraDirectaRow {
 
 /**
  * La fila guardada de una Compra dealer USA por título. Una pareja 20/40 son DOS filas con el mismo título:
- * `container` elige cuál (sin él, `limit 1` por contenedor ascendente: la de 20 Tn, la misma que el listado
+ * `container` elige cuál (sin él, `limit 1` por contenedor ascendente: la de 20 pies, la misma que el listado
  * pone primero).
  */
 export function readCompraDirecta(
@@ -7341,7 +7341,7 @@ export function seedDealerPair(o: {
 }
 
 /**
- * `count` dealer SUELTAS (20 Tn, sin pareja) tituladas `<prefijo> 01`, `02`…, la primera en `firstAt` y cada
+ * `count` dealer SUELTAS (20 pies, sin pareja) tituladas `<prefijo> 01`, `02`…, la primera en `firstAt` y cada
  * una `stepSeconds` más vieja que la anterior. Devuelve los títulos, de la más nueva a la más vieja.
  */
 export function seedDealerSingles(o: {
@@ -7550,7 +7550,7 @@ export interface DealerPairColumns {
   updated_at: string
 }
 
-/** Las filas de un título —la pareja entera, la de 20 Tn primero— con lo que el cotizador de la pareja escribe. */
+/** Las filas de un título —la pareja entera, la de 20 pies primero— con lo que el cotizador de la pareja escribe. */
 export function readDealerPairColumns(title: string): DealerPairColumns[] {
   const out = psql(`
     select coalesce(json_agg(row_to_json(q) order by q.container nulls last, q.id), '[]'::json) from (

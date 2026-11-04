@@ -1,5 +1,5 @@
 /**
- * La pareja 20/40 Tn de una Compra dealer USA, vista desde los listados (docs/dealer-pareja.md §6.2, §6.3).
+ * La pareja 20/40 pies de una Compra dealer USA, vista desde los listados (docs/dealer-pareja.md §6.2, §6.3).
  *
  * Los listados ordenan por `created_at desc, dealer_pair_id desc nulls last, dealer_container asc, id desc`
  * (`queries/quote-list-order.ts`): las dos filas de una pareja comparten `created_at` y `dealer_pair_id`, así que
@@ -9,16 +9,16 @@
 
 export const DEALER_CONTAINERS = [20, 40] as const
 
-/** El rótulo corto de un contenedor dealer («20 Tn»); `null` si la cotización no tiene contenedor. */
+/** El rótulo corto de un contenedor dealer («20 pies»); `null` si la cotización no tiene contenedor. */
 export function dealerContainerLabel(
   container: number | null | undefined,
 ): string | null {
-  return container === 20 || container === 40 ? `${container} Tn` : null
+  return container === 20 || container === 40 ? `${container} pies` : null
 }
 
 /**
  * El rótulo de una cotización en los lugares que la citan por nombre (el selector de «referenciar» del chat, la burbuja
- * de la ficha en la conversación y la cita de una respuesta): `Título · 20 Tn`. El contenedor se agrega **sólo a las
+ * de la ficha en la conversación y la cita de una respuesta): `Título · 20 pies`. El contenedor se agrega **sólo a las
  * dealer en pareja**, donde las dos versiones comparten título y cliente y sin él no se distinguirían; una dealer suelta
  * y los otros orígenes salen como siempre.
  */

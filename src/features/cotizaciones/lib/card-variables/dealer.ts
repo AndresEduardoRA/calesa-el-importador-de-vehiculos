@@ -23,7 +23,7 @@ export const DEALER_CARD_VARIABLES = {
     description: 'Nombre del asesor, formateado a iniciales.',
   },
   container: {
-    label: 'Contenedor (Tn)',
+    label: 'Contenedor (pies)',
     kind: 'text',
     description: '20 (1 vehículo) o 40 (2 vehículos) — decide el título.',
   },

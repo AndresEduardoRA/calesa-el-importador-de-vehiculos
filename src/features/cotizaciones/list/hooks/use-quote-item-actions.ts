@@ -57,9 +57,9 @@ export function useQuoteItemActions({
   const pair = quote.dealer_pair_id != null
   const ACTION_SUCCESS: Record<string, string> = pair
     ? {
-        invalidate: 'Se invalidaron las dos versiones (20 y 40 Tn)',
-        reactivate: 'Se reactivaron las dos versiones (20 y 40 Tn)',
-        delete: 'Se borraron las dos versiones (20 y 40 Tn)',
+        invalidate: 'Se invalidaron las dos versiones (20 y 40 pies)',
+        reactivate: 'Se reactivaron las dos versiones (20 y 40 pies)',
+        delete: 'Se borraron las dos versiones (20 y 40 pies)',
         convert: 'Cotización convertida en venta',
       }
     : {

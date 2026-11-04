@@ -117,7 +117,7 @@ export function previewChinaFormula(
 
 /**
  * Compra dealer USA: el mismo FOB de referencia como precio del dealer (sin
- * valor tabla, así la póliza sale de él) y contenedor de 20 Tn. El total es el
+ * valor tabla, así la póliza sale de él) y contenedor de 20 pies. El total es el
  * expresado en paralelo, el que lee el Excel.
  */
 export function previewDealerFormula(

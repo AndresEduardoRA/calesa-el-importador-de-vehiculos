@@ -21,6 +21,17 @@ import { DEALER_CARD_TEMPLATE_V1, DEALER_CARD_TEMPLATE_V2 } from './dealer'
 const DEALER_CARD_V1_ID = 'cd888f70-2b95-4ae1-a4b7-109c097d0081'
 const DEALER_CARD_V2_ID = 'cd888f70-2b95-4ae1-a4b7-109c097d0082'
 
+/**
+ * Las migraciones que insertan la v1 y la v2 son historia y siguen diciendo «TN»; lo que hay en la base es ese literal
+ * más el reemplazo de `20261104140000_contenedor_en_pies.sql` (el contenedor se muestra en pies). Se le aplica acá el
+ * mismo reemplazo, frase por frase, para que la comparación siga siendo exacta contra el TypeScript y el seed.
+ */
+function conContenedorEnPies(literal: string): string {
+  return literal
+    .replaceAll('CONTENEDOR DE 20 TN', 'CONTENEDOR DE 20 PIES')
+    .replaceAll('CONTENEDOR DE 40 TN', 'CONTENEDOR DE 40 PIES')
+}
+
 function migrationLiteral(file: string, marker: string): unknown {
   const sql = readMigration(file)
   const match = sql.match(
@@ -33,7 +44,7 @@ function migrationLiteral(file: string, marker: string): unknown {
       `No se encontró el literal marcado «-- ${marker}» en la migración.`,
     )
   }
-  return JSON.parse(match[1] as string)
+  return JSON.parse(conContenedorEnPies(match[1] as string))
 }
 
 function seedRow(id: string, version: string, status: string): unknown {

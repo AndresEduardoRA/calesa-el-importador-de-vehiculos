@@ -24,7 +24,7 @@ import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
  * híbrido quitado y la póliza manual viajan como marca; el `kind` no existe (es
  * siempre preventa) y tampoco `invoice_*`.
  *
- * El cotizador de alta es siempre una PAREJA 20/40 Tn (docs/dealer-pareja.md §3),
+ * El cotizador de alta es siempre una PAREJA 20/40 pies (docs/dealer-pareja.md §3),
  * así que el transporte y el export viajan POR CONTENEDOR (`transport_20/40`,
  * `hybrid_export_20/40`) y el destino elegido en la tabla de tarifas, también:
  * - sobre una pareja (con su hermana a mano) viajan los dos lados;

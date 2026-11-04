@@ -321,7 +321,7 @@ function dealerCases(): LayoutCase[] {
       for (const hideCurrency of BOOLS) {
         cases.push(
           dealerCase(
-            `20 Tn modo=${exchangeMode} showBob=${showBob} hideCurrency=${hideCurrency}`,
+            `20 pies modo=${exchangeMode} showBob=${showBob} hideCurrency=${hideCurrency}`,
             DEALER_20,
             { exchangeMode, showBob, hideCurrency },
           ),
@@ -329,16 +329,16 @@ function dealerCases(): LayoutCase[] {
       }
     }
   }
-  cases.push(dealerCase('40 Tn', DEALER_40, { exchangeMode: 'blue' }))
+  cases.push(dealerCase('40 pies', DEALER_40, { exchangeMode: 'blue' }))
   cases.push(
-    dealerCase('20 Tn sin export híbrido', DEALER_20, {
+    dealerCase('20 pies sin export híbrido', DEALER_20, {
       exchangeMode: 'blue',
       hybridExportRemoved: true,
       hybridExportCost: 0,
     }),
   )
   cases.push(
-    dealerCase('20 Tn sin nacionalización', DEALER_20, {
+    dealerCase('20 pies sin nacionalización', DEALER_20, {
       exchangeMode: 'blue',
       nationalization: 0,
     }),

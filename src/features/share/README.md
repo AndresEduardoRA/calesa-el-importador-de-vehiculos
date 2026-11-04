@@ -101,19 +101,19 @@ porque el diseño de la tarjeta vive en el dominio que la usa, no aquí). Todo e
 `ShareModal`; los 4 archivos de `components/share-modal/` son de solo
 presentación (mismo patrón que `oportunidades/pipeline-config`).
 
-**La pareja dealer 20/40 Tn (`pair`, docs/dealer-pareja.md §7).** Prop opcional
+**La pareja dealer 20/40 pies (`pair`, docs/dealer-pareja.md §7).** Prop opcional
 de `ShareModal`: un `SharePair` —`versions` (las dos, en el orden en que se
 apilan: la de 20 arriba), `bothSummary` (el texto de «Las dos») y `bothLabel`
-(«20 y 40 Tn», para el nombre del archivo)—, armado por `cotizaciones`
+(«20 y 40 pies», para el nombre del archivo)—, armado por `cotizaciones`
 (`buildShareDealerPair`) con la hermana que el punto de entrada ya tiene; `share/`
 sigue sin saber qué es un contenedor. Con `pair` aparece el selector «Las dos ·
-20 Tn · 40 Tn», que **arranca en «Las dos» cada vez que se abre**. La opción manda:
+20 pies · 40 pies», que **arranca en «Las dos» cada vez que se abre**. La opción manda:
 
 - **Imagen**: `ExportCards` apila las tarjetas elegidas. Lo usan **los dos
   caminos** —el nodo visible (`imageRef`, descargar) y el portal fuera de pantalla
   (`exportRef`, copiar)—, así que no pueden divergir. Los nodos llevan
   `data-share-export` / `data-share-card`: es lo que cuentan los e2e. El PNG
-  descargado se llama «`<título> · 20 y 40 Tn.png`» / «`· 20 Tn.png`»…
+  descargado se llama «`<título> · 20 y 40 pies.png`» / «`· 20 pies.png`»…
 - **Texto**: `buildVehicleText` de la cotización de la opción (o la abierta con
   `bothSummary` en «Las dos»; `ShareSummary.sections` = un bloque por contenedor).
   El texto con IA reescribe ese texto base, igual que siempre; al cambiar de

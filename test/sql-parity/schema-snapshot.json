@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:2cd49c9d7e644a23cdb108d13fc43ffbb1abafbe63a380999137ed5f25137bde",
+  "migrationsDigest": "sha256:a1df696a1ccb39c5149779d1801da725ab98305b7d8c8b3bed58a37beee094f5",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -31,7 +31,8 @@
     "20261031130000_mensaje_preventa_compra_dealer.sql",
     "20261031140000_transporte_dealer_tarifas.sql",
     "20261104120000_dealer_pareja.sql",
-    "20261104130000_dealer_pareja_listado.sql"
+    "20261104130000_dealer_pareja_listado.sql",
+    "20261104140000_contenedor_en_pies.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -773,7 +774,7 @@
       "securityDefiner": true
     },
     "delete_quote": {
-      "src": "\nDECLARE\n  v_uid     uuid := auth.uid();\n  v_role    text;\n  v_owner   uuid;\n  v_trashed timestamptz;\n  v_pair    uuid;\n  v_stop    smallint;\nBEGIN\n  PERFORM public.assert_authenticated();\n  PERFORM public.assert_not_blocked();\n\n  SELECT created_by, deleted_at, dealer_pair_id INTO v_owner, v_trashed, v_pair FROM quotes WHERE id = p_quote_id;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'cotización no encontrada';\n  END IF;\n\n  SELECT role INTO v_role FROM profiles WHERE id = v_uid;\n\n  IF v_uid <> v_owner AND v_role NOT IN ('owner', 'admin') THEN\n    RAISE EXCEPTION 'sin permiso para eliminar esta cotización';\n  END IF;\n\n  IF v_trashed IS NOT NULL THEN\n    RAISE EXCEPTION\n      'Esta cotización está en la papelera con su vehículo: se restaura o se purga con ese lote, no se elimina suelta.';\n  END IF;\n\n  -- La pareja 20/40 de una compra dealer (docs/dealer-pareja.md §8): se borran las DOS, nunca una sola (el trigger diferido\n  -- lo impediría en el commit). Se bloquean en orden de id, como update_dealer_quote_pair, y los chequeos de abajo se\n  -- hacen sobre las dos nombrando el contenedor que frena. El autor y el estado son compartidos: alcanza con mirar una fila.\n  IF v_pair IS NOT NULL THEN\n    PERFORM 1 FROM quotes WHERE dealer_pair_id = v_pair ORDER BY id FOR UPDATE;\n\n    SELECT q.dealer_container INTO v_stop\n      FROM quotes q\n     WHERE q.dealer_pair_id = v_pair\n       AND EXISTS (SELECT 1 FROM public.quote_invoices i WHERE i.quote_id = q.id)\n     ORDER BY q.dealer_container\n     LIMIT 1;\n    IF FOUND THEN\n      RAISE EXCEPTION\n        'No se puede eliminar una cotización con comprobantes emitidos (la de % Tn).', v_stop;\n    END IF;\n\n    SELECT q.dealer_container INTO v_stop\n      FROM quotes q\n     WHERE q.dealer_pair_id = v_pair\n       AND EXISTS (\n         SELECT 1 FROM public.chat_messages m\n          WHERE m.quote_id = q.id AND m.deleted_at IS NULL\n       )\n     ORDER BY q.dealer_container\n     LIMIT 1;\n    IF FOUND THEN\n      RAISE EXCEPTION\n        'No se puede eliminar una cotización referenciada en un chat (la de % Tn).', v_stop;\n    END IF;\n\n    DELETE FROM quotes WHERE dealer_pair_id = v_pair;\n    RETURN;\n  END IF;\n\n  -- SIN filtrar por `voided_at`, a propósito: el FK es ON DELETE RESTRICT sobre\n  -- TODAS las filas. Filtrar por vigentes dejaría pasar el caso «todos anulados»\n  -- y el usuario vería el error de FK en crudo. No lo \"arregles\" de vuelta.\n  IF EXISTS (\n    SELECT 1 FROM public.quote_invoices WHERE quote_id = p_quote_id\n  ) THEN\n    RAISE EXCEPTION\n      'No se puede eliminar una cotización con comprobantes emitidos.';\n  END IF;\n\n  -- Mismo razonamiento que el guard de arriba, para chat_messages.quote_id\n  -- (20260905040000): sin este chequeo, el FK RESTRICT abortaría el DELETE\n  -- con un error crudo de Postgres en vez de un mensaje legible.\n  IF EXISTS (\n    SELECT 1 FROM public.chat_messages\n    WHERE quote_id = p_quote_id AND deleted_at IS NULL\n  ) THEN\n    RAISE EXCEPTION\n      'No se puede eliminar una cotización referenciada en un chat.';\n  END IF;\n\n  DELETE FROM quotes WHERE id = p_quote_id;\nEND;\n",
+      "src": "\nDECLARE\n  v_uid     uuid := auth.uid();\n  v_role    text;\n  v_owner   uuid;\n  v_trashed timestamptz;\n  v_pair    uuid;\n  v_stop    smallint;\nBEGIN\n  PERFORM public.assert_authenticated();\n  PERFORM public.assert_not_blocked();\n\n  SELECT created_by, deleted_at, dealer_pair_id INTO v_owner, v_trashed, v_pair FROM quotes WHERE id = p_quote_id;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'cotización no encontrada';\n  END IF;\n\n  SELECT role INTO v_role FROM profiles WHERE id = v_uid;\n\n  IF v_uid <> v_owner AND v_role NOT IN ('owner', 'admin') THEN\n    RAISE EXCEPTION 'sin permiso para eliminar esta cotización';\n  END IF;\n\n  IF v_trashed IS NOT NULL THEN\n    RAISE EXCEPTION\n      'Esta cotización está en la papelera con su vehículo: se restaura o se purga con ese lote, no se elimina suelta.';\n  END IF;\n\n  -- La pareja 20/40 de una compra dealer (docs/dealer-pareja.md §8): se borran las DOS, nunca una sola (el trigger diferido\n  -- lo impediría en el commit). Se bloquean en orden de id, como update_dealer_quote_pair, y los chequeos de abajo se\n  -- hacen sobre las dos nombrando el contenedor que frena. El autor y el estado son compartidos: alcanza con mirar una fila.\n  IF v_pair IS NOT NULL THEN\n    PERFORM 1 FROM quotes WHERE dealer_pair_id = v_pair ORDER BY id FOR UPDATE;\n\n    SELECT q.dealer_container INTO v_stop\n      FROM quotes q\n     WHERE q.dealer_pair_id = v_pair\n       AND EXISTS (SELECT 1 FROM public.quote_invoices i WHERE i.quote_id = q.id)\n     ORDER BY q.dealer_container\n     LIMIT 1;\n    IF FOUND THEN\n      RAISE EXCEPTION\n        'No se puede eliminar una cotización con comprobantes emitidos (la de % pies).', v_stop;\n    END IF;\n\n    SELECT q.dealer_container INTO v_stop\n      FROM quotes q\n     WHERE q.dealer_pair_id = v_pair\n       AND EXISTS (\n         SELECT 1 FROM public.chat_messages m\n          WHERE m.quote_id = q.id AND m.deleted_at IS NULL\n       )\n     ORDER BY q.dealer_container\n     LIMIT 1;\n    IF FOUND THEN\n      RAISE EXCEPTION\n        'No se puede eliminar una cotización referenciada en un chat (la de % pies).', v_stop;\n    END IF;\n\n    DELETE FROM quotes WHERE dealer_pair_id = v_pair;\n    RETURN;\n  END IF;\n\n  -- SIN filtrar por `voided_at`, a propósito: el FK es ON DELETE RESTRICT sobre\n  -- TODAS las filas. Filtrar por vigentes dejaría pasar el caso «todos anulados»\n  -- y el usuario vería el error de FK en crudo. No lo \"arregles\" de vuelta.\n  IF EXISTS (\n    SELECT 1 FROM public.quote_invoices WHERE quote_id = p_quote_id\n  ) THEN\n    RAISE EXCEPTION\n      'No se puede eliminar una cotización con comprobantes emitidos.';\n  END IF;\n\n  -- Mismo razonamiento que el guard de arriba, para chat_messages.quote_id\n  -- (20260905040000): sin este chequeo, el FK RESTRICT abortaría el DELETE\n  -- con un error crudo de Postgres en vez de un mensaje legible.\n  IF EXISTS (\n    SELECT 1 FROM public.chat_messages\n    WHERE quote_id = p_quote_id AND deleted_at IS NULL\n  ) THEN\n    RAISE EXCEPTION\n      'No se puede eliminar una cotización referenciada en un chat.';\n  END IF;\n\n  DELETE FROM quotes WHERE id = p_quote_id;\nEND;\n",
       "args": "p_quote_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -32912,7 +32913,7 @@
       },
       "deleteQuote/chatBlocks40": {
         "detail": "",
-        "message": "No se puede eliminar una cotización referenciada en un chat (la de 40 Tn).",
+        "message": "No se puede eliminar una cotización referenciada en un chat (la de 40 pies).",
         "sqlstate": "P0001"
       },
       "deleteQuote/otherAdvisor": {
@@ -32937,7 +32938,7 @@
       },
       "deleteQuote/invoiceBlocks20": {
         "detail": "",
-        "message": "No se puede eliminar una cotización con comprobantes emitidos (la de 20 Tn).",
+        "message": "No se puede eliminar una cotización con comprobantes emitidos (la de 20 pies).",
         "sqlstate": "P0001"
       },
       "insert/destinationOnNonDealer": {

@@ -40,17 +40,17 @@ export function ConfirmActionModal({
         <p className="text-sm text-(--color-ink-soft)">
           {confirming === 'invalidate' &&
             (pair
-              ? 'Se invalidan las dos versiones (20 y 40 Tn). Esta acción indica que los datos ya no son correctos.'
+              ? 'Se invalidan las dos versiones (20 y 40 pies). Esta acción indica que los datos ya no son correctos.'
               : 'La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos.')}
           {confirming === 'reactivate' &&
             (pair
-              ? 'Se reactivan las dos versiones (20 y 40 Tn).'
+              ? 'Se reactivan las dos versiones (20 y 40 pies).'
               : 'La cotización volverá a marcarse como activa.')}
           {confirming === 'convert' &&
             'La cotización pasará a ser una venta y, si tiene un vehículo de oficina vinculado, esa unidad quedará marcada como vendida. Esta acción no se puede deshacer.'}
           {confirming === 'delete' &&
             (pair
-              ? 'Se borran las dos versiones (20 y 40 Tn). Esta acción no se puede deshacer.'
+              ? 'Se borran las dos versiones (20 y 40 pies). Esta acción no se puede deshacer.'
               : 'Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer.')}
         </p>
         <div className="flex gap-2">

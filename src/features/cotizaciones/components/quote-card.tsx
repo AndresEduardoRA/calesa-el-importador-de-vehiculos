@@ -109,7 +109,7 @@ export function QuoteCard({
   exchangeLabels: QuoteExchangeLabels
   advisor: { name: string | null; phone: string | null }
   onOpen: () => void
-  /** Abre la otra versión de la pareja dealer 20/40 (la línea «Pareja · 40 Tn: $…»). */
+  /** Abre la otra versión de la pareja dealer 20/40 (la línea «Pareja · 40 pies: $…»). */
   onOpenSibling?: ((id: string) => void) | undefined
   /** La otra versión de la pareja (la misma que alimenta la línea de arriba): Compartir ofrece las dos con ella. */
   pairSibling?: QuoteDetail | null | undefined
@@ -376,7 +376,7 @@ export function QuoteCard({
                   </span>
                 ))}
               {siblings.pair && (
-                // La otra versión de la pareja dealer (20/40 Tn): un solo clic para pasar a ella.
+                // La otra versión de la pareja dealer (20/40 pies): un solo clic para pasar a ella.
                 <button
                   type="button"
                   onClick={(e) => {

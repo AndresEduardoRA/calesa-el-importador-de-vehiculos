@@ -9,14 +9,14 @@ import { formatAdvisorName } from '@/features/cotizaciones/utils'
 /**
  * Contexto de presentación de la tarjeta COMPRA DEALER USA
  * (docs/plantillas-cotizacion.md §4.1). El título del contenedor («1 VEHÍCULO
- * CONTENEDOR DE 20 TN») no se arma acá: es un `lookup` de la plantilla sobre
+ * CONTENEDOR DE 20 PIES») no se arma acá: es un `lookup` de la plantilla sobre
  * `container`, así que el contexto sólo expone el número.
  */
 export interface DealerCardContext {
   date: string
   title: string
   asesor: string
-  /** 20 | 40 (Tn). */
+  /** 20 | 40 (pies). */
   container: number
   dealer_price: number
   fees: number

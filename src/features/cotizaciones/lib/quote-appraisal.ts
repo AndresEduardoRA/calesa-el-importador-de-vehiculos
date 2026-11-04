@@ -429,7 +429,7 @@ export function dealerAppraisalSections(
   const snap = quote.constants_snapshot
   const manual = storedDealerPolicyManual(quote)
   const container =
-    quote.dealer_container != null ? ` · ${quote.dealer_container} Tn` : ''
+    quote.dealer_container != null ? ` · ${quote.dealer_container} pies` : ''
   return [
     {
       title: `Lado Estados Unidos${container} (al paralelo)`,

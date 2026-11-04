@@ -21,7 +21,7 @@ type RouteState =
 
 /**
  * Ayuda del transporte del cotizador dealer: los destinos de la ruta `dealer`
- * con su precio para 20 y para 40 Tn.
+ * con su precio para 20 y para 40 pies.
  *
  * - En la PAREJA (`selection.mode === 'pair'`) un clic en la fila llena las dos
  *   celdas de transporte y guarda el destino (docs/dealer-pareja.md §4).
@@ -115,8 +115,8 @@ export function DealerTransportModal({
             <>
               <p className="text-xs text-(--color-ink-faint)">
                 {selection.mode === 'pair'
-                  ? 'Haz clic en un destino: se aplican el precio de 20 Tn y el de 40 Tn, y queda guardado el destino.'
-                  : `Cotizas con contenedor de ${selection.container} Tn: haz clic en un precio de la columna resaltada para aplicarlo.`}
+                  ? 'Haz clic en un destino: se aplican el precio de 20 pies y el de 40 pies, y queda guardado el destino.'
+                  : `Cotizas con contenedor de ${selection.container} pies: haz clic en un precio de la columna resaltada para aplicarlo.`}
               </p>
               <TransportRatesDealerTable
                 route={route}

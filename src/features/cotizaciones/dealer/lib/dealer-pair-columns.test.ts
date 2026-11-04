@@ -119,7 +119,7 @@ describe('columnas de la pareja dealer', () => {
     [20, 23000],
     [40, 23000],
   ] as const)(
-    'cubre cada clave de dealerQuoteRow (%i Tn, póliza manual %s)',
+    'cubre cada clave de dealerQuoteRow (%i pies, póliza manual %s)',
     (container, manual) => {
       const covered = new Set<string>([
         ...DEALER_PAIR_IDENTITY_COLUMNS,

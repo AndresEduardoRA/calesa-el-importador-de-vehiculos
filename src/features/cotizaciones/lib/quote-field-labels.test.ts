@@ -19,7 +19,7 @@ describe('quoteFieldLabel', () => {
   it('lo que no cambia de nombre vale igual en una compra dealer', () => {
     expect(quoteFieldLabel('crane', 'dealer')).toBe('Grúa')
     expect(quoteFieldLabel('dealer_container', 'dealer')).toBe(
-      'Contenedor (Tn)',
+      'Contenedor (pies)',
     )
   })
 

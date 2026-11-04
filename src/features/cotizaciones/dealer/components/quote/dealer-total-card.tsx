@@ -6,9 +6,9 @@ import type {
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 
-/** «20 Tn · 1 vehículo» / «40 Tn · 2 vehículos»: lo que cabe en cada contenedor. */
+/** «20 pies · 1 vehículo» / «40 pies · 2 vehículos»: lo que cabe en cada contenedor. */
 export function dealerContainerVehiclesLabel(container: DealerContainer) {
-  return container === 20 ? '20 Tn · 1 vehículo' : '40 Tn · 2 vehículos'
+  return container === 20 ? '20 pies · 1 vehículo' : '40 pies · 2 vehículos'
 }
 
 /**

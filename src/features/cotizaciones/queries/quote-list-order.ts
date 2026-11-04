@@ -5,7 +5,7 @@
  *
  * - `created_at desc`: lo más reciente primero, como siempre.
  * - `dealer_pair_id desc nulls last` + `dealer_container asc`: las dos filas de una pareja dealer comparten
- *   `created_at` (nacen en el mismo INSERT y el trigger lo exige), así que quedan contiguas y la de 20 Tn primero.
+ *   `created_at` (nacen en el mismo INSERT y el trigger lo exige), así que quedan contiguas y la de 20 pies primero.
  *   Las cotizaciones sueltas (`dealer_pair_id` NULL) van detrás de las parejas del mismo instante.
  * - `id desc`: desempate determinista para los cuatro orígenes, que antes no tenían ninguno (dos páginas del
  *   mismo listado podían repetir o saltar una fila empatada).

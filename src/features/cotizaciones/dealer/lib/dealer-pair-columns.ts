@@ -1,7 +1,7 @@
 import type { Tables } from '@/types/database'
 
 /**
- * Qué columnas de `quotes` comparten las dos filas de la pareja 20/40 Tn de una
+ * Qué columnas de `quotes` comparten las dos filas de la pareja 20/40 pies de una
  * Compra dealer USA y cuáles lleva cada contenedor (docs/dealer-pareja.md §1.1,
  * §3.1 y §3.3). Son el espejo en TypeScript de dos listas que viven en SQL, y
  * `test/sql-parity/dealer-pair.sql-parity.test.ts` impide que se separen:

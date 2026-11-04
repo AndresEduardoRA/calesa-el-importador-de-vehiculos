@@ -44,11 +44,11 @@ const COPY = {
   plazoNacionalizacion: '4 meses (aprox.)',
 } as const
 
-/** «1 VEHÍCULO CONTENEDOR DE 20 TN» / «2 VEHÍCULOS CONTENEDOR DE 40 TN». */
+/** «1 VEHÍCULO CONTENEDOR DE 20 PIES» / «2 VEHÍCULOS CONTENEDOR DE 40 PIES». */
 export function dealerContainerTitle(container: number): string {
   return container === 40
-    ? '2 VEHÍCULOS CONTENEDOR DE 40 TN'
-    : '1 VEHÍCULO CONTENEDOR DE 20 TN'
+    ? '2 VEHÍCULOS CONTENEDOR DE 40 PIES'
+    : '1 VEHÍCULO CONTENEDOR DE 20 PIES'
 }
 
 function fmtQuoteDate(createdAt: string): string {
@@ -283,7 +283,7 @@ export function buildDealerShareSummary(p: DealerCardParams): ShareSummary {
 const isPlainLine = (l: Line) => l.perContainer !== true
 
 /**
- * El resumen de Compartir de la pareja 20/40 Tn (docs/dealer-pareja.md §7), hermana de
+ * El resumen de Compartir de la pareja 20/40 pies (docs/dealer-pareja.md §7), hermana de
  * `buildDealerShareSummary`: lo que las dos versiones comparten sale **una vez** (`lines`) y cada
  * contenedor lleva su bloque (encabezado, lo suyo —transporte y export, si lo hay— y su total).
  *

@@ -249,7 +249,7 @@ if (dealerParams) {
       d.documentation === 700
     dealerOk &&= okContainer
     console.log(
-      `  ${okContainer ? '✓' : '✗'} ${container} Tn: transporte ${d.transport} · export ${d.hybrid_export_cost} · fee ${d.fees_percent} · transferencia ${d.transfer_percent} · grúa ${d.crane} · comisión ${d.commission} · documentación ${d.documentation}`,
+      `  ${okContainer ? '✓' : '✗'} ${container} pies: transporte ${d.transport} · export ${d.hybrid_export_cost} · fee ${d.fees_percent} · transferencia ${d.transfer_percent} · grúa ${d.crane} · comisión ${d.commission} · documentación ${d.documentation}`,
     )
   }
 
@@ -269,7 +269,7 @@ if (dealerParams) {
   const goldenOk = g20 === 109600 && g40 === 63460
   dealerOk &&= goldenOk
   console.log(
-    `  ${goldenOk ? '✓' : '✗'} dorados del Excel (TCO 11,84 · TCP 12,30): 20 Tn → ${g20} (109600) · 40 Tn → ${g40} (63460)`,
+    `  ${goldenOk ? '✓' : '✗'} dorados del Excel (TCO 11,84 · TCP 12,30): 20 pies → ${g20} (109600) · 40 pies → ${g40} (63460)`,
   )
 
   // Trampa cruzada: mover el flete en la serie de dealer mueve su póliza y no

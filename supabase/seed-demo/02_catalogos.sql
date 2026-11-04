@@ -497,7 +497,7 @@ ON CONFLICT (id) DO NOTHING;
 -- Cambiarlos deja al cotizador sin tarifas y sin error visible.
 -- office_price = lo que paga la empresa · client_price = lo que se cobra.
 -- La ruta `dealer` no usa ninguno de los dos: cada destino (category) trae su
--- precio para 20 Tn (price_20) y para 40 Tn (price_40).
+-- precio para 20 pies (price_20) y para 40 pies (price_40).
 -- =============================================================================
 INSERT INTO public.transport_routes (id, key, name, origins, note, sort_order, is_active, created_by) VALUES
   ('a6000000-0000-0000-0000-000000000001', 'usa_chile',   'USA → Chile (marítimo)',        ARRAY['California','Nevada','Arizona','Texas','Georgia','Florida'], 'Flete marítimo hasta Iquique. No incluye el tramo terrestre a Bolivia.', 10, true, '00000000-0000-0000-0000-000000000001'),
@@ -530,7 +530,7 @@ INSERT INTO public.transport_rates (route_id, category, office_price, client_pri
   ('a6000000-0000-0000-0000-000000000003', 'Furgón (descontinuado)',  1400.00,  1750.00, 50, false, ARRAY['camion','tracto_camion']::public.catalog_body_style[])
 ON CONFLICT (route_id, category) DO NOTHING;
 
--- Ruta dealer: destino → precio por contenedor. Houston no tiene precio de 40 Tn
+-- Ruta dealer: destino → precio por contenedor. Houston no tiene precio de 40 pies
 -- a propósito: es el caso «destino deshabilitado con su motivo» del modal.
 INSERT INTO public.transport_rates (route_id, category, price_20, price_40, sort_order, is_active) VALUES
   ('a6000000-0000-0000-0000-000000000004', 'Miami → Santa Cruz',        9600.00, 5800.00, 10, true),

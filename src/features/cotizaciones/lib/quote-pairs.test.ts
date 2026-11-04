@@ -177,9 +177,9 @@ describe('pairSiblingOf', () => {
 })
 
 describe('dealerContainerLabel', () => {
-  it('«20 Tn» y «40 Tn»; cualquier otra cosa, null', () => {
-    expect(dealerContainerLabel(20)).toBe('20 Tn')
-    expect(dealerContainerLabel(40)).toBe('40 Tn')
+  it('«20 pies» y «40 pies»; cualquier otra cosa, null', () => {
+    expect(dealerContainerLabel(20)).toBe('20 pies')
+    expect(dealerContainerLabel(40)).toBe('40 pies')
     expect(dealerContainerLabel(30)).toBeNull()
     expect(dealerContainerLabel(null)).toBeNull()
     expect(dealerContainerLabel(undefined)).toBeNull()
@@ -196,14 +196,14 @@ describe('quoteReferenceLabel', () => {
         dealer_container: 20,
         dealer_pair_id: 'p',
       }),
-    ).toBe('Dealer Miami · 20 Tn')
+    ).toBe('Dealer Miami · 20 pies')
     expect(
       quoteReferenceLabel({
         ...base,
         dealer_container: 40,
         dealer_pair_id: 'p',
       }),
-    ).toBe('Dealer Miami · 40 Tn')
+    ).toBe('Dealer Miami · 40 pies')
   })
 
   it('una dealer suelta y los otros orígenes salen como siempre', () => {
@@ -225,7 +225,7 @@ describe('quoteReferenceLabel', () => {
         dealer_container: 40,
         dealer_pair_id: 'p',
       }),
-    ).toBe('Ana · 40 Tn')
+    ).toBe('Ana · 40 pies')
     expect(quoteReferenceLabel({ title: null, lead_name: null })).toBe(
       'Cotización',
     )

@@ -109,7 +109,7 @@ cotizaciones/
 └── dealer/                      # subdominio Compra dealer USA (sin vehículo, sólo preventa)
     ├── actions.ts               #   saveDealerQuotePair, updateDealerQuotePair (RPC) y updateDealerQuote (suelta); fijan la plantilla de tarjeta
     ├── components/quote/        #   index (cotizador de la pareja, alta y edición) + advanced-dealer-config («avanzado») + dealer-total-card
-    │                            #   + transport-modal / transport-rates-dealer-table (tabla de destinos con precio 20/40 Tn)
+    │                            #   + transport-modal / transport-rates-dealer-table (tabla de destinos con precio 20/40 pies)
     ├── hooks/use-dealer-quote.ts
     ├── lib/build-quote-dealer.ts #  motor puro + pareja (dealerPairRows, dealerPairUpdateArgs…) + tests dorados del Excel
     ├── lib/build-quote-dealer-export-data.ts # tarjeta, grupos de pago y texto de Compartir
@@ -605,8 +605,8 @@ total Bs        = lado EE. UU. × TCP + nacionalización × TCO
 total USD       = total Bs / TCP, redondeado a dólar entero (el Excel)
 ```
 
-Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 Tn, dealer 65.000, póliza
-23.000 → **109.600**; 40 Tn, dealer 36.000, póliza 14.000 → **63.460**. Los fijan
+Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 pies, dealer 65.000, póliza
+23.000 → **109.600**; 40 pies, dealer 36.000, póliza 14.000 → **63.460**. Los fijan
 `build-quote-dealer.test.ts`, `verify:formulas` y el e2e.
 
 **Columnas.** Lee como USA: `computed_total_usd` es la suma nominal (la
@@ -642,20 +642,20 @@ transporte»); en la pareja no hay selector: las dos versiones están siempre.
 
 **Tarifas de transporte (la ayuda del transporte).** «Elegir destino» (en la
 pareja; el ícono de ayuda de la celda, en una suelta) abre `DealerTransportModal`: los destinos de la ruta `dealer`
-(`transport_routes.key = 'dealer'`) con su precio para 20 y para 40 Tn. Se
+(`transport_routes.key = 'dealer'`) con su precio para 20 y para 40 pies. Se
 guardan en `transport_rates` con dos columnas propias, `price_20` y
 `price_40` (`category` es el destino; `NULL` = el destino no tiene precio para
 ese contenedor), y un CHECK impide que una misma fila lleve a la vez precios
 por contenedor y `office_price`/`client_price`: las tarifas de USA y China no
-se enteran. Reusar `office_price`/`client_price` rotulados «20 Tn»/«40 Tn» no
+se enteran. Reusar `office_price`/`client_price` rotulados «20 pies»/«40 pies» no
 necesitaba migración, pero la base no diría qué es cada número y la parte
 siguiente (las dos cotizaciones, 20 y 40, a la vez) tendría que recordar el
 mapeo en cada lugar que lo lea; con `price_20`/`price_40` la fila elegida ya
 trae los dos precios con nombre.
 
 - **En la pareja la fila entera es el botón** (`DealerRateSelection`, `mode: 'pair'`): llena
-  la celda de 20 Tn con `price_20`, la de 40 Tn con `price_40` y guarda el destino. Un destino al que le falta uno de
-  los dos precios queda deshabilitado y dice cuál falta («Falta el precio de 40 Tn»; un destino inactivo, sólo visible
+  la celda de 20 pies con `price_20`, la de 40 pies con `price_40` y guarda el destino. Un destino al que le falta uno de
+  los dos precios queda deshabilitado y dice cuál falta («Falta el precio de 40 pies»; un destino inactivo, sólo visible
   para admin/owner, «Destino inactivo»), y admin/owner completan el precio ahí mismo. Editar o borrar un destino no lo
   aplica (el clic de esa celda no sube a la fila). Sin columna resaltada.
 - **En una dealer suelta** (`mode: 'container'`) se conserva lo de siempre: la columna del contenedor de la cotización
@@ -709,11 +709,11 @@ en dos orígenes vive en **dos series de versiones distintas**; compartir el nom
 valor. Dealer no lee **ninguna** clave de otro origen: su v1 copió una sola vez 15 valores de la USA
 publicada (migración `20261030120000`) y desde ahí cada serie se publica sola.
 
-| Grupo                       | USA (21)                                                                                                                                 | China (21)                                                                                          | Compra dealer USA (23)                                                                            |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Propias del origen          | `quote_commission`, `_documentation`, `_fees_percent`, `_hybrid_export_cost`, `_special_usa_account`, `_participation_guarantee_percent` | seis `quote_china_*` (exportación, grúa, desconsolidación, transporte terrestre, comisión, ingreso) | ocho `quote_dealer_*` (transporte y export híbrido ×20/40 Tn, fee, grúa, comisión, documentación) |
-| Impuestos                   | `quote_ga_percent`, `_iva_percent`, `_ice_percent`                                                                                       | `quote_china_ga_percent`, `_iva_percent`, `_ice_percent`                                            | `quote_ga_percent`, `_iva_percent`, `_ice_percent` (serie propia)                                 |
-| Compartidas por nombre (12) | factor DP, % transferencia, % seguro, flete, gastos PTO, gastos garaje, utilidad, cinco `quote_policy_*` (serie propia en cada origen)   | idem                                                                                                | idem — diez de ellas están en «avanzado»; factor DP y transferencia, en el cotizador              |
+| Grupo                       | USA (21)                                                                                                                                 | China (21)                                                                                          | Compra dealer USA (23)                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Propias del origen          | `quote_commission`, `_documentation`, `_fees_percent`, `_hybrid_export_cost`, `_special_usa_account`, `_participation_guarantee_percent` | seis `quote_china_*` (exportación, grúa, desconsolidación, transporte terrestre, comisión, ingreso) | ocho `quote_dealer_*` (transporte y export híbrido ×20/40 pies, fee, grúa, comisión, documentación) |
+| Impuestos                   | `quote_ga_percent`, `_iva_percent`, `_ice_percent`                                                                                       | `quote_china_ga_percent`, `_iva_percent`, `_ice_percent`                                            | `quote_ga_percent`, `_iva_percent`, `_ice_percent` (serie propia)                                   |
+| Compartidas por nombre (12) | factor DP, % transferencia, % seguro, flete, gastos PTO, gastos garaje, utilidad, cinco `quote_policy_*` (serie propia en cada origen)   | idem                                                                                                | idem — diez de ellas están en «avanzado»; factor DP y transferencia, en el cotizador                |
 
 **Su fórmula es opcional en `getPublishedFormulaVersions`.** Si falta (el
 código desplegado antes que la migración 20261030120000, o una versión
@@ -731,8 +731,8 @@ v1 de Oficina y se cayó el cotizador entero.
   con la que nació: las anteriores a la v2 siguen mostrando la v1 (contenedor
   en el banner) hasta que se editan y guardan. Réplica del bloque del Excel
   (filas 80-94): arriba de toda la tarjeta, una fila con el contenedor por
-  `lookup` sobre `container` («1 VEHÍCULO CONTENEDOR DE 20 TN» / «2 VEHÍCULOS
-  CONTENEDOR DE 40 TN»); el banner de abajo lleva el título del asesor; los nueve rubros con su descripción, paralelo 2 días ·
+  `lookup` sobre `container` («1 VEHÍCULO CONTENEDOR DE 20 PIES» / «2 VEHÍCULOS
+  CONTENEDOR DE 40 PIES»); el banner de abajo lleva el título del asesor; los nueve rubros con su descripción, paralelo 2 días ·
   paralelo 7 días · oficial 4 meses (aprox.), `TOTAL DÓLARES (APROX.)` y la nota.
   El export híbrido quitado no deja fila (`show_hybrid_export`). Sus variables
   (22) están en `lib/card-variables/dealer.ts`, espejo de `validate_quote_card_definition`.
@@ -748,7 +748,7 @@ v1 de Oficina y se cayó el cotizador entero.
   el total y el asesor, sin URL, lote ni subasta. La pestaña de fotos muestra su
   estado vacío de siempre y `buildEditorQuote` tiene su rama (sin fotos, año ni
   lote). `useShareLinkedVehicle` y `/compartir/[id]` ponen el `summary`.
-  **La pareja 20/40 Tn** (docs/dealer-pareja.md §7): `buildShareDealerPair`
+  **La pareja 20/40 pies** (docs/dealer-pareja.md §7): `buildShareDealerPair`
   (`lib/share-dealer-pair.ts`) arma el `SharePair` de `ShareModal` con la
   cotización abierta y su hermana —la tarjeta del listado la recibe de
   `quotes-list-client` (`pairSibling`) y el `QuoteQuickDrawerBody` ya la tenía—,
@@ -790,14 +790,14 @@ el drawer, el panel de acciones y el historial del lead pasaron a funciones con
 Las listas literales de orígenes salen de `IMPORT_SOURCES`
 (`src/lib/import-source.ts`).
 
-### La pareja 20/40 Tn: los datos (P1)
+### La pareja 20/40 pies: los datos (P1)
 
 El diseño completo está en [`docs/dealer-pareja.md`](../../../docs/dealer-pareja.md); acá, lo que existe en la base
 (migración `20261104120000_dealer_pareja.sql`) y en TypeScript. Una dealer «suelta» (`dealer_pair_id` NULL) se comporta exactamente como antes. (Las parejas se crean desde el cotizador desde P4: ver
 la última sección de la pareja.)
 
 - **Dos filas, no una tabla.** Las dos cotizaciones de una pareja comparten `quotes.dealer_pair_id` (uuid sin FK) y son una de 20
-  y una de 40 Tn (índice único parcial). `quotes.dealer_destination` guarda el nombre del destino de transporte elegido.
+  y una de 40 pies (índice único parcial). `quotes.dealer_destination` guarda el nombre del destino de transporte elegido.
 - **La base garantiza «0 o 2 filas iguales».** `quotes_check_dealer_pair()`, desde tres `CONSTRAINT TRIGGER` diferidos al commit,
   falla con `23514` si una pareja queda sola o distinta de su par en alguna columna compartida; una fila emparejada no cambia de
   pareja ni de contenedor. Por eso se inserta con **un solo** `.insert([fila20, fila40])`, y lo que cambia por contenedor
@@ -813,7 +813,7 @@ la última sección de la pareja.)
 - **Borrar e invalidar van con la pareja.** `delete_quote` y `set_quote_status` sobre una fila emparejada actúan sobre las dos; los
   frenos de siempre (comprobantes, chat) miran las dos y nombran el contenedor. Reportar y marcar favorito son por fila.
 
-### La pareja 20/40 Tn: el listado, el drawer y el ciclo de vida (P2)
+### La pareja 20/40 pies: el listado, el drawer y el ciclo de vida (P2)
 
 Migración `20261104130000_dealer_pareja_listado.sql` (el índice del orden y un `REVOKE`); todo lo demás es TypeScript. Se prueba con
 parejas **sembradas** (`seedDealerPair` en `e2e/fixtures/db.ts`), porque entonces ninguna pantalla las creaba.
@@ -833,23 +833,23 @@ parejas **sembradas** (`seedDealerPair` en `e2e/fixtures/db.ts`), porque entonce
   corte en JS del modo agrupado (paso 1/2) y el historial del lead. La búsqueda libre no pagina.
 - **La hermana de una pareja incompleta** (`fetchPairSiblings`): los filtros son por fila, así que `total_min` puede dejar sólo la de 40. La consulta de seguimiento `.in('dealer_pair_id', …)` se acota a las parejas **de la página** que quedaron con una fila (≤ 21;
   en la búsqueda libre, ≤ 250, por eso va troceada de a 100) y vuelve en `pairSiblings`. No son tarjetas ni cuentan en `total`, pero
-  la tarjeta dice «Pareja · 40 Tn: $…» (mismo monto y modo de cambio que la propia) y `?quote=` abre también una hermana que no está en
+  la tarjeta dice «Pareja · 40 pies: $…» (mismo monto y modo de cambio que la propia) y `?quote=` abre también una hermana que no está en
   la página. Un error de esa lectura no se traga: sale en el aviso de error de la página.
-- **La tarjeta**: chip «20 Tn» / «40 Tn» (también en una dealer suelta) y, en «Historia», la línea hacia la otra (`QuoteCardVM
-.siblings.pair`). **El drawer**: `QuotePairSwitch` («20 Tn | 40 Tn», un `SegmentedControl`) arriba de las tabs, con las props
+- **La tarjeta**: chip «20 pies» / «40 pies» (también en una dealer suelta) y, en «Historia», la línea hacia la otra (`QuoteCardVM
+.siblings.pair`). **El drawer**: `QuotePairSwitch` («20 pies | 40 pies», un `SegmentedControl`) arriba de las tabs, con las props
   `pairSibling` y `onSelectPair` de `QuoteQuickDrawerBody`; la pestaña activa vive en la URL y se conserva al cambiar. Quien monta el
   drawer decide de dónde sale la hermana: el listado (`pool = quotes ∪ pairSiblings`), la ficha del lead (de su propia página: el
   historial nunca parte una pareja) y la ficha del chat (`fetchQuotePairSibling`, a lo sumo una por el índice único). La pestaña del
   drawer del lead, que es una lista propia sin `QuoteQuickDrawer`, sólo muestra el chip.
 - **Ciclo de vida**: borrar, invalidar y reactivar actúan siempre sobre las dos (la RPC de P1), y el modal lo dice —«Se borran las dos
-  versiones (20 y 40 Tn)»— igual que los avisos (`ConfirmActionModal` con `pair`, `useQuoteItemActions`). Las actions ya revalidan:
+  versiones (20 y 40 pies)»— igual que los avisos (`ConfirmActionModal` con `pair`, `useQuoteItemActions`). Las actions ya revalidan:
   ningún `router.refresh()` nuevo. Si el chat cita una de las dos, el borrado se frena con el mensaje de la RPC, que nombra el
-  contenedor («…referenciada en un chat (la de 40 Tn)»), y las dos tarjetas siguen ahí.
+  contenedor («…referenciada en un chat (la de 40 pies)»), y las dos tarjetas siguen ahí.
 - **Deuda anotada, no arreglada** (`docs/dealer-pareja.md` §6.7): el paso 1 del modo agrupado pide `limit(2000)` y PostgREST corta en
   `max_rows` = 1000, así que con más de 1000 cotizaciones el listado agrupado ve sólo las 1000 más recientes y el aviso «Agrupado sobre
   las últimas 2000» nunca sale; y la consulta del monto de la tarjeta del lead no tiene cota.
 
-### La pareja 20/40 Tn: el cotizador (P4)
+### La pareja 20/40 pies: el cotizador (P4)
 
 Todo TypeScript: sin migración (el RPC, los triggers y las listas de columnas son de P1). Desde `/cotizaciones/nuevo?source=dealer`
 **sólo se crean parejas**; las dealer sueltas ya existentes se siguen editando como siempre.
@@ -869,7 +869,7 @@ Todo TypeScript: sin migración (el RPC, los triggers y las listas de columnas s
   total de su contenedor.
 - **Alta** (`saveDealerQuotePair`): sesión → `dealerPairError` → `checkFormulaVersion` y plantilla publicada **una vez** → un solo
   `.insert([fila20, fila40])` (una sentencia en una transacción; el trigger diferido valida la pareja al commit) y redirige a la de
-  20 Tn, elegida por `dealer_container` y no por el orden del `RETURNING`. Reemplaza a `saveDealerQuote`.
+  20 pies, elegida por `dealer_container` y no por el orden del `RETURNING`. Reemplaza a `saveDealerQuote`.
 - **Edición** (`updateDealerQuotePair`): una sola RPC, `update_dealer_quote_pair`, con el `updated_at` **como string** que leyó el editor
   (`getDealerPairForEdit`: las dos filas por `dealer_pair_id`, acotado por diseño; es la única lectura que `/editar` suma, y la abre
   igual por la de 20 que por la de 40). Un `PT409` (`conflictFlag`) vuelve como `conflict: true`: el cotizador dice «Alguien guardó esta
@@ -877,10 +877,10 @@ Todo TypeScript: sin migración (el RPC, los triggers y las listas de columnas s
   de éxito revalida y no refresca). El cotizador de una pareja en edición se remonta cuando cambia su `updated_at` (la `key` del
   switcher): sin eso el estado local, que se lee sólo al montar, se quedaría con lo que el otro ya pisó. Un `42501` es «sin permiso» y una
   pareja borrada es «ya no existe»; ninguno se muestra como conflicto.
-- **La pantalla**. Sin selector de contenedor; el encabezado dice «Dos versiones: 20 Tn (1 vehículo) y 40 Tn (2 vehículos) · los montos son
+- **La pantalla**. Sin selector de contenedor; el encabezado dice «Dos versiones: 20 pies (1 vehículo) y 40 pies (2 vehículos) · los montos son
   por vehículo». Transporte: una celda por contenedor, cada una con su ⚙ (`quote_dealer_transport_20/40`), y un solo «Elegir destino». Export
-  híbrido: un switch y dos celdas. Las dos celdas van apiladas a `xl` (en media columna el rótulo se cortaba justo en el «20/40 Tn») y lado a
-  lado desde `2xl`. Dos totales («20 Tn · 1 vehículo», «40 Tn · 2 vehículos»), lado a lado y apilados en el teléfono; «Vista previa» muestra
+  híbrido: un switch y dos celdas. Las dos celdas van apiladas a `xl` (en media columna el rótulo se cortaba justo en el «20/40 pies») y lado a
+  lado desde `2xl`. Dos totales («20 pies · 1 vehículo», «40 pies · 2 vehículos»), lado a lado y apilados en el teléfono; «Vista previa» muestra
   las dos tarjetas.
 - **El destino** (`dealer_destination`, texto: foto del nombre, sin FK). Elegir una fila de la tabla llena las dos celdas y lo guarda;
   **editar a mano cualquiera de las dos celdas lo borra** (en `update` del hook, un solo lugar). Se ve en el cotizador y en el desglose del

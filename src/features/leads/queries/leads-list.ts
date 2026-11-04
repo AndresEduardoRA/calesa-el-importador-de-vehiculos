@@ -280,7 +280,7 @@ export async function getLeadsList({
 
   // Monto de la cotización más reciente por lead (por `created_at`, no suma
   // ni mayor monto). Sin filtro por `status`, igual que `lead-quote-history.ts`.
-  // Una pareja dealer 20/40 empata en `created_at`: `latestQuoteAmountByLead` desempata (la de 20 Tn) y el orden
+  // Una pareja dealer 20/40 empata en `created_at`: `latestQuoteAmountByLead` desempata (la de 20 pies) y el orden
   // del listado hace lo mismo del lado SQL (docs/dealer-pareja.md §6.6). Sigue sin cota: ver §6.7, deuda anotada.
   let latestQuoteAmountMap: Map<string, number> = new Map()
 

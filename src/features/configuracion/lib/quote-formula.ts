@@ -68,7 +68,7 @@ export const OFFICE_FORMULA_KEYS =
 
 /**
  * Compra dealer USA (`import_source = 'dealer'`): sus ocho claves propias —
- * transporte y export híbrido POR CONTENEDOR (20 / 40 Tn), fee/tax del dealer,
+ * transporte y export híbrido POR CONTENEDOR (20 / 40 pies), fee/tax del dealer,
  * grúa, comisión y documentación— más las de la póliza con los mismos nombres
  * que USA (las 12 compartidas y GA/IVA/ICE), en su propia serie de versiones:
  * publicar dealer no mueve USA, ni al revés. Las ocho `quote_dealer_*` no
@@ -625,28 +625,28 @@ export const DEALER_FIELD_META: Record<
   FormulaFieldMeta
 > = {
   quote_dealer_transport_20: {
-    label: 'Transporte · 20 Tn',
+    label: 'Transporte · 20 pies',
     format: 'usd',
     description:
-      'Flete por vehículo con contenedor de 20 Tn (viaja uno solo). Se suma a los costos del lado de Estados Unidos, al paralelo.',
+      'Flete por vehículo con contenedor de 20 pies (viaja uno solo). Se suma a los costos del lado de Estados Unidos, al paralelo.',
   },
   quote_dealer_transport_40: {
-    label: 'Transporte · 40 Tn',
+    label: 'Transporte · 40 pies',
     format: 'usd',
     description:
-      'Flete por vehículo con contenedor de 40 Tn (viajan dos, así que es la mitad del contenedor). Se suma a los costos del lado de Estados Unidos, al paralelo.',
+      'Flete por vehículo con contenedor de 40 pies (viajan dos, así que es la mitad del contenedor). Se suma a los costos del lado de Estados Unidos, al paralelo.',
   },
   quote_dealer_hybrid_export_20: {
-    label: 'Export híbrido / eléctrico · 20 Tn',
+    label: 'Export híbrido / eléctrico · 20 pies',
     format: 'usd',
     description:
-      'Trámite de exportación de un híbrido o eléctrico, por vehículo con contenedor de 20 Tn. Se suma al lado de Estados Unidos; en la cotización se puede quitar si el vehículo no es híbrido ni eléctrico.',
+      'Trámite de exportación de un híbrido o eléctrico, por vehículo con contenedor de 20 pies. Se suma al lado de Estados Unidos; en la cotización se puede quitar si el vehículo no es híbrido ni eléctrico.',
   },
   quote_dealer_hybrid_export_40: {
-    label: 'Export híbrido / eléctrico · 40 Tn',
+    label: 'Export híbrido / eléctrico · 40 pies',
     format: 'usd',
     description:
-      'Lo mismo con contenedor de 40 Tn (por vehículo). Se puede quitar en la cotización si el vehículo no es híbrido ni eléctrico.',
+      'Lo mismo con contenedor de 40 pies (por vehículo). Se puede quitar en la cotización si el vehículo no es híbrido ni eléctrico.',
   },
   quote_dealer_fees_percent: {
     label: 'Fee / tax del dealer',

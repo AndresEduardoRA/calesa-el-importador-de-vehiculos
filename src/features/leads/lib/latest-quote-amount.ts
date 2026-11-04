@@ -3,7 +3,7 @@
  *
  * «Más reciente» es por `created_at`, no la suma ni el mayor monto. Una pareja dealer 20/40 nace en un solo INSERT:
  * sus dos filas empatan en `created_at` y, sin desempate, saldría cualquiera de las dos. El desempate es el mismo
- * que el orden de los listados (`applyQuoteListOrder`): el contenedor ascendente con NULL al final (la de 20 Tn
+ * que el orden de los listados (`applyQuoteListOrder`): el contenedor ascendente con NULL al final (la de 20 pies
  * primero) y por último el `id` descendente, para que dos cotizaciones empatadas den siempre la misma respuesta.
  * Se resuelve acá y no se confía en el orden con que llegan las filas: la regla es esta función y tiene test.
  */

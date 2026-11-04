@@ -38,7 +38,7 @@ describe('latestQuoteAmountByLead', () => {
     expect(latestQuoteAmountByLead(rows).get('lead-1')).toBe(50)
   })
 
-  it('una pareja dealer empata en created_at: gana la de 20 Tn con el orden de llegada que sea', () => {
+  it('una pareja dealer empata en created_at: gana la de 20 pies con el orden de llegada que sea', () => {
     const p20 = row({
       id: 'p-20',
       dealer_container: 20,

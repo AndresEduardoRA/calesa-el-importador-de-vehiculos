@@ -18,8 +18,8 @@ import { loginAs } from './fixtures/login'
  * que llena un cotizador en vez de sembrar la cotización por SQL—, con los dos dorados de la
  * hoja COTIZACIÓN del Excel oficial (TCO 11,84 · TCP 12,30, póliza manual):
  *
- * - 20 Tn, dealer 65.000, póliza 23.000 → 109.600
- * - 40 Tn, dealer 36.000, póliza 14.000 → 63.460
+ * - 20 pies, dealer 65.000, póliza 23.000 → 109.600
+ * - 40 pies, dealer 36.000, póliza 14.000 → 63.460
  *
  * Y lo que tiene que ser cierto alrededor: el total en la card del listado y en el drawer,
  * quitar el export híbrido, la póliza manual y su «volver a calcular», «Convertir en venta»
@@ -29,10 +29,10 @@ import { loginAs } from './fixtures/login'
  * Y lo que habilitó la Parte B: la tarjeta (en Compartir y en el editor), el texto con los
  * rubros y el total, la tasación, Editar recalculando y «Cotizar de nuevo» precargado.
  *
- * Desde P4 el alta sólo crea PAREJAS 20/40 Tn (docs/dealer-pareja.md §3): no hay selector de
+ * Desde P4 el alta sólo crea PAREJAS 20/40 pies (docs/dealer-pareja.md §3): no hay selector de
  * contenedor y cada cotización son dos filas con el mismo título. Por eso los dos dorados de la hoja
- * salen de entradas distintas y cada uno es su propia pareja (65.000/23.000 → el 20 Tn da 109.600;
- * 36.000/14.000 → el 40 Tn da 63.460), y los helpers distinguen la tarjeta y el total POR CONTENEDOR.
+ * salen de entradas distintas y cada uno es su propia pareja (65.000/23.000 → el 20 pies da 109.600;
+ * 36.000/14.000 → el 40 pies da 63.460), y los helpers distinguen la tarjeta y el total POR CONTENEDOR.
  * El cotizador de la pareja en sí (el alta desde un destino, la edición, el conflicto) está en
  * `cotizacion-dealer-pareja.spec.ts`.
  */
@@ -52,17 +52,17 @@ async function setCell(page: Page, label: string, value: number) {
   await input.press('Enter')
 }
 
-/** El total de un contenedor: la pareja tiene una tarjeta por contenedor (la de 20 Tn por defecto). */
+/** El total de un contenedor: la pareja tiene una tarjeta por contenedor (la de 20 pies por defecto). */
 function totalCard(page: Page, container: 20 | 40 = 20): Locator {
   return page.locator(
     `[data-testid="dealer-total-card"][data-container="${container}"]`,
   )
 }
 
-/** Una celda de la pareja por contenedor: `Transporte · 20 Tn`, `Export híbrido · 40 Tn`. */
+/** Una celda de la pareja por contenedor: `Transporte · 20 pies`, `Export híbrido · 40 pies`. */
 function pairCell(page: Page, what: string, container: 20 | 40): Locator {
   return page.getByRole('button', {
-    name: `${what} · ${container} Tn`,
+    name: `${what} · ${container} pies`,
     exact: true,
   })
 }
@@ -108,7 +108,7 @@ async function fillGolden(
   ).toBeVisible()
 }
 
-/** Guarda la pareja y vuelve al listado con el drawer de la de 20 Tn abierto. */
+/** Guarda la pareja y vuelve al listado con el drawer de la de 20 pies abierto. */
 async function save(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Guardar cotización' }).click()
   await page.waitForURL(/\/cotizaciones\?quote=/)
@@ -117,7 +117,7 @@ async function save(page: Page): Promise<Locator> {
   return drawer
 }
 
-/** La tarjeta de un título y contenedor: el chip «20 Tn»/«40 Tn» es un `badge` que dice sólo eso. */
+/** La tarjeta de un título y contenedor: el chip «20 pies»/«40 pies» es un `badge` que dice sólo eso. */
 async function listCard(
   page: Page,
   title: string,
@@ -129,18 +129,18 @@ async function listCard(
     .filter({ hasText: title })
     .filter({
       has: page.locator('span.badge', {
-        hasText: new RegExp(`^${container} Tn$`),
+        hasText: new RegExp(`^${container} pies$`),
       }),
     })
   await expect(card).toBeVisible()
   return card
 }
 
-/** El drawer pasa a la otra versión de la pareja (el drawer abre en la de 20 Tn). */
+/** El drawer pasa a la otra versión de la pareja (el drawer abre en la de 20 pies). */
 async function showVersion(page: Page, container: 20 | 40) {
   await page
     .getByRole('radiogroup', { name: 'Versión de la pareja dealer' })
-    .getByRole('radio', { name: `${container} Tn` })
+    .getByRole('radio', { name: `${container} pies` })
     .click()
 }
 
@@ -148,15 +148,15 @@ async function showVersion(page: Page, container: 20 | 40) {
 async function pickShareVersion(modal: Locator, container: 20 | 40) {
   await modal
     .getByRole('radiogroup', { name: 'Versión a compartir' })
-    .getByRole('radio', { name: `${container} Tn`, exact: true })
+    .getByRole('radio', { name: `${container} pies`, exact: true })
     .click()
 }
 
 test.describe('Compra dealer USA — los dorados del Excel', () => {
-  test('20 Tn: 109.600 en el cotizador, la card y el drawer; preventa sin vehículo', async ({
+  test('20 pies: 109.600 en el cotizador, la card y el drawer; preventa sin vehículo', async ({
     page,
   }) => {
-    const title = `${COMPRA_DIRECTA_PREFIX} 20 Tn ${Date.now()}`
+    const title = `${COMPRA_DIRECTA_PREFIX} 20 pies ${Date.now()}`
     await openDealer(page)
 
     // Sin Invoice ni final: sólo preventa, y dice por qué.
@@ -172,7 +172,7 @@ test.describe('Compra dealer USA — los dorados del Excel', () => {
       policy: 23000,
     })
     await expect(totalCard(page, 20)).toContainText('$109,600')
-    // La de 40 Tn de ESTA pareja corre con su propio transporte (5.300) y export (600).
+    // La de 40 pies de ESTA pareja corre con su propio transporte (5.300) y export (600).
     await expect(totalCard(page, 40)).toContainText('$105,300')
     await page.screenshot({
       path: `${SHOTS}/cotizador-20tn.png`,
@@ -228,25 +228,25 @@ test.describe('Compra dealer USA — los dorados del Excel', () => {
     await card.screenshot({ path: `${SHOTS}/card-20tn.png` })
   })
 
-  test('40 Tn: 63.460 en el cotizador, la card y el drawer (su propia pareja)', async ({
+  test('40 pies: 63.460 en el cotizador, la card y el drawer (su propia pareja)', async ({
     page,
   }) => {
-    const title = `${COMPRA_DIRECTA_PREFIX} 40 Tn ${Date.now()}`
+    const title = `${COMPRA_DIRECTA_PREFIX} 40 pies ${Date.now()}`
     await openDealer(page)
     await fillGolden(page, {
       title,
       price: 36000,
       policy: 14000,
     })
-    // 40 Tn: transporte 5.300 y export 600, por vehículo.
+    // 40 pies: transporte 5.300 y export 600, por vehículo.
     await expect(pairCell(page, 'Transporte', 40)).toContainText('5,300')
     await expect(totalCard(page, 40)).toContainText('$63,460')
 
-    // El alta abre el drawer de la de 20 Tn; el de 40 Tn está a un clic.
+    // El alta abre el drawer de la de 20 pies; el de 40 pies está a un clic.
     const drawer = await save(page)
     await showVersion(page, 40)
     await expect(drawer).toContainText('$63,460')
-    await expect(drawer).toContainText('40 Tn')
+    await expect(drawer).toContainText('40 pies')
 
     const row = readCompraDirecta(title, 40)
     expect(row).toMatchObject({
@@ -262,7 +262,7 @@ test.describe('Compra dealer USA — los dorados del Excel', () => {
   })
 })
 
-/** Crea una pareja por el cotizador y devuelve el id de la de 20 Tn (el de `?quote=`). */
+/** Crea una pareja por el cotizador y devuelve el id de la de 20 pies (el de `?quote=`). */
 async function createQuote(
   page: Page,
   q: { title: string; price: number; policy: number },
@@ -339,7 +339,7 @@ async function shootFullCard(page: Page, tarjeta: Locator, file: string) {
 }
 
 test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
-  test('20 Tn: la tarjeta del Excel, el texto con los rubros y el total, y las fotos vacías', async ({
+  test('20 pies: la tarjeta del Excel, el texto con los rubros y el total, y las fotos vacías', async ({
     page,
   }) => {
     const title = `${COMPRA_DIRECTA_PREFIX} compartir 20 ${Date.now()}`
@@ -358,8 +358,12 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
     await expect(tarjeta).toContainText(
       'COTIZACIÓN VEHÍCULOS DEALER EEUU - BOL',
     )
-    await expect(tarjeta).toContainText('1 VEHÍCULO CONTENEDOR DE 20 TN')
-    await expectContainerOnTop(tarjeta, '1 VEHÍCULO CONTENEDOR DE 20 TN', title)
+    await expect(tarjeta).toContainText('1 VEHÍCULO CONTENEDOR DE 20 PIES')
+    await expectContainerOnTop(
+      tarjeta,
+      '1 VEHÍCULO CONTENEDOR DE 20 PIES',
+      title,
+    )
     for (const [rubro, descripcion, monto] of [
       ['Precio Dealer', 'Costo de la compra en dealer USA', '65,000 $'],
       ['Fees y/o tax', 'Tarifas del dealer USA, aprox.', '6,500 $'],
@@ -397,7 +401,7 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
     // Texto: título, contenedor, rubros y total; sin URL, lote ni subasta.
     await modal.getByRole('button', { name: 'texto' }).click()
     const area = modal.locator('textarea').first()
-    await expect(area).toHaveValue(/1 VEHÍCULO CONTENEDOR DE 20 TN/)
+    await expect(area).toHaveValue(/1 VEHÍCULO CONTENEDOR DE 20 PIES/)
     const text = await area.inputValue()
     for (const linea of [
       title,
@@ -417,7 +421,7 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
     expect(text).not.toMatch(/URL:|Lote:|subasta/i)
   })
 
-  test('40 Tn: la tarjeta lleva «2 VEHÍCULOS CONTENEDOR DE 40 TN» y 63.460', async ({
+  test('40 pies: la tarjeta lleva «2 VEHÍCULOS CONTENEDOR DE 40 PIES» y 63.460', async ({
     page,
   }) => {
     const title = `${COMPRA_DIRECTA_PREFIX} compartir 40 ${Date.now()}`
@@ -426,15 +430,15 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
       price: 36000,
       policy: 14000,
     })
-    // Abrir Compartir desde la de 40 Tn y mirar sólo esa versión.
+    // Abrir Compartir desde la de 40 pies y mirar sólo esa versión.
     const card = await listCard(page, title, 40)
     const modal = await openShare(page, card)
     await pickShareVersion(modal, 40)
     const tarjeta = modal.locator('table').first()
-    await expect(tarjeta).toContainText('2 VEHÍCULOS CONTENEDOR DE 40 TN')
+    await expect(tarjeta).toContainText('2 VEHÍCULOS CONTENEDOR DE 40 PIES')
     await expectContainerOnTop(
       tarjeta,
-      '2 VEHÍCULOS CONTENEDOR DE 40 TN',
+      '2 VEHÍCULOS CONTENEDOR DE 40 PIES',
       title,
     )
     await expect(tarjeta).toContainText('$63,460')
@@ -491,7 +495,7 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
     const res = await page.goto(`/compartir/${id}`)
     expect(res?.status()).toBe(200)
     await expect(
-      page.getByText('1 VEHÍCULO CONTENEDOR DE 20 TN').first(),
+      page.getByText('1 VEHÍCULO CONTENEDOR DE 20 PIES').first(),
     ).toBeVisible()
     await expect(page.getByText('$109,600').first()).toBeVisible()
   })
@@ -580,7 +584,7 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
       nationalization_usd: 23000,
     })
     expect(row?.card_template_version_id).not.toBeNull()
-    // La de 40 Tn cambió a la vez: 88.880 al paralelo (transporte 5.300 y export 600) y la misma
+    // La de 40 pies cambió a la vez: 88.880 al paralelo (transporte 5.300 y export 600) y la misma
     // póliza → 1.365.544 Bs → 111.020.
     expect(readCompraDirecta(title, 40)).toMatchObject({
       dealer_container: 40,
@@ -599,7 +603,7 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
       price: 36000,
       policy: 14000,
     })
-    // Desde la tarjeta de 40 Tn: recotizar siempre crea una pareja, con los dos lados.
+    // Desde la tarjeta de 40 pies: recotizar siempre crea una pareja, con los dos lados.
     const card = await listCard(page, title, 40)
     await card.click()
     const drawer = page.getByRole('dialog').last()
@@ -829,8 +833,8 @@ test.describe('Compra dealer USA — estructura de USA y «avanzado» propio', (
       return b!
     }
     const grua = await box('Grúa')
-    const transporte20 = await box('Transporte · 20 Tn')
-    const transporte40 = await box('Transporte · 40 Tn')
+    const transporte20 = await box('Transporte · 20 pies')
+    const transporte40 = await box('Transporte · 40 pies')
     const iva = await box('IVA %')
     // Apilados (no lado a lado: con el ⚙ y el monto se pisaban con el rótulo).
     expect(transporte20.y).toBeGreaterThanOrEqual(grua.y + grua.height)
@@ -943,14 +947,14 @@ test('configuración: la fórmula de Compra dealer USA se edita en /configuracio
     .getByRole('button', { name: 'Compra dealer USA', exact: true })
     .click()
   await expect(
-    page.getByRole('spinbutton', { name: 'Transporte · 20 Tn', exact: true }),
+    page.getByRole('spinbutton', { name: 'Transporte · 20 pies', exact: true }),
   ).toHaveValue('9000')
   await expect(
-    page.getByRole('spinbutton', { name: 'Transporte · 40 Tn', exact: true }),
+    page.getByRole('spinbutton', { name: 'Transporte · 40 pies', exact: true }),
   ).toHaveValue('5300')
   await expect(
     page.getByRole('spinbutton', {
-      name: 'Export híbrido / eléctrico · 40 Tn',
+      name: 'Export híbrido / eléctrico · 40 pies',
       exact: true,
     }),
   ).toHaveValue('600')
@@ -963,7 +967,7 @@ const MIAMI = 'Miami → Santa Cruz'
 const HOUSTON = 'Houston → Santa Cruz'
 const LOS_ANGELES = 'Los Ángeles → Santa Cruz'
 
-/** Houston no tiene precio de 40 Tn: el destino deshabilitado con su motivo. */
+/** Houston no tiene precio de 40 pies: el destino deshabilitado con su motivo. */
 const DESTINOS: readonly DealerRateSeed[] = [
   { category: MIAMI, price_20: 9600, price_40: 5800 },
   { category: HOUSTON, price_20: 9900, price_40: null },
@@ -1021,7 +1025,7 @@ test.describe('Compra dealer USA — tarifas de transporte', () => {
       'dealer',
       'quote_dealer_transport_40',
     )!.value
-    // Los dorados corren con el transporte sembrado: 9.000 en 20 Tn y 5.300 en 40 Tn.
+    // Los dorados corren con el transporte sembrado: 9.000 en 20 pies y 5.300 en 40 pies.
     const base20 = 109600 + (formula20 - 9000)
     const base40 = 105300 + (formula40 - 5300)
 
@@ -1058,13 +1062,13 @@ test.describe('Compra dealer USA — tarifas de transporte', () => {
       fullPage: true,
     })
 
-    // Houston no tiene precio de 40 Tn: deshabilitado, con su motivo.
+    // Houston no tiene precio de 40 pies: deshabilitado, con su motivo.
     const houston = ratesTable(page).getByRole('button', {
-      name: `${HOUSTON}: falta el precio de 40 tn`,
+      name: `${HOUSTON}: falta el precio de 40 pies`,
     })
     await expect(houston).toBeDisabled()
-    await expect(houston).toContainText('Falta el precio de 40 Tn')
-    await expect(houston).toHaveAttribute('title', 'Falta el precio de 40 Tn')
+    await expect(houston).toContainText('Falta el precio de 40 pies')
+    await expect(houston).toHaveAttribute('title', 'Falta el precio de 40 pies')
 
     await applyRow(page, MIAMI).click()
     await expect(modalTitle(page)).toBeHidden()
@@ -1128,7 +1132,7 @@ test.describe('Compra dealer USA — tarifas de transporte', () => {
     await page.unroute('**/rest/v1/transport_routes*')
     await page.getByRole('button', { name: 'Reintentar' }).click()
     await expect(ratesTable(page)).toBeVisible()
-    // Tres destinos; Houston no tiene el precio de 40 Tn, así que sólo dos se pueden aplicar.
+    // Tres destinos; Houston no tiene el precio de 40 pies, así que sólo dos se pueden aplicar.
     await expect(page.getByTestId('dealer-rate-row')).toHaveCount(3)
     await expect(
       ratesTable(page).getByRole('button', { name: /^Aplicar/ }),
@@ -1149,12 +1153,12 @@ test.describe('Compra dealer USA — tarifas de transporte', () => {
     await page
       .getByRole('textbox', { name: 'Destino' })
       .fill('Orlando → Santa Cruz')
-    await page.getByRole('spinbutton', { name: 'Precio 20 Tn' }).fill('9800')
+    await page.getByRole('spinbutton', { name: 'Precio 20 pies' }).fill('9800')
     await page.getByRole('button', { name: 'Guardar destino' }).click()
-    // Sin el precio de 40 Tn no se puede aplicar a la pareja: queda deshabilitado y dice cuál falta.
+    // Sin el precio de 40 pies no se puede aplicar a la pareja: queda deshabilitado y dice cuál falta.
     await expect(
       ratesTable(page).getByRole('button', {
-        name: 'Orlando → Santa Cruz: falta el precio de 40 tn',
+        name: 'Orlando → Santa Cruz: falta el precio de 40 pies',
       }),
     ).toBeDisabled()
     expect(readDealerRate('Orlando → Santa Cruz')).toEqual({
@@ -1181,11 +1185,13 @@ test.describe('Compra dealer USA — tarifas de transporte', () => {
     await ratesTable(page)
       .getByRole('button', { name: `Editar ${MIAMI}` })
       .click()
-    await page.getByRole('spinbutton', { name: 'Precio 20 Tn' }).fill('9700')
+    await page.getByRole('spinbutton', { name: 'Precio 20 pies' }).fill('9700')
     await page.getByRole('button', { name: 'Guardar destino' }).click()
 
     const miami = ratesTable(page).getByRole('button', {
-      name: new RegExp(`^Aplicar ${MIAMI}: 20 Tn \\$9,700 · 40 Tn \\$5,800`),
+      name: new RegExp(
+        `^Aplicar ${MIAMI}: 20 pies \\$9,700 · 40 pies \\$5,800`,
+      ),
     })
     await expect(miami).toBeVisible()
     expect(readDealerRate(MIAMI)).toEqual({ price_20: 9700, price_40: 5800 })

@@ -12,14 +12,14 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * El cotizador de la PAREJA 20/40 Tn de Compra dealer USA (docs/dealer-pareja.md §3, §4, §5, §8 y
+ * El cotizador de la PAREJA 20/40 pies de Compra dealer USA (docs/dealer-pareja.md §3, §4, §5, §8 y
  * §11 P4): desde `/cotizaciones/nuevo?source=dealer` sólo se crean parejas, con las dos versiones a
  * la vez y sin selector de contenedor; editar cualquiera de las dos abre la pareja y la guarda junta,
  * con control de concurrencia; la tabla de destinos llena las dos celdas y guarda el destino; una
  * dealer suelta (anterior a la pareja) se sigue editando con su selector.
  *
  * Los dorados de la hoja COTIZACIÓN del Excel (TCO 11,84 · TCP 12,30, póliza manual) vuelven acá como
- * dos parejas distintas: 65.000/23.000 → 20 Tn $109.600 y 36.000/14.000 → 40 Tn $63.460 (el total de
+ * dos parejas distintas: 65.000/23.000 → 20 pies $109.600 y 36.000/14.000 → 40 pies $63.460 (el total de
  * la OTRA versión de cada pareja es el que sale de su propio transporte y export).
  */
 
@@ -29,7 +29,7 @@ const MIAMI = 'Miami → Santa Cruz'
 const HOUSTON = 'Houston → Santa Cruz'
 const ORLANDO = 'Orlando → Santa Cruz'
 
-/** Houston no tiene precio de 40 Tn y Orlando no tiene el de 20: destinos deshabilitados con su motivo. */
+/** Houston no tiene precio de 40 pies y Orlando no tiene el de 20: destinos deshabilitados con su motivo. */
 const DESTINOS: readonly DealerRateSeed[] = [
   { category: MIAMI, price_20: 9600, price_40: 5800 },
   { category: HOUSTON, price_20: 9900, price_40: null },
@@ -39,11 +39,11 @@ const DESTINOS: readonly DealerRateSeed[] = [
 const ASESOR = 'asesor1@importadora.bo'
 const ADMIN = 'admin@importadora.bo'
 
-/** El 20 Tn de la pareja de 65.000 sin destino: el dorado de la hoja. */
+/** El 20 pies de la pareja de 65.000 sin destino: el dorado de la hoja. */
 const GOLDEN_20 = 109600
-/** El 40 Tn de esa pareja con el transporte y el export de la fórmula: 5.300 y 600. */
+/** El 40 pies de esa pareja con el transporte y el export de la fórmula: 5.300 y 600. */
 const GOLDEN_A_40 = 105300
-/** Los totales con el destino Miami (9.600 / 5.800): +600 en 20 Tn y +500 en 40 Tn. */
+/** Los totales con el destino Miami (9.600 / 5.800): +600 en 20 pies y +500 en 40 pies. */
 const MIAMI_20 = 110200
 const MIAMI_40 = 105800
 
@@ -154,7 +154,7 @@ async function pickDestino(page: Page, name: string) {
 }
 
 /**
- * Guarda la pareja nueva y devuelve el `quote` de la URL a la que vuelve: el id de la de 20 Tn, o el de
+ * Guarda la pareja nueva y devuelve el `quote` de la URL a la que vuelve: el id de la de 20 pies, o el de
  * donde se salió si el cotizador se abrió con `returnTo` («Cotizar de nuevo» desde el drawer).
  */
 async function savePair(page: Page): Promise<string> {
@@ -197,7 +197,7 @@ test.describe('El cotizador de la pareja', () => {
   }) => {
     await openDealer(page)
     await expect(page.getByTestId('dealer-pair-heading')).toContainText(
-      'Dos versiones: 20 Tn (1 vehículo) y 40 Tn (2 vehículos) · los montos son por vehículo',
+      'Dos versiones: 20 pies (1 vehículo) y 40 pies (2 vehículos) · los montos son por vehículo',
     )
     await expect(
       page.getByRole('radiogroup', { name: 'Contenedor' }),
@@ -205,12 +205,12 @@ test.describe('El cotizador de la pareja', () => {
     await expect(page.getByRole('radio', { name: /1 vehículo/ })).toHaveCount(0)
     await expect(totalOf(page, 20)).toBeVisible()
     await expect(totalOf(page, 40)).toBeVisible()
-    await expect(totalOf(page, 20)).toContainText('20 Tn · 1 vehículo')
-    await expect(totalOf(page, 40)).toContainText('40 Tn · 2 vehículos')
+    await expect(totalOf(page, 20)).toContainText('20 pies · 1 vehículo')
+    await expect(totalOf(page, 40)).toContainText('40 pies · 2 vehículos')
     // Celdas gemelas de transporte y de export, una por contenedor.
     for (const c of [20, 40]) {
-      await expect(cell(page, `Transporte · ${c} Tn`)).toBeVisible()
-      await expect(cell(page, `Export híbrido · ${c} Tn`)).toBeVisible()
+      await expect(cell(page, `Transporte · ${c} pies`)).toBeVisible()
+      await expect(cell(page, `Export híbrido · ${c} pies`)).toBeVisible()
     }
     // Y ya no existe la celda única de antes.
     await expect(cell(page, 'Transporte')).toHaveCount(0)
@@ -226,14 +226,14 @@ test.describe('El cotizador de la pareja', () => {
     const title = titleOf('alta')
     await openDealer(page)
     await fillPair(page, { title })
-    // Con el transporte de la fórmula: el dorado de 20 Tn, y el de 40 Tn de esa misma pareja.
+    // Con el transporte de la fórmula: el dorado de 20 pies, y el de 40 pies de esa misma pareja.
     await expect(totalOf(page, 20)).toContainText(usd(GOLDEN_20))
     await expect(totalOf(page, 40)).toContainText(usd(GOLDEN_A_40))
     await expect(destination(page)).toContainText('Sin destino elegido')
 
     await pickDestino(page, MIAMI)
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,600')
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('5,800')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
     await expect(totalOf(page, 20)).toContainText(usd(MIAMI_20))
     await expect(totalOf(page, 40)).toContainText(usd(MIAMI_40))
@@ -253,12 +253,12 @@ test.describe('El cotizador de la pareja', () => {
     expect(rows.map((r) => r.transport)).toEqual([9600, 5800])
     expect(rows.map((r) => r.hybrid_export_cost)).toEqual([1200, 600])
     expect(rows.map((r) => r.total_usd_blue)).toEqual([MIAMI_20, MIAMI_40])
-    // Redirige a la de 20 Tn, elegida por contenedor.
+    // Redirige a la de 20 pies, elegida por contenedor.
     expect(id20).toBe(rows[0]?.id)
     expect(page.url()).toContain(`quote=${rows[0]?.id}`)
   })
 
-  test('el otro dorado: dealer 36.000 y póliza 14.000 es su propia pareja y su 40 Tn da $63.460', async ({
+  test('el otro dorado: dealer 36.000 y póliza 14.000 es su propia pareja y su 40 pies da $63.460', async ({
     page,
   }) => {
     const title = titleOf('dorado b')
@@ -278,15 +278,15 @@ test.describe('El cotizador de la pareja', () => {
     // Arranca apagado: las dos celdas deshabilitadas y las dos versiones sin export.
     await expect(hybridSwitch(page)).not.toBeChecked()
     for (const c of [20, 40]) {
-      await expect(cell(page, `Export híbrido · ${c} Tn`)).toBeDisabled()
+      await expect(cell(page, `Export híbrido · ${c} pies`)).toBeDisabled()
     }
 
     // Prendido: cada celda toma el valor de su contenedor y se edita por separado.
     await hybridSwitch(page).setChecked(true, { force: true })
-    await expect(cell(page, 'Export híbrido · 20 Tn')).toContainText('1,200')
-    await expect(cell(page, 'Export híbrido · 40 Tn')).toContainText('600')
-    await setCell(page, 'Export híbrido · 40 Tn', 650)
-    await expect(cell(page, 'Export híbrido · 20 Tn')).toContainText('1,200')
+    await expect(cell(page, 'Export híbrido · 20 pies')).toContainText('1,200')
+    await expect(cell(page, 'Export híbrido · 40 pies')).toContainText('600')
+    await setCell(page, 'Export híbrido · 40 pies', 650)
+    await expect(cell(page, 'Export híbrido · 20 pies')).toContainText('1,200')
 
     const withExport = titleOf('export')
     await fillPair(page, { title: withExport, hybrid: false })
@@ -294,7 +294,7 @@ test.describe('El cotizador de la pareja', () => {
     const rows = readDealerPairColumns(withExport)
     expect(rows.map((r) => r.hybrid_export_cost)).toEqual([1200, 650])
 
-    // Apagado a mano: las dos filas sin export (el dorado de 20 Tn baja exactamente 1.200).
+    // Apagado a mano: las dos filas sin export (el dorado de 20 pies baja exactamente 1.200).
     const withoutExport = titleOf('sin export')
     await openDealer(page)
     await fillPair(page, { title: withoutExport, hybrid: false })
@@ -314,8 +314,8 @@ test.describe('El cotizador de la pareja', () => {
 
     await openEditor(page, id20)
     // La pareja abre con lo guardado: los dos transportes, el destino y los dos totales.
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,600')
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('5,800')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
     await expect(totalOf(page, 20)).toContainText(usd(MIAMI_20))
     await expect(totalOf(page, 40)).toContainText(usd(MIAMI_40))
@@ -340,7 +340,7 @@ test.describe('El cotizador de la pareja', () => {
     expect(after.map((r) => r.pair_id)).toEqual(before.map((r) => r.pair_id))
   })
 
-  test('/editar de la de 40 Tn abre la pareja entera', async ({ page }) => {
+  test('/editar de la de 40 pies abre la pareja entera', async ({ page }) => {
     const title = titleOf('editar 40')
     await createPair(page, { title, destino: MIAMI })
     const id40 = readDealerPairColumns(title)[1]?.id as string
@@ -349,8 +349,8 @@ test.describe('El cotizador de la pareja', () => {
     await expect(
       page.getByRole('radiogroup', { name: 'Contenedor' }),
     ).toHaveCount(0)
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,600')
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('5,800')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
     await expect(totalOf(page, 20)).toContainText(usd(MIAMI_20))
     await expect(totalOf(page, 40)).toContainText(usd(MIAMI_40))
@@ -425,15 +425,15 @@ test.describe('El cotizador de la pareja', () => {
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
 
     // Editar a mano CUALQUIERA de las dos celdas lo borra.
-    await setCell(page, 'Transporte · 40 Tn', 5900)
+    await setCell(page, 'Transporte · 40 pies', 5900)
     await expect(destination(page)).toContainText('Sin destino elegido')
     // La otra celda conserva lo que había (9.600): sólo se borra el nombre.
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,600')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
 
-    // Volver a elegirlo lo restituye; tocar la de 20 Tn lo borra otra vez.
+    // Volver a elegirlo lo restituye; tocar la de 20 pies lo borra otra vez.
     await pickDestino(page, MIAMI)
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
-    await setCell(page, 'Transporte · 20 Tn', 9700)
+    await setCell(page, 'Transporte · 20 pies', 9700)
     await expect(destination(page)).toContainText('Sin destino elegido')
 
     await savePair(page)
@@ -450,7 +450,7 @@ test.describe('El cotizador de la pareja', () => {
     await openEditor(page, id20)
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
 
-    await setCell(page, 'Transporte · 20 Tn', 9700)
+    await setCell(page, 'Transporte · 20 pies', 9700)
     await expect(destination(page)).toContainText('Sin destino elegido')
     await page.getByRole('button', { name: 'Guardar cambios' }).click()
     await page.waitForURL(/\/cotizaciones\?quote=/)
@@ -466,15 +466,15 @@ test.describe('El cotizador de la pareja', () => {
     const id = seedDealerSingle({ title, container: 40, dealerPrice: 36000 })
 
     await page.goto(`/cotizaciones/${id}/editar`)
-    // El modo de siempre: selector de contenedor (40 Tn marcado), una celda de transporte, un total.
+    // El modo de siempre: selector de contenedor (40 pies marcado), una celda de transporte, un total.
     const selector = page.getByRole('radiogroup', { name: 'Contenedor' })
     await expect(selector).toBeVisible()
     await expect(
-      selector.getByRole('radio', { name: '40 Tn · 2 vehículos' }),
+      selector.getByRole('radio', { name: '40 pies · 2 vehículos' }),
     ).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('dealer-pair-heading')).toHaveCount(0)
     await expect(cell(page, 'Transporte')).toContainText('5,300')
-    await expect(cell(page, 'Transporte · 20 Tn')).toHaveCount(0)
+    await expect(cell(page, 'Transporte · 20 pies')).toHaveCount(0)
     await expect(
       page.getByTestId('dealer-total-card').filter({ visible: true }),
     ).toHaveCount(1)
@@ -509,8 +509,8 @@ test.describe('El cotizador de la pareja', () => {
     await expect(
       page.getByRole('textbox', { name: 'Vehículo (título)' }),
     ).toHaveValue(title)
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,600')
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('5,800')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
     await expect(hybridSwitch(page)).toBeChecked()
     await expect(totalOf(page, 20)).toContainText(usd(MIAMI_20))
@@ -544,9 +544,9 @@ test.describe('El cotizador de la pareja', () => {
 
     await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
     await expect(page.getByTestId('dealer-pair-heading')).toBeVisible()
-    // Su valor en 40 Tn (5.300 sembrado) y el de la fórmula en 20 Tn (9.000).
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('5,300')
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,000')
+    // Su valor en 40 pies (5.300 sembrado) y el de la fórmula en 20 pies (9.000).
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,300')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,000')
     await expect(
       page.getByRole('button', { name: 'Precio del dealer', exact: true }),
     ).toContainText('36,000')
@@ -582,29 +582,29 @@ test.describe('La tabla de destinos de la pareja', () => {
 
     // Falta uno de los dos precios: deshabilitado con el motivo.
     const houston = table.getByRole('button', {
-      name: `${HOUSTON}: falta el precio de 40 tn`,
+      name: `${HOUSTON}: falta el precio de 40 pies`,
     })
     await expect(houston).toBeDisabled()
-    await expect(houston).toContainText('Falta el precio de 40 Tn')
+    await expect(houston).toContainText('Falta el precio de 40 pies')
     const orlando = table.getByRole('button', {
-      name: `${ORLANDO}: falta el precio de 20 tn`,
+      name: `${ORLANDO}: falta el precio de 20 pies`,
     })
     await expect(orlando).toBeDisabled()
-    await expect(orlando).toContainText('Falta el precio de 20 Tn')
+    await expect(orlando).toContainText('Falta el precio de 20 pies')
     await page.screenshot({
       path: `${SHOTS}/destinos-asesor.png`,
       fullPage: true,
     })
 
-    // Un clic en la FILA (no sólo en el nombre) la aplica: acá, en el precio de 40 Tn de Miami.
+    // Un clic en la FILA (no sólo en el nombre) la aplica: acá, en el precio de 40 pies de Miami.
     await table
       .locator('[data-testid="dealer-rate-row"]', { hasText: MIAMI })
       .getByRole('cell')
       .last()
       .click()
     await expect(modalTitle(page)).toBeHidden()
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,600')
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('5,800')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
   })
 
@@ -618,13 +618,13 @@ test.describe('La tabla de destinos de la pareja', () => {
 
     await expect(
       table.getByRole('button', {
-        name: `${HOUSTON}: falta el precio de 40 tn`,
+        name: `${HOUSTON}: falta el precio de 40 pies`,
       }),
     ).toBeDisabled()
     await table.getByRole('button', { name: `Editar ${HOUSTON}` }).click()
     // Editar un destino no lo aplica (el clic no sube a la fila).
     await expect(modalTitle(page)).toBeVisible()
-    await table.getByRole('spinbutton', { name: 'Precio 40 Tn' }).fill('6000')
+    await table.getByRole('spinbutton', { name: 'Precio 40 pies' }).fill('6000')
     await table.getByRole('button', { name: 'Guardar destino' }).click()
     await expect
       .poll(() => readDealerRate(HOUSTON)?.price_40, { timeout: 15000 })
@@ -639,8 +639,8 @@ test.describe('La tabla de destinos de la pareja', () => {
       fullPage: true,
     })
     await houston.click()
-    await expect(cell(page, 'Transporte · 20 Tn')).toContainText('9,900')
-    await expect(cell(page, 'Transporte · 40 Tn')).toContainText('6,000')
+    await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,900')
+    await expect(cell(page, 'Transporte · 40 pies')).toContainText('6,000')
     await expect(destination(page)).toContainText(`Destino: ${HOUSTON}`)
   })
 })
@@ -661,13 +661,13 @@ test.describe('El cotizador de la pareja en el teléfono', () => {
     ])
     expect(t20).not.toBeNull()
     expect(t40).not.toBeNull()
-    // Apilados: la misma columna, el de 40 Tn debajo del de 20 Tn.
+    // Apilados: la misma columna, el de 40 pies debajo del de 20 pies.
     expect(Math.abs((t20?.x ?? 0) - (t40?.x ?? 99))).toBeLessThanOrEqual(1)
     expect((t40?.y ?? 0) >= (t20?.y ?? 0) + (t20?.height ?? 0) - 1).toBe(true)
 
     // Las dos celdas gemelas también se apilan, y ninguna sale de la pantalla.
     for (const c of [20, 40]) {
-      const box = await cell(page, `Transporte · ${c} Tn`).boundingBox()
+      const box = await cell(page, `Transporte · ${c} pies`).boundingBox()
       expect(
         (box?.x ?? 0) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 390,
       ).toBe(true)

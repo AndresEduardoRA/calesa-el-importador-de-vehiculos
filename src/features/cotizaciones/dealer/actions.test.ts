@@ -169,7 +169,7 @@ describe('saveDealerQuotePair', () => {
     expect(rows.map((r) => r['dealer_destination'])).toEqual([null, null])
   })
 
-  it('redirige al id de la de 20 Tn aunque el RETURNING venga en otro orden', async () => {
+  it('redirige al id de la de 20 pies aunque el RETURNING venga en otro orden', async () => {
     supabaseWith({
       inserted: {
         data: [

@@ -5,7 +5,7 @@ import { dealerContainerLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 
 /**
- * «20 Tn | 40 Tn» arriba de las tabs del drawer de una cotización dealer en pareja (docs/dealer-pareja.md §6.3):
+ * «20 pies | 40 pies» arriba de las tabs del drawer de una cotización dealer en pareja (docs/dealer-pareja.md §6.3):
  * cambia a la otra versión sin cerrar el drawer. Siempre se ven las dos opciones, la de 20 primero, con la abierta
  * marcada.
  */

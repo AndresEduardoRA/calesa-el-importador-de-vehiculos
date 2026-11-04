@@ -1,5 +1,5 @@
 -- =============================================================================
--- MEDICIÓN: el listado de /cotizaciones con la pareja dealer 20/40 Tn, con volumen.
+-- MEDICIÓN: el listado de /cotizaciones con la pareja dealer 20/40 pies, con volumen.
 -- docs/dealer-pareja.md §6.1 y §6.5 (P2), docs/DECISIONES.md 2026-11-04; regla de método en
 -- .claude/rules/escala.md.
 --

@@ -47,7 +47,7 @@ export function QuotesListClient({
   quotes: QuoteDetail[]
   /**
    * La otra mitad de las parejas dealer 20/40 que la página trae con una sola fila (un filtro dejó afuera a la
-   * hermana). No se pintan como tarjetas, pero la línea «Pareja · 40 Tn: $…» y el drawer las usan: `?quote=` abre
+   * hermana). No se pintan como tarjetas, pero la línea «Pareja · 40 pies: $…» y el drawer las usan: `?quote=` abre
    * también una hermana que no está en la página.
    */
   pairSiblings?: QuoteDetail[] | undefined

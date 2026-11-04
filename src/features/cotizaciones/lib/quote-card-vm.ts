@@ -226,7 +226,7 @@ export interface QuoteCardVmContext {
   soldElsewhere?: SoldVehicleInfo | null | undefined
   /**
    * La otra mitad de la pareja dealer 20/40 (en la página, o hidratada aparte), si la hay. La card dice «Pareja ·
-   * 40 Tn: $…» con su monto; el monto sale del mismo `resolvePrimaryPrice` que el de la propia card.
+   * 40 pies: $…» con su monto; el monto sale del mismo `resolvePrimaryPrice` que el de la propia card.
    */
   pairSibling?: QuoteDetail | null | undefined
 }
@@ -250,7 +250,7 @@ export interface QuoteCardVM {
     createdAt: string
     kind: { key: string; label: string; isFinal: boolean }
     importSource: { key: string; label: string }
-    /** «20 Tn» / «40 Tn» de una Compra dealer USA (suelta o en pareja); `null` en los otros orígenes. */
+    /** «20 pies» / «40 pies» de una Compra dealer USA (suelta o en pareja); `null` en los otros orígenes. */
     dealerContainer: string | null
   }
   validation: {

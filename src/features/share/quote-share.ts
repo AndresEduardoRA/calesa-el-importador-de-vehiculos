@@ -22,7 +22,7 @@ export type ShareLinkedVehicle = {
  * no sabe qué es un contenedor ni una póliza.
  */
 export type ShareSummary = {
-  /** Encabezado, ej. «1 VEHÍCULO CONTENEDOR DE 20 TN». */
+  /** Encabezado, ej. «1 VEHÍCULO CONTENEDOR DE 20 PIES». */
   heading: string
   /** Una línea por rubro y la del total, ej. «Grúa: $1,200». */
   lines: string[]
@@ -30,7 +30,7 @@ export type ShareSummary = {
   footer?: string
   /**
    * Bloques que siguen a `lines`, uno por versión de una pareja (Compra dealer
-   * USA 20/40 Tn): cada uno con su encabezado y sus líneas. `lines` queda para lo
+   * USA 20/40 pies): cada uno con su encabezado y sus líneas. `lines` queda para lo
    * que las versiones comparten. Sin `sections` el texto es el de siempre.
    */
   sections?: { heading: string; lines: string[] }[]
@@ -38,7 +38,7 @@ export type ShareSummary = {
 
 /** Una de las dos versiones de una pareja que Compartir puede mostrar. */
 export interface SharePairVersion {
-  /** Rótulo del selector, ej. «20 Tn». */
+  /** Rótulo del selector, ej. «20 pies». */
   label: string
   quote: ShareableQuote
   exportData: QuoteExportData
@@ -46,7 +46,7 @@ export interface SharePairVersion {
 
 /**
  * La pareja de cotizaciones que Compartir ofrece con el selector «Las dos ·
- * 20 Tn · 40 Tn» (docs/dealer-pareja.md §7). Genérica: `share/` no sabe qué es
+ * 20 pies · 40 pies» (docs/dealer-pareja.md §7). Genérica: `share/` no sabe qué es
  * un contenedor, el dominio (`cotizaciones`) la arma y entrega las versiones en
  * el orden en que se apilan (la primera arriba).
  */
@@ -54,7 +54,7 @@ export interface SharePair {
   versions: readonly [SharePairVersion, SharePairVersion]
   /** Resumen de texto de «Las dos», con una sección por versión. */
   bothSummary: ShareSummary
-  /** Rótulo de «Las dos» en el nombre del archivo descargado, ej. «20 y 40 Tn». */
+  /** Rótulo de «Las dos» en el nombre del archivo descargado, ej. «20 y 40 pies». */
   bothLabel: string
 }
 

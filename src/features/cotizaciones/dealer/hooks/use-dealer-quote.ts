@@ -40,7 +40,7 @@ import type {
  * vinculado, sin invoice y sin `kind`: es siempre preventa.
  *
  * Tres modos, que salen de `editQuoteId` y del prefill (docs/dealer-pareja.md §3):
- * - **pareja nueva** (sin `editQuoteId`): las dos versiones, 20 y 40 Tn, a la vez;
+ * - **pareja nueva** (sin `editQuoteId`): las dos versiones, 20 y 40 pies, a la vez;
  *   se guardan con un solo insert (`saveDealerQuotePair`);
  * - **pareja existente** (`prefill.pair`): las mismas dos versiones, que se guardan
  *   juntas con control de concurrencia (`updateDealerQuotePair`);

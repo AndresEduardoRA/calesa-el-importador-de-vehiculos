@@ -100,7 +100,7 @@ export interface QuoteQuickDrawerBodyProps {
   chinaAccess?: QuoteChinaAccess | undefined
   /**
    * La otra versión de la pareja dealer 20/40 de esta cotización, si la superficie la tiene (la página del listado,
-   * la ficha del lead o el chat se la pasan). Con ella aparece el selector «20 Tn | 40 Tn» arriba de las tabs.
+   * la ficha del lead o el chat se la pasan). Con ella aparece el selector «20 pies | 40 pies» arriba de las tabs.
    */
   pairSibling?: QuoteDetail | null | undefined
   /** Pasa a la otra versión de la pareja; quien monta el drawer cambia la cotización abierta. */

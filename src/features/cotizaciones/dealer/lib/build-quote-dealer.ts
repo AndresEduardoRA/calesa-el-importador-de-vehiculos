@@ -86,7 +86,7 @@ export interface DealerInputs {
 }
 
 /**
- * Los inputs de la PAREJA 20/40 Tn (docs/dealer-pareja.md §3.1): todo lo de
+ * Los inputs de la PAREJA 20/40 pies (docs/dealer-pareja.md §3.1): todo lo de
  * `DealerInputs` menos lo que cambia con el contenedor, que lleva una celda por
  * contenedor. El export híbrido es un solo switch para la pareja (§5): los dos
  * `null` = apagado en las dos; los dos con valor = prendido, cada celda
@@ -435,7 +435,7 @@ export function dealerQuoteError(
     return 'Poné un título: es lo único que identifica al vehículo de una compra dealer.'
   }
   if (!isDealerContainer(i.container)) {
-    return 'El contenedor tiene que ser de 20 o de 40 Tn.'
+    return 'El contenedor tiene que ser de 20 o de 40 pies.'
   }
   if (!isNonNegative(i.dealer_price) || i.dealer_price === 0) {
     return 'Falta el precio del dealer.'

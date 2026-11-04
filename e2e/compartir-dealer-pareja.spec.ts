@@ -9,7 +9,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Compartir la pareja 20/40 Tn de Compra dealer USA (docs/dealer-pareja.md §7 y §11 P3).
+ * Compartir la pareja 20/40 pies de Compra dealer USA (docs/dealer-pareja.md §7 y §11 P3).
  *
  * La pantalla no crea parejas hasta P4: todo se prueba con una pareja sembrada por SQL, en su propia ventana de
  * fechas (2032) y aislada con `fuente=…&creado_desde/hasta`, como `cotizaciones-dealer-pareja-listado`. Lo que se
@@ -55,12 +55,12 @@ function cardOf(page: Page, title: string, container?: 20 | 40): Locator {
     ? base
     : base.filter({
         has: page.locator('span.badge', {
-          hasText: new RegExp(`^${container} Tn$`),
+          hasText: new RegExp(`^${container} pies$`),
         }),
       })
 }
 
-/** El selector «Las dos · 20 Tn · 40 Tn» del modal. */
+/** El selector «Las dos · 20 pies · 40 pies» del modal. */
 function selector(page: Page): Locator {
   return page.getByRole('radiogroup', { name: 'Versión a compartir' })
 }
@@ -123,19 +123,19 @@ test.describe('escritorio', () => {
     )
     await expect(group.getByRole('radio')).toHaveText([
       'Las dos',
-      '20 Tn',
-      '40 Tn',
+      '20 pies',
+      '40 pies',
     ])
     await expect(exportCards(page)).toHaveCount(2)
     // La plantilla v2 rotula el contenedor: la de 20 arriba de la de 40.
-    await expect(exportCards(page).nth(0)).toContainText(/20 TN/i)
-    await expect(exportCards(page).nth(1)).toContainText(/40 TN/i)
+    await expect(exportCards(page).nth(0)).toContainText(/20 PIES/i)
+    await expect(exportCards(page).nth(1)).toContainText(/40 PIES/i)
     await expect(exportCards(page).nth(0)).toContainText(/109[.,]600/)
     await expect(exportCards(page).nth(1)).toContainText(/63[.,]460/)
     await page.screenshot({ path: `${SHOTS}/escritorio-las-dos.png` })
   })
 
-  test('el texto trae los dos bloques y los dos totales; «40 Tn» deja uno', async ({
+  test('el texto trae los dos bloques y los dos totales; «40 pies» deja uno', async ({
     page,
   }) => {
     await openFromCard(page, 20)
@@ -143,29 +143,29 @@ test.describe('escritorio', () => {
     await expect(text).toHaveValue(/TOTAL DÓLARES \(APROX\.\): \$109,600/)
     await expect(text).toHaveValue(/TOTAL DÓLARES \(APROX\.\): \$63,460/)
     const both = await text.inputValue()
-    expect(both.indexOf('1 VEHÍCULO CONTENEDOR DE 20 TN')).toBeGreaterThan(-1)
-    expect(both.indexOf('1 VEHÍCULO CONTENEDOR DE 20 TN')).toBeLessThan(
-      both.indexOf('2 VEHÍCULOS CONTENEDOR DE 40 TN'),
+    expect(both.indexOf('1 VEHÍCULO CONTENEDOR DE 20 PIES')).toBeGreaterThan(-1)
+    expect(both.indexOf('1 VEHÍCULO CONTENEDOR DE 20 PIES')).toBeLessThan(
+      both.indexOf('2 VEHÍCULOS CONTENEDOR DE 40 PIES'),
     )
     expect(both.match(/TOTAL DÓLARES/g)).toHaveLength(2)
 
-    await selector(page).getByRole('radio', { name: '40 Tn' }).click()
+    await selector(page).getByRole('radio', { name: '40 pies' }).click()
     await expect(text).toHaveValue(/\$63,460/)
     const only40 = await text.inputValue()
     expect(only40).not.toContain('$109,600')
-    expect(only40).not.toContain('1 VEHÍCULO CONTENEDOR DE 20 TN')
+    expect(only40).not.toContain('1 VEHÍCULO CONTENEDOR DE 20 PIES')
     expect(only40.match(/TOTAL DÓLARES/g)).toHaveLength(1)
 
-    await selector(page).getByRole('radio', { name: '20 Tn' }).click()
+    await selector(page).getByRole('radio', { name: '20 pies' }).click()
     await expect(text).toHaveValue(/\$109,600/)
     expect(await text.inputValue()).not.toContain('$63,460')
   })
 
-  test('elegir «40 Tn» deja una tarjeta; cerrar y volver a abrir arranca en «Las dos»', async ({
+  test('elegir «40 pies» deja una tarjeta; cerrar y volver a abrir arranca en «Las dos»', async ({
     page,
   }) => {
     await openFromCard(page, 20)
-    await selector(page).getByRole('radio', { name: '40 Tn' }).click()
+    await selector(page).getByRole('radio', { name: '40 pies' }).click()
     await expect(exportCards(page)).toHaveCount(1)
     await expect(exportCards(page).first()).toContainText(/63[.,]460/)
     await expect(exportCards(page).first()).not.toContainText(/109[.,]600/)
@@ -189,11 +189,11 @@ test.describe('escritorio', () => {
   }) => {
     await openFromCard(page, 20)
     const both = await downloadedPng(page)
-    expect(both.name).toMatch(/ · 20 y 40 Tn\.png$/)
+    expect(both.name).toMatch(/ · 20 y 40 pies\.png$/)
 
-    await selector(page).getByRole('radio', { name: '40 Tn' }).click()
+    await selector(page).getByRole('radio', { name: '40 pies' }).click()
     const only40 = await downloadedPng(page)
-    expect(only40.name).toMatch(/ · 40 Tn\.png$/)
+    expect(only40.name).toMatch(/ · 40 pies\.png$/)
 
     expect(both.width).toBe(only40.width)
     // Dos tarjetas del mismo alto más el hueco entre ellas.
@@ -220,7 +220,7 @@ test.describe('escritorio', () => {
     }
 
     const both = await copied()
-    await selector(page).getByRole('radio', { name: '40 Tn' }).click()
+    await selector(page).getByRole('radio', { name: '40 pies' }).click()
     // El aviso anterior se va solo; se espera a que el botón vuelva a estar libre.
     await expect(
       page.getByRole('button', { name: 'Copiar al portapapeles' }),
@@ -246,7 +246,7 @@ test.describe('escritorio', () => {
     await expect(
       drawer
         .getByRole('radiogroup', { name: 'Versión de la pareja dealer' })
-        .getByRole('radio', { name: '40 Tn' }),
+        .getByRole('radio', { name: '40 pies' }),
     ).toHaveAttribute('aria-checked', 'true')
 
     await drawer.getByRole('button', { name: 'Compartir', exact: true }).click()
@@ -297,7 +297,7 @@ test('en el celular (390 px) el modal con «Las dos» no ensancha la página', a
   expect(open.scroll).toBeLessThanOrEqual(open.client)
   await page.screenshot({ path: `${SHOTS}/movil-las-dos.png` })
 
-  await selector(page).getByRole('radio', { name: '40 Tn' }).click()
+  await selector(page).getByRole('radio', { name: '40 pies' }).click()
   await expect(exportCards(page)).toHaveCount(1)
   const one = await overflow()
   expect(one.scroll).toBeLessThanOrEqual(one.client)

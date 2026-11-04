@@ -282,7 +282,7 @@ function officeFixtures(): Fixture[] {
 
 // ── COMPRA DEALER USA ───────────────────────────────────────────────────
 // Los dos dorados de la hoja COTIZACIÓN del Excel oficial (TCO 11,84 · TCP
-// 12,30, póliza manual): 20 Tn con dealer 65.000 → 109.600 y 40 Tn con dealer
+// 12,30, póliza manual): 20 pies con dealer 65.000 → 109.600 y 40 pies con dealer
 // 36.000 → 63.460.
 
 const DEALER_20: DealerCardParams = {
@@ -343,7 +343,7 @@ function dealerFixtures(): Fixture[] {
       for (const hideCurrency of BOOLS) {
         fixtures.push(
           dealerFixture(
-            `20 Tn modo=${exchangeMode} showBob=${showBob} hideCurrency=${hideCurrency}`,
+            `20 pies modo=${exchangeMode} showBob=${showBob} hideCurrency=${hideCurrency}`,
             DEALER_20,
             { exchangeMode, showBob, hideCurrency },
           ),
@@ -351,16 +351,16 @@ function dealerFixtures(): Fixture[] {
       }
     }
   }
-  fixtures.push(dealerFixture('40 Tn', DEALER_40, { exchangeMode: 'blue' }))
+  fixtures.push(dealerFixture('40 pies', DEALER_40, { exchangeMode: 'blue' }))
   fixtures.push(
-    dealerFixture('20 Tn sin export híbrido', DEALER_20, {
+    dealerFixture('20 pies sin export híbrido', DEALER_20, {
       exchangeMode: 'blue',
       hybridExportRemoved: true,
       hybridExportCost: 0,
     }),
   )
   fixtures.push(
-    dealerFixture('20 Tn sin nacionalización', DEALER_20, {
+    dealerFixture('20 pies sin nacionalización', DEALER_20, {
       exchangeMode: 'blue',
       nationalization: 0,
     }),

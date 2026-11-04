@@ -222,7 +222,7 @@ export interface QuotesListResult {
   quoteCountByVehicle: Map<string, number>
   /**
    * La otra mitad de cada pareja dealer 20/40 que tiene una sola fila en `quotes` (un filtro dejó afuera a la
-   * hermana, o el corte de la búsqueda la partió): la tarjeta dice «Pareja · 40 Tn: $…» y el drawer abre la otra.
+   * hermana, o el corte de la búsqueda la partió): la tarjeta dice «Pareja · 40 pies: $…» y el drawer abre la otra.
    * No son filas del listado ni cuentan en `total`.
    */
   pairSiblings: QuoteDetail[]

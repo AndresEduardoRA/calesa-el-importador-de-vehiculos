@@ -39,7 +39,7 @@ export interface TransportRateInput {
   office_price: number | null
   client_price: number | null
   /** Sólo la ruta `dealer`: el precio del destino (`category`) para un
-   * contenedor de 20 / 40 Tn, `null` = sin precio para ese contenedor. Una
+   * contenedor de 20 / 40 pies, `null` = sin precio para ese contenedor. Una
    * tarifa es de un solo tipo: con alguno de los dos, `office_price` y
    * `client_price` van en `null` (lo exige un CHECK de la base). USA y China
    * no los pasan, y entonces el UPDATE no los toca. */
