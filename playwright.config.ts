@@ -110,5 +110,17 @@ export default defineConfig({
       },
       dependencies: ['setup'],
     },
+    // Un celular de 390 px, táctil, sólo para los specs que miran el ancho de la página (lo que en escritorio no se
+    // ve): `testMatch` lo acota a ellos, el resto de la suite sigue corriendo una sola vez, en `chromium`.
+    {
+      name: 'movil',
+      testMatch: /fichas-tira-pestanas\.spec\.ts/,
+      use: {
+        ...devices['Pixel 7'],
+        viewport: { width: 390, height: 844 },
+        storageState: 'e2e/.auth/owner.json',
+      },
+      dependencies: ['setup'],
+    },
   ],
 })

@@ -7414,6 +7414,44 @@ export function seedChatQuoteRef(quoteId: string): void {
   seedChatQuoteRefs([quoteId])
 }
 
+// ── Fichas a 390 px (e2e/fichas-tira-pestanas.spec.ts) ─────────────────────────────────────────────────────────
+
+export const FICHA_PREFIX = 'E2E ficha tira'
+
+/**
+ * Un lead (con una pareja dealer, para que la pestaña «Cotizaciones» lleve su conteo) y un vehículo USA, para abrir
+ * sus fichas (`/leads/<id>`, `/vehiculos/usa/<id>`). Se limpian con `cleanupFichas`.
+ */
+export function seedFichas(): { leadId: string; vehicleId: string } {
+  const leadId = psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('${FICHA_PREFIX} lead', '+59170012345', ${OWNER_ID_SQL})
+    returning id`)
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, current_state_id, created_by)
+    values ('E2E-FICHA-${Date.now()}', '${FICHA_PREFIX} vehículo',
+            (select id from vehicle_states where is_initial limit 1), ${OWNER_ID_SQL})
+    returning id`)
+  seedDealerPair({
+    title: `${DEALER_PAIR_PREFIX} ficha tira`,
+    createdAt: '2031-04-10T12:00:00Z',
+    total20: 10000,
+    total40: 18000,
+    leadId,
+  })
+  return { leadId, vehicleId }
+}
+
+export function cleanupFichas(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${DEALER_PAIR_PREFIX} ficha tira%');
+    delete from quotes where title like '${DEALER_PAIR_PREFIX} ficha tira%';
+    delete from vehicles where name like '${FICHA_PREFIX}%';
+    delete from leads where full_name like '${FICHA_PREFIX}%';
+  `)
+}
+
 export interface DealerPairRow {
   id: string
   container: number | null

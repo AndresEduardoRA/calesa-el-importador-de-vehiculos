@@ -367,7 +367,7 @@ export default async function LeadDetailPage({
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna principal: contenido voluminoso en tabs */}
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <DetailTabs tabs={tabs} ariaLabel="Detalle del lead" urlParam="tab" />
         </div>
 

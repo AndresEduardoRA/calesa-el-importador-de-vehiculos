@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useUrlState } from '@/hooks/use-url-state'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +52,20 @@ export function DetailTabs({
   const setActive = urlParam ? setUrlActive : setInternalActive
   const current = tabs.find((t) => t.key === active) ?? tabs[0]
 
+  // La tira se desplaza dentro de su propio contenedor; la pestaña activa se trae a la vista al cargar y al cambiar.
+  // Se mueve el `scrollLeft` de la tira a mano (y no `scrollIntoView`): éste además desplazaría la página.
+  const stripRef = useRef<HTMLDivElement>(null)
+  const currentKey = current?.key
+  useEffect(() => {
+    const strip = stripRef.current
+    const tab = strip?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!strip || !tab) {
+      return
+    }
+    const left = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
+    strip.scrollLeft = Math.max(0, left)
+  }, [currentKey])
+
   return (
     <div className="space-y-3">
       <h2 className="text-sm md:text-md font-semibold text-center">
@@ -59,10 +73,16 @@ export function DetailTabs({
       </h2>
       <hr />
 
+      {/*
+        `w-0 min-w-full`: la tira ocupa el ancho de su columna pero NO aporta su contenido al ancho mínimo de ella. Con
+        `overflow-x-auto` solo, un contenedor de scroll sigue aportando el ancho de todas sus pestañas, y en una grilla
+        o un flex la columna crecía hasta ahí (la ficha del lead medía 586 px en un viewport de 390).
+      */}
       <div
+        ref={stripRef}
         role="tablist"
         aria-label={ariaLabel}
-        className="flex gap-1 overflow-x-auto border-b border-(--color-line)"
+        className="flex w-0 min-w-full gap-1 overflow-x-auto border-b border-(--color-line)"
       >
         {tabs.map((tab) => {
           const isActive = tab.key === current?.key
