@@ -23,6 +23,31 @@
 > migraciones (1.2, 2A.4, 4.2) leen de ahí. Un `supabase db push` desde la raíz del repositorio empujaría el aplastado. Detalle:
 > [`DECISIONES.md`](DECISIONES.md), 2026-10-07.
 
+> **⚠ La pareja 20/40 Tn de Compra dealer USA (2026-11-04): una migración nueva, ANTES del código y DESPUÉS de las de Compra dealer USA.**
+> `20261104120000_dealer_pareja.sql` — `quotes.dealer_pair_id` y `quotes.dealer_destination` con sus dos CHECK, el índice único
+> `(dealer_pair_id, dealer_container)`, `quotes_check_dealer_pair()` con sus tres `CONSTRAINT TRIGGER` diferidos al commit, `update_dealer_quote_pair`
+> (`PT409`), y las ramas de pareja de `delete_quote` y `set_quote_status`. Usa `dealer_container`, así que va después de
+> `20261030120000_compra_directa_usa.sql`. Un solo `BEGIN … COMMIT` que **no se vuelve a correr** (el `ADD COLUMN` falla la segunda vez).
+> Ninguna pantalla la usa todavía (P1 son los datos): el código del listado de P2 ordena por `dealer_pair_id`, y ése sí exige la migración
+> antes. Código viejo contra la base nueva: no lee las columnas nuevas y sus dealer sueltas cumplen todos los CHECK.
+>
+> **Un efecto visible para las cuatro rutas, a propósito:** `quotes_set_updated_at` ya no mueve `updated_at` cuando el `UPDATE` sólo tocó
+> contadores o moderación (favorito, reporte, vistas), porque `updated_at` es ahora el token de versión de la edición. Hoy nadie lo lee
+> (ni una pantalla, ni una query, ni una función o vista de SQL: se buscó en `src/`, `supabase/functions/` y el catálogo), así que la pantalla no cambia.
+>
+> Comprobación de sólo lectura, después de aplicarla:
+>
+> ```sql
+> select count(*) from pg_trigger
+>  where tgrelid = 'public.quotes'::regclass and tgname like 'trg_quotes_dealer_pair_%' and tgdeferrable and tginitdeferred;
+> -- esperado: 3
+> select has_function_privilege('anon', 'public.update_dealer_quote_pair(uuid, timestamptz, jsonb, jsonb)', 'execute') as anon,
+>        has_function_privilege('authenticated', 'public.update_dealer_quote_pair(uuid, timestamptz, jsonb, jsonb)', 'execute') as authenticated;
+> -- esperado: anon = f, authenticated = t
+> ```
+>
+> Rollback: al pie de la cabecera de la migración. Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`dealer-pareja.md`](dealer-pareja.md).
+
 > **⚠ P4 «Sacar de la papelera y reintentar» (2026-10-31): una migración nueva, ANTES del código.**
 > `20261031120000_papelera_en_el_cotizador.sql` — dos índices parciales sobre las filas de la papelera, `vehicle_trash_lookup`
 > (DEFINER de sólo lectura, sin `EXECUTE` para `anon`) y `trash_restore_preview` redefinida (bloquea el listado repetido y dice qué

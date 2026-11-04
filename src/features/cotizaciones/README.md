@@ -770,6 +770,29 @@ el drawer, el panel de acciones y el historial del lead pasaron a funciones con
 Las listas literales de orígenes salen de `IMPORT_SOURCES`
 (`src/lib/import-source.ts`).
 
+### La pareja 20/40 Tn: los datos (P1, sin pantalla todavía)
+
+El diseño completo está en [`docs/dealer-pareja.md`](../../../docs/dealer-pareja.md); acá, lo que ya existe en la base
+(migración `20261104120000_dealer_pareja.sql`) y en TypeScript. **Ninguna pantalla lo usa aún**: la pareja no se puede crear
+desde la UI hasta P4, y una dealer «suelta» (`dealer_pair_id` NULL) se comporta exactamente como antes.
+
+- **Dos filas, no una tabla.** Las dos cotizaciones de una pareja comparten `quotes.dealer_pair_id` (uuid sin FK) y son una de 20
+  y una de 40 Tn (índice único parcial). `quotes.dealer_destination` guarda el nombre del destino de transporte elegido.
+- **La base garantiza «0 o 2 filas iguales».** `quotes_check_dealer_pair()`, desde tres `CONSTRAINT TRIGGER` diferidos al commit,
+  falla con `23514` si una pareja queda sola o distinta de su par en alguna columna compartida; una fila emparejada no cambia de
+  pareja ni de contenedor. Por eso se inserta con **un solo** `.insert([fila20, fila40])`, y lo que cambia por contenedor
+  (Transporte, Export híbrido y los totales que salen de ellos) se escribe con la RPC, no con dos `update`.
+- **Qué columnas son de quién** (`dealer/lib/dealer-pair-columns.ts`, espejo de las listas del SQL que fija
+  `test/sql-parity/dealer-pair.sql-parity.test.ts`): `DEALER_PAIR_SHARED_COLUMNS` (lo que el trigger compara),
+  `DEALER_PAIR_LIFECYCLE_COLUMNS` (de ésas, lo que una edición nunca toca) y `DEALER_PAIR_PER_CONTAINER_COLUMNS` (las cinco). Una
+  columna nueva de `dealerQuoteRow` que no entre a una de las listas rompe `dealer-pair-columns.test.ts`.
+- **Guardar la pareja** es `update_dealer_quote_pair(p_pair_id, p_expected_updated_at, p_shared, p_per_container)`: bloqueo
+  optimista por `quotes.updated_at`, que ahora es «la última edición de contenido» (favorito, reporte y vistas ya no lo mueven,
+  en ningún origen). Un token viejo levanta `PT409` (`conflictFlag` de `@/lib/db-conflict`). El token se pasa **como string**: un
+  `Date` pierde los microsegundos y cada guardado volvería con 409. Devuelve `UpdateDealerQuotePairResult` (`@/types/database`).
+- **Borrar e invalidar van con la pareja.** `delete_quote` y `set_quote_status` sobre una fila emparejada actúan sobre las dos; los
+  frenos de siempre (comprobantes, chat) miran las dos y nombran el contenedor. Reportar y marcar favorito son por fila.
+
 ## Puntos de extensión
 
 - **Nuevo campo del cálculo**: `usa|china|office/lib/build-quote-*.ts` (fórmula

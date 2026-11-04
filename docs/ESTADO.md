@@ -247,7 +247,8 @@ terminado, está en su documento y en [PLAN.md](PLAN.md).
 - **La pareja 20/40 Tn de Compra dealer USA** ([dealer-pareja.md](dealer-pareja.md), 2026-10-31). Hoy
   una cotización dealer es una sola fila con el contenedor elegido a mano; el diseño hace nacer las dos
   versiones juntas, vinculadas por `dealer_pair_id`. Partes: **P1** datos · **P2** listado, detalle y
-  ciclo de vida · **P3** Compartir · **P4** el cotizador. Las cuatro **sin empezar**.
+  ciclo de vida · **P3** Compartir · **P4** el cotizador. **P1 hecha** (2026-11-04: migración
+  `20261104120000_dealer_pareja.sql`, sin pantallas); P2, P3 y P4 **sin empezar**.
 
 ## Método
 
