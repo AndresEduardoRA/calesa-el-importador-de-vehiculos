@@ -11,7 +11,9 @@ import {
 /**
  * C2 (docs/flujos-por-origen.md §2.2, §9, §10.3): lo que C2 NO cambia de lo que ya existe.
  *
- *  1. **`quotes` no se toca.** Ni columna, ni `CHECK`, ni trigger sobre `quotes`, y
+ *  1. **`quotes` no se toca.** Ni columna, ni `CHECK`, ni trigger sobre `quotes` (salvo lo que
+ *     `DELIBERATE_QUOTE_ALTERS` y `DELIBERATE_QUOTE_TRIGGERS` listan por nombre: Compra dealer USA y su pareja
+ *     20/40, que no son parte del plan de C2), y
  *     `enforce_final_quote_edit` no se redefine (decisión #9: la cantidad de una venta vive en
  *     `china_quote_units`, una tabla nueva y vacía). `quotes` está en producción con su RLS y sus
  *     triggers; el wizard y `saveChinaQuote` no cambian. Se fija sobre el TEXTO de las migraciones
@@ -73,6 +75,29 @@ const DELIBERATE_QUOTE_ALTERS: Record<string, readonly string[]> = {
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_container_chk',
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_preventa_chk',
   ],
+  // La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md §1): dos columnas, sus dos CHECK (sólo existen en
+  // una dealer) y, abajo, tres CONSTRAINT TRIGGER diferidos. Nada de lo que C2 promete conservar: ni las políticas, ni
+  // los triggers de siempre, ni `enforce_final_quote_edit`.
+  '20261104120000_dealer_pareja.sql': [
+    'ALTER TABLE public.quotes ADD COLUMN dealer_pair_id uuid;',
+    'ALTER TABLE public.quotes ADD COLUMN dealer_destination text;',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_pair_chk',
+    'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_destination_chk',
+  ],
+}
+
+/**
+ * Migraciones FUERA del plan de flujos por origen que agregan triggers sobre `quotes` a propósito, por nombre. La
+ * pareja dealer (20261104120000) los necesita: el chequeo «0 o 2 filas iguales» corre al commit, como CONSTRAINT
+ * TRIGGER (DEFERRABLE INITIALLY DEFERRED) con un `WHEN` que deja afuera a las sueltas y a los otros orígenes. Los tres
+ * triggers de siempre de `quotes` (abajo) siguen apuntando a las mismas funciones.
+ */
+const DELIBERATE_QUOTE_TRIGGERS: Record<string, readonly string[]> = {
+  '20261104120000_dealer_pareja.sql': [
+    'trg_quotes_dealer_pair_ins',
+    'trg_quotes_dealer_pair_upd',
+    'trg_quotes_dealer_pair_del',
+  ],
 }
 
 describe('`quotes` no se toca', () => {
@@ -94,6 +119,14 @@ describe('`quotes` no se toca', () => {
       for (const alter of DELIBERATE_QUOTE_ALTERS[file] ?? []) {
         expect(sql.split(alter).length - 1).toBe(1)
         sql = sql.replace(alter, '')
+      }
+      for (const trigger of DELIBERATE_QUOTE_TRIGGERS[file] ?? []) {
+        const statement = new RegExp(
+          `create\\s+constraint\\s+trigger\\s+${trigger}\\b[^;]*;`,
+          'gi',
+        )
+        expect(sql.match(statement)?.length).toBe(1)
+        sql = sql.replace(statement, '')
       }
       expect(sql).not.toMatch(
         /alter\s+table\s+(if\s+exists\s+)?(only\s+)?"?public"?\."?quotes"?(\s|;)/i,

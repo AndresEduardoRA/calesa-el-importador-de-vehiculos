@@ -31,6 +31,8 @@ const CONFLICT_RPCS = [
   'update_part_state',
   'reorder_part_states',
   'change_part_item_state',
+  // La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md §3.3): el token es quotes.updated_at.
+  'update_dealer_quote_pair',
 ] as const
 
 describe('ninguna función de public levanta 40001 a mano', () => {
@@ -43,7 +45,7 @@ describe('ninguna función de public levanta 40001 a mano', () => {
   })
 })
 
-describe('las cinco RPC con valor esperado levantan PT409', () => {
+describe('las RPC con valor esperado levantan PT409', () => {
   it('el código es el que reconoce el helper de la app', () => {
     expect(CONFLICT_SQLSTATE).toBe('PT409')
   })

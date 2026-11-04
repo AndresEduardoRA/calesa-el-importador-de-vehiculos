@@ -66,7 +66,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
   'public.delete_quote': {
     kind: 'filtra',
     tables: ['quote_invoices', 'quotes'],
-    why: 'Rechaza borrar suelta una cotización que pertenece a un lote: restaurarlo devolvería menos de lo que se llevó (§13).',
+    why: 'Rechaza borrar suelta una cotización que pertenece a un lote: restaurarlo devolvería menos de lo que se llevó (§13). Sobre una dealer emparejada borra las dos filas; una dealer no tiene ancla y nunca viaja en un lote.',
   },
   'public.delete_quote_comment': {
     kind: 'filtra',
@@ -515,6 +515,13 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     kind: 've-la-papelera',
     tables: ['quotes'],
     why: 'Tiene que ver la cotización AUNQUE esté en la papelera: el piso protege las unidades creadas de una cotización viva o escondida, y sólo se aparta cuando la cotización ya no existe —la purga se lleva la fila por CASCADE—. Filtrar deleted_at dejaría bajar N en una cotización de la papelera. §2.2 las ponía a las cuatro en `filtra`; ésta no puede.',
+  },
+
+  // ── La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md §1.1) ─────────
+  'public.quotes_check_dealer_pair': {
+    kind: 've-la-papelera',
+    tables: ['quotes'],
+    why: 'Trigger diferido al commit que cuenta las filas de la pareja (0 o 2) y compara sus columnas compartidas: tiene que ver también las que estén en la papelera (deleted_at y trash_batch_id son compartidas), y no puede depender de la política de lectura de quotes —por eso es DEFINER—. Una dealer no tiene ancla y hoy nunca viaja, pero la pareja tampoco se podría partir si un día viajara.',
   },
 
   // ── Papelera, etapa 8: candidatos de borrado por lotes ────────────────────

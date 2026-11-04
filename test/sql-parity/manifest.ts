@@ -599,6 +599,15 @@ export const MANIFEST_FUNCTIONS = [
   // logistica/lib/fuera-de-regla-vencidos.sql-parity.test.ts (20261008170000): qué documentos de
   // «fuera de regla» faltan porque vencieron.
   'vehicle_out_of_rule_expired_docs',
+
+  // test/sql-parity/dealer-pair.sql-parity.test.ts (docs/dealer-pareja.md, P1): la pareja 20/40 de
+  // Compra dealer USA. El chequeo diferido al commit y su lista de columnas compartidas, la RPC
+  // que guarda las dos filas (con sus dos listas), y las dos que actúan sobre la pareja entera.
+  // quotes_set_updated_at ya está arriba: P1 le suma los contadores y la moderación.
+  'quotes_check_dealer_pair',
+  'update_dealer_quote_pair',
+  'delete_quote',
+  'set_quote_status',
 ] as const
 
 /**
@@ -1431,6 +1440,10 @@ export const MANIFEST_TRIGGERS = [
   'trg_vehicle_documents_expiry_audit',
   // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5): aprobar un tipo que vence pide fecha.
   'trg_vehicle_documents_expiry_required',
+  // test/sql-parity/dealer-pair.sql-parity.test.ts (P1): los tres CONSTRAINT TRIGGER de la pareja dealer.
+  'trg_quotes_dealer_pair_ins',
+  'trg_quotes_dealer_pair_upd',
+  'trg_quotes_dealer_pair_del',
 ] as const
 
 /**
@@ -1442,6 +1455,9 @@ export const MANIFEST_TRIGGERS = [
 export const MANIFEST_CHECK_CONSTRAINTS = [
   // logistica/lib/documentos-vencidos.sql-parity.test.ts (paso 4): el vencimiento no es anterior a la emisión.
   'vehicle_documents_expires_on_check',
+  // test/sql-parity/dealer-pair.sql-parity.test.ts (P1): `dealer_pair_id` y `dealer_destination` sólo existen en una dealer.
+  'quotes_dealer_pair_chk',
+  'quotes_dealer_destination_chk',
   // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5): qué vence y con qué días.
   'document_types_expiry_mode_check',
   'document_types_default_validity_days_check',

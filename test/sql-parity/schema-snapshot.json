@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:87dfdd7ad8e1b70b41cfb413d2611448615b794b0867d8168925cb7ada3b1483",
+  "migrationsDigest": "sha256:5ee85448beb3eedf1a1cdc2f65a6ee5a5d12b24d5b0abf64c8a1b3a892fb0dac",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -29,7 +29,8 @@
     "20261030170000_facetas_filtro_vehiculos.sql",
     "20261031120000_papelera_en_el_cotizador.sql",
     "20261031130000_mensaje_preventa_compra_dealer.sql",
-    "20261031140000_transporte_dealer_tarifas.sql"
+    "20261031140000_transporte_dealer_tarifas.sql",
+    "20261104120000_dealer_pareja.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -770,6 +771,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "delete_quote": {
+      "src": "\nDECLARE\n  v_uid     uuid := auth.uid();\n  v_role    text;\n  v_owner   uuid;\n  v_trashed timestamptz;\n  v_pair    uuid;\n  v_stop    smallint;\nBEGIN\n  PERFORM public.assert_authenticated();\n  PERFORM public.assert_not_blocked();\n\n  SELECT created_by, deleted_at, dealer_pair_id INTO v_owner, v_trashed, v_pair FROM quotes WHERE id = p_quote_id;\n  IF NOT FOUND THEN\n    RAISE EXCEPTION 'cotización no encontrada';\n  END IF;\n\n  SELECT role INTO v_role FROM profiles WHERE id = v_uid;\n\n  IF v_uid <> v_owner AND v_role NOT IN ('owner', 'admin') THEN\n    RAISE EXCEPTION 'sin permiso para eliminar esta cotización';\n  END IF;\n\n  IF v_trashed IS NOT NULL THEN\n    RAISE EXCEPTION\n      'Esta cotización está en la papelera con su vehículo: se restaura o se purga con ese lote, no se elimina suelta.';\n  END IF;\n\n  -- La pareja 20/40 de una compra dealer (docs/dealer-pareja.md §8): se borran las DOS, nunca una sola (el trigger diferido\n  -- lo impediría en el commit). Se bloquean en orden de id, como update_dealer_quote_pair, y los chequeos de abajo se\n  -- hacen sobre las dos nombrando el contenedor que frena. El autor y el estado son compartidos: alcanza con mirar una fila.\n  IF v_pair IS NOT NULL THEN\n    PERFORM 1 FROM quotes WHERE dealer_pair_id = v_pair ORDER BY id FOR UPDATE;\n\n    SELECT q.dealer_container INTO v_stop\n      FROM quotes q\n     WHERE q.dealer_pair_id = v_pair\n       AND EXISTS (SELECT 1 FROM public.quote_invoices i WHERE i.quote_id = q.id)\n     ORDER BY q.dealer_container\n     LIMIT 1;\n    IF FOUND THEN\n      RAISE EXCEPTION\n        'No se puede eliminar una cotización con comprobantes emitidos (la de % Tn).', v_stop;\n    END IF;\n\n    SELECT q.dealer_container INTO v_stop\n      FROM quotes q\n     WHERE q.dealer_pair_id = v_pair\n       AND EXISTS (\n         SELECT 1 FROM public.chat_messages m\n          WHERE m.quote_id = q.id AND m.deleted_at IS NULL\n       )\n     ORDER BY q.dealer_container\n     LIMIT 1;\n    IF FOUND THEN\n      RAISE EXCEPTION\n        'No se puede eliminar una cotización referenciada en un chat (la de % Tn).', v_stop;\n    END IF;\n\n    DELETE FROM quotes WHERE dealer_pair_id = v_pair;\n    RETURN;\n  END IF;\n\n  -- SIN filtrar por `voided_at`, a propósito: el FK es ON DELETE RESTRICT sobre\n  -- TODAS las filas. Filtrar por vigentes dejaría pasar el caso «todos anulados»\n  -- y el usuario vería el error de FK en crudo. No lo \"arregles\" de vuelta.\n  IF EXISTS (\n    SELECT 1 FROM public.quote_invoices WHERE quote_id = p_quote_id\n  ) THEN\n    RAISE EXCEPTION\n      'No se puede eliminar una cotización con comprobantes emitidos.';\n  END IF;\n\n  -- Mismo razonamiento que el guard de arriba, para chat_messages.quote_id\n  -- (20260905040000): sin este chequeo, el FK RESTRICT abortaría el DELETE\n  -- con un error crudo de Postgres en vez de un mensaje legible.\n  IF EXISTS (\n    SELECT 1 FROM public.chat_messages\n    WHERE quote_id = p_quote_id AND deleted_at IS NULL\n  ) THEN\n    RAISE EXCEPTION\n      'No se puede eliminar una cotización referenciada en un chat.';\n  END IF;\n\n  DELETE FROM quotes WHERE id = p_quote_id;\nEND;\n",
+      "args": "p_quote_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "delete_vehicle_state": {
       "src": "\ndeclare\n  v_old                record;\n  v_vehicle_count      integer;\n  v_auto_assign_count  integer;\n  v_history_count      integer;\n  v_transition_count   integer;\n  v_requirement_count  integer;\n  v_wait_count         integer;\n  v_wait_names         text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los estados de vehículo.'\n      using errcode = '42501';\n  end if;\n\n  -- Candado de fila ANTES de leer nada: dos borrados simultáneos de la misma\n  -- fase se serializan en vez de que el segundo borre 0 filas en silencio.\n  select * into v_old from public.vehicle_states where id = p_id for update;\n  if not found then\n    raise exception 'La fase % no existe: puede que ya la hayan borrado.', p_id\n      using errcode = '23503';\n  end if;\n\n  select count(*) into v_vehicle_count\n    from public.vehicles where current_state_id = p_id;\n  if v_vehicle_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) están en esta fase ahora mismo.',\n      v_old.name, v_vehicle_count using errcode = '23514';\n  end if;\n\n  select count(*) into v_auto_assign_count\n    from public.vehicles where auction_auto_state_id = p_id;\n  if v_auto_assign_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) la usan como fase de autoclasificación de subasta.',\n      v_old.name, v_auto_assign_count using errcode = '23514';\n  end if;\n\n  select count(*) into v_history_count\n    from public.vehicle_state_history\n   where from_state_id = p_id or to_state_id = p_id;\n  if v_history_count > 0 then\n    raise exception 'No se puede borrar «%»: % vehículo(s) la tienen en su historial.',\n      v_old.name, v_history_count using errcode = '23514';\n  end if;\n\n  if v_old.is_initial then\n    raise exception 'No se puede borrar «%»: es la fase inicial, todo vehículo nuevo entra por acá.',\n      v_old.name using errcode = '23514';\n  end if;\n\n  -- E1 (docs/flujos-por-origen.md §3.2): una fase que otro flujo ESPERA no se borra.\n  -- La FK de part_state_requirements.wait_vehicle_state_id es RESTRICT y daría un 23503 crudo; acá se\n  -- cuenta y se dice cuál es. No cascadea: la espera es configuración del otro\n  -- flujo y quien borra esta fase puede no tener la clave para tocarla.\n  select count(*), string_agg('«' || ow.name || '»', ', ' order by ow.name)\n    into v_wait_count, v_wait_names\n    from public.part_state_requirements wr\n    join public.part_states ow on ow.id = wr.state_id\n   where wr.wait_vehicle_state_id = p_id;\n  if v_wait_count = 1 then\n    raise exception 'No se puede borrar «%»: la fase % del flujo Repuestos espera a ésta. Quitá esa espera o jubilá esta fase.',\n      v_old.name, v_wait_names using errcode = '23514';\n  elsif v_wait_count > 1 then\n    raise exception 'No se puede borrar «%»: % fases del flujo Repuestos esperan a ésta (%). Quitá esas esperas o jubilá esta fase.',\n      v_old.name, v_wait_count, v_wait_names using errcode = '23514';\n  end if;\n\n  select count(*) into v_transition_count\n    from public.vehicle_state_transitions\n   where from_state_id = p_id or to_state_id = p_id;\n\n  select count(*) into v_requirement_count\n    from public.vehicle_state_requirements\n   where state_id = p_id;\n\n  -- La auditoría va ANTES del delete: después la fila ya no se puede leer\n  -- (mismo orden que remove_vehicle_state_transition). Los conteos de lo que\n  -- se va en cascada quedan en el jsonb porque después de esta transacción\n  -- ya no hay ninguna fila de vehicle_state_transitions/_requirements que\n  -- los cuente.\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data)\n  values\n    ('state_deleted', auth.uid(), 'vehicle_states', p_id,\n     jsonb_build_object(\n       'name', v_old.name,\n       'color', v_old.color,\n       'is_initial', v_old.is_initial,\n       'is_final', v_old.is_final,\n       'sort_order', v_old.sort_order,\n       'transitions_removed', v_transition_count,\n       'requirements_removed', v_requirement_count));\n\n  delete from public.vehicle_states where id = p_id;\nend;\n",
       "args": "p_id uuid",
@@ -1184,8 +1191,14 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "quotes_check_dealer_pair": {
+      "src": "\nDECLARE\n  -- Lo que las dos filas de una pareja tienen que compartir. Se espeja en TypeScript\n  -- (DEALER_PAIR_SHARED_COLUMNS) y un test de paridad impide que se separen. NO está acá lo que cambia con el\n  -- contenedor: transport, hybrid_export_cost y computed_total_usd / _bob / _usd_blue.\n  v_shared constant text[] := ARRAY[\n    'created_by', 'created_at', 'kind', 'status',\n    'lead_id', 'title', 'formula_version_id', 'card_template_version_id',\n    'exchange_mode', 'show_bob',\n    'auction', 'fob_or_msrp', 'fees_percent', 'transfer_percent', 'crane',\n    'commission', 'documentation', 'blue_dollar', 'official_dollar',\n    'computed_fees', 'computed_transfer_usa', 'computed_cif',\n    'computed_tax_ga', 'computed_tax_iva', 'computed_tax_ice', 'computed_tax_total',\n    'computed_policy', 'constants_snapshot', 'dealer_destination',\n    'participation_guarantee', 'participation_guarantee_percent', 'show_participation_guarantee',\n    'special_usa_account_enabled', 'special_usa_account', 'china_snapshot', 'discount_usd',\n    'invoice_number', 'invoice_url', 'invoice_amount_usd', 'invoice_date',\n    'deleted_at', 'trash_batch_id'\n  ];\n  v_pair  uuid;\n  v_count integer;\n  v_a     public.quotes;\n  v_b     public.quotes;\n  v_ja    jsonb;\n  v_jb    jsonb;\n  k       text;\nBEGIN\n  IF tg_op = 'DELETE' THEN\n    v_pair := OLD.dealer_pair_id;\n  ELSE\n    v_pair := NEW.dealer_pair_id;\n    -- Una fila emparejada no cambia de pareja ni de contenedor: el 20 no se vuelve 40. (IF anidados: en un INSERT, OLD no\n    -- está asignado y un AND no garantiza el orden de evaluación.)\n    IF tg_op = 'UPDATE' THEN\n      IF OLD.dealer_pair_id IS NOT NULL\n         AND (OLD.dealer_pair_id IS DISTINCT FROM NEW.dealer_pair_id\n              OR OLD.dealer_container IS DISTINCT FROM NEW.dealer_container) THEN\n        RAISE EXCEPTION 'Una cotización dealer en pareja no puede cambiar de pareja ni de contenedor'\n          USING ERRCODE = '23514';\n      END IF;\n    END IF;\n  END IF;\n\n  SELECT count(*) INTO v_count FROM public.quotes WHERE dealer_pair_id = v_pair;\n\n  -- 0 = se borró entera (delete_quote, o el borrado en bloque de un fixture).\n  IF v_count = 0 THEN\n    RETURN NULL;\n  END IF;\n\n  IF v_count <> 2 THEN\n    RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n      USING ERRCODE = '23514', DETAIL = format('la pareja tiene %s fila(s), no 2', v_count);\n  END IF;\n\n  SELECT * INTO v_a FROM public.quotes WHERE dealer_pair_id = v_pair AND dealer_container = 20;\n  SELECT * INTO v_b FROM public.quotes WHERE dealer_pair_id = v_pair AND dealer_container = 40;\n  IF v_a.id IS NULL OR v_b.id IS NULL THEN\n    RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n      USING ERRCODE = '23514', DETAIL = 'la pareja no tiene una de 20 Tn y una de 40 Tn';\n  END IF;\n\n  v_ja := to_jsonb(v_a);\n  v_jb := to_jsonb(v_b);\n  FOREACH k IN ARRAY v_shared LOOP\n    -- jsonb, no «=»: varias de estas columnas pueden ser NULL en las dos (lead_id, title, exchange_mode…).\n    IF (v_ja -> k) IS DISTINCT FROM (v_jb -> k) THEN\n      RAISE EXCEPTION 'Una cotización dealer en pareja no puede quedar sola ni distinta de su par'\n        USING ERRCODE = '23514', DETAIL = format('la columna %s difiere entre la de 20 Tn y la de 40 Tn', k);\n    END IF;\n  END LOOP;\n\n  RETURN NULL;  -- AFTER trigger: el valor de retorno se ignora.\nEND;\n",
+      "args": "",
+      "config": ["search_path=\"\""],
+      "securityDefiner": true
+    },
     "quotes_set_updated_at": {
-      "src": "\nbegin\n  if (new.deleted_at is distinct from old.deleted_at\n      or new.deleted_by is distinct from old.deleted_by\n      or new.trash_batch_id is distinct from old.trash_batch_id)\n     and (to_jsonb(new) - array['deleted_at', 'deleted_by', 'trash_batch_id', 'updated_at']::text[])\n       = (to_jsonb(old) - array['deleted_at', 'deleted_by', 'trash_batch_id', 'updated_at']::text[]) then\n    new.updated_at := old.updated_at;\n  else\n    new.updated_at := now();\n  end if;\n  return new;\nend;\n",
+      "src": "\nbegin\n  if (new.deleted_at is distinct from old.deleted_at\n      or new.deleted_by is distinct from old.deleted_by\n      or new.trash_batch_id is distinct from old.trash_batch_id\n      or new.favorites_count is distinct from old.favorites_count\n      or new.reports_count is distinct from old.reports_count\n      or new.view_count is distinct from old.view_count\n      or new.last_viewed_at is distinct from old.last_viewed_at\n      or new.reported_by is distinct from old.reported_by\n      or new.reported_at is distinct from old.reported_at\n      or new.report_reason is distinct from old.report_reason)\n     and (to_jsonb(new) - array['deleted_at', 'deleted_by', 'trash_batch_id',\n                                'favorites_count', 'reports_count', 'view_count', 'last_viewed_at',\n                                'reported_by', 'reported_at', 'report_reason', 'updated_at']::text[])\n       = (to_jsonb(old) - array['deleted_at', 'deleted_by', 'trash_batch_id',\n                                'favorites_count', 'reports_count', 'view_count', 'last_viewed_at',\n                                'reported_by', 'reported_at', 'report_reason', 'updated_at']::text[]) then\n    new.updated_at := old.updated_at;\n  else\n    new.updated_at := now();\n  end if;\n  return new;\nend;\n",
       "args": "",
       "config": ["search_path=\"\""],
       "securityDefiner": false
@@ -1382,6 +1395,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_quote_status": {
+      "src": "\ndeclare\n  v_uid  uuid := auth.uid();\n  v_role text;\n  v_pair uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select role into v_role from profiles where id = v_uid;\n  if v_role not in ('owner', 'admin') then\n    raise exception 'sin permiso para cambiar estado de cotización';\n  end if;\n  if p_status not in ('active', 'invalid') then\n    raise exception 'estado inválido: %', p_status;\n  end if;\n  -- La pareja 20/40 de una compra dealer (docs/dealer-pareja.md §8): `status` es compartido, así que se cambian las DOS en\n  -- una sola sentencia (cambiar una sola moriría en el commit, por quotes_check_dealer_pair).\n  select dealer_pair_id into v_pair from quotes where id = p_quote_id and deleted_at is null;\n  if v_pair is not null then\n    perform 1 from quotes where dealer_pair_id = v_pair order by id for update;\n    update quotes set status = p_status, updated_at = now()\n     where dealer_pair_id = v_pair and deleted_at is null;\n    return;\n  end if;\n  update quotes set status = p_status, updated_at = now()\n   where id = p_quote_id and deleted_at is null;\n  if not found then raise exception 'cotización no encontrada'; end if;\nend;\n",
+      "args": "p_quote_id uuid, p_status text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_state_requirement_blocking": {
       "src": "\ndeclare\n  v_old        record;\n  v_state_name text;\n  v_doc_name   text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.state_config.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_old from public.vehicle_state_requirements where id = p_id;\n  if not found then\n    raise exception 'El requisito % no existe.', p_id using errcode = '23503';\n  end if;\n\n  if v_old.is_blocking = p_is_blocking then\n    return;  -- sin cambio real ⇒ sin fila\n  end if;\n\n  select name into v_state_name from public.vehicle_states where id = v_old.state_id;\n\n  if v_old.kind = 'field' then\n    select label into v_doc_name from public._vehicle_state_requirement_fields()\n     where field_key = v_old.field_key;\n  elsif v_old.kind = 'wait' then\n    -- E1: una espera se nombra por la fase del otro flujo que espera.\n    select 'Espera a «' || ox.name || '» de Repuestos' into v_doc_name\n      from public.part_states ox where ox.id = v_old.wait_part_state_id;\n  else\n    select name into v_doc_name from public.document_types where id = v_old.document_type_id;\n  end if;\n\n  update public.vehicle_state_requirements\n     set is_blocking = p_is_blocking\n   where id = p_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('state_requirement_updated', auth.uid(), 'vehicle_state_requirements', p_id,\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', v_old.is_blocking),\n     jsonb_build_object(\n       'name', coalesce(v_doc_name, v_old.field_key, '?') || ' → ' || coalesce(v_state_name, '?'),\n       'is_blocking', p_is_blocking));\nend;\n",
       "args": "p_id uuid, p_is_blocking boolean",
@@ -1555,6 +1574,12 @@
       "args": "p_id uuid, p_patch jsonb, p_expected_updated_at timestamp with time zone",
       "config": ["search_path=public"],
       "securityDefiner": true
+    },
+    "update_dealer_quote_pair": {
+      "src": "\nDECLARE\n  -- Lo que se escribe igual en las dos filas (DEALER_PAIR_SHARED_COLUMNS menos created_by, created_at, kind, status,\n  -- deleted_at y trash_batch_id, que una edición nunca toca) y lo que lleva cada contenedor. Nunca se escribe\n  -- import_source, kind, dealer_container, dealer_pair_id, created_by ni created_at.\n  v_shared_keys constant text[] := ARRAY[\n    'lead_id', 'title', 'formula_version_id', 'card_template_version_id',\n    'exchange_mode', 'show_bob',\n    'auction', 'fob_or_msrp', 'fees_percent', 'transfer_percent', 'crane',\n    'commission', 'documentation', 'blue_dollar', 'official_dollar',\n    'computed_fees', 'computed_transfer_usa', 'computed_cif',\n    'computed_tax_ga', 'computed_tax_iva', 'computed_tax_ice', 'computed_tax_total',\n    'computed_policy', 'constants_snapshot', 'dealer_destination',\n    'participation_guarantee', 'participation_guarantee_percent', 'show_participation_guarantee',\n    'special_usa_account_enabled', 'special_usa_account', 'china_snapshot', 'discount_usd',\n    'invoice_number', 'invoice_url', 'invoice_amount_usd', 'invoice_date'\n  ];\n  v_container_keys constant text[] := ARRAY[\n    'transport', 'hybrid_export_cost', 'computed_total_usd', 'computed_total_bob', 'computed_total_usd_blue'\n  ];\n  v_row     record;\n  v_locked  integer := 0;\n  v_max     timestamptz;\n  v_c       text;\n  v_ids     jsonb;\n  v_updated timestamptz;\nBEGIN\n  PERFORM public.assert_authenticated();\n  PERFORM public.assert_not_blocked();\n\n  IF p_shared IS NULL OR jsonb_typeof(p_shared) <> 'object'\n     OR NOT (p_shared ?& v_shared_keys)\n     OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_shared) AS k WHERE k <> ALL (v_shared_keys)) THEN\n    RAISE EXCEPTION 'p_shared tiene que traer exactamente las columnas compartidas de la pareja'\n      USING ERRCODE = '22023';\n  END IF;\n\n  IF p_per_container IS NULL OR jsonb_typeof(p_per_container) <> 'object'\n     OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_per_container) AS k) IS DISTINCT FROM ARRAY['20', '40'] THEN\n    RAISE EXCEPTION 'p_per_container tiene que traer la clave 20 y la clave 40'\n      USING ERRCODE = '22023';\n  END IF;\n  FOREACH v_c IN ARRAY ARRAY['20', '40'] LOOP\n    IF jsonb_typeof(p_per_container -> v_c) <> 'object'\n       OR NOT ((p_per_container -> v_c) ?& v_container_keys)\n       OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_per_container -> v_c) AS k WHERE k <> ALL (v_container_keys)) THEN\n      RAISE EXCEPTION 'p_per_container.% tiene que traer exactamente las columnas por contenedor', v_c\n        USING ERRCODE = '22023';\n    END IF;\n  END LOOP;\n\n  -- Las dos filas, en orden de id (el mismo de delete_quote: sin abrazo mortal). Como invocador, la política de UPDATE\n  -- «quotes: editar» (autor o admin/owner) es la que autoriza: una fila que no la pasa no se bloquea ni se devuelve.\n  FOR v_row IN\n    SELECT id, updated_at FROM quotes WHERE dealer_pair_id = p_pair_id ORDER BY id FOR UPDATE\n  LOOP\n    v_locked := v_locked + 1;\n    v_max := greatest(v_max, v_row.updated_at);\n  END LOOP;\n\n  IF v_locked = 0 THEN\n    -- «quotes: leer» es USING (true): si la pareja existe, lo que falta es permiso; nunca sale como conflicto.\n    IF EXISTS (SELECT 1 FROM quotes WHERE dealer_pair_id = p_pair_id) THEN\n      RAISE EXCEPTION 'sin permiso para editar esta cotización' USING ERRCODE = '42501';\n    END IF;\n    RAISE EXCEPTION 'cotización no encontrada';\n  END IF;\n\n  IF v_locked <> 2 THEN\n    RAISE EXCEPTION 'la pareja de cotizaciones dealer no está completa (% fila(s))', v_locked;\n  END IF;\n\n  -- PT409 (no 40001): un updated_at viejo no se resuelve reintentando. Las dos filas comparten updated_at (se escriben en\n  -- la misma transacción y los contadores ya no lo mueven), así que alcanza un token.\n  IF v_max IS DISTINCT FROM p_expected_updated_at THEN\n    RAISE EXCEPTION 'La cotización cambió en otra pestaña o por otra persona desde que la abriste. Recargá para ver la versión actual.'\n      using errcode = 'PT409';\n  END IF;\n\n  -- UNA sola sentencia: las columnas compartidas salen de la misma fila `r` (iguales por construcción; el trigger diferido\n  -- sólo lo confirma) y las cinco por contenedor, de la clave de cada fila.\n  UPDATE quotes q SET\n    lead_id                         = r.lead_id,\n    title                           = r.title,\n    formula_version_id              = r.formula_version_id,\n    card_template_version_id        = r.card_template_version_id,\n    exchange_mode                   = r.exchange_mode,\n    show_bob                        = r.show_bob,\n    auction                         = r.auction,\n    fob_or_msrp                     = r.fob_or_msrp,\n    fees_percent                    = r.fees_percent,\n    transfer_percent                = r.transfer_percent,\n    crane                           = r.crane,\n    commission                      = r.commission,\n    documentation                   = r.documentation,\n    blue_dollar                     = r.blue_dollar,\n    official_dollar                 = r.official_dollar,\n    computed_fees                   = r.computed_fees,\n    computed_transfer_usa           = r.computed_transfer_usa,\n    computed_cif                    = r.computed_cif,\n    computed_tax_ga                 = r.computed_tax_ga,\n    computed_tax_iva                = r.computed_tax_iva,\n    computed_tax_ice                = r.computed_tax_ice,\n    computed_tax_total              = r.computed_tax_total,\n    computed_policy                 = r.computed_policy,\n    constants_snapshot              = r.constants_snapshot,\n    dealer_destination              = r.dealer_destination,\n    participation_guarantee         = r.participation_guarantee,\n    participation_guarantee_percent = r.participation_guarantee_percent,\n    show_participation_guarantee    = r.show_participation_guarantee,\n    special_usa_account_enabled     = r.special_usa_account_enabled,\n    special_usa_account             = r.special_usa_account,\n    china_snapshot                  = r.china_snapshot,\n    discount_usd                    = r.discount_usd,\n    invoice_number                  = r.invoice_number,\n    invoice_url                     = r.invoice_url,\n    invoice_amount_usd              = r.invoice_amount_usd,\n    invoice_date                    = r.invoice_date,\n    transport                       = (p_per_container -> q.dealer_container::text ->> 'transport')::numeric,\n    hybrid_export_cost              = (p_per_container -> q.dealer_container::text ->> 'hybrid_export_cost')::numeric,\n    computed_total_usd              = (p_per_container -> q.dealer_container::text ->> 'computed_total_usd')::numeric,\n    computed_total_bob              = (p_per_container -> q.dealer_container::text ->> 'computed_total_bob')::numeric,\n    computed_total_usd_blue         = (p_per_container -> q.dealer_container::text ->> 'computed_total_usd_blue')::numeric\n  FROM jsonb_populate_record(NULL::public.quotes, p_shared) AS r\n  WHERE q.dealer_pair_id = p_pair_id;\n\n  SELECT jsonb_object_agg(dealer_container::text, id), max(updated_at)\n    INTO v_ids, v_updated\n    FROM quotes WHERE dealer_pair_id = p_pair_id;\n\n  RETURN jsonb_build_object('ids', v_ids, 'updated_at', v_updated);\nEND;\n",
+      "args": "p_pair_id uuid, p_expected_updated_at timestamp with time zone, p_shared jsonb, p_per_container jsonb",
+      "config": ["search_path=public"],
+      "securityDefiner": false
     },
     "update_lead_phone": {
       "src": "\ndeclare\n  v_caller      uuid      := auth.uid();\n  v_lead        public.leads;\n  v_conflict    public.leads;\nbegin\n  -- 1. Autenticación básica\n  if v_caller is null then\n    raise exception 'No autenticado';\n  end if;\n\n  -- 2. Cargar el lead objetivo (también valida que exista y no esté borrado)\n  select * into v_lead\n  from public.leads\n  where id = p_lead_id and deleted_at is null;\n\n  if not found then\n    raise exception 'Lead no encontrado';\n  end if;\n\n  -- 3. Permiso: mismo predicado que \"leads: editar\" — ver can_write_lead().\n  --    El rol ya no participa: admin/owner pierden el bypass de escritura,\n  --    conservan lectura vía can_access_lead().\n  if not public.can_write_lead(p_lead_id) then\n    raise exception 'Sin acceso a este lead';\n  end if;\n\n  -- 4. Bloqueo del usuario\n  if (select coalesce(is_blocked, false) from public.profiles where id = v_caller) then\n    raise exception 'Usuario bloqueado';\n  end if;\n\n  -- 5. Teléfono sin cambio → noop limpio\n  if v_lead.primary_phone = p_new_phone then\n    return jsonb_build_object('success', true, 'changed', false);\n  end if;\n\n  -- 6. Detección de duplicado (mismo patrón que create_lead)\n  select * into v_conflict\n  from public.leads\n  where primary_phone = p_new_phone\n    and deleted_at is null\n    and id <> p_lead_id        -- excluir el propio lead\n  limit 1;\n\n  if found then\n    -- Reutiliza la misma lógica de notificación al creador del lead existente\n    return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end if;\n\n  -- 7. Actualizar\n  begin\n    update public.leads\n    set primary_phone = p_new_phone\n    where id = p_lead_id;\n  exception\n    -- Carrera: otro asesor lo insertó/actualizó entre el SELECT y el UPDATE\n    when unique_violation then\n      select * into v_conflict\n      from public.leads\n      where primary_phone = p_new_phone\n        and deleted_at is null\n        and id <> p_lead_id\n      limit 1;\n\n      return public.notify_duplicate_lead_attempt(v_conflict.id, v_caller);\n  end;\n\n  -- 8. El trigger trg_log_leads (log_lead_changes) ya registra el UPDATE\n  --    en audit_logs automáticamente, no hace falta insert manual aquí.\n\n  return jsonb_build_object('success', true, 'changed', true);\nend;\n",
@@ -3531,6 +3556,27 @@
       "enabled": true,
       "execFunction": "log_quote_revision"
     },
+    "trg_quotes_dealer_pair_del": {
+      "table": "quotes",
+      "events": ["DELETE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "quotes_check_dealer_pair"
+    },
+    "trg_quotes_dealer_pair_ins": {
+      "table": "quotes",
+      "events": ["INSERT"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "quotes_check_dealer_pair"
+    },
+    "trg_quotes_dealer_pair_upd": {
+      "table": "quotes",
+      "events": ["UPDATE"],
+      "timing": "AFTER",
+      "enabled": true,
+      "execFunction": "quotes_check_dealer_pair"
+    },
     "trg_quotes_enforce_final": {
       "table": "quotes",
       "events": ["UPDATE"],
@@ -3983,6 +4029,14 @@
     "quotes_dealer_container_chk": {
       "table": "quotes",
       "definition": "CHECK (dealer_container IS NULL OR import_source = 'dealer'::text AND (dealer_container = ANY (ARRAY[20, 40])))"
+    },
+    "quotes_dealer_destination_chk": {
+      "table": "quotes",
+      "definition": "CHECK (dealer_destination IS NULL OR import_source = 'dealer'::text)"
+    },
+    "quotes_dealer_pair_chk": {
+      "table": "quotes",
+      "definition": "CHECK (dealer_pair_id IS NULL OR import_source = 'dealer'::text)"
     },
     "quotes_dealer_preventa_chk": {
       "table": "quotes",
@@ -6321,6 +6375,12 @@
       "securityDefiner": true,
       "mentionsDeletedAt": true
     },
+    "public.quotes_check_dealer_pair": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": true,
+      "mentionsDeletedAt": true
+    },
     "public.quotes_reject_trashed_anchor": {
       "tables": ["catalog_vehicles", "office_vehicles", "vehicles"],
       "webRelations": [],
@@ -6493,6 +6553,12 @@
       "webRelations": [],
       "securityDefiner": true,
       "mentionsDeletedAt": true
+    },
+    "public.update_dealer_quote_pair": {
+      "tables": ["quotes"],
+      "webRelations": [],
+      "securityDefiner": false,
+      "mentionsDeletedAt": false
     },
     "public.vehicle_bodywork_facts": {
       "tables": ["vehicles"],
@@ -32624,6 +32690,696 @@
         "container": "T2C-1",
         "destination": "Port of Savannah"
       }
+    }
+  },
+  "dealerPairProbe": {
+    "cases": {
+      "rpc/anon": {
+        "detail": null,
+        "message": "permission denied for function update_dealer_quote_pair",
+        "sqlstate": "42501"
+      },
+      "rpc/admin": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "rpc/stale": {
+        "detail": "",
+        "message": "La cotización cambió en otra pestaña o por otra persona desde que la abriste. Recargá para ver la versión actual.",
+        "sqlstate": "PT409"
+      },
+      "report/pair": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "insert/block": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "rpc/notFound": {
+        "detail": "",
+        "message": "cotización no encontrada",
+        "sqlstate": "P0001"
+      },
+      "delete/oneRow": {
+        "detail": "la pareja tiene 1 fila(s), no 2",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "favorite/pair": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "insert/single": {
+        "detail": "la pareja tiene 1 fila(s), no 2",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "rpc/notAuthor": {
+        "detail": "",
+        "message": "sin permiso para editar esta cotización",
+        "sqlstate": "42501"
+      },
+      "suelta/delete": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "suelta/insert": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "suelta/status": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "insert/twoOf20": {
+        "detail": "",
+        "message": "duplicate key value violates unique constraint \"quotes_dealer_pair_container_key\"",
+        "sqlstate": "23505"
+      },
+      "delete/bothRows": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "status/notFound": {
+        "detail": "",
+        "message": "cotización no encontrada",
+        "sqlstate": "P0001"
+      },
+      "deferred/loneRow": {
+        "detail": "la pareja tiene 1 fila(s), no 2",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "deleteQuote/pair": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "insert/thirdOf40": {
+        "detail": "",
+        "message": "duplicate key value violates unique constraint \"quotes_dealer_pair_container_key\"",
+        "sqlstate": "23505"
+      },
+      "status/asAdvisor": {
+        "detail": "",
+        "message": "sin permiso para cambiar estado de cotización",
+        "sqlstate": "P0001"
+      },
+      "status/badStatus": {
+        "detail": "",
+        "message": "estado inválido: cualquiera",
+        "sqlstate": "P0001"
+      },
+      "update/viewCount": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "deleteQuote/again": {
+        "detail": "",
+        "message": "cotización no encontrada",
+        "sqlstate": "P0001"
+      },
+      "status/invalidate": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "status/reactivate": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "update/pairChange": {
+        "detail": "",
+        "message": "Una cotización dealer en pareja no puede cambiar de pareja ni de contenedor",
+        "sqlstate": "23514"
+      },
+      "update/pairToNull": {
+        "detail": "",
+        "message": "Una cotización dealer en pareja no puede cambiar de pareja ni de contenedor",
+        "sqlstate": "23514"
+      },
+      "rpc/extraSharedKey": {
+        "detail": "",
+        "message": "p_shared tiene que traer exactamente las columnas compartidas de la pareja",
+        "sqlstate": "22023"
+      },
+      "suelta/updateTitle": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "update/sharedOneRow": {
+        "detail": "la columna title difiere entre la de 20 Tn y la de 40 Tn",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "update/statusOneRow": {
+        "detail": "la columna status difiere entre la de 20 Tn y la de 40 Tn",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "insert/sharedDiffers": {
+        "detail": "la columna auction difiere entre la de 20 Tn y la de 40 Tn",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "rpc/missingContainer": {
+        "detail": "",
+        "message": "p_per_container tiene que traer la clave 20 y la clave 40",
+        "sqlstate": "22023"
+      },
+      "rpc/missingSharedKey": {
+        "detail": "",
+        "message": "p_shared tiene que traer exactamente las columnas compartidas de la pareja",
+        "sqlstate": "22023"
+      },
+      "rpc/withReturnedToken": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "update/sharedBothRows": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "deferred/twoStatements": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "insert/pairOnNonDealer": {
+        "detail": "",
+        "message": "new row for relation \"quotes\" violates check constraint \"quotes_dealer_pair_chk\"",
+        "sqlstate": "23514"
+      },
+      "rpc/replayWithOldToken": {
+        "detail": "",
+        "message": "La cotización cambió en otra pestaña o por otra persona desde que la abriste. Recargá para ver la versión actual.",
+        "sqlstate": "PT409"
+      },
+      "suelta/updateContainer": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "update/containerChange": {
+        "detail": "",
+        "message": "duplicate key value violates unique constraint \"quotes_dealer_pair_container_key\"",
+        "sqlstate": "23505"
+      },
+      "insert/destinationEqual": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "insert/forAnotherAuthor": {
+        "detail": "",
+        "message": "new row violates row-level security policy for table \"quotes\"",
+        "sqlstate": "42501"
+      },
+      "deleteQuote/chatBlocks40": {
+        "detail": "",
+        "message": "No se puede eliminar una cotización referenciada en un chat (la de 40 Tn).",
+        "sqlstate": "P0001"
+      },
+      "deleteQuote/otherAdvisor": {
+        "detail": "",
+        "message": "sin permiso para eliminar esta cotización",
+        "sqlstate": "P0001"
+      },
+      "update/destinationOneRow": {
+        "detail": "la columna dealer_destination difiere entre la de 20 Tn y la de 40 Tn",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "insert/destinationDiffers": {
+        "detail": "la columna dealer_destination difiere entre la de 20 Tn y la de 40 Tn",
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "update/perContainerOneRow": {
+        "detail": null,
+        "message": null,
+        "sqlstate": null
+      },
+      "deleteQuote/invoiceBlocks20": {
+        "detail": "",
+        "message": "No se puede eliminar una cotización con comprobantes emitidos (la de 20 Tn).",
+        "sqlstate": "P0001"
+      },
+      "insert/destinationOnNonDealer": {
+        "detail": "",
+        "message": "new row for relation \"quotes\" violates check constraint \"quotes_dealer_destination_chk\"",
+        "sqlstate": "23514"
+      }
+    },
+    "pairs": {
+      "p4/afterRpc": [
+        {
+          "title": "nuevo título",
+          "views": 0,
+          "status": "active",
+          "auction": 70000,
+          "reports": 0,
+          "totalBob": 1234000,
+          "totalUsd": 100000,
+          "container": 20,
+          "favorites": 0,
+          "transport": 9600,
+          "destination": "Miami",
+          "hybridExport": 1200,
+          "totalUsdBlue": 100100,
+          "updatedAtMoved": true
+        },
+        {
+          "title": "nuevo título",
+          "views": 0,
+          "status": "active",
+          "auction": 70000,
+          "reports": 0,
+          "totalBob": 734000,
+          "totalUsd": 60000,
+          "container": 40,
+          "favorites": 0,
+          "transport": 5800,
+          "destination": "Miami",
+          "hybridExport": 600,
+          "totalUsdBlue": 60100,
+          "updatedAtMoved": true
+        }
+      ],
+      "p1/afterInsert": [
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        }
+      ],
+      "p6/afterReport": [
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 1,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 1,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        }
+      ],
+      "p3/afterInvalid": [
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "invalid",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": true
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "invalid",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": true
+        }
+      ],
+      "p5/afterBlocked": [
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        }
+      ],
+      "p6/afterFavorite": [
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 1,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        }
+      ],
+      "p1/afterViewCount": [
+        {
+          "title": "sonda pareja",
+          "views": 1,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        }
+      ],
+      "p3/afterReactivate": [
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": true
+        },
+        {
+          "title": "sonda pareja",
+          "views": 0,
+          "status": "active",
+          "auction": 1000,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 40,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": true
+        }
+      ],
+      "suelta/afterDelete": [
+        {
+          "title": "suelta control",
+          "views": 0,
+          "status": "active",
+          "auction": 0,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        }
+      ],
+      "suelta/afterStatus": [
+        {
+          "title": "suelta control",
+          "views": 0,
+          "status": "active",
+          "auction": 0,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": false
+        },
+        {
+          "title": "suelta objetivo",
+          "views": 0,
+          "status": "invalid",
+          "auction": 0,
+          "reports": 0,
+          "totalBob": null,
+          "totalUsd": null,
+          "container": 20,
+          "favorites": 0,
+          "transport": 0,
+          "destination": null,
+          "hybridExport": 0,
+          "totalUsdBlue": null,
+          "updatedAtMoved": true
+        }
+      ],
+      "p2/afterDeleteQuote": []
+    },
+    "catalog": {
+      "triggers": {
+        "trg_quotes_dealer_pair_del": "CREATE CONSTRAINT TRIGGER trg_quotes_dealer_pair_del AFTER DELETE ON quotes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (old.dealer_pair_id IS NOT NULL) EXECUTE FUNCTION quotes_check_dealer_pair()",
+        "trg_quotes_dealer_pair_ins": "CREATE CONSTRAINT TRIGGER trg_quotes_dealer_pair_ins AFTER INSERT ON quotes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (new.dealer_pair_id IS NOT NULL) EXECUTE FUNCTION quotes_check_dealer_pair()",
+        "trg_quotes_dealer_pair_upd": "CREATE CONSTRAINT TRIGGER trg_quotes_dealer_pair_upd AFTER UPDATE ON quotes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (old.dealer_pair_id IS NOT NULL OR new.dealer_pair_id IS NOT NULL) EXECUTE FUNCTION quotes_check_dealer_pair()"
+      },
+      "uniqueIndex": "CREATE UNIQUE INDEX quotes_dealer_pair_container_key ON public.quotes USING btree (dealer_pair_id, dealer_container) WHERE (dealer_pair_id IS NOT NULL)",
+      "triggerFlags": {
+        "trg_quotes_dealer_pair_del": {
+          "internal": false,
+          "deferrable": true,
+          "initiallyDeferred": true
+        },
+        "trg_quotes_dealer_pair_ins": {
+          "internal": false,
+          "deferrable": true,
+          "initiallyDeferred": true
+        },
+        "trg_quotes_dealer_pair_upd": {
+          "internal": false,
+          "deferrable": true,
+          "initiallyDeferred": true
+        }
+      }
+    },
+    "origins": {
+      "usa": {
+        "afterDelete": {
+          "targetGone": true,
+          "controlStays": true
+        },
+        "afterReport": {
+          "status": "active",
+          "reports": 1,
+          "reportedBy": true,
+          "controlReports": 0,
+          "updatedAtMoved": false
+        },
+        "afterInvalid": {
+          "target": "invalid",
+          "control": "active",
+          "updatedAtMoved": true
+        },
+        "afterFavorite": {
+          "status": "active",
+          "favorites": 1,
+          "updatedAtMoved": false,
+          "controlFavorites": 0
+        }
+      },
+      "china": {
+        "afterDelete": {
+          "targetGone": true,
+          "controlStays": true
+        },
+        "afterReport": {
+          "status": "active",
+          "reports": 1,
+          "reportedBy": true,
+          "controlReports": 0,
+          "updatedAtMoved": false
+        },
+        "afterInvalid": {
+          "target": "invalid",
+          "control": "active",
+          "updatedAtMoved": true
+        },
+        "afterFavorite": {
+          "status": "active",
+          "favorites": 1,
+          "updatedAtMoved": false,
+          "controlFavorites": 0
+        }
+      },
+      "office": {
+        "afterDelete": {
+          "targetGone": true,
+          "controlStays": true
+        },
+        "afterReport": {
+          "status": "active",
+          "reports": 1,
+          "reportedBy": true,
+          "controlReports": 0,
+          "updatedAtMoved": false
+        },
+        "afterInvalid": {
+          "target": "invalid",
+          "control": "active",
+          "updatedAtMoved": true
+        },
+        "afterFavorite": {
+          "status": "active",
+          "favorites": 1,
+          "updatedAtMoved": false,
+          "controlFavorites": 0
+        }
+      }
+    },
+    "rpcResult": {
+      "keys": ["ids", "updated_at"],
+      "idKeys": ["20", "40"],
+      "idsAreTheRows": true,
+      "updatedAtIsTheRows": true
+    },
+    "distinctUpdatedAt": {
+      "p3": 1,
+      "p4": 1
     }
   },
   "storageColumns": [

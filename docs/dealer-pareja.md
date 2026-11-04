@@ -13,8 +13,10 @@ elegido»).
 `/cotizaciones`, con marca de pareja; al editar una se recalculan las dos; el modal de Compartir
 muestra las dos versiones.
 
-Esto es **diseño, no implementación**. No hay migración, ni componentes, ni actions: el SQL que
-aparece es ilustrativo y vive sólo en este documento. Todo lo que dice «hoy» se leyó contra
+Esto es **diseño**. La parte P1 (los datos, §11) está implementada desde el 2026-11-04
+(`supabase/migrations/20261104120000_dealer_pareja.sql`); el SQL de los §1, §1.2, §3.3 y §8 es el
+de la migración salvo donde este documento dice lo contrario, y P2-P4 (componentes, actions, pantallas)
+siguen siendo diseño. Todo lo que dice «hoy» se leyó contra
 `supabase/migrations/` y `src/` el 2026-10-31, sobre `main` en `befb195b`. «esquema» es
 `supabase/migrations/20261007120000_esquema.sql`. Las partes de ejecución están en el §11 y en
 [PLAN.md](PLAN.md).
@@ -515,9 +517,29 @@ _Terminado_:
   - favorito y reporte no mueven `updated_at`;
   - una dealer suelta no cambia en nada.
 - **`test/sql-parity/dealer-pair.sql-parity.test.ts`** fija las listas de columnas del trigger y de la
-  RPC contra las constantes de TS, los dos CHECK y que los tres triggers son diferibles (el snapshot hoy
-  no guarda `tgdeferrable` ni el `WHEN`; se agregan a `build-snapshot.ts`).
+  RPC contra las constantes de TS, los dos CHECK y que los tres triggers son diferibles. El snapshot no
+  guarda `tgdeferrable` ni el `WHEN` y ensancharlo (`SqlTriggerSnapshot`) rompe cinco `toEqual` exactos de
+  otros tests (`trash-triggers`, `llegadas-reales`, `documentos-renovacion`, `documentos-vencidos`,
+  `vehicle-transition-roles`): **la sonda registra `pg_get_triggerdef()` de los tres triggers y el
+  `indexdef` del índice único**, y el test de paridad lee eso (precedente: `parts-wait-lift-probe.ts`).
 - `e2e/cotizacion-compra-directa.spec.ts` verde **sin cambios**: las sueltas siguen iguales.
+
+_Hecho el 2026-11-04._ Lo que apareció al implementarlo, además de la lista de columnas del §1.1 (ver
+[DECISIONES.md](DECISIONES.md), 2026-11-04):
+
+- **Un guardián de `china` lo bloqueaba**: `china-units-bodies.test.ts` («`quotes` no se toca») prohíbe en
+  toda migración posterior a `20261003220000` un `ALTER TABLE public.quotes` y un trigger sobre `quotes`
+  sin permiso por nombre. Se agregaron las excepciones (`DELIBERATE_QUOTE_ALTERS` y
+  `DELIBERATE_QUOTE_TRIGGERS`), como ya las tenía la migración de Compra dealer USA.
+- **«Favorito y reporte no mueven `updated_at`» vale para los cuatro orígenes** (la función es de toda la
+  tabla), y es la única diferencia observable en USA, China y Oficina: se midió con el mismo script antes y
+  después de la migración y la sonda lo fija. Nada lo lee.
+- **La RPC escribe en una sola sentencia** y valida que `p_shared` y `p_per_container` traigan exactamente las
+  claves esperadas (`22023`): una columna nueva que se agregue a TypeScript y no a SQL falla fuerte en el
+  primer guardado en vez de pisar un valor con `NULL`.
+- **Cambiar el contenedor de una fila emparejada lo frena el índice único (`23505`)** antes que el trigger.
+- **La prueba corre bajo `SET CONSTRAINTS ALL IMMEDIATE`**, y aparte se mide que los chequeos son diferidos:
+  dos sentencias que juntas dejan la pareja entera pasan; una fila sola cae al volver a inmediato.
 
 ### P2 · Listado, detalle y ciclo de vida
 

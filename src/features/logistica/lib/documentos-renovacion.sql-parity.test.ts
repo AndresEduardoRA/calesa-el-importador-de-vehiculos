@@ -117,6 +117,7 @@ describe('las migraciones', () => {
       '20261031120000_papelera_en_el_cotizador.sql',
       '20261031130000_mensaje_preventa_compra_dealer.sql',
       '20261031140000_transporte_dealer_tarifas.sql',
+      '20261104120000_dealer_pareja.sql',
     ])
     const statements = enumMigration
       .split('\n')

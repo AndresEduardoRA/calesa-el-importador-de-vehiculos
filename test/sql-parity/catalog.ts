@@ -36,6 +36,7 @@ import type { FlowWaitsEvaluationProbeSnapshot } from './flow-waits-evaluation-p
 import type { FlowRulesProbeSnapshot } from './flow-rules-probe'
 import type { FlowTransportProbeSnapshot } from './flow-transport-probe'
 import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe'
+import type { DealerPairProbeSnapshot } from './dealer-pair-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
@@ -374,6 +375,8 @@ export interface SchemaSnapshot {
   flowTransportProbe: FlowTransportProbeSnapshot
   /** T2: un repuesto que viaja con su vehículo — transporte efectivo, evaluador, contenedores, separar, cambiar de proyecto, papelera y ACL. */
   partItemTransportProbe: PartItemTransportProbeSnapshot
+  /** La pareja 20/40 de Compra dealer USA: chequeo al commit, RPC con PT409, borrar/invalidar las dos, y los otros orígenes sin cambios. */
+  dealerPairProbe: DealerPairProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -721,6 +724,11 @@ export function flowRulesProbe(): FlowRulesProbeSnapshot {
 /** T2: viajar juntos, por comportamiento. */
 export function partItemTransportProbe(): PartItemTransportProbeSnapshot {
   return loadSnapshot().partItemTransportProbe
+}
+
+/** La pareja 20/40 de Compra dealer USA, por comportamiento. */
+export function dealerPairProbe(): DealerPairProbeSnapshot {
+  return loadSnapshot().dealerPairProbe
 }
 
 /** T1: la oferta de transporte de un flujo, por comportamiento. */

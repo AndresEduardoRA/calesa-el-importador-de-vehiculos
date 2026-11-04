@@ -137,6 +137,7 @@ import {
   parsePartItemTransportProbe,
   partItemTransportProbeSql,
 } from './part-item-transport-probe'
+import { dealerPairProbeSql, parseDealerPairProbe } from './dealer-pair-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -933,6 +934,10 @@ export function buildSnapshot(): SchemaSnapshot {
     partItemTransportProbe: parsePartItemTransportProbe(
       psql(partItemTransportProbeSql()),
     ),
+    // La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md, P1): el alta en bloque, el
+    // chequeo diferido al commit, la RPC con PT409, borrar e invalidar las dos, y que USA, China y
+    // Oficina no cambian (salvo que favorito y reporte ya no mueven updated_at).
+    dealerPairProbe: parseDealerPairProbe(psql(dealerPairProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }
