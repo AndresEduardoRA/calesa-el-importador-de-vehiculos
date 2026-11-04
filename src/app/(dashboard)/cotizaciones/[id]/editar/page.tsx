@@ -8,7 +8,10 @@ import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-s
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
 import { getDepreciationFactorRows } from '@/features/cotizaciones/queries/depreciation'
 import { getFormulaVersionById } from '@/features/cotizaciones/queries/formula-versions'
-import { getQuoteForEdit } from '@/features/cotizaciones/queries/quote-for-edit'
+import {
+  getDealerPairForEdit,
+  getQuoteForEdit,
+} from '@/features/cotizaciones/queries/quote-for-edit'
 import {
   buildChinaEditPrefill,
   buildDealerEditPrefill,
@@ -77,14 +80,29 @@ export default async function EditarCotizacionPage({
   const canManageDepreciation =
     profile.role === 'admin' || profile.role === 'owner'
 
-  const [{ settings, formulas, categories, depreciation }, depreciationRows] =
-    await Promise.all([
-      getNewQuoteData(),
-      canManageDepreciation
-        ? getDepreciationFactorRows(true)
-        : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
-    ])
+  // Una dealer en pareja se edita ENTERA, la abra por la de 20 o por la de 40
+  // (docs/dealer-pareja.md §3.4): se leen sus dos filas (acotado por diseño) para
+  // traer el otro transporte, el otro export y el `updated_at` del bloqueo
+  // optimista. Corre junto a lo demás; es la única lectura que se suma.
+  const dealerPairId =
+    quote.import_source === 'dealer' ? quote.dealer_pair_id : null
 
+  const [
+    { settings, formulas, categories, depreciation },
+    depreciationRows,
+    dealerPair,
+  ] = await Promise.all([
+    getNewQuoteData(),
+    canManageDepreciation
+      ? getDepreciationFactorRows(true)
+      : Promise.resolve({ usa: [], usa_moto: [], china: [], china_moto: [] }),
+    dealerPairId ? getDealerPairForEdit(dealerPairId) : Promise.resolve(null),
+  ])
+  // Una pareja que no son exactamente un 20 y un 40 no existe para el editor
+  // (el trigger diferido lo impide; sería un dato corrupto).
+  if (dealerPairId && !dealerPair) {
+    notFound()
+  }
   // La cotización se recalcula con SU versión, no con la vigente:
   // corregir un título no puede mover un
   // total. Suele estar `archived`, así que `getFormulaVersionById` no filtra por
@@ -161,7 +179,13 @@ export default async function EditarCotizacionPage({
             : editSource === 'office'
               ? { officePrefill: buildOfficeEditPrefill(quote, exchangeMode) }
               : editSource === 'dealer'
-                ? { dealerPrefill: buildDealerEditPrefill(quote, exchangeMode) }
+                ? {
+                    dealerPrefill: buildDealerEditPrefill(
+                      quote,
+                      exchangeMode,
+                      dealerPair,
+                    ),
+                  }
                 : { usaPrefill: buildUsaEditPrefill(quote, exchangeMode) })}
         />
       ) : (

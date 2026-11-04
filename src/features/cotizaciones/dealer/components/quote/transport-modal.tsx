@@ -5,8 +5,10 @@ import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { TransportRouteMeta } from '@/features/cotizaciones/components/transport-route-meta'
-import { TransportRatesDealerTable } from '@/features/cotizaciones/dealer/components/quote/transport-rates-dealer-table'
-import type { DealerContainer } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import {
+  TransportRatesDealerTable,
+  type DealerRateSelection,
+} from '@/features/cotizaciones/dealer/components/quote/transport-rates-dealer-table'
 import {
   loadTransportRoute,
   type RouteWithRates,
@@ -18,22 +20,24 @@ type RouteState =
   | { status: 'ready'; route: RouteWithRates | null }
 
 /**
- * Ayuda de la celda «Transporte» del cotizador dealer: los destinos de la ruta
- * `dealer` con su precio para 20 y para 40 Tn. Un clic aplica el precio del
- * contenedor de la cotización. Cambiar de contenedor después NO repone el
- * destino: el transporte vuelve a la fórmula, igual que el export híbrido
- * (`setContainer` en `use-dealer-quote.ts`).
+ * Ayuda del transporte del cotizador dealer: los destinos de la ruta `dealer`
+ * con su precio para 20 y para 40 Tn.
+ *
+ * - En la PAREJA (`selection.mode === 'pair'`) un clic en la fila llena las dos
+ *   celdas de transporte y guarda el destino (docs/dealer-pareja.md §4).
+ * - En una dealer SUELTA (`'container'`) un clic aplica el precio del
+ *   contenedor de la cotización; cambiar de contenedor después NO repone el
+ *   destino: el transporte vuelve a la fórmula, igual que el export híbrido
+ *   (`setContainer` en `use-dealer-quote.ts`).
  */
 export function DealerTransportModal({
   open,
   onClose,
-  container,
-  onSelect,
+  selection,
 }: {
   open: boolean
   onClose: () => void
-  container: DealerContainer
-  onSelect: (price: number) => void
+  selection: DealerRateSelection
 }) {
   const { canEdit } = useQuoteDefaults()
   const [state, setState] = useState<RouteState>({ status: 'loading' })
@@ -110,16 +114,30 @@ export function DealerTransportModal({
           {route ? (
             <>
               <p className="text-xs text-(--color-ink-faint)">
-                Cotizas con contenedor de {container} Tn: haz clic en un precio
-                de la columna resaltada para aplicarlo.
+                {selection.mode === 'pair'
+                  ? 'Haz clic en un destino: se aplican el precio de 20 Tn y el de 40 Tn, y queda guardado el destino.'
+                  : `Cotizas con contenedor de ${selection.container} Tn: haz clic en un precio de la columna resaltada para aplicarlo.`}
               </p>
               <TransportRatesDealerTable
                 route={route}
-                container={container}
-                onSelect={(price) => {
-                  onSelect(price)
-                  onClose()
-                }}
+                selection={
+                  selection.mode === 'pair'
+                    ? {
+                        mode: 'pair',
+                        onSelect: (picked) => {
+                          selection.onSelect(picked)
+                          onClose()
+                        },
+                      }
+                    : {
+                        mode: 'container',
+                        container: selection.container,
+                        onSelect: (price) => {
+                          selection.onSelect(price)
+                          onClose()
+                        },
+                      }
+                }
                 onChanged={load}
               />
               {route.note && (

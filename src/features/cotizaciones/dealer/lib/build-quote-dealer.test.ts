@@ -21,6 +21,7 @@ import {
   defaultDealerInputs,
   defaultDealerPairInputs,
   normalizeDealerDestination,
+  resolveDealerPairInputs,
   type DealerInputs,
   type DealerPairInputs,
 } from './build-quote-dealer'
@@ -610,6 +611,48 @@ describe('la pareja 20/40 Tn', () => {
     it('acota el largo del destino', () => {
       expect(dealerPairError(ok, links, 'x'.repeat(120))).toBeNull()
       expect(dealerPairError(ok, links, 'x'.repeat(121))).toMatch(/destino/)
+    })
+  })
+
+  describe('resolveDealerPairInputs (los defaults con el prefill por encima)', () => {
+    it('sin prefill son los defaults de la pareja, con el export apagado', () => {
+      expect(resolveDealerPairInputs(V1, RATES, undefined)).toEqual(
+        defaultDealerPairInputs(V1, RATES),
+      )
+    })
+
+    it('lo que trae el prefill pisa al default; lo que no, queda en el de la fórmula', () => {
+      const p = resolveDealerPairInputs(V1, RATES, {
+        dealer_price: 65000,
+        transport_40: 5800,
+      })
+      expect(p).toMatchObject({
+        dealer_price: 65000,
+        transport_40: 5800,
+        transport_20: 9000,
+        crane: 1200,
+      })
+    })
+
+    it('el switch es uno solo: con el export de UNA celda, la otra toma el default de su contenedor', () => {
+      expect(
+        resolveDealerPairInputs(V1, RATES, { hybrid_export_40: 650 }),
+      ).toMatchObject({ hybrid_export_20: 1200, hybrid_export_40: 650 })
+      expect(
+        resolveDealerPairInputs(V1, RATES, { hybrid_export_20: 1500 }),
+      ).toMatchObject({ hybrid_export_20: 1500, hybrid_export_40: 600 })
+    })
+
+    it('quitado (null en las dos) o sin ninguna celda, sigue apagado', () => {
+      expect(
+        resolveDealerPairInputs(V1, RATES, {
+          hybrid_export_20: null,
+          hybrid_export_40: null,
+        }),
+      ).toMatchObject({ hybrid_export_20: null, hybrid_export_40: null })
+      expect(
+        resolveDealerPairInputs(V1, RATES, { dealer_price: 1 }),
+      ).toMatchObject({ hybrid_export_20: null, hybrid_export_40: null })
     })
   })
 

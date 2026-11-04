@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeDealerQuote,
+  dealerInputsOf,
+  dealerPairRows,
   dealerQuoteRow,
   defaultDealerInputs,
+  defaultDealerPairInputs,
+  resolveDealerPairInputs,
   type DealerInputs,
+  type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import { buildDealerPairForEdit } from '@/features/cotizaciones/dealer/lib/dealer-pair-edit'
 import {
   buildDealerCardContextFromQuote,
   buildDealerExportData,
@@ -365,30 +371,191 @@ describe('la tasación', () => {
 })
 
 describe('«Cotizar de nuevo» y Editar', () => {
-  it.each([
-    ['20 Tn, póliza manual', golden20],
-    ['40 Tn, póliza por fórmula y sin export híbrido', golden40],
-  ])('%s: la URL reproduce los inputs y el mismo total', (_label, inputs) => {
-    const quote = quoteOf(inputs)
-    const params = buildDealerPrefillParams(
-      quote as unknown as QuoteWithLinks,
-      'blue',
-    )
-    expect(params.get('source')).toBe('dealer')
-    expect(params.get('lead_name')).toBe('Ana Pérez')
-
-    // Por la URL de verdad: serializada y vuelta a leer.
+  /** Lo que el cotizador arma con la URL de «Cotizar de nuevo»: serializada y vuelta a leer. */
+  function throughTheUrl(params: URLSearchParams): DealerPairInputs {
     const reread = new URLSearchParams(params.toString())
     const prefill = dealerPrefillFromParams((k) => reread.get(k) ?? undefined)
-    expect(prefill.title).toBe('2025 Toyota Corolla')
-    expect(prefill.lead).toEqual({ id: 'l1', name: 'Ana Pérez' })
+    return resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)
+  }
 
-    const rebuilt: DealerInputs = {
-      ...defaultDealerInputs(PARAMS, RATES, prefill.inputs?.container ?? 20),
-      ...prefill.inputs,
+  describe('sobre una dealer SUELTA: trae sus valores y el otro contenedor toma los de la fórmula', () => {
+    it.each([
+      [20, 'póliza manual', golden20],
+      [40, 'póliza por fórmula y sin export híbrido', golden40],
+    ] as const)(
+      '%i Tn, %s: reproduce los inputs y el mismo total',
+      (container, _label, inputs) => {
+        const quote = quoteOf(inputs)
+        const params = buildDealerPrefillParams(
+          quote as unknown as QuoteWithLinks,
+          'blue',
+        )
+        expect(params.get('source')).toBe('dealer')
+        expect(params.get('lead_name')).toBe('Ana Pérez')
+        // Sólo viaja SU contenedor; el contenedor en sí no viaja (recotizar crea una pareja).
+        const other = container === 20 ? 40 : 20
+        expect(params.has(`transport_${container}`)).toBe(true)
+        expect(params.has(`transport_${other}`)).toBe(false)
+        expect(params.has('container')).toBe(false)
+        expect(params.has('transport')).toBe(false)
+
+        const reread = new URLSearchParams(params.toString())
+        const prefill = dealerPrefillFromParams(
+          (k) => reread.get(k) ?? undefined,
+        )
+        expect(prefill.title).toBe('2025 Toyota Corolla')
+        expect(prefill.lead).toEqual({ id: 'l1', name: 'Ana Pérez' })
+
+        const pair = throughTheUrl(params)
+        expect(dealerInputsOf(pair, container)).toEqual(inputs)
+        expect(computeDealerQuote(dealerInputsOf(pair, container))).toEqual(
+          computeDealerQuote(inputs),
+        )
+        // El otro contenedor: el transporte de la fórmula.
+        expect(pair[`transport_${other}`]).toBe(other === 20 ? 9000 : 5300)
+      },
+    )
+
+    it('con el export puesto, la otra celda queda con el default de su contenedor (el switch es uno solo)', () => {
+      const pair = throughTheUrl(
+        buildDealerPrefillParams(
+          quoteOf(golden20) as unknown as QuoteWithLinks,
+          'blue',
+        ),
+      )
+      expect(pair.hybrid_export_20).toBe(1200)
+      expect(pair.hybrid_export_40).toBe(600)
+    })
+  })
+
+  describe('sobre una PAREJA: trae los dos transportes, el export y el destino', () => {
+    const base: DealerPairInputs = {
+      ...defaultDealerPairInputs(PARAMS, RATES),
+      dealer_price: 65000,
+      policy_manual_usd: 23000,
+      transport_20: 9600,
+      transport_40: 5800,
+      hybrid_export_20: 1500,
+      hybrid_export_40: 650,
     }
-    expect(rebuilt).toEqual(inputs)
-    expect(computeDealerQuote(rebuilt)).toEqual(computeDealerQuote(inputs))
+
+    function pairQuotes(pair: DealerPairInputs, destination: string | null) {
+      const rows = dealerPairRows(
+        pair,
+        { title: '2025 Toyota Corolla', exchange_mode: 'blue', show_bob: true },
+        { pairId: 'p1', destination },
+      )
+      const detail = (row: (typeof rows)[20], id: string) =>
+        ({
+          ...row,
+          id,
+          created_at: '2026-10-30T15:00:00Z',
+          creator: { full_name: 'Diego Blanco', handle: 'diego' },
+          lead: { id: 'l1', full_name: 'Ana Pérez' },
+          vehicle: null,
+        }) as unknown as QuoteDetail
+      return { q20: detail(rows[20], 'q20'), q40: detail(rows[40], 'q40') }
+    }
+
+    it('con la hermana a mano viajan los dos lados y el destino; sale lo mismo por la de 20 que por la de 40', () => {
+      const { q20, q40 } = pairQuotes(base, 'Miami')
+      const from20 = buildDealerPrefillParams(q20, 'blue', q40)
+      const from40 = buildDealerPrefillParams(q40, 'blue', q20)
+
+      for (const params of [from20, from40]) {
+        expect(params.get('transport_20')).toBe('9600')
+        expect(params.get('transport_40')).toBe('5800')
+        expect(params.get('hybrid_export_20')).toBe('1500')
+        expect(params.get('hybrid_export_40')).toBe('650')
+        expect(params.get('destination')).toBe('Miami')
+        expect(throughTheUrl(params)).toEqual(base)
+      }
+      expect(from20.toString()).toBe(from40.toString())
+    })
+
+    it('el prefill lleva el destino', () => {
+      const { q20, q40 } = pairQuotes(base, 'Miami')
+      const prefill = dealerPrefillFromParams(
+        (k) => buildDealerPrefillParams(q20, 'blue', q40).get(k) ?? undefined,
+      )
+      expect(prefill.destination).toBe('Miami')
+    })
+
+    it('sin hermana a mano se comporta como una suelta: el otro lado toma el de la fórmula', () => {
+      const { q40 } = pairQuotes(base, null)
+      const pair = throughTheUrl(buildDealerPrefillParams(q40, 'blue'))
+      expect(pair.transport_40).toBe(5800)
+      expect(pair.transport_20).toBe(9000)
+    })
+
+    it('con el export quitado viaja la marca, ninguna celda de export y el round trip lo deja apagado', () => {
+      const off = { ...base, hybrid_export_20: null, hybrid_export_40: null }
+      const { q20, q40 } = pairQuotes(off, null)
+      const params = buildDealerPrefillParams(q20, 'blue', q40)
+      expect(params.get('hybrid_export_removed')).toBe('true')
+      expect(params.has('hybrid_export_20')).toBe(false)
+      expect(params.has('hybrid_export_40')).toBe(false)
+      expect(params.has('destination')).toBe(false)
+      expect(throughTheUrl(params)).toEqual(off)
+    })
+
+    it('Editar: la pareja lleva su id, el token como string y los dos lados; una suelta lleva su contenedor', () => {
+      const { q20, q40 } = pairQuotes(base, 'Houston')
+      const pairForEdit = buildDealerPairForEdit('p1', [
+        {
+          id: 'q20',
+          dealer_container: 20,
+          transport: 9600,
+          hybrid_export_cost: 1500,
+          dealer_destination: 'Houston',
+          updated_at: '2026-11-04T16:46:03.605304+00:00',
+        },
+        {
+          id: 'q40',
+          dealer_container: 40,
+          transport: 5800,
+          hybrid_export_cost: 650,
+          dealer_destination: 'Houston',
+          updated_at: '2026-11-04T16:46:03.605304+00:00',
+        },
+      ])
+      // Abierta por la de 40: la hermana (la de 20) sale de la lectura de las dos filas.
+      const prefill = buildDealerEditPrefill(q40, 'blue', pairForEdit)
+      expect(prefill.pair).toEqual({
+        id: 'p1',
+        updatedAt: '2026-11-04T16:46:03.605304+00:00',
+      })
+      expect(prefill.container).toBeUndefined()
+      expect(prefill.destination).toBe('Houston')
+      expect(resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)).toEqual(
+        base,
+      )
+
+      const loose = buildDealerEditPrefill(
+        quoteOf(golden40) as unknown as QuoteWithLinks,
+        'blue',
+      )
+      expect(loose.pair).toBeUndefined()
+      expect(loose.container).toBe(40)
+      void q20
+    })
+  })
+
+  it('desde el drawer de un lead (sólo título y cliente) no viaja ningún monto y el export arranca apagado', () => {
+    const prefill = dealerPrefillFromParams(
+      (k) =>
+        ({ title: 'RAV4', lead_id: 'l1', lead_name: 'Ana Pérez' })[
+          k as 'title'
+        ],
+    )
+    expect(prefill).toEqual({
+      title: 'RAV4',
+      lead: { id: 'l1', name: 'Ana Pérez' },
+    })
+    const pair = resolveDealerPairInputs(PARAMS, RATES, prefill.inputs)
+    expect(pair).toEqual(defaultDealerPairInputs(PARAMS, RATES))
+    expect(pair.hybrid_export_20).toBeNull()
+    expect(pair.hybrid_export_40).toBeNull()
   })
 
   it('usa los montos guardados aunque la fórmula de hoy sea otra', () => {
@@ -402,35 +569,34 @@ describe('«Cotizar de nuevo» y Editar', () => {
       quote_dealer_crane: 9999,
       quote_ga_percent: 0.5,
     }
-    const rebuilt: DealerInputs = {
-      ...defaultDealerInputs(today, RATES, 20),
-      ...prefill.inputs,
-    }
+    const rebuilt = resolveDealerPairInputs(today, RATES, prefill.inputs)
     expect(rebuilt.crane).toBe(1200)
     expect(rebuilt.ga_percent).toBe(0.05)
   })
 
-  it('el export quitado y la póliza manual viajan como marca', () => {
-    const removed = buildDealerPrefillParams(
-      quoteOf(golden40) as unknown as QuoteWithLinks,
-      'blue',
-    )
-    expect(removed.get('hybrid_export_removed')).toBe('true')
-    expect(removed.has('hybrid_export_cost')).toBe(false)
-    expect(removed.has('policy_manual_usd')).toBe(false)
-
+  it('la póliza manual viaja como marca, y sólo si el snapshot la trae', () => {
     const manual = buildDealerPrefillParams(
       quoteOf(golden20) as unknown as QuoteWithLinks,
       'blue',
     )
     expect(manual.get('policy_manual_usd')).toBe('23000')
-    expect(manual.get('container')).toBe('20')
+    const formula = buildDealerPrefillParams(
+      quoteOf(golden40) as unknown as QuoteWithLinks,
+      'blue',
+    )
+    expect(formula.has('policy_manual_usd')).toBe(false)
+    expect(formula.get('hybrid_export_removed')).toBe('true')
   })
 
-  it('un contenedor inválido en la URL cae al default', () => {
+  it('un valor inválido en la URL se descarta, y el contenedor ya no se lee', () => {
     const prefill = dealerPrefillFromParams((k) =>
-      k === 'container' ? '30' : k === 'dealer_price' ? 'abc' : undefined,
+      k === 'container'
+        ? '40'
+        : k === 'dealer_price' || k === 'transport_20'
+          ? 'abc'
+          : undefined,
     )
     expect(prefill.inputs).toBeUndefined()
+    expect(prefill.container).toBeUndefined()
   })
 })

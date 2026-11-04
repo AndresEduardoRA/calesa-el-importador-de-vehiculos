@@ -1,7 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { Eye, Loader2, Lock, Save, Settings2, UserRound } from 'lucide-react'
+import {
+  CircleHelp,
+  Eye,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Save,
+  Settings2,
+  UserRound,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Drawer } from '@/components/ui/drawer'
@@ -35,6 +44,7 @@ import type { DealerFormulaParams } from '@/features/configuracion/lib/quote-for
 import {
   DEALER_CONTAINERS,
   isDealerContainer,
+  type DealerContainer,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import {
   CardTemplateUnavailable,
@@ -44,7 +54,10 @@ import { usePublishedCardTemplate } from '@/features/cotizaciones/hooks/use-reso
 import type { CardContext } from '@/features/share/quote-card-definition'
 import { useDealerQuote } from '@/features/cotizaciones/dealer/hooks/use-dealer-quote'
 import { AdvancedDealerConfig } from '@/features/cotizaciones/dealer/components/quote/advanced-dealer-config'
-import { DealerTotalCard } from '@/features/cotizaciones/dealer/components/quote/dealer-total-card'
+import {
+  DealerTotalCard,
+  dealerContainerVehiclesLabel,
+} from '@/features/cotizaciones/dealer/components/quote/dealer-total-card'
 import { DealerTransportModal } from '@/features/cotizaciones/dealer/components/quote/transport-modal'
 import type { AppSettings } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
@@ -55,7 +68,7 @@ export type { DealerPrefill }
 
 const CONTAINER_OPTIONS = DEALER_CONTAINERS.map((c) => ({
   value: String(c),
-  label: c === 20 ? '20 Tn · 1 vehículo' : '40 Tn · 2 vehículos',
+  label: dealerContainerVehiclesLabel(c),
 }))
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -78,6 +91,12 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  * transporte y export híbrido según el contenedor) y la póliza (al cambio
  * OFICIAL, con el motor de póliza de USA o un monto manual). Los ⚙ de este
  * cotizador escriben en la serie de fórmula `dealer`, nunca en la de USA.
+ *
+ * Es el cotizador de la PAREJA 20/40 Tn (docs/dealer-pareja.md §3): sin selector
+ * de contenedor, con las dos versiones a la vez —una celda de transporte y una de
+ * export por contenedor, y dos totales— y un solo switch de export híbrido. Una
+ * dealer SUELTA anterior a la pareja se edita en el modo de siempre, con su
+ * selector (`state.container !== null`).
  */
 export function DealerQuote({
   settings,
@@ -124,13 +143,19 @@ export function DealerQuote({
     advancedModified,
     resetAdvanced,
     setContainer,
+    setHybridEnabled,
+    hybridEnabled,
+    containerDefaults,
     computed,
-    cardContext,
+    computedByContainer,
+    cardContextOf,
     logoBase64,
     selectedLead,
     setSelectedLead,
     saving,
     saveError,
+    conflict,
+    reload,
     handleSave,
   } = useDealerQuote({
     settings,
@@ -169,15 +194,9 @@ export function DealerQuote({
   // Las pills de depreciación de USA (autos): mismo motor de póliza.
   const dpTable = resolveDepreciationTable(depreciation, 'usa', 'usa')
 
-  const transportKey =
-    state.container === 20
-      ? 'quote_dealer_transport_20'
-      : 'quote_dealer_transport_40'
-  const hybridKey =
-    state.container === 20
-      ? 'quote_dealer_hybrid_export_20'
-      : 'quote_dealer_hybrid_export_40'
-  const hybridEnabled = state.hybrid_export_cost !== null
+  // `null` = la pareja (las dos versiones); un valor = una dealer suelta que se edita con su selector.
+  const looseContainer = state.container
+  const isPair = looseContainer === null
 
   // IVA e ICE comparten la misma base (CIF + GA).
   const taxCells = (
@@ -255,6 +274,21 @@ export function DealerQuote({
       showBob={effShowBob}
     />
   )
+  // Los dos totales de la pareja, lado a lado y apilados en el teléfono: son lo
+  // que el asesor compara (§3.2).
+  const pairTotals = (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {DEALER_CONTAINERS.map((c) => (
+        <DealerTotalCard
+          key={c}
+          container={c}
+          computed={computedByContainer[c]}
+          exchangeMode={effExchangeMode}
+          showBob={effShowBob}
+        />
+      ))}
+    </div>
+  )
 
   return (
     <div className="space-y-4">
@@ -301,21 +335,32 @@ export function DealerQuote({
           placeholder="Ej.: Toyota RAV4 Hybrid 2024 · dealer de Miami"
         />
 
-        <div className="space-y-1.5">
-          <SectionTitle>Contenedor · los montos son por vehículo</SectionTitle>
-          <SegmentedControl
-            ariaLabel="Contenedor"
-            options={CONTAINER_OPTIONS}
-            value={String(state.container)}
-            onChange={(v) => {
-              const n = Number(v)
-              if (isDealerContainer(n)) {
-                setContainer(n)
-              }
-            }}
-            size="sm"
-          />
-        </div>
+        {looseContainer === null ? (
+          <div className="space-y-1.5" data-testid="dealer-pair-heading">
+            <SectionTitle>
+              Dos versiones: 20 Tn (1 vehículo) y 40 Tn (2 vehículos) · los
+              montos son por vehículo
+            </SectionTitle>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <SectionTitle>
+              Contenedor · los montos son por vehículo
+            </SectionTitle>
+            <SegmentedControl
+              ariaLabel="Contenedor"
+              options={CONTAINER_OPTIONS}
+              value={String(looseContainer)}
+              onChange={(v) => {
+                const n = Number(v)
+                if (isDealerContainer(n)) {
+                  setContainer(n)
+                }
+              }}
+              size="sm"
+            />
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {/* ── Izquierda: tipos de cambio, valor tabla y factor DP ───────── */}
@@ -428,7 +473,9 @@ export function DealerQuote({
               </div>
             </div>
 
-            <div className="mt-auto hidden pt-3 xl:block">{totalCard}</div>
+            {!isPair && (
+              <div className="mt-auto hidden pt-3 xl:block">{totalCard}</div>
+            )}
           </div>
 
           {/* ── Derecha: lado Estados Unidos (al paralelo) y póliza ───────── */}
@@ -500,26 +547,103 @@ export function DealerQuote({
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <XCell
-                label="Grúa"
-                value={state.crane}
-                onChange={(v) => update({ crane: v })}
-                defaultValue={defaults.crane}
-                color="yellow"
-                defaultSetting={{ key: 'quote_dealer_crane', label: 'Grúa' }}
-              />
-              <XCell
-                label="Transporte"
-                value={state.transport}
-                onChange={(v) => update({ transport: v })}
-                defaultValue={defaults.transport}
-                color="yellow"
-                onHelp={() => setTransportHelpOpen(true)}
-                defaultSetting={{
-                  key: transportKey,
-                  label: `Transporte · ${state.container} Tn`,
-                }}
-              />
+              {/* En la pareja, Grúa va sola y a todo el ancho: el transporte (dos
+                  celdas) ocupa la fila de abajo. */}
+              <div className={cn(isPair && 'sm:col-span-2')}>
+                <XCell
+                  label="Grúa"
+                  value={state.crane}
+                  onChange={(v) => update({ crane: v })}
+                  defaultValue={defaults.crane}
+                  color="yellow"
+                  defaultSetting={{ key: 'quote_dealer_crane', label: 'Grúa' }}
+                />
+              </div>
+              {looseContainer !== null && (
+                <XCell
+                  label="Transporte"
+                  value={
+                    looseContainer === 20
+                      ? state.transport_20
+                      : state.transport_40
+                  }
+                  onChange={(v) =>
+                    update(
+                      looseContainer === 20
+                        ? { transport_20: v }
+                        : { transport_40: v },
+                    )
+                  }
+                  defaultValue={containerDefaults[looseContainer].transport}
+                  color="yellow"
+                  onHelp={() => setTransportHelpOpen(true)}
+                  defaultSetting={{
+                    key: `quote_dealer_transport_${looseContainer}`,
+                    label: `Transporte · ${looseContainer} Tn`,
+                  }}
+                />
+              )}
+              {/* Transporte de la pareja: una celda por contenedor y UNA sola
+                  ayuda (la tabla de destinos llena las dos). Editar a mano
+                  cualquiera borra el destino (`update` en el hook). */}
+              {isPair && (
+                <div
+                  className="space-y-2 sm:col-span-2"
+                  data-testid="dealer-pair-transport"
+                >
+                  {/* En la mitad de columna de `xl` no caben dos celdas con su rótulo
+                      completo («Transporte · …» no distingue el 20 del 40): se apilan,
+                      y vuelven a ir lado a lado cuando la columna vuelve a ser ancha. */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                    {DEALER_CONTAINERS.map((c) => (
+                      <XCell
+                        key={c}
+                        label={`Transporte · ${c} Tn`}
+                        value={
+                          c === 20 ? state.transport_20 : state.transport_40
+                        }
+                        onChange={(v) =>
+                          update(
+                            c === 20
+                              ? { transport_20: v }
+                              : { transport_40: v },
+                          )
+                        }
+                        defaultValue={containerDefaults[c].transport}
+                        color="yellow"
+                        defaultSetting={{
+                          key: `quote_dealer_transport_${c}`,
+                          label: `Transporte · ${c} Tn`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p
+                      className="text-xs text-(--color-ink-soft)"
+                      data-testid="dealer-destination"
+                    >
+                      {state.destination ? (
+                        <>
+                          Destino: <strong>{state.destination}</strong>
+                        </>
+                      ) : (
+                        <span className="text-(--color-ink-faint)">
+                          Sin destino elegido
+                        </span>
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setTransportHelpOpen(true)}
+                      title="Ver tabla de referencia"
+                      className="inline-flex items-center gap-1 text-xs text-(--color-ink-faint) transition-colors hover:text-(--color-copper)"
+                    >
+                      <CircleHelp size={13} /> Elegir destino
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <XCell
                   label="Comisión"
@@ -553,13 +677,7 @@ export function DealerQuote({
                       type="checkbox"
                       className="sr-only"
                       checked={hybridEnabled}
-                      onChange={(e) =>
-                        update({
-                          hybrid_export_cost: e.target.checked
-                            ? defaults.hybrid_export_cost
-                            : null,
-                        })
-                      }
+                      onChange={(e) => setHybridEnabled(e.target.checked)}
                     />
                     <div
                       className={`h-5 w-9 rounded-full transition-colors ${
@@ -579,23 +697,51 @@ export function DealerQuote({
                   </span>
                 </label>
 
-                <XCell
-                  label="Export híbrido / eléctrico"
-                  value={state.hybrid_export_cost ?? 0}
-                  onChange={(v) => update({ hybrid_export_cost: v })}
-                  defaultValue={defaults.hybrid_export_cost ?? 0}
-                  color="yellow"
-                  defaultSetting={{
-                    key: hybridKey,
-                    label: `Export híbrido / eléctrico · ${state.container} Tn`,
-                  }}
-                  {...(!hybridEnabled
-                    ? {
-                        disabledReason:
-                          'Activa "Export híbrido / eléctrico" para editar',
-                      }
-                    : {})}
-                />
+                {/* Un switch para la pareja (§5): apagado, las dos versiones sin
+                    export; prendido, cada celda con el valor de su contenedor. */}
+                <div
+                  className={cn(
+                    'grid grid-cols-1 gap-3',
+                    isPair && 'sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2',
+                  )}
+                >
+                  {(isPair ? DEALER_CONTAINERS : [looseContainer]).map(
+                    (c: DealerContainer) => (
+                      <XCell
+                        key={c}
+                        label={
+                          isPair
+                            ? `Export híbrido · ${c} Tn`
+                            : 'Export híbrido / eléctrico'
+                        }
+                        value={
+                          (c === 20
+                            ? state.hybrid_export_20
+                            : state.hybrid_export_40) ?? 0
+                        }
+                        onChange={(v) =>
+                          update(
+                            c === 20
+                              ? { hybrid_export_20: v }
+                              : { hybrid_export_40: v },
+                          )
+                        }
+                        defaultValue={containerDefaults[c].hybrid_export_cost}
+                        color="yellow"
+                        defaultSetting={{
+                          key: `quote_dealer_hybrid_export_${c}`,
+                          label: `Export híbrido / eléctrico · ${c} Tn`,
+                        }}
+                        {...(!hybridEnabled
+                          ? {
+                              disabledReason:
+                                'Activa "Export híbrido / eléctrico" para editar',
+                            }
+                          : {})}
+                      />
+                    ),
+                  )}
+                </div>
               </div>
             </div>
 
@@ -630,6 +776,9 @@ export function DealerQuote({
           </div>
         </div>
 
+        {/* Los dos totales de la pareja, a la vista junto a lo que los mueve. */}
+        {isPair && pairTotals}
+
         {/* Impuestos */}
         {taxCells}
 
@@ -645,7 +794,7 @@ export function DealerQuote({
           policyManual={policyManual}
         />
 
-        <div className="xl:hidden">{totalCard}</div>
+        {!isPair && <div className="xl:hidden">{totalCard}</div>}
       </div>
 
       {/* Guardar */}
@@ -653,7 +802,7 @@ export function DealerQuote({
         <button
           type="button"
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || conflict}
           className="btn btn-copper w-full gap-1.5 py-3"
         >
           {saving ? (
@@ -663,8 +812,26 @@ export function DealerQuote({
           )}
           {editQuoteId ? 'Guardar cambios' : 'Guardar cotización'}
         </button>
-        {saveError && (
-          <p className="text-sm text-(--color-rust)">{saveError}</p>
+        {conflict ? (
+          // Alguien guardó la pareja mientras se editaba (PT409): lo que se ve
+          // ya no es lo que hay, y guardar de nuevo pisaría lo del otro.
+          <div
+            role="alert"
+            className="space-y-2 rounded border border-(--color-line) bg-(--color-surface-2) p-3 text-sm"
+          >
+            <p className="m-0 text-(--color-rust-ink)">{saveError}</p>
+            <button
+              type="button"
+              onClick={reload}
+              className="btn btn-copper btn-sm gap-1.5"
+            >
+              <RefreshCw size={14} /> Recargar
+            </button>
+          </div>
+        ) : (
+          saveError && (
+            <p className="text-sm text-(--color-rust)">{saveError}</p>
+          )
         )}
       </div>
 
@@ -674,13 +841,20 @@ export function DealerQuote({
         title="Vista previa"
         size="xl"
       >
-        <div className="overflow-x-auto">
+        <div className="space-y-4 overflow-x-auto">
           {previewCardTemplate ? (
-            <QuoteCard
-              definition={previewCardTemplate}
-              context={cardContext as unknown as CardContext}
-              logoUrl={logoBase64}
-            />
+            // La pareja muestra las dos tarjetas (una por contenedor), la suelta la suya.
+            (looseContainer === null
+              ? DEALER_CONTAINERS
+              : [looseContainer]
+            ).map((c) => (
+              <QuoteCard
+                key={c}
+                definition={previewCardTemplate}
+                context={cardContextOf(c) as unknown as CardContext}
+                logoUrl={logoBase64}
+              />
+            ))
           ) : (
             <CardTemplateUnavailable />
           )}
@@ -711,8 +885,30 @@ export function DealerQuote({
       <DealerTransportModal
         open={transportHelpOpen}
         onClose={() => setTransportHelpOpen(false)}
-        container={state.container}
-        onSelect={(price) => update({ transport: price })}
+        selection={
+          looseContainer === null
+            ? {
+                mode: 'pair',
+                // Llena las dos celdas y guarda el destino en un solo cambio
+                // (con `destination` en el cambio, `update` no lo borra).
+                onSelect: ({ destination, price_20, price_40 }) =>
+                  update({
+                    transport_20: price_20,
+                    transport_40: price_40,
+                    destination,
+                  }),
+              }
+            : {
+                mode: 'container',
+                container: looseContainer,
+                onSelect: (price) =>
+                  update(
+                    looseContainer === 20
+                      ? { transport_20: price }
+                      : { transport_40: price },
+                  ),
+              }
+        }
       />
 
       <DepreciationModal

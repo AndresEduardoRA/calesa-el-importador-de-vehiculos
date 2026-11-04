@@ -28,8 +28,43 @@ const editInput =
 const iconBtn =
   'rounded p-1 text-(--color-ink-faint) transition-colors hover:bg-(--color-copper)/10 hover:text-(--color-copper) disabled:opacity-50'
 
-/** La columna del contenedor que se está cotizando va resaltada. */
+/** La columna del contenedor que se está cotizando va resaltada (sólo en una suelta). */
 const ACTIVE_COL = 'bg-(--color-copper)/10'
+
+/**
+ * Qué hace un clic en la tabla. En la PAREJA (el cotizador de alta y su edición)
+ * la fila entera es el botón: aplica el precio de 20 Tn y el de 40 Tn y guarda
+ * el destino (docs/dealer-pareja.md §4). En una dealer SUELTA se conserva el
+ * comportamiento de siempre: un clic en el precio del contenedor que se cotiza.
+ */
+export type DealerRateSelection =
+  | {
+      mode: 'pair'
+      onSelect: (selection: {
+        destination: string
+        price_20: number
+        price_40: number
+      }) => void
+    }
+  | {
+      mode: 'container'
+      /** El contenedor de la cotización: su columna es la resaltada y la que aplica. */
+      container: DealerContainer
+      onSelect: (price: number) => void
+    }
+
+/** Lo que le falta a un destino para llenar la pareja; `null` si tiene los dos precios. */
+export function missingPairPrices(
+  rate: Pick<TransportRate, 'price_20' | 'price_40'>,
+): string | null {
+  const missing = [
+    ...(rate.price_20 === null ? ['20'] : []),
+    ...(rate.price_40 === null ? ['40'] : []),
+  ]
+  return missing.length > 0
+    ? `Falta el precio de ${missing.join(' y ')} Tn`
+    : null
+}
 
 interface RateDraft {
   category: string
@@ -58,23 +93,24 @@ function toPrice(v: string): number | null {
  * alterna UNA columna oficina/cliente y arrastra el editor de carrocerías y los
  * avisos de mapeo, que no tienen sentido para un destino.
  *
- * Aplicar un precio es un clic en la columna del contenedor que se está
- * cotizando; la otra columna es sólo informativa. Admin/owner (`canEdit`)
- * agregan, editan y borran destinos aquí mismo; el asesor sólo elige.
+ * En la pareja, la fila entera es el botón (`selection.mode === 'pair'`); un
+ * destino sin uno de los dos precios queda deshabilitado y dice cuál falta.
+ * En una suelta, aplicar un precio es un clic en la columna del contenedor que
+ * se está cotizando; la otra columna es sólo informativa. Admin/owner
+ * (`canEdit`) agregan, editan y borran destinos aquí mismo —también el precio
+ * que falta—; el asesor sólo elige.
  */
 export function TransportRatesDealerTable({
   route,
-  container,
-  onSelect,
+  selection,
   onChanged,
 }: {
   route: RouteWithRates
-  /** El contenedor de la cotización: su columna es la resaltada y la que aplica. */
-  container: DealerContainer
-  onSelect: (price: number) => void
+  selection: DealerRateSelection
   /** Refresca la ruta tras una mutación. */
   onChanged: () => void | Promise<void>
 }) {
+  const container = selection.mode === 'container' ? selection.container : null
   const { canEdit } = useQuoteDefaults()
   const { confirm, dialog } = useConfirm()
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -210,6 +246,38 @@ export function TransportRatesDealerTable({
     </>
   )
 
+  /** Editar y eliminar un destino (admin/owner): iguales en los dos modos. */
+  const actionButtons = (row: TransportRate) => (
+    <div className="flex items-center justify-end">
+      <button
+        type="button"
+        title="Editar"
+        aria-label={`Editar ${row.category}`}
+        className={iconBtn}
+        onClick={() => {
+          setAdding(false)
+          setEditingId(row.id)
+          setDraft({
+            category: row.category,
+            price_20: row.price_20 == null ? '' : String(row.price_20),
+            price_40: row.price_40 == null ? '' : String(row.price_40),
+          })
+        }}
+      >
+        <Pencil size={13} />
+      </button>
+      <button
+        type="button"
+        title="Eliminar"
+        aria-label={`Eliminar ${row.category}`}
+        className={iconBtn}
+        onClick={() => remove(row.id, row.category)}
+      >
+        <Trash2 size={13} />
+      </button>
+    </div>
+  )
+
   if (rows.length === 0 && !canEdit) {
     return (
       <p className="rounded-lg border border-dashed border-(--color-line) p-4 text-center text-sm text-(--color-ink-faint)">
@@ -252,6 +320,86 @@ export function TransportRatesDealerTable({
                 )
               }
 
+              if (selection.mode === 'pair') {
+                const applyPair = selection.onSelect
+                const { price_20, price_40 } = row
+                const unavailable = !row.is_active
+                  ? 'Destino inactivo'
+                  : missingPairPrices(row)
+                const apply = () => {
+                  if (!unavailable && price_20 !== null && price_40 !== null) {
+                    applyPair({
+                      destination: row.category,
+                      price_20,
+                      price_40,
+                    })
+                  }
+                }
+                return (
+                  <tr
+                    key={row.id}
+                    data-testid="dealer-rate-row"
+                    onClick={unavailable ? undefined : apply}
+                    className={cn(
+                      border,
+                      unavailable
+                        ? 'opacity-60'
+                        : 'cursor-pointer transition-colors hover:bg-(--color-copper)/10',
+                    )}
+                  >
+                    <td className="px-2 py-2.5">
+                      <button
+                        type="button"
+                        disabled={unavailable !== null}
+                        title={
+                          unavailable ??
+                          'Aplicar este destino: llena las dos versiones y lo guarda'
+                        }
+                        aria-label={
+                          unavailable
+                            ? `${row.category}: ${unavailable.toLowerCase()}`
+                            : `Aplicar ${row.category}: 20 Tn ${fmtUsd(price_20 ?? 0)} · 40 Tn ${fmtUsd(price_40 ?? 0)}`
+                        }
+                        className="block w-full text-left disabled:cursor-not-allowed"
+                      >
+                        {row.category}
+                        {unavailable && (
+                          <span className="block text-xs font-normal text-(--color-ink-faint)">
+                            {unavailable}
+                          </span>
+                        )}
+                      </button>
+                    </td>
+                    {DEALER_CONTAINERS.map((c) => {
+                      const price = priceOf(row, c)
+                      return (
+                        <td
+                          key={c}
+                          className="px-2 py-2.5 text-right font-mono font-semibold whitespace-nowrap"
+                        >
+                          {price !== null ? (
+                            fmtUsd(price)
+                          ) : (
+                            <span className="font-normal text-(--color-ink-faint)">
+                              —
+                            </span>
+                          )}
+                        </td>
+                      )
+                    })}
+                    {canEdit && (
+                      // Editar o borrar un destino no lo aplica: el clic no sube a la fila.
+                      <td
+                        className="px-1 py-2.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {actionButtons(row)}
+                      </td>
+                    )}
+                  </tr>
+                )
+              }
+
               return (
                 <tr
                   key={row.id}
@@ -286,7 +434,7 @@ export function TransportRatesDealerTable({
                             type="button"
                             title="Aplicar este precio"
                             aria-label={`Aplicar ${fmtUsd(price)} · ${row.category}`}
-                            onClick={() => onSelect(price)}
+                            onClick={() => selection.onSelect(price)}
                             className="rounded px-1.5 py-0.5 transition-colors hover:bg-(--color-copper)/20 hover:text-(--color-copper)"
                           >
                             {fmtUsd(price)}
@@ -314,42 +462,7 @@ export function TransportRatesDealerTable({
                     )
                   })}
                   {canEdit && (
-                    <td className="px-1 py-2.5">
-                      <div className="flex items-center justify-end">
-                        <button
-                          type="button"
-                          title="Editar"
-                          aria-label={`Editar ${row.category}`}
-                          className={iconBtn}
-                          onClick={() => {
-                            setAdding(false)
-                            setEditingId(row.id)
-                            setDraft({
-                              category: row.category,
-                              price_20:
-                                row.price_20 == null
-                                  ? ''
-                                  : String(row.price_20),
-                              price_40:
-                                row.price_40 == null
-                                  ? ''
-                                  : String(row.price_40),
-                            })
-                          }}
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          title="Eliminar"
-                          aria-label={`Eliminar ${row.category}`}
-                          className={iconBtn}
-                          onClick={() => remove(row.id, row.category)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
+                    <td className="px-1 py-2.5">{actionButtons(row)}</td>
                   )}
                 </tr>
               )

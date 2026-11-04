@@ -202,6 +202,31 @@ export function defaultDealerPairInputs(
   }
 }
 
+/**
+ * Los defaults de la pareja con lo que trae el prefill (recotizar o editar) por
+ * encima. El export híbrido es un solo switch: con el valor de UNA celda, el
+ * switch está prendido y la otra toma el default de su contenedor; sin ninguna
+ * (o con `hybrid_export_*: null` en las dos, «quitado») sigue apagado. Lo que el
+ * prefill no trae usa el default de la fórmula.
+ */
+export function resolveDealerPairInputs(
+  p: DealerFormulaParams,
+  rates: QuoteRates,
+  prefill: Partial<DealerPairInputs> | undefined,
+): DealerPairInputs {
+  const merged: DealerPairInputs = {
+    ...defaultDealerPairInputs(p, rates),
+    ...prefill,
+  }
+  const h20 = prefill?.hybrid_export_20 ?? null
+  const h40 = prefill?.hybrid_export_40 ?? null
+  if (h20 !== null || h40 !== null) {
+    merged.hybrid_export_20 = h20 ?? p.quote_dealer_hybrid_export_20
+    merged.hybrid_export_40 = h40 ?? p.quote_dealer_hybrid_export_40
+  }
+  return merged
+}
+
 /** La pareja vista como el motor de UN contenedor (las celdas de ese contenedor
  * pasan a `transport` y `hybrid_export_cost`). */
 export function dealerInputsOf(

@@ -1,7 +1,15 @@
 import { fmtBob, fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
-import type { DealerComputed } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import type {
+  DealerComputed,
+  DealerContainer,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+
+/** «20 Tn · 1 vehículo» / «40 Tn · 2 vehículos»: lo que cabe en cada contenedor. */
+export function dealerContainerVehiclesLabel(container: DealerContainer) {
+  return container === 20 ? '20 Tn · 1 vehículo' : '40 Tn · 2 vehículos'
+}
 
 /**
  * Total del cotizador Compra dealer USA. Lee como el de USA
@@ -13,10 +21,13 @@ export function DealerTotalCard({
   computed,
   exchangeMode,
   showBob,
+  container,
 }: {
   computed: DealerComputed
   exchangeMode: ExchangeMode
   showBob: boolean
+  /** En la pareja hay dos tarjetas, una por contenedor, y cada una lo rotula. */
+  container?: DealerContainer
 }) {
   const live = useLive()
   const showOfficial = exchangeMode === 'official' || exchangeMode === 'both'
@@ -29,7 +40,13 @@ export function DealerTotalCard({
     <div
       className="card bg-(--color-ink) p-5 text-(--color-paper)"
       data-testid="dealer-total-card"
+      data-container={container}
     >
+      {container !== undefined && (
+        <p className="mb-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          {dealerContainerVehiclesLabel(container)}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-2">
           {showBlue && (

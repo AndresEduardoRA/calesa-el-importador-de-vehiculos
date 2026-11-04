@@ -34,6 +34,7 @@ export function QuoteQuickDrawerFooter({
   resolvedExchangeMode,
   hideShare,
   onShare,
+  pairSibling = null,
   onRequote,
   canEdit = false,
   canDelete = false,
@@ -50,6 +51,8 @@ export function QuoteQuickDrawerFooter({
   resolvedExchangeMode: ExchangeMode
   hideShare: boolean
   onShare: () => void
+  /** La otra versión de una pareja dealer 20/40, si la superficie la tiene: «Cotizar de nuevo» lleva los dos lados. */
+  pairSibling?: QuoteDetail | null | undefined
   /**
    * Preventa: autor o admin/owner. Final: sólo admin/owner. Lo decide el body,
    * espejando la policy `"quotes: editar"` y el trigger de inmutabilidad.
@@ -67,7 +70,12 @@ export function QuoteQuickDrawerFooter({
   favLoading: boolean
   onToggleFavorite: () => void
 }) {
-  const prefillParams = prefillParamsForQuote(quote, resolvedExchangeMode)
+  // Una pareja dealer 20/40 se recotiza entera: la hermana trae el otro transporte y el otro export.
+  const prefillParams = prefillParamsForQuote(
+    quote,
+    resolvedExchangeMode,
+    pairSibling ?? null,
+  )
 
   // Este footer se monta en cinco superficies (listado, ficha de lead, panel de
   // acciones, tab Historial y detalle de vehículo). En vez de que cada una

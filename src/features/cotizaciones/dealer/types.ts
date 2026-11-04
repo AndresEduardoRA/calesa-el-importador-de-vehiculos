@@ -1,4 +1,7 @@
-import type { DealerInputs } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
+import type {
+  DealerContainer,
+  DealerPairInputs,
+} from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import type { SelectedLead } from '@/features/cotizaciones/types'
 
 /**
@@ -6,14 +9,40 @@ import type { SelectedLead } from '@/features/cotizaciones/types'
  * cotización iniciada desde un lead no pierde a su cliente) y, en «Cotizar de
  * nuevo» y en Editar, los montos de la cotización de origen. Lo que falta usa el
  * default de la fórmula.
+ *
+ * Los montos viajan por contenedor (`transport_20/40`, `hybrid_export_20/40`):
+ * el cotizador de alta es siempre una pareja (docs/dealer-pareja.md §3).
  */
 export interface DealerPrefill {
   title?: string | undefined
   lead?: SelectedLead | undefined
-  inputs?: Partial<DealerInputs> | undefined
+  inputs?: Partial<DealerPairInputs> | undefined
+  /** El destino de transporte guardado (§4); sólo viaja cuando la fuente es una pareja. */
+  destination?: string | undefined
+  /**
+   * Sólo al EDITAR una dealer SUELTA (anterior a la pareja): su contenedor. El
+   * cotizador la abre en el modo de siempre, con su selector. Sin `container` ni
+   * `pair`, el cotizador es el de la pareja.
+   */
+  container?: DealerContainer | undefined
+  /**
+   * Sólo al EDITAR una PAREJA: su `dealer_pair_id` y el `updated_at` que se leyó,
+   * **como string** (un `Date` pierde los microsegundos y cada guardado daría
+   * 409). Es el token de `update_dealer_quote_pair`.
+   */
+  pair?: { id: string; updatedAt: string } | undefined
 }
 
-/** Los inputs del motor + el título. No hay `kind`: es siempre preventa. */
-export type DealerState = DealerInputs & { title: string }
+/**
+ * Lo que edita el cotizador. `container === null` es la PAREJA (las dos versiones
+ * a la vez); un valor es una dealer suelta que se edita con su selector. El motor
+ * de cada contenedor se obtiene con `dealerInputsOf`.
+ */
+export type DealerState = DealerPairInputs & {
+  title: string
+  /** El destino de transporte elegido en la tabla de tarifas; `null` si se tipeó a mano. */
+  destination: string | null
+  container: DealerContainer | null
+}
 
 export type { SelectedLead }

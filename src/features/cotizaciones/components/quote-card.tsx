@@ -211,7 +211,12 @@ export function QuoteCard({
       })
     : null
 
-  const prefillParams = prefillParamsForQuote(quote, resolvedExchangeMode)
+  // Una pareja dealer 20/40 se recotiza entera: la hermana trae el otro transporte y el otro export.
+  const prefillParams = prefillParamsForQuote(
+    quote,
+    resolvedExchangeMode,
+    pairSibling ?? null,
+  )
 
   const primaryActionTitle = vm.primaryAction.disabledReason ?? undefined
 

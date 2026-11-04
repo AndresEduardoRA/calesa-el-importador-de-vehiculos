@@ -539,6 +539,7 @@ export function QuoteQuickDrawerBody({
             resolvedExchangeMode={resolvedExchangeMode}
             hideShare={hideShare}
             onShare={() => setShareOpen(true)}
+            pairSibling={pairSibling ?? null}
             {...(onRequote ? { onRequote } : {})}
             canEdit={canEdit}
             canDelete={canDelete}

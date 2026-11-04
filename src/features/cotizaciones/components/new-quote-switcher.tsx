@@ -250,7 +250,15 @@ export function NewQuoteSwitcher({
         // y la opción del selector está deshabilitada); el `null` es por tipos.
         return dealerParams ? (
           <DealerQuote
-            key={editQuoteId ?? 'new'}
+            // Una pareja en edición se remonta cuando cambia su `updated_at`:
+            // tras un conflicto, «Recargar» (`router.refresh()`) trae la versión
+            // nueva y el estado local —que se lee sólo al montar— no puede
+            // quedarse con lo que el otro ya pisó.
+            key={
+              editQuoteId
+                ? `${editQuoteId}:${dealerPrefill?.pair?.updatedAt ?? ''}`
+                : 'new'
+            }
             settings={settings}
             formula={dealerParams}
             formulaVersionId={formulaVersionId}

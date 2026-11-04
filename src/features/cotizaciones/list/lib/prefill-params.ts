@@ -7,7 +7,10 @@ import {
   snapStr,
 } from '@/features/cotizaciones/list/components/quote-item/utils'
 import { CHINA_CONSTANT_KEYS } from '@/features/cotizaciones/china/lib/build-quote-china'
-import { buildDealerPrefillParams } from '@/features/cotizaciones/dealer/lib/dealer-prefill'
+import {
+  buildDealerPrefillParams,
+  type DealerPrefillSibling,
+} from '@/features/cotizaciones/dealer/lib/dealer-prefill'
 import { isImportSource } from '@/lib/import-source'
 
 /**
@@ -223,6 +226,9 @@ export function buildOfficePrefillParams(
 export function prefillParamsForQuote(
   quote: QuoteWithLinks & { participation_guarantee_percent?: number },
   resolvedExchangeMode: ExchangeMode,
+  /** Sólo Compra dealer USA: la otra mitad de la pareja 20/40 (si el llamador la
+   * tiene), para que «Cotizar de nuevo» lleve los dos transportes y el export. */
+  pairSibling: DealerPrefillSibling | null = null,
 ): URLSearchParams {
   const source = isImportSource(quote.import_source)
     ? quote.import_source
@@ -235,6 +241,6 @@ export function prefillParamsForQuote(
     case 'usa':
       return buildUsaPrefillParams(quote, resolvedExchangeMode)
     case 'dealer':
-      return buildDealerPrefillParams(quote, resolvedExchangeMode)
+      return buildDealerPrefillParams(quote, resolvedExchangeMode, pairSibling)
   }
 }

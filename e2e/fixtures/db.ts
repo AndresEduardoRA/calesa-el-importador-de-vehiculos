@@ -7521,6 +7521,69 @@ export function cleanupDealerPairs(): void {
   `)
 }
 
+// ── El cotizador de la pareja 20/40 de Compra dealer USA (e2e/cotizacion-dealer-pareja.spec.ts) ───────
+//
+// El spec crea las parejas por la UI y acá lee lo que la pantalla no muestra: las DOS filas con su pareja, su destino,
+// sus transportes y su `updated_at` (el token del bloqueo optimista, como texto: un número perdería los
+// microsegundos). Una dealer SUELTA (anterior a la pareja) no se puede crear por la UI, así que se siembra.
+
+export const COTIZADOR_PAREJA_PREFIX = 'E2E cotizador pareja'
+
+export function cleanupCotizadorPareja(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${COTIZADOR_PAREJA_PREFIX}%');
+    delete from quotes where title like '${COTIZADOR_PAREJA_PREFIX}%';
+  `)
+}
+
+export interface DealerPairColumns {
+  id: string
+  container: number | null
+  pair_id: string | null
+  destination: string | null
+  transport: number
+  hybrid_export_cost: number
+  dealer_price: number
+  total_usd_blue: number
+  lead_id: string | null
+  updated_at: string
+}
+
+/** Las filas de un título —la pareja entera, la de 20 Tn primero— con lo que el cotizador de la pareja escribe. */
+export function readDealerPairColumns(title: string): DealerPairColumns[] {
+  const out = psql(`
+    select coalesce(json_agg(row_to_json(q) order by q.container nulls last, q.id), '[]'::json) from (
+      select id, dealer_container as container, dealer_pair_id as pair_id, dealer_destination as destination,
+             transport::float8 as transport, hybrid_export_cost::float8 as hybrid_export_cost,
+             auction::float8 as dealer_price, computed_total_usd_blue::float8 as total_usd_blue,
+             lead_id, updated_at::text as updated_at
+        from quotes where title = '${title.replace(/'/g, "''")}'
+    ) q
+  `)
+  return JSON.parse(out) as DealerPairColumns[]
+}
+
+/**
+ * Una dealer SUELTA (sin pareja), como las que existían antes de la pareja: el modo suelta del cotizador se sigue
+ * usando para editarlas. Con los montos justos para que el editor la abra y se pueda guardar.
+ */
+export function seedDealerSingle(o: {
+  title: string
+  container: 20 | 40
+  dealerPrice: number
+}): string {
+  return psql(`
+    insert into quotes
+      (created_by, import_source, kind, status, title, dealer_container, auction,
+       transport, computed_total_usd, computed_total_usd_blue, computed_total_bob, blue_dollar, official_dollar)
+    values (${OWNER_ID_SQL}, 'dealer', 'preliminary', 'active', '${o.title.replace(/'/g, "''")}', ${o.container},
+            ${o.dealerPrice}, ${o.container === 20 ? 9000 : 5300}, ${o.dealerPrice}, ${o.dealerPrice},
+            ${o.dealerPrice * 12.3}, 12.3, 11.84)
+    returning id
+  `)
+}
+
 // ── Tarifas de transporte de dealer (el modal de la celda «Transporte») ──────
 //
 // La ruta `dealer` la siembra la migración sin tarifas; el spec arma los destinos que necesita

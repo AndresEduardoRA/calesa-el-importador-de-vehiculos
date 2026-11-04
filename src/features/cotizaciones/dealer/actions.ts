@@ -20,76 +20,15 @@ import {
   type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 
-export type SaveDealerQuoteResult =
-  { id: string; error?: undefined } | { id?: undefined; error: string }
-
-/**
- * Crea una Compra dealer USA. Mismo orden que Oficina y China: sesión →
- * validación → versión de fórmula de ESTE origen → recálculo en el servidor
- * (no confía en el total del cliente) → insert.
- *
- * Siempre preventa: `DealerLinks` no tiene `kind` y `dealerQuoteRow` escribe
- * `'preliminary'`; la base lo exige igual (`quotes_dealer_preventa_chk`).
- * `card_template_version_id` es la plantilla `dealer` publicada hoy: el aspecto
- * de la tarjeta que se exporta queda fijo con la cotización (§6.3 de
- * docs/plantillas-cotizacion.md).
- */
-export async function saveDealerQuote(
-  inputs: DealerInputs,
-  links: DealerLinks,
-): Promise<SaveDealerQuoteResult> {
-  const supabase = await createClient()
-  const user = await getSessionUser(supabase)
-  if (!user) {
-    return { error: 'No autenticado' }
-  }
-
-  const invalid = dealerQuoteError(inputs, links)
-  if (invalid) {
-    return { error: invalid }
-  }
-
-  const badVersion = await checkFormulaVersion(
-    links.formula_version_id,
-    'dealer',
-  )
-  if (badVersion) {
-    return { error: badVersion }
-  }
-
-  const c = computeDealerQuote(inputs)
-  const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
-    supabase,
-    'dealer',
-  )
-
-  const { data: created, error } = await supabase
-    .from('quotes')
-    .insert({
-      ...dealerQuoteRow(inputs, c, links),
-      card_template_version_id: cardTemplateVersionId,
-      created_by: user.id,
-    })
-    .select('id')
-    .single()
-
-  if (error) {
-    return { error: error.message }
-  }
-  if (!created) {
-    return { error: 'No se pudo guardar la cotización.' }
-  }
-
-  revalidatePath('/cotizaciones')
-  return { id: created.id }
-}
-
 export type UpdateDealerQuoteResult =
   { ok: true; error?: undefined } | { ok?: undefined; error: string }
 
 /**
- * Edita una Compra dealer USA. Comparte `dealerQuoteRow` con el alta: es la
- * lista exacta de columnas que escribe este origen.
+ * Edita una Compra dealer USA SUELTA (anterior a la pareja 20/40, que se edita
+ * con `updateDealerQuotePair`: docs/dealer-pareja.md §3.5). Comparte
+ * `dealerQuoteRow` con la pareja: es la lista exacta de columnas que escribe
+ * este origen. Sobre una fila emparejada no sirve: cambiar una columna
+ * compartida en una sola fila muere en el commit (`23514`).
  *
  * El `.eq('import_source', 'dealer')` no es decorativo: sin él, un id de una
  * cotización USA convertiría esa fila en una compra dealer. Y `.select()` +

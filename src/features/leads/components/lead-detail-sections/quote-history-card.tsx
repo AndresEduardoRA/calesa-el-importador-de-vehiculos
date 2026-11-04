@@ -98,7 +98,12 @@ export function QuoteHistoryCard({
             const resolvedExchangeMode =
               q.exchange_mode ??
               displayDefaultsFor(defaults, q.import_source).exchangeMode
-            const prefillParams = prefillParamsForQuote(q, resolvedExchangeMode)
+            // Una pareja dealer 20/40 se recotiza entera: el historial no la parte, la hermana está en la lista.
+            const prefillParams = prefillParamsForQuote(
+              q,
+              resolvedExchangeMode,
+              pairSiblingOf(q, quoteHistory),
+            )
 
             return (
               <li key={q.id} className="flex items-stretch gap-2">

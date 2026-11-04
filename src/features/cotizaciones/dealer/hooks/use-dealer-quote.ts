@@ -6,15 +6,19 @@ import { useRouter } from 'next/navigation'
 import {
   computeDealerQuote,
   dealerContainerDefaults,
+  dealerInputsOf,
+  dealerPairError,
   dealerQuoteError,
   defaultDealerInputs,
+  resolveDealerPairInputs,
   type DealerContainer,
-  type DealerInputs,
   type DealerLinks,
+  type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import {
-  saveDealerQuote,
+  saveDealerQuotePair,
   updateDealerQuote,
+  updateDealerQuotePair,
 } from '@/features/cotizaciones/dealer/actions'
 import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
 import { useReturnTo } from '@/hooks/use-return-to'
@@ -34,6 +38,15 @@ import type {
  * Estado, cálculo y guardado del cotizador Compra dealer USA. La presentación
  * vive en `DealerQuote`. Calco de `use-office-quote.ts`, sin vehículo
  * vinculado, sin invoice y sin `kind`: es siempre preventa.
+ *
+ * Tres modos, que salen de `editQuoteId` y del prefill (docs/dealer-pareja.md §3):
+ * - **pareja nueva** (sin `editQuoteId`): las dos versiones, 20 y 40 Tn, a la vez;
+ *   se guardan con un solo insert (`saveDealerQuotePair`);
+ * - **pareja existente** (`prefill.pair`): las mismas dos versiones, que se guardan
+ *   juntas con control de concurrencia (`updateDealerQuotePair`);
+ * - **suelta** (`editQuoteId` sin `prefill.pair`): una dealer anterior a la
+ *   pareja, con su selector de contenedor (`updateDealerQuote`).
+ * `state.container === null` es la pareja; un valor, la suelta.
  */
 export function useDealerQuote({
   settings,
@@ -64,52 +77,120 @@ export function useDealerQuote({
   const router = useRouter()
   const returnTo = useReturnTo()
 
+  const pairRef = prefill?.pair
+  // Una dealer suelta sólo existe al editarla; recotizar o crear siempre es pareja.
+  const looseContainer: DealerContainer | null =
+    editQuoteId != null && pairRef == null ? (prefill?.container ?? 20) : null
+
   // Los montos del prefill (recotizar o editar) pisan a los defaults de la
-  // fórmula; lo que no trae, el default del contenedor que traiga.
+  // fórmula; lo que no trae, el default de la fórmula.
   const [state, setState] = useState<DealerState>(() => ({
-    ...defaultDealerInputs(formula, rates, prefill?.inputs?.container ?? 20),
-    // El export híbrido arranca apagado: sólo suma si se enciende (o si lo
-    // trae el prefill de una cotización que lo guardó).
-    hybrid_export_cost: null,
-    ...prefill?.inputs,
+    ...resolveDealerPairInputs(formula, rates, prefill?.inputs),
     title: prefill?.title ?? '',
+    destination: prefill?.destination ?? null,
+    container: looseContainer,
   }))
 
-  // Los defaults contra los que el XCell pinta el anillo «modificado»: los
-  // del contenedor elegido (transporte y export cambian con él).
+  // Lo compartido (no depende del contenedor) y, aparte, lo que cada contenedor
+  // trae por defecto. Los defaults contra los que el XCell pinta el anillo
+  // «modificado».
   const defaults = useMemo(
-    () => defaultDealerInputs(formula, rates, state.container),
-    [formula, rates, state.container],
+    () => defaultDealerInputs(formula, rates, 20),
+    [formula, rates],
   )
-
-  const update = useCallback(
-    (u: Partial<DealerState>) => setState((prev) => ({ ...prev, ...u })),
-    [],
-  )
-
-  /** Cambiar de contenedor repone transporte y export híbrido a los del
-   * contenedor nuevo (son dos bloques distintos en el Excel). Con el
-   * switch apagado sigue apagado. */
-  const setContainer = useCallback(
-    (container: DealerContainer) => {
-      const next = dealerContainerDefaults(formula, container)
-      setState((prev) => ({
-        ...prev,
-        container,
-        transport: next.transport,
-        hybrid_export_cost:
-          prev.hybrid_export_cost === null ? null : next.hybrid_export_cost,
-      }))
-    },
+  const containerDefaults = useMemo(
+    () => ({
+      20: dealerContainerDefaults(formula, 20),
+      40: dealerContainerDefaults(formula, 40),
+    }),
     [formula],
   )
 
-  const inputs: DealerInputs = useMemo(() => {
-    const { title: _title, ...engine } = state
+  const update = useCallback(
+    (u: Partial<DealerState>) =>
+      setState((prev) => {
+        // Editar a mano cualquiera de las dos celdas de transporte borra el
+        // destino (§4): sólo se muestra mientras los montos son los de esa fila.
+        // Elegir un destino manda `destination` en el mismo cambio y lo conserva.
+        const touchesTransport =
+          u.transport_20 !== undefined || u.transport_40 !== undefined
+        return {
+          ...prev,
+          ...u,
+          ...(touchesTransport && !('destination' in u)
+            ? { destination: null }
+            : {}),
+        }
+      }),
+    [],
+  )
+
+  /** Sólo la suelta: cambiar de contenedor repone transporte y export híbrido a
+   * los del contenedor nuevo (son dos bloques distintos en el Excel). Con el
+   * switch apagado sigue apagado. */
+  const setContainer = useCallback(
+    (container: DealerContainer) => {
+      setState((prev) => {
+        const off =
+          (container === 20 ? prev.hybrid_export_20 : prev.hybrid_export_40) ===
+          null
+        return {
+          ...prev,
+          container,
+          transport_20: containerDefaults[20].transport,
+          transport_40: containerDefaults[40].transport,
+          hybrid_export_20: off
+            ? null
+            : containerDefaults[20].hybrid_export_cost,
+          hybrid_export_40: off
+            ? null
+            : containerDefaults[40].hybrid_export_cost,
+        }
+      })
+    },
+    [containerDefaults],
+  )
+
+  /** El switch de export híbrido es UNO para la pareja (§5): apagado, las dos
+   * versiones quedan sin export; prendido, cada celda toma el valor de su
+   * contenedor y se edita por separado. */
+  const setHybridEnabled = useCallback(
+    (enabled: boolean) =>
+      setState((prev) => ({
+        ...prev,
+        hybrid_export_20: enabled
+          ? containerDefaults[20].hybrid_export_cost
+          : null,
+        hybrid_export_40: enabled
+          ? containerDefaults[40].hybrid_export_cost
+          : null,
+      })),
+    [containerDefaults],
+  )
+
+  /** Lo que edita el cotizador sin lo que es sólo de pantalla (título, destino,
+   * contenedor de la suelta): la entrada de las actions y del motor. */
+  const pairInputs: DealerPairInputs = useMemo(() => {
+    const {
+      title: _title,
+      destination: _destination,
+      container: _container,
+      ...engine
+    } = state
     return engine
   }, [state])
 
-  const computed = useMemo(() => computeDealerQuote(inputs), [inputs])
+  const computedByContainer = useMemo(
+    () => ({
+      20: computeDealerQuote(dealerInputsOf(pairInputs, 20)),
+      40: computeDealerQuote(dealerInputsOf(pairInputs, 40)),
+    }),
+    [pairInputs],
+  )
+  // Fees, transferencia y póliza no dependen del contenedor: para lo compartido
+  // da igual cuál; la suelta lee el suyo.
+  const computed = computedByContainer[state.container ?? 20]
+  const hybridEnabled = state.hybrid_export_20 !== null
 
   // ── Logo y contexto de la vista previa de la tarjeta ────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
@@ -124,43 +205,51 @@ export function useDealerQuote({
       .catch(() => {})
   }, [])
 
-  const cardContext = buildDealerCardContext({
-    date: new Date().toLocaleDateString('es-BO', {
-      timeZone: 'America/La_Paz',
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    }),
-    title: (state.title || '‎').toUpperCase(),
-    asesor,
-    container: state.container,
-    dealerPrice: state.dealer_price,
-    fees: computed.fees,
-    transferPercent: state.transfer_percent,
-    transferUsa: computed.transfer,
-    crane: state.crane,
-    transport: state.transport,
-    hybridExportRemoved: state.hybrid_export_cost === null,
-    hybridExportCost: computed.hybrid_export,
-    commission: state.commission,
-    documentation: state.documentation,
-    nationalization: computed.nationalization_usd,
-    blueDollar: state.blue_dollar,
-    officialDollar: state.official_dollar,
-    totalUsdBlue: computed.total_usd_blue,
-    totalUsdNominal: computed.total_usd,
-    totalBob: computed.total_bob,
-    exchangeMode,
-    showBob,
-    hideCurrency,
-  })
+  /** El contexto de la tarjeta de un contenedor; sólo se arma con la vista previa abierta. */
+  function cardContextOf(container: DealerContainer) {
+    const inputs = dealerInputsOf(pairInputs, container)
+    const c = computedByContainer[container]
+    return buildDealerCardContext({
+      date: new Date().toLocaleDateString('es-BO', {
+        timeZone: 'America/La_Paz',
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+      title: (state.title || '‎').toUpperCase(),
+      asesor,
+      container,
+      dealerPrice: inputs.dealer_price,
+      fees: c.fees,
+      transferPercent: inputs.transfer_percent,
+      transferUsa: c.transfer,
+      crane: inputs.crane,
+      transport: inputs.transport,
+      hybridExportRemoved: inputs.hybrid_export_cost === null,
+      hybridExportCost: c.hybrid_export,
+      commission: inputs.commission,
+      documentation: inputs.documentation,
+      nationalization: c.nationalization_usd,
+      blueDollar: inputs.blue_dollar,
+      officialDollar: inputs.official_dollar,
+      totalUsdBlue: c.total_usd_blue,
+      totalUsdNominal: c.total_usd,
+      totalBob: c.total_bob,
+      exchangeMode,
+      showBob,
+      hideCurrency,
+    })
+  }
 
   const [selectedLead, setSelectedLead] = useState<SelectedLead>(
     prefill?.lead ?? null,
   )
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Alguien guardó la pareja mientras se editaba (PT409): «Guardar» queda
+  // deshabilitado hasta recargar, porque guardar de nuevo pisaría lo del otro.
+  const [conflict, setConflict] = useState(false)
 
   const links: DealerLinks = {
     lead_id: selectedLead?.id ?? null,
@@ -172,7 +261,10 @@ export function useDealerQuote({
 
   async function handleSave() {
     // La misma validación que corre el servidor, para avisar sin ida y vuelta.
-    const invalid = dealerQuoteError(inputs, links)
+    const invalid =
+      state.container === null
+        ? dealerPairError(pairInputs, links, state.destination)
+        : dealerQuoteError(dealerInputsOf(pairInputs, state.container), links)
     if (invalid) {
       setSaveError(invalid)
       return
@@ -180,18 +272,33 @@ export function useDealerQuote({
     setSaving(true)
     setSaveError(null)
 
-    const res = editQuoteId
-      ? await updateDealerQuote(editQuoteId, inputs, links).catch(
-          (e: unknown) => ({
-            error: e instanceof Error ? e.message : 'Error al guardar.',
-          }),
-        )
-      : await saveDealerQuote(inputs, links).catch((e: unknown) => ({
-          error: e instanceof Error ? e.message : 'Error al guardar.',
-        }))
+    const fail = (e: unknown) => ({
+      error: e instanceof Error ? e.message : 'Error al guardar.',
+    })
+    const res =
+      state.container !== null && editQuoteId
+        ? await updateDealerQuote(
+            editQuoteId,
+            dealerInputsOf(pairInputs, state.container),
+            links,
+          ).catch(fail)
+        : pairRef
+          ? await updateDealerQuotePair(
+              pairRef.id,
+              pairRef.updatedAt,
+              pairInputs,
+              links,
+              state.destination,
+            ).catch(fail)
+          : await saveDealerQuotePair(
+              pairInputs,
+              links,
+              state.destination,
+            ).catch(fail)
 
     if (res.error != null) {
       setSaveError(res.error)
+      setConflict('conflict' in res && res.conflict === true)
       setSaving(false)
       return
     }
@@ -209,6 +316,13 @@ export function useDealerQuote({
     // `saving` sigue activo hasta la navegación: un segundo click crearía una
     // cotización duplicada.
     router.push(returnTo ?? `/cotizaciones?quote=${quoteId}`)
+  }
+
+  /** «Recargar» tras un conflicto: vuelve a leer la pareja y el cotizador se
+   * remonta con ella (su `key` lleva el `updated_at`). Es el camino de error
+   * que NO revalidó (caso (b) de CLAUDE.md: el éxito revalida y no refresca). */
+  function reload() {
+    router.refresh()
   }
 
   // ── Config avanzada modificada ──────────────────────────────────────────
@@ -244,18 +358,24 @@ export function useDealerQuote({
 
   return {
     defaults,
+    containerDefaults,
     state,
     update,
     advancedModified,
     resetAdvanced,
     setContainer,
+    setHybridEnabled,
+    hybridEnabled,
     computed,
-    cardContext,
+    computedByContainer,
+    cardContextOf,
     logoBase64,
     selectedLead,
     setSelectedLead,
     saving,
     saveError,
+    conflict,
+    reload,
     handleSave,
   }
 }
