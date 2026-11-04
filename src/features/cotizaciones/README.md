@@ -770,11 +770,11 @@ el drawer, el panel de acciones y el historial del lead pasaron a funciones con
 Las listas literales de orígenes salen de `IMPORT_SOURCES`
 (`src/lib/import-source.ts`).
 
-### La pareja 20/40 Tn: los datos (P1, sin pantalla todavía)
+### La pareja 20/40 Tn: los datos (P1)
 
-El diseño completo está en [`docs/dealer-pareja.md`](../../../docs/dealer-pareja.md); acá, lo que ya existe en la base
-(migración `20261104120000_dealer_pareja.sql`) y en TypeScript. **Ninguna pantalla lo usa aún**: la pareja no se puede crear
-desde la UI hasta P4, y una dealer «suelta» (`dealer_pair_id` NULL) se comporta exactamente como antes.
+El diseño completo está en [`docs/dealer-pareja.md`](../../../docs/dealer-pareja.md); acá, lo que existe en la base
+(migración `20261104120000_dealer_pareja.sql`) y en TypeScript. **La pareja no se puede crear desde la UI hasta P4** (el listado y
+el drawer ya la muestran: ver la sección siguiente), y una dealer «suelta» (`dealer_pair_id` NULL) se comporta exactamente como antes.
 
 - **Dos filas, no una tabla.** Las dos cotizaciones de una pareja comparten `quotes.dealer_pair_id` (uuid sin FK) y son una de 20
   y una de 40 Tn (índice único parcial). `quotes.dealer_destination` guarda el nombre del destino de transporte elegido.
@@ -792,6 +792,42 @@ desde la UI hasta P4, y una dealer «suelta» (`dealer_pair_id` NULL) se comport
   `Date` pierde los microsegundos y cada guardado volvería con 409. Devuelve `UpdateDealerQuotePairResult` (`@/types/database`).
 - **Borrar e invalidar van con la pareja.** `delete_quote` y `set_quote_status` sobre una fila emparejada actúan sobre las dos; los
   frenos de siempre (comprobantes, chat) miran las dos y nombran el contenedor. Reportar y marcar favorito son por fila.
+
+### La pareja 20/40 Tn: el listado, el drawer y el ciclo de vida (P2)
+
+Migración `20261104130000_dealer_pareja_listado.sql` (el índice del orden y un `REVOKE`); todo lo demás es TypeScript. Se prueba con
+parejas **sembradas** (`seedDealerPair` en `e2e/fixtures/db.ts`): ninguna pantalla las crea todavía.
+
+- **Un solo orden para todos los listados** (`queries/quote-list-order.ts`, `applyQuoteListOrder`):
+  `created_at desc, dealer_pair_id desc nulls last, dealer_container asc, id desc`.
+  Las dos filas de una pareja comparten `created_at` y
+  `dealer_pair_id`, así que quedan **contiguas, la de 20 primero**; `id` desempata los cuatro orígenes (antes no había desempate).
+  Lo usan `getQuotesList` (las tres ramas), el historial del lead (servidor y navegador), el selector del chat y el monto de la
+  tarjeta del lead. Va en el mismo sentido que `quotes_list_order_idx` (parcial con `deleted_at is null`), y por eso
+  `buildQuotesQuery` lleva `.is('deleted_at', null)` explícito además de la política de la papelera. Sin ese índice cada página
+  leía y ordenaba la tabla entera (50.000 cotizaciones: 255 ms y 28.800 buffers la página 1; con él, 0,9 ms y 176).
+- **Una pareja no se parte entre páginas** (`lib/quote-pairs.ts`, `keepPairsTogether`, pura y con test): se lee la fila de antes y la
+  de después de la página (`pairWindow`), el 20 que cierra la página pasa a la siguiente y el 20 de la fila anterior se antepone.
+  Las páginas quedan de 19 a 21 tarjetas (de 9 a 11 en el historial del lead) y el total sigue contando filas. Se compara
+  `dealer_pair_id`, no el contenedor: con un filtro que deja una sola de las dos no se mueve nada. Vale para la rama paginada, el
+  corte en JS del modo agrupado (paso 1/2) y el historial del lead. La búsqueda libre no pagina.
+- **La hermana de una pareja incompleta** (`fetchPairSiblings`): los filtros son por fila, así que `total_min` puede dejar sólo la de 40. La consulta de seguimiento `.in('dealer_pair_id', …)` se acota a las parejas **de la página** que quedaron con una fila (≤ 21;
+  en la búsqueda libre, ≤ 250, por eso va troceada de a 100) y vuelve en `pairSiblings`. No son tarjetas ni cuentan en `total`, pero
+  la tarjeta dice «Pareja · 40 Tn: $…» (mismo monto y modo de cambio que la propia) y `?quote=` abre también una hermana que no está en
+  la página. Un error de esa lectura no se traga: sale en el aviso de error de la página.
+- **La tarjeta**: chip «20 Tn» / «40 Tn» (también en una dealer suelta) y, en «Historia», la línea hacia la otra (`QuoteCardVM
+.siblings.pair`). **El drawer**: `QuotePairSwitch` («20 Tn | 40 Tn», un `SegmentedControl`) arriba de las tabs, con las props
+  `pairSibling` y `onSelectPair` de `QuoteQuickDrawerBody`; la pestaña activa vive en la URL y se conserva al cambiar. Quien monta el
+  drawer decide de dónde sale la hermana: el listado (`pool = quotes ∪ pairSiblings`), la ficha del lead (de su propia página: el
+  historial nunca parte una pareja) y la ficha del chat (`fetchQuotePairSibling`, a lo sumo una por el índice único). La pestaña del
+  drawer del lead, que es una lista propia sin `QuoteQuickDrawer`, sólo muestra el chip.
+- **Ciclo de vida**: borrar, invalidar y reactivar actúan siempre sobre las dos (la RPC de P1), y el modal lo dice —«Se borran las dos
+  versiones (20 y 40 Tn)»— igual que los avisos (`ConfirmActionModal` con `pair`, `useQuoteItemActions`). Las actions ya revalidan:
+  ningún `router.refresh()` nuevo. Si el chat cita una de las dos, el borrado se frena con el mensaje de la RPC, que nombra el
+  contenedor («…referenciada en un chat (la de 40 Tn)»), y las dos tarjetas siguen ahí.
+- **Deuda anotada, no arreglada** (`docs/dealer-pareja.md` §6.7): el paso 1 del modo agrupado pide `limit(2000)` y PostgREST corta en
+  `max_rows` = 1000, así que con más de 1000 cotizaciones el listado agrupado ve sólo las 1000 más recientes y el aviso «Agrupado sobre
+  las últimas 2000» nunca sale; y la consulta del monto de la tarjeta del lead no tiene cota.
 
 ## Puntos de extensión
 

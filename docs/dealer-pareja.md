@@ -15,8 +15,9 @@ muestra las dos versiones.
 
 Esto es **diseño**. La parte P1 (los datos, §11) está implementada desde el 2026-11-04
 (`supabase/migrations/20261104120000_dealer_pareja.sql`); el SQL de los §1, §1.2, §3.3 y §8 es el
-de la migración salvo donde este documento dice lo contrario, y P2-P4 (componentes, actions, pantallas)
-siguen siendo diseño. Todo lo que dice «hoy» se leyó contra
+de la migración salvo donde este documento dice lo contrario. La P2 (listado, detalle y ciclo de vida: §6 y §8)
+también, desde el mismo día (`20261104130000_dealer_pareja_listado.sql` y el TypeScript de `/cotizaciones`, el drawer,
+la ficha del lead y el chat). P3-P4 (Compartir, el cotizador, las actions de alta y edición) siguen siendo diseño. Todo lo que dice «hoy» se leyó contra
 `supabase/migrations/` y `src/` el 2026-10-31, sobre `main` en `befb195b`. «esquema» es
 `supabase/migrations/20261007120000_esquema.sql`. Las partes de ejecución están en el §11 y en
 [PLAN.md](PLAN.md).
@@ -157,7 +158,9 @@ política de lectura** de `quotes` (la misma lección que `storage_object_refcou
 día que `quotes: leer` deje de ser `USING (true)`, un chequeo como invocador vería una sola fila).
 Consecuencias:
 
-- `REVOKE ALL … FROM PUBLIC` y `FROM anon`. La regla estática de `anon-grants` exime a las funciones de
+- `REVOKE ALL … FROM PUBLIC` y `FROM anon` (y, desde P2, `FROM authenticated`: es una función de trigger, no una RPC, y un trigger
+  no necesita EXECUTE al dispararse; la sonda escribe parejas como `authenticated`. Queda como el resto de `internal_rpc` en
+  `rbac-smoke`). La regla estática de `anon-grants` exime a las funciones de
   trigger (`test/sql-parity/anon-grants.ts:645`), pero `verify:leaks` F10 no: marca toda
   `prosecdef` que `anon` pueda ejecutar (`scripts/leak-guardrails-smoke.sql:2020`), y el ACL por
   defecto se la da. Así lo hacen las DEFINER de trigger que ya existen (`log_quote_revision`,
@@ -358,20 +361,29 @@ Se sigue paginando por desplazamiento (no hay cursor que conservar). Una funció
 Las páginas quedan de 19 a 21 tarjetas, la última nunca queda vacía (sólo se mueve una fila hacia
 adelante si hay otra después), y el total sigue contando filas. La misma función corta la lista en JS
 del modo colapsado y el historial del lead (`leads/queries/lead-quote-history.ts` y su `.client.ts`,
-páginas de 10).
+páginas de 10). Implementada como `keepPairsTogether(window, {from, size, pairOf})` en `cotizaciones/lib/quote-pairs.ts`, con
+`pairWindow(from, size)` que dice qué filas leer; el test recorre todas las páginas de listas con parejas en todas las posiciones del
+corte y comprueba que cada fila sale una vez, que ninguna pareja asoma por un borde y que las páginas son de `size - 1` a `size + 1`.
 
 ### 6.3 La hermana, la marca y el drawer
 
-- **Hidratación**: consulta de seguimiento `.in('dealer_pair_id', <pares de la página>)` —como mucho
-  20 ids, acotada por la página (`CLAUDE.md`, «Acotar una query de seguimiento…»)— con el SELECT
-  completo.
-- **Tarjeta**: un chip «20 Tn» / «40 Tn» (hoy la tarjeta no muestra el contenedor) y, en el hueco de
-  «siblings» (`quote-card.tsx:325`), «Pareja · 40 Tn: $63.460», que abre el drawer en la otra.
-- **Drawer**: un «20 Tn | 40 Tn» arriba de las pestañas, donde hoy va el aviso `soldElsewhere`
-  (`quote-quick-drawer-body.tsx:483`), que cambia `?quote=` a la hermana. El listado suma las hermanas
+- **Hidratación**: consulta de seguimiento `.in('dealer_pair_id', <pares de la página>)` —acotada por la
+  página (`CLAUDE.md`, «Acotar una query de seguimiento…»)— con el SELECT completo. Sólo de las parejas que quedaron
+  con **una** fila en la página (si están las dos no hay nada que traer): ≤ 21 en una página paginada. **La búsqueda libre
+  también la necesita** (sus 500 filas se filtran en JS y un filtro de total puede dejar una sola de la pareja en cualquier
+  lugar, no sólo en el borde), con hasta 250 ids: no entran en una URL (≈ 208 uuids), así que la consulta va **troceada de a 100**.
+  Un error de esta lectura sale en el aviso de la página; no se toma por «no hay hermana».
+- **Tarjeta**: un chip «20 Tn» / «40 Tn» (también en una dealer suelta; hoy la tarjeta no muestra el contenedor) y, en el hueco de
+  «siblings» («Historia» de `quote-card.tsx`), «Pareja · 40 Tn: $63.460», que abre el drawer en la otra. El monto sale del mismo
+  `resolvePrimaryPrice` que el de la propia tarjeta (mismo modo de cambio).
+- **Drawer**: un «20 Tn | 40 Tn» arriba de las pestañas, junto al aviso `soldElsewhere` (en
+  `quote-quick-drawer-body.tsx`), que cambia `?quote=` a la hermana. El listado suma las hermanas
   hidratadas a su búsqueda por id, así que abre aunque un filtro la haya dejado fuera de la página.
-- Los otros puntos de entrada del drawer —la ficha del lead, el drawer del lead y la ficha del chat—
-  le pasan la hermana; el chat la pide por `dealer_pair_id`.
+- Los otros puntos de entrada del `QuoteQuickDrawer` son **dos**, no tres: la ficha del lead (su hermana está en la misma página del
+  historial, por §6.2, así que no hay consulta) y la ficha del chat (`fetchQuotePairSibling`, por `dealer_pair_id`; a lo sumo una
+  por el índice único). **El «drawer del lead» no abre un `QuoteQuickDrawer`**: su pestaña Cotizaciones es una lista propia, y ahí sólo
+  aplican el orden, `keepPairsTogether` y el chip de contenedor (corrección del diseño original, que le "pasaba la hermana").
+  Quedan sin tocar los lugares que abren una cotización por vehículo (logística, el cotizador USA): una dealer no tiene vehículo.
 - No hace falta una página `/cotizaciones/[id]`: el detalle es el drawer, y `/editar` de cualquiera
   abre la pareja (§3.4).
 
@@ -395,7 +407,9 @@ En el mismo sentido que el `ORDER BY` (si no, el planificador agrega un Incremen
 pasa a llevar `.is('deleted_at', null)` explícito, además de la política RESTRICTIVE, para que el
 predicado del índice parcial quede implicado sin depender de cómo se inyecta la política. Se mide según
 `escala.md` con `scripts/medicion-dealer-pareja-listado.sql`: 50.000 cotizaciones con parejas
-reales, `EXPLAIN (ANALYZE, BUFFERS)` como `authenticated`, antes y después.
+reales, `EXPLAIN (ANALYZE, BUFFERS)` como `authenticated`, antes y después. Los números están en
+[DECISIONES.md](DECISIONES.md), 2026-11-04 (P2): la página 1 pasa de un Seq Scan con Sort de las 50.000 filas (255 ms) a un Index Scan
+sobre `quotes_list_order_idx` (0,9 ms, 22 buffers de `quotes`).
 
 ### 6.6 Otros lectores
 
@@ -405,6 +419,8 @@ reales, `EXPLAIN (ANALYZE, BUFFERS)` como `authenticated`, antes y después.
 
   > **PREGUNTA PARA EL USUARIO** — ¿qué monto muestra la tarjeta del lead cuando lo último es una
   > pareja? **Recomendación: el de 20 Tn**, la primera de la pareja en todos los listados.
+  > _Ejecutado con la recomendación (P2): `latestQuoteAmountByLead`, pura y con test, desempata por contenedor y `id` sin depender del
+  > orden de llegada._
 
 - **Selector de cotizaciones del chat** (`queries/quote-search.client.ts:31-38`): dos entradas con el
   mismo título; se les agrega el contenedor.
@@ -434,6 +450,7 @@ reales, `EXPLAIN (ANALYZE, BUFFERS)` como `authenticated`, antes y después.
 > **PREGUNTA PARA EL USUARIO** — ¿borrar e invalidar van siempre con la pareja junta, o se puede
 > borrar sólo una (la que el cliente descartó)? **Recomendación: siempre juntas.** La de 20 queda como
 > registro de lo que se ofreció, y el invariante «0 o 2 filas» (§1.1) se mantiene sin excepciones.
+> _Ejecutado con la recomendación (P2): el modal y los avisos dicen «Se borran / invalidan las dos versiones (20 y 40 Tn)»._
 
 | Operación                                  | Con la pareja                                                                                                                                                                                                                                                                                                                                   |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -560,6 +577,16 @@ sembradas—:
 - una de 40 citada en el chat frena el borrado de la pareja con el mensaje que la nombra.
 
 Más la medición antes/después de §6.5 reportada en `DECISIONES.md`.
+
+_Hecho el 2026-11-04._ Lo que apareció al implementarlo (detalle en [DECISIONES.md](DECISIONES.md), 2026-11-04 · P2):
+
+- **El «drawer del lead» no abre un `QuoteQuickDrawer`** (§6.3, corregido arriba): sólo recibe el orden, `keepPairsTogether` y el chip.
+  La ficha del lead no necesita hidratar la hermana.
+- **La hidratación también la necesita la búsqueda libre**, y ahí son hasta 250 ids: va troceada de a 100 por el `414` (§6.3).
+- **El índice lo usa también la forma vieja** (`order by created_at desc`): su prefijo la sostiene, así que ganan los cuatro orígenes.
+- **`quotes_check_dealer_pair` pierde el EXECUTE de `authenticated`** en la misma migración del índice (pedido de P2), y `rbac-smoke`
+  pasa su fila de `granted` a `revoked`.
+- **Deuda de §6.7 confirmada con número**: el paso 1 del modo agrupado ve 1000 de las 50.000 cotizaciones (`limit(2000)` → `max_rows`).
 
 ### P3 · Compartir
 

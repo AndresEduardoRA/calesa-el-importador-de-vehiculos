@@ -27,7 +27,7 @@ leads/
 │   ├── lead-favorites.ts            #   isLeadFavorite (detalle)
 │   ├── lead-favorites.client.ts     #   fetchLeadFavoriteStatus (la estrella del drawer se autoabastece)
 │   └── lead-scope.ts                #   ownedLeadsOrFilter (ámbito como predicado, listado y tablero); getOwnedLeadIds (UN lead: detalle/canWriteLead)
-├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado + buildLeadsFilterKey), leads-list-range.ts (rango de paginación/salto), list-scroll-restore.ts (posición guardada en sessionStorage), lead-draft.ts, gender-label.ts (puros)
+├── lib/                             # follow-up-format.tsx (FOLLOW_UP_ICON), latest-quote-amount.ts (el monto de la tarjeta: la cotización más reciente, con desempate), lead-origin.ts, leads-filters.ts (FilterBar compacto), leads-filter-schema.ts (panel del listado + buildLeadsFilterKey), leads-list-range.ts (rango de paginación/salto), list-scroll-restore.ts (posición guardada en sessionStorage), lead-draft.ts, gender-label.ts (puros)
 ├── stores/                          # lead-draft-store.ts (Zustand + persist en sessionStorage; borrador de crear)
 └── components/
     ├── new-lead-button.tsx          # botón + Modal, alta (lead-form.tsx en modo create)
@@ -421,6 +421,22 @@ vive en estado local del drawer, no en `searchParams` de la ruta.
   `lead.notes`), "Metadatos" (`LeadMeta`, siempre) y "Acciones"
   (`TransferOwnershipButton`/`ShareManager`/`LeadPortalAccessPanel`, solo si
   `canManageActions`).
+
+### Cotizaciones del lead y la pareja dealer 20/40 Tn
+
+Una Compra dealer USA en pareja (`docs/dealer-pareja.md`) son **dos** cotizaciones del lead (cuenta 2). Dónde se nota:
+
+- **Historial** (`getLeadQuoteHistory` y `fetchLeadQuoteHistory`, páginas de 10): ordena como `/cotizaciones`
+  (`applyQuoteListOrder` de `cotizaciones/queries/quote-list-order`: la pareja queda contigua, la de 20 Tn primero), lee una fila de
+  cada lado de la página y `keepPairsTogether` (`cotizaciones/lib/quote-pairs`) mueve a lo sumo una: **una pareja no se parte entre
+  dos páginas** (páginas de 9 a 11). `total` sigue contando filas. La búsqueda por título las empareja (el título es compartido).
+- **`QuoteHistoryCard`** (la ficha): chip «20 Tn»/«40 Tn» en cada fila y el drawer con el selector «20 Tn | 40 Tn»; la hermana sale de
+  `quoteHistory`, que por lo anterior siempre la trae. **La pestaña del drawer del lead** (`cotizaciones-tab.tsx`) es una lista propia
+  sin `QuoteQuickDrawer`: sólo muestra el chip. «Cotizar de nuevo» sobre una pareja crea una pareja nueva (P4).
+- **El monto de la tarjeta del lead** (`getLeadsList`) es el de la cotización más reciente por `created_at`. Una pareja empata en
+  `created_at`: `latestQuoteAmountByLead` (`lib/latest-quote-amount.ts`, pura, con test) desempata con el contenedor ascendente (NULL
+  al final) y el `id`, o sea que **muestra el de 20 Tn**, sin depender del orden con que llegan las filas. La consulta sigue sin
+  cota (deuda §6.7).
 
 ### Portal del cliente (`LeadPortalAccessPanel`)
 
