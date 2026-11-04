@@ -470,7 +470,8 @@ export async function recalculateAllUsaPublicPrices(): Promise<string | null> {
     count: () =>
       supabase
         .from('vehicles')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .is('deleted_at', null),
     page: (cursor) =>
       supabase
@@ -587,7 +588,8 @@ export async function recalculateAllChinaPublicPrices(): Promise<
     count: () =>
       supabase
         .from('catalog_vehicles')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .is('deleted_at', null),
     page: (cursor) =>
       supabase
@@ -680,7 +682,8 @@ export async function recalculateAllOfficePublicPrices(): Promise<
       count: () =>
         supabase
           .from('office_vehicles')
-          .select('id', { count: 'exact', head: true })
+          .select('id', { count: 'exact' })
+          .limit(0)
           .is('deleted_at', null),
       page: (cursor) =>
         supabase

@@ -97,11 +97,13 @@ export async function getColaWebDashboardData(): Promise<ColaWebDashboardData> {
       .returns<{ advisor_id: string | null; status: string }[]>(),
     supabase
       .from('web_contact_requests')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .eq('status', 'unassigned'),
     supabase
       .from('web_contact_requests')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .eq('status', 'unassigned')
       .gte(
         'created_at',

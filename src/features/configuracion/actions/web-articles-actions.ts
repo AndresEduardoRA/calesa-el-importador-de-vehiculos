@@ -52,7 +52,8 @@ async function cleanupOrphanWebArticleObjects(
     seen.add(path)
     const { count } = await supabase
       .from('web_articles')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .or(`cover_url.like.%${path}%,body_html.like.%${path}%`)
     if ((count ?? 0) === 0) {
       await supabase.storage.from(WEB_ARTICLE_COVER_BUCKET).remove([path])

@@ -168,7 +168,8 @@ async function readHasAnyUnit(
   }
   const { count } = await supabase
     .from('china_units')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(0)
   return (count ?? 0) > 0
 }
 

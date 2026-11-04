@@ -96,7 +96,8 @@ async function cleanupOrphanWebTestimonialPhotoObjects(
     } // URL ajena al bucket o formato desconocido: no tocar.
     const { count } = await supabase
       .from('web_testimonials')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .eq('photo_url', url)
     if ((count ?? 0) === 0) {
       await supabase.storage.from(WEB_TESTIMONIAL_PHOTO_BUCKET).remove([path])

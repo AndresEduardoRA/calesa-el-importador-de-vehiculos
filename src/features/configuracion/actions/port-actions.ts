@@ -92,19 +92,23 @@ export async function deletePort(id: string, options?: { force?: boolean }) {
     ] = await Promise.all([
       supabase
         .from('shipments')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
       supabase
         .from('vehicle_transport')
-        .select('vehicle_id', { count: 'exact', head: true })
+        .select('vehicle_id', { count: 'exact' })
+        .limit(0)
         .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
       supabase
         .from('part_items')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .or(`origin_port_id.eq.${id},destination_port_id.eq.${id}`),
       supabase
         .from('vehicles')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('port_id', id),
       getOfferingFlows({ port: id }),
     ])

@@ -94,6 +94,14 @@ export default defineConfig([
           message:
             'Llamá a getEffectivePermissions() de @/features/auth/lib/permissions, que la cachea por request. Es el único lugar que invoca esta RPC.',
         },
+        {
+          // Un conteo con `head: true` hace un HEAD, y PostgREST cierra la conexión
+          // TCP tras responderlo (200 sin Content-Length ni `Connection: close`).
+          selector:
+            "ObjectExpression:has(> Property[key.name='count']) > Property[key.name='head'][value.value=true]",
+          message:
+            "No cuentes con `head: true`: PostgREST cierra la conexión después de un HEAD sin avisarlo, el gateway la devuelve a su pool y un POST (toda RPC) que la toma recibe 502. Contá con `{ count: 'exact' }` + `.limit(0)`. Ver docs/DECISIONES.md#2026-11-04--contar-sin-head-postgrest-cierra-la-conexión-tras-un-head.",
+        },
       ],
     },
   },

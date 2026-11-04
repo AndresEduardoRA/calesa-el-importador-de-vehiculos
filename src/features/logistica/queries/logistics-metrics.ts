@@ -158,7 +158,7 @@ async function resolvePanelStates(filters: LogisticsFilters): Promise<{
 }
 
 /**
- * `count: 'exact', head: true` sobre `logistics_vehicles` para UNA fase bajo el
+ * `count: 'exact'` + `limit(0)` sobre `logistics_vehicles` para UNA fase bajo el
  * filtro activo, opcionalmente acotado a los que entraron al estado antes de
  * `enteredBefore` (que es lo que define "trabado").
  *
@@ -186,7 +186,8 @@ async function countPanelVehicles(
 ): Promise<number> {
   let query = supabase
     .from('logistics_vehicles')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(0)
     .is('deleted_at', null)
     .eq('current_state_id', stateId)
 

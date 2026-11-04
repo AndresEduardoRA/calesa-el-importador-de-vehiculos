@@ -43,7 +43,7 @@ export interface VehicleFileFoldersData {
  *
  * No hace ninguna query propia sobre vehículos: reusa `getLogisticsVehiclesList`
  * tal cual —20 por página, ya filtrada por el panel, con el recorte por asesor
- * y `count: 'exact'`— y le agrega un `count: 'exact', head: true` de archivos
+ * y `count: 'exact'`— y le agrega un `count: 'exact'` + `limit(0)` de archivos
  * por cada vehículo DE LA PÁGINA. Son ≤20 conteos en paralelo, ninguno trae
  * filas: el mismo patrón que `getLogisticsPhaseFolders`, y nunca una query
  * sobre el universo.
@@ -64,7 +64,8 @@ export async function getVehicleFileFolders(
     items.map(async (v) => {
       const { count } = await supabase
         .from('vehicle_documents')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('vehicle_id', v.id)
         .is('deleted_at', null)
         .not('storage_path', 'is', null)

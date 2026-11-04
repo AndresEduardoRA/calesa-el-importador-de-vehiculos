@@ -29,7 +29,7 @@ export interface PhaseFolder {
 
 /**
  * Carpetas de nivel 1 (raíz de `/logistica`): una por fase logística, con el
- * conteo real bajo el filtro activo. Un `count: 'exact', head: true` por
+ * conteo real bajo el filtro activo. Un `count: 'exact'` + `limit(0)` por
  * fase (~10 en paralelo, ninguna trae filas) — mismo criterio que el tablero
  * usaba para `totalByState`, pero sin traer ninguna tarjeta.
  *
@@ -69,7 +69,7 @@ export async function getLogisticsPhaseFolders(
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
 /**
- * `count: 'exact', head: true` sobre `logistics_vehicles` para UNA fase con el
+ * `count: 'exact'` + `limit(0)` sobre `logistics_vehicles` para UNA fase con el
  * filtro activo. Es el mismo conteo que hace `getLogisticsVehiclesList` por
  * fase, extraído acá porque `getLogisticsPhaseFolders` lo necesita sin traer
  * ninguna fila.
@@ -100,7 +100,8 @@ async function countLogisticsVehicles(
 ): Promise<number> {
   let query = supabase
     .from(relation)
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(0)
     .is('deleted_at', null)
     .eq('current_state_id', stateId)
 

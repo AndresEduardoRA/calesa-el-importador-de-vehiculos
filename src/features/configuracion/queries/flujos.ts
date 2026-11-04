@@ -105,7 +105,7 @@ export interface FlujosData {
  *
  * **Escala**: opera sobre catálogos de cardinalidad fija —24 estados, ~15 tipos
  * de documento, ~15 requisitos— así que se leen enteros. Los conteos por fase
- * son `count: 'exact', head: true` en paralelo, uno por estado, **sin listas de
+ * son `count: 'exact'` + `limit(0)` en paralelo, uno por estado, **sin listas de
  * ids**: es el patrón de `getLogisticsPhaseFolders` y la razón por la que esta
  * pantalla no puede chocar contra el techo de ~200 uuids en una URL — acá el
  * riesgo es nulo porque la cardinalidad de los catálogos está fija.
@@ -170,10 +170,11 @@ export async function getFlujosData(): Promise<FlujosData> {
     getFlowConnectionsData('usa'),
     getOutOfRuleByPhase(supabase, 'usa'),
     getOutOfRuleVisibility('usa'),
-    // Head-only: sólo el número. La RLS acota a lo que ve quien mira y esconde la papelera.
+    // Sólo el número. La RLS acota a lo que ve quien mira y esconde la papelera.
     supabase
       .from('logistics_vehicles')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .not('shipment_reference', 'is', null)
       .is('deleted_at', null),
   ])
@@ -231,7 +232,7 @@ export async function getFlujosData(): Promise<FlujosData> {
 }
 
 /**
- * Un `count: 'exact', head: true` por estado, en paralelo. Head-only: no baja
+ * Un `count: 'exact'` + `limit(0)` por estado, en paralelo. Sólo el conteo: no baja
  * ni una fila, sólo el número del `Content-Range`, así que el costo no crece
  * con el inventario.
  *
@@ -248,7 +249,8 @@ async function countVehiclesByState(
     states.map(async (s) => {
       const { count } = await supabase
         .from('vehicles')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('current_state_id', s.id)
         .is('deleted_at', null)
       return [s.id, count ?? 0] as const
@@ -276,7 +278,8 @@ async function countHistoryByState(
     states.map(async (s) => {
       const { count } = await supabase
         .from('vehicle_state_history')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .or(`from_state_id.eq.${s.id},to_state_id.eq.${s.id}`)
       return [s.id, count ?? 0] as const
     }),
@@ -298,7 +301,8 @@ async function countAutoAssignByState(
     states.map(async (s) => {
       const { count } = await supabase
         .from('vehicles')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('auction_auto_state_id', s.id)
       return [s.id, count ?? 0] as const
     }),
@@ -319,7 +323,8 @@ async function countDocumentsByType(
     documentTypes.map(async (d) => {
       const { count } = await supabase
         .from('vehicle_documents')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('document_type_id', d.id)
         .is('deleted_at', null)
       return [d.id, count ?? 0] as const

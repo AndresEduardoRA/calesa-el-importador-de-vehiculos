@@ -63,44 +63,44 @@ export async function getConfigHubMetadata({
     { data: webSettingsRow },
   ] = await Promise.all([
     countOrNull(isOwner, () =>
-      supabase
-        .from('vehicle_states')
-        .select('id', { count: 'exact', head: true }),
+      supabase.from('vehicle_states').select('id', { count: 'exact' }).limit(0),
     ),
     countOrNull(isOwner, () =>
       supabase
         .from('vehicle_state_transitions')
-        .select('id', { count: 'exact', head: true }),
+        .select('id', { count: 'exact' })
+        .limit(0),
     ),
     countOrNull(canReadRoles, () =>
-      supabase.from('roles').select('id', { count: 'exact', head: true }),
+      supabase.from('roles').select('id', { count: 'exact' }).limit(0),
     ),
     countOrNull(canReadRoles, () =>
-      supabase
-        .from('permissions')
-        .select('key', { count: 'exact', head: true }),
+      supabase.from('permissions').select('key', { count: 'exact' }).limit(0),
     ),
     countOrNull(true, () =>
-      supabase.from('profiles').select('id', { count: 'exact', head: true }),
+      supabase.from('profiles').select('id', { count: 'exact' }).limit(0),
     ),
     countOrNull(true, () =>
       supabase
         .from('profiles')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('is_blocked', true),
     ),
     countOrNull(true, () =>
       supabase
         .from('contact_companies')
-        .select('id', { count: 'exact', head: true }),
+        .select('id', { count: 'exact' })
+        .limit(0),
     ),
     countOrNull(true, () =>
-      supabase.from('ports').select('id', { count: 'exact', head: true }),
+      supabase.from('ports').select('id', { count: 'exact' }).limit(0),
     ),
     countOrNull(true, () =>
       supabase
         .from('web_contact_requests')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(0)
         .eq('status', 'unassigned')
         .gte(
           'created_at',

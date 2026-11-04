@@ -28,6 +28,7 @@ function fakeSupabase(
   const from = vi.fn((table: string) => ({
     select: vi.fn(() => {
       const builder = {
+        limit: () => builder,
         eq: () => builder,
         is: () => builder,
         or(expr: string) {

@@ -126,13 +126,15 @@ export async function getAgendaHeaderCounts(
   const [todayResult, weekResult] = await Promise.all([
     supabase
       .from('events_agenda')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .is('deleted_at', null)
       .gte('starts_at', todayStartISO)
       .lt('starts_at', todayEndExclusiveISO),
     supabase
       .from('events_agenda')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .is('deleted_at', null)
       .gte('starts_at', weekStartISO)
       .lt('starts_at', weekEndExclusiveISO),

@@ -107,7 +107,7 @@ export async function getEquipoData(): Promise<EquipoData> {
     }
   }
 
-  // Conteo de "Cartera" acotado por persona (`count: 'exact', head: true`),
+  // Conteo de "Cartera" acotado por persona (`count: 'exact'` + `limit(0)`),
   // no un `.select('advisor_id')` sin límite: el equipo es chico (decenas),
   // así que N conteos en paralelo es proporcional, y evita el riesgo de
   // truncamiento silencioso de PostgREST que tendría un scan completo de
@@ -117,7 +117,8 @@ export async function getEquipoData(): Promise<EquipoData> {
     (users ?? []).map(async (u) => {
       const { count } = await supabase
         .from('lead_advisors')
-        .select('lead_id', { count: 'exact', head: true })
+        .select('lead_id', { count: 'exact' })
+        .limit(0)
         .eq('advisor_id', u.id)
         .is('revoked_at', null)
       return [u.id, count ?? 0] as const

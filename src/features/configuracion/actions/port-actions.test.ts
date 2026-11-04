@@ -36,6 +36,7 @@ function fakeSupabase(counts: Record<string, number>) {
       const call: Call = { table, or: null, eq: null }
       calls.push(call)
       const builder = {
+        limit: () => builder,
         or(expr: string) {
           call.or = expr
           return builder

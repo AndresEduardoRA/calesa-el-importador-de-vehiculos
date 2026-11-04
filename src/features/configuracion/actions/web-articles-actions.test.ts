@@ -53,12 +53,14 @@ function fakeSupabaseForDelete(opts: {
         select: vi.fn(
           (_cols: string, options?: { count?: string; head?: boolean }) => {
             if (options?.count) {
-              return {
+              const counting = {
+                limit: () => counting,
                 or: vi.fn((filter: string) => {
                   orFilters.push(filter)
                   return Promise.resolve({ count: opts.countByFilter(filter) })
                 }),
               }
+              return counting
             }
             return {
               eq: vi.fn(() => ({

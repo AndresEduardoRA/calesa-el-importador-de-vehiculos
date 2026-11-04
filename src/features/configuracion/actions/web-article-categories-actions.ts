@@ -161,7 +161,8 @@ export async function updateWebArticleCategory(id: string, formData: FormData) {
   if (slug !== current.slug) {
     const { count, error: usageError } = await supabase
       .from('web_articles')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .eq('category_id', id)
     if (usageError) {
       return { error: usageError.message }

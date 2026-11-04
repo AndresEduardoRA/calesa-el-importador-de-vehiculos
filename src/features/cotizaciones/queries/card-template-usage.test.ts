@@ -7,7 +7,7 @@ import { createClient as mockedCreateClient } from '@/lib/supabase/server'
 import { getCardTemplateUsage } from './card-template-usage'
 
 /**
- * `getCardTemplateUsage` sólo arma dos `count: 'exact', head: true` —lo que
+ * `getCardTemplateUsage` sólo arma dos `count: 'exact'` + `limit(0)` —lo que
  * cambia entre "publicada v1" y "publicada vN" es el filtro—, así que un
  * cliente falso mínimo alcanza: sin RLS ni docker, el candado real de la
  * papelera es la RESTRICTIVE policy de Postgres (`quotes: fuera de la
@@ -46,6 +46,10 @@ function fakeSupabase(rows: Row[]) {
                 (isPart === 'card_template_version_id.is.null' &&
                   r.card_template_version_id === null),
             )
+            return builder
+          },
+          limit() {
+            // `.limit(0)` no cambia el conteo: PostgREST lo saca del `Content-Range`.
             return builder
           },
           then(resolve: (v: { count: number; error: null }) => unknown) {

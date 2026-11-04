@@ -10,7 +10,7 @@ import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templa
  * necesita decir cuántas hay y cuántas de ésas van a seguir viéndose con la
  * publicada vigente si se emiten hoy.
  *
- * Dos `count: 'exact', head: true` por origen, acotados por construcción (no
+ * Dos `count: 'exact'` + `limit(0)` por origen, acotados por construcción (no
  * traen filas: es la forma recomendada, no la lista de ids de un `.in()` sin
  * cota — CLAUDE.md, «Acotar una query de seguimiento»). Con el cliente que
  * respeta RLS (`createClient`, nunca `createAdminClient`): lo que cuenta es
@@ -36,21 +36,24 @@ export async function getCardTemplateUsage(
 
   const totalQuery = supabase
     .from('quotes')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(0)
     .eq('import_source', source)
 
   const onPublishedQuery =
     published.version === 1
       ? supabase
           .from('quotes')
-          .select('id', { count: 'exact', head: true })
+          .select('id', { count: 'exact' })
+          .limit(0)
           .eq('import_source', source)
           .or(
             `card_template_version_id.eq.${published.id},card_template_version_id.is.null`,
           )
       : supabase
           .from('quotes')
-          .select('id', { count: 'exact', head: true })
+          .select('id', { count: 'exact' })
+          .limit(0)
           .eq('import_source', source)
           .eq('card_template_version_id', published.id)
 

@@ -92,7 +92,8 @@ async function getVehicleCustomsDeclaration(
   const [{ count }, inFullScope, brokerFallback] = await Promise.all([
     supabase
       .from('customs_declaration_vehicles')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(0)
       .eq('declaration_id', declaration.id)
       .is('removed_at', null),
     canWrite

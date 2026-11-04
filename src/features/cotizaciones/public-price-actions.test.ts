@@ -87,14 +87,16 @@ function mockSupabase(over: Partial<Stub> = {}) {
       }
     }
     return {
-      select: (_cols: string, opts?: { count?: string; head?: boolean }) => {
-        if (opts?.head) {
+      select: (_cols: string, opts?: { count?: string }) => {
+        if (opts?.count) {
           return {
-            is: () =>
-              Promise.resolve({
-                count: stub.countError ? null : stub.rows.length,
-                error: stub.countError,
-              }),
+            limit: () => ({
+              is: () =>
+                Promise.resolve({
+                  count: stub.countError ? null : stub.rows.length,
+                  error: stub.countError,
+                }),
+            }),
           }
         }
         return {
