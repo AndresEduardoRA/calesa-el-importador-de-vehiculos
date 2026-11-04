@@ -7255,7 +7255,15 @@ export interface CompraDirectaRow {
   nationalization_usd: number | null
 }
 
-export function readCompraDirecta(title: string): CompraDirectaRow | null {
+/**
+ * La fila guardada de una Compra dealer USA por título. Una pareja 20/40 son DOS filas con el mismo título:
+ * `container` elige cuál (sin él, `limit 1` por contenedor ascendente: la de 20 Tn, la misma que el listado
+ * pone primero).
+ */
+export function readCompraDirecta(
+  title: string,
+  container?: 20 | 40,
+): CompraDirectaRow | null {
   const out = psql(`
     select row_to_json(q) from (
       select import_source, kind, dealer_container, vehicle_id, formula_version_id,
@@ -7267,10 +7275,150 @@ export function readCompraDirecta(title: string): CompraDirectaRow | null {
              computed_tax_total::float8 as computed_tax_total,
              (constants_snapshot->>'policy_manual')::boolean as policy_manual,
              (constants_snapshot->>'nationalization_usd')::float8 as nationalization_usd
-        from quotes where title = '${title.replace(/'/g, "''")}'
+        from quotes
+       where title = '${title.replace(/'/g, "''")}'
+         ${container === undefined ? '' : `and dealer_container = ${container}`}
+       order by dealer_container nulls last, id
+       limit 1
     ) q
   `)
   return out ? (JSON.parse(out) as CompraDirectaRow) : null
+}
+
+// ── La pareja 20/40 de Compra dealer USA, sembrada (e2e/cotizaciones-dealer-pareja-listado.spec.ts) ───────
+//
+// La pantalla no crea parejas hasta P4 (docs/dealer-pareja.md §11): el listado, el drawer, la ficha del lead y el
+// chat se prueban con parejas sembradas por SQL. Una pareja son DOS filas con el mismo `dealer_pair_id`,
+// `created_at`, título, lead y estado, insertadas en UNA sentencia (el trigger diferido las valida al commit).
+// Cada pareja vive en su propia ventana de fechas (años 2031-2032, lejos de lo real) para que los filtros del
+// listado (`creado_desde`/`creado_hasta`) aíslen exactamente lo sembrado.
+
+export const DEALER_PAIR_PREFIX = 'E2E pareja dealer'
+const DEALER_PAIR_CHAT = `${DEALER_PAIR_PREFIX} chat`
+
+const OWNER_ID_SQL = `(select id from profiles where email = 'owner@importadora.bo')`
+
+export interface DealerPairFixture {
+  pairId: string
+  title: string
+  id20: string
+  id40: string
+}
+
+export function seedDealerPair(o: {
+  title: string
+  /** ISO con zona: `2031-06-10T12:00:00Z`. */
+  createdAt: string
+  total20: number
+  total40: number
+  leadId?: string | null
+  status?: 'active' | 'invalid'
+}): DealerPairFixture {
+  const lead = o.leadId ? `'${o.leadId}'` : 'null'
+  const row = (container: 20 | 40, total: number) => `(
+      ${OWNER_ID_SQL}, '${o.createdAt}', '${o.createdAt}', 'dealer', 'preliminary', '${o.status ?? 'active'}',
+      '${o.title.replace(/'/g, "''")}', ${lead}, ${container}, (select pid from p),
+      ${total}, ${total}, ${total * 12.3}, 12.3, 6.97)`
+  const out = psql(`
+    with p as (select gen_random_uuid() as pid),
+    ins as (
+      insert into quotes
+        (created_by, created_at, updated_at, import_source, kind, status, title, lead_id,
+         dealer_container, dealer_pair_id, computed_total_usd, computed_total_usd_blue,
+         computed_total_bob, blue_dollar, official_dollar)
+      values ${row(20, o.total20)}, ${row(40, o.total40)}
+      returning id, dealer_container, dealer_pair_id
+    )
+    select json_build_object(
+      'pairId', (select dealer_pair_id from ins limit 1),
+      'id20', (select id from ins where dealer_container = 20),
+      'id40', (select id from ins where dealer_container = 40))
+  `)
+  return {
+    ...(JSON.parse(out) as Omit<DealerPairFixture, 'title'>),
+    title: o.title,
+  }
+}
+
+/**
+ * `count` dealer SUELTAS (20 Tn, sin pareja) tituladas `<prefijo> 01`, `02`…, la primera en `firstAt` y cada
+ * una `stepSeconds` más vieja que la anterior. Devuelve los títulos, de la más nueva a la más vieja.
+ */
+export function seedDealerSingles(o: {
+  prefix: string
+  count: number
+  firstAt: string
+  stepSeconds?: number
+  leadId?: string | null
+}): string[] {
+  const lead = o.leadId ? `'${o.leadId}'` : 'null'
+  psql(`
+    insert into quotes
+      (created_by, created_at, updated_at, import_source, kind, status, title, lead_id,
+       dealer_container, computed_total_usd, computed_total_usd_blue, computed_total_bob, blue_dollar, official_dollar)
+    select ${OWNER_ID_SQL},
+           timestamptz '${o.firstAt}' - (i * ${o.stepSeconds ?? 1}) * interval '1 second',
+           timestamptz '${o.firstAt}', 'dealer', 'preliminary', 'active',
+           '${o.prefix} ' || lpad((i + 1)::text, 2, '0'), ${lead}, 20,
+           5000 + i, 5000 + i, (5000 + i) * 12.3, 12.3, 6.97
+      from generate_series(0, ${o.count - 1}) i
+  `)
+  return Array.from(
+    { length: o.count },
+    (_, i) => `${o.prefix} ${String(i + 1).padStart(2, '0')}`,
+  )
+}
+
+/** Un lead del dueño para colgarle cotizaciones de la sección (se borra con `cleanupDealerPairs`). */
+export function seedDealerPairLead(suffix: string): string {
+  const phone = `+5917${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`
+  return psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('${DEALER_PAIR_PREFIX} ${suffix}', '${phone}', ${OWNER_ID_SQL})
+    returning id`)
+}
+
+/** Un mensaje de chat que cita la cotización: frena su borrado (FK RESTRICT + el chequeo de `delete_quote`). */
+export function seedChatQuoteRef(quoteId: string): void {
+  psql(`
+    with c as (
+      insert into chat_conversations (kind, name, created_by)
+      values ('group', '${DEALER_PAIR_CHAT}', ${OWNER_ID_SQL})
+      returning id
+    )
+    insert into chat_messages (conversation_id, sender_id, kind, quote_id)
+    select id, ${OWNER_ID_SQL}, 'quote', '${quoteId}' from c
+  `)
+}
+
+export interface DealerPairRow {
+  id: string
+  container: number | null
+  status: string
+}
+
+/** Las filas guardadas de un título (la pareja entera, o ninguna si se borró), la de 20 primero. */
+export function readDealerPairRows(title: string): DealerPairRow[] {
+  const out = psql(`
+    select coalesce(json_agg(row_to_json(q) order by q.container nulls last), '[]'::json) from (
+      select id, dealer_container as container, status
+        from quotes where title = '${title.replace(/'/g, "''")}'
+    ) q
+  `)
+  return JSON.parse(out) as DealerPairRow[]
+}
+
+/** Limpia todo lo de esta sección: mensajes que citan, la conversación, la auditoría, las cotizaciones y los leads. */
+export function cleanupDealerPairs(): void {
+  psql(`
+    delete from chat_messages where quote_id in
+      (select id from quotes where title like '${DEALER_PAIR_PREFIX}%');
+    delete from chat_conversations where name = '${DEALER_PAIR_CHAT}';
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${DEALER_PAIR_PREFIX}%');
+    delete from quotes where title like '${DEALER_PAIR_PREFIX}%';
+    delete from leads where full_name like '${DEALER_PAIR_PREFIX}%';
+  `)
 }
 
 // ── Tarifas de transporte de dealer (el modal de la celda «Transporte») ──────
