@@ -28,8 +28,9 @@
 > `(dealer_pair_id, dealer_container)`, `quotes_check_dealer_pair()` con sus tres `CONSTRAINT TRIGGER` diferidos al commit, `update_dealer_quote_pair`
 > (`PT409`), y las ramas de pareja de `delete_quote` y `set_quote_status`. Usa `dealer_container`, así que va después de
 > `20261030120000_compra_directa_usa.sql`. Un solo `BEGIN … COMMIT` que **no se vuelve a correr** (el `ADD COLUMN` falla la segunda vez).
-> Ninguna pantalla la usa todavía (P1 son los datos): el código del listado de P2 ordena por `dealer_pair_id`, y ése sí exige la migración
-> antes. Código viejo contra la base nueva: no lee las columnas nuevas y sus dealer sueltas cumplen todos los CHECK.
+> El código que la usa exige la migración antes: el listado de P2 ordena por `dealer_pair_id`, y desde **P4** el cotizador crea la pareja con
+> un solo `insert` (que escribe `dealer_pair_id` y `dealer_destination`) y la edita con `update_dealer_quote_pair`. P4 no agrega migración: la
+> caja es la de siempre. Código viejo contra la base nueva: no lee las columnas nuevas y sus dealer sueltas cumplen todos los CHECK.
 >
 > **Un efecto visible para las cuatro rutas, a propósito:** `quotes_set_updated_at` ya no mueve `updated_at` cuando el `UPDATE` sólo tocó
 > contadores o moderación (favorito, reporte, vistas), porque `updated_at` es ahora el token de versión de la edición. Hoy nadie lo lee

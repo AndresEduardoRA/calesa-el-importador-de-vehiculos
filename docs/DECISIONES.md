@@ -13165,4 +13165,38 @@ Bytes por página de listado: ~39 KB (1.956 por fila con sus embeds); no cambian
 
 **Verificado**: `pnpm run lint`, `pnpm typecheck` en 0/0; `pnpm test` 7627 verdes (1 omitido de siempre); los tres specs de trabajo (`compartir-dealer-pareja`, `cotizaciones-dealer-pareja-listado`, `cotizacion-compra-directa`) en verde. **e2e completo: sí**, sobre la app compilada: **404 pasaron, 8 omitidos a propósito** (los casos de escritorio del spec nuevo, que no corren en `movil`), **0 reintentos, 15,8 min** (log propio).
 
-**Pendiente a propósito**: P4 (el cotizador de la pareja y las actions de alta y edición).
+**Pendiente a propósito**: nada (P4, el cotizador de la pareja, está en la entrada siguiente).
+
+## 2026-11-04 — La pareja 20/40 Tn de Compra dealer USA: el cotizador (P4)
+
+**Problema**: la base, el listado y Compartir ya trabajaban con la pareja (P1-P3), pero la pantalla seguía creando UNA dealer con selector de contenedor. P4 cierra el diseño (`dealer-pareja.md` §3, §4, §5, §8): desde `/cotizaciones/nuevo?source=dealer` sólo se crean parejas, el cotizador muestra las dos versiones a la vez y las guarda en una sola operación, y editar cualquiera de las dos abre la pareja y la guarda junta, con control de concurrencia.
+
+**Qué se decidió** (sin migración; USA, China, Oficina y las dealer sueltas ya guardadas no cambian):
+
+- **El motor no cambia.** `computeDealerQuote` no lee el contenedor, así que fees, transferencia, póliza y `constants_snapshot` son iguales en las dos filas y sólo difieren transporte, export y los tres totales. `DealerPairInputs` es `DealerInputs` sin esos tres campos y con uno por contenedor; `dealerPairRows` arma las dos filas sobre `dealerQuoteRow`, y `dealerPairUpdateArgs` los dos jsonb del RPC con las constantes de `dealer-pair-columns.ts` (importadas, no copiadas: el RPC rechaza con `22023` cualquier otra clave). Los dos dorados del Excel salen de entradas distintas: cada uno es su propia pareja y se mira el total de su contenedor.
+- **Un solo hook y un solo componente para los tres modos** (pareja nueva, pareja existente, suelta): `DealerState.container === null` es la pareja. La alternativa —dos componentes— duplicaba unas 500 líneas de celdas compartidas.
+- **Alta**: `saveDealerQuotePair`, un solo `.insert([fila20, fila40])` con la fórmula y la plantilla resueltas **una vez**, y redirige al id de la de 20 Tn por `dealer_container` (no por el orden del `RETURNING`). Reemplaza a `saveDealerQuote`.
+- **Edición**: `updateDealerQuotePair` → `update_dealer_quote_pair`, con el `updated_at` **como string** (un `Date` pierde los microsegundos y cada guardado daría 409). Un `PT409` (`conflictFlag`) vuelve como `conflict: true`; `42501` es «sin permiso» y una pareja borrada «ya no existe», y ninguno se muestra como conflicto (una lectura de existencia sólo en el camino de error). Tras un conflicto «Guardar» queda deshabilitado y «Recargar» hace `router.refresh()`: es el caso (b) de `CLAUDE.md` (el éxito revalida y no refresca).
+- **El editor lee la pareja** con `getDealerPairForEdit` (`.eq('dealer_pair_id', …)`: dos filas, acotado por diseño por el índice único). Es la única lectura que `/editar` suma. `updated_at` **no** entra a `QUOTE_DETAIL_SELECT` ni a `QuoteDetail`: no ensancha el drawer ni el listado. Una pareja que no son exactamente un 20 y un 40 da 404.
+- **Tabla de destinos**: en la pareja la **fila entera** es el botón; llena las dos celdas y guarda `dealer_destination`. Un destino al que le falta un precio queda deshabilitado y dice cuál falta. Editar a mano cualquiera de las dos celdas de transporte borra el destino, en un solo lugar (`update` del hook).
+- **«Cotizar de nuevo» crea siempre una pareja nueva.** `prefillParamsForQuote` recibe la hermana como tercer argumento y los tres llamadores (la tarjeta, el drawer y el historial del lead) se la pasan —ya la tenían—: cero lecturas nuevas. Sobre una pareja lleva los dos transportes, el export y el destino; sobre una suelta, sus valores (el otro contenedor toma los de la fórmula); desde el drawer del lead, sólo título y cliente. El contenedor deja de viajar por URL.
+- **El destino**: se ve en el cotizador y en el desglose del drawer («Transporte · Miami»), y la pestaña Cambios lo llama «Destino del transporte». No sale en la tarjeta ni en Compartir.
+
+**Qué se rompe si sale mal**: un 409 en cada guardado (si el token pierde precisión o si las dos filas difieren), y un «Recargar» que deja el estado viejo. Para lo segundo la `key` del cotizador de una pareja en edición lleva su `updated_at`: sin eso, `useState` —que lee el prefill sólo al montar— conservaría lo que el otro ya pisó. El e2e de las dos pestañas lo fija de punta a punta (conflicto, aviso, «Guardar» deshabilitado, recargar, valores nuevos y guardar de nuevo).
+
+**Lo que apareció** (el recorrido con capturas, a 1280, 1536 y 390 px, como asesor y como admin, corrigió tres cosas que el diseño no veía):
+
+- **Las dos celdas de transporte no caben lado a lado en media columna (`xl`)**: el rótulo se cortaba en «Transporte · …», justo donde se distingue el 20 del 40. Van apiladas a `xl` y lado a lado desde `2xl`.
+- **«Export híbrido / eléctrico · 40 Tn» se cortaba** a 390 px: el rótulo visible es «Export híbrido · 40 Tn»; el switch y el ⚙ conservan el nombre completo.
+- **Los dos totales en media columna no caben** con el total en Bs: van a todo el ancho debajo de las dos columnas. Grúa pasa a ocupar su fila (las dos celdas de transporte van debajo).
+- **El «?» único del diseño** era ambiguo (dentro de una de las dos celdas se lee como su ayuda): es un botón «Elegir destino» junto a la línea «Destino: …».
+- **«Recalcula con la fórmula de la propia cotización (`getFormulaVersionById`)»** (§3.3) es `checkFormulaVersion(links.formula_version_id, 'dealer')` una vez: `computeDealerQuote` no lee la fórmula, todas las constantes llegan en los inputs.
+- **Los fixtures de `cotizacion-compra-directa` asumían una cotización por título**: `readCompraDirecta(title)` seguía devolviendo la de 20 Tn, pero las tarjetas, los totales y el modal de Compartir (que abre en «Las dos») pasaron a ser por contenedor. Se adaptaron `totalCard`, `listCard` y los casos de Compartir, y el modal de tarifas pasó a fila entera. `fillGolden` ya no tiene contenedor: el dorado de 40 Tn (36.000/14.000) es su propia pareja.
+- **`seedDealerSingle`**: una dealer suelta ya no se puede crear por la pantalla, así que el e2e de «una suelta se sigue editando con su selector» la siembra por SQL.
+- Tras «Cotizar de nuevo» desde el drawer el guardado vuelve a la URL de origen (`returnTo`), no a `?quote=` pelado: el helper del e2e acepta las dos.
+
+**Medición** (`scripts/medicion-dealer-pareja-listado.sql`, sección F, 50.000 cotizaciones, como asesor): la lectura del editor es un **Bitmap Index Scan sobre `quotes_dealer_pair_container_key`, 2 filas leídas y devueltas, 3 buffers, 0 filas quitadas por filtro**. Guardar es una sola petición de escritura (el insert en bloque o el RPC).
+
+**Verificado**: `pnpm run lint` y `pnpm typecheck` en 0/0; `pnpm test` 7687 verdes (1 omitido de siempre); los cuatro specs de trabajo y `xcell-solape` en verde. **e2e completo: sí**, sobre la app compilada: **419 pasaron, 23 omitidos a propósito** (los casos de escritorio del spec nuevo y de Compartir, que no corren en `movil`, y los del `movil`, que no corren en escritorio), **0 reintentos, 17,7 min** (log propio); la compilación salió sin warnings. El único `willRetry` del log es un 502 transitorio de la lectura `my_role_context` contra el Supabase local en `transporte-oferta`, que la propia app reintentó: no es un reintento de Playwright.
+
+**Deuda que se anota y no se arregla** (`dealer-pareja.md` §6.7): el tope de 2000 del colapsado (1000 en la práctica) y la consulta del monto del lead sin cota. Tampoco la paginación por OFFSET.

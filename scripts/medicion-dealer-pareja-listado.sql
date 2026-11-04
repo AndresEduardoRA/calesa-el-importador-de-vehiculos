@@ -25,6 +25,9 @@
 --   C. La hidratación de la hermana: `where dealer_pair_id = any(<20 pares de una página>)`.
 --   D. El monto del lead: `where lead_id = any(<40 leads>) order by …`, vieja y nueva.
 --   E. Que el orden nuevo deja a cada pareja contigua y con la de 20 primero (sobre las 50.000 filas).
+--   F. (P4) La lectura que `/cotizaciones/[id]/editar` suma al abrir una pareja: `getDealerPairForEdit`,
+--      `where dealer_pair_id = <uno>` (dos filas: el índice único parcial `quotes_dealer_pair_container_key`
+--      la sostiene). Es la ÚNICA lectura nueva de esa página (docs/dealer-pareja.md §3.4).
 --   Por consulta: nodos, índice, si hubo Seq Scan, `Rows Removed by Filter`, filas leídas de `quotes`
 --   (hijos incluidos), buffers, milisegundos y bytes del JSON de una página.
 --
@@ -174,6 +177,8 @@ select count(*) as parejas_invalidas
 select format('%L', array_agg(pid)) as pares
   from (select distinct dealer_pair_id as pid from public.quotes
          where dealer_pair_id is not null order by 1 limit 20) x \gset
+select format('%L', (select dealer_pair_id from public.quotes where dealer_pair_id is not null
+                       order by md5(dealer_pair_id::text) limit 1)) as un_par \gset
 select format('%L', array_agg(lead_id)) as leads
   from (select lead_id from public.quotes where lead_id is not null
          group by lead_id order by md5(lead_id::text) limit 40) x \gset
@@ -191,6 +196,7 @@ select format('%L', array_agg(lead_id)) as leads
 \set q_colapso   'select q.id, q.vehicle_id, q.created_at from public.quotes q where q.deleted_at is null ' :ord_nueva ' limit 1000'
 \set q_colapso_v 'select q.id, q.vehicle_id, q.created_at from public.quotes q ' :ord_vieja ' limit 1000'
 \set q_hidrata   :cols :embeds ' where q.dealer_pair_id = any(' :pares '::uuid[])'
+\set q_editar   'select q.id, q.dealer_container, q.transport, q.hybrid_export_cost, q.dealer_destination, q.updated_at from public.quotes q where q.dealer_pair_id = ' :un_par '::uuid'
 \set q_monto_v   'select q.lead_id, q.created_at, q.computed_total_usd_blue from public.quotes q where q.lead_id = any(' :leads '::uuid[]) order by q.created_at desc'
 \set q_monto_n   'select q.lead_id, q.created_at, q.computed_total_usd_blue, q.dealer_container, q.id from public.quotes q where q.lead_id = any(' :leads '::uuid[]) ' :ord_nueva
 
@@ -262,6 +268,10 @@ select pg_temp.resumen('D monto VIEJA', :'q_monto_v');
 select pg_temp.resumen('D monto NUEVA', :'q_monto_n');
 select count(*) as filas_que_trae_el_monto from public.quotes q where q.lead_id = any(:leads::uuid[]);
 
+\echo
+\echo --- F. el editor de una pareja: sus dos filas por dealer_pair_id (esperado: Index Scan en quotes_dealer_pair_container_key, 2 filas)
+select pg_temp.resumen('F editar pareja', :'q_editar');
+
 \t off
 \echo
 \echo --- bytes que viajan por página (to_jsonb de la fila con sus embeds)
@@ -300,6 +310,8 @@ explain (analyze, buffers, costs off) :q_pd_nueva;
 explain (analyze, buffers, costs off) :q_hidrata;
 \echo ... D monto NUEVA
 explain (analyze, buffers, costs off) :q_monto_n;
+\echo ... F editar pareja (las dos filas de una pareja)
+explain (analyze, buffers, costs off) :q_editar;
 
 rollback;
 \echo

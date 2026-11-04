@@ -17,7 +17,8 @@ Esto es **diseño**. La parte P1 (los datos, §11) está implementada desde el 2
 (`supabase/migrations/20261104120000_dealer_pareja.sql`); el SQL de los §1, §1.2, §3.3 y §8 es el
 de la migración salvo donde este documento dice lo contrario. La P2 (listado, detalle y ciclo de vida: §6 y §8)
 también, desde el mismo día (`20261104130000_dealer_pareja_listado.sql` y el TypeScript de `/cotizaciones`, el drawer,
-la ficha del lead y el chat). P3 (Compartir) también, desde el mismo día. P4 (el cotizador, las actions de alta y edición) sigue siendo diseño. Todo lo que dice «hoy» se leyó contra
+la ficha del lead y el chat). P3 (Compartir) también, desde el mismo día. P4 (el cotizador, las actions de alta y edición) también: ver el §11 (el §3.2, el §3.3 y el §4 dicen
+lo que se hizo donde difiere del diseño original). Todo lo que dice «hoy» se leyó contra
 `supabase/migrations/` y `src/` el 2026-10-31, sobre `main` en `befb195b`. «esquema» es
 `supabase/migrations/20261007120000_esquema.sql`. Las partes de ejecución están en el §11 y en
 [PLAN.md](PLAN.md).
@@ -233,10 +234,15 @@ valores distintos **y** comprobar una versión esperada. Eso pasa al editar (§3
 - **Sin selector de contenedor** (hoy `index.tsx:304-318`). El encabezado de la sección pasa a «Dos
   versiones: 20 Tn (1 vehículo) y 40 Tn (2 vehículos) · los montos son por vehículo».
 - **Transporte**: una fila con dos celdas, «Transporte · 20 Tn» y «Transporte · 40 Tn», cada una con su
-  ⚙ (`quote_dealer_transport_20` / `_40`), y un solo «?» que abre la tabla de destinos (§4).
-- **Export híbrido**: un switch y dos celdas (⚙ `quote_dealer_hybrid_export_20` / `_40`), §5.
+  ⚙ (`quote_dealer_transport_20` / `_40`), y **un solo «Elegir destino»** que abre la tabla de destinos (§4). _Corrección al implementarlo_:
+  el diseño decía «un solo «?»», pero un «?» dentro de una de las dos celdas se lee como ayuda de esa celda; es un botón aparte, junto a la
+  línea «Destino: …». Y las dos celdas van **apiladas a `xl`** (en media columna el rótulo se cortaba en «Transporte · …», justo donde se
+  distingue el 20 del 40) y lado a lado desde `2xl` y entre `sm` y `xl`.
+- **Export híbrido**: un switch y dos celdas (⚙ `quote_dealer_hybrid_export_20` / `_40`), §5. El rótulo visible es «Export híbrido · 20 Tn»
+  (el largo, «Export híbrido / eléctrico · 20 Tn», se cortaba a 390 px); el ⚙ y el switch conservan el nombre completo.
 - **Totales**: dos tarjetas de total lado a lado, «20 Tn · 1 vehículo» y «40 Tn · 2 vehículos»;
-  apiladas en teléfono.
+  apiladas en teléfono. _Corrección_: van **a todo el ancho debajo de las dos columnas**, no en la columna izquierda: en media columna
+  (`xl`) dos tarjetas con el total en Bs no caben.
 - **«Vista previa»** muestra las dos tarjetas.
 - **Sin pestañas**: sólo difieren dos celdas, y una pestaña escondería uno de los dos totales, que es
   justo lo que el asesor compara.
@@ -282,8 +288,10 @@ Del lado de la aplicación:
 
 - El editor lee `updated_at` de las dos y lo pasa **como string**: un `Date` de JavaScript pierde los
   microsegundos y cada guardado volvería con 409.
-- La action recalcula con la fórmula de la propia cotización (`getFormulaVersionById`, como el Editar
-  de hoy) y vuelve a fijar la plantilla publicada en las dos.
+- La action recalcula con la fórmula de la propia cotización y vuelve a fijar la plantilla publicada en las dos. _Precisión_: «con la
+  fórmula de la propia cotización» es `checkFormulaVersion(links.formula_version_id, 'dealer')` (que llama a `getFormulaVersionById`)
+  **una vez**, con el `formula_version_id` que trae el editor, como el Editar de hoy; `computeDealerQuote` no lee la fórmula, todas las
+  constantes llegan en los inputs.
 - Un `PT409` se reconoce con `conflictFlag` (`src/lib/db-conflict.ts`): «Alguien guardó esta
   cotización mientras la editabas», con «Recargar» (el `router.refresh()` de ese camino de error es el
   caso (b) de `CLAUDE.md`). El camino de éxito revalida y no refresca.
@@ -292,7 +300,11 @@ Del lado de la aplicación:
 
 - `/cotizaciones/<id>/editar` con el id de cualquiera de las dos lee la pareja por `dealer_pair_id`
   (dos filas, acotado por diseño, anotado junto a la query) y abre **el cotizador de la pareja**. El
-  `returnTo` no cambia.
+  `returnTo` no cambia. _Hecho así_: la lectura es `getDealerPairForEdit` (`DEALER_PAIR_EDIT_SELECT`: contenedor, transporte, export,
+  destino y `updated_at`), una consulta aparte que corre junto a las de la página; `updated_at` **no** entra a `QUOTE_DETAIL_SELECT` ni a
+  `QuoteDetail` (no ensancha el drawer ni el listado). Una pareja que no son exactamente un 20 y un 40 da 404. El cotizador de una pareja en
+  edición se remonta cuando cambia su `updated_at` (la `key` de `NewQuoteSwitcher`): sin eso, «Recargar» tras un 409 dejaría el estado local
+  viejo.
 - Un `PATCH` directo por la API que cambie una columna compartida en una sola fila muere en el commit
   con `23514`. Cambiar el contenedor o la pareja, también. Una por contenedor (transporte de la de 20
   sola) pasa, igual que hoy cualquier PATCH directo puede escribir montos: no es un agujero nuevo.
@@ -317,7 +329,9 @@ desaparece de la pantalla: desde `/cotizaciones/nuevo?source=dealer` sólo se cr
   mientras los montos son los de esa fila.
 - El motivo de la parte anterior para no recordarlo —reponer el destino al cambiar de contenedor
   (`DECISIONES.md`, 2026-10-31)— desaparece con el selector.
-- Se ve en el cotizador (junto a las celdas) y en el desglose del drawer («Transporte · Miami»).
+- Se ve en el cotizador (junto a las celdas) y en el desglose del drawer («Transporte · Miami»). _Hecho así_: `dealer_destination` entra a
+  `QUOTE_BASE_COLUMNS` y al `Pick` de `QuoteWithLinks`, y `dealerAppraisalSections` lo rotula; la pestaña Cambios lo llama «Destino del
+  transporte».
 
 > **PREGUNTA PARA EL USUARIO** — ¿el destino sale también en la tarjeta o en el texto de Compartir?
 > **Recomendación: no** por ahora; la tarjeta sigue al Excel, que no lo muestra. Agregarlo después es
@@ -621,7 +635,7 @@ _Hecho el 2026-11-04._ Lo que apareció al implementarlo (detalle en [DECISIONES
   prueba además una pareja real, con las mismas entradas.
 - Abrir desde la de 40 arranca en «Las dos» con la de 20 arriba; `/compartir/[id]` y su enlace siguen con la abierta.
 
-### P4 · El cotizador de la pareja
+### P4 · El cotizador de la pareja — hecha el 2026-11-04
 
 Celdas gemelas, un switch, dos totales, vista previa doble y sin selector (§3.2); la tabla de destinos
 que llena las dos y guarda el destino (§4); `saveDealerQuotePair` (insert en bloque) y
@@ -642,3 +656,15 @@ _Terminado_: **`e2e/cotizacion-dealer-pareja.spec.ts`**:
 
 `e2e/cotizacion-compra-directa.spec.ts` se adapta: el alta ya no tiene selector, y las tarjetas con el
 mismo título se distinguen por contenedor.
+
+_Hecho el 2026-11-04._ Lo que apareció al implementarlo (detalle en [DECISIONES.md](DECISIONES.md), 2026-11-04 · P4):
+
+- **Un solo hook y un solo componente para los tres modos** (pareja nueva, pareja existente, suelta): `DealerState.container === null` es la
+  pareja. Evita duplicar ~500 líneas de celdas compartidas; el discriminador lo cuida el typecheck (`strict`).
+- **`updated_at` no entra a `QuoteDetail`** (§3.4): una consulta aparte de dos filas (`getDealerPairForEdit`) lo trae, junto con el otro
+  transporte, el otro export y el destino.
+- **«Cotizar de nuevo» necesita la hermana**: `prefillParamsForQuote` recibe la otra mitad como tercer argumento y la tarjeta, el drawer y el
+  historial del lead se la pasan (ya la tenían); el contenedor deja de viajar por URL.
+- **Tres correcciones de pantalla** (§3.2): las celdas gemelas apiladas a `xl`, el rótulo corto «Export híbrido · 20 Tn», los totales a todo el
+  ancho. Las vio el recorrido con capturas (1280, 1536 y 390 px, asesor y admin), no el e2e.
+- **El destino sale en el desglose del drawer** (§4), con `dealer_destination` en `QuoteWithLinks`.
