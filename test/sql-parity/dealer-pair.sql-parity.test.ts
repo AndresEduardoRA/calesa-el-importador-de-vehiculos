@@ -142,6 +142,26 @@ describe('el esquema de la pareja', () => {
     )
   })
 
+  it('el índice del listado va en el mismo sentido que el ORDER BY de /cotizaciones y es parcial', () => {
+    // Si el sentido de una clave cambia, el planificador agrega un Incremental Sort y la página 1 vuelve a leer de más.
+    // El ORDER BY de la aplicación vive en queries/quote-list-order.ts; su test fija las mismas cuatro claves.
+    expect(dealerPairProbe().catalog.listOrderIndex).toBe(
+      'CREATE INDEX quotes_list_order_idx ON public.quotes USING btree (created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC) WHERE (deleted_at IS NULL)',
+    )
+  })
+
+  it('quotes_check_dealer_pair no tiene EXECUTE para authenticated ni anon, y el chequeo corre igual', () => {
+    const { catalog, cases } = dealerPairProbe()
+    expect(catalog.checkFnExecute).toEqual({
+      authenticated: false,
+      anon: false,
+    })
+    // Los casos de la sonda escriben como `authenticated` (set local role): si el diferido necesitara el EXECUTE,
+    // el alta en bloque fallaría con 42501 y la sola fila no caería con 23514.
+    expect(cases['insert/block']?.sqlstate).toBeNull()
+    expect(cases['insert/single']?.sqlstate).toBe('23514')
+  })
+
   it('no hay FK de dealer_pair_id: nada que clasificar en la papelera', () => {
     const sql = readMigration(FILE)
       .split('\n')
@@ -327,6 +347,18 @@ describe('update_dealer_quote_pair', () => {
     )
     expect(sql).toMatch(
       /REVOKE ALL ON FUNCTION public\.quotes_check_dealer_pair\(\) FROM anon;/,
+    )
+  })
+})
+
+describe('la migración del listado (P2)', () => {
+  it('el REVOKE a authenticated y el índice están en 20261104130000 con la función nombrada completa', () => {
+    const sql = readMigration('20261104130000_dealer_pareja_listado.sql')
+    expect(sql).toMatch(
+      /REVOKE ALL ON FUNCTION public\.quotes_check_dealer_pair\(\) FROM authenticated;/,
+    )
+    expect(sql).toMatch(
+      /CREATE INDEX quotes_list_order_idx ON public\.quotes\s+\(created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC\)\s+WHERE deleted_at IS NULL;/,
     )
   })
 })

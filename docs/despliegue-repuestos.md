@@ -48,6 +48,26 @@
 >
 > Rollback: al pie de la cabecera de la migración. Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`dealer-pareja.md`](dealer-pareja.md).
 
+> **⚠ El listado de la pareja (2026-11-04, P2): una segunda migración, también ANTES del código.**
+> `20261104130000_dealer_pareja_listado.sql` — el índice parcial `quotes_list_order_idx` (`created_at desc, dealer_pair_id desc nulls last,
+dealer_container, id desc where deleted_at is null`) que sostiene el orden de `/cotizaciones`, y el `REVOKE … quotes_check_dealer_pair() FROM
+authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_pair_id`). Un `BEGIN … COMMIT` con un `CREATE INDEX` que no es
+> `CONCURRENTLY` (no puede): toma un bloqueo de escritura sobre `quotes` mientras se construye, que con las cotizaciones de hoy son milisegundos.
+> Código viejo contra la base nueva: no usa el índice ni la función.
+>
+> Comprobación de sólo lectura, después de aplicarla:
+>
+> ```sql
+> select indexdef from pg_indexes where indexname = 'quotes_list_order_idx';
+> -- esperado: ... (created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC) WHERE (deleted_at IS NULL)
+> select has_function_privilege('authenticated', 'public.quotes_check_dealer_pair()', 'execute') as authenticated,
+>        has_function_privilege('anon', 'public.quotes_check_dealer_pair()', 'execute') as anon;
+> -- esperado: authenticated = f, anon = f
+> ```
+>
+> Rollback: `DROP INDEX public.quotes_list_order_idx;` y `GRANT EXECUTE ON FUNCTION public.quotes_check_dealer_pair() TO authenticated;`.
+> Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04.
+
 > **⚠ P4 «Sacar de la papelera y reintentar» (2026-10-31): una migración nueva, ANTES del código.**
 > `20261031120000_papelera_en_el_cotizador.sql` — dos índices parciales sobre las filas de la papelera, `vehicle_trash_lookup`
 > (DEFINER de sólo lectura, sin `EXECUTE` para `anon`) y `trash_restore_preview` redefinida (bloquea el listado repetido y dice qué

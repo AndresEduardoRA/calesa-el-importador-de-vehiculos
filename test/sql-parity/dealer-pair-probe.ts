@@ -103,6 +103,14 @@ export interface DealerPairProbeSnapshot {
     >
     /** `pg_indexes.indexdef` del índice único de la pareja. */
     uniqueIndex: string | null
+    /** `pg_indexes.indexdef` del índice del orden de `/cotizaciones` (P2, 20261104130000). */
+    listOrderIndex: string | null
+    /**
+     * ¿Puede `authenticated` / `anon` ejecutar la función de trigger? (P2: `authenticated`
+     * ya no; el chequeo diferido corre igual, y lo prueban los casos de arriba, que escriben
+     * como `authenticated`.)
+     */
+    checkFnExecute: { authenticated: boolean; anon: boolean }
   }
 }
 
@@ -521,7 +529,11 @@ begin
       'triggerFlags', (select coalesce(jsonb_object_agg(t.tgname, jsonb_build_object(
                          'deferrable', t.tgdeferrable, 'initiallyDeferred', t.tginitdeferred, 'internal', t.tgisinternal)), '{}'::jsonb)
                          from pg_trigger t where t.tgrelid = 'public.quotes'::regclass and t.tgname like 'trg_quotes_dealer_pair_%'),
-      'uniqueIndex', (select indexdef from pg_indexes where schemaname = 'public' and indexname = 'quotes_dealer_pair_container_key'))));
+      'uniqueIndex', (select indexdef from pg_indexes where schemaname = 'public' and indexname = 'quotes_dealer_pair_container_key'),
+      'listOrderIndex', (select indexdef from pg_indexes where schemaname = 'public' and indexname = 'quotes_list_order_idx'),
+      'checkFnExecute', jsonb_build_object(
+        'authenticated', has_function_privilege('authenticated', 'public.quotes_check_dealer_pair()', 'execute'),
+        'anon', has_function_privilege('anon', 'public.quotes_check_dealer_pair()', 'execute')))));
 end
 $sonda$;
 

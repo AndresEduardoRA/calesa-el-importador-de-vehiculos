@@ -223,6 +223,7 @@ describe('la migración', () => {
       '20261031130000_mensaje_preventa_compra_dealer.sql',
       '20261031140000_transporte_dealer_tarifas.sql',
       '20261104120000_dealer_pareja.sql',
+      '20261104130000_dealer_pareja_listado.sql',
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

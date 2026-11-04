@@ -926,7 +926,7 @@ begin
       ('stamp_part_quote_config_row', 'trigger de part_logistics_brackets y part_type_box_rates (created_by/updated_by); no es una RPC'),
       ('enforce_part_logistics_bracket_overlap', 'trigger de part_logistics_brackets (el solape de tramos con el tramo nombrado); no es una RPC'),
       -- Pareja 20/40 de Compra dealer USA (20261104120000): el chequeo «0 o 2 filas iguales» al commit.
-      -- Trigger diferido SECURITY DEFINER sobre quotes; no es una RPC.
+      -- Trigger diferido SECURITY DEFINER sobre quotes; no es una RPC. 20261104130000 le revocó EXECUTE a authenticated.
       ('quotes_check_dealer_pair', 'trigger diferido de quotes (la pareja dealer tiene 0 o 2 filas iguales); no es una RPC')
     ) v(fn, note) order by v.fn
   loop

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:5ee85448beb3eedf1a1cdc2f65a6ee5a5d12b24d5b0abf64c8a1b3a892fb0dac",
+  "migrationsDigest": "sha256:2cd49c9d7e644a23cdb108d13fc43ffbb1abafbe63a380999137ed5f25137bde",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -30,7 +30,8 @@
     "20261031120000_papelera_en_el_cotizador.sql",
     "20261031130000_mensaje_preventa_compra_dealer.sql",
     "20261031140000_transporte_dealer_tarifas.sql",
-    "20261104120000_dealer_pareja.sql"
+    "20261104120000_dealer_pareja.sql",
+    "20261104130000_dealer_pareja_listado.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -33295,7 +33296,12 @@
           "deferrable": true,
           "initiallyDeferred": true
         }
-      }
+      },
+      "checkFnExecute": {
+        "anon": false,
+        "authenticated": false
+      },
+      "listOrderIndex": "CREATE INDEX quotes_list_order_idx ON public.quotes USING btree (created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC) WHERE (deleted_at IS NULL)"
     },
     "origins": {
       "usa": {

@@ -3044,7 +3044,7 @@ internal_rpc,authenticated,notify_duplicate_lead_attempt,execute_priv,revoked,-,
 internal_rpc,authenticated,notify_stalled_logistics_vehicles,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_vehicle_state_change,execute_priv,revoked,-,-,-,fan-out de notificaciones
 internal_rpc,authenticated,process_ended_auctions,execute_priv,revoked,-,-,-,trabajo de pg_cron
-internal_rpc,authenticated,quotes_check_dealer_pair,execute_priv,granted,-,-,-,trigger diferido de quotes (la pareja dealer tiene 0 o 2 filas iguales); no es una RPC
+internal_rpc,authenticated,quotes_check_dealer_pair,execute_priv,revoked,-,-,-,trigger diferido de quotes (la pareja dealer tiene 0 o 2 filas iguales); no es una RPC
 internal_rpc,authenticated,seed_default_pipeline,execute_priv,revoked,-,-,-,ayudante de alta de perfil
 internal_rpc,authenticated,stamp_china_unit_document,execute_priv,revoked,-,-,-,trigger de china_unit_documents (uploaded_by y reviewed_by con auth.uid()); no es una RPC
 internal_rpc,authenticated,stamp_part_quote_config_row,execute_priv,revoked,-,-,-,trigger de part_logistics_brackets y part_type_box_rates (created_by/updated_by); no es una RPC
