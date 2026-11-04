@@ -797,6 +797,13 @@ ids.
 - **«Archivadas» es un filtro de pantalla, no una frontera.** La lectura es `USING (true)`: cualquiera con sesión puede pedir las
   archivadas por la API. No hay un rol en la RPC (el `get_my_role()` de `search_catalog_vehicles` es un candado de papel sobre una tabla
   que se lee entera). Se dice así en el comentario de la función.
+- **`SET plan_cache_mode TO 'force_custom_plan'` en la función** (agregado al medir D1). Los dos puntos de arriba protegen el índice **del orden**;
+  el del **trigrama** lo pierde igual: con el término como parámetro, el plan genérico no puede usar el GIN (la selectividad de un `LIKE`
+  con parámetro es un valor por defecto) y elige el índice de orden con el término como filtro. Medido a 50.000 fichas con la RPC entera
+  en una misma sesión: un VIN parcial tarda 1,4 ms las cinco primeras llamadas y **~28 ms desde la sexta**, leyendo las 44.939 activas.
+  Con el plan a medida siempre, cada llamada ve su término literal y usa el GIN (1,4 ms las doce). El costo: un término común pasa de
+  0,3 ms (orden + filtro, para en 12) a 3,4 ms (lee todas las coincidencias). Se eligió la garantía del peor caso. Resultados en
+  `DECISIONES.md`, 2026-11-04.
 - **Piso de 3 letras** (hecho 14): con 1 o 2 la RPC devuelve nada y la pantalla ni consulta.
 - **El tope de página, en un solo punto**: `DEALER_VEHICLES_MAX_PAGE = 50` en `features/catalogo/lib/dealer-vehicle-limits.ts`, que
   vive en la RPC como `least(…, 50)`; un test de paridad lee el literal del cuerpo de la función y lo compara con la constante. El
@@ -833,6 +840,12 @@ ausente. El criterio estricto se exige a la lista.
    ficha con cotizaciones (el chequeo de la FK por el mismo índice) y `storage_object_refcount('dealer', path)` (Index Scan sobre
    `idx_dealer_vehicle_images_path`).
 6. **No hay relleno** (ningún dato existente se migra), así que la regla 5 de `escala.md` §3 no aplica.
+
+**Hecha en D1** (2026-11-04, 50.000 fichas, 150.000 fotos, 5.000 parejas): la lista lee 12 para devolver 12 (Index Scan, `Rows Removed by Filter`
+0, 58-66 buffers) en cualquier posición del cursor y con los dos planes; la búsqueda usa el GIN (VIN parcial 1 fila / 253 buffers / 1,2 ms,
+ausente 0,4 ms, «toyota» 2.237 coincidencias / 3,4 ms); la forma de China sobre las mismas filas hacía Seq Scan de 50.000 (137 ms). Encontró
+500 de 500 fichas de la muestra. El plan genérico de la búsqueda **no** servía y se fijó el plan a medida (arriba). Detalle, planes y
+matices en [`DECISIONES.md`](DECISIONES.md).
 
 **Fotos.** Preset: `compressImage` con sus valores de hoy (1280 px, WebP 0,72), aplicado a **fotos** y nunca a documentos
 (`CLAUDE.md`, «Imágenes subidas»). Tope de 12 por ficha (§2). El objeto se nombra por hash de contenido (`uploadImageByHash`): dos
