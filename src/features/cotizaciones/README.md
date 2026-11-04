@@ -605,6 +605,29 @@ total Bs        = lado EE. UU. × TCP + nacionalización × TCO
 total USD       = total Bs / TCP, redondeado a dólar entero (el Excel)
 ```
 
+**El tipo de vehículo** (`constants_snapshot.vehicle_type`: el mismo campo y los mismos cuatro valores
+que USA —`moto`, `auto`, `usa_chile`, `hybrid`—, sin columna ni migración; las dos filas de la pareja lo
+comparten porque el trigger `quotes_check_dealer_pair` ya compara el snapshot entero). Es la pareja de pills
+de USA (`components/vehicle-type-pills.tsx`, reglas puras en `lib/vehicle-type.ts`) y lo aplica el
+**motor**, no la pantalla (`effectiveDealerInputs`, que corren `computeDealerQuote` y `dealerQuoteRow`):
+la pantalla, las columnas, el snapshot, la tarjeta, Compartir y la tasación no pueden divergir.
+
+| Tipo                          | Documentación | Export híbrido | Factor DP        | Valor tabla · póliza · GA/IVA/ICE                        |
+| ----------------------------- | ------------- | -------------- | ---------------- | -------------------------------------------------------- |
+| Moto                          | 0             | 0              | tabla `usa_moto` | como siempre                                             |
+| Auto Gasolina (el de partida) | sí            | 0              | tabla `usa`      | como siempre                                             |
+| USA → Chile                   | 0             | 0              | 0                | todo en 0, nacionalización 0 (la póliza manual no manda) |
+| Híbrido / Eléctrico           | sí            | sí             | tabla `usa`      | como siempre                                             |
+
+Elegir una pill (`dealerVehicleTypeChange`, el `selectVehicleType` de USA en una función pura) traslada el
+factor DP por año entre las dos tablas y repone documentación y export a los de la fórmula; abrir una
+cotización guardada no la corre. **Una dealer anterior al tipo** se lee con uno deducido de su export: con
+export, Híbrido / Eléctrico; sin él (`hybrid_export_removed`), Auto Gasolina (`storedDealerVehicleType`);
+nunca Moto ni USA → Chile, así que abrirla y guardarla sin tocar nada no mueve un monto. **USA → Chile** guarda
+en 0 el valor tabla, el DP, GA/IVA/ICE y la póliza; «Cotizar de nuevo» y Editar **no los llevan** (el tipo
+sí), así que reabre con la fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa.
+`docs/DECISIONES.md`, 2026-11-04, «El tipo de vehículo de Compra dealer USA».
+
 Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 pies, dealer 65.000, póliza
 23.000 → **109.600**; 40 pies, dealer 36.000, póliza 14.000 → **63.460**. Los fijan
 `build-quote-dealer.test.ts`, `verify:formulas` y el e2e.
@@ -619,8 +642,9 @@ híbrido, comisión, documentación); la garantía de participación queda en 0.
 **póliza manual** las columnas de impuestos (`computed_cif`/`computed_tax_*`/
 `computed_policy`) quedan en `NULL`: nadie tiene que sumar impuestos que no se
 cobraron. `constants_snapshot` lleva las constantes de la póliza,
-`nationalization_usd`, y `policy_manual: true` / `hybrid_export_removed: true`
-sólo cuando aplican (patrón China). La columna propia es `dealer_container`
+`nationalization_usd`, `vehicle_type` y `policy_manual: true` /
+`hybrid_export_removed: true` sólo cuando aplican (patrón China; el segundo, con cualquier tipo
+que no sea Híbrido / Eléctrico). La columna propia es `dealer_container`
 (20 | 40).
 
 **La base lo garantiza.** `quotes_dealer_preventa_chk` (preventa, con
@@ -686,12 +710,12 @@ trae los dos precios con nombre.
 frente a `usa/components/quote/index.tsx`), para que quien cotiza en los dos encuentre cada celda
 en el mismo sitio: título y el encabezado de las dos versiones (o el selector de contenedor, en una suelta) arriba; dos columnas `xl:grid-cols-2` —a la izquierda los dos
 dólares (`lg:grid-cols-2`), el valor tabla y el factor DP, y en una suelta la tarjeta de total abajo; a la derecha
-precio del dealer, fee, transferencia, una grilla `sm:grid-cols-2` (grúa, el transporte —dos celdas en la pareja— y, a todo el ancho,
-comisión, documentación y el export híbrido, que lleva un switch como «Cuenta especial USA»: arranca apagado y las celdas quedan deshabilitadas; al encenderlo cada celda carga el valor de su contenedor, al apagarlo vuelven a `null`; en celular, una columna) y la póliza—; en la pareja, los dos totales a todo el ancho debajo de las dos columnas; GA/IVA/ICE a todo el ancho en una fila
+precio del dealer, fee, transferencia, las **pills del tipo de vehículo** (las de USA, arriba de «Grúa»), una grilla `sm:grid-cols-2` (grúa, el transporte —dos celdas en la pareja— y, a todo el ancho,
+comisión, documentación y el export híbrido, cuyas celdas sólo se habilitan con Híbrido / Eléctrico —sin switch—; en celular, una columna) y la póliza—; en la pareja, los dos totales a todo el ancho debajo de las dos columnas; GA/IVA/ICE a todo el ancho en una fila
 (`lg:grid-cols-3`, en el orden de USA: IVA · GA · ICE) y, debajo, el botón **«avanzado»**
 (`AdvancedDealerConfig`), con el total sólo en pantallas chicas. Lo que no se parece es a propósito:
 `QuoteTitleField` + selector de contenedor donde USA tiene «publicar vehículo», `PolicyCell` (póliza
-manual) donde USA tiene «Póliza (USD)», y ni Invoice/Oficina, tipo de vehículo, garantía de
+manual) donde USA tiene «Póliza (USD)», y ni Invoice/Oficina, garantía de
 participación ni cuenta especial USA. Los colores de las celdas son los de la tarjeta de dealer.
 
 **«Avanzado» es una sección por origen, no un componente compartido.** USA (`AdvancedConfigSection`),
@@ -734,7 +758,7 @@ v1 de Oficina y se cayó el cotizador entero.
   `lookup` sobre `container` («1 VEHÍCULO CONTENEDOR DE 20 PIES» / «2 VEHÍCULOS
   CONTENEDOR DE 40 PIES»); el banner de abajo lleva el título del asesor; los nueve rubros con su descripción, paralelo 2 días ·
   paralelo 7 días · oficial 4 meses (aprox.), `TOTAL DÓLARES (APROX.)` y la nota.
-  El export híbrido quitado no deja fila (`show_hybrid_export`). Sus variables
+  El export híbrido sin el tipo Híbrido / Eléctrico no deja fila (`show_hybrid_export`: `vehicle_type === 'hybrid'`). Sus variables
   (22) están en `lib/card-variables/dealer.ts`, espejo de `validate_quote_card_definition`.
   `dealerCardParamsFromQuote` es el único lugar que lee las columnas para la
   tarjeta: de ahí salen el contexto de la plantilla, los grupos de
@@ -768,8 +792,8 @@ v1 de Oficina y se cayó el cotizador entero.
 - **«Cotizar de nuevo» y Editar** (`dealer/lib/dealer-prefill.ts`). Viajan los
   montos que se guardaron —incluidas las constantes de la póliza del snapshot,
   no las de hoy—, el transporte y el export por contenedor (`transport_20/40`,
-  `hybrid_export_20/40`), el destino (`destination`), el export quitado
-  (`hybrid_export_removed`) y la póliza manual (`policy_manual_usd`); no hay
+  `hybrid_export_20/40`), el destino (`destination`), el tipo de vehículo
+  (`vehicle_type`; en una anterior al tipo, el que deduce su export) y la póliza manual (`policy_manual_usd`); no hay
   `kind` ni `invoice_*`. «Cotizar de nuevo» **crea siempre una pareja nueva**:
   sobre una pareja lleva los dos lados, sobre una suelta el suyo (el otro
   contenedor toma el de la fórmula). Editar monta el cotizador de dealer con SU
@@ -856,7 +880,7 @@ Todo TypeScript: sin migración (el RPC, los triggers y las listas de columnas s
 
 - **El estado** (`dealer/types.ts`, `lib/build-quote-dealer.ts`). `DealerInputs` (el motor de UN contenedor) no cambia.
   `DealerPairInputs` es lo mismo sin `container`, `transport` ni `hybrid_export_cost`, con `transport_20/40` y
-  `hybrid_export_20/40` (los dos `null` = el switch apagado: es **uno solo** para la pareja). `DealerState.container === null` es la
+  `hybrid_export_20/40` (los dos `null` = sin export, que lo decide el tipo de vehículo: es **uno solo** para la pareja). `DealerState.container === null` es la
   pareja; con valor, una suelta con su selector (sólo al editar). Un solo hook (`useDealerQuote`) y un solo componente cubren los tres
   modos: pareja nueva, pareja existente (`prefill.pair`) y suelta.
 - **Las funciones puras** (con test): `dealerInputsOf(pair, c)` baja la pareja al motor de un contenedor; `dealerPairRows` arma las
@@ -879,7 +903,7 @@ Todo TypeScript: sin migración (el RPC, los triggers y las listas de columnas s
   pareja borrada es «ya no existe»; ninguno se muestra como conflicto.
 - **La pantalla**. Sin selector de contenedor; el encabezado dice «Dos versiones: 20 pies (1 vehículo) y 40 pies (2 vehículos) · los montos son
   por vehículo». Transporte: una celda por contenedor, cada una con su ⚙ (`quote_dealer_transport_20/40`), y un solo «Elegir destino». Export
-  híbrido: un switch y dos celdas. Las dos celdas van apiladas a `xl` (en media columna el rótulo se cortaba justo en el «20/40 pies») y lado a
+  híbrido: dos celdas, habilitadas sólo con el tipo Híbrido / Eléctrico (antes, un switch). Las dos celdas van apiladas a `xl` (en media columna el rótulo se cortaba justo en el «20/40 pies») y lado a
   lado desde `2xl`. Dos totales («20 pies · 1 vehículo», «40 pies · 2 vehículos»), lado a lado y apilados en el teléfono; «Vista previa» muestra
   las dos tarjetas.
 - **El destino** (`dealer_destination`, texto: foto del nombre, sin FK). Elegir una fila de la tabla llena las dos celdas y lo guarda;

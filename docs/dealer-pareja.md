@@ -339,6 +339,10 @@ desaparece de la pantalla: desde `/cotizaciones/nuevo?source=dealer` sólo se cr
 
 ## 5. Export híbrido
 
+> **Reemplazado el 2026-11-04** por el tipo de vehículo (`constants_snapshot.vehicle_type`, las pills de USA): el export
+> sólo cuenta con Híbrido / Eléctrico, y sigue siendo uno solo para la pareja. Lo de abajo es el diseño original, que se
+> conserva como registro (`docs/DECISIONES.md`, «El tipo de vehículo de Compra dealer USA»).
+
 Un switch para la pareja:
 
 - **Apagado**: las dos sin export, con `hybrid_export_removed: true` en los dos `constants_snapshot`.
