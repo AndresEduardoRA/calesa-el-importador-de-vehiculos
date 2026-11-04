@@ -305,7 +305,7 @@ export function DealerCatalogClient({
         )
       ) : (
         <>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-6">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-6">
             {rows.map((v) => (
               <DealerVehicleCard
                 key={v.id}

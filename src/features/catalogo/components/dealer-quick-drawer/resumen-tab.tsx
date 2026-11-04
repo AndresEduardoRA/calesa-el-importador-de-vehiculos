@@ -1,6 +1,6 @@
 'use client'
 
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, ImageOff } from 'lucide-react'
 import { fmtDate, fmtUsd } from '@/lib/utils'
 import { dealerTypeLabel } from '@/features/catalogo/components/dealer-vehicle-card'
 import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
@@ -31,7 +31,7 @@ export function ResumenTab({ detail }: { detail: DealerVehicleDetail }) {
   return (
     <div className="space-y-4">
       <div className="aspect-video overflow-hidden rounded-lg bg-(--color-surface-2)">
-        {cover && (
+        {cover ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={cover}
@@ -39,6 +39,10 @@ export function ResumenTab({ detail }: { detail: DealerVehicleDetail }) {
             decoding="async"
             className="h-full w-full object-cover"
           />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-(--color-ink-faint)">
+            <ImageOff size={28} />
+          </span>
         )}
       </div>
 
