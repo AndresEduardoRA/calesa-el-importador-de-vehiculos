@@ -57,6 +57,7 @@ import { CambiosTab } from './cambios-tab'
 import { ComprobantesTab } from './comprobantes-tab'
 import { ModeracionTab } from './moderacion-tab'
 import { QuoteQuickDrawerFooter } from './quote-quick-drawer-footer'
+import { QuotePairSwitch } from './quote-pair-switch'
 
 const NO_CHINA_ACCESS: QuoteChinaAccess = { canRead: false, canWrite: false }
 
@@ -96,6 +97,13 @@ export interface QuoteQuickDrawerBodyProps {
    * no lo pasan se ven exactamente como siempre.
    */
   chinaAccess?: QuoteChinaAccess | undefined
+  /**
+   * La otra versión de la pareja dealer 20/40 de esta cotización, si la superficie la tiene (la página del listado,
+   * la ficha del lead o el chat se la pasan). Con ella aparece el selector «20 Tn | 40 Tn» arriba de las tabs.
+   */
+  pairSibling?: QuoteDetail | null | undefined
+  /** Pasa a la otra versión de la pareja; quien monta el drawer cambia la cotización abierta. */
+  onSelectPair?: ((id: string) => void) | undefined
 }
 
 /**
@@ -123,6 +131,8 @@ export function QuoteQuickDrawerBody({
   tabParam,
   historyParam,
   chinaAccess,
+  pairSibling,
+  onSelectPair,
 }: QuoteQuickDrawerBodyProps) {
   const live = useLive()
   // Escribe el mismo param que gobierna `DetailTabs`, para poder saltar de
@@ -477,6 +487,15 @@ export function QuoteQuickDrawerBody({
         que scrollea es el propio `Drawer` (`overflow-y-auto`), no este árbol.
       */}
       <div className="flex min-h-full flex-col">
+        {/* Las dos versiones de una pareja dealer: el cambio de una a otra no pierde el lugar (la pestaña vive en la URL). */}
+        {pairSibling && onSelectPair && (
+          <QuotePairSwitch
+            current={quote}
+            sibling={pairSibling}
+            onSelect={onSelectPair}
+          />
+        )}
+
         {/* Aviso, no acción: la venta la cerró otra cotización y ésta se queda
             exactamente como está. Se muestra arriba de las tabs para que se vea
             sin importar en cuál esté el usuario. */}
@@ -544,6 +563,7 @@ export function QuoteQuickDrawerBody({
         onClose={() => setConfirming(null)}
         onConfirm={handleConfirm}
         saving={actionSaving}
+        pair={quote.dealer_pair_id != null}
       />
 
       <ReportQuoteModal

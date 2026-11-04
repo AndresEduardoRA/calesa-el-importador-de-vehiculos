@@ -53,12 +53,21 @@ export function useQuoteItemActions({
   const [isFav, setIsFav] = useState<boolean>(initialIsFav ?? false)
   const [favLoading, setFavLoading] = useState(false)
 
-  const ACTION_SUCCESS: Record<string, string> = {
-    invalidate: 'Cotización invalidada',
-    reactivate: 'Cotización reactivada',
-    delete: 'Cotización eliminada',
-    convert: 'Cotización convertida en venta',
-  }
+  // Una mitad de la pareja dealer 20/40: la RPC actúa sobre las dos (docs/dealer-pareja.md §8) y el aviso lo dice.
+  const pair = quote.dealer_pair_id != null
+  const ACTION_SUCCESS: Record<string, string> = pair
+    ? {
+        invalidate: 'Se invalidaron las dos versiones (20 y 40 Tn)',
+        reactivate: 'Se reactivaron las dos versiones (20 y 40 Tn)',
+        delete: 'Se borraron las dos versiones (20 y 40 Tn)',
+        convert: 'Cotización convertida en venta',
+      }
+    : {
+        invalidate: 'Cotización invalidada',
+        reactivate: 'Cotización reactivada',
+        delete: 'Cotización eliminada',
+        convert: 'Cotización convertida en venta',
+      }
 
   async function handleConfirm() {
     if (!confirming) {

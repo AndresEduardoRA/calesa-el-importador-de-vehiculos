@@ -123,6 +123,7 @@ export type QuoteWithLinks = Omit<
     | 'catalog_vehicle_id'
     | 'office_vehicle_id'
     | 'dealer_container'
+    | 'dealer_pair_id'
     | 'status'
     | 'kind'
     | 'reference_url'

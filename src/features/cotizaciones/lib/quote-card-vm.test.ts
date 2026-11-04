@@ -48,6 +48,7 @@ function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
     catalog_vehicle_id: null,
     office_vehicle_id: null,
     dealer_container: null,
+    dealer_pair_id: null,
     card_template_version_id: null,
     status: 'active',
     kind: 'preliminary',
@@ -605,6 +606,7 @@ describe('toQuoteCardVM — identity y siblings', () => {
     expect(vm.siblings).toEqual({
       quoteCountForVehicle: 3,
       soldElsewhere: { quoteId: 'quote-9', soldAt: '2026-08-01T00:00:00.000Z' },
+      pair: null,
     })
   })
 
@@ -613,6 +615,7 @@ describe('toQuoteCardVM — identity y siblings', () => {
     expect(vm.siblings).toEqual({
       quoteCountForVehicle: null,
       soldElsewhere: null,
+      pair: null,
     })
   })
 })
@@ -732,5 +735,63 @@ describe('toQuoteCardVM · vehículo enlazado por origen', () => {
       baseCtx(),
     )
     expect(vm.identity.vehicleLine).toBeNull()
+  })
+})
+
+describe('toQuoteCardVM — la pareja dealer 20/40', () => {
+  const dealer = (overrides: Partial<QuoteDetail> = {}) =>
+    baseQuote({
+      import_source: 'dealer',
+      vehicle: null,
+      dealer_container: 20,
+      dealer_pair_id: 'pair-1',
+      computed_total_usd: 10000,
+      computed_total_usd_blue: 10200,
+      ...overrides,
+    })
+
+  it('el chip de contenedor sale en toda dealer (en pareja o suelta) y en ningún otro origen', () => {
+    expect(toQuoteCardVM(dealer(), baseCtx()).identity.dealerContainer).toBe(
+      '20 Tn',
+    )
+    expect(
+      toQuoteCardVM(
+        dealer({ dealer_container: 40, dealer_pair_id: null }),
+        baseCtx(),
+      ).identity.dealerContainer,
+    ).toBe('40 Tn')
+    expect(
+      toQuoteCardVM(baseQuote(), baseCtx()).identity.dealerContainer,
+    ).toBeNull()
+  })
+
+  it('la línea hacia la hermana lleva su id, su contenedor y su monto en el mismo modo de cambio que la card', () => {
+    const sibling = dealer({
+      id: 'quote-40',
+      dealer_container: 40,
+      computed_total_usd: 18000,
+      computed_total_usd_blue: 18360,
+    })
+    const official = toQuoteCardVM(
+      dealer(),
+      baseCtx({ resolvedExchangeMode: 'official', pairSibling: sibling }),
+    )
+    expect(official.siblings.pair).toEqual({
+      id: 'quote-40',
+      containerLabel: '40 Tn',
+      amountUsd: 18000,
+    })
+    const blue = toQuoteCardVM(
+      dealer(),
+      baseCtx({ resolvedExchangeMode: 'blue', pairSibling: sibling }),
+    )
+    expect(blue.siblings.pair?.amountUsd).toBe(18360)
+  })
+
+  it('sin hermana (suelta o fuera de la página) no hay línea', () => {
+    expect(toQuoteCardVM(dealer(), baseCtx()).siblings.pair).toBeNull()
+    expect(
+      toQuoteCardVM(dealer(), baseCtx({ pairSibling: null })).siblings.pair,
+    ).toBeNull()
   })
 })

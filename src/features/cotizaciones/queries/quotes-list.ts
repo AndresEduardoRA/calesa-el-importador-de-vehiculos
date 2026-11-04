@@ -11,6 +11,11 @@ import {
   onlyCoverPhoto,
   QUOTE_DETAIL_SELECT,
 } from '@/features/cotizaciones/queries/quote-select'
+import { applyQuoteListOrder } from '@/features/cotizaciones/queries/quote-list-order'
+import {
+  keepPairsTogether,
+  pairWindow,
+} from '@/features/cotizaciones/lib/quote-pairs'
 import type { FilterSearchParams } from '@/lib/filter-params'
 import {
   FALLBACK_QUOTE_PRESENTATION_SETTINGS,
@@ -41,12 +46,16 @@ const SELECT = QUOTE_DETAIL_SELECT
  * (y no como literal) para que el builder resultante sea del mismo tipo que
  * el del SELECT completo.
  */
-const LIGHT_SELECT: string = 'id, vehicle_id, created_at'
+const LIGHT_SELECT: string =
+  'id, vehicle_id, created_at, dealer_pair_id, dealer_container'
 
 interface QuoteLightRow {
   id: string
   vehicle_id: string | null
   created_at: string
+  /** Para que el corte de página no parta una pareja dealer (`keepPairsTogether`). */
+  dealer_pair_id: string | null
+  dealer_container: number | null
 }
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
@@ -69,10 +78,14 @@ function buildQuotesQuery(
   f: QuoteFilters,
   { vehicleIdFilter, currentUserId, userFavIds }: QuoteQueryScope,
 ) {
-  let query = supabase
-    .from('quotes')
-    .select(select, { count: 'exact' })
-    .order('created_at', { ascending: false })
+  // `.is('deleted_at', null)` explícito, además de la política RESTRICTIVE de la papelera: implica el predicado del
+  // índice parcial `quotes_list_order_idx` sin depender de cómo se inyecta la política (dealer-pareja.md §6.5).
+  let query = applyQuoteListOrder(
+    supabase
+      .from('quotes')
+      .select(select, { count: 'exact' })
+      .is('deleted_at', null),
+  )
 
   if (vehicleIdFilter) {
     query = query.eq('vehicle_id', vehicleIdFilter)
@@ -117,7 +130,7 @@ function buildQuotesQuery(
 }
 
 /**
- * Colapsa una lista ya ordenada por `created_at desc` a una fila por vehículo
+ * Colapsa una lista ya ordenada (`applyQuoteListOrder`) a una fila por vehículo
  * (la más reciente). Las cotizaciones sin vehículo vinculado no se agrupan
  * entre sí: cada una es su propio item.
  *
@@ -207,6 +220,70 @@ export interface QuotesListResult {
   error: string | null
   /** Cuántas cotizaciones tiene cada vehículo del listado (solo al colapsar). */
   quoteCountByVehicle: Map<string, number>
+  /**
+   * La otra mitad de cada pareja dealer 20/40 que tiene una sola fila en `quotes` (un filtro dejó afuera a la
+   * hermana, o el corte de la búsqueda la partió): la tarjeta dice «Pareja · 40 Tn: $…» y el drawer abre la otra.
+   * No son filas del listado ni cuentan en `total`.
+   */
+  pairSiblings: QuoteDetail[]
+}
+
+const NO_SIBLINGS: QuoteDetail[] = []
+
+/**
+ * Cuántos `dealer_pair_id` va en un `.in()` de la hidratación. Un uuid ocupa ~37 bytes de URL y PostgREST responde
+ * 414 pasado ~8 KiB (≈ 208 ids): 100 deja margen.
+ */
+const PAIR_SIBLINGS_CHUNK = 100
+
+/**
+ * Hidrata la hermana de las parejas dealer que quedaron con una sola fila en `rows` (docs/dealer-pareja.md §6.3).
+ *
+ * Consulta de seguimiento **acotada a la página**: sólo los `dealer_pair_id` de `rows` que no tienen sus dos filas
+ * ahí (≤ 21 en una página paginada; en la búsqueda libre, ≤ 250 sobre sus 500 filas, de ahí el troceo). Cada
+ * pareja tiene a lo sumo dos filas (índice único), así que ninguna respuesta se acerca al corte de 1000 de
+ * PostgREST. El error no se traga: vuelve al llamador, que lo muestra.
+ */
+async function fetchPairSiblings(
+  supabase: SupabaseServerClient,
+  rows: readonly Pick<QuoteDetail, 'id' | 'dealer_pair_id'>[],
+): Promise<{ siblings: QuoteDetail[]; error: string | null }> {
+  const rowsByPair = new Map<string, number>()
+  for (const row of rows) {
+    if (row.dealer_pair_id) {
+      rowsByPair.set(
+        row.dealer_pair_id,
+        (rowsByPair.get(row.dealer_pair_id) ?? 0) + 1,
+      )
+    }
+  }
+  const lonePairs = [...rowsByPair].flatMap(([pairId, n]) =>
+    n < 2 ? [pairId] : [],
+  )
+  if (lonePairs.length === 0) {
+    return { siblings: NO_SIBLINGS, error: null }
+  }
+
+  const present = new Set(rows.map((row) => row.id))
+  const siblings: QuoteDetail[] = []
+  for (let i = 0; i < lonePairs.length; i += PAIR_SIBLINGS_CHUNK) {
+    const { data, error } = await onlyCoverPhoto(
+      supabase
+        .from('quotes')
+        .select(SELECT)
+        .in('dealer_pair_id', lonePairs.slice(i, i + PAIR_SIBLINGS_CHUNK))
+        .is('deleted_at', null),
+    )
+    if (error) {
+      return { siblings: NO_SIBLINGS, error: error.message }
+    }
+    for (const row of (data as unknown as QuoteDetail[] | null) ?? []) {
+      if (!present.has(row.id)) {
+        siblings.push(row)
+      }
+    }
+  }
+  return { siblings, error: null }
 }
 
 /**
@@ -219,6 +296,9 @@ export interface QuotesListResult {
  *   filtra en memoria; sin paginación.
  * - Con `collapseByVehicle` → dos pasos: la proyección mínima decide qué
  *   cotización representa a cada vehículo y solo se hidrata la página visible.
+ *
+ * En los tres, el orden es `applyQuoteListOrder` (la pareja dealer 20/40 queda contigua) y una pareja nunca
+ * se parte entre dos páginas (`keepPairsTogether`): las páginas tienen de 19 a 21 tarjetas.
  */
 export async function getQuotesList({
   search,
@@ -244,6 +324,19 @@ export async function getQuotesList({
       page: 1,
       error: null,
       quoteCountByVehicle: noCounts,
+      pairSiblings: NO_SIBLINGS,
+    }
+  }
+
+  /** Una página (o la lista de la búsqueda) con la hermana hidratada de sus parejas incompletas. */
+  async function withSiblings(
+    result: Omit<QuotesListResult, 'pairSiblings'> & { quotes: QuoteDetail[] },
+  ): Promise<QuotesListResult> {
+    const { siblings, error } = await fetchPairSiblings(supabase, result.quotes)
+    return {
+      ...result,
+      error: result.error ?? error,
+      pairSiblings: siblings,
     }
   }
 
@@ -262,6 +355,7 @@ export async function getQuotesList({
         page: 1,
         error: error.message,
         quoteCountByVehicle: noCounts,
+        pairSiblings: NO_SIBLINGS,
       }
     }
     const raw = data as unknown as QuoteDetail[] | null
@@ -279,36 +373,51 @@ export async function getQuotesList({
         )
       }) ?? null
 
-    if (!collapse || !matches) {
+    if (!matches) {
       return {
-        quotes: matches,
-        total: matches?.length ?? 0,
+        quotes: null,
+        total: 0,
         page: 1,
         error: null,
         quoteCountByVehicle: noCounts,
+        pairSiblings: NO_SIBLINGS,
       }
+    }
+    if (!collapse) {
+      return withSiblings({
+        quotes: matches,
+        total: matches.length,
+        page: 1,
+        error: null,
+        quoteCountByVehicle: noCounts,
+      })
     }
     const { items, counts } = collapseByVehicleId(
       matches,
       (qt) => qt.vehicle?.id ?? null,
     )
-    return {
+    return withSiblings({
       quotes: items,
       total: items.length,
       page: 1,
       error: null,
       quoteCountByVehicle: counts,
-    }
+    })
   }
 
   const page = Math.max(1, pageParam)
   const from = (page - 1) * QUOTES_LIST_PAGE_SIZE
-  const to = from + QUOTES_LIST_PAGE_SIZE - 1
+  // Se leen la fila de antes y la de después de la página para no partir una pareja dealer (`keepPairsTogether`).
+  const window = pairWindow(from, QUOTES_LIST_PAGE_SIZE)
+  const pairOf = (row: { dealer_pair_id: string | null }) => row.dealer_pair_id
+  const pageOptions = { from, size: QUOTES_LIST_PAGE_SIZE, pairOf }
 
   // ── Colapsado por vehículo, en dos pasos ─────────────────────────────────
   if (collapse) {
-    // Paso 1: solo `id, vehicle_id, created_at` — ordenado desc, así que la
+    // Paso 1: solo `id, vehicle_id, created_at` (y la pareja) — ordenado, así que la
     // primera aparición de cada vehículo es su cotización más reciente.
+    // OJO, deuda anotada (dealer-pareja.md §6.7, DECISIONES.md 2026-11-04): el `.limit` es 2000 pero PostgREST
+    // corta en `max_rows` = 1000, así que con más de 1000 cotizaciones el colapsado trunca en silencio.
     const { data: lightData, error: lightError } = await buildQuotesQuery(
       supabase,
       LIGHT_SELECT,
@@ -322,6 +431,7 @@ export async function getQuotesList({
         page,
         error: lightError.message,
         quoteCountByVehicle: noCounts,
+        pairSiblings: NO_SIBLINGS,
       }
     }
 
@@ -330,7 +440,10 @@ export async function getQuotesList({
       lightRows,
       (row) => row.vehicle_id,
     )
-    const pageIds = items.slice(from, to + 1).map((row) => row.id)
+    const pageIds = keepPairsTogether(
+      items.slice(window.start, window.end + 1),
+      pageOptions,
+    ).map((row) => row.id)
     if (pageIds.length === 0) {
       return {
         quotes: [],
@@ -338,13 +451,14 @@ export async function getQuotesList({
         page,
         error: null,
         quoteCountByVehicle: counts,
+        pairSiblings: NO_SIBLINGS,
       }
     }
 
     // Paso 2: el detalle completo, solo de las filas visibles.
-    const { data, error } = await onlyCoverPhoto(
-      supabase.from('quotes').select(SELECT).in('id', pageIds),
-    ).order('created_at', { ascending: false })
+    const { data, error } = await applyQuoteListOrder(
+      onlyCoverPhoto(supabase.from('quotes').select(SELECT).in('id', pageIds)),
+    )
     if (error) {
       return {
         quotes: null,
@@ -352,21 +466,22 @@ export async function getQuotesList({
         page,
         error: error.message,
         quoteCountByVehicle: noCounts,
+        pairSiblings: NO_SIBLINGS,
       }
     }
-    return {
-      quotes: data as unknown as QuoteDetail[] | null,
+    return withSiblings({
+      quotes: (data as unknown as QuoteDetail[] | null) ?? [],
       total: items.length,
       page,
       error: null,
       quoteCountByVehicle: counts,
-    }
+    })
   }
 
   // ── Paginación server-side (con o sin filtro por vehículo) ───────────────
   const { data, count, error } = await onlyCoverPhoto(
     buildQuotesQuery(supabase, SELECT, f, scope),
-  ).range(from, to)
+  ).range(window.start, window.end)
   if (error) {
     return {
       quotes: null,
@@ -374,13 +489,17 @@ export async function getQuotesList({
       page,
       error: error.message,
       quoteCountByVehicle: noCounts,
+      pairSiblings: NO_SIBLINGS,
     }
   }
-  return {
-    quotes: data as unknown as QuoteDetail[] | null,
+  return withSiblings({
+    quotes: keepPairsTogether(
+      (data as unknown as QuoteDetail[] | null) ?? [],
+      pageOptions,
+    ),
     total: count ?? 0,
     page,
     error: null,
     quoteCountByVehicle: noCounts,
-  }
+  })
 }

@@ -13,6 +13,7 @@ import {
   rateForMode,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
+import { dealerContainerLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import type { ExchangeMode, QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import type { UserRole } from '@/types/database'
@@ -223,6 +224,11 @@ export interface QuoteCardVmContext {
   isLastVisited: boolean
   quoteCountForVehicle?: number | undefined
   soldElsewhere?: SoldVehicleInfo | null | undefined
+  /**
+   * La otra mitad de la pareja dealer 20/40 (en la página, o hidratada aparte), si la hay. La card dice «Pareja ·
+   * 40 Tn: $…» con su monto; el monto sale del mismo `resolvePrimaryPrice` que el de la propia card.
+   */
+  pairSibling?: QuoteDetail | null | undefined
 }
 
 export interface QuoteCardVM {
@@ -244,6 +250,8 @@ export interface QuoteCardVM {
     createdAt: string
     kind: { key: string; label: string; isFinal: boolean }
     importSource: { key: string; label: string }
+    /** «20 Tn» / «40 Tn» de una Compra dealer USA (suelta o en pareja); `null` en los otros orígenes. */
+    dealerContainer: string | null
   }
   validation: {
     level: QuoteValidationLevel
@@ -268,6 +276,8 @@ export interface QuoteCardVM {
   siblings: {
     quoteCountForVehicle: number | null
     soldElsewhere: SoldVehicleInfo | null
+    /** La otra versión de la pareja dealer: su id (para abrirla), su rótulo de contenedor y su monto. */
+    pair: { id: string; containerLabel: string; amountUsd: number } | null
   }
   primaryAction: {
     key: QuoteCardActionKey
@@ -286,6 +296,24 @@ export interface QuoteCardVM {
     isFav: boolean
     favCount: number
     isLastVisited: boolean
+  }
+}
+
+/** La línea hacia la otra versión de la pareja, o `null` si no hay hermana (suelta o fuera de la página). */
+function pairLine(ctx: QuoteCardVmContext): QuoteCardVM['siblings']['pair'] {
+  const sibling = ctx.pairSibling
+  const containerLabel = dealerContainerLabel(sibling?.dealer_container)
+  if (!sibling || containerLabel === null) {
+    return null
+  }
+  return {
+    id: sibling.id,
+    containerLabel,
+    amountUsd: resolvePrimaryPrice(
+      sibling,
+      ctx.resolvedExchangeMode,
+      ctx.exchangeLabels ?? FALLBACK_QUOTE_EXCHANGE_LABELS,
+    ).amountUsd,
   }
 }
 
@@ -358,6 +386,10 @@ export function toQuoteCardVM(
         key: quote.import_source,
         label: IMPORT_SOURCE_LABEL[quote.import_source] ?? quote.import_source,
       },
+      dealerContainer:
+        quote.import_source === 'dealer'
+          ? dealerContainerLabel(quote.dealer_container)
+          : null,
     },
     validation: {
       level,
@@ -382,6 +414,7 @@ export function toQuoteCardVM(
     siblings: {
       quoteCountForVehicle: ctx.quoteCountForVehicle ?? null,
       soldElsewhere: ctx.soldElsewhere ?? null,
+      pair: pairLine(ctx),
     },
     primaryAction: {
       key: actionKey,

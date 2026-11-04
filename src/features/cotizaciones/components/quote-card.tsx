@@ -97,6 +97,7 @@ export function QuoteCard({
   exchangeLabels,
   advisor,
   onOpen,
+  onOpenSibling,
   compact = false,
 }: {
   vm: QuoteCardVM
@@ -106,6 +107,8 @@ export function QuoteCard({
   exchangeLabels: QuoteExchangeLabels
   advisor: { name: string | null; phone: string | null }
   onOpen: () => void
+  /** Abre la otra versión de la pareja dealer 20/40 (la línea «Pareja · 40 Tn: $…»). */
+  onOpenSibling?: ((id: string) => void) | undefined
   /** El kanban de cotizaciones (a futuro) apilaría el carril y ocultaría las
    * acciones secundarias, mismo rol que `compact` en `LeadListCard`. */
   compact?: boolean
@@ -319,13 +322,19 @@ export function QuoteCard({
               >
                 {identity.importSource.label}
               </span>
+              {identity.dealerContainer && (
+                <span className="badge text-[11px] tabular-nums">
+                  {identity.dealerContainer}
+                </span>
+              )}
             </div>
           )}
 
           {/* 4 · Historia (siblings) */}
           {(siblings.quoteCountForVehicle != null &&
             siblings.quoteCountForVehicle > 1) ||
-          siblings.soldElsewhere ? (
+          siblings.soldElsewhere ||
+          siblings.pair ? (
             <div className="flex flex-col gap-1 text-xs text-(--color-ink-soft)">
               {siblings.quoteCountForVehicle != null &&
                 siblings.quoteCountForVehicle > 1 &&
@@ -347,6 +356,24 @@ export function QuoteCard({
                     vehículo
                   </span>
                 ))}
+              {siblings.pair && (
+                // La otra versión de la pareja dealer (20/40 Tn): un solo clic para pasar a ella.
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenSibling?.(siblings.pair?.id ?? '')
+                  }}
+                  title={`Abrir la versión de ${siblings.pair.containerLabel}`}
+                  className="flex items-center gap-1 text-left hover:underline"
+                >
+                  <Layers size={11} className="shrink-0" />
+                  <span className="tabular-nums">
+                    Pareja · {siblings.pair.containerLabel}:{' '}
+                    {fmtUsd(siblings.pair.amountUsd, live)}
+                  </span>
+                </button>
+              )}
               {siblings.soldElsewhere && (
                 <span className="flex items-center gap-1.5 rounded-md bg-(--color-pine-soft) px-2 py-1 text-(--color-pine)">
                   <BadgeCheck size={12} className="shrink-0" />
@@ -549,6 +576,7 @@ export function QuoteCard({
           onClose={() => setConfirming(null)}
           onConfirm={handleConfirm}
           saving={actionSaving}
+          pair={quote.dealer_pair_id != null}
         />
       </div>
     </div>

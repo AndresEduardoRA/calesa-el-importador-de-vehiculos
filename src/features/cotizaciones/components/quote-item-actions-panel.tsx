@@ -235,6 +235,7 @@ function QuoteItemActionsPanelLoaded({
         onClose={() => setConfirming(null)}
         onConfirm={handleConfirm}
         saving={actionSaving}
+        pair={quote.dealer_pair_id != null}
       />
 
       <ReportQuoteModal

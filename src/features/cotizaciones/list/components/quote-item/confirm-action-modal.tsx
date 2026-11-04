@@ -9,11 +9,17 @@ export function ConfirmActionModal({
   onClose,
   onConfirm,
   saving,
+  pair = false,
 }: {
   confirming: ConfirmAction | null
   onClose: () => void
   onConfirm: () => void
   saving: boolean
+  /**
+   * La cotización es una mitad de la pareja dealer 20/40: borrar, invalidar y reactivar actúan siempre sobre las
+   * dos versiones (docs/dealer-pareja.md §8), y el texto lo dice.
+   */
+  pair?: boolean
 }) {
   return (
     <Modal
@@ -33,13 +39,19 @@ export function ConfirmActionModal({
       <div className="space-y-4">
         <p className="text-sm text-(--color-ink-soft)">
           {confirming === 'invalidate' &&
-            'La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos.'}
+            (pair
+              ? 'Se invalidan las dos versiones (20 y 40 Tn). Esta acción indica que los datos ya no son correctos.'
+              : 'La cotización se marcará como inválida. Esta acción indica que los datos ya no son correctos.')}
           {confirming === 'reactivate' &&
-            'La cotización volverá a marcarse como activa.'}
+            (pair
+              ? 'Se reactivan las dos versiones (20 y 40 Tn).'
+              : 'La cotización volverá a marcarse como activa.')}
           {confirming === 'convert' &&
             'La cotización pasará a ser una venta y, si tiene un vehículo de oficina vinculado, esa unidad quedará marcada como vendida. Esta acción no se puede deshacer.'}
           {confirming === 'delete' &&
-            'Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer.'}
+            (pair
+              ? 'Se borran las dos versiones (20 y 40 Tn). Esta acción no se puede deshacer.'
+              : 'Se eliminará permanentemente esta cotización. Esta acción no se puede deshacer.')}
         </p>
         <div className="flex gap-2">
           <button

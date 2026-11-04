@@ -97,6 +97,7 @@ function baseQuote(overrides: Partial<QuoteDetail> = {}): QuoteDetail {
     catalog_vehicle_id: null,
     office_vehicle_id: null,
     dealer_container: null,
+    dealer_pair_id: null,
     card_template_version_id: null,
     status: 'active',
     kind: 'final',

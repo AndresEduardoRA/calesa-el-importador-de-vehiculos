@@ -62,6 +62,7 @@ export default async function CotizacionesPage({
     page,
     error: queryError,
     quoteCountByVehicle,
+    pairSiblings,
   } = await getQuotesList({
     search: lq,
     page: Math.max(1, parseInt(pageParam ?? '1', 10) || 1),
@@ -163,6 +164,7 @@ export default async function CotizacionesPage({
             <QuotesListClient
               quotes={quotes}
               quoteCountByVehicle={quoteCountByVehicle}
+              pairSiblings={pairSiblings}
               soldByVehicle={soldByVehicle}
               soldByOfficeVehicle={soldByOfficeVehicle}
               currentUserId={profile.id}

@@ -13,6 +13,7 @@ import {
   displayDefaultsFor,
   type QuotePresentationSettings,
 } from '@/features/configuracion/lib/quote-settings'
+import { pairSiblingOf } from '@/features/cotizaciones/lib/quote-pairs'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 import type { SoldVehicleInfo } from '@/features/cotizaciones/queries/sold-vehicles'
 import type { QuoteChinaAccess } from '@/features/china/types'
@@ -32,6 +33,7 @@ const USER_ROLES = ['owner', 'admin', 'advisor'] as const
  */
 export function QuotesListClient({
   quotes,
+  pairSiblings,
   quoteCountByVehicle,
   soldByVehicle,
   soldByOfficeVehicle,
@@ -43,6 +45,12 @@ export function QuotesListClient({
   chinaAccess,
 }: {
   quotes: QuoteDetail[]
+  /**
+   * La otra mitad de las parejas dealer 20/40 que la página trae con una sola fila (un filtro dejó afuera a la
+   * hermana). No se pintan como tarjetas, pero la línea «Pareja · 40 Tn: $…» y el drawer las usan: `?quote=` abre
+   * también una hermana que no está en la página.
+   */
+  pairSiblings?: QuoteDetail[] | undefined
   /** Cotizaciones totales por vehículo (el listado colapsa a la más reciente). */
   quoteCountByVehicle?: Map<string, number> | undefined
   /**
@@ -79,9 +87,18 @@ export function QuotesListClient({
     return info && info.quoteId !== qt.id ? info : null
   }
 
+  // La página más las hermanas hidratadas: de ahí salen la cotización abierta y la otra mitad de cada pareja.
+  const pool = pairSiblings?.length ? [...quotes, ...pairSiblings] : quotes
   const selected = selectedId
-    ? (quotes.find((qt) => qt.id === selectedId) ?? null)
+    ? (pool.find((qt) => qt.id === selectedId) ?? null)
     : null
+  const selectedSibling = selected ? pairSiblingOf(selected, pool) : null
+
+  /** Abre una cotización (la tarjeta, o la otra versión de la pareja) y la marca como visitada. */
+  const openQuote = (id: string) => {
+    markVisited('quote', id)
+    setSelectedId(id)
+  }
 
   useEffect(() => {
     if (selectedId && !selected) {
@@ -113,6 +130,7 @@ export function QuotesListClient({
               ? quoteCountByVehicle?.get(qt.vehicle.id)
               : undefined,
             soldElsewhere: soldInfoFor(qt),
+            pairSibling: pairSiblingOf(qt, pool),
           }
           return (
             <QuoteCard
@@ -123,10 +141,8 @@ export function QuotesListClient({
               showBob={sourceDefaults.showBob}
               exchangeLabels={labels}
               advisor={advisor}
-              onOpen={() => {
-                markVisited('quote', qt.id)
-                setSelectedId(qt.id)
-              }}
+              onOpen={() => openQuote(qt.id)}
+              onOpenSibling={openQuote}
             />
           )
         })}
@@ -153,6 +169,8 @@ export function QuotesListClient({
         initialIsFav={selected ? favSet.has(selected.id) : false}
         soldElsewhere={selected ? soldInfoFor(selected) : null}
         chinaAccess={chinaAccess}
+        pairSibling={selectedSibling}
+        onSelectPair={openQuote}
       />
     </>
   )
