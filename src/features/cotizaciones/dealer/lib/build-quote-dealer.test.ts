@@ -359,10 +359,11 @@ describe('la pareja 20/40 pies', () => {
   }
   const PAIR_ID = '11111111-1111-4111-8111-111111111111'
 
-  /** La pareja con el export prendido (1.200 / 600 de la v1), como en los dorados. */
+  /** La pareja Híbrido / Eléctrico, con el export prendido (1.200 / 600 de la v1), como en los dorados. */
   function pair(over: Partial<DealerPairInputs> = {}): DealerPairInputs {
     return {
       ...defaultDealerPairInputs(V1, RATES),
+      vehicle_type: 'hybrid',
       hybrid_export_20: 1200,
       hybrid_export_40: 600,
       ...over,
@@ -462,6 +463,7 @@ describe('la pareja 20/40 pies', () => {
       pair({
         dealer_price: 65000,
         policy_manual_usd: 23000,
+        vehicle_type: 'auto',
         hybrid_export_20: null,
         hybrid_export_40: null,
       }),

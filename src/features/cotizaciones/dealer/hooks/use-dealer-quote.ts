@@ -10,6 +10,7 @@ import {
   dealerPairError,
   dealerQuoteError,
   defaultDealerInputs,
+  effectiveDealerInputs,
   resolveDealerPairInputs,
   type DealerContainer,
   type DealerLinks,
@@ -206,7 +207,8 @@ export function useDealerQuote({
 
   /** El contexto de la tarjeta de un contenedor; sólo se arma con la vista previa abierta. */
   function cardContextOf(container: DealerContainer) {
-    const inputs = dealerInputsOf(pairInputs, container)
+    // Lo que el tipo de vehículo deja entrar: la tarjeta muestra lo mismo que se guarda.
+    const inputs = effectiveDealerInputs(dealerInputsOf(pairInputs, container))
     const c = computedByContainer[container]
     return buildDealerCardContext({
       date: new Date().toLocaleDateString('es-BO', {

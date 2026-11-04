@@ -13,7 +13,10 @@ import {
   DEALER_PAIR_PER_CONTAINER_COLUMNS,
   DEALER_PAIR_WRITTEN_SHARED_COLUMNS,
 } from '@/features/cotizaciones/dealer/lib/dealer-pair-columns'
-import { isVehicleType } from '@/features/cotizaciones/lib/vehicle-type'
+import {
+  isVehicleType,
+  vehicleTypeRules,
+} from '@/features/cotizaciones/lib/vehicle-type'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
 
 /**
@@ -32,6 +35,11 @@ import type { VehicleType } from '@/features/cotizaciones/usa/types'
  *                     valor tabla)
  *   total Bs        = lado EE. UU. × TCP + nacionalización × TCO
  *   total USD       = total Bs / TCP, redondeado a dólar entero
+ *
+ * El tipo de vehículo (`vehicle_type`) decide qué entra, con la misma regla que
+ * USA (`toQuoteInputs`) pero aplicada ACÁ, en `effectiveDealerInputs`: la
+ * pantalla, las columnas, el snapshot, la tarjeta, Compartir, la tasación y la
+ * action —que recalcula— leen todas el mismo motor y no pueden divergir.
  *
  * Las columnas guardan la misma lectura que USA: `computed_total_usd` es la
  * suma nominal (la lectura «oficial»), `computed_total_usd_blue` el total
@@ -312,7 +320,46 @@ function toPolizaInputs(i: DealerInputs): QuoteInputs {
   }
 }
 
-export function computeDealerQuote(i: DealerInputs): DealerComputed {
+/**
+ * Lo que el tipo de vehículo deja entrar al cálculo (la regla de `toQuoteInputs`
+ * de USA, aplicada acá en el motor):
+ *
+ * - la documentación sólo cuenta en Auto Gasolina e Híbrido / Eléctrico;
+ * - el export híbrido sólo en Híbrido / Eléctrico (los demás quedan sin export,
+ *   `null`: es lo que marca `hybrid_export_removed` en el snapshot);
+ * - USA → Chile no nacionaliza: valor tabla, factor DP, GA/IVA/ICE y los cinco
+ *   rubros de la póliza en 0, y la póliza manual no manda. Igual que en USA, el
+ *   CIF no vale 0 (flete y gastos fijos siguen), pero no genera ningún impuesto.
+ *
+ * Idempotente: aplicarla dos veces da lo mismo, así que `computeDealerQuote` y
+ * `dealerQuoteRow` pueden llamarla cada uno sin coordinarse.
+ */
+export function effectiveDealerInputs(i: DealerInputs): DealerInputs {
+  const rules = vehicleTypeRules(i.vehicle_type)
+  return {
+    ...i,
+    documentation: rules.hasDocumentation ? i.documentation : 0,
+    hybrid_export_cost: rules.hasHybridExport ? i.hybrid_export_cost : null,
+    ...(rules.isUsaChile
+      ? {
+          table_value: 0,
+          gasoline_dp_factor: 0,
+          ga_percent: 0,
+          iva_percent: 0,
+          ice_percent: 0,
+          policy_garage_invoice: 0,
+          policy_agencia: 0,
+          policy_gas_and_sao: 0,
+          policy_sales_invoice: 0,
+          policy_storage: 0,
+          policy_manual_usd: null,
+        }
+      : {}),
+  }
+}
+
+export function computeDealerQuote(input: DealerInputs): DealerComputed {
+  const i = effectiveDealerInputs(input)
   const poliza = computeQuote(toPolizaInputs(i))
 
   const fees = i.dealer_price * i.fees_percent
@@ -394,10 +441,12 @@ export interface DealerLinks {
  * no se cobraron.
  */
 export function dealerQuoteRow(
-  i: DealerInputs,
+  input: DealerInputs,
   c: DealerComputed,
   links: DealerLinks = {},
 ): Omit<TablesInsert<'quotes'>, 'created_by'> {
+  // Lo que el tipo deja entrar: lo mismo que ya midió `computeDealerQuote`.
+  const i = effectiveDealerInputs(input)
   const fromFormula = !c.policy_manual
   return {
     import_source: 'dealer',
