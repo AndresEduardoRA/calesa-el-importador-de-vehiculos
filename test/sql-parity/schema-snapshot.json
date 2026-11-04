@@ -1766,12 +1766,28 @@
     }
   },
   "policies": {
+    "catalog_vehicle_images: admin/owner gestionar": {
+      "roles": ["authenticated"],
+      "table": "catalog_vehicle_images",
+      "using": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "command": "ALL",
+      "withCheck": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "permissive": "PERMISSIVE"
+    },
     "catalog_vehicle_images: leer autenticado": {
       "roles": ["authenticated"],
       "table": "catalog_vehicle_images",
       "using": "true",
       "command": "SELECT",
       "withCheck": null,
+      "permissive": "PERMISSIVE"
+    },
+    "catalog_vehicles: admin/owner gestionar": {
+      "roles": ["authenticated"],
+      "table": "catalog_vehicles",
+      "using": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "command": "ALL",
+      "withCheck": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
       "permissive": "PERMISSIVE"
     },
     "catalog_vehicles: fuera de la papelera": {
@@ -33543,6 +33559,732 @@
     "distinctUpdatedAt": {
       "p3": 1,
       "p4": 1
+    }
+  },
+  "dealerCatalogProbe": {
+    "rls": {
+      "anon/dealer_vehicles/delete": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/dealer_vehicles/insert": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/dealer_vehicles/select": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/dealer_vehicles/update": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicles",
+        "sqlstate": "42501"
+      },
+      "admin/dealer_vehicles/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/dealer_vehicles/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/dealer_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/dealer_vehicles/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicles/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicles/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicles/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/dealer_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/dealer_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "advisor/dealer_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/dealer_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/dealer_vehicle_images/delete": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/dealer_vehicle_images/insert": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/dealer_vehicle_images/select": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/dealer_vehicle_images/update": {
+        "rows": null,
+        "message": "permission denied for table dealer_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "admin/dealer_vehicle_images/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/dealer_vehicle_images/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/dealer_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/dealer_vehicle_images/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicle_images/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicle_images/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/dealer_vehicle_images/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/dealer_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/dealer_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/dealer_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/dealer_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/dealer_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/dealer_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "advisor/dealer_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/dealer_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/dealer_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/dealer_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/dealer_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/dealer_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/dealer_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/dealer_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/dealer_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/dealer_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/dealer_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/dealer_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/dealer_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/dealer_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "cases": {
+      "search/asAnon": {
+        "rows": null,
+        "message": "permission denied for function search_dealer_vehicles",
+        "sqlstate": "42501"
+      },
+      "cap/thirteenth": {
+        "rows": null,
+        "message": "Una ficha dealer admite hasta 12 fotos",
+        "sqlstate": "23514"
+      },
+      "pair/sameFicha": {
+        "rows": 2,
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicle/badUrl": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_url_chk\"",
+        "sqlstate": "23514"
+      },
+      "price/zeroPrice": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_chk\"",
+        "sqlstate": "23514"
+      },
+      "refcount/asAnon": {
+        "rows": null,
+        "message": "permission denied for function storage_object_refcount",
+        "sqlstate": "42501"
+      },
+      "search/vinExact": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicle/badType": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_type_chk\"",
+        "sqlstate": "23514"
+      },
+      "delete/asAdvisor": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "rpc/advisorLinks": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "rpc/missingFicha": {
+        "rows": null,
+        "message": "insert or update on table \"quotes\" violates foreign key constraint \"quotes_dealer_vehicle_fkey\"",
+        "sqlstate": "23503"
+      },
+      "rpc/otherAdvisor": {
+        "rows": null,
+        "message": "sin permiso para editar esta cotización",
+        "sqlstate": "42501"
+      },
+      "delete/withQuotes": {
+        "rows": null,
+        "message": "update or delete on table \"dealer_vehicles\" violates foreign key constraint \"quotes_dealer_vehicle_fkey\" on table \"quotes\"",
+        "sqlstate": "23503"
+      },
+      "pair/missingFicha": {
+        "rows": null,
+        "message": "insert or update on table \"quotes\" violates foreign key constraint \"quotes_dealer_vehicle_fkey\"",
+        "sqlstate": "23503"
+      },
+      "search/absentTerm": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/twoLetters": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/vinPartial": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "pair/onlyOneLinked": {
+        "rows": null,
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "refcount/asAdvisor": {
+        "rows": 2,
+        "message": null,
+        "sqlstate": null
+      },
+      "refcount/emptyPath": {
+        "rows": null,
+        "message": "storage_object_refcount: hace falta un path.",
+        "sqlstate": "P0001"
+      },
+      "rpc/advisorUnlinks": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/accentFolds": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicle/blankTitle": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_title_chk\"",
+        "sqlstate": "23514"
+      },
+      "price/negativePrice": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_chk\"",
+        "sqlstate": "23514"
+      },
+      "search/archivedOnly": {
+        "rows": 5,
+        "message": null,
+        "sqlstate": null
+      },
+      "delete/withoutQuotes": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "pair/differentFichas": {
+        "rows": null,
+        "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
+        "sqlstate": "23514"
+      },
+      "rpc/withoutTheColumn": {
+        "rows": null,
+        "message": "p_shared tiene que traer exactamente las columnas compartidas de la pareja",
+        "sqlstate": "22023"
+      },
+      "search/invalidStatus": {
+        "rows": null,
+        "message": "p_status: active, archived o all",
+        "sqlstate": "22023"
+      },
+      "pair/fichaOnNonDealer": {
+        "rows": null,
+        "message": "new row for relation \"quotes\" violates check constraint \"quotes_dealer_vehicle_chk\"",
+        "sqlstate": "23514"
+      },
+      "search/blankIsTheList": {
+        "rows": 12,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/zeroLimitIsOne": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "refcount/unknownBucket": {
+        "rows": null,
+        "message": "storage_object_refcount: el bucket no-existe no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.",
+        "sqlstate": "P0001"
+      },
+      "search/dealerNameFolds": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/percentIsLiteral": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/accentedTermFolds": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/hugeLimitIsCapped": {
+        "rows": 50,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/nullLimitIsTwelve": {
+        "rows": 12,
+        "message": null,
+        "sqlstate": null
+      },
+      "pair/looseDealerWithFicha": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "cap/otherFichaStillAccepts": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "delete/thenTheFichaDeletes": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/underscoreIsLiteral": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "rpc/adminLinksAnotherAuthors": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "search/archivedFoundWhenAsked": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "delete/quoteDeletedByItsAuthor": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "vehicle/insertForAnotherAuthor": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"dealer_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "search/archivedHiddenFromActiveSearch": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "facts": {
+      "cursor/all12": {
+        "rows": 1007,
+        "pages": 85,
+        "distinct": 1007,
+        "includesLast": true,
+        "strictlyOrdered": true
+      },
+      "cursor/all50": {
+        "rows": 1007,
+        "pages": 22,
+        "distinct": 1007,
+        "includesLast": true,
+        "equalsRowCount": 1007,
+        "strictlyOrdered": true
+      },
+      "cap/afterTwelve": 12,
+      "cursor/archived": {
+        "rows": 5,
+        "pages": 2,
+        "distinct": 5,
+        "includesLast": true,
+        "strictlyOrdered": true
+      },
+      "vehicle/defaults": {
+        "type": "auto",
+        "active": true
+      },
+      "cursor/everything": {
+        "rows": 1012,
+        "pages": 22,
+        "distinct": 1012,
+        "includesLast": true,
+        "equalsRowCount": 1012,
+        "strictlyOrdered": true
+      },
+      "refcount/oneImage": 1,
+      "removeNeedsSelect": {
+        "objectStillThere": true,
+        "returningWithSelectPolicy": 1,
+        "returningWithoutSelectPolicy": 0,
+        "plainDeleteWithoutSelectPolicy": 0
+      },
+      "price/noPriceNoDate": true,
+      "refcount/sharedByTwo": 2,
+      "refcount/unknownPath": 0,
+      "cursor/searchSondavin": {
+        "rows": 1000,
+        "pages": 21,
+        "distinct": 1000,
+        "includesLast": true,
+        "strictlyOrdered": true,
+        "equalsActiveSondaRows": 1000
+      },
+      "rpc/advisorLinkedBoth": true,
+      "delete/imagesFellWithIt": true,
+      "price/newPriceSetsToday": true,
+      "refcount/otherBucketUrl": 0,
+      "rpc/advisorUnlinkedBoth": true,
+      "pair/sameFichaLinkedBoth": true,
+      "price/dateOnlyChangeKept": true,
+      "price/handCorrectedDateKept": true,
+      "price/insertWithPriceIsToday": true,
+      "cursor/asAdminBlockedReadsToo": 1007,
+      "search/coverIsNullWithoutPhotos": true,
+      "price/nullDateWithPriceSetsToday": true,
+      "search/coverIsTheLowestSortOrder": true
+    },
+    "catalog": {
+      "bucket": {
+        "public": true,
+        "fileSizeLimit": 5242880,
+        "allowedMimeTypes": ["image/webp", "image/jpeg", "image/png"]
+      },
+      "indexes": {
+        "quotes_dealer_vehicle_idx": "CREATE INDEX quotes_dealer_vehicle_idx ON public.quotes USING btree (dealer_vehicle_id, created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC) WHERE (dealer_vehicle_id IS NOT NULL)",
+        "idx_dealer_vehicle_images_path": "CREATE INDEX idx_dealer_vehicle_images_path ON public.dealer_vehicle_images USING btree (storage_path_from_public_url('dealer'::text, url))",
+        "idx_dealer_vehicles_active_order": "CREATE INDEX idx_dealer_vehicles_active_order ON public.dealer_vehicles USING btree (created_at DESC, id DESC) WHERE is_active",
+        "idx_dealer_vehicle_images_vehicle": "CREATE INDEX idx_dealer_vehicle_images_vehicle ON public.dealer_vehicle_images USING btree (dealer_vehicle_id, sort_order)",
+        "idx_dealer_vehicles_search_active": "CREATE INDEX idx_dealer_vehicles_search_active ON public.dealer_vehicles USING gin (search_text gin_trgm_ops) WHERE is_active",
+        "idx_dealer_vehicles_archived_order": "CREATE INDEX idx_dealer_vehicles_archived_order ON public.dealer_vehicles USING btree (created_at DESC, id DESC) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_search_archived": "CREATE INDEX idx_dealer_vehicles_search_archived ON public.dealer_vehicles USING gin (search_text gin_trgm_ops) WHERE (NOT is_active)"
+      },
+      "rlsEnabled": {
+        "dealer_vehicles": true,
+        "dealer_vehicle_images": true
+      },
+      "publicPolicies": 0,
+      "searchFnExecute": {
+        "anon": false,
+        "authenticated": true
+      },
+      "storagePolicies": {
+        "dealer_delete_writer": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null
+        },
+        "dealer_insert_writer": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))"
+        },
+        "dealer_select_writer": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null
+        }
+      },
+      "tableAnonPrivileges": {
+        "dealer_vehicles/delete": false,
+        "dealer_vehicles/insert": false,
+        "dealer_vehicles/select": false,
+        "dealer_vehicles/update": false,
+        "dealer_vehicle_images/delete": false,
+        "dealer_vehicle_images/insert": false,
+        "dealer_vehicle_images/select": false,
+        "dealer_vehicle_images/update": false
+      }
+    },
+    "storage": {
+      "anon/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "anon/select": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisor/select": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/select": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/select": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      }
     }
   },
   "storageColumns": [

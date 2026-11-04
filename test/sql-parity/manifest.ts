@@ -662,6 +662,9 @@ export const MANIFEST_POLICIES = [
   'office_vehicle_images: leer autenticado',
   // test/sql-parity/dealer-catalog.sql-parity.test.ts (D1): el predicado de cada política del catálogo dealer. Leer,
   // todo autenticado; escribir, sólo dueño y admin y sin bloqueo (el mecanismo de catalog_vehicles + NOT is_blocked).
+  // …y la de China con la que se compara: «el mismo mecanismo», dicho con su texto.
+  'catalog_vehicles: admin/owner gestionar',
+  'catalog_vehicle_images: admin/owner gestionar',
   'dealer_vehicles: leer',
   'dealer_vehicles: insertar',
   'dealer_vehicles: editar',
