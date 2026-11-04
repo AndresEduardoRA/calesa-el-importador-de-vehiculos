@@ -13197,6 +13197,41 @@ Bytes por página de listado: ~39 KB (1.956 por fila con sus embeds); no cambian
 
 **Medición** (`scripts/medicion-dealer-pareja-listado.sql`, sección F, 50.000 cotizaciones, como asesor): la lectura del editor es un **Bitmap Index Scan sobre `quotes_dealer_pair_container_key`, 2 filas leídas y devueltas, 3 buffers, 0 filas quitadas por filtro**. Guardar es una sola petición de escritura (el insert en bloque o el RPC).
 
-**Verificado**: `pnpm run lint` y `pnpm typecheck` en 0/0; `pnpm test` 7687 verdes (1 omitido de siempre); los cuatro specs de trabajo y `xcell-solape` en verde. **e2e completo: sí**, sobre la app compilada: **419 pasaron, 23 omitidos a propósito** (los casos de escritorio del spec nuevo y de Compartir, que no corren en `movil`, y los del `movil`, que no corren en escritorio), **0 reintentos, 17,7 min** (log propio); la compilación salió sin warnings. El único `willRetry` del log es un 502 transitorio de la lectura `my_role_context` contra el Supabase local en `transporte-oferta`, que la propia app reintentó: no es un reintento de Playwright.
+**Verificado**: `pnpm run lint` y `pnpm typecheck` en 0/0; `pnpm test` 7687 verdes (1 omitido de siempre); los cuatro specs de trabajo y `xcell-solape` en verde. **e2e completo: sí**, sobre la app compilada: **419 pasaron, 23 omitidos a propósito** (los casos de escritorio del spec nuevo y de Compartir, que no corren en `movil`, y los del `movil`, que no corren en escritorio), **0 reintentos, 17,7 min** (log propio); la compilación salió sin warnings. El único `willRetry` del log es un 502 transitorio de la lectura `my_role_context` contra el Supabase local en `transporte-oferta`, que la propia app reintentó: no es un reintento de Playwright. Tenía causa: ver 2026-11-04 «Contar sin HEAD».
 
 **Deuda que se anota y no se arregla** (`dealer-pareja.md` §6.7): el tope de 2000 del colapsado (1000 en la práctica) y la consulta del monto del lead sin cota. Tampoco la paginación por OFFSET.
+
+---
+
+## 2026-11-04 — Contar sin HEAD: PostgREST cierra la conexión tras un HEAD
+
+**Problema**: en la corrida completa del e2e del cierre de P4, `transporte-oferta` registró un `[supabase-read] my_role_context { status: 502, willRetry: true }` que la app reintentó sola. No era «transitorio»: tenía causa y se reproduce a voluntad.
+
+**Causa**. PostgREST 14.5 **cierra la conexión TCP después de cada `HEAD` que responde 200**: la respuesta no trae `Content-Length` ni `Connection: close`, y el socket se cierra a los ~14 ms (medido directo contra `supabase_rest_ip:3000`, sin Kong; un GET o un POST con el mismo cliente dejan la conexión abierta). Kong (nginx, HTTP/1.1, `upstream_keepalive_pool_size=60`) la devuelve a su pool como reutilizable, y la siguiente petición que la toma durante una ráfaga la encuentra muerta: `upstream prematurely closed connection` / `Connection reset by peer`. Kong **reintenta solo los GET/HEAD**, por eso nunca se vieron; **no reintenta un POST**, y toda RPC de supabase-js es un POST: ese es el 502. La ráfaga la daba `/configuracion/flujos` (un `count` por estado y por tipo de uso, ~45 por render). En el log de la corrida: 25 errores de upstream en 11 segundos, todos dentro de segundos con 45–204 HEAD; el único POST fue `my_role_context` a las 17:50:56 UTC. PostgREST no registró nada en esa ventana (sin reinicio, sin recarga de esquema, sin pool agotado) y `my_role_context` es `STABLE SECURITY DEFINER` con SELECT simples (sin locks).
+
+**Qué se decidió**: **contar sin HEAD**: `{ count: 'exact' }` + `.limit(0)` en lugar de `{ count: 'exact', head: true }`. Con `limit(0)` PostgREST responde `206` (o `200` si no hay filas) con `Content-Length: 2` y el total en `Content-Range: */N`: la misma consulta SQL (un `count` y `LIMIT 0`), 2 bytes de cuerpo y la conexión queda abierta. supabase-js lo lee igual: mismo `count`, sin `error` con el 206 (comprobado en 8 tablas contra el HEAD). Lo único que cambia para quien llama es `data` (`null` → `[]`) y el estado (200 → 206); ninguno de los 43 usos los lee, sólo `count` y, en algunos, `error`. Son **43 usos en 18 archivos** (la cuenta inicial de 51 incluía 8 menciones en comentarios, ya actualizadas). Los fakes de cuatro tests aprendieron `limit` (sin cambiar una sola aserción).
+
+**La red**: una regla `no-restricted-syntax` en `eslint.config.mjs` (`{ count, head: true }` en `src/**`, con el mensaje que explica esto y remite acá). Va en el mismo arreglo que las reglas de RBAC: un bloque aparte pisaría a ése. Hoy daba 43 errores; ahora 0.
+
+**Sonda** (A/B/C: 25 rondas, cada una con 40 conteos concurrentes y 10 `my_role_context` intercaladas, a través de Kong, con la clave secreta local; sólo lecturas):
+
+| Variante (antes del cambio, HTTP crudo)          | RPC con 502 | Errores de upstream en Kong     |
+| ------------------------------------------------ | ----------- | ------------------------------- |
+| A — hoy: conteo por HEAD + RPC por POST          | **4 / 250** | los 4 POST y varios HEAD        |
+| B — conteo por HEAD + RPC por GET                | 0 / 250     | 6 GET, reintentados en silencio |
+| C — conteo por GET con `limit(0)` + RPC por POST | 0 / 250     | **0**                           |
+
+Las tres variantes juntas dejaron 43 errores de upstream en Kong (todos de A y B, entre 18:08:35 y 18:08:50 UTC). **Después del cambio** (misma carga, con supabase-js y la forma exacta de la app: `select('id', { count: 'exact' }).limit(0)`): 1250 de 1250 en 200, **0 / 250 RPC con 502, 0 errores de upstream, 0 HEAD** en la ventana (18:26:52–18:27:01 UTC; 1000 conteos y 250 RPC contabilizados en el access log). La sonda no quedó como script del repo: se corrió una vez; el candado permanente es la regla de ESLint.
+
+**E2E** (`pnpm test:e2e` sobre los specs de las pantallas cuyas queries se tocaron; chromium, sin reintentos): **83 pasaron** (81 tests + 2 de `auth.setup`), 0 fallos, 0 `willRetry`, 4,0 min. Specs: `transporte-oferta`, los siete `flujos-*` (`china-conexiones`, `china`, `esperas-evaluadas`, `esperas-pantalla`, `esperas-toleradas`, `requisitos`, `roles-ui`), `roles-flujos-bloque`, `fuera-de-regla`, `demora-lectores`, `declaracion-ficha`, `menu-embarques-declaraciones`, `logistica-por-clave`, `china-unidades`, `china-pantallas`, `repuestos-pedidos` y `perfil-whatsapp` (`/configuracion/equipo`). En esa ventana Kong registró 0 respuestas 502, 0 errores de upstream y 0 HEAD sobre 2763 POST. `pnpm run lint` 0/0 (de 43 errores), `pnpm typecheck` y `pnpm test` en verde.
+
+**Por qué no las RPC por GET** (`{ get: true }`): sólo cubre las lecturas, depende de que el gateway de producción reintente GET, y mete los argumentos en la URL (riesgo de `414`, `escala.md`). Quitar la causa (el HEAD) arregla las lecturas y las escrituras a la vez.
+
+**Producción**: el disparador es el binario de PostgREST, no el stack local. Que se vea como 502 depende del gateway gestionado por Supabase (no visible desde acá): si junta conexiones como Kong, el pool es compartido entre usuarios y el HEAD de uno puede romper el POST de otro. No se consultaron los logs de producción para confirmarlo.
+
+**Deuda que se anota y no se arregla**:
+
+1. **Dos timers de 60 s iguales.** PostgREST cierra las conexiones ociosas a los ~60 s (medido: 59,65 s) y el `upstream_keepalive_idle_timeout` de Kong es 60 s: una carrera latente por la que una RPC que llega justo al cumplirse puede tomar una conexión que PostgREST está cerrando. Ninguno de los 25 errores del log se explica por ella. No se tocaron los timeouts.
+2. **~45 `count: 'exact'` por render de `/configuracion/flujos`.** Siguen siendo un conteo por estado/tipo, en paralelo. Ya no rompen conexiones, pero siguen siendo ~45 viajes a PostgREST por render. No se tocó la cantidad.
+
+Sin cobertura e2e hoy (sólo tests unitarios con cliente falso): puertos, artículos/testimonios/categorías de la web, cola web, plantillas de tarjeta, precios públicos, agenda y contactos (empresas).

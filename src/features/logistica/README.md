@@ -1032,7 +1032,7 @@ Tres consecuencias que importan más que la velocidad:
   nombró.
 - **El predicado de filtros existe ahora en los dos lados.** Es el costo real, y
   la red no es un comentario: `pnpm verify:chain-scale` compara el conteo por
-  fase del RPC contra el `count: 'exact', head: true` de PostgREST en varias
+  fase del RPC contra el `count: 'exact'` + `limit(0)` de PostgREST en varias
   combinaciones de filtros, fabricando 1.500 vehículos en una sola fase y
   borrándolos después.
 
@@ -2027,7 +2027,7 @@ botón que abre un panel vacío es peor que no tenerlo.
 
 ### Nada de conteos sobre el universo
 
-- Carpetas por vehículo: un `count: 'exact', head: true` por cada vehículo **de
+- Carpetas por vehículo: un `count: 'exact'` + `limit(0)` por cada vehículo **de
   la página** (≤20 en paralelo, ninguno trae filas), sobre la lista que ya
   pagina `getLogisticsVehiclesList`. Un vehículo sin archivos se muestra igual,
   con "Sin archivos": descartarlo después de contar dejaría páginas de tres

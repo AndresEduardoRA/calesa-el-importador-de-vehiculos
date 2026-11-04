@@ -27,7 +27,7 @@
  *      así que devuelve ≤13 filas por muchos vehículos que haya.
  *   4. Paridad TS↔SQL — el predicado de filtros ahora existe en los dos
  *      lados. Para varias combinaciones, el conteo por fase del RPC tiene que
- *      dar lo mismo que el `count: 'exact', head: true` por fase que ya hace
+ *      dar lo mismo que el `count: 'exact'` + `limit(0)` por fase que ya hace
  *      `getLogisticsPhaseFolders`. Es la red contra la deriva, no el comentario.
  *   5. Alcance — owner vs. asesor: los conteos del asesor tienen que ser
  *      MENORES y coincidir exactamente con `logistics_vehicles_scoped` bajo su
@@ -184,7 +184,7 @@ async function chainSummary(
   return { status: res.status, rows }
 }
 
-/** El `count: 'exact', head: true` por fase que ya hace getLogisticsPhaseFolders. */
+/** El `count: 'exact'` + `limit(0)` por fase que ya hace getLogisticsPhaseFolders. */
 async function headCount(
   jwt: string,
   relation: string,

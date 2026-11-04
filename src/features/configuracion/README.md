@@ -1046,7 +1046,7 @@ disperso en el resto de la app). Si esos `requireRole()` cambian, el
 diccionario se desalinea y hay que actualizarlo a mano.
 
 La columna **"Cartera"** cuenta `lead_advisors` por persona
-(`advisor_id`, sin `revoked_at`) con un `count: 'exact', head: true` acotado
+(`advisor_id`, sin `revoked_at`) con un `count: 'exact'` + `limit(0)` acotado
 por fila — el trigger `trg_create_lead_owner_advisor` ya inserta ahí a quien
 crea un lead, así que no hace falta unir con `leads.created_by`. Se muestra
 para todas las personas, no solo asesores: un dueño/admin que crea un lead

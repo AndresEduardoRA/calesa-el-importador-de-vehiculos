@@ -180,7 +180,7 @@ async function rpc<T>(
   return { status: res.status, rows }
 }
 
-/** El `count: 'exact', head: true` de siempre, bajo el JWT que se le pase. */
+/** El `count: 'exact'` + `limit(0)` de siempre, bajo el JWT que se le pase. */
 async function headCount(
   jwt: string,
   relation: string,

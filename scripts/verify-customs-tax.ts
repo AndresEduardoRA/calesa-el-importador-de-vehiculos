@@ -180,7 +180,7 @@ async function post(
   return res.status
 }
 
-/** El `count: 'exact', head: true` de PostgREST, bajo el JWT que se le pase. */
+/** El `count: 'exact'` + `limit(0)` de PostgREST, bajo el JWT que se le pase. */
 async function headCount(
   jwt: string,
   relation: string,
