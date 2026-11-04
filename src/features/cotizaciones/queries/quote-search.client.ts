@@ -25,6 +25,8 @@ export interface QuoteReferenceResult {
    * contenedor el picker mostraría dos entradas idénticas (docs/dealer-pareja.md §6.6).
    */
   dealer_container: number | null
+  /** Sólo una dealer en pareja lleva el contenedor en su rótulo (`quoteReferenceLabel`). */
+  dealer_pair_id: string | null
 }
 
 const QUOTE_REFERENCE_CAP = 200
@@ -37,7 +39,7 @@ export async function searchQuotesForReference(
     supabase
       .from('quotes')
       .select(
-        'id, title, import_source, computed_total_usd, dealer_container, lead:leads_safe(full_name)',
+        'id, title, import_source, computed_total_usd, dealer_container, dealer_pair_id, lead:leads_safe(full_name)',
       ),
   )
     .limit(QUOTE_REFERENCE_CAP)
@@ -48,6 +50,7 @@ export async function searchQuotesForReference(
         import_source: string
         computed_total_usd: number | null
         dealer_container: number | null
+        dealer_pair_id: string | null
         lead: { full_name: string } | null
       }[]
     >()
@@ -59,6 +62,7 @@ export async function searchQuotesForReference(
     computed_total_usd: q.computed_total_usd,
     lead_name: q.lead?.full_name ?? null,
     dealer_container: q.dealer_container,
+    dealer_pair_id: q.dealer_pair_id,
   }))
 
   const needle = normalizeSearch(query.trim())

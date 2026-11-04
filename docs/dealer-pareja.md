@@ -423,7 +423,8 @@ sobre `quotes_list_order_idx` (0,9 ms, 22 buffers de `quotes`).
   > orden de llegada._
 
 - **Selector de cotizaciones del chat** (`queries/quote-search.client.ts:31-38`): dos entradas con el
-  mismo título; se les agrega el contenedor.
+  mismo título; se les agrega el contenedor. **Lo mismo la burbuja de la ficha en la conversación y la cita de una respuesta**
+  (`quoteReferenceLabel`: «Título · 20 Tn»), sólo en una dealer en pareja; una suelta sale como siempre.
 
 ### 6.7 Deuda que se anota y no se arregla acá
 

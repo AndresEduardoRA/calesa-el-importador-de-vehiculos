@@ -17,6 +17,24 @@ export function dealerContainerLabel(
 }
 
 /**
+ * El rótulo de una cotización en los lugares que la citan por nombre (el selector de «referenciar» del chat, la burbuja
+ * de la ficha en la conversación y la cita de una respuesta): `Título · 20 Tn`. El contenedor se agrega **sólo a las
+ * dealer en pareja**, donde las dos versiones comparten título y cliente y sin él no se distinguirían; una dealer suelta
+ * y los otros orígenes salen como siempre.
+ */
+export function quoteReferenceLabel(q: {
+  title: string | null
+  lead_name: string | null
+  dealer_container?: number | null | undefined
+  dealer_pair_id?: string | null | undefined
+}): string {
+  const base = q.title ?? q.lead_name ?? 'Cotización'
+  const container =
+    q.dealer_pair_id != null ? dealerContainerLabel(q.dealer_container) : null
+  return container ? `${base} · ${container}` : base
+}
+
+/**
  * Las filas que hay que leer para una página: la de `from - 1` (si existe) y la de `from + size`, además de las
  * `size` de la página. Índices inclusivos, como `.range(start, end)` de PostgREST y `slice(start, end + 1)`.
  */

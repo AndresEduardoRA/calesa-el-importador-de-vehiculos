@@ -113,18 +113,30 @@ async function resolveMessageRefs(
     quoteIds.length > 0
       ? supabase
           .from('quotes')
-          .select('id, title, import_source, computed_total_usd, lead_id')
+          .select(
+            'id, title, import_source, computed_total_usd, dealer_container, dealer_pair_id, lead_id',
+          )
           .in('id', quoteIds)
           .returns<
             (Pick<
               ChatMessageQuoteRef,
-              'id' | 'title' | 'import_source' | 'computed_total_usd'
+              | 'id'
+              | 'title'
+              | 'import_source'
+              | 'computed_total_usd'
+              | 'dealer_container'
+              | 'dealer_pair_id'
             > & { lead_id: string | null })[]
           >()
       : Promise.resolve({
           data: [] as (Pick<
             ChatMessageQuoteRef,
-            'id' | 'title' | 'import_source' | 'computed_total_usd'
+            | 'id'
+            | 'title'
+            | 'import_source'
+            | 'computed_total_usd'
+            | 'dealer_container'
+            | 'dealer_pair_id'
           > & { lead_id: string | null })[],
         }),
     senderIds.length > 0
@@ -184,6 +196,8 @@ async function resolveMessageRefs(
         title: q.title,
         import_source: q.import_source as ImportSource,
         computed_total_usd: q.computed_total_usd,
+        dealer_container: q.dealer_container,
+        dealer_pair_id: q.dealer_pair_id,
         lead_name: q.lead_id
           ? (leadById.get(q.lead_id)?.full_name ?? null)
           : null,

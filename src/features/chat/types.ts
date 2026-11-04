@@ -89,7 +89,12 @@ export type ChatMessageVehicleRef = Pick<Vehicle, 'id' | 'name' | 'lot'>
 export type ChatMessageLeadRef = Pick<LeadSafe, 'id' | 'full_name'>
 export type ChatMessageQuoteRef = Pick<
   Quote,
-  'id' | 'title' | 'import_source' | 'computed_total_usd'
+  | 'id'
+  | 'title'
+  | 'import_source'
+  | 'computed_total_usd'
+  | 'dealer_container'
+  | 'dealer_pair_id'
 > & {
   import_source: ImportSource
   /** Resuelto aparte contra `leads_safe` — `quotes.lead_id` no lo trae. */

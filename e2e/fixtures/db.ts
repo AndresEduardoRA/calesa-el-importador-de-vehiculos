@@ -7378,17 +7378,40 @@ export function seedDealerPairLead(suffix: string): string {
     returning id`)
 }
 
-/** Un mensaje de chat que cita la cotización: frena su borrado (FK RESTRICT + el chequeo de `delete_quote`). */
-export function seedChatQuoteRef(quoteId: string): void {
-  psql(`
+/**
+ * UNA conversación (grupo, con el dueño de miembro: se abre en `/chat?c=<id>`) con un mensaje de ficha por cada
+ * cotización, en ese orden. Un mensaje que cita una cotización frena su borrado (FK RESTRICT + el chequeo de
+ * `delete_quote`). Devuelve el id de la conversación.
+ */
+export function seedChatQuoteRefs(quoteIds: readonly string[]): string {
+  const rows = quoteIds
+    .map(
+      (id, i) =>
+        `(${OWNER_ID_SQL}, 'quote', '${id}', now() + interval '${i} second')`,
+    )
+    .join(', ')
+  return psql(`
     with c as (
       insert into chat_conversations (kind, name, created_by)
       values ('group', '${DEALER_PAIR_CHAT}', ${OWNER_ID_SQL})
       returning id
+    ),
+    m as (
+      insert into chat_conversation_members (conversation_id, member_id)
+      select id, ${OWNER_ID_SQL} from c
+    ),
+    msg as (
+      insert into chat_messages (conversation_id, sender_id, kind, quote_id, created_at)
+      select c.id, v.sender, v.kind, v.quote::uuid, v.at
+        from c, (values ${rows}) as v(sender, kind, quote, at)
     )
-    insert into chat_messages (conversation_id, sender_id, kind, quote_id)
-    select id, ${OWNER_ID_SQL}, 'quote', '${quoteId}' from c
+    select id from c
   `)
+}
+
+/** Un mensaje de chat que cita la cotización (ver `seedChatQuoteRefs`). */
+export function seedChatQuoteRef(quoteId: string): void {
+  seedChatQuoteRefs([quoteId])
 }
 
 export interface DealerPairRow {

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { quoteReferenceLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import { cn } from '@/lib/utils'
 import {
   FICHA_META,
@@ -24,7 +25,11 @@ function quoteFichaTitle(target: ChatMessageWithRefs): string | null {
     case 'lead':
       return target.lead?.full_name ?? null
     case 'quote':
-      return target.quote?.title ?? target.quote?.lead_name ?? null
+      // Sin título ni cliente no hay nada que citar (`null`, como siempre); con ellos, el mismo rótulo que la burbuja.
+      return target.quote &&
+        (target.quote.title ?? target.quote.lead_name) != null
+        ? quoteReferenceLabel(target.quote)
+        : null
     default:
       return null
   }

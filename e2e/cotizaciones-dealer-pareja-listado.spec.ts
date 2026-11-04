@@ -4,6 +4,7 @@ import {
   DEALER_PAIR_PREFIX,
   readDealerPairRows,
   seedChatQuoteRef,
+  seedChatQuoteRefs,
   seedDealerPair,
   seedDealerPairLead,
   seedDealerSingles,
@@ -359,5 +360,54 @@ test.describe('borrar e invalidar van siempre con la pareja', () => {
     // Ninguna se borró, y las dos tarjetas siguen ahí.
     expect(readDealerPairRows(title)).toHaveLength(2)
     await expect(cards(page)).toHaveCount(2)
+  })
+})
+
+test.describe('la burbuja del chat', () => {
+  test('con una referencia a cada una en la misma conversación, las dos burbujas se distinguen', async ({
+    page,
+  }) => {
+    const title = `${DEALER_PAIR_PREFIX} burbuja`
+    const pair = seedDealerPair({
+      title,
+      createdAt: '2031-05-10T12:00:00Z',
+      total20: 10000,
+      total40: 18000,
+    })
+    // Una suelta con el mismo formato: no lleva contenedor (sólo la pareja lo necesita).
+    const [single] = seedDealerSingles({
+      prefix: `${DEALER_PAIR_PREFIX} burbuja suelta`,
+      count: 1,
+      firstAt: '2031-05-20T12:00:00Z',
+    }) as [string]
+    const singleId = readDealerPairRows(single)[0]?.id ?? ''
+    const conversation = seedChatQuoteRefs([pair.id20, pair.id40, singleId])
+
+    await page.goto(`/chat?c=${conversation}`)
+    // Cada burbuja es un botón «COTIZACIÓN <título>…»: una por mensaje.
+    const bubbles = page
+      .getByRole('button')
+      .filter({ hasText: 'Cotización' })
+      .filter({ hasText: DEALER_PAIR_PREFIX })
+    await expect(bubbles).toHaveCount(3)
+
+    const b20 = bubbles.filter({ hasText: `${title} · 20 Tn` })
+    const b40 = bubbles.filter({ hasText: `${title} · 40 Tn` })
+    await expect(b20).toHaveCount(1)
+    await expect(b40).toHaveCount(1)
+    // Cada una con su monto: no son dos burbujas iguales.
+    await expect(b20).toContainText(/10[.,]000/)
+    await expect(b40).toContainText(/18[.,]000/)
+    // La suelta sale sin contenedor.
+    const bSingle = bubbles.filter({ hasText: single })
+    await expect(bSingle).toHaveCount(1)
+    await expect(bSingle).not.toContainText(/ · \d+ Tn/)
+    await page.screenshot({ path: `${SHOTS}/chat-burbujas.png` })
+
+    // Y abrir cada una abre su versión (la ficha cambia con el selector).
+    await b40.click()
+    await expect(
+      pairSwitch(page).getByRole('radio', { name: '40 Tn' }),
+    ).toHaveAttribute('aria-checked', 'true')
   })
 })

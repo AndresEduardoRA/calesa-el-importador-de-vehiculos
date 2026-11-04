@@ -4,6 +4,7 @@ import {
   keepPairsTogether,
   pairSiblingOf,
   pairWindow,
+  quoteReferenceLabel,
 } from '@/features/cotizaciones/lib/quote-pairs'
 
 interface Row {
@@ -182,5 +183,51 @@ describe('dealerContainerLabel', () => {
     expect(dealerContainerLabel(30)).toBeNull()
     expect(dealerContainerLabel(null)).toBeNull()
     expect(dealerContainerLabel(undefined)).toBeNull()
+  })
+})
+
+describe('quoteReferenceLabel', () => {
+  const base = { title: 'Dealer Miami', lead_name: 'Ana' }
+
+  it('una dealer en pareja lleva el contenedor: el 20 y el 40 se distinguen', () => {
+    expect(
+      quoteReferenceLabel({
+        ...base,
+        dealer_container: 20,
+        dealer_pair_id: 'p',
+      }),
+    ).toBe('Dealer Miami · 20 Tn')
+    expect(
+      quoteReferenceLabel({
+        ...base,
+        dealer_container: 40,
+        dealer_pair_id: 'p',
+      }),
+    ).toBe('Dealer Miami · 40 Tn')
+  })
+
+  it('una dealer suelta y los otros orígenes salen como siempre', () => {
+    expect(
+      quoteReferenceLabel({
+        ...base,
+        dealer_container: 20,
+        dealer_pair_id: null,
+      }),
+    ).toBe('Dealer Miami')
+    expect(quoteReferenceLabel(base)).toBe('Dealer Miami')
+  })
+
+  it('sin título cae al cliente y luego a «Cotización», con el contenedor si es pareja', () => {
+    expect(
+      quoteReferenceLabel({
+        title: null,
+        lead_name: 'Ana',
+        dealer_container: 40,
+        dealer_pair_id: 'p',
+      }),
+    ).toBe('Ana · 40 Tn')
+    expect(quoteReferenceLabel({ title: null, lead_name: null })).toBe(
+      'Cotización',
+    )
   })
 })

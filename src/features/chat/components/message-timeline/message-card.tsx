@@ -1,3 +1,4 @@
+import { quoteReferenceLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import {
   Car,
   CalendarDays,
@@ -190,7 +191,7 @@ export function MessageCard({
         {kind === 'quote' && message.quote && (
           <>
             <p className="mb-1 text-sm font-semibold">
-              {message.quote.title ?? message.quote.lead_name ?? 'Cotización'}
+              {quoteReferenceLabel(message.quote)}
             </p>
             {message.quote.computed_total_usd != null && (
               <p className="font-mono text-xs text-(--color-ink-soft)">
