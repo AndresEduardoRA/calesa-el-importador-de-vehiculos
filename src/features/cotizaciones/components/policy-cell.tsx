@@ -74,6 +74,7 @@ export function PolicyCell({
   onAdjustPurchase,
   onRecalculate,
   copy = CHINA_POLICY_COPY,
+  disabledReason,
 }: {
   /** Póliza vigente (USD): la manual si la hay, si no la de la fórmula. */
   value: number
@@ -89,6 +90,8 @@ export function PolicyCell({
   /** «Volver a calcular póliza». */
   onRecalculate: () => void
   copy?: PolicyCellCopy
+  /** Deshabilita la celda y dice por qué (Compra dealer USA, con USA → Chile: no hay póliza). */
+  disabledReason?: string | undefined
 }) {
   // Valor tipeado a la espera de la respuesta del modal. La celda sigue
   // mostrando `value`, así que cerrar sin responder "vuelve" sola.
@@ -121,6 +124,7 @@ export function PolicyCell({
         value={value}
         onChange={handleChange}
         color="yellow"
+        {...(disabledReason ? { disabledReason } : {})}
       />
 
       {manual && (

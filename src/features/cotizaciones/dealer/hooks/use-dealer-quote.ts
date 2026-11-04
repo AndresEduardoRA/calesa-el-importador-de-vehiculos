@@ -21,7 +21,10 @@ import {
   updateDealerQuote,
   updateDealerQuotePair,
 } from '@/features/cotizaciones/dealer/actions'
+import { dealerVehicleTypeChange } from '@/features/cotizaciones/dealer/lib/dealer-vehicle-type'
+import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
 import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import { useReturnTo } from '@/hooks/use-return-to'
 import {
   quoteRates,
@@ -59,6 +62,7 @@ export function useDealerQuote({
   asesor,
   hideCurrency = false,
   editQuoteId,
+  depreciation,
 }: {
   settings: AppSettings
   /** Los params de la versión publicada de dealer. */
@@ -73,6 +77,8 @@ export function useDealerQuote({
   hideCurrency?: boolean | undefined
   /** Si viene, se está EDITANDO esa cotización: «Guardar» actualiza la fila. */
   editQuoteId?: string | undefined
+  /** Las tablas de depreciación, para trasladar el factor DP entre Moto y el resto. */
+  depreciation: DepreciationTables
 }) {
   const rates = useMemo(() => quoteRates(settings), [settings])
   const router = useRouter()
@@ -150,22 +156,24 @@ export function useDealerQuote({
     [containerDefaults],
   )
 
-  /** El export híbrido es UNO para la pareja (§5) y lo decide el tipo de
-   * vehículo: Híbrido / Eléctrico, cada celda con el valor de su contenedor y
-   * editable por separado; cualquier otro, las dos versiones sin export. */
-  const setHybridEnabled = useCallback(
-    (enabled: boolean) =>
+  /** Elegir una pill de tipo de vehículo (`dealerVehicleTypeChange`): el tipo
+   * decide el export híbrido, que es UNO para la pareja (§5) —Híbrido / Eléctrico,
+   * cada celda con el valor de su contenedor; cualquier otro, las dos versiones
+   * sin export—, además de la documentación y el factor DP. */
+  const setVehicleType = useCallback(
+    (next: VehicleType) =>
       setState((prev) => ({
         ...prev,
-        vehicle_type: enabled ? 'hybrid' : 'auto',
-        hybrid_export_20: enabled
-          ? containerDefaults[20].hybrid_export_cost
-          : null,
-        hybrid_export_40: enabled
-          ? containerDefaults[40].hybrid_export_cost
-          : null,
+        ...dealerVehicleTypeChange(prev, next, {
+          depreciation,
+          documentationDefault: defaults.documentation,
+          hybridExportDefaults: {
+            20: containerDefaults[20].hybrid_export_cost,
+            40: containerDefaults[40].hybrid_export_cost,
+          },
+        }),
       })),
-    [containerDefaults],
+    [depreciation, defaults.documentation, containerDefaults],
   )
 
   /** Lo que edita el cotizador sin lo que es sólo de pantalla (título, destino,
@@ -190,7 +198,6 @@ export function useDealerQuote({
   // Fees, transferencia y póliza no dependen del contenedor: para lo compartido
   // da igual cuál; la suelta lee el suyo.
   const computed = computedByContainer[state.container ?? 20]
-  const hybridEnabled = state.vehicle_type === 'hybrid'
 
   // ── Logo y contexto de la vista previa de la tarjeta ────────────────────
   const [logoBase64, setLogoBase64] = useState<string | null>(null)
@@ -365,8 +372,7 @@ export function useDealerQuote({
     advancedModified,
     resetAdvanced,
     setContainer,
-    setHybridEnabled,
-    hybridEnabled,
+    setVehicleType,
     computed,
     computedByContainer,
     cardContextOf,

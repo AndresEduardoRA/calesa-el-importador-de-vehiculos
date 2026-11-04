@@ -640,13 +640,13 @@ export const DEALER_FIELD_META: Record<
     label: 'Export híbrido / eléctrico · 20 pies',
     format: 'usd',
     description:
-      'Trámite de exportación de un híbrido o eléctrico, por vehículo con contenedor de 20 pies. Se suma al lado de Estados Unidos; en la cotización se puede quitar si el vehículo no es híbrido ni eléctrico.',
+      'Trámite de exportación de un híbrido o eléctrico, por vehículo con contenedor de 20 pies. Se suma al lado de Estados Unidos sólo si el tipo de vehículo de la cotización es Híbrido / Eléctrico.',
   },
   quote_dealer_hybrid_export_40: {
     label: 'Export híbrido / eléctrico · 40 pies',
     format: 'usd',
     description:
-      'Lo mismo con contenedor de 40 pies (por vehículo). Se puede quitar en la cotización si el vehículo no es híbrido ni eléctrico.',
+      'Lo mismo con contenedor de 40 pies (por vehículo). Sólo cuenta con el tipo Híbrido / Eléctrico.',
   },
   quote_dealer_fees_percent: {
     label: 'Fee / tax del dealer',
@@ -670,7 +670,7 @@ export const DEALER_FIELD_META: Record<
     label: 'Documentación',
     format: 'usd',
     description:
-      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos.',
+      'Monto fijo en dólares que se suma a los costos del lado de Estados Unidos, con los tipos Auto Gasolina e Híbrido / Eléctrico.',
   },
   quote_transfer_percent: {
     label: 'Transferencia',

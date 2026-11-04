@@ -7,11 +7,6 @@ import { Modal } from '@/components/ui/modal'
 import { XCell } from '@/features/cotizaciones/components/x-cell'
 import type { DealerInputs } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import type { DealerState } from '@/features/cotizaciones/dealer/types'
-import {
-  POLICY_MANUAL_DISABLED_REASON,
-  policyManualCellProps,
-} from '@/features/cotizaciones/components/policy-cell'
-
 export function AdvancedDealerConfig({
   state,
   defaults,
@@ -20,7 +15,7 @@ export function AdvancedDealerConfig({
   policyTotal,
   modified,
   onReset,
-  policyManual = false,
+  disabledReason,
 }: {
   state: DealerState
   defaults: DealerInputs
@@ -29,10 +24,13 @@ export function AdvancedDealerConfig({
   policyTotal: number
   modified: boolean
   onReset: () => void
-  /** Póliza manual: todas las celdas (y «Restablecer») quedan deshabilitadas. */
-  policyManual?: boolean
+  /**
+   * Con póliza manual o USA → Chile nada de esto alimenta un total: todas las
+   * celdas (y «Restablecer») quedan deshabilitadas, con este motivo.
+   */
+  disabledReason?: string | undefined
 }) {
-  const policyCellProps = policyManualCellProps(policyManual)
+  const policyCellProps = disabledReason ? { disabledReason } : {}
   const [open, setOpen] = useState(false)
 
   return (
@@ -191,8 +189,8 @@ export function AdvancedDealerConfig({
             <button
               type="button"
               onClick={onReset}
-              disabled={policyManual}
-              title={policyManual ? POLICY_MANUAL_DISABLED_REASON : undefined}
+              disabled={disabledReason != null}
+              title={disabledReason}
               className="btn btn-ghost btn-sm gap-1.5 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <RotateCcw size={12} /> Restablecer configuración

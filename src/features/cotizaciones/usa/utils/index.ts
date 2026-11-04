@@ -6,6 +6,7 @@ import type {
   QuoteRates,
   UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import type { WizardDefaults, WizardState } from '../types'
 
 /**
@@ -92,10 +93,11 @@ export function initState(p: UsaFormulaParams, rates: QuoteRates): WizardState {
 }
 
 export function toQuoteInputs(s: WizardState): QuoteInputs {
-  const hasDoc = s.vehicleType === 'auto' || s.vehicleType === 'hybrid'
-  const hasHybrid = s.vehicleType === 'hybrid'
-  const hasPolicy = s.vehicleType !== 'usa_chile'
-  const isUsaChile = s.vehicleType === 'usa_chile'
+  const rules = vehicleTypeRules(s.vehicleType)
+  const hasDoc = rules.hasDocumentation
+  const hasHybrid = rules.hasHybridExport
+  const hasPolicy = rules.hasPolicy
+  const isUsaChile = rules.isUsaChile
   return {
     auction: s.auction,
     crane: s.crane,

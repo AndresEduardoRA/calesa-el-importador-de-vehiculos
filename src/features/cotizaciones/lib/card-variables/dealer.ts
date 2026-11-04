@@ -55,7 +55,8 @@ export const DEALER_CARD_VARIABLES = {
   show_hybrid_export: {
     label: 'Mostrar export. híbrido',
     kind: 'flag',
-    description: 'Falso si se quitó: el vehículo no es híbrido ni eléctrico.',
+    description:
+      'Falso si el vehículo no es híbrido ni eléctrico (el tipo de vehículo no es Híbrido / Eléctrico).',
   },
   hybrid_export_cost: {
     label: 'Costo export. híbrido',

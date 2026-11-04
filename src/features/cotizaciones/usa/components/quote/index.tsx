@@ -71,6 +71,8 @@ import { OfficeVehiclePicker } from '@/features/cotizaciones/components/office-v
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
 import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import { mapFactorAcrossTables } from '@/features/cotizaciones/depreciation'
+import { VehicleTypePills } from '@/features/cotizaciones/components/vehicle-type-pills'
+import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
@@ -235,10 +237,11 @@ export function UsaQuote({
   const computed = useMemo(() => computeQuote(toQuoteInputs(state)), [state])
 
   // ── Flags derivados ────────────────────────────────────────────────────
-  const showDoc = state.vehicleType === 'auto' || state.vehicleType === 'hybrid'
-  const showHybrid = state.vehicleType === 'hybrid'
-  const showPolicy = state.vehicleType !== 'usa_chile'
-  const isUsaChile = state.vehicleType === 'usa_chile'
+  const rules = vehicleTypeRules(state.vehicleType)
+  const showDoc = rules.hasDocumentation
+  const showHybrid = rules.hasHybridExport
+  const showPolicy = rules.hasPolicy
+  const isUsaChile = rules.isUsaChile
 
   // ── Hooks de funcionalidad ──────────────────────────────────────────────
   const vehicle = useVehicleSearch({
@@ -405,17 +408,17 @@ export function UsaQuote({
 
   const sectionProps = { state, update, defaults, computed }
 
-  const dpTable =
-    state.vehicleType === 'moto' ? depreciation.usa_moto : depreciation.usa
+  const dpTable = rules.isMoto ? depreciation.usa_moto : depreciation.usa
 
   const fees = computed.computed_fees
   const transfer = computed.computed_transfer_usa
 
   function selectVehicleType(key: VehicleType) {
-    const nextHasDoc = key === 'auto' || key === 'hybrid'
-    const nextHasHybrid = key === 'hybrid'
-    const nextIsMoto = key === 'moto'
-    const prevIsMoto = state.vehicleType === 'moto'
+    const next = vehicleTypeRules(key)
+    const nextHasDoc = next.hasDocumentation
+    const nextHasHybrid = next.hasHybridExport
+    const nextIsMoto = next.isMoto
+    const prevIsMoto = rules.isMoto
 
     let nextDpFactor = state.gasoline_dp_factor
     if (nextIsMoto !== prevIsMoto) {
@@ -436,13 +439,6 @@ export function UsaQuote({
       hybrid_export_cost: nextHasHybrid ? defaults.hybrid_export_cost : 0,
     })
   }
-
-  const VEHICLE_TYPES: { key: VehicleType; label: string }[] = [
-    { key: 'moto', label: 'Moto' },
-    { key: 'auto', label: 'Auto Gasolina' },
-    { key: 'usa_chile', label: 'USA → Chile' },
-    { key: 'hybrid', label: 'Híbrido / Eléctrico' },
-  ]
 
   // IVA e ICE comparten la misma base (CIF + GA).
   const taxBaseAfterGa = computed.computed_cif + computed.computed_tax_ga
@@ -644,23 +640,7 @@ export function UsaQuote({
 
   // ── Tipo de vehículo (debajo de transferencia USA, en pills) ─────────────
   const vehicleTypeSection = (
-    <div className="flex flex-wrap gap-2">
-      {VEHICLE_TYPES.map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => selectVehicleType(key)}
-          className={cn(
-            'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-            state.vehicleType === key
-              ? 'border-(--color-copper) bg-(--color-copper) text-white'
-              : 'border-(--color-line) hover:border-(--color-copper)/60 hover:text-(--color-copper)',
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <VehicleTypePills value={state.vehicleType} onChange={selectVehicleType} />
   )
 
   // ── Factor DP gasolina — la tabla de ayuda se muestra debajo de la XCell,
@@ -668,11 +648,7 @@ export function UsaQuote({
   const dpSection = (
     <div className="space-y-2">
       <XCell
-        label={
-          state.vehicleType === 'moto'
-            ? 'FACTOR DP GASOLINA MOTO'
-            : 'FACTOR DP GASOLINA'
-        }
+        label={rules.isMoto ? 'FACTOR DP GASOLINA MOTO' : 'FACTOR DP GASOLINA'}
         value={state.gasoline_dp_factor}
         onChange={(v) => update({ gasoline_dp_factor: v })}
         defaultValue={defaults.gasoline_dp_factor}
@@ -1178,7 +1154,7 @@ export function UsaQuote({
         depreciation={{
           open: showDepreciationModal,
           onClose: () => setShowDepreciationModal(false),
-          initialScope: state.vehicleType === 'moto' ? 'usa_moto' : 'usa',
+          initialScope: rules.isMoto ? 'usa_moto' : 'usa',
         }}
       />
 

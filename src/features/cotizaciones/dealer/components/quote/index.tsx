@@ -31,8 +31,9 @@ import {
   DEALER_POLICY_COPY,
   POLICY_MANUAL_DISABLED_REASON,
   PolicyCell,
-  policyManualCellProps,
 } from '@/features/cotizaciones/components/policy-cell'
+import { VehicleTypePills } from '@/features/cotizaciones/components/vehicle-type-pills'
+import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import { DEALER_PRELIMINARY_ONLY } from '@/features/cotizaciones/lib/quote-validation'
 import { resolveDepreciationTable } from '@/features/cotizaciones/depreciation'
@@ -66,6 +67,9 @@ import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
 // API pública de la carpeta: el cotizador + su prefill.
 export type { DealerPrefill }
 
+/** Motivo de lo que USA → Chile apaga (como en el cotizador USA): no se nacionaliza. */
+const USA_CHILE_DISABLED_REASON = 'No aplica para USA → Chile'
+
 const CONTAINER_OPTIONS = DEALER_CONTAINERS.map((c) => ({
   value: String(c),
   label: dealerContainerVehiclesLabel(c),
@@ -94,9 +98,13 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  *
  * Es el cotizador de la PAREJA 20/40 pies (docs/dealer-pareja.md §3): sin selector
  * de contenedor, con las dos versiones a la vez —una celda de transporte y una de
- * export por contenedor, y dos totales— y un solo switch de export híbrido. Una
+ * export por contenedor, y dos totales— y un solo tipo de vehículo. Una
  * dealer SUELTA anterior a la pareja se edita en el modo de siempre, con su
  * selector (`state.container !== null`).
+ *
+ * El tipo de vehículo se elige con las mismas pills que USA (Moto · Auto Gasolina ·
+ * USA → Chile · Híbrido / Eléctrico, arriba de «Grúa») y decide documentación,
+ * export híbrido, tabla DP, póliza e impuestos (`effectiveDealerInputs`).
  */
 export function DealerQuote({
   settings,
@@ -143,8 +151,7 @@ export function DealerQuote({
     advancedModified,
     resetAdvanced,
     setContainer,
-    setHybridEnabled,
-    hybridEnabled,
+    setVehicleType,
     containerDefaults,
     computed,
     computedByContainer,
@@ -167,6 +174,7 @@ export function DealerQuote({
     asesor,
     hideCurrency: live,
     editQuoteId,
+    depreciation,
   })
 
   // Plantilla publicada de dealer, para la vista previa de una cotización que
@@ -185,14 +193,29 @@ export function DealerQuote({
     exchangeLabels,
   ).parallelFieldLabel.toLowerCase()
 
-  // Póliza fijada a mano: lo que sólo la alimenta queda visible pero
-  // deshabilitado, igual que en China.
-  const policyManual = state.policy_manual_usd !== null
-  const policyCellProps = policyManualCellProps(policyManual)
+  const rules = vehicleTypeRules(state.vehicle_type)
+  // Póliza fijada a mano, o USA → Chile (que no nacionaliza): lo que sólo la
+  // alimenta queda visible pero deshabilitado, con su motivo. Lo que manda es el
+  // motor (`computed.policy_manual`): con USA → Chile la manual no cuenta, y el
+  // motivo de USA → Chile gana al de la póliza manual.
+  const policyManual = computed.policy_manual
+  const policyDisabledReason = rules.isUsaChile
+    ? USA_CHILE_DISABLED_REASON
+    : policyManual
+      ? POLICY_MANUAL_DISABLED_REASON
+      : undefined
+  const policyBlocked = policyDisabledReason !== undefined
+  const policyCellProps = policyBlocked
+    ? { disabledReason: policyDisabledReason }
+    : {}
   const { poliza } = computed
   const taxBaseAfterGa = poliza.computed_cif + poliza.computed_tax_ga
-  // Las pills de depreciación de USA (autos): mismo motor de póliza.
-  const dpTable = resolveDepreciationTable(depreciation, 'usa', 'usa')
+  // Las pills de depreciación de USA: la tabla de motos con Moto, la de autos con el resto.
+  const dpTable = resolveDepreciationTable(
+    depreciation,
+    rules.isMoto ? 'usa_moto' : 'usa',
+    'usa',
+  )
 
   // `null` = la pareja (las dos versiones); un valor = una dealer suelta que se edita con su selector.
   const looseContainer = state.container
@@ -413,7 +436,7 @@ export function DealerQuote({
                 color="green"
                 {...policyCellProps}
               />
-              {state.table_value === 0 && !policyManual && (
+              {state.table_value === 0 && !policyBlocked && (
                 <p className="-mt-2 text-xs text-(--color-ink-faint)">
                   Sin valor tabla, la póliza sale del precio del dealer.
                 </p>
@@ -421,7 +444,7 @@ export function DealerQuote({
 
               <div className="space-y-2">
                 <XCell
-                  label="Factor DP"
+                  label={rules.isMoto ? 'Factor DP moto' : 'Factor DP'}
                   value={state.gasoline_dp_factor}
                   onChange={(v) => update({ gasoline_dp_factor: v })}
                   defaultValue={defaults.gasoline_dp_factor}
@@ -450,20 +473,16 @@ export function DealerQuote({
                         key={year}
                         type="button"
                         onClick={() => update({ gasoline_dp_factor: factor })}
-                        disabled={policyManual}
+                        disabled={policyBlocked}
                         className={cn(
                           'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                          policyManual && 'cursor-not-allowed opacity-45',
+                          policyBlocked && 'cursor-not-allowed opacity-45',
                           state.gasoline_dp_factor === factor
                             ? 'border-(--color-copper) bg-(--color-copper)/10 text-(--color-copper)'
                             : 'border-(--color-line) text-(--color-ink-faint)',
-                          !policyManual && 'hover:border-(--color-copper)/50',
+                          !policyBlocked && 'hover:border-(--color-copper)/50',
                         )}
-                        title={
-                          policyManual
-                            ? POLICY_MANUAL_DISABLED_REASON
-                            : `Factor ${factor}`
-                        }
+                        title={policyDisabledReason ?? `Factor ${factor}`}
                       >
                         {year}
                       </button>
@@ -544,6 +563,14 @@ export function DealerQuote({
               onRevertFormula={() =>
                 update({ transfer_percent: defaults.transfer_percent })
               }
+            />
+
+            {/* Tipo de vehículo, debajo de la transferencia y arriba de «Grúa»
+                como en USA: decide documentación, export, factor DP, póliza e
+                impuestos. */}
+            <VehicleTypePills
+              value={state.vehicle_type}
+              onChange={setVehicleType}
             />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -668,37 +695,17 @@ export function DealerQuote({
                     key: 'quote_dealer_documentation',
                     label: 'Documentación',
                   }}
+                  {...(!rules.hasDocumentation
+                    ? {
+                        disabledReason:
+                          'Solo para vehículos Auto Gasolina o Híbrido / Eléctrico',
+                      }
+                    : {})}
                 />
               </div>
               <div className="sm:col-span-2 space-y-2">
-                <label className="flex cursor-pointer items-center gap-2 select-none">
-                  <div className="relative">
-                    <input
-                      type="checkbox"
-                      className="sr-only"
-                      checked={hybridEnabled}
-                      onChange={(e) => setHybridEnabled(e.target.checked)}
-                    />
-                    <div
-                      className={`h-5 w-9 rounded-full transition-colors ${
-                        hybridEnabled
-                          ? 'bg-(--color-copper)'
-                          : 'bg-(--color-line)'
-                      }`}
-                    />
-                    <div
-                      className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-                        hybridEnabled ? 'translate-x-4' : 'translate-x-0'
-                      }`}
-                    />
-                  </div>
-                  <span className="text-xs text-(--color-ink-soft)">
-                    Export híbrido / eléctrico
-                  </span>
-                </label>
-
-                {/* Un switch para la pareja (§5): apagado, las dos versiones sin
-                    export; prendido, cada celda con el valor de su contenedor. */}
+                {/* El export híbrido lo decide el tipo de vehículo (§5): una celda
+                    por contenedor, editable sólo con Híbrido / Eléctrico. */}
                 <div
                   className={cn(
                     'grid grid-cols-1 gap-3',
@@ -732,10 +739,10 @@ export function DealerQuote({
                           key: `quote_dealer_hybrid_export_${c}`,
                           label: `Export híbrido / eléctrico · ${c} pies`,
                         }}
-                        {...(!hybridEnabled
+                        {...(!rules.hasHybridExport
                           ? {
                               disabledReason:
-                                'Activa "Export híbrido / eléctrico" para editar',
+                                'Elige "Híbrido / Eléctrico" para editar',
                             }
                           : {})}
                       />
@@ -752,6 +759,9 @@ export function DealerQuote({
               value={computed.nationalization_usd}
               manual={policyManual}
               copy={DEALER_POLICY_COPY}
+              disabledReason={
+                rules.isUsaChile ? USA_CHILE_DISABLED_REASON : undefined
+              }
               onMakeManual={(v) => update({ policy_manual_usd: v })}
               onAdjustPurchase={(newTotal) => {
                 const newTable = solvePurchaseFromPoliza({
@@ -791,7 +801,7 @@ export function DealerQuote({
           policyTotal={poliza.computed_policy}
           modified={advancedModified}
           onReset={resetAdvanced}
-          policyManual={policyManual}
+          disabledReason={policyDisabledReason}
         />
 
         {!isPair && <div className="xl:hidden">{totalCard}</div>}
@@ -875,7 +885,7 @@ export function DealerQuote({
       </Drawer>
 
       <TaxModal
-        open={taxHelpOpen && !policyManual}
+        open={taxHelpOpen && !policyBlocked}
         onClose={() => setTaxHelpOpen(false)}
         onSelectGa={(v) => update({ ga_percent: v })}
         onSelectIva={(v) => update({ iva_percent: v })}
@@ -914,7 +924,7 @@ export function DealerQuote({
       <DepreciationModal
         open={depreciationHelpOpen}
         onClose={() => setDepreciationHelpOpen(false)}
-        initialScope="usa"
+        initialScope={rules.isMoto ? 'usa_moto' : 'usa'}
       />
     </div>
   )
