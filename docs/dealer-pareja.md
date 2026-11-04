@@ -17,7 +17,7 @@ Esto es **diseño**. La parte P1 (los datos, §11) está implementada desde el 2
 (`supabase/migrations/20261104120000_dealer_pareja.sql`); el SQL de los §1, §1.2, §3.3 y §8 es el
 de la migración salvo donde este documento dice lo contrario. La P2 (listado, detalle y ciclo de vida: §6 y §8)
 también, desde el mismo día (`20261104130000_dealer_pareja_listado.sql` y el TypeScript de `/cotizaciones`, el drawer,
-la ficha del lead y el chat). P3-P4 (Compartir, el cotizador, las actions de alta y edición) siguen siendo diseño. Todo lo que dice «hoy» se leyó contra
+la ficha del lead y el chat). P3 (Compartir) también, desde el mismo día. P4 (el cotizador, las actions de alta y edición) sigue siendo diseño. Todo lo que dice «hoy» se leyó contra
 `supabase/migrations/` y `src/` el 2026-10-31, sobre `main` en `befb195b`. «esquema» es
 `supabase/migrations/20261007120000_esquema.sql`. Las partes de ejecución están en el §11 y en
 [PLAN.md](PLAN.md).
@@ -443,7 +443,20 @@ sobre `quotes_list_order_idx` (0,9 ms, 22 buffers de `quotes`).
   `buildDealerShareSummary` (`:259`): el título, las líneas comunes una vez, un bloque por contenedor
   (encabezado, transporte, export si lo hay, total) y la nota. El texto con IA reescribe ese texto base,
   como hoy (`ShareModal.tsx:163-185` manda el texto base a `/api/share/generate`).
-- Se abre desde el botón de compartir de la tarjeta y del drawer, que ya tienen la hermana (§6.3).
+- Se abre desde el botón de compartir de la tarjeta y del drawer, que ya tienen la hermana (§6.3). **Corrección al
+  implementarlo**: la tarjeta (`QuoteCard`) no recibía la hermana como objeto (sólo la línea «Pareja · 40 Tn», que es un
+  `vm`), así que `quotes-list-client` se la pasa en una prop nueva (`pairSibling`); el drawer ya la tenía y cubre el
+  listado, la ficha del lead y la del chat. Hay un tercer montaje de `ShareModal` (`quote-item-actions-panel`, sin
+  hermana): queda con una cotización y sin selector, igual que cualquier pareja sin hermana cargada.
+- **El contrato en el código**: `ShareModal` gana la prop opcional `pair` (`SharePair`, en `share/quote-share.ts`:
+  las dos versiones, el resumen de «Las dos» y el rótulo del archivo), armada por `buildShareDealerPair`
+  (`cotizaciones/lib/share-dealer-pair.ts`), que devuelve `null` —y el modal abre sin selector— si no hay hermana o no es
+  un 20 y un 40 de la misma pareja. Se arma sólo con el modal abierto y reutiliza la `cardDefinition` ya resuelta de la
+  abierta (la plantilla, `exchange_mode` y `show_bob` son columnas compartidas, §1.1): cero lecturas nuevas.
+- **El texto**: `ShareSummary` gana `sections` (un bloque por contenedor). `buildDealerPairShareSummary` pone como título
+  el de la tarjeta («COTIZACIÓN VEHÍCULOS DEALER EEUU - BOL»), lo común una vez y un bloque por contenedor; **un rubro
+  común que difiera entre las dos cae en el bloque de cada una** en vez de esconderse (la base lo impide, §1.1, pero la
+  función es pura y no lo da por hecho). El destino no sale (§4).
 - **Fuera de alcance**: el editor `/compartir/[id]` sigue con una cotización, la que se abrió.
 
 ## 8. Ciclo de vida
@@ -589,7 +602,7 @@ _Hecho el 2026-11-04._ Lo que apareció al implementarlo (detalle en [DECISIONES
   pasa su fila de `granted` a `revoked`.
 - **Deuda de §6.7 confirmada con número**: el paso 1 del modo agrupado ve 1000 de las 50.000 cotizaciones (`limit(2000)` → `max_rows`).
 
-### P3 · Compartir
+### P3 · Compartir — hecha el 2026-11-04
 
 `ShareModal` con la pareja y el selector, la imagen con las dos tarjetas y
 `buildDealerPairShareSummary` con test.
@@ -597,6 +610,16 @@ _Hecho el 2026-11-04._ Lo que apareció al implementarlo (detalle en [DECISIONES
 _Terminado_: **`e2e/compartir-dealer-pareja.spec.ts`** — sobre una pareja sembrada, el modal abre en
 «Las dos» con dos tarjetas en el nodo que se exporta; el texto trae los dos totales; elegir «40 Tn»
 deja una tarjeta y un total; descargar produce el PNG.
+
+_Hecho el 2026-11-04._ Lo que apareció al implementarlo (detalle en [DECISIONES.md](DECISIONES.md), 2026-11-04 · P3):
+
+- **Las dos rutas del PNG son dos nodos** (`imageRef` visible, `exportRef` fuera de pantalla): las dos pasan por el mismo
+  `ExportCards`, y el e2e **mide el PNG** de cada una (descargado y leído del portapapeles), no sólo cuenta tarjetas.
+- **La tarjeta del listado necesitaba la hermana como objeto** (§7, corregido arriba).
+- **Los dos dorados del Excel no son una pareja**: salen de entradas distintas (dealer 65.000 vs 36.000), así que el test de
+  `buildDealerPairShareSummary` los usa como pareja «divergente» (y comprueba que lo que difiere cae en cada bloque) y
+  prueba además una pareja real, con las mismas entradas.
+- Abrir desde la de 40 arranca en «Las dos» con la de 20 arriba; `/compartir/[id]` y su enlace siguen con la abierta.
 
 ### P4 · El cotizador de la pareja
 

@@ -28,7 +28,7 @@ share/
 ├── utils.ts                        # formatAuctionDate
 ├── social.ts                       # Network, CopyMode, BRAND (iconos/colores por red), AI_CHIPS
 ├── share.ts                        # SHARE_ZONES, buildVehicleText, formatForNetwork, buildShareUrl
-├── quote-share.ts                  # ShareableQuote (tipo de entrada de ShareModal y del editor) + ShareLinkedVehicle
+├── quote-share.ts                  # ShareableQuote (tipo de entrada de ShareModal y del editor) + ShareLinkedVehicle + ShareSummary + SharePair
 ├── quote-export.ts                 # QuoteExportData/QuoteGroup/QuoteLineItem (tipo de export a imagen)
 ├── lib/
 │   ├── quote-appraisal.ts          # QuoteAppraisalData y tipos afines (ver Dependencias)
@@ -40,7 +40,8 @@ share/
 │   ├── share-modal/                # tabs/modos de ShareModal, solo presentación
 │   │   ├── text-tab.tsx            # tab "texto": raw/IA por red, editor, asistente
 │   │   ├── image-mode-switcher.tsx # selector cotización/fotos
-│   │   ├── image-quote-tab.tsx     # modo "cotización": exportTemplate + copiar/descargar
+│   │   ├── image-quote-tab.tsx     # modo "cotización": las tarjetas + copiar/descargar
+│   │   ├── export-cards.tsx        # las tarjetas apiladas que se rasterizan (nodo visible y nodo de la copia)
 │   │   └── image-photos-tab.tsx    # modo "fotos": grid + copiar todas
 │   ├── quote-appraisal-card.tsx    # tarjeta de tasación/desglose (detalle de cotización)
 │   ├── quote-appraisal-modal.tsx   # QuoteAppraisalButton: botón que abre la tarjeta en modal
@@ -99,6 +100,28 @@ los tres orígenes—, inyectado por quien lo abre — `cotizaciones`/`vehiculos
 porque el diseño de la tarjeta vive en el dominio que la usa, no aquí). Todo el estado vive en
 `ShareModal`; los 4 archivos de `components/share-modal/` son de solo
 presentación (mismo patrón que `oportunidades/pipeline-config`).
+
+**La pareja dealer 20/40 Tn (`pair`, docs/dealer-pareja.md §7).** Prop opcional
+de `ShareModal`: un `SharePair` —`versions` (las dos, en el orden en que se
+apilan: la de 20 arriba), `bothSummary` (el texto de «Las dos») y `bothLabel`
+(«20 y 40 Tn», para el nombre del archivo)—, armado por `cotizaciones`
+(`buildShareDealerPair`) con la hermana que el punto de entrada ya tiene; `share/`
+sigue sin saber qué es un contenedor. Con `pair` aparece el selector «Las dos ·
+20 Tn · 40 Tn», que **arranca en «Las dos» cada vez que se abre**. La opción manda:
+
+- **Imagen**: `ExportCards` apila las tarjetas elegidas. Lo usan **los dos
+  caminos** —el nodo visible (`imageRef`, descargar) y el portal fuera de pantalla
+  (`exportRef`, copiar)—, así que no pueden divergir. Los nodos llevan
+  `data-share-export` / `data-share-card`: es lo que cuentan los e2e. El PNG
+  descargado se llama «`<título> · 20 y 40 Tn.png`» / «`· 20 Tn.png`»…
+- **Texto**: `buildVehicleText` de la cotización de la opción (o la abierta con
+  `bothSummary` en «Las dos»; `ShareSummary.sections` = un bloque por contenedor).
+  El texto con IA reescribe ese texto base, igual que siempre; al cambiar de
+  opción se vuelve al texto base (el de IA cacheado era de la anterior).
+- **No cambia**: `quote`/`exportData` siguen siendo la cotización abierta, y el
+  enlace «Abrir editor de imagen» (`/compartir/<id>`) abre esa. Sin `pair` —USA,
+  China, Oficina, una dealer suelta, o una pareja sin hermana cargada— el modal es
+  el de siempre, sin selector: nunca un «Las dos» roto.
 
 **Vehículo de catálogo (China/Oficina).** `ShareableQuote.vehicle` es el de
 subasta (USA). Para los otros dos orígenes la cotización trae además

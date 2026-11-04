@@ -746,6 +746,19 @@ v1 de Oficina y se cayó el cotizador entero.
   el total y el asesor, sin URL, lote ni subasta. La pestaña de fotos muestra su
   estado vacío de siempre y `buildEditorQuote` tiene su rama (sin fotos, año ni
   lote). `useShareLinkedVehicle` y `/compartir/[id]` ponen el `summary`.
+  **La pareja 20/40 Tn** (docs/dealer-pareja.md §7): `buildShareDealerPair`
+  (`lib/share-dealer-pair.ts`) arma el `SharePair` de `ShareModal` con la
+  cotización abierta y su hermana —la tarjeta del listado la recibe de
+  `quotes-list-client` (`pairSibling`) y el `QuoteQuickDrawerBody` ya la tenía—,
+  **sólo con el modal abierto** y sin leer nada: la `cardDefinition` resuelta
+  para la abierta sirve para la hermana (plantilla, modo de cambio y `show_bob` son
+  columnas compartidas de la pareja). Devuelve `null` —y el modal abre sin
+  selector— si no hay hermana o no es un 20 y un 40 de la misma pareja.
+  `buildDealerPairShareSummary` es el texto de «Las dos»: lo común una vez, un
+  bloque por contenedor (encabezado, transporte, export si lo hay y total) y la
+  nota; un rubro común que difiera cae en cada bloque. El panel de acciones
+  (`quote-item-actions-panel`, sin hermana) y `/compartir/[id]` siguen con una
+  cotización.
 - **Tasación.** Los tres tramos de siempre (precio del dealer, lado EE. UU.,
   nacionalización). La nacionalización se abre en GA/IVA/ICE y despacho, con su
   base imponible (CIF) aparte, o es un solo número si la póliza es manual (ahí

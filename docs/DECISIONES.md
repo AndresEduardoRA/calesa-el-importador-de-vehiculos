@@ -13140,3 +13140,29 @@ Bytes por página de listado: ~39 KB (1.956 por fila con sus embeds); no cambian
 - **Despliegue**: una migración más, ANTES del código, después de `20261104120000`; caja en [despliegue-repuestos.md](despliegue-repuestos.md). `CREATE INDEX` sin `CONCURRENTLY` (no puede ir en un `BEGIN … COMMIT`): bloquea escrituras de `quotes` mientras se construye, milisegundos con las de hoy.
 - **Verificado**: `gen:types` (sin cambios), `gen:sql-snapshot`, `pnpm test`, lint y typecheck en 0/0, `build` sin warnings, `rbac-smoke` regenerado y `--check` idéntico sobre `db reset` limpio, `verify:demo` (los siete `verify:*` en OK; `leaks` 881 OK · 0 FAIL), e2e completo sobre la app compilada **383/383 sin reintentos (15,1 min)**. Recorrido manual como asesor (escritorio 1440 y móvil 390): listado con chip y línea, drawer 20 → 40 → 20 y ficha del lead con su drawer.
 - **Pendiente a propósito**: P3 (Compartir) y P4 (el cotizador de la pareja).
+
+## 2026-11-04 — La pareja 20/40 Tn de Compra dealer USA: Compartir (P3)
+
+**Problema**: `ShareModal` trabajaba con **una** cotización, así que compartir una dealer en pareja obligaba a abrir cada versión por separado y mandar dos imágenes y dos textos. El diseño (`dealer-pareja.md` §7) pide un selector «Las dos · 20 Tn · 40 Tn», con «Las dos» por defecto, que lleve a la imagen y al texto lo elegido.
+
+**Qué se decidió** (sin migración, sin consultas nuevas a Supabase; USA, China, Oficina y las dealer sueltas no cambian):
+
+- **`ShareModal` gana una sola prop opcional, `pair`** (`SharePair`, genérico: `share/` no sabe de contenedores). Con ella aparece el selector, que arranca en «Las dos» **cada vez que se abre**; sin ella el modal es el de hoy, sin selector. `quote` y `exportData` siguen siendo la cotización abierta: el editor (`/compartir/<id>` y su enlace) queda con esa.
+- **Una pareja a medias no existe**: `buildShareDealerPair` devuelve `null` —y el modal abre sin selector— si no hay hermana, si una no es dealer, si no comparten `dealer_pair_id` o si no son exactamente un 20 y un 40.
+- **Se arma sólo con el modal abierto**, con la hermana que ya traen los puntos de entrada (la tarjeta del listado, que la recibe en una prop nueva, y el `QuoteQuickDrawerBody`, que cubre el listado, la ficha del lead y la del chat) y **reutilizando la `cardDefinition` ya resuelta de la abierta**: la plantilla, `exchange_mode` y `show_bob` son columnas compartidas de la pareja. El tercer montaje (`quote-item-actions-panel`) no tiene hermana y queda con una cotización.
+- **Imagen**: `ExportCards` apila las tarjetas elegidas (la de 20 arriba, abra la que abra; fondo blanco y un hueco de 12 px para que el PNG no salga con franjas transparentes). Es **el mismo componente en los dos caminos** —el nodo visible (`imageRef`, descargar) y el portal fuera de pantalla (`exportRef`, copiar)—. El PNG descargado se llama «… · 20 y 40 Tn.png» / «… · 20 Tn.png» / «… · 40 Tn.png».
+- **Texto**: `ShareSummary.sections` (un bloque por contenedor) y `buildDealerPairShareSummary(p20, p40)`: el título de la tarjeta, lo común una vez, un bloque por contenedor (encabezado, transporte, export si lo hay, total) y la nota. **Un rubro común que difiera entre las dos cae en el bloque de cada una** en vez de esconderse: la base lo impide (`quotes_check_dealer_pair`), pero la función es pura y no lo da por hecho. Cambiar de opción vuelve al texto base (el texto de IA cacheado era de la anterior); el texto con IA reescribe el base, como siempre. El destino no sale (decisión del usuario).
+
+**Qué se rompe si sale mal**: un «Las dos» con una sola tarjeta, o una copia al portapapeles que lleva distinto que la descarga (son dos nodos, y la copia no se ve en pantalla): por eso los dos pasan por `ExportCards` y el e2e mide el PNG de cada camino.
+
+**Lo que apareció**:
+
+- **La tarjeta del listado no recibía la hermana como objeto**, sólo la línea «Pareja · 40 Tn» (un `vm`): `quotes-list-client` se la pasa en `pairSibling`. Corregido en `dealer-pareja.md` §7.
+- **Los dos dorados del Excel no son una pareja** (dealer 65.000 vs 36.000): el test del texto los usa como pareja «divergente» —109.600 en el bloque de 20 y 63.460 en el de 40, y el «Precio Dealer» distinto en cada bloque— y prueba además una pareja real con las mismas entradas.
+- Un `getByRole('heading', { name: 'Compartir' })` del e2e chocaba con el título del drawer («… compartir»): `exact: true`.
+- **No había ningún spec de Compartir**. El nuevo cubre además el humo USA (una tarjeta, sin selector) y entra al proyecto `movil` con un caso que mide que el modal con «Las dos» no ensancha la página a 390 px (`scrollWidth <= clientWidth`, abierto y con «40 Tn»). A 390 px las tarjetas se desplazan dentro de su contenedor, como antes con una.
+- **Recorrido con capturas** (escritorio con «Las dos» y con «40 Tn», 390 px y USA sin selector): el selector y las dos tarjetas se ven como se esperaba y el hueco entre ellas es blanco. Las tarjetas sembradas muestran «Precio Dealer 0 $» porque `seedDealerPair` sólo siembra los totales; no es del código.
+
+**Verificado**: `pnpm run lint`, `pnpm typecheck` en 0/0; `pnpm test` 7627 verdes (1 omitido de siempre); los tres specs de trabajo (`compartir-dealer-pareja`, `cotizaciones-dealer-pareja-listado`, `cotizacion-compra-directa`) en verde. **e2e completo: sí**, sobre la app compilada: **404 pasaron, 8 omitidos a propósito** (los casos de escritorio del spec nuevo, que no corren en `movil`), **0 reintentos, 15,8 min** (log propio).
+
+**Pendiente a propósito**: P4 (el cotizador de la pareja y las actions de alta y edición).
