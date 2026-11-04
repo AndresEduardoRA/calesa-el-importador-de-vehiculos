@@ -14,6 +14,8 @@ import {
 } from '@/features/leads/queries/lead-tags'
 import { ownedLeadsOrFilter } from '@/features/leads/queries/lead-scope'
 import { buildLeadsListRange } from '@/features/leads/lib/leads-list-range'
+import { latestQuoteAmountByLead } from '@/features/leads/lib/latest-quote-amount'
+import { applyQuoteListOrder } from '@/features/cotizaciones/queries/quote-list-order'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
 export {
@@ -278,29 +280,20 @@ export async function getLeadsList({
 
   // Monto de la cotización más reciente por lead (por `created_at`, no suma
   // ni mayor monto). Sin filtro por `status`, igual que `lead-quote-history.ts`.
-  const latestQuoteAmountMap: Map<string, number> = new Map()
+  // Una pareja dealer 20/40 empata en `created_at`: `latestQuoteAmountByLead` desempata (la de 20 Tn) y el orden
+  // del listado hace lo mismo del lado SQL (docs/dealer-pareja.md §6.6). Sigue sin cota: ver §6.7, deuda anotada.
+  let latestQuoteAmountMap: Map<string, number> = new Map()
 
   if (leadIds.length > 0) {
-    const { data: quoteRows } = await supabase
-      .from('quotes')
-      .select('lead_id, created_at, computed_total_usd_blue')
-      .in('lead_id', leadIds)
-      .order('created_at', { ascending: false })
-
-    const seenQuoteLeads = new Set<string>()
-    for (const row of quoteRows ?? []) {
-      // `lead_id` es nullable en el schema (cotizaciones sin lead), pero acá
-      // solo llegan filas que matchearon `.in('lead_id', leadIds)`.
-      if (row.lead_id == null || seenQuoteLeads.has(row.lead_id)) {
-        continue
-      }
-      seenQuoteLeads.add(row.lead_id)
-      // La cotización más reciente sin monto se trata como sin monto, no
-      // como 0: no entra al Map y la card simplemente omite la línea.
-      if (row.computed_total_usd_blue != null) {
-        latestQuoteAmountMap.set(row.lead_id, row.computed_total_usd_blue)
-      }
-    }
+    const { data: quoteRows } = await applyQuoteListOrder(
+      supabase
+        .from('quotes')
+        .select(
+          'id, lead_id, created_at, computed_total_usd_blue, dealer_container',
+        )
+        .in('lead_id', leadIds),
+    )
+    latestQuoteAmountMap = latestQuoteAmountByLead(quoteRows ?? [])
   }
 
   // Solo los creadores del lote: con carga progresiva, traer la tabla entera

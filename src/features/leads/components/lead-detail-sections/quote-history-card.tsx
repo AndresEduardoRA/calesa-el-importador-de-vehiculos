@@ -11,6 +11,10 @@ import { fmtUsd, fmtBob, relativeTime } from '@/lib/utils'
 import { QuoteQuickDrawer } from '@/features/cotizaciones/components/quote-quick-drawer'
 import { prefillParamsForQuote } from '@/features/cotizaciones/list/lib/prefill-params'
 import {
+  dealerContainerLabel,
+  pairSiblingOf,
+} from '@/features/cotizaciones/lib/quote-pairs'
+import {
   displayDefaultsFor,
   type QuotePresentationSettings,
 } from '@/features/configuracion/lib/quote-settings'
@@ -53,6 +57,12 @@ export function QuoteHistoryCard({
 
   const selected = selectedId
     ? (quoteHistory.find((q) => q.id === selectedId) ?? null)
+    : null
+
+  // La otra versión de una pareja dealer 20/40: el historial nunca parte una pareja entre dos páginas, así que
+  // está en `quoteHistory`.
+  const selectedSibling = selected
+    ? pairSiblingOf(selected, quoteHistory)
     : null
 
   // El id puede quedar huérfano al cambiar de página o al eliminar: se limpia
@@ -100,6 +110,12 @@ export function QuoteHistoryCard({
                   <div className="min-w-0">
                     <p className="truncate font-medium">
                       {q.title ?? q.vehicle?.name ?? 'Sin título'}
+                      {q.import_source === 'dealer' &&
+                        dealerContainerLabel(q.dealer_container) && (
+                          <span className="ml-1.5 badge text-[10px] tabular-nums">
+                            {dealerContainerLabel(q.dealer_container)}
+                          </span>
+                        )}
                       {q.kind === 'final' && (
                         <span className="ml-1.5 badge badge-pine text-[10px]">
                           Final
@@ -161,6 +177,8 @@ export function QuoteHistoryCard({
         }
         advisor={advisor}
         exchangeLabels={labels}
+        pairSibling={selectedSibling}
+        onSelectPair={setSelectedId}
       />
     </Card>
   )

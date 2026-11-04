@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import { normalizeSearch } from '@/lib/utils'
+import { applyQuoteListOrder } from '@/features/cotizaciones/queries/quote-list-order'
 import type { ImportSource } from '@/types/database'
 
 /**
@@ -19,6 +20,11 @@ export interface QuoteReferenceResult {
   import_source: ImportSource
   computed_total_usd: number | null
   lead_name: string | null
+  /**
+   * 20 | 40 en una Compra dealer USA: la pareja tiene dos cotizaciones con el mismo título y cliente, y sin el
+   * contenedor el picker mostraría dos entradas idénticas (docs/dealer-pareja.md §6.6).
+   */
+  dealer_container: number | null
 }
 
 const QUOTE_REFERENCE_CAP = 200
@@ -27,12 +33,13 @@ export async function searchQuotesForReference(
   query: string,
 ): Promise<{ items: QuoteReferenceResult[]; hasMore: boolean }> {
   const supabase = createClient()
-  const { data } = await supabase
-    .from('quotes')
-    .select(
-      'id, title, import_source, computed_total_usd, lead:leads_safe(full_name)',
-    )
-    .order('created_at', { ascending: false })
+  const { data } = await applyQuoteListOrder(
+    supabase
+      .from('quotes')
+      .select(
+        'id, title, import_source, computed_total_usd, dealer_container, lead:leads_safe(full_name)',
+      ),
+  )
     .limit(QUOTE_REFERENCE_CAP)
     .returns<
       {
@@ -40,6 +47,7 @@ export async function searchQuotesForReference(
         title: string | null
         import_source: string
         computed_total_usd: number | null
+        dealer_container: number | null
         lead: { full_name: string } | null
       }[]
     >()
@@ -50,6 +58,7 @@ export async function searchQuotesForReference(
     import_source: q.import_source as ImportSource,
     computed_total_usd: q.computed_total_usd,
     lead_name: q.lead?.full_name ?? null,
+    dealer_container: q.dealer_container,
   }))
 
   const needle = normalizeSearch(query.trim())

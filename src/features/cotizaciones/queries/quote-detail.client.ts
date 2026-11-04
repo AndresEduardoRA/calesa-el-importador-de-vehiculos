@@ -42,6 +42,25 @@ export async function fetchQuoteDetailById(
 }
 
 /**
+ * La otra versión de una pareja dealer 20/40 (docs/dealer-pareja.md §6.3), para las superficies que abren una
+ * cotización por id (la ficha del chat). A lo sumo una: el índice único `(dealer_pair_id, dealer_container)` deja dos
+ * filas por pareja, así que la respuesta está acotada por diseño.
+ */
+export async function fetchQuotePairSibling(
+  pairId: string,
+  excludeId: string,
+): Promise<QuoteDetail | null> {
+  const supabase = createClient()
+  const { data } = await supabase
+    .from('quotes')
+    .select(QUOTE_DETAIL_SELECT)
+    .eq('dealer_pair_id', pairId)
+    .neq('id', excludeId)
+    .maybeSingle()
+  return (data as unknown as QuoteDetail) ?? null
+}
+
+/**
  * Modo de cambio por defecto de USA, para alimentar `VehicleQuickDrawer` desde
  * contextos que no lo tienen a mano (hoy: `chat`, que no hereda ningún listado
  * paginado de vehículos). `fetchVehicleFull` sólo trae de `public.vehicles`

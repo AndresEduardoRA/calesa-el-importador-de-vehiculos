@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { QuoteQuickDrawer } from '@/features/cotizaciones/components/quote-quick-drawer'
-import { fetchQuoteDetailById } from '@/features/cotizaciones/queries/quote-detail.client'
+import {
+  fetchQuoteDetailById,
+  fetchQuotePairSibling,
+} from '@/features/cotizaciones/queries/quote-detail.client'
 import type { QuoteDetail } from '@/features/cotizaciones/types'
 import type { UserRole } from '@/types/database'
 
@@ -26,13 +29,19 @@ export function ChatQuoteView({
   onClose: () => void
 }) {
   const [quote, setQuote] = useState<QuoteDetail | null>(null)
+  // La otra versión de una pareja dealer 20/40, para pasar de una a otra sin salir del chat.
+  const [sibling, setSibling] = useState<QuoteDetail | null>(null)
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     let canceled = false
-    fetchQuoteDetailById(quoteId).then((q) => {
+    fetchQuoteDetailById(quoteId).then(async (q) => {
+      const other = q?.dealer_pair_id
+        ? await fetchQuotePairSibling(q.dealer_pair_id, q.id)
+        : null
       if (!canceled) {
         setQuote(q)
+        setSibling(other)
         setLoaded(true)
       }
     })
@@ -40,6 +49,14 @@ export function ChatQuoteView({
       canceled = true
     }
   }, [quoteId])
+
+  /** Alterna entre las dos: la abierta pasa a ser la hermana y viceversa. */
+  function selectPair(id: string) {
+    if (sibling && sibling.id === id) {
+      setQuote(sibling)
+      setSibling(quote)
+    }
+  }
 
   if (!loaded) {
     return (
@@ -55,6 +72,8 @@ export function ChatQuoteView({
       onClose={onClose}
       currentUserId={currentUserId}
       currentUserRole={currentUserRole}
+      pairSibling={sibling}
+      onSelectPair={selectPair}
     />
   )
 }

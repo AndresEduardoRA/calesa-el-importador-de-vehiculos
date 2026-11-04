@@ -15,6 +15,7 @@ import {
 import type { LeadQuoteHistoryItem } from '@/features/leads/queries/lead-quote-history'
 import type { LeadSafe } from '@/types/database'
 import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
+import { dealerContainerLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle-phase-line'
 import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
 
@@ -136,6 +137,12 @@ export function CotizacionesTab({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium leading-snug">
                       {quote.title ?? vehicle?.name ?? 'Sin título'}
+                      {quote.import_source === 'dealer' &&
+                        dealerContainerLabel(quote.dealer_container) && (
+                          <span className="ml-1.5 badge text-[10px] tabular-nums">
+                            {dealerContainerLabel(quote.dealer_container)}
+                          </span>
+                        )}
                       {quote.kind === 'final' && (
                         <span className="ml-1.5 badge badge-pine text-[10px]">
                           Final

@@ -4,12 +4,20 @@ import { FileText } from 'lucide-react'
 import { SearchCombobox } from '@/components/ui/search-combobox'
 import { OriginTag } from '@/components/ui/origin-tag'
 import { fmtUsd } from '@/lib/utils'
+import { dealerContainerLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import {
   searchQuotesForReference,
   type QuoteReferenceResult,
 } from '@/features/cotizaciones/queries/quote-search.client'
 
 export type QuoteReferencePick = { id: string; label: string } | null
+
+/** «Título · 20 Tn»: la pareja dealer tiene dos cotizaciones con el mismo título y cliente. */
+function referenceLabel(q: QuoteReferenceResult): string {
+  const base = q.title ?? q.lead_name ?? 'Cotización'
+  const container = dealerContainerLabel(q.dealer_container)
+  return container ? `${base} · ${container}` : base
+}
 
 /**
  * Combobox de búsqueda de cotizaciones — solo para el picker de "referenciar"
@@ -35,14 +43,12 @@ export function QuoteReferenceCombobox({
       }}
       toValue={(q) => ({
         id: q.id,
-        label: q.title ?? q.lead_name ?? 'Cotización',
+        label: referenceLabel(q),
       })}
       renderItem={(q) => (
         <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm">
-              {q.title ?? q.lead_name ?? 'Cotización'}
-            </p>
+            <p className="truncate text-sm">{referenceLabel(q)}</p>
             {q.computed_total_usd != null && (
               <p className="text-xs text-(--color-ink-faint)">
                 {fmtUsd(q.computed_total_usd)}
