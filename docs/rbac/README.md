@@ -3718,3 +3718,14 @@ Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, 
 | `residue,-,ALL_RLS_TABLES,rowcount_sum`                                                     | 549 → 552       | Esas tres filas.                                                                                                                                     |
 
 Se regeneró sobre un `supabase db reset` limpio con la CLI instalada (2.109.1, árbol principal), **antes** de cualquier corrida de e2e de esa base. Stdout de `./scripts/rbac-smoke.sh`: `FAIL=0 · ROLE_GATE MISMATCH=0`, 142 tablas con RLS, conteos antes/después idénticos (cero residuo), 3445 líneas de CSV.
+
+### 2026-11-04 · La pareja 20/40 de Compra dealer USA — dos sondas nuevas, ningún permiso
+
+**2 líneas nuevas en `baseline.csv`** (3446 → 3448) y **`baseline-policies.sql` idéntico**: la migración `20261104120000` no crea tablas ni políticas. Las dos filas salen de `scripts/rbac-smoke.sql`, no de la migración.
+
+| Línea                                                 | Antes → después | Por qué                                                                                                                                                                            |
+| ----------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anon_rpc,anon,update_dealer_quote_pair`              | — → `no_grant`  | Sonda 100: la RPC que guarda las dos cotizaciones (INVOKER, `PT409`) con su `REVOKE … FROM anon` explícito, medido. `42501`, no `denied`.                                          |
+| `internal_rpc,authenticated,quotes_check_dealer_pair` | — → `granted`   | El trigger diferido DEFINER del chequeo «0 o 2 filas». `granted` y no `revoked`: sólo se le revocó `PUBLIC` y `anon`; no es una RPC (devuelve `trigger`) y `anon` sí está cerrado. |
+
+Se regeneró sobre el `db reset` limpio posterior al e2e de esa tanda, sin escribir filas desde entonces. `FAIL=0 · ROLE_GATE MISMATCH=0`, 142 tablas con RLS, cero residuo.

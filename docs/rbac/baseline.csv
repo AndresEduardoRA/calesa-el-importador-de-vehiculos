@@ -3018,6 +3018,7 @@ anon_rpc,anon,delete_china_unit_document,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,create_china_document_type,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,delete_china_document_type,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,vehicle_trash_lookup,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,update_dealer_quote_pair,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_china_quote_units_blocker,execute_priv,revoked,-,-,-,condición de «venta China final» de set_china_quote_units y create_china_units_from_quote; pura
 internal_rpc,authenticated,_china_unit_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de unidades China; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_china_unit_parts_wait_facts,execute_priv,revoked,-,-,-,cuenta de una espera de una unidad a sus repuestos; sin gate, sólo la llaman funciones DEFINER
@@ -3043,6 +3044,7 @@ internal_rpc,authenticated,notify_duplicate_lead_attempt,execute_priv,revoked,-,
 internal_rpc,authenticated,notify_stalled_logistics_vehicles,execute_priv,revoked,-,-,-,trabajo de pg_cron
 internal_rpc,authenticated,notify_vehicle_state_change,execute_priv,revoked,-,-,-,fan-out de notificaciones
 internal_rpc,authenticated,process_ended_auctions,execute_priv,revoked,-,-,-,trabajo de pg_cron
+internal_rpc,authenticated,quotes_check_dealer_pair,execute_priv,granted,-,-,-,trigger diferido de quotes (la pareja dealer tiene 0 o 2 filas iguales); no es una RPC
 internal_rpc,authenticated,seed_default_pipeline,execute_priv,revoked,-,-,-,ayudante de alta de perfil
 internal_rpc,authenticated,stamp_china_unit_document,execute_priv,revoked,-,-,-,trigger de china_unit_documents (uploaded_by y reviewed_by con auth.uid()); no es una RPC
 internal_rpc,authenticated,stamp_part_quote_config_row,execute_priv,revoked,-,-,-,trigger de part_logistics_brackets y part_type_box_rates (created_by/updated_by); no es una RPC

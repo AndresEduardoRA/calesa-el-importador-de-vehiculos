@@ -768,7 +768,10 @@ begin
       -- P4 (20261031120000): ¿el lote pegado en el cotizador está en la papelera? SECURITY
       -- DEFINER que lee las filas de la papelera (escondidas por RLS a todos): sin sonda
       -- nadie notaría si naciera sin su REVOKE a anon.
-      (99,'vehicle_trash_lookup',             format('select count(*) from public.vehicle_trash_lookup(%L, null, %L)', 'copart:91990001', '91990001'), 'expect_no_grant')
+      (99,'vehicle_trash_lookup',             format('select count(*) from public.vehicle_trash_lookup(%L, null, %L)', 'copart:91990001', '91990001'), 'expect_no_grant'),
+      -- Pareja 20/40 de Compra dealer USA (20261104120000): guarda las dos cotizaciones con PT409.
+      -- INVOKER (la política «quotes: editar» autoriza): sin sonda nadie notaría si naciera sin su REVOKE a anon.
+      (100,'update_dealer_quote_pair',        format('select public.update_dealer_quote_pair(%L::uuid, now(), %L::jsonb, %L::jsonb)::text', v_state, '{}', '{}'), 'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;
@@ -921,7 +924,10 @@ begin
       -- B9 (docs/repuestos-y-flujos.md §9.1): quién cargó un tramo o una caja, y el
       -- solape de tramos dicho en castellano. Dos triggers INVOKER; no son RPC.
       ('stamp_part_quote_config_row', 'trigger de part_logistics_brackets y part_type_box_rates (created_by/updated_by); no es una RPC'),
-      ('enforce_part_logistics_bracket_overlap', 'trigger de part_logistics_brackets (el solape de tramos con el tramo nombrado); no es una RPC')
+      ('enforce_part_logistics_bracket_overlap', 'trigger de part_logistics_brackets (el solape de tramos con el tramo nombrado); no es una RPC'),
+      -- Pareja 20/40 de Compra dealer USA (20261104120000): el chequeo «0 o 2 filas iguales» al commit.
+      -- Trigger diferido SECURITY DEFINER sobre quotes; no es una RPC.
+      ('quotes_check_dealer_pair', 'trigger diferido de quotes (la pareja dealer tiene 0 o 2 filas iguales); no es una RPC')
     ) v(fn, note) order by v.fn
   loop
     raise notice 'RBAC|internal_rpc,authenticated,%,execute_priv,%,-,-,-,%',

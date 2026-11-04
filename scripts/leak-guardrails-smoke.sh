@@ -42,12 +42,9 @@ esac
 if command -v psql >/dev/null 2>&1; then
   run_sql() { psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f "$1" 2>&1; }
 else
-  DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1 || true)"
-  if [[ -z "$DB_CONTAINER" ]]; then
-    echo "ERROR: no hay psql en el PATH ni un contenedor supabase_db_* corriendo." >&2
-    echo "       Arrancá la base con: pnpm dlx supabase start" >&2
-    exit 2
-  fi
+  source "$REPO_ROOT/scripts/db-container.sh"
+  DB_CONTAINER="$(resolve_db_container)" || exit $?
+  echo "→ sin psql en el PATH: uso el contenedor $DB_CONTAINER" >&2
   run_sql() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 -f - < "$1" 2>&1; }
 fi
 
