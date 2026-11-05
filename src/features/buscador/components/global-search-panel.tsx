@@ -25,6 +25,7 @@ const EMPTY_RESULT: GlobalSearchResult = {
   vehicles: { items: [], failed: false },
   catalogChina: { items: [], failed: false },
   catalogOffice: { items: [], failed: false },
+  catalogDealer: { items: [], failed: false },
 }
 
 export function GlobalSearchPanel({

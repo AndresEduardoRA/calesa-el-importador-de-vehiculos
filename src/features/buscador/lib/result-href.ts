@@ -27,3 +27,12 @@ export function catalogChinaHref(id: string): string {
 export function catalogOfficeHref(id: string): string {
   return `/vehiculos?origen=oficina&ovid=${id}`
 }
+
+/**
+ * Mismo acoplamiento, contra `dealer-catalog-client.tsx` (`dvid`). A diferencia de `cvid`, `dvid` lo lee **la
+ * página por id** (`getDealerVehicle`), así que abre el drawer aunque la ficha no esté en la primera página de
+ * la lista (docs/catalogo-dealer.md §6.2).
+ */
+export function catalogDealerHref(id: string): string {
+  return `/vehiculos?origen=dealer&dvid=${id}`
+}

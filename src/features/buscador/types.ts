@@ -2,7 +2,7 @@
  * Tipos del buscador global. Una fila por entidad, con **lo mínimo para pintar
  * un resultado**: qué es, cómo se llama, adónde lleva.
  *
- * Las cuatro interfaces son el reflejo exacto del `RETURNS TABLE` de su RPC
+ * Las cuatro primeras interfaces son el reflejo exacto del `RETURNS TABLE` de su RPC
  * (`supabase/migrations/20260828080000_search_global.sql`). El gate de verdad
  * es ese, no éste: lo que la función no devuelve no se puede leer aunque
  * alguien escriba un `select *` aguas arriba. Lo que aporta el tipo es la
@@ -83,6 +83,21 @@ export interface GlobalSearchOfficeVehicle {
 }
 
 /**
+ * Catálogo dealer: lo que la fila **muestra** y nada más (título, marca, modelo, año, portada). La RPC
+ * `search_dealer_vehicles` devuelve más columnas (precio sugerido, dealer, tipo…), y `global-search.ts` las descarta
+ * antes de que lleguen al navegador: el resultado de un buscador no es un listado. Sólo se ofrecen las **activas**
+ * (una archivada se encuentra desde `/vehiculos?origen=dealer`).
+ */
+export interface GlobalSearchCatalogDealer {
+  id: string
+  title: string
+  brand: string | null
+  model: string | null
+  year: number | null
+  cover_url: string | null
+}
+
+/**
  * Una sección del panel.
  *
  * `failed` es **infraestructura, no alcance**: dice que esa consulta no se pudo
@@ -111,4 +126,5 @@ export interface GlobalSearchResult {
   vehicles: GlobalSearchSection<GlobalSearchVehicle>
   catalogChina: GlobalSearchSection<GlobalSearchCatalogVehicle>
   catalogOffice: GlobalSearchSection<GlobalSearchOfficeVehicle>
+  catalogDealer: GlobalSearchSection<GlobalSearchCatalogDealer>
 }

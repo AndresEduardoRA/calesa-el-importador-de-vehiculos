@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { SEARCH_SECTION_SIZE } from '@/features/buscador/lib/search-term'
 import type {
+  GlobalSearchCatalogDealer,
   GlobalSearchCatalogVehicle,
   GlobalSearchLead,
   GlobalSearchOfficeVehicle,
@@ -59,14 +60,14 @@ function toSection<T>(
 }
 
 /**
- * Las cuatro consultas del buscador global, en paralelo y **independientes**.
+ * Las cinco consultas del buscador global, en paralelo y **independientes**.
  *
  * `Promise.allSettled` y no `Promise.all` a propósito, y es el primero de una
  * `queries/` de este repo: con `all`, un fallo del catálogo China se lleva
  * puestos leads y vehículos, que es justo lo que no tiene que pasar en un panel
- * de cuatro secciones. Cada una cae sola.
+ * de cinco secciones. Cada una cae sola.
  *
- * Las cuatro son RPC `SECURITY INVOKER`: la RLS del que llama se evalúa fila
+ * Las cinco son RPC `SECURITY INVOKER`: la RLS del que llama se evalúa fila
  * por fila y ya devuelve la respuesta acotada. Acá **no se filtra nada** —no
  * hay `.filter()` posterior, no hay recorte en memoria—, porque un recorte
  * después del `limit` haría que «hasta 5» significara cosas distintas según a
@@ -88,7 +89,7 @@ export async function getGlobalSearchResults({
 }: GlobalSearchParams): Promise<GlobalSearchResult> {
   const supabase = await createClient()
 
-  const [leads, vehicles, catalogChina, catalogOffice] =
+  const [leads, vehicles, catalogChina, catalogOffice, catalogDealer] =
     await Promise.allSettled([
       supabase.rpc('search_leads_scoped', {
         p_q: term,
@@ -108,6 +109,13 @@ export async function getGlobalSearchResults({
         p_q: term,
         p_limit: SEARCH_SECTION_SIZE,
       }),
+      // La misma RPC que la lista de `/vehiculos?origen=dealer` y el drawer del cotizador (piso de 3 letras también
+      // en SQL). Sólo activas: `p_status` fijo, sin cursor.
+      supabase.rpc('search_dealer_vehicles', {
+        p_q: term,
+        p_status: 'active',
+        p_limit: SEARCH_SECTION_SIZE,
+      }),
     ])
 
   return {
@@ -122,6 +130,29 @@ export async function getGlobalSearchResults({
       'catalogo Oficina',
       catalogOffice,
     ),
+    catalogDealer: dealerSection(catalogDealer),
+  }
+}
+
+/** La sección dealer, recortada a lo que la fila muestra (sin precio sugerido, dealer ni tipo). */
+function dealerSection(
+  settled: Parameters<typeof toSection<GlobalSearchCatalogDealer>>[1],
+): GlobalSearchSection<GlobalSearchCatalogDealer> {
+  // La RPC devuelve más columnas que las seis de la fila (el precio sugerido, el dealer…): se copian una a una.
+  const section = toSection<GlobalSearchCatalogDealer>(
+    'catalogo dealer',
+    settled,
+  )
+  return {
+    failed: section.failed,
+    items: section.items.map((row) => ({
+      id: row.id,
+      title: row.title,
+      brand: row.brand,
+      model: row.model,
+      year: row.year,
+      cover_url: row.cover_url,
+    })),
   }
 }
 
@@ -132,4 +163,5 @@ export const EMPTY_GLOBAL_SEARCH: GlobalSearchResult = {
   vehicles: emptySection(false),
   catalogChina: emptySection(false),
   catalogOffice: emptySection(false),
+  catalogDealer: emptySection(false),
 }

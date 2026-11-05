@@ -1,7 +1,7 @@
 /**
  * Lista aplanada de filas navegables por teclado, en el orden fijo en que se
  * renderizan: la fila promovida primero (si existe), después Leads →
- * Vehículos → Catálogo China → Catálogo Oficina, cada sección en el orden que
+ * Vehículos → Catálogo China → Catálogo Oficina → Catálogo dealer, cada sección en el orden que
  * ya trae su RPC (el orden de las secciones no
  * depende de la cantidad de resultados).
  *
@@ -13,6 +13,7 @@
  */
 import {
   catalogChinaHref,
+  catalogDealerHref,
   catalogOfficeHref,
   leadHref,
   vehicleHref,
@@ -39,6 +40,10 @@ export function catalogChinaRowId(id: string): string {
 }
 export function catalogOfficeRowId(id: string): string {
   return `catalog-office-${id}`
+}
+
+export function catalogDealerRowId(id: string): string {
+  return `catalog-dealer-${id}`
 }
 
 export function flattenNavigableRows(
@@ -88,6 +93,13 @@ export function flattenNavigableRows(
     rows.push({
       rowId: catalogOfficeRowId(item.id),
       href: catalogOfficeHref(item.id),
+    })
+  }
+
+  for (const item of result.catalogDealer.items) {
+    rows.push({
+      rowId: catalogDealerRowId(item.id),
+      href: catalogDealerHref(item.id),
     })
   }
 

@@ -3,6 +3,7 @@
 import type { PromotedMatch } from '@/features/buscador/lib/promote-exact-match'
 import {
   catalogChinaRowId,
+  catalogDealerRowId,
   catalogOfficeRowId,
   leadRowId,
   promotedRowId,
@@ -13,14 +14,15 @@ import { GlobalSearchLeadRow } from '@/features/buscador/components/global-searc
 import { GlobalSearchVehicleRow } from '@/features/buscador/components/global-search-vehicle-row'
 import { GlobalSearchCatalogChinaRow } from '@/features/buscador/components/global-search-catalog-china-row'
 import { GlobalSearchOfficeRow } from '@/features/buscador/components/global-search-office-row'
+import { GlobalSearchCatalogDealerRow } from '@/features/buscador/components/global-search-catalog-dealer-row'
 import type { GlobalSearchResult } from '@/features/buscador/types'
 
 const HINT_CLASS = 'px-4 py-8 text-center text-sm text-(--color-ink-faint)'
 
 /**
  * Decide el macro-estado y, cuando hay contenido, arma la fila promovida (si
- * existe) + las 4 secciones en orden fijo:
- * Leads → Vehículos → Catálogo China → Catálogo Oficina.
+ * existe) + las 5 secciones en orden fijo:
+ * Leads → Vehículos → Catálogo China → Catálogo Oficina → Catálogo dealer.
  */
 export function GlobalSearchResultsList({
   query,
@@ -51,7 +53,8 @@ export function GlobalSearchResultsList({
     result.leads.failed ||
     result.vehicles.failed ||
     result.catalogChina.failed ||
-    result.catalogOffice.failed
+    result.catalogOffice.failed ||
+    result.catalogDealer.failed
 
   const excludeLeadId = promoted?.kind === 'lead' ? promoted.item.id : null
   const excludeVehicleId =
@@ -62,7 +65,8 @@ export function GlobalSearchResultsList({
     result.vehicles.items.filter((v) => v.id !== excludeVehicleId).length ===
       0 &&
     result.catalogChina.items.length === 0 &&
-    result.catalogOffice.items.length === 0
+    result.catalogOffice.items.length === 0 &&
+    result.catalogDealer.items.length === 0
 
   if (!promoted && allEmpty && !anySectionFailed) {
     // Mismo texto y componente para "no existe" y "existe pero está fuera de
@@ -144,6 +148,20 @@ export function GlobalSearchResultsList({
         rowIdOf={(item) => catalogOfficeRowId(item.id)}
         renderRow={(item, active) => (
           <GlobalSearchOfficeRow
+            item={item}
+            active={active}
+            onNavigate={onNavigate}
+          />
+        )}
+      />
+
+      <GlobalSearchSection
+        label="Catálogo dealer"
+        section={result.catalogDealer}
+        activeRowId={activeRowId}
+        rowIdOf={(item) => catalogDealerRowId(item.id)}
+        renderRow={(item, active) => (
+          <GlobalSearchCatalogDealerRow
             item={item}
             active={active}
             onNavigate={onNavigate}
