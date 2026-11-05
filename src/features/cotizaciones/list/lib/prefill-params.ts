@@ -11,11 +11,24 @@ import {
   buildDealerPrefillParams,
   type DealerPrefillSibling,
 } from '@/features/cotizaciones/dealer/lib/dealer-prefill'
+import {
+  isVehicleType,
+  storedTableValueInput,
+  USA_CHILE_ZEROED_FIELDS,
+  vehicleTypeRules,
+} from '@/features/cotizaciones/lib/vehicle-type'
 import { isImportSource } from '@/lib/import-source'
 
 /**
  * Construye los parámetros de "Cotizar de nuevo" para una cotización USA a
  * partir de la cotización y su `constants_snapshot`.
+ *
+ * Una USA → Chile guardó en 0 lo que el tipo apaga (`USA_CHILE_ZEROED_FIELDS`):
+ * eso NO viaja, así que el cotizador toma la fórmula de la propia cotización (al
+ * editar) o la publicada (al recotizar) y, pasada a otro tipo, sale cotizada
+ * completa. El valor tabla vuelve de `constants_snapshot.table_value_input`
+ * (la columna quedó en 0); una guardada antes de que existiera esa clave
+ * reabre con valor tabla 0.
  */
 export function buildUsaPrefillParams(
   /**
@@ -28,10 +41,19 @@ export function buildUsaPrefillParams(
   resolvedExchangeMode: ExchangeMode,
 ): URLSearchParams {
   const snap = quote.constants_snapshot
+  const storedType = snapStr(snap, 'vehicle_type')
+  const usaChile = vehicleTypeRules(
+    isVehicleType(storedType) ? storedType : null,
+  ).isUsaChile
+  const zeroed: ReadonlySet<string> = usaChile
+    ? new Set(USA_CHILE_ZEROED_FIELDS)
+    : new Set()
 
   const prefillParams = new URLSearchParams({
     auction: String(quote.auction),
-    fob_or_msrp: String(quote.fob_or_msrp),
+    fob_or_msrp: String(
+      usaChile ? (storedTableValueInput(snap) ?? 0) : quote.fob_or_msrp,
+    ),
     crane: String(quote.crane),
     transport: String(quote.transport),
     commission: String(quote.commission),
@@ -79,6 +101,9 @@ export function buildUsaPrefillParams(
     'policy_sales_invoice',
     'policy_storage',
   ].flatMap((k) => {
+    if (zeroed.has(k)) {
+      return []
+    }
     const v = snapNum(snap, k)
     return v !== undefined ? [[k, String(v)] as [string, string]] : []
   })

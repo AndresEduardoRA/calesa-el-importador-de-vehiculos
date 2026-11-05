@@ -132,6 +132,17 @@ export function useDealerQuote({
     }
   })
 
+  // La cotización que se abrió era USA → Chile. Las de antes de guardar el valor
+  // tabla en el snapshot reabren con valor tabla 0: al pasarla a otro tipo, avisa
+  // (en lugar de la leyenda de siempre, no además de ella).
+  const [startedAsUsaChile] = useState(
+    () => prefill?.inputs?.vehicle_type === 'usa_chile',
+  )
+  const tableValueMissingFromChile =
+    startedAsUsaChile &&
+    state.vehicle_type !== 'usa_chile' &&
+    state.table_value === 0
+
   // Lo compartido (no depende del contenedor) y, aparte, lo que cada contenedor
   // trae por defecto. Los defaults contra los que el XCell pinta el anillo
   // «modificado».
@@ -539,6 +550,7 @@ export function useDealerQuote({
     linkedVehicleFailed,
     priceSuggested,
     typeOffer,
+    tableValueMissingFromChile,
     selectDealerVehicle,
     unlinkDealerVehicle,
     applyTypeOffer,

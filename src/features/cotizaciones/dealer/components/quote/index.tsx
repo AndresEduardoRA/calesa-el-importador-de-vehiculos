@@ -34,6 +34,7 @@ import {
   PolicyCell,
 } from '@/features/cotizaciones/components/policy-cell'
 import { VehicleTypePills } from '@/features/cotizaciones/components/vehicle-type-pills'
+import { TableValueMissingNotice } from '@/features/cotizaciones/components/table-value-missing-notice'
 import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import { DEALER_PRELIMINARY_ONLY } from '@/features/cotizaciones/lib/quote-validation'
@@ -170,6 +171,7 @@ export function DealerQuote({
     linkedVehicleFailed,
     priceSuggested,
     typeOffer,
+    tableValueMissingFromChile,
     selectDealerVehicle,
     unlinkDealerVehicle,
     applyTypeOffer,
@@ -502,11 +504,15 @@ export function DealerQuote({
                 color="green"
                 {...policyCellProps}
               />
-              {state.table_value === 0 && !policyBlocked && (
-                <p className="-mt-2 text-xs text-(--color-ink-faint)">
-                  Sin valor tabla, la póliza sale del precio del dealer.
-                </p>
-              )}
+              {state.table_value === 0 &&
+                !policyBlocked &&
+                (tableValueMissingFromChile ? (
+                  <TableValueMissingNotice base="el precio del dealer" />
+                ) : (
+                  <p className="-mt-2 text-xs text-(--color-ink-faint)">
+                    Sin valor tabla, la póliza sale del precio del dealer.
+                  </p>
+                ))}
 
               <div className="space-y-2">
                 <XCell

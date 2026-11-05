@@ -228,6 +228,8 @@ export function useQuoteSave(
       office_vehicle_id: state.officeVehicleId,
       lead_id: state.leadId || null,
       vehicle_type: state.vehicleType,
+      // Con USA → Chile la columna va en 0; el valor tabla queda en el snapshot.
+      table_value_input: state.fob_or_msrp,
       reference_url: referenceUrl,
       kind: state.kind,
       invoice_number:

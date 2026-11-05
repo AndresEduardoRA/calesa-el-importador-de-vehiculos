@@ -64,18 +64,14 @@ function quoteOf(type: VehicleType, fob = 45000): QuoteDetail {
     title: 'Toyota Corolla',
   }
   const inputs = toQuoteInputs(state)
-  // El valor tabla de entrada viaja en los vínculos (`links.table_value_input`).
-  const links: Record<string, unknown> = {
+  // Como `useQuoteSave`: el valor tabla viaja en los vínculos con cualquier tipo, y
+  // `quoteInsertRow` decide que sólo se guarda con USA → Chile.
+  const links: QuoteLinks = {
     vehicle_type: type,
     title: state.title,
-    table_value_input: type === 'usa_chile' && fob > 0 ? fob : null,
+    table_value_input: fob,
   }
-  const row = quoteInsertRow(
-    inputs,
-    computeQuote(inputs),
-    'u1',
-    links as QuoteLinks,
-  )
+  const row = quoteInsertRow(inputs, computeQuote(inputs), 'u1', links)
   return {
     ...row,
     id: 'q1',

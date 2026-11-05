@@ -73,6 +73,7 @@ import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote
 import { mapFactorAcrossTables } from '@/features/cotizaciones/depreciation'
 import { VehicleTypePills } from '@/features/cotizaciones/components/vehicle-type-pills'
 import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
+import { TableValueMissingNotice } from '@/features/cotizaciones/components/table-value-missing-notice'
 import { useQuoteDefaults } from '@/features/cotizaciones/components/quote-defaults-provider'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 
@@ -198,6 +199,11 @@ export function UsaQuote({
     ...initState(formula, rates),
     ...prefill?.state,
   }))
+  // La cotización que se abrió era USA → Chile. Las de antes de guardar el valor
+  // tabla en el snapshot reabren con valor tabla 0: al pasarla a otro tipo, avisa.
+  const [startedAsUsaChile] = useState(
+    () => prefill?.state?.vehicleType === 'usa_chile',
+  )
 
   const update = useCallback<WizardUpdate>(
     (updates) => setState((prev) => ({ ...prev, ...updates })),
@@ -808,6 +814,9 @@ export function UsaQuote({
                   ? { disabledReason: 'No aplica para USA → Chile' }
                   : {})}
               />
+              {startedAsUsaChile && !isUsaChile && state.fob_or_msrp === 0 && (
+                <TableValueMissingNotice base="el remate" />
+              )}
 
               {/* Factor DP */}
               {live ? (

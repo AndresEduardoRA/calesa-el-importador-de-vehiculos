@@ -15,6 +15,8 @@ import {
 } from '@/features/cotizaciones/dealer/lib/dealer-pair-columns'
 import {
   isVehicleType,
+  TABLE_VALUE_INPUT_KEY,
+  tableValueInputToStore,
   vehicleTypeRules,
 } from '@/features/cotizaciones/lib/vehicle-type'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
@@ -396,6 +398,14 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
     ...polizaConstants
   } = poliza.constants_snapshot
 
+  // Con USA → Chile `table_value` va en 0 (`effectiveDealerInputs`) y el motor no
+  // lo usa; el que cargó el asesor se guarda aparte para no perderlo. `input` es
+  // el de entrada, `i` el que dejó pasar el tipo.
+  const tableValueInput = tableValueInputToStore(
+    input.vehicle_type,
+    input.table_value,
+  )
+
   return {
     fees: round2(fees),
     transfer: round2(transfer),
@@ -410,6 +420,9 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
     constants_snapshot: {
       ...polizaConstants,
       vehicle_type: i.vehicle_type,
+      ...(tableValueInput !== undefined
+        ? { [TABLE_VALUE_INPUT_KEY]: tableValueInput }
+        : {}),
       nationalization_usd: nationalization,
       ...(policyManual ? { policy_manual: true } : {}),
       ...(i.hybrid_export_cost === null ? { hybrid_export_removed: true } : {}),

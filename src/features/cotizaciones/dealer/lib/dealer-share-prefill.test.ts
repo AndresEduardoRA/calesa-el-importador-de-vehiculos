@@ -793,14 +793,14 @@ describe('el tipo de vehículo de punta a punta: guardar, abrir y recotizar', ()
     },
   )
 
-  it('USA → Chile no lleva lo que guardó en 0: reabre con la fórmula de su propia cotización', () => {
+  it('USA → Chile no lleva lo que guardó en 0 (salvo el valor tabla, que vuelve del snapshot): reabre con la fórmula de su propia cotización', () => {
     const params = buildDealerPrefillParams(
       quoteOf(inputsOf('usa_chile')) as unknown as QuoteWithLinks,
       'blue',
     )
     expect(params.get('vehicle_type')).toBe('usa_chile')
+    expect(params.get('table_value')).toBe('48000')
     for (const k of [
-      'table_value',
       'gasoline_dp_factor',
       'ga_percent',
       'iva_percent',

@@ -1,5 +1,9 @@
 import type { Json, TablesInsert } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import {
+  TABLE_VALUE_INPUT_KEY,
+  tableValueInputToStore,
+} from '@/features/cotizaciones/lib/vehicle-type'
 import type {
   QuoteRates,
   UsaFormulaParams,
@@ -246,6 +250,12 @@ export interface QuoteLinks {
   office_vehicle_id?: string | null
   lead_id?: string | null
   vehicle_type?: string | null
+  /**
+   * El valor tabla que cargó el asesor. Sólo se guarda con USA → Chile, donde
+   * `fob_or_msrp` va en 0: queda en `constants_snapshot.table_value_input`
+   * (`tableValueInputToStore`) para poder recuperarlo al pasar a otro tipo.
+   */
+  table_value_input?: number | null
   reference_url?: string | null
   kind?: string | null
   invoice_number?: string | null
@@ -263,6 +273,15 @@ export interface QuoteLinks {
    * para explicarlo y auditarlo.
    */
   formula_version_id?: string | null
+}
+
+/**
+ * El valor tabla de entrada para el snapshot: sólo con USA → Chile y si es > 0.
+ * Lo decide acá y no la pantalla, porque el servidor recalcula con lo que llega.
+ */
+function tableValueInputEntry(links: QuoteLinks): Record<string, number> {
+  const v = tableValueInputToStore(links.vehicle_type, links.table_value_input)
+  return v === undefined ? {} : { [TABLE_VALUE_INPUT_KEY]: v }
 }
 
 /** Builds the row to insert into public.quotes. */
@@ -311,6 +330,7 @@ export function quoteInsertRow(
       ...(links.vehicle_type != null
         ? { vehicle_type: links.vehicle_type }
         : {}),
+      ...tableValueInputEntry(links),
     } as unknown as Json,
     created_by: createdBy,
     vehicle_id: links.vehicle_id ?? null,

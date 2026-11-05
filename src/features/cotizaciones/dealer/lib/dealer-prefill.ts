@@ -11,6 +11,8 @@ import {
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import {
   isVehicleType,
+  storedTableValueInput,
+  USA_CHILE_ZEROED_FIELDS,
   vehicleTypeRules,
 } from '@/features/cotizaciones/lib/vehicle-type'
 import type { DealerPairForEdit } from '@/features/cotizaciones/dealer/lib/dealer-pair-edit'
@@ -37,6 +39,8 @@ import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
  * (no se cobran): esos NO viajan, así que al recotizarla o reabrirla toman la
  * fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa.
  * Mientras siga en USA → Chile el motor los vuelve a poner en 0: mismos montos.
+ * El valor tabla sí vuelve, de `constants_snapshot.table_value_input`: la columna
+ * quedó en 0 pero el asesor lo cargó, y pasada a otro tipo los impuestos salen sobre él.
  *
  * El cotizador de alta es siempre una PAREJA 20/40 pies (docs/dealer-pareja.md §3),
  * así que el transporte y el export viajan POR CONTENEDOR (`transport_20/40`,
@@ -97,18 +101,12 @@ const SNAPSHOT_FIELDS: readonly NumericField[] = [
   'policy_storage',
 ]
 
-/** Lo que USA → Chile guarda en 0 (`effectiveDealerInputs`): no se lleva al recotizar. */
+/** Lo que USA → Chile guarda en 0 (`effectiveDealerInputs`): no se lleva al recotizar.
+ * La lista es la misma que la de USA (`USA_CHILE_ZEROED_FIELDS`) más el valor tabla,
+ * que acá se llama `table_value` y vuelve de `constants_snapshot.table_value_input`. */
 const ZEROED_BY_USA_CHILE: ReadonlySet<NumericField> = new Set<NumericField>([
   'table_value',
-  'gasoline_dp_factor',
-  'ga_percent',
-  'iva_percent',
-  'ice_percent',
-  'policy_garage_invoice',
-  'policy_agencia',
-  'policy_gas_and_sao',
-  'policy_sales_invoice',
-  'policy_storage',
+  ...USA_CHILE_ZEROED_FIELDS,
 ])
 
 const DEALER_VEHICLE_ID_RE =
@@ -175,6 +173,13 @@ export function buildDealerPrefillParams(
     if (v !== undefined && !(usaChile && ZEROED_BY_USA_CHILE.has(k))) {
       params.set(k, String(v))
     }
+  }
+
+  // El valor tabla que cargó el asesor: la columna de una USA → Chile quedó en 0 y
+  // vive en el snapshot. Una guardada antes de la clave no lo trae: valor tabla 0.
+  const tableValueInput = storedTableValueInput(snap)
+  if (usaChile && tableValueInput !== undefined) {
+    params.set('table_value', String(tableValueInput))
   }
 
   // Lo que cambia con el contenedor: el de esta fila y, si se la tiene a mano, el
