@@ -30,11 +30,15 @@ en el §11 del documento.
 ### Lo que D4 dejó pendiente (2026-11-05)
 
 - **Una página profunda de `/cotizaciones` paga el embed `dealerCover` también por las filas que salta** (PostgREST pone el `LATERAL` en el mismo `SELECT` que el `OFFSET`): a un desplazamiento de 10.000 son ~1.000 fichas y ~2.000 fotos de más (9.106 → 16.085 buffers, 30 → 41 ms). La página 1 no lo nota. Sólo se arregla paginando `/cotizaciones` por cursor, que es otro trabajo (`DECISIONES.md`, 2026-11-05).
-- **«Cotizar de nuevo» del drawer del lead** sigue como lo dejó D3 (abajo): no se tocó, va aparte.
+- ~~**«Cotizar de nuevo» del drawer del lead** sigue como lo dejó D3 (abajo): no se tocó, va aparte.~~ — **resuelto el 2026-11-05** en [`d176ea67`](https://github.com/AndresAlpiri/cli-ip/commit/d176ea67183f4317c1e466a11633af3ecc9af850) (abajo).
 
 ### Lo que D3 dejó pendiente (2026-11-04)
 
-- **El enlace «Cotizar de nuevo» del drawer del lead no navega con un clic en e2e**: lleva `onClick={onClose}` y el cierre del drawer quita `?lead=` de la URL del listado, que le gana a la navegación del enlace. No se investigó si le pasa a una persona; el spec de D3 comprueba el `href` y lo abre. Mirarlo aparte (el código del enlace es anterior a D3).
+- ~~**El enlace «Cotizar de nuevo» del drawer del lead no navega con un clic en e2e**: lleva `onClick={onClose}` y el cierre del drawer quita `?lead=` de la URL del listado, que le gana a la navegación del enlace. No se investigó si le pasa a una persona; el spec de D3 comprueba el `href` y lo abre. Mirarlo aparte (el código del enlace es anterior a D3).~~ — **resuelto el 2026-11-05** en [`d176ea67`](https://github.com/AndresAlpiri/cli-ip/commit/d176ea67183f4317c1e466a11633af3ecc9af850). Le pasaba a cualquiera, desde `0f0e1196` (2026-08-10), y también a «Nueva cotización» del mismo drawer y a la del drawer del vehículo en `/vehiculos`. Se quitó el `onClick={onClose}` de los tres enlaces (como ya había hecho `6274266c` en el drawer de la cotización); el spec de D3 vuelve a hacer clic. Mecanismo y alcance en `DECISIONES.md`, 2026-11-05.
+
+### Lo que dejó el arreglo del drawer del lead (2026-11-05)
+
+- **`where-is-it-search.tsx:62` podría tener el mismo problema** (`src/features/logistica/components/where-is-it/where-is-it-search.tsx`): escribe `q` con un `setTimeout` de debounce y `shallow: false`; un clic en un resultado hecho dentro de esa ventana dejaría una escritura de URL pendiente que podría descartar la navegación del enlace, por el mismo mecanismo (un `ACTION_RESTORE`/navegación que gana a la pendiente). **Leído, no medido**: no se reprodujo ni se probó con un clic real, y no se tocó.
 - **El comentario de `quotes_dealer_preventa_chk`** en `20261030120000` sigue diciendo que una dealer no tiene vehículo (es cierto de la **ancla**; ya no de la ficha). Corregirlo cambia el sha256 de una migración ya aplicada: se hace si algún día se regenera ese archivo por otra razón.
 
 ### Lo que D2 dejó fuera o aparte (2026-11-04)

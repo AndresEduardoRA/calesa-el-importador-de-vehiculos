@@ -13451,3 +13451,23 @@ Los totales de los dos dorados con cada tipo (20 pies: 109.600 · 108.400 · 107
 - **No se arregla «Cotizar de nuevo» del drawer del lead** (queda como lo dejó D3: pendiente a mirar, aparte).
 
 **Verificado**: `pnpm test` 7.855 verdes, `rbac-smoke --check` idéntico, `pnpm verify:demo` (los 7) OK, y la suite completa `pnpm test:e2e` desde la base reseteada **535 verdes y 38 omitidos en 22,6 min, 0 rojos**. Un caso de D2 (`catalogo-dealer`, «archivar…», `movil`) cayó una vez en la corrida de las seis specs y **no se reprodujo** (solo, el spec entero y la suite completa lo pasan): queda dicho, sin marcarlo flaky ni tocar nada. Detalle y el recorrido con capturas en [`catalogo-dealer.md`](catalogo-dealer.md#d4--fotos-compartir-y-buscador-costo-m) («Hecha en D4»).
+
+## 2026-11-05 — Un enlace que navega no cierra su drawer escribiendo la URL
+
+**Problema**: «Cotizar de nuevo» y «Nueva cotización» del drawer del lead (`/leads?lead=`) y «Nueva cotización» del drawer del vehículo (`/vehiculos?vehiculo=`) no navegaban con un clic real: la persona se quedaba en el listado con el drawer cerrado. D3 lo vio en e2e (el spec leía el `href` y lo abría con `page.goto`) y lo dejó como pendiente; **le pasaba a cualquiera**, no sólo al e2e.
+
+**Mecanismo** (leído en `next@16` y `nuqs@2.9.5`, no medido):
+
+1. El `onClick={onClose}` del enlace corre antes que la navegación del `Link`, y `onClose` es `setSelectedId(null)` de un `useUrlState` (nuqs): encola una escritura de URL con `setTimeout(0)`.
+2. El `Link` despacha `ACTION_NAVIGATE`, que queda pendiente mientras llega el RSC de `/cotizaciones/nuevo`; el `setTimeout(0)` vence antes y nuqs hace `history.pushState` sobre `location.pathname` (todavía `/leads`).
+3. Next ve ese `pushState` como ajeno, despacha `ACTION_RESTORE` y éste **descarta la navegación pendiente** (`app-router-instance.js`: «Navigations take priority over any pending actions»): el RSC llega y se tira.
+
+**Desde cuándo**: `0f0e1196` (2026-08-10) pasó los drawers del lead, de la cotización y del vehículo a la URL (`useUrlState`); el `onClick={onClose}` de los enlaces ya existía (`2371beb0`) y antes cerraba estado local. `6274266c` (17 minutos después) arregló el mismo bug **sólo** en el drawer de la cotización y dejó la explicación en `quote-quick-drawer-footer.tsx`; los otros dos quedaron sin arreglar hasta hoy.
+
+**Qué se decidió**:
+
+- **Un enlace que navega no cierra su drawer escribiendo la URL.** Se quitó el `onClick={onClose}` de los tres enlaces. La navegación desmonta el listado y el drawer con él; `?lead=`/`?vehiculo=` quedan en la entrada anterior del historial y el `returnTo` del enlace apunta a esa URL, así que volver (Back, o guardar en el cotizador) reabre el drawer donde estaba. Un `router.refresh()` o una server action en el mismo clic **no** rompen la navegación (sólo `NAVIGATE` y `RESTORE` descartan una pendiente); sí la rompe cualquier escritura de URL (nuqs, `router.replace`) en el mismo tick.
+- **`newQuoteHref` del drawer del lead lleva el `source` del origen de la cotización** (`usa`, `china`, `office`, `dealer`). Una China o una Oficina abría el cotizador de USA; el resto del `href` sigue como estaba (cliente, título, vínculo dealer y vehículo: lo decidido en 2026-11-04, «Cotizar de nuevo» desde el drawer del lead lleva el vínculo y el título, no los montos).
+- Los tests: el caso del drawer del lead de `cotizacion-dealer-catalogo.spec.ts` vuelve a hacer clic (ya no `getAttribute('href')` + `goto`); `leads-drawer-cotizar.spec.ts` cubre China, Oficina, «Nueva cotización» y volver atrás; `vehiculo-cotizaciones-tab.spec.ts`, «Nueva cotización» desde `/vehiculos`. Las seis pruebas (la del spec de D3 y las cinco nuevas) fallaban en rojo contra el código anterior, con la URL perdiendo sólo `lead=`/`vehiculo=` y sin llegar al cotizador; con el arreglo pasan (el caso de D3, también en `movil`).
+
+**Lo que no se tocó**: `where-is-it-search.tsx` escribe `q` con un debounce y `shallow: false`; podría cancelar un clic a un resultado hecho dentro de esa ventana por el mismo mecanismo. Está **leído, no medido**: queda como pendiente en `docs/PLAN.md`.
