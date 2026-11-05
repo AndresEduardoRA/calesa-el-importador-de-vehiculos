@@ -1,0 +1,440 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+import { bloqueoApiProbe, readMigration } from './catalog'
+import {
+  BLOQUEO_ACTORS,
+  BLOQUEO_BLOCKED_ACTORS,
+  BLOQUEO_BLOCKED_WITH_PROFILE,
+  BLOQUEO_BUCKETS,
+  BLOQUEO_READ_EXCEPTION_BUCKETS,
+  BLOQUEO_READ_EXCEPTION_TABLES,
+  BLOQUEO_RPCS,
+  BLOQUEO_UNCHANGED_ACTORS,
+  type BloqueoApiProbeSnapshot,
+} from './bloqueo-api-probe'
+
+/**
+ * Un usuario BLOQUEADO no escribe ni lee por la API de PostgREST ni por Storage (docs/DECISIONES.md, 2026-11-05, «el bloqueo
+ * en toda la API»). Antes de `20261105140000_bloqueo_api.sql` sólo lo frenaba la interfaz (`requireProfile` → /bloqueado):
+ * 202 políticas de escritura permisivas no miraban `is_blocked`, y diez RPC DEFINER que escriben tampoco llamaban a
+ * `assert_not_blocked()`. Cuatro capas:
+ *
+ *  1. El COMPORTAMIENTO, que mide `bloqueo-api-probe.ts` con cada actor del seed: tablas, buckets, RPC y `profiles`.
+ *  2. La DIFERENCIA contra `bloqueo-api.pre.json` (la misma sonda, capturada sobre la base de ANTES de la migración): lo
+ *     único que puede cambiar son las celdas de un bloqueado. Dueño, admin y asesor activos, `anon` y la vitrina, ni una.
+ *  3. La RED: toda puerta abierta (una política permisiva para `authenticated`) tiene su candado, también la de mañana.
+ *  4. El texto de la migración.
+ *
+ * El catálogo de venta (China, Oficina, dealer: ocho tablas y tres buckets) queda fuera del candado de LECTURA, a propósito:
+ * ver `BLOQUEO_READ_EXCEPTION_*` en la sonda. Su escritura ya la cierran sus propias políticas.
+ *
+ * No necesita una base levantada: lee el catálogo congelado.
+ */
+
+const FILE = '20261105140000_bloqueo_api.sql'
+
+type Section = 'rls' | 'storage' | 'rpc' | 'profiles' | 'web' | 'facts'
+const SECTIONS: Section[] = [
+  'rls',
+  'storage',
+  'rpc',
+  'profiles',
+  'web',
+  'facts',
+]
+
+const probe = bloqueoApiProbe()
+const pre = JSON.parse(
+  fs.readFileSync(
+    path.resolve(import.meta.dirname, 'bloqueo-api.pre.json'),
+    'utf8',
+  ),
+) as Pick<BloqueoApiProbeSnapshot, Section>
+
+/** De qué actor es una celda: el primer tramo de la clave, salvo en `profiles` y `facts`, donde es el último. */
+function actorOf(section: Section, key: string): string {
+  const parts = key.split('/')
+  return section === 'profiles' || section === 'facts'
+    ? (parts.at(-1) as string)
+    : (parts[0] as string)
+}
+
+const DENIED_WRITE = ['deny', 'nogrant', 'blocked', 'trigger']
+const NO_ROWS = ['none', 'deny', 'nogrant', 'trigger', 'blocked']
+
+/** Las tablas y los buckets cuya lectura queda abierta a un bloqueado. */
+const READ_OPEN_TABLES: readonly string[] = BLOQUEO_READ_EXCEPTION_TABLES
+const READ_OPEN_BUCKETS: readonly string[] = BLOQUEO_READ_EXCEPTION_BUCKETS
+
+describe('la sonda recorre todo el inventario', () => {
+  it('las 134 tablas de public, los nueve buckets y las diez RPC, para cada uno de los ocho actores', () => {
+    expect(probe.coverage.tables).toBe(134)
+    expect(Object.keys(probe.rls)).toHaveLength(134 * BLOQUEO_ACTORS.length)
+    expect(Object.keys(probe.storage)).toHaveLength(
+      BLOQUEO_BUCKETS.length * BLOQUEO_ACTORS.length,
+    )
+    // Las RPC se llaman con sesión: `anon` no tiene EXECUTE y no se mide.
+    expect(Object.keys(probe.rpc)).toHaveLength(
+      BLOQUEO_RPCS.length * (BLOQUEO_ACTORS.length - 1),
+    )
+  })
+
+  it('las celdas sin medida (tablas vacías aun con fixtures) están a la vista y no son del catálogo de venta', () => {
+    // Ahí editar y borrar dan `none` sin decir nada. La puerta de esas tablas la cubre la red de más abajo.
+    expect(probe.coverage.emptyTables.length).toBeLessThan(50)
+  })
+})
+
+describe('los activos y anon no cambian en nada (celda por celda contra pre.json)', () => {
+  it.each(SECTIONS)(
+    '%s: dueño, admin, asesor y anon, idénticos a antes de la migración',
+    (section) => {
+      const now = probe[section] as Record<string, unknown>
+      const before = pre[section] as Record<string, unknown>
+      expect(Object.keys(now).sort()).toEqual(Object.keys(before).sort())
+      const changed: string[] = []
+      for (const key of Object.keys(before)) {
+        const actor = actorOf(section, key)
+        const unchanged =
+          (BLOQUEO_UNCHANGED_ACTORS as readonly string[]).includes(actor) ||
+          actor === 'update' ||
+          actor === 'rpc'
+        if (unchanged && now[key] !== before[key]) {
+          changed.push(`${key}: ${String(before[key])} → ${String(now[key])}`)
+        }
+      }
+      expect(changed, changed.join('\n')).toEqual([])
+    },
+  )
+
+  it('la vitrina: anon lee lo mismo por las vistas de web', () => {
+    expect(probe.web).toEqual(pre.web)
+  })
+
+  it('get_my_role() sigue diciendo «admin» y «owner» de los bloqueados, y NULL del que no tiene perfil: lo que frena es la política', () => {
+    expect(probe.facts).toEqual(pre.facts)
+    expect(probe.facts).toMatchObject({
+      'getMyRole/adminBlocked': 'admin',
+      'getMyRole/ownerBlocked': 'owner',
+      'getMyRole/advisorBlocked': 'advisor',
+      'getMyRole/noProfile': null,
+    })
+  })
+
+  it('un dueño activo sigue desbloqueando al dueño bloqueado, por el UPDATE y por la RPC', () => {
+    expect(probe.profiles['otroDuenoDesbloquea/update']).toBe('rows')
+    expect(probe.profiles['otroDuenoDesbloquea/rpc']).toBe('ok')
+  })
+})
+
+describe('un bloqueado no escribe ni lee nada, salvo su fila de profiles y el catálogo de venta', () => {
+  describe.each(BLOQUEO_BLOCKED_ACTORS)('%s: tablas', (actor) => {
+    const tables = Object.keys(probe.rls)
+      .filter((k) => k.startsWith(`${actor}/`))
+      .map((k) => k.slice(actor.length + 1))
+
+    it('no inserta, no edita y no borra en ninguna tabla', () => {
+      const bad: string[] = []
+      for (const table of tables) {
+        const [, ins, upd, del] = (
+          probe.rls[`${actor}/${table}`] as string
+        ).split('|') as [string, string, string, string]
+        if (!DENIED_WRITE.includes(ins)) {
+          bad.push(`${table} insertar=${ins}`)
+        }
+        if (!NO_ROWS.includes(upd)) {
+          bad.push(`${table} editar=${upd}`)
+        }
+        if (!NO_ROWS.includes(del)) {
+          bad.push(`${table} borrar=${del}`)
+        }
+      }
+      expect(bad, bad.join('\n')).toEqual([])
+    })
+
+    it('no lee ninguna tabla: sólo su propia fila de profiles y las ocho del catálogo de venta, que quedan como antes', () => {
+      const bad: string[] = []
+      for (const table of tables) {
+        const sel = (probe.rls[`${actor}/${table}`] as string).split(
+          '|',
+        )[0] as string
+        const before = (pre.rls[`${actor}/${table}`] as string).split('|')[0]
+        if (READ_OPEN_TABLES.includes(table)) {
+          if (sel !== before) {
+            bad.push(`${table} leer=${sel} (antes ${before})`)
+          }
+        } else if (table === 'profiles') {
+          // La fila propia (requireProfile → /bloqueado la necesita); sin perfil no hay fila que ver.
+          const want = actor === 'noProfile' ? 'none' : 'rows'
+          if (sel !== want) {
+            bad.push(`profiles leer=${sel} (debía ser ${want})`)
+          }
+        } else if (!NO_ROWS.includes(sel)) {
+          bad.push(`${table} leer=${sel}`)
+        }
+      }
+      expect(bad, bad.join('\n')).toEqual([])
+    })
+  })
+
+  describe.each(BLOQUEO_BLOCKED_ACTORS)('%s: storage', (actor) => {
+    it.each(BLOQUEO_BUCKETS)(
+      'bucket %s: no sube, no modifica, no borra; lee sólo si es del catálogo de venta',
+      (bucket) => {
+        const [sel, ins, upd, del] = (
+          probe.storage[`${actor}/${bucket}`] as string
+        ).split('|') as [string, string, string, string]
+        expect(DENIED_WRITE, `subir ${ins}`).toContain(ins)
+        expect(NO_ROWS, `modificar ${upd}`).toContain(upd)
+        expect(NO_ROWS, `borrar ${del}`).toContain(del)
+        if (READ_OPEN_BUCKETS.includes(bucket)) {
+          expect(sel).toBe(
+            (pre.storage[`${actor}/${bucket}`] as string).split('|')[0],
+          )
+        } else {
+          expect(NO_ROWS, `leer ${sel}`).toContain(sel)
+        }
+      },
+    )
+  })
+
+  describe('las diez RPC que escribían sin mirar el bloqueo', () => {
+    it.each(BLOQUEO_BLOCKED_WITH_PROFILE)(
+      '%s: las diez dan 42501 «bloqueada»',
+      (actor) => {
+        for (const fn of BLOQUEO_RPCS) {
+          expect(probe.rpc[`${actor}/${fn}`], `${actor}/${fn}`).toBe('blocked')
+        }
+      },
+    )
+
+    it('el usuario sin perfil queda como estaba: assert_not_blocked() no lo trata (no está bloqueado, no tiene perfil)', () => {
+      for (const fn of BLOQUEO_RPCS) {
+        expect(probe.rpc[`noProfile/${fn}`], fn).toBe(
+          pre.rpc[`noProfile/${fn}`],
+        )
+        expect(probe.rpc[`noProfile/${fn}`], fn).not.toBe('blocked')
+      }
+    })
+
+    it('cada una llama al guardia como PRIMERA sentencia (antes de cualquier bloque con EXCEPTION)', () => {
+      expect(Object.keys(probe.catalog.rpcGuardFirst).sort()).toEqual(
+        [...BLOQUEO_RPCS].sort(),
+      )
+      for (const fn of BLOQUEO_RPCS) {
+        expect(probe.catalog.rpcGuardFirst[fn], fn).toBe(true)
+      }
+    })
+  })
+
+  describe('profiles', () => {
+    it.each(BLOQUEO_BLOCKED_WITH_PROFILE)(
+      '%s ve su fila y ninguna otra',
+      (actor) => {
+        expect(probe.profiles[`propia/${actor}`]).toBe('rows')
+        expect(probe.profiles[`otras/${actor}`]).toBe('none')
+      },
+    )
+
+    it('el que no tiene perfil no ve ninguna', () => {
+      expect(probe.profiles['propia/noProfile']).toBe('none')
+      expect(probe.profiles['otras/noProfile']).toBe('none')
+    })
+
+    it.each(['advisorBlocked', 'adminBlocked', 'ownerBlocked'])(
+      '%s no se desbloquea solo (UPDATE ni RPC), no edita su perfil ni el de otro',
+      (actor) => {
+        expect(NO_ROWS).toContain(
+          probe.profiles[`desbloquearseUpdate/${actor}`],
+        )
+        expect(probe.profiles[`desbloquearseUpdate/${actor}`]).not.toBe('rows')
+        expect(probe.profiles[`desbloquearseRpc/${actor}`]).toBe('blocked')
+        expect(NO_ROWS).toContain(probe.profiles[`editarOtroUpdate/${actor}`])
+        expect(NO_ROWS).toContain(probe.profiles[`editarAvatarPropio/${actor}`])
+      },
+    )
+  })
+})
+
+describe('la diferencia contra la base de antes: sólo cambian celdas de un bloqueado', () => {
+  it('cada celda que cambió es de un bloqueado (o sin perfil); se reporta cuántas por actor y sección', () => {
+    const offenders: string[] = []
+    const changedBy: Record<string, number> = {}
+    for (const section of SECTIONS) {
+      const now = probe[section] as Record<string, unknown>
+      const before = pre[section] as Record<string, unknown>
+      for (const key of Object.keys(before)) {
+        if (now[key] === before[key]) {
+          continue
+        }
+        const actor = actorOf(section, key)
+        if (!(BLOQUEO_BLOCKED_ACTORS as readonly string[]).includes(actor)) {
+          offenders.push(
+            `${section}/${key}: ${String(before[key])} → ${String(now[key])}`,
+          )
+        }
+        changedBy[`${actor}/${section}`] =
+          (changedBy[`${actor}/${section}`] ?? 0) + 1
+      }
+    }
+    // eslint-disable-next-line no-console
+    console.info(
+      'celdas que cambiaron (actor/sección → cantidad):',
+      JSON.stringify(changedBy, null, 1),
+    )
+    expect(offenders, offenders.join('\n')).toEqual([])
+    // Y la migración cambió algo: la sonda en rojo sobre la base de antes no pasa este assert.
+    expect(Object.keys(changedBy).length).toBeGreaterThan(0)
+  })
+})
+
+describe('la red: toda puerta abierta tiene su candado (también la de mañana)', () => {
+  const { locks, unlockedDoors, helper } = probe.catalog
+  const lockEntries = Object.entries(locks)
+
+  it('el ayudante caller_is_blocked(): DEFINER, sin perfil cuenta como bloqueado (true), mira profiles', () => {
+    expect(helper.exists).toBe(true)
+    expect(helper.securityDefiner).toBe(true)
+    expect(helper.body).toContain(
+      'select coalesce((select p.is_blocked from public.profiles p where p.id = auth.uid()), true)',
+    )
+  })
+
+  it('cada candado es RESTRICTIVE, TO authenticated y pide que caller_is_blocked() sea falso', () => {
+    expect(lockEntries.length).toBe(170)
+    for (const [name, p] of lockEntries) {
+      expect(p, name).toMatchObject({
+        permissive: 'RESTRICTIVE',
+        roles: ['authenticated'],
+      })
+      const text = `${p.using ?? ''} ${p.withCheck ?? ''}`.replace(/\s+/g, ' ')
+      expect(text, name).toContain('caller_is_blocked()')
+      expect(text, name).toMatch(/NOT|<>\s*1/)
+      // La forma medida: una vez por sentencia (InitPlan) y con selectividad ~1 (`<> 1` sobre un entero). La excepción es el
+      // candado de leer de `profiles`: sin sublink, para no recursar (42P17) con el WITH CHECK de «editar propio».
+      if (name === 'public.profiles.profiles: no bloqueado (leer)') {
+        expect(text, name).not.toMatch(/SELECT\s+(public\.)?caller_is_blocked/i)
+      } else {
+        expect(text, name).toMatch(
+          /\(\s*SELECT\s+caller_is_blocked\(\)\s+AS\s+caller_is_blocked\)\)::integer\s*<>\s*1/i,
+        )
+        expect(text, name).not.toMatch(/\bNOT\s*\(\s*\(?\s*SELECT/i)
+      }
+    }
+    const inStorage = lockEntries.filter(([n]) =>
+      n.startsWith('storage.objects.'),
+    )
+    expect(inStorage).toHaveLength(4)
+    expect(lockEntries.length - inStorage.length).toBe(166)
+  })
+
+  it('los candados de lectura de storage dejan pasar sólo los tres buckets del catálogo de venta', () => {
+    const read = locks['storage.objects.no_bloqueado_leer']
+    expect(read).toBeDefined()
+    const text = (read?.using ?? '').replace(/\s+/g, ' ')
+    for (const bucket of BLOQUEO_READ_EXCEPTION_BUCKETS) {
+      expect(text).toContain(`'${bucket}'`)
+    }
+    for (const bucket of BLOQUEO_BUCKETS.filter(
+      (b) => !READ_OPEN_BUCKETS.includes(b),
+    )) {
+      expect(text).not.toContain(`'${bucket}'`)
+    }
+  })
+
+  it('profiles: la fila propia sigue visible; el candado de editar y borrar no tiene excepción', () => {
+    const own = Object.entries(locks).filter(([n]) =>
+      n.startsWith('public.profiles.'),
+    )
+    expect(own.length).toBeGreaterThan(0)
+    const read = own.find(([, p]) => p.cmd === 'SELECT')
+    expect(read?.[1].using?.replace(/\s+/g, ' ')).toContain('auth.uid()')
+    for (const [name, p] of own.filter(([, q]) => q.cmd !== 'SELECT')) {
+      expect(
+        `${p.using ?? ''} ${p.withCheck ?? ''}`.replace(/\s+/g, ' '),
+        name,
+      ).not.toContain('auth.uid()')
+    }
+  })
+
+  it('ninguna puerta abierta queda sin candado, salvo el catálogo de venta (cuya escritura cierran sus propias políticas)', () => {
+    const open = unlockedDoors.filter((d) => {
+      const [relation] = d.split(':') as [string]
+      const table = relation.replace(/^public\./, '')
+      return !(
+        relation.startsWith('public.') && READ_OPEN_TABLES.includes(table)
+      )
+    })
+    expect(open, open.join('\n')).toEqual([])
+  })
+
+  it('las ocho tablas del catálogo de venta no llevan candado: su escritura ya la cierran sus propias políticas (catalog-blocked, dealer-catalog)', () => {
+    for (const table of BLOQUEO_READ_EXCEPTION_TABLES) {
+      expect(
+        lockEntries.filter(([name]) => name.startsWith(`public.${table}.`)),
+        table,
+      ).toEqual([])
+    }
+  })
+})
+
+describe('la migración: un BEGIN … COMMIT, sólo candados, un ayudante y diez RPC', () => {
+  const sql = (): string => readMigration(FILE)
+  const code = (): string =>
+    sql()
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n')
+
+  it('es un solo BEGIN … COMMIT y arranca con lock_timeout', () => {
+    expect(sql().match(/^BEGIN;$/gm)).toHaveLength(1)
+    expect(sql().match(/^COMMIT;$/gm)).toHaveLength(1)
+    expect(code()).toMatch(/SET LOCAL lock_timeout\s*=\s*'5s'/)
+  })
+
+  it('no toca get_my_role(), ni reescribe una política existente, ni da GRANT a anon', () => {
+    expect(code()).not.toMatch(/FUNCTION\s+public\.get_my_role/i)
+    expect(code()).not.toMatch(/ALTER POLICY/i)
+    expect(code()).not.toMatch(/GRANT[^;]*\bTO\s+(anon|public)\b/i)
+  })
+
+  it('cada candado es `(SELECT caller_is_blocked())::integer <> 1` (una vez por sentencia, selectividad ~1); sólo el de leer de profiles va sin sublink', () => {
+    const creates = code().match(/CREATE POLICY[\s\S]*?;/g) ?? []
+    const plain = creates.filter(
+      (c) => !/\(SELECT public\.caller_is_blocked\(\)\)::integer <> 1/.test(c),
+    )
+    expect(plain).toHaveLength(1)
+    expect(plain[0]).toContain('"profiles: no bloqueado (leer)"')
+    expect(code()).not.toMatch(
+      /\bNOT\s*\(\s*SELECT\s+public\.caller_is_blocked/i,
+    )
+  })
+
+  it('cada CREATE POLICY es RESTRICTIVE y TO authenticated', () => {
+    const creates = code().match(/CREATE POLICY[\s\S]*?;/g) ?? []
+    expect(creates).toHaveLength(170)
+    for (const c of creates) {
+      expect(c).toMatch(/AS RESTRICTIVE/)
+      expect(c).toMatch(/TO authenticated/)
+    }
+  })
+
+  it('cada CREATE FUNCTION trae su REVOKE ALL … FROM anon, estático, con la firma', () => {
+    const created = [
+      ...code().matchAll(
+        /CREATE OR REPLACE FUNCTION\s+public\.(\w+)\(([^)]*)\)/g,
+      ),
+    ]
+    expect(created).toHaveLength(11)
+    for (const [, name] of created) {
+      expect(code(), name).toMatch(
+        new RegExp(
+          `REVOKE ALL ON FUNCTION public\\.${name}\\([^)]*\\) FROM anon`,
+        ),
+      )
+    }
+  })
+})

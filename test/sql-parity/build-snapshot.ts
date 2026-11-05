@@ -146,6 +146,7 @@ import {
   catalogBlockedProbeSql,
   parseCatalogBlockedProbe,
 } from './catalog-blocked-probe'
+import { bloqueoApiProbeSql, parseBloqueoApiProbe } from './bloqueo-api-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -954,6 +955,9 @@ export function buildSnapshot(): SchemaSnapshot {
     catalogBlockedProbe: parseCatalogBlockedProbe(
       psql(catalogBlockedProbeSql()),
     ),
+    // El bloqueo en toda la API (DECISIONES 2026-11-05): todas las tablas de public, los nueve buckets y diez RPC, por actor
+    // (dueño, admin, asesor, bloqueados, sin perfil y anon).
+    bloqueoApiProbe: parseBloqueoApiProbe(psql(bloqueoApiProbeSql())),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

@@ -7,7 +7,7 @@ import {
   sqlFunction,
   sqlTrigger,
   stateTransitionMatrixProbe,
-  tablePolicies,
+  tablePoliciesWithoutLock,
   vehicleTransitionRolesProbe,
 } from '../../../../test/sql-parity/catalog'
 import type { StateTransitionOutcome } from '../../../../test/sql-parity/state-transition-matrix-probe'
@@ -224,7 +224,7 @@ describe('A7: lo que la red de texto puede fijar', () => {
       'vehicle_state_allowed_roles',
       'vehicle_state_transition_allowed_roles',
     ]) {
-      expect(tablePolicies(table)).toEqual([
+      expect(tablePoliciesWithoutLock(table)).toEqual([
         { name: `${table}: leer`, command: 'SELECT', permissive: 'PERMISSIVE' },
       ])
     }

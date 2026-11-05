@@ -39,10 +39,17 @@ describe('updateBlockFor (espeja la policy "vehicles: editar")', () => {
 })
 
 describe('diagnoseZeroRows', () => {
-  it('sin fila visible es la papelera (o purgado), aunque además esté bloqueado', () => {
+  it('sin fila visible es la papelera (o purgado)', () => {
     expect(diagnoseZeroRows(ADVISOR, null)).toBe('trashed')
+    expect(diagnoseZeroRows(null, null)).toBe('trashed')
+  })
+
+  it('un bloqueado no ve la fila (la base le cierra la lectura): es el bloqueo, no la papelera', () => {
     expect(diagnoseZeroRows({ ...ADVISOR, isBlocked: true }, null)).toBe(
-      'trashed',
+      'blocked',
+    )
+    expect(diagnoseZeroRows({ ...OWNER, isBlocked: true }, null)).toBe(
+      'blocked',
     )
   })
 

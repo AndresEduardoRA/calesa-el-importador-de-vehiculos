@@ -10,7 +10,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
   vehicleNotesProbe,
 } from '../../../../test/sql-parity/catalog'
 
@@ -225,7 +225,7 @@ describe('vehicle_notes: la forma en el catálogo', () => {
 
   it('las políticas son exactamente las cuatro previstas: sin DELETE', () => {
     expect(
-      tablePolicies('vehicle_notes')
+      tablePoliciesWithoutLock('vehicle_notes')
         .map((p) => `${p.permissive} ${p.command} ${p.name}`)
         .sort(),
     ).toEqual([
@@ -347,7 +347,7 @@ describe('vehicle_note_documents: los documentos de una nota', () => {
       'note_id',
     ])
     expect(
-      tablePolicies('vehicle_note_documents')
+      tablePoliciesWithoutLock('vehicle_note_documents')
         .map((p) => `${p.permissive} ${p.command} ${p.name}`)
         .sort(),
     ).toEqual([

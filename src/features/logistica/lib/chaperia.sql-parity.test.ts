@@ -8,7 +8,7 @@ import {
   sqlCheckConstraint,
   sqlFunction,
   sqlPolicy,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 
 /**
@@ -91,7 +91,7 @@ describe('la tabla vehicle_bodywork', () => {
   })
 
   it('sólo dos políticas: la lectura de vehicle_transport y la RESTRICTIVE de la papelera (ninguna de escritura)', () => {
-    expect(tablePolicies('vehicle_bodywork')).toEqual([
+    expect(tablePoliciesWithoutLock('vehicle_bodywork')).toEqual([
       {
         name: 'vehicle_bodywork: leer',
         command: 'SELECT',

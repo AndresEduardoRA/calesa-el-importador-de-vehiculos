@@ -155,6 +155,20 @@ CREATE POLICY "app_settings: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "app_settings: no bloqueado (editar)"
+  ON public.app_settings
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "app_settings: no bloqueado (leer)"
+  ON public.app_settings
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "app_settings: owner editar"
   ON public.app_settings
   AS PERMISSIVE
@@ -178,6 +192,13 @@ CREATE POLICY "audit_logs: nadie inserta directo"
   FOR INSERT
   TO authenticated
   WITH CHECK (false);
+
+CREATE POLICY "audit_logs: no bloqueado (leer)"
+  ON public.audit_logs
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "audit_logs: solo owner lee"
   ON public.audit_logs
@@ -304,6 +325,13 @@ CREATE POLICY "chat_conversation_members: leer"
   TO authenticated
   USING (((member_id = auth.uid()) OR is_chat_member(conversation_id) OR is_chat_conversation_creator(conversation_id)));
 
+CREATE POLICY "chat_conversation_members: no bloqueado"
+  ON public.chat_conversation_members
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "chat_conversations: editar"
   ON public.chat_conversations
   AS PERMISSIVE
@@ -338,6 +366,13 @@ CREATE POLICY "chat_conversations: leer"
   FOR SELECT
   TO authenticated
   USING (((created_by = auth.uid()) OR is_chat_member(id)));
+
+CREATE POLICY "chat_conversations: no bloqueado"
+  ON public.chat_conversations
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "chat_messages: editar"
   ON public.chat_messages
@@ -374,6 +409,13 @@ CREATE POLICY "chat_messages: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND is_chat_member(conversation_id)));
 
+CREATE POLICY "chat_messages: no bloqueado"
+  ON public.chat_messages
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "china_commission_rates: gestionar"
   ON public.china_commission_rates
   AS PERMISSIVE
@@ -388,6 +430,13 @@ CREATE POLICY "china_commission_rates: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "china_commission_rates: no bloqueado"
+  ON public.china_commission_rates
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "china_document_types: editar"
   ON public.china_document_types
@@ -418,6 +467,13 @@ CREATE POLICY "china_document_types: leer"
   TO authenticated
   USING (( SELECT has_permission('china.unit.read'::text) AS has_permission));
 
+CREATE POLICY "china_document_types: no bloqueado"
+  ON public.china_document_types
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "china_quote_units: leer"
   ON public.china_quote_units
   AS PERMISSIVE
@@ -426,6 +482,13 @@ CREATE POLICY "china_quote_units: leer"
   USING ((( SELECT has_permission('china.unit.read'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM quotes q
   WHERE (q.id = china_quote_units.quote_id)))));
+
+CREATE POLICY "china_quote_units: no bloqueado (leer)"
+  ON public.china_quote_units
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "china_unit_documents: editar"
   ON public.china_unit_documents
@@ -449,12 +512,40 @@ CREATE POLICY "china_unit_documents: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND ( SELECT has_permission('china.unit.read'::text) AS has_permission)));
 
+CREATE POLICY "china_unit_documents: no bloqueado (editar)"
+  ON public.china_unit_documents
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_unit_documents: no bloqueado (insertar)"
+  ON public.china_unit_documents
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_unit_documents: no bloqueado (leer)"
+  ON public.china_unit_documents
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "china_unit_state_allowed_roles: leer"
   ON public.china_unit_state_allowed_roles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "china_unit_state_allowed_roles: no bloqueado (leer)"
+  ON public.china_unit_state_allowed_roles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "china_unit_state_history: leer"
   ON public.china_unit_state_history
@@ -471,6 +562,13 @@ CREATE POLICY "china_unit_state_history: leer desde repuestos"
   USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) AND (EXISTS ( SELECT 1
    FROM part_projects p
   WHERE (p.china_unit_id = china_unit_state_history.unit_id)))));
+
+CREATE POLICY "china_unit_state_history: no bloqueado (leer)"
+  ON public.china_unit_state_history
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "china_unit_state_requirements: editar"
   ON public.china_unit_state_requirements
@@ -501,6 +599,13 @@ CREATE POLICY "china_unit_state_requirements: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "china_unit_state_requirements: no bloqueado"
+  ON public.china_unit_state_requirements
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "china_unit_state_transitions: eliminar"
   ON public.china_unit_state_transitions
   AS PERMISSIVE
@@ -521,6 +626,27 @@ CREATE POLICY "china_unit_state_transitions: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "china_unit_state_transitions: no bloqueado (borrar)"
+  ON public.china_unit_state_transitions
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_unit_state_transitions: no bloqueado (insertar)"
+  ON public.china_unit_state_transitions
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_unit_state_transitions: no bloqueado (leer)"
+  ON public.china_unit_state_transitions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "china_unit_states: editar"
   ON public.china_unit_states
@@ -550,6 +676,13 @@ CREATE POLICY "china_unit_states: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "china_unit_states: no bloqueado"
+  ON public.china_unit_states
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "china_unit_transport: editar"
   ON public.china_unit_transport
@@ -582,6 +715,27 @@ CREATE POLICY "china_unit_transport: leer desde repuestos"
    FROM part_projects p
   WHERE (p.china_unit_id = china_unit_transport.unit_id)))));
 
+CREATE POLICY "china_unit_transport: no bloqueado (editar)"
+  ON public.china_unit_transport
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_unit_transport: no bloqueado (insertar)"
+  ON public.china_unit_transport
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_unit_transport: no bloqueado (leer)"
+  ON public.china_unit_transport
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "china_units: editar"
   ON public.china_units
   AS PERMISSIVE
@@ -606,6 +760,20 @@ CREATE POLICY "china_units: leer desde repuestos"
    FROM part_projects p
   WHERE (p.china_unit_id = china_units.id)))));
 
+CREATE POLICY "china_units: no bloqueado (editar)"
+  ON public.china_units
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "china_units: no bloqueado (leer)"
+  ON public.china_units
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "contact_categories: admin/owner"
   ON public.contact_categories
   AS PERMISSIVE
@@ -613,6 +781,13 @@ CREATE POLICY "contact_categories: admin/owner"
   TO authenticated
   USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
   WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "contact_categories: no bloqueado"
+  ON public.contact_categories
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "contact_companies: editar"
   ON public.contact_companies
@@ -645,6 +820,13 @@ CREATE POLICY "contact_companies: leer"
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND ((visibility = 'shared'::text) OR (owner_id = auth.uid()))));
 
+CREATE POLICY "contact_companies: no bloqueado"
+  ON public.contact_companies
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "ccc: acceso"
   ON public.contact_company_categories
   AS PERMISSIVE
@@ -653,6 +835,13 @@ CREATE POLICY "ccc: acceso"
   USING (can_access_contact_company(company_id))
   WITH CHECK (can_access_contact_company(company_id));
 
+CREATE POLICY "contact_company_categories: no bloqueado"
+  ON public.contact_company_categories
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "contact_people: acceso"
   ON public.contact_people
   AS PERMISSIVE
@@ -660,6 +849,20 @@ CREATE POLICY "contact_people: acceso"
   TO authenticated
   USING (can_access_contact_company(company_id))
   WITH CHECK (can_access_contact_company(company_id));
+
+CREATE POLICY "contact_people: no bloqueado"
+  ON public.contact_people
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "contact_person_categories: no bloqueado"
+  ON public.contact_person_categories
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "cpc: acceso"
   ON public.contact_person_categories
@@ -697,6 +900,13 @@ CREATE POLICY "customs_declaration_vehicles: leer"
   FOR SELECT
   TO authenticated
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "customs_declaration_vehicles: no bloqueado"
+  ON public.customs_declaration_vehicles
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "customs_declaration_vehicles: vehículo fuera de la papelera"
   ON public.customs_declaration_vehicles
@@ -737,6 +947,13 @@ CREATE POLICY "customs_declarations: leer"
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM customs_declaration_vehicles cdv
   WHERE ((cdv.declaration_id = customs_declarations.id) AND (cdv.removed_at IS NULL) AND can_access_vehicle_logistics(cdv.vehicle_id))))));
+
+CREATE POLICY "customs_declarations: no bloqueado"
+  ON public.customs_declarations
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "dealer_vehicle_images: editar"
   ON public.dealer_vehicle_images
@@ -827,6 +1044,13 @@ CREATE POLICY "document_types: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "document_types: no bloqueado"
+  ON public.document_types
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "event_recipients: eliminar"
   ON public.event_recipients
   AS PERMISSIVE
@@ -847,6 +1071,27 @@ CREATE POLICY "event_recipients: leer"
   FOR SELECT
   TO authenticated
   USING (((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR is_event_creator(event_id)));
+
+CREATE POLICY "event_recipients: no bloqueado (borrar)"
+  ON public.event_recipients
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "event_recipients: no bloqueado (insertar)"
+  ON public.event_recipients
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "event_recipients: no bloqueado (leer)"
+  ON public.event_recipients
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "events: editar"
   ON public.events
@@ -878,6 +1123,13 @@ CREATE POLICY "events: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (visibility = 'public'::event_visibility) OR ((visibility = 'selected'::event_visibility) AND is_event_recipient(id)) OR can_access_event(id))));
 
+CREATE POLICY "events: no bloqueado"
+  ON public.events
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "expense_categories: gestionar"
   ON public.expense_categories
   AS PERMISSIVE
@@ -893,12 +1145,26 @@ CREATE POLICY "expense_categories: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "expense_categories: no bloqueado"
+  ON public.expense_categories
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "flow_settings: leer"
   ON public.flow_settings
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "flow_settings: no bloqueado (leer)"
+  ON public.flow_settings
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "flow_transport_carriers: leer"
   ON public.flow_transport_carriers
@@ -907,12 +1173,26 @@ CREATE POLICY "flow_transport_carriers: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "flow_transport_carriers: no bloqueado (leer)"
+  ON public.flow_transport_carriers
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "flow_transport_ports: leer"
   ON public.flow_transport_ports
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "flow_transport_ports: no bloqueado (leer)"
+  ON public.flow_transport_ports
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "follow_ups: editar"
   ON public.follow_ups
@@ -943,6 +1223,13 @@ CREATE POLICY "follow_ups: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND can_access_lead(lead_id) AND ((advisor_id = auth.uid()) OR (visibility = 'public'::follow_up_visibility) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))));
 
+CREATE POLICY "follow_ups: no bloqueado"
+  ON public.follow_ups
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "help_link_hidden: gestionar propios"
   ON public.help_link_hidden
   AS PERMISSIVE
@@ -950,6 +1237,13 @@ CREATE POLICY "help_link_hidden: gestionar propios"
   TO authenticated
   USING ((user_id = auth.uid()))
   WITH CHECK ((user_id = auth.uid()));
+
+CREATE POLICY "help_link_hidden: no bloqueado"
+  ON public.help_link_hidden
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "help_links: editar"
   ON public.help_links
@@ -980,6 +1274,13 @@ CREATE POLICY "help_links: leer"
   TO authenticated
   USING (((owner_id IS NULL) OR (owner_id = auth.uid())));
 
+CREATE POLICY "help_links: no bloqueado"
+  ON public.help_links
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "invoice_counters: nadie directo"
   ON public.invoice_counters
   AS PERMISSIVE
@@ -1002,6 +1303,13 @@ CREATE POLICY "lead_advisors: leer"
   TO authenticated
   USING (((advisor_id = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR is_lead_owner(lead_id)));
 
+CREATE POLICY "lead_advisors: no bloqueado"
+  ON public.lead_advisors
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "lead_favorites: eliminar propias"
   ON public.lead_favorites
   AS PERMISSIVE
@@ -1023,6 +1331,27 @@ CREATE POLICY "lead_favorites: leer propias"
   TO authenticated
   USING ((user_id = auth.uid()));
 
+CREATE POLICY "lead_favorites: no bloqueado (borrar)"
+  ON public.lead_favorites
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "lead_favorites: no bloqueado (insertar)"
+  ON public.lead_favorites
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "lead_favorites: no bloqueado (leer)"
+  ON public.lead_favorites
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "lead_origins: admin/owner gestionar"
   ON public.lead_origins
   AS PERMISSIVE
@@ -1037,6 +1366,13 @@ CREATE POLICY "lead_origins: leer autenticado"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "lead_origins: no bloqueado"
+  ON public.lead_origins
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "lead_phones: editar con acceso"
   ON public.lead_phones
@@ -1070,6 +1406,13 @@ CREATE POLICY "lead_phones: leer con acceso activo"
    FROM lead_advisors la
   WHERE ((la.lead_id = lead_phones.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL)))));
 
+CREATE POLICY "lead_phones: no bloqueado"
+  ON public.lead_phones
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "lead_portal_access: asesor dueño del lead"
   ON public.lead_portal_access
   AS PERMISSIVE
@@ -1078,6 +1421,13 @@ CREATE POLICY "lead_portal_access: asesor dueño del lead"
   USING (((EXISTS ( SELECT 1
    FROM lead_advisors la
   WHERE ((la.lead_id = lead_portal_access.lead_id) AND (la.advisor_id = auth.uid()) AND (la.revoked_at IS NULL)))) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+
+CREATE POLICY "lead_portal_access: no bloqueado (leer)"
+  ON public.lead_portal_access
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "lead_strikethroughs: eliminar propias"
   ON public.lead_strikethroughs
@@ -1099,6 +1449,27 @@ CREATE POLICY "lead_strikethroughs: leer propias"
   FOR SELECT
   TO authenticated
   USING ((user_id = auth.uid()));
+
+CREATE POLICY "lead_strikethroughs: no bloqueado (borrar)"
+  ON public.lead_strikethroughs
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "lead_strikethroughs: no bloqueado (insertar)"
+  ON public.lead_strikethroughs
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "lead_strikethroughs: no bloqueado (leer)"
+  ON public.lead_strikethroughs
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "lead_tag_assignments: eliminar"
   ON public.lead_tag_assignments
@@ -1126,6 +1497,27 @@ CREATE POLICY "lead_tag_assignments: leer"
   USING ((EXISTS ( SELECT 1
    FROM lead_tags t
   WHERE ((t.id = lead_tag_assignments.tag_id) AND (t.owner_id = auth.uid())))));
+
+CREATE POLICY "lead_tag_assignments: no bloqueado (borrar)"
+  ON public.lead_tag_assignments
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "lead_tag_assignments: no bloqueado (insertar)"
+  ON public.lead_tag_assignments
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "lead_tag_assignments: no bloqueado (leer)"
+  ON public.lead_tag_assignments
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "lead_tags: editar propias"
   ON public.lead_tags
@@ -1158,6 +1550,13 @@ CREATE POLICY "lead_tags: leer propias"
   TO authenticated
   USING ((owner_id = auth.uid()));
 
+CREATE POLICY "lead_tags: no bloqueado"
+  ON public.lead_tags
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "leads: admin/owner eliminar"
   ON public.leads
   AS PERMISSIVE
@@ -1189,12 +1588,26 @@ CREATE POLICY "leads: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (created_by = auth.uid()) OR can_access_lead(id))));
 
+CREATE POLICY "leads: no bloqueado"
+  ON public.leads
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "notifications: leer propias"
   ON public.notifications
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING ((recipient_id = auth.uid()));
+
+CREATE POLICY "notifications: no bloqueado (leer)"
+  ON public.notifications
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "notifications: no insert directo"
   ON public.notifications
@@ -1284,6 +1697,20 @@ CREATE POLICY "opportunities: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id))));
 
+CREATE POLICY "opportunities: no bloqueado"
+  ON public.opportunities
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "opportunity_state_history: no bloqueado (leer)"
+  ON public.opportunity_state_history
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "osh: leer"
   ON public.opportunity_state_history
   AS PERMISSIVE
@@ -1329,6 +1756,13 @@ CREATE POLICY "part_box_sizes: leer"
   TO authenticated
   USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
+CREATE POLICY "part_box_sizes: no bloqueado"
+  ON public.part_box_sizes
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_conditions: editar"
   ON public.part_conditions
   AS PERMISSIVE
@@ -1357,6 +1791,13 @@ CREATE POLICY "part_conditions: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_conditions: no bloqueado"
+  ON public.part_conditions
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_document_types: editar"
   ON public.part_document_types
@@ -1387,6 +1828,13 @@ CREATE POLICY "part_document_types: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
+CREATE POLICY "part_document_types: no bloqueado"
+  ON public.part_document_types
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_item_documents: editar"
   ON public.part_item_documents
   AS PERMISSIVE
@@ -1408,6 +1856,27 @@ CREATE POLICY "part_item_documents: leer"
   FOR SELECT
   TO authenticated
   USING (((deleted_at IS NULL) AND ( SELECT has_permission('parts.project.read'::text) AS has_permission)));
+
+CREATE POLICY "part_item_documents: no bloqueado (editar)"
+  ON public.part_item_documents
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_item_documents: no bloqueado (insertar)"
+  ON public.part_item_documents
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_item_documents: no bloqueado (leer)"
+  ON public.part_item_documents
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_item_notes: editar"
   ON public.part_item_notes
@@ -1431,12 +1900,40 @@ CREATE POLICY "part_item_notes: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
 
+CREATE POLICY "part_item_notes: no bloqueado (editar)"
+  ON public.part_item_notes
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_item_notes: no bloqueado (insertar)"
+  ON public.part_item_notes
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_item_notes: no bloqueado (leer)"
+  ON public.part_item_notes
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_item_state_history: leer"
   ON public.part_item_state_history
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_item_state_history: no bloqueado (leer)"
+  ON public.part_item_state_history
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_items: editar"
   ON public.part_items
@@ -1461,6 +1958,27 @@ CREATE POLICY "part_items: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_items: no bloqueado (editar)"
+  ON public.part_items
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_items: no bloqueado (insertar)"
+  ON public.part_items
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_items: no bloqueado (leer)"
+  ON public.part_items
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_logistics_brackets: borrar"
   ON public.part_logistics_brackets
@@ -1491,6 +2009,13 @@ CREATE POLICY "part_logistics_brackets: leer"
   TO authenticated
   USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
+CREATE POLICY "part_logistics_brackets: no bloqueado"
+  ON public.part_logistics_brackets
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_origin_countries: editar"
   ON public.part_origin_countries
   AS PERMISSIVE
@@ -1519,6 +2044,13 @@ CREATE POLICY "part_origin_countries: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_origin_countries: no bloqueado"
+  ON public.part_origin_countries
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_project_payments: borrar"
   ON public.part_project_payments
@@ -1549,6 +2081,13 @@ CREATE POLICY "part_project_payments: leer"
   TO authenticated
   USING (( SELECT has_permission('parts.cost.read'::text) AS has_permission));
 
+CREATE POLICY "part_project_payments: no bloqueado"
+  ON public.part_project_payments
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_projects: editar"
   ON public.part_projects
   AS PERMISSIVE
@@ -1570,6 +2109,27 @@ CREATE POLICY "part_projects: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_projects: no bloqueado (editar)"
+  ON public.part_projects
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_projects: no bloqueado (insertar)"
+  ON public.part_projects
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_projects: no bloqueado (leer)"
+  ON public.part_projects
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_purchases: borrar"
   ON public.part_purchases
@@ -1599,6 +2159,13 @@ CREATE POLICY "part_purchases: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.cost.read'::text) AS has_permission));
+
+CREATE POLICY "part_purchases: no bloqueado"
+  ON public.part_purchases
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_quote_lines: borrar"
   ON public.part_quote_lines
@@ -1637,6 +2204,13 @@ CREATE POLICY "part_quote_lines: leer"
   TO authenticated
   USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) OR ( SELECT has_permission('parts.cost.read'::text) AS has_permission)));
 
+CREATE POLICY "part_quote_lines: no bloqueado"
+  ON public.part_quote_lines
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_quote_settings: insertar"
   ON public.part_quote_settings
   AS PERMISSIVE
@@ -1650,6 +2224,20 @@ CREATE POLICY "part_quote_settings: leer"
   FOR SELECT
   TO authenticated
   USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
+
+CREATE POLICY "part_quote_settings: no bloqueado (insertar)"
+  ON public.part_quote_settings
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_quote_settings: no bloqueado (leer)"
+  ON public.part_quote_settings
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_quotes: borrar"
   ON public.part_quotes
@@ -1673,12 +2261,40 @@ CREATE POLICY "part_quotes: leer"
   TO authenticated
   USING ((( SELECT has_permission('parts.quote.write'::text) AS has_permission) OR ( SELECT has_permission('parts.cost.read'::text) AS has_permission)));
 
+CREATE POLICY "part_quotes: no bloqueado (borrar)"
+  ON public.part_quotes
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_quotes: no bloqueado (editar)"
+  ON public.part_quotes
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_quotes: no bloqueado (leer)"
+  ON public.part_quotes
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_state_allowed_roles: leer"
   ON public.part_state_allowed_roles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "part_state_allowed_roles: no bloqueado (leer)"
+  ON public.part_state_allowed_roles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_state_requirements: editar"
   ON public.part_state_requirements
@@ -1709,6 +2325,13 @@ CREATE POLICY "part_state_requirements: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "part_state_requirements: no bloqueado"
+  ON public.part_state_requirements
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_state_transitions: eliminar"
   ON public.part_state_transitions
   AS PERMISSIVE
@@ -1729,6 +2352,27 @@ CREATE POLICY "part_state_transitions: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "part_state_transitions: no bloqueado (borrar)"
+  ON public.part_state_transitions
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_state_transitions: no bloqueado (insertar)"
+  ON public.part_state_transitions
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "part_state_transitions: no bloqueado (leer)"
+  ON public.part_state_transitions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_states: editar"
   ON public.part_states
@@ -1759,6 +2403,13 @@ CREATE POLICY "part_states: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "part_states: no bloqueado"
+  ON public.part_states
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_transport_modes: editar"
   ON public.part_transport_modes
   AS PERMISSIVE
@@ -1787,6 +2438,13 @@ CREATE POLICY "part_transport_modes: leer"
   FOR SELECT
   TO authenticated
   USING (( SELECT has_permission('parts.project.read'::text) AS has_permission));
+
+CREATE POLICY "part_transport_modes: no bloqueado"
+  ON public.part_transport_modes
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "part_type_box_rates: borrar"
   ON public.part_type_box_rates
@@ -1817,6 +2475,13 @@ CREATE POLICY "part_type_box_rates: leer"
   TO authenticated
   USING ((( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
+CREATE POLICY "part_type_box_rates: no bloqueado"
+  ON public.part_type_box_rates
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "part_types: editar"
   ON public.part_types
   AS PERMISSIVE
@@ -1846,12 +2511,26 @@ CREATE POLICY "part_types: leer"
   TO authenticated
   USING ((( SELECT has_permission('parts.project.read'::text) AS has_permission) OR ( SELECT has_permission('parts.quote_config.write'::text) AS has_permission) OR ( SELECT has_permission('parts.quote.write'::text) AS has_permission)));
 
+CREATE POLICY "part_types: no bloqueado"
+  ON public.part_types
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "permissions: leer"
   ON public.permissions
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "permissions: no bloqueado (leer)"
+  ON public.permissions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "pipeline_stages: dueño gestionar"
   ON public.pipeline_stages
@@ -1868,6 +2547,13 @@ CREATE POLICY "pipeline_stages: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "pipeline_stages: no bloqueado"
+  ON public.pipeline_stages
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "pipeline_transitions: dueño gestionar"
   ON public.pipeline_transitions
   AS PERMISSIVE
@@ -1882,6 +2568,13 @@ CREATE POLICY "pipeline_transitions: leer autenticado"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "pipeline_transitions: no bloqueado"
+  ON public.pipeline_transitions
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "pipelines: dueño editar"
   ON public.pipelines
@@ -1914,6 +2607,13 @@ CREATE POLICY "pipelines: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "pipelines: no bloqueado"
+  ON public.pipelines
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "ports: admin/owner gestionar"
   ON public.ports
   AS PERMISSIVE
@@ -1928,6 +2628,13 @@ CREATE POLICY "ports: leer autenticado"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "ports: no bloqueado"
+  ON public.ports
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "profiles: admin editar"
   ON public.profiles
@@ -1958,6 +2665,27 @@ CREATE POLICY "profiles: leer todos autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "profiles: no bloqueado (borrar)"
+  ON public.profiles
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "profiles: no bloqueado (editar)"
+  ON public.profiles
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "profiles: no bloqueado (leer)"
+  ON public.profiles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((id = auth.uid()) OR (NOT caller_is_blocked())));
+
 CREATE POLICY "profiles: owner editar"
   ON public.profiles
   AS PERMISSIVE
@@ -1986,6 +2714,13 @@ CREATE POLICY "push_subscriptions: gestionar propias"
   TO authenticated
   USING ((user_id = auth.uid()))
   WITH CHECK ((user_id = auth.uid()));
+
+CREATE POLICY "push_subscriptions: no bloqueado"
+  ON public.push_subscriptions
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "push_subscriptions: service role lee todas"
   ON public.push_subscriptions
@@ -2016,6 +2751,13 @@ CREATE POLICY "quote_attachments: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "quote_attachments: no bloqueado"
+  ON public.quote_attachments
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "quote_attachments: subir autenticado"
   ON public.quote_attachments
   AS PERMISSIVE
@@ -2031,6 +2773,13 @@ CREATE POLICY "quote_card_template_versions: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "quote_card_template_versions: no bloqueado (leer)"
+  ON public.quote_card_template_versions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "quote_comments: editar"
   ON public.quote_comments
@@ -2063,6 +2812,13 @@ CREATE POLICY "quote_comments: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "quote_comments: no bloqueado"
+  ON public.quote_comments
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "quote_depreciation_factors: gestionar"
   ON public.quote_depreciation_factors
   AS PERMISSIVE
@@ -2077,6 +2833,13 @@ CREATE POLICY "quote_depreciation_factors: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "quote_depreciation_factors: no bloqueado"
+  ON public.quote_depreciation_factors
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "quote_favorites: eliminar propias"
   ON public.quote_favorites
@@ -2099,12 +2862,40 @@ CREATE POLICY "quote_favorites: leer propias"
   TO authenticated
   USING ((user_id = auth.uid()));
 
+CREATE POLICY "quote_favorites: no bloqueado (borrar)"
+  ON public.quote_favorites
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quote_favorites: no bloqueado (insertar)"
+  ON public.quote_favorites
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quote_favorites: no bloqueado (leer)"
+  ON public.quote_favorites
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "quote_formula_versions: leer"
   ON public.quote_formula_versions
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "quote_formula_versions: no bloqueado (leer)"
+  ON public.quote_formula_versions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "quote_invoices: anular admin/owner"
   ON public.quote_invoices
@@ -2129,6 +2920,27 @@ CREATE POLICY "quote_invoices: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "quote_invoices: no bloqueado (editar)"
+  ON public.quote_invoices
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quote_invoices: no bloqueado (insertar)"
+  ON public.quote_invoices
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quote_invoices: no bloqueado (leer)"
+  ON public.quote_invoices
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "quote_reports: cotización fuera de la papelera"
   ON public.quote_reports
@@ -2162,6 +2974,27 @@ CREATE POLICY "quote_reports: leer"
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (reporter_id = auth.uid())));
 
+CREATE POLICY "quote_reports: no bloqueado (borrar)"
+  ON public.quote_reports
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quote_reports: no bloqueado (insertar)"
+  ON public.quote_reports
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quote_reports: no bloqueado (leer)"
+  ON public.quote_reports
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "quote_revisions: leer autor y admin"
   ON public.quote_revisions
   AS PERMISSIVE
@@ -2177,6 +3010,13 @@ CREATE POLICY "quote_revisions: nadie inserta directo"
   FOR INSERT
   TO authenticated
   WITH CHECK (false);
+
+CREATE POLICY "quote_revisions: no bloqueado (leer)"
+  ON public.quote_revisions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "quotes: editar"
   ON public.quotes
@@ -2206,6 +3046,27 @@ CREATE POLICY "quotes: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "quotes: no bloqueado (editar)"
+  ON public.quotes
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quotes: no bloqueado (insertar)"
+  ON public.quotes
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "quotes: no bloqueado (leer)"
+  ON public.quotes
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "role_permissions: leer"
   ON public.role_permissions
   AS PERMISSIVE
@@ -2213,12 +3074,26 @@ CREATE POLICY "role_permissions: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "role_permissions: no bloqueado (leer)"
+  ON public.role_permissions
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "roles: leer"
   ON public.roles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "roles: no bloqueado (leer)"
+  ON public.roles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "sales: editar"
   ON public.sales
@@ -2248,6 +3123,13 @@ CREATE POLICY "sales: leer"
   FOR SELECT
   TO authenticated
   USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id))));
+
+CREATE POLICY "sales: no bloqueado"
+  ON public.sales
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "share_templates: editar"
   ON public.share_templates
@@ -2280,12 +3162,26 @@ CREATE POLICY "share_templates: leer"
   TO authenticated
   USING (((visibility = 'shared'::text) OR (owner_id = auth.uid())));
 
+CREATE POLICY "share_templates: no bloqueado"
+  ON public.share_templates
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "shipment_vehicles: leer"
   ON public.shipment_vehicles
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "shipment_vehicles: no bloqueado (leer)"
+  ON public.shipment_vehicles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "shipment_vehicles: vehículo fuera de la papelera"
   ON public.shipment_vehicles
@@ -2304,6 +3200,13 @@ CREATE POLICY "shipments: leer"
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR (EXISTS ( SELECT 1
    FROM shipment_vehicles sv
   WHERE ((sv.shipment_id = shipments.id) AND (sv.removed_at IS NULL) AND can_access_vehicle_logistics(sv.vehicle_id))))));
+
+CREATE POLICY "shipments: no bloqueado (leer)"
+  ON public.shipments
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "tasks: editar"
   ON public.tasks
@@ -2340,6 +3243,13 @@ CREATE POLICY "tasks: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND ((assignee_id = auth.uid()) OR (created_by = auth.uid()) OR can_access_task(id))));
 
+CREATE POLICY "tasks: no bloqueado"
+  ON public.tasks
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "tax_ice_brackets: gestionar"
   ON public.tax_ice_brackets
   AS PERMISSIVE
@@ -2354,6 +3264,13 @@ CREATE POLICY "tax_ice_brackets: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "tax_ice_brackets: no bloqueado"
+  ON public.tax_ice_brackets
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "tax_vehicle_types: gestionar"
   ON public.tax_vehicle_types
@@ -2370,6 +3287,13 @@ CREATE POLICY "tax_vehicle_types: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "tax_vehicle_types: no bloqueado"
+  ON public.tax_vehicle_types
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "transport_rates: gestionar"
   ON public.transport_rates
   AS PERMISSIVE
@@ -2384,6 +3308,13 @@ CREATE POLICY "transport_rates: leer"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "transport_rates: no bloqueado"
+  ON public.transport_rates
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "transport_routes: gestionar"
   ON public.transport_routes
@@ -2400,12 +3331,26 @@ CREATE POLICY "transport_routes: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "transport_routes: no bloqueado"
+  ON public.transport_routes
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "trash_batches: admin/owner leen todo, asesor lo suyo"
   ON public.trash_batches
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (created_by = auth.uid())));
+
+CREATE POLICY "trash_batches: no bloqueado (leer)"
+  ON public.trash_batches
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "user_roles: leer"
   ON public.user_roles
@@ -2414,12 +3359,26 @@ CREATE POLICY "user_roles: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "user_roles: no bloqueado (leer)"
+  ON public.user_roles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_bodywork: leer"
   ON public.vehicle_bodywork
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_bodywork: no bloqueado (leer)"
+  ON public.vehicle_bodywork
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_bodywork: vehículo fuera de la papelera"
   ON public.vehicle_bodywork
@@ -2459,6 +3418,13 @@ CREATE POLICY "vehicle_documents: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND (( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))));
 
+CREATE POLICY "vehicle_documents: no bloqueado"
+  ON public.vehicle_documents
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_documents: vehículo fuera de la papelera"
   ON public.vehicle_documents
   AS RESTRICTIVE
@@ -2497,6 +3463,13 @@ CREATE POLICY "vehicle_expenses: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND (( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id))));
 
+CREATE POLICY "vehicle_expenses: no bloqueado"
+  ON public.vehicle_expenses
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_expenses: vehículo fuera de la papelera"
   ON public.vehicle_expenses
   AS RESTRICTIVE
@@ -2533,6 +3506,13 @@ CREATE POLICY "vehicle_follow_ups: leer"
   FOR SELECT
   TO authenticated
   USING (((deleted_at IS NULL) AND ((created_by = auth.uid()) OR (visibility = 'public'::follow_up_visibility) OR (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))));
+
+CREATE POLICY "vehicle_follow_ups: no bloqueado"
+  ON public.vehicle_follow_ups
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_follow_ups: vehículo fuera de la papelera"
   ON public.vehicle_follow_ups
@@ -2571,6 +3551,13 @@ CREATE POLICY "vehicle_interests: leer"
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR (advisor_id = auth.uid()) OR can_access_lead(lead_id)));
 
+CREATE POLICY "vehicle_interests: no bloqueado"
+  ON public.vehicle_interests
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_interests: vehículo fuera de la papelera"
   ON public.vehicle_interests
   AS RESTRICTIVE
@@ -2595,6 +3582,13 @@ CREATE POLICY "vehicle_leads: leer"
   TO authenticated
   USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(lead_id)));
 
+CREATE POLICY "vehicle_leads: no bloqueado"
+  ON public.vehicle_leads
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_note_documents: insertar"
   ON public.vehicle_note_documents
   AS PERMISSIVE
@@ -2612,6 +3606,20 @@ CREATE POLICY "vehicle_note_documents: leer"
   USING ((EXISTS ( SELECT 1
    FROM vehicle_notes n
   WHERE (n.id = vehicle_note_documents.note_id))));
+
+CREATE POLICY "vehicle_note_documents: no bloqueado (insertar)"
+  ON public.vehicle_note_documents
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "vehicle_note_documents: no bloqueado (leer)"
+  ON public.vehicle_note_documents
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_notes: editar"
   ON public.vehicle_notes
@@ -2640,6 +3648,27 @@ CREATE POLICY "vehicle_notes: leer"
   FOR SELECT
   TO authenticated
   USING ((( SELECT has_permission('logistics.read.all'::text) AS has_permission) OR can_access_vehicle_logistics(vehicle_id)));
+
+CREATE POLICY "vehicle_notes: no bloqueado (editar)"
+  ON public.vehicle_notes
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "vehicle_notes: no bloqueado (insertar)"
+  ON public.vehicle_notes
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "vehicle_notes: no bloqueado (leer)"
+  ON public.vehicle_notes
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_notes: vehículo fuera de la papelera"
   ON public.vehicle_notes
@@ -2685,6 +3714,13 @@ CREATE POLICY "vehicle_payments: leer"
   TO authenticated
   USING (((deleted_at IS NULL) AND ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) OR can_access_lead(lead_id))));
 
+CREATE POLICY "vehicle_payments: no bloqueado"
+  ON public.vehicle_payments
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_payments: vehículo fuera de la papelera"
   ON public.vehicle_payments
   AS RESTRICTIVE
@@ -2693,6 +3729,13 @@ CREATE POLICY "vehicle_payments: vehículo fuera de la papelera"
   USING ((EXISTS ( SELECT 1
    FROM vehicles v
   WHERE ((v.id = vehicle_payments.vehicle_id) AND (v.deleted_at IS NULL)))));
+
+CREATE POLICY "vehicle_reservations: no bloqueado"
+  ON public.vehicle_reservations
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_reservations: vehículo fuera de la papelera"
   ON public.vehicle_reservations
@@ -2738,12 +3781,26 @@ CREATE POLICY "vehicle_state_allowed_roles: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "vehicle_state_allowed_roles: no bloqueado (leer)"
+  ON public.vehicle_state_allowed_roles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_state_history: leer autenticado"
   ON public.vehicle_state_history
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "vehicle_state_history: no bloqueado (leer)"
+  ON public.vehicle_state_history
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_state_history: no insert directo"
   ON public.vehicle_state_history
@@ -2776,6 +3833,13 @@ CREATE POLICY "vehicle_state_requirements: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "vehicle_state_requirements: no bloqueado"
+  ON public.vehicle_state_requirements
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_state_transition_allowed_roles: leer"
   ON public.vehicle_state_transition_allowed_roles
   AS PERMISSIVE
@@ -2783,12 +3847,26 @@ CREATE POLICY "vehicle_state_transition_allowed_roles: leer"
   TO authenticated
   USING (true);
 
+CREATE POLICY "vehicle_state_transition_allowed_roles: no bloqueado (leer)"
+  ON public.vehicle_state_transition_allowed_roles
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_state_transitions: leer todos"
   ON public.vehicle_state_transitions
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "vehicle_state_transitions: no bloqueado"
+  ON public.vehicle_state_transitions
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_state_transitions: owner CRUD"
   ON public.vehicle_state_transitions
@@ -2804,6 +3882,13 @@ CREATE POLICY "vehicle_states: leer todos"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "vehicle_states: no bloqueado"
+  ON public.vehicle_states
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "vehicle_states: owner CRUD"
   ON public.vehicle_states
@@ -2851,6 +3936,13 @@ CREATE POLICY "vehicle_transport: leer desde repuestos"
    FROM part_projects p
   WHERE (p.vehicle_id = vehicle_transport.vehicle_id)))));
 
+CREATE POLICY "vehicle_transport: no bloqueado"
+  ON public.vehicle_transport
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicle_transport: vehículo fuera de la papelera"
   ON public.vehicle_transport
   AS RESTRICTIVE
@@ -2893,6 +3985,13 @@ CREATE POLICY "vehicles: leer todos autenticado"
   TO authenticated
   USING ((deleted_at IS NULL));
 
+CREATE POLICY "vehicles: no bloqueado"
+  ON public.vehicles
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "vehicles: owner eliminar"
   ON public.vehicles
   AS PERMISSIVE
@@ -2907,6 +4006,13 @@ CREATE POLICY "visited_items: gestionar propias"
   TO authenticated
   USING ((user_id = auth.uid()))
   WITH CHECK ((user_id = auth.uid()));
+
+CREATE POLICY "visited_items: no bloqueado"
+  ON public.visited_items
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "web_advisor_queue: admin/owner gestionar"
   ON public.web_advisor_queue
@@ -2931,6 +4037,13 @@ CREATE POLICY "web_advisor_queue: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "web_advisor_queue: no bloqueado"
+  ON public.web_advisor_queue
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "web_article_categories: admin/owner gestionar"
   ON public.web_article_categories
   AS PERMISSIVE
@@ -2945,6 +4058,13 @@ CREATE POLICY "web_article_categories: leer autenticado"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "web_article_categories: no bloqueado"
+  ON public.web_article_categories
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "web_articles: admin/owner gestionar"
   ON public.web_articles
@@ -2961,6 +4081,13 @@ CREATE POLICY "web_articles: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "web_articles: no bloqueado"
+  ON public.web_articles
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "web_contact_requests: admin/owner todo"
   ON public.web_contact_requests
   AS PERMISSIVE
@@ -2976,12 +4103,26 @@ CREATE POLICY "web_contact_requests: asesor ve las suyas"
   TO authenticated
   USING ((advisor_id = auth.uid()));
 
+CREATE POLICY "web_contact_requests: no bloqueado"
+  ON public.web_contact_requests
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "web_events: leer admin/owner"
   ON public.web_events
   AS PERMISSIVE
   FOR SELECT
   TO authenticated
   USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+
+CREATE POLICY "web_events: no bloqueado (leer)"
+  ON public.web_events
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY "web_faqs: admin/owner gestionar"
   ON public.web_faqs
@@ -2998,6 +4139,13 @@ CREATE POLICY "web_faqs: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "web_faqs: no bloqueado"
+  ON public.web_faqs
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "web_settings: admin/owner gestionar"
   ON public.web_settings
   AS PERMISSIVE
@@ -3013,6 +4161,13 @@ CREATE POLICY "web_settings: leer autenticado"
   TO authenticated
   USING (true);
 
+CREATE POLICY "web_settings: no bloqueado"
+  ON public.web_settings
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
 CREATE POLICY "web_testimonials: admin/owner gestionar"
   ON public.web_testimonials
   AS PERMISSIVE
@@ -3027,6 +4182,13 @@ CREATE POLICY "web_testimonials: leer autenticado"
   FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "web_testimonials: no bloqueado"
+  ON public.web_testimonials
+  AS RESTRICTIVE
+  FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY avatar_delete_own
   ON storage.objects
@@ -3219,6 +4381,34 @@ CREATE POLICY dealer_select_writer
   USING (((bucket_id = 'dealer'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
    FROM profiles p
   WHERE (p.id = auth.uid())), true))));
+
+CREATE POLICY no_bloqueado_borrar
+  ON storage.objects
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY no_bloqueado_leer
+  ON storage.objects
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (((bucket_id = ANY (ARRAY['catalog'::text, 'catalog-files'::text, 'office'::text])) OR ((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)));
+
+CREATE POLICY no_bloqueado_modificar
+  ON storage.objects
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY no_bloqueado_subir
+  ON storage.objects
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 
 CREATE POLICY office_delete_admin_owner
   ON storage.objects

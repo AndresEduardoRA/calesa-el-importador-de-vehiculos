@@ -1,3 +1,4 @@
+import { withoutBlockLock } from './bloqueo-api-lock'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -39,6 +40,7 @@ import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe
 import type { DealerPairProbeSnapshot } from './dealer-pair-probe'
 import type { DealerCatalogProbeSnapshot } from './dealer-catalog-probe'
 import type { CatalogBlockedProbeSnapshot } from './catalog-blocked-probe'
+import type { BloqueoApiProbeSnapshot } from './bloqueo-api-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
@@ -383,6 +385,8 @@ export interface SchemaSnapshot {
   dealerCatalogProbe: DealerCatalogProbeSnapshot
   /** El bloqueo en el catálogo China y Oficina: un admin o dueño bloqueado no escribe tablas ni buckets; lecturas y vitrina sin cambios. */
   catalogBlockedProbe: CatalogBlockedProbeSnapshot
+  /** El bloqueo en toda la API: todas las tablas de public, los nueve buckets y diez RPC, por actor. */
+  bloqueoApiProbe: BloqueoApiProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -583,6 +587,16 @@ export function tablePolicies(table: string): SqlTablePolicy[] {
   return pols
 }
 
+/**
+ * Las políticas de una tabla SIN su candado del bloqueo (`"<tabla>: no bloqueado…"`, RESTRICTIVE; 20261105140000).
+ * Los tests que fijan el conjunto exacto de políticas de negocio de una tabla leen por acá: el candado es de toda la API, no
+ * de esa tabla, y lo vigila `bloqueo-api.sql-parity.test.ts` (una puerta abierta, un candado). `isBlockLock` pide el nombre
+ * exacto Y que sea RESTRICTIVE, así que no esconde ninguna otra política.
+ */
+export function tablePoliciesWithoutLock(table: string): SqlTablePolicy[] {
+  return withoutBlockLock(tablePolicies(table))
+}
+
 /** Red 2: las funciones de `public`/`web` que nombran una tabla de la papelera. */
 export function trashReaders(): Record<string, TrashReaderSnapshot> {
   return loadSnapshot().trashReaders
@@ -745,6 +759,11 @@ export function dealerCatalogProbe(): DealerCatalogProbeSnapshot {
 /** El bloqueo en el catálogo China y Oficina, por comportamiento. */
 export function catalogBlockedProbe(): CatalogBlockedProbeSnapshot {
   return loadSnapshot().catalogBlockedProbe
+}
+
+/** El bloqueo en toda la API (tablas, buckets, RPC), por comportamiento. */
+export function bloqueoApiProbe(): BloqueoApiProbeSnapshot {
+  return loadSnapshot().bloqueoApiProbe
 }
 
 /** T1: la oferta de transporte de un flujo, por comportamiento. */

@@ -38,7 +38,11 @@ export function updateBlockFor(
 /**
  * Qué pasó cuando un UPDATE afectó 0 filas sin error. `visibleRow` es el
  * vehículo releído con la sesión de quien guarda: la RESTRICTIVE de la
- * papelera lo esconde a todos, así que `null` = papelera (o purgado).
+ * papelera lo esconde a todos, así que `null` = papelera (o purgado)...
+ * salvo para un bloqueado: desde `20261105140000_bloqueo_api.sql` la base le
+ * cierra también la lectura, así que a él la fila no se le ve nunca y el
+ * motivo es el bloqueo, no la papelera. Por eso el bloqueo se mira primero
+ * (da lo mismo antes y después de esa migración).
  */
 export function diagnoseZeroRows(
   actor: UpdateActor | null,
@@ -47,6 +51,9 @@ export function diagnoseZeroRows(
   VehicleUpdateFailure,
   'trashed' | 'not_owner' | 'blocked' | 'unknown'
 > {
+  if (actor?.isBlocked) {
+    return 'blocked'
+  }
   if (!visibleRow) {
     return 'trashed'
   }

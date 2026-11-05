@@ -7,7 +7,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
   trashReaders,
 } from '../../../../test/sql-parity/catalog'
 import {
@@ -385,7 +385,7 @@ describe('las concesiones de rol por fase', () => {
   })
 
   it('china_unit_state_allowed_roles sólo tiene una política, de lectura: ninguna puerta de escritura saltea la dominancia', () => {
-    expect(tablePolicies('china_unit_state_allowed_roles')).toEqual([
+    expect(tablePoliciesWithoutLock('china_unit_state_allowed_roles')).toEqual([
       {
         name: 'china_unit_state_allowed_roles: leer',
         command: 'SELECT',
@@ -455,7 +455,7 @@ describe('las políticas del flujo China', () => {
   )
 
   it('las transiciones de China sólo se dan de alta y de baja: no hay política de UPDATE', () => {
-    expect(tablePolicies('china_unit_state_transitions')).toEqual([
+    expect(tablePoliciesWithoutLock('china_unit_state_transitions')).toEqual([
       {
         name: 'china_unit_state_transitions: eliminar',
         command: 'DELETE',

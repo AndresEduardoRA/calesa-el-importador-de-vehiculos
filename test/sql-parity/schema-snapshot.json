@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:f69382c289d0e6da358bab9e825d820dea5caec39a11c2a4ffc5333281106220",
+  "migrationsDigest": "sha256:d0595772141b899e3a59afd716997ada7f8aaf84ff6ab5d1fe9e5e3f463a3cc0",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -34,7 +34,8 @@
     "20261104130000_dealer_pareja_listado.sql",
     "20261104140000_contenedor_en_pies.sql",
     "20261105120000_catalogo_dealer.sql",
-    "20261105130000_catalogo_bloqueo.sql"
+    "20261105130000_catalogo_bloqueo.sql",
+    "20261105140000_bloqueo_api.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -487,6 +488,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "caller_is_blocked": {
+      "src": "\n  select coalesce((select p.is_blocked from public.profiles p where p.id = auth.uid()), true)\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "can_access_lead": {
       "src": "\n  select\n    (select role from public.profiles where id = auth.uid()) in ('admin', 'owner')\n    or exists (\n      select 1 from public.lead_advisors\n      where lead_id   = p_lead_id\n        and advisor_id = auth.uid()\n        and revoked_at is null\n    );\n",
       "args": "p_lead_id uuid",
@@ -628,6 +635,12 @@
     "clear_client_arrival_on_retire": {
       "src": "\nbegin\n  if old.is_active and not new.is_active then\n    with cleared as (\n      update public.flow_settings\n         set client_arrival_state_id = null,\n             updated_by = auth.uid()\n       where client_arrival_state_id = new.id\n      returning flow_key\n    )\n    insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n    select 'flow_settings_updated', auth.uid(), 'flow_settings', null,\n           jsonb_build_object('flow', c.flow_key, 'client_arrival', new.name),\n           jsonb_build_object('flow', c.flow_key, 'client_arrival', null)\n      from cleared c;\n  end if;\n  return new;\nend;\n",
       "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "confirm_web_contact": {
+      "src": "\ndeclare\n  v_r  public.web_contact_requests%rowtype;\n  v_me uuid := auth.uid();\nbegin\n  PERFORM public.assert_not_blocked();\n  select * into v_r from public.web_contact_requests where ref_code = upper(btrim(p_ref_code));\n  if not found then\n    raise exception 'No existe una solicitud con el código %.', p_ref_code using errcode = 'P0002';\n  end if;\n\n  if v_r.advisor_id is distinct from v_me\n     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then\n    raise exception 'Esa solicitud es de otro asesor.' using errcode = '42501';\n  end if;\n\n  if v_r.status = 'contacted' then\n    return v_r.id;  -- idempotente: tocar dos veces «Contacté» no es un error\n  end if;\n\n  update public.web_contact_requests\n     set status = 'contacted', contacted_at = now(), contacted_by = v_me, contact_signal = 'manual'\n   where id = v_r.id;\n\n  update public.web_advisor_queue\n     set contacted_total = contacted_total + 1\n   where advisor_id = v_r.advisor_id;\n\n  insert into public.audit_logs (\"action\",\"actor_id\",\"target_table\",\"target_id\",\"new_data\")\n  values ('web_contact_confirmed', v_me, 'web_contact_requests', v_r.id,\n          jsonb_build_object('ref_code', v_r.ref_code, 'signal', 'manual'));\n\n  return v_r.id;\nend;\n",
+      "args": "p_ref_code text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -985,6 +998,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "grant_lead_portal_access": {
+      "src": "\ndeclare\n  v_me       uuid := auth.uid();\n  v_code     text;\n  v_alfabeto text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';\n  v_i        int;\n  v_existing text;\nbegin\n  PERFORM public.assert_not_blocked();\n  if v_me is null then\n    raise exception 'Hace falta estar autenticado.' using errcode = '42501';\n  end if;\n\n  if not exists (select 1 from public.lead_advisors la\n                  where la.lead_id = p_lead_id and la.advisor_id = v_me and la.revoked_at is null)\n     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then\n    raise exception 'Ese lead no es tuyo.' using errcode = '42501';\n  end if;\n\n  if p_password is null or length(p_password) < 8 then\n    raise exception 'La clave del portal debe tener al menos 8 caracteres.' using errcode = '22023';\n  end if;\n\n  select access_code into v_existing from public.lead_portal_access where lead_id = p_lead_id;\n\n  if v_existing is null then\n    loop\n      v_code := 'IPV-';\n      for v_i in 1..5 loop\n        v_code := v_code || substr(v_alfabeto, 1 + floor(random() * length(v_alfabeto))::int, 1);\n      end loop;\n      exit when not exists (select 1 from public.lead_portal_access where access_code = v_code);\n    end loop;\n  else\n    v_code := v_existing;\n  end if;\n\n  insert into public.lead_portal_access\n    (\"lead_id\",\"access_code\",\"password_hash\",\"granted_by\",\"must_change_password\",\"is_enabled\")\n  values (p_lead_id, v_code, extensions.crypt(p_password, extensions.gen_salt('bf')), v_me, true, true)\n  on conflict (\"lead_id\") do update\n    set password_hash        = excluded.password_hash,\n        must_change_password = true,\n        is_enabled           = true,\n        failed_attempts      = 0,\n        locked_until         = null,\n        revoked_at           = null,\n        revoked_by           = null,\n        granted_by           = v_me,\n        granted_at           = now();\n\n  insert into public.audit_logs (\"action\",\"actor_id\",\"target_table\",\"target_id\",\"new_data\")\n  values ('portal_access_granted', v_me, 'lead_portal_access', p_lead_id,\n          jsonb_build_object('access_code', v_code, 'reset', v_existing is not null));\n\n  return v_code;\nend;\n",
+      "args": "p_lead_id uuid, p_password text",
+      "config": ["search_path=public, extensions"],
+      "securityDefiner": true
+    },
     "is_lead_dormant": {
       "src": "\n  select exists (\n    select 1\n    from public.leads l\n    where l.id = p_lead_id\n      and l.deleted_at is null\n      and coalesce(\n            (select max(f.happened_at)\n               from public.follow_ups f\n              where f.lead_id = l.id and f.deleted_at is null),\n            l.created_at\n          ) <= now() - interval '3 months'\n  );\n",
       "args": "p_lead_id uuid",
@@ -994,6 +1013,12 @@
     "is_standalone_task": {
       "src": "\n  select not exists (\n    select 1 from public.chat_messages m where m.task_id = p_task_id\n  );\n",
       "args": "p_task_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "link_web_contact_to_lead": {
+      "src": "\ndeclare\n  v_r  public.web_contact_requests%rowtype;\n  v_me uuid := auth.uid();\nbegin\n  PERFORM public.assert_not_blocked();\n  select * into v_r from public.web_contact_requests where ref_code = upper(btrim(p_ref_code));\n  if not found then\n    raise exception 'No existe una solicitud con el código %.', p_ref_code using errcode = 'P0002';\n  end if;\n\n  if v_r.advisor_id is distinct from v_me\n     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then\n    raise exception 'Esa solicitud es de otro asesor.' using errcode = '42501';\n  end if;\n\n  update public.web_contact_requests set lead_id = p_lead_id where id = v_r.id;\n\n  -- Si el lead ya tiene seguimientos, el contacto ya ocurrió: se cierra sola.\n  if exists (select 1 from public.follow_ups f where f.lead_id = p_lead_id and f.deleted_at is null) then\n    update public.web_contact_requests\n       set status = 'contacted', contacted_at = coalesce(contacted_at, now()),\n           contacted_by = coalesce(contacted_by, v_me), contact_signal = coalesce(contact_signal, 'lead_creado')\n     where id = v_r.id and status = 'assigned';\n  end if;\n\n  return v_r.id;\nend;\n",
+      "args": "p_ref_code text, p_lead_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1066,6 +1091,12 @@
     "move_part_item_to_project": {
       "src": "\ndeclare\n  v_item      public.part_items;\n  v_target    public.part_projects;\n  v_note      text := nullif(btrim(coalesce(p_note, '')), '');\n  v_cname     text := nullif(btrim(coalesce(p_new_client_name, '')), '');\n  v_cphone    text := nullif(btrim(coalesce(p_new_client_phone, '')), '');\n  v_created   boolean := false;\n  v_is_sale   boolean;\n  v_moved     integer := 0;\n  v_dest_text text;\n  v_trace     text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.project.write') then\n    raise exception 'No tenés permiso para editar repuestos.'\n      using errcode = '42501';\n  end if;\n\n  if (p_target_project_id is null) = (v_cname is null) then\n    raise exception 'Elegí un proyecto existente o escribí el cliente de una venta suelta nueva (uno solo de los dos).'\n      using errcode = '22023';\n  end if;\n  if p_price is not null and p_price < 0 then\n    raise exception 'El precio no puede ser negativo.'\n      using errcode = '22023';\n  end if;\n  if p_price is null and p_price_currency is not null then\n    raise exception 'La moneda va con el precio: escribí el precio o dejá la moneda vacía.'\n      using errcode = '22023';\n  end if;\n  if p_price_currency is not null and p_price_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if v_note is not null and char_length(v_note) > 1000 then\n    raise exception 'La nota es demasiado larga (máximo 1000 caracteres).'\n      using errcode = '22023';\n  end if;\n\n  select * into v_item from public.part_items where id = p_item_id for update;\n  if not found then\n    raise exception 'El repuesto % no existe: puede que ya lo hayan borrado.', p_item_id\n      using errcode = '23503';\n  end if;\n\n  -- PT409 (no 40001): un valor esperado viejo no se resuelve reintentando.\n  if p_expected_project_id is distinct from v_item.project_id then\n    raise exception\n      'El repuesto cambió de proyecto mientras lo movías: ya no está donde lo veías. Recargá para ver dónde está ahora.'\n      using errcode = 'PT409';\n  end if;\n\n  if v_item.surplus_at is null then\n    raise exception 'Sólo se mueve un repuesto que está en stock. Pasalo a stock primero.'\n      using errcode = '23514';\n  end if;\n\n  v_is_sale := true;\n  if p_target_project_id is not null then\n    select * into v_target from public.part_projects where id = p_target_project_id for update;\n    if not found then\n      raise exception 'El proyecto elegido no existe: puede que ya lo hayan borrado.'\n        using errcode = '23503';\n    end if;\n    if v_target.closed_at is not null and v_target.id <> v_item.project_id then\n      raise exception 'El proyecto «%» está cerrado: reabrilo antes de mover un repuesto ahí.', v_target.vehicle_label\n        using errcode = '23514';\n    end if;\n    v_is_sale := v_target.kind = 'loose_sale' and v_target.id <> v_item.project_id;\n  end if;\n\n  -- Una venta suelta (existente o nueva) es una venta: sin precio no hay venta.\n  if v_is_sale and p_price is null then\n    raise exception 'Una venta suelta necesita el precio de la venta.'\n      using errcode = '22023';\n  end if;\n\n  if p_target_project_id is null then\n    insert into public.part_projects\n      (kind, vehicle_label, client_name, client_phone, created_by, updated_by)\n    values\n      ('loose_sale', 'Venta suelta', v_cname, v_cphone, auth.uid(), auth.uid())\n    returning * into v_target;\n    v_created := true;\n  end if;\n\n  -- El ítem primero, sus compras después (ver el encabezado).\n  update public.part_items\n     set project_id     = v_target.id,\n         surplus_at     = null,\n         surplus_note   = null,\n         price          = case when p_price is not null then p_price else price end,\n         price_currency = case when p_price is not null then coalesce(p_price_currency, price_currency) else price_currency end,\n         updated_by     = auth.uid()\n   where id = p_item_id;\n\n  if v_target.id <> v_item.project_id then\n    update public.part_purchases set project_id = v_target.id where item_id = p_item_id;\n    get diagnostics v_moved = row_count;\n  end if;\n\n  v_dest_text := case\n    when v_target.id = v_item.project_id then 'volvió a su proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n    when v_target.kind = 'loose_sale' then 'vendido suelto a ' || v_target.client_name\n    else 'reasignado al proyecto «' || v_target.vehicle_label || '» (cliente ' || v_target.client_name || ')'\n  end;\n  v_trace := 'Salió del stock: ' || v_dest_text || coalesce('. ' || v_note, '');\n\n  insert into public.part_item_state_history\n    (item_id, from_state_id, to_state_id, changed_by, note)\n  values\n    (p_item_id, v_item.current_state_id, v_item.current_state_id, auth.uid(), v_trace);\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values (\n    'part_item_project_moved', auth.uid(), 'part_items', p_item_id,\n    jsonb_build_object('project_id', v_item.project_id,\n                       'surplus_note', v_item.surplus_note),\n    jsonb_build_object('project_id', v_target.id,\n                       'project_kind', v_target.kind,\n                       'created_project', v_created,\n                       'description', v_item.description,\n                       'note', v_note,\n                       'purchases_moved', v_moved)\n  );\n\n  -- Sólo con parts.cost.read se cuenta cuántas compras se movieron: la respuesta\n  -- de la RPC no devuelve nada de costos a quien no puede verlos.\n  return jsonb_build_object(\n    'project_id', v_target.id,\n    'created_project', v_created,\n    'purchases_moved', case when public.has_permission('parts.cost.read') then v_moved else null end\n  );\nend;\n",
       "args": "p_item_id uuid, p_expected_project_id uuid, p_target_project_id uuid, p_new_client_name text, p_new_client_phone text, p_note text, p_price numeric, p_price_currency text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "next_invoice_number": {
+      "src": "\nDECLARE\n  v_number integer;\nBEGIN\n  PERFORM public.assert_not_blocked();\n  INSERT INTO public.invoice_counters (series, last_number)\n  VALUES (p_series, 1)\n  ON CONFLICT (series) DO UPDATE\n    SET last_number = public.invoice_counters.last_number + 1,\n        updated_at  = now()\n  RETURNING last_number INTO v_number;\n\n  RETURN v_number;\nEND;\n",
+      "args": "p_series text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1300,6 +1331,12 @@
     "request_vehicle_document_renewal": {
       "src": "\ndeclare\n  v_vehicle   public.vehicles;\n  v_type      public.document_types;\n  v_recipient text;\n  v_requester text;\n  v_expires   date;\n  v_today     date := (now() at time zone 'America/La_Paz')::date;\n  v_note      text := nullif(btrim(coalesce(p_note, ''), E' \\t\\r\\n'), '');\n  v_when      text := '';\n  v_when_full text := '';\n  v_note_body text;\n  v_note_id   uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.document.write') then\n    raise exception 'No tenés permiso para pedir la renovación de un documento.' using errcode = '42501';\n  end if;\n  select * into v_vehicle from public.vehicles where id = p_vehicle_id and deleted_at is null;\n  if not found or not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'El vehículo no existe o no está a tu alcance.' using errcode = '42501';\n  end if;\n\n  select * into v_type from public.document_types where id = p_document_type_id;\n  if not found or v_type.expiry_mode is distinct from 'request' then\n    raise exception 'Ese tipo de documento no se renueva pidiéndolo: en el catálogo tiene que estar marcado «Pedir la renovación».'\n      using errcode = '22023';\n  end if;\n  if p_recipient_id is null or not public._document_renewal_recipient_ok(p_recipient_id, p_vehicle_id) then\n    raise exception 'Esa persona no ve la logística de este vehículo: elegí a alguien del equipo que lo vea.'\n      using errcode = '22023';\n  end if;\n\n  select full_name into v_recipient from public.profiles where id = p_recipient_id;\n  select full_name into v_requester from public.profiles where id = auth.uid();\n\n  -- La fecha que se renueva: la mayor entre los aprobados vivos del tipo (la que lee el aviso).\n  select max(vd.expires_on) into v_expires\n    from public.vehicle_documents vd\n   where vd.vehicle_id = p_vehicle_id and vd.document_type_id = p_document_type_id\n     and vd.status = 'approved' and vd.deleted_at is null;\n  if v_expires is not null then\n    v_when := case when v_expires < v_today then ' (venció el ' else ' (vence el ' end\n              || to_char(v_expires, 'DD/MM') || ')';\n    v_when_full := case when v_expires < v_today then ' (venció el ' else ' (vence el ' end\n                   || to_char(v_expires, 'DD/MM/YYYY') || ')';\n  end if;\n\n  -- La nota del bloc: «Pedí la renovación de «Seguro» (vence el 12/11) a Juan: <nota>». El tope de\n  -- vehicle_notes (2000) es para el texto entero; se rechaza antes de escribir nada.\n  v_note_body := 'Pedí la renovación de «' || v_type.name || '»' || v_when || ' a '\n                 || coalesce(v_recipient, 'alguien del equipo') || coalesce(': ' || v_note, '');\n  if char_length(v_note_body) > 2000 then\n    raise exception 'La nota es demasiado larga: el pedido entero, con el documento y la persona, admite hasta 2000 caracteres.'\n      using errcode = '23514';\n  end if;\n\n  -- Dos pedidos iguales seguidos (misma persona, vehículo y tipo en 24 h) no duplican nada: ni la\n  -- notificación ni la nota.\n  if exists (\n    select 1 from public.notifications n\n     where n.recipient_id = p_recipient_id\n       and n.type = 'document_renewal_requested'\n       and n.ref_id = p_vehicle_id\n       and n.created_at > now() - interval '24 hours'\n       and position('«' || v_type.name || '»' in coalesce(n.body, '')) > 0\n  ) then\n    return jsonb_build_object('notified', false, 'note_id', null);\n  end if;\n\n  -- El autor lo pone trg_vehicle_notes_stamp con auth.uid(): dentro de esta DEFINER sigue siendo\n  -- quien pide (la sesión no cambia, sólo el rol).\n  insert into public.vehicle_notes (vehicle_id, body)\n  values (p_vehicle_id, v_note_body)\n  returning id into v_note_id;\n\n  insert into public.notifications\n    (recipient_id, type, title, body, ref_table, ref_id)\n  values (\n    p_recipient_id, 'document_renewal_requested', 'Te pidieron renovar un documento',\n    coalesce(v_requester, 'Alguien del equipo') || ' te pidió la renovación de «' || v_type.name || '»'\n      || v_when_full || ' del vehículo \"' || v_vehicle.name || '\"'\n      || coalesce(': ' || v_note, '.'),\n    'vehicles', p_vehicle_id\n  );\n\n  return jsonb_build_object('notified', true, 'note_id', v_note_id);\nend;\n",
       "args": "p_vehicle_id uuid, p_document_type_id uuid, p_recipient_id uuid, p_note text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "revoke_lead_portal_access": {
+      "src": "\ndeclare v_me uuid := auth.uid();\nbegin\n  PERFORM public.assert_not_blocked();\n  if not exists (select 1 from public.lead_advisors la\n                  where la.lead_id = p_lead_id and la.advisor_id = v_me and la.revoked_at is null)\n     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then\n    raise exception 'Ese lead no es tuyo.' using errcode = '42501';\n  end if;\n\n  update public.lead_portal_access\n     set is_enabled = false, revoked_at = now(), revoked_by = v_me\n   where lead_id = p_lead_id;\n\n  insert into public.audit_logs (\"action\",\"actor_id\",\"target_table\",\"target_id\")\n  values ('portal_access_revoked', v_me, 'lead_portal_access', p_lead_id);\nend;\n",
+      "args": "p_lead_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1556,8 +1593,14 @@
       "securityDefiner": true
     },
     "trash_purge_due": {
-      "src": "\ndeclare\n  v_id       uuid;\n  v_res      jsonb;\n  v_purged   integer := 0;\n  v_skipped  integer := 0;\n  v_failed   integer := 0;\n  v_results  jsonb := '[]'::jsonb;\n  v_err      text;\n  v_attempts integer;\nbegin\n  for v_id in\n    select id from public.trash_batches\n     where status = 'trashed' and purge_after <= now()\n     order by purge_after\n     limit greatest(coalesce(p_max_batches, 20), 0)\n  loop\n    -- Cada lote, su propia subtransacción (§6.3): si se cae a la mitad se\n    -- revierte ENTERO —ni filas borradas ni entradas encoladas— y el bucle\n    -- sigue con el siguiente. Los lotes anteriores ya quedaron confirmados.\n    begin\n      v_res := public._trash_purge_one(v_id, null);\n      if coalesce((v_res->>'purged')::boolean, false) then\n        v_purged := v_purged + 1;\n      else\n        v_skipped := v_skipped + 1;\n      end if;\n      v_results := v_results || jsonb_build_array(v_res);\n    exception when others then\n      v_err := sqlerrm;\n      v_failed := v_failed + 1;\n\n      update public.trash_batches\n         set purge_attempts = purge_attempts + 1, purge_error = v_err\n       where id = v_id\n      returning purge_attempts into v_attempts;\n\n      v_results := v_results || jsonb_build_array(jsonb_build_object(\n        'batch_id', v_id, 'purged', false, 'reason', 'error',\n        'error', v_err, 'attempts', v_attempts));\n\n      -- Al tercer intento fallido, el dueño se entera (§6.3).\n      if v_attempts = 3 then\n        insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)\n        select p.id, 'general', 'La papelera no pudo purgar un lote',\n               format('El lote %s falló %s veces: %s', v_id, v_attempts, v_err),\n               'trash_batches', v_id\n          from public.profiles p\n         where p.role = 'owner' and p.is_active and not p.is_blocked;\n      end if;\n    end;\n  end loop;\n\n  return jsonb_build_object('purged', v_purged, 'skipped', v_skipped,\n                            'failed', v_failed, 'batches', v_results);\nend;\n",
+      "src": "\ndeclare\n  v_id       uuid;\n  v_res      jsonb;\n  v_purged   integer := 0;\n  v_skipped  integer := 0;\n  v_failed   integer := 0;\n  v_results  jsonb := '[]'::jsonb;\n  v_err      text;\n  v_attempts integer;\nbegin\n  PERFORM public.assert_not_blocked();\n  for v_id in\n    select id from public.trash_batches\n     where status = 'trashed' and purge_after <= now()\n     order by purge_after\n     limit greatest(coalesce(p_max_batches, 20), 0)\n  loop\n    -- Cada lote, su propia subtransacción (§6.3): si se cae a la mitad se\n    -- revierte ENTERO —ni filas borradas ni entradas encoladas— y el bucle\n    -- sigue con el siguiente. Los lotes anteriores ya quedaron confirmados.\n    begin\n      v_res := public._trash_purge_one(v_id, null);\n      if coalesce((v_res->>'purged')::boolean, false) then\n        v_purged := v_purged + 1;\n      else\n        v_skipped := v_skipped + 1;\n      end if;\n      v_results := v_results || jsonb_build_array(v_res);\n    exception when others then\n      v_err := sqlerrm;\n      v_failed := v_failed + 1;\n\n      update public.trash_batches\n         set purge_attempts = purge_attempts + 1, purge_error = v_err\n       where id = v_id\n      returning purge_attempts into v_attempts;\n\n      v_results := v_results || jsonb_build_array(jsonb_build_object(\n        'batch_id', v_id, 'purged', false, 'reason', 'error',\n        'error', v_err, 'attempts', v_attempts));\n\n      -- Al tercer intento fallido, el dueño se entera (§6.3).\n      if v_attempts = 3 then\n        insert into public.notifications (recipient_id, type, title, body, ref_table, ref_id)\n        select p.id, 'general', 'La papelera no pudo purgar un lote',\n               format('El lote %s falló %s veces: %s', v_id, v_attempts, v_err),\n               'trash_batches', v_id\n          from public.profiles p\n         where p.role = 'owner' and p.is_active and not p.is_blocked;\n      end if;\n    end;\n  end loop;\n\n  return jsonb_build_object('purged', v_purged, 'skipped', v_skipped,\n                            'failed', v_failed, 'batches', v_results);\nend;\n",
       "args": "p_max_batches integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "trash_storage_gc_dispatch": {
+      "src": "\ndeclare\n  v_url     text;\n  v_secret  text;\n  v_pending integer;\nbegin\n  PERFORM public.assert_not_blocked();\n  BEGIN\n    select count(*) into v_pending from public.storage_gc_queue;\n    if v_pending = 0 then\n      return;\n    end if;\n\n    select decrypted_secret into v_url\n      from vault.decrypted_secrets where name = 'trash_storage_gc_url';\n    select decrypted_secret into v_secret\n      from vault.decrypted_secrets where name = 'trash_storage_gc_secret';\n\n    if v_url is null or v_secret is null then\n      raise warning 'trash_storage_gc_dispatch: faltan los secretos de vault (trash_storage_gc_url / trash_storage_gc_secret). % objeto(s) esperando en storage_gc_queue.', v_pending;\n      return;\n    end if;\n\n    perform net.http_post(\n      v_url,\n      '{}'::jsonb,\n      '{}'::jsonb,\n      jsonb_build_object('Content-type', 'application/json',\n                         'Authorization', 'Bearer ' || v_secret),\n      10000\n    );\n  exception\n    when others then\n      raise warning 'trash_storage_gc_dispatch: %', sqlerrm;\n  END;\nend;\n",
+      "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1762,6 +1805,24 @@
     "vehicle_waits": {
       "src": "\n  SELECT v.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.vehicles v\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n   WHERE v.id = ANY (COALESCE(p_vehicle_ids, ARRAY[]::uuid[]))\n     AND v.deleted_at IS NULL\n     AND f.applies\n     AND public.can_access_vehicle_logistics(v.id)\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_vehicle_state): los lectores de TypeScript lo conservan, no lo reordenan.\n   ORDER BY v.id, r.state_id, ps.name, r.id\n",
       "args": "p_vehicle_ids uuid[]",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "web_anonymize_stale_contact_requests": {
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  PERFORM public.assert_not_blocked();\n  with anonimizadas as (\n    update public.web_contact_requests\n       set visitor_token = 'anonimizado_retencion_12m'\n     where lead_id is null\n       and visitor_token <> 'anonimizado_retencion_12m'\n       and created_at < now() - interval '12 months'\n    returning 1\n  )\n  select count(*) into v_n from anonimizadas;\n  return v_n;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "web_expire_stale_requests": {
+      "src": "\ndeclare\n  v_settings public.web_settings%rowtype;\n  v_r        public.web_contact_requests%rowtype;\n  v_next     uuid;\n  v_ref      text;\n  v_new_id   uuid;\n  v_n        integer := 0;\nbegin\n  PERFORM public.assert_not_blocked();\n  select * into v_settings from public.web_settings where id = 1;\n\n  for v_r in\n    select * from public.web_contact_requests\n     where status = 'assigned'\n       and not is_direct\n       and expires_at is not null\n       and expires_at < now()\n     order by expires_at\n     limit greatest(p_limit, 1)\n  loop\n    update public.web_contact_requests\n       set status = 'expired'\n     where id = v_r.id;\n\n    update public.web_advisor_queue\n       set expired_total = expired_total + 1\n     where advisor_id = v_r.advisor_id;\n\n    insert into public.audit_logs (\"action\", \"target_table\", \"target_id\", \"new_data\")\n    values ('web_contact_expired', 'web_contact_requests', v_r.id,\n            jsonb_build_object('ref_code', v_r.ref_code, 'advisor_id', v_r.advisor_id, 'attempt', v_r.attempt));\n\n    -- Al asesor que la dejó vencer se le avisa. No es un reto: es la única\n    -- forma de que se entere de que perdió un cliente y ajuste su ritmo.\n    if v_r.advisor_id is not null then\n      insert into public.notifications (\"recipient_id\", \"type\", \"title\", \"body\", \"ref_table\", \"ref_id\")\n      values (v_r.advisor_id, 'web_contact_lost',\n              'Contacto web vencido · ' || v_r.ref_code,\n              'Pasó el tiempo sin confirmar el contacto y la solicitud se reasignó a otro asesor.',\n              'web_contact_requests', v_r.id);\n    end if;\n\n    -- Reasignar al siguiente que tenga cupo, salteando a todos los que ya\n    -- pasaron por esta misma cadena (si no, rebota al mismo).\n    if v_r.attempt < 3 then\n      perform pg_advisory_xact_lock(hashtext('web_advisor_queue'));\n\n      with recursive cadena as (\n        select v_r.id as id, v_r.previous_request_id as prev, v_r.advisor_id as advisor_id\n        union all\n        select r.id, r.previous_request_id, r.advisor_id\n          from public.web_contact_requests r\n          join cadena c on r.id = c.prev\n      ),\n      candidatos as (\n        select q.advisor_id,\n               (select count(*) from public.web_contact_requests r2\n                 where r2.advisor_id = q.advisor_id and r2.status = 'assigned' and not r2.is_direct) as abiertas,\n               coalesce(q.max_open_requests, v_settings.max_open_requests_default) as cupo,\n               q.last_assigned_at,\n               q.sort_order\n          from public.web_advisor_queue q\n          join public.profiles p on p.id = q.advisor_id\n         where q.is_enabled and q.is_available\n           and p.is_active and not p.is_blocked\n           and p.role = 'advisor'::public.user_role\n           and p.public_whatsapp is not null\n           and q.advisor_id not in (select c.advisor_id from cadena c where c.advisor_id is not null)\n      )\n      select c.advisor_id into v_next\n        from candidatos c\n       order by (c.abiertas >= c.cupo), c.abiertas, c.last_assigned_at asc nulls first, c.sort_order, c.advisor_id\n       limit 1;\n\n      if v_next is not null then\n        v_ref := public.web_new_ref_code();\n\n        insert into public.web_contact_requests\n          (\"ref_code\", \"visitor_token\", \"advisor_id\", \"status\", \"is_direct\",\n           \"source\", \"source_path\", \"vehicle_id\", \"catalog_vehicle_id\", \"office_vehicle_id\",\n           \"utm\", \"attempt\", \"previous_request_id\", \"expires_at\")\n        values (v_ref, v_r.visitor_token, v_next, 'assigned', false,\n                v_r.source, v_r.source_path, v_r.vehicle_id, v_r.catalog_vehicle_id, v_r.office_vehicle_id,\n                v_r.utm, v_r.attempt + 1, v_r.id,\n                now() + make_interval(mins => v_settings.contact_ttl_minutes))\n        returning id into v_new_id;\n\n        update public.web_advisor_queue\n           set last_assigned_at = now(), assigned_total = assigned_total + 1\n         where advisor_id = v_next;\n\n        insert into public.notifications (\"recipient_id\", \"type\", \"title\", \"body\", \"ref_table\", \"ref_id\")\n        values (v_next, 'web_contact_assigned',\n                'Contacto web reasignado · ' || v_ref,\n                'Un visitante quedó sin atender y te tocó a vos. Tenés ' || v_settings.contact_ttl_minutes || ' minutos para confirmar.',\n                'web_contact_requests', v_new_id);\n      end if;\n    end if;\n\n    v_n := v_n + 1;\n  end loop;\n\n  return v_n;\nend;\n",
+      "args": "p_limit integer",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "web_purge_old_events": {
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  PERFORM public.assert_not_blocked();\n  with borrados as (\n    delete from public.web_events\n     where created_at < now() - interval '12 months'\n    returning 1\n  )\n  select count(*) into v_n from borrados;\n  return v_n;\nend;\n",
+      "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     }
@@ -5502,6 +5563,11 @@
         "name": "china_document_types: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_document_types: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_quote_units": [
@@ -5509,6 +5575,11 @@
         "name": "china_quote_units: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_quote_units: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_unit_documents": [
@@ -5526,6 +5597,21 @@
         "name": "china_unit_documents: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_documents: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_unit_documents: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_unit_documents: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_unit_state_allowed_roles": [
@@ -5533,6 +5619,11 @@
         "name": "china_unit_state_allowed_roles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_state_allowed_roles: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_unit_state_history": [
@@ -5545,6 +5636,11 @@
         "name": "china_unit_state_history: leer desde repuestos",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_state_history: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_unit_state_transitions": [
@@ -5562,6 +5658,21 @@
         "name": "china_unit_state_transitions: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_state_transitions: no bloqueado (borrar)",
+        "command": "DELETE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_unit_state_transitions: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_unit_state_transitions: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_unit_transport": [
@@ -5584,6 +5695,21 @@
         "name": "china_unit_transport: leer desde repuestos",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_unit_transport: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_unit_transport: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_unit_transport: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "china_units": [
@@ -5601,6 +5727,16 @@
         "name": "china_units: leer desde repuestos",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "china_units: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "china_units: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "dealer_vehicle_images": [
@@ -5652,6 +5788,11 @@
         "name": "flow_settings: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "flow_settings: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "flow_transport_carriers": [
@@ -5659,6 +5800,11 @@
         "name": "flow_transport_carriers: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "flow_transport_carriers: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "flow_transport_ports": [
@@ -5666,6 +5812,11 @@
         "name": "flow_transport_ports: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "flow_transport_ports: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "office_vehicle_images": [
@@ -5700,6 +5851,11 @@
         "name": "part_box_sizes: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_box_sizes: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_item_documents": [
@@ -5717,6 +5873,21 @@
         "name": "part_item_documents: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_documents: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_item_documents: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_item_documents: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_item_notes": [
@@ -5734,6 +5905,21 @@
         "name": "part_item_notes: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_notes: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_item_notes: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_item_notes: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_item_state_history": [
@@ -5741,6 +5927,11 @@
         "name": "part_item_state_history: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_item_state_history: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_items": [
@@ -5758,6 +5949,21 @@
         "name": "part_items: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_items: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_items: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_items: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_logistics_brackets": [
@@ -5780,6 +5986,11 @@
         "name": "part_logistics_brackets: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_logistics_brackets: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_project_payments": [
@@ -5802,6 +6013,11 @@
         "name": "part_project_payments: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_project_payments: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_projects": [
@@ -5819,6 +6035,21 @@
         "name": "part_projects: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_projects: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_projects: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_projects: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_purchases": [
@@ -5841,6 +6072,11 @@
         "name": "part_purchases: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_purchases: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_quote_lines": [
@@ -5863,6 +6099,11 @@
         "name": "part_quote_lines: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quote_lines: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_quote_settings": [
@@ -5875,6 +6116,16 @@
         "name": "part_quote_settings: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quote_settings: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_quote_settings: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_quotes": [
@@ -5892,6 +6143,21 @@
         "name": "part_quotes: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_quotes: no bloqueado (borrar)",
+        "command": "DELETE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_quotes: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_quotes: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_state_allowed_roles": [
@@ -5899,6 +6165,11 @@
         "name": "part_state_allowed_roles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_state_allowed_roles: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_state_transitions": [
@@ -5916,6 +6187,21 @@
         "name": "part_state_transitions: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_state_transitions: no bloqueado (borrar)",
+        "command": "DELETE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_state_transitions: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "part_state_transitions: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "part_type_box_rates": [
@@ -5938,6 +6224,11 @@
         "name": "part_type_box_rates: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "part_type_box_rates: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "shipment_vehicles": [
@@ -5945,6 +6236,11 @@
         "name": "shipment_vehicles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "shipment_vehicles: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       },
       {
         "name": "shipment_vehicles: vehículo fuera de la papelera",
@@ -5957,6 +6253,11 @@
         "name": "shipments: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "shipments: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "vehicle_bodywork": [
@@ -5964,6 +6265,11 @@
         "name": "vehicle_bodywork: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_bodywork: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       },
       {
         "name": "vehicle_bodywork: vehículo fuera de la papelera",
@@ -5981,6 +6287,16 @@
         "name": "vehicle_note_documents: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_note_documents: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "vehicle_note_documents: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "vehicle_notes": [
@@ -5998,6 +6314,21 @@
         "name": "vehicle_notes: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_notes: no bloqueado (editar)",
+        "command": "UPDATE",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "vehicle_notes: no bloqueado (insertar)",
+        "command": "INSERT",
+        "permissive": "RESTRICTIVE"
+      },
+      {
+        "name": "vehicle_notes: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       },
       {
         "name": "vehicle_notes: vehículo fuera de la papelera",
@@ -6027,6 +6358,11 @@
         "permissive": "PERMISSIVE"
       },
       {
+        "name": "vehicle_payments: no bloqueado",
+        "command": "ALL",
+        "permissive": "RESTRICTIVE"
+      },
+      {
         "name": "vehicle_payments: vehículo fuera de la papelera",
         "command": "SELECT",
         "permissive": "RESTRICTIVE"
@@ -6037,6 +6373,11 @@
         "name": "vehicle_state_allowed_roles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_state_allowed_roles: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ],
     "vehicle_state_transition_allowed_roles": [
@@ -6044,6 +6385,11 @@
         "name": "vehicle_state_transition_allowed_roles: leer",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
+      },
+      {
+        "name": "vehicle_state_transition_allowed_roles: no bloqueado (leer)",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
       }
     ]
   },
@@ -36022,6 +36368,2573 @@
         "message": null,
         "sqlstate": null
       }
+    }
+  },
+  "bloqueoApiProbe": {
+    "rls": {
+      "anon/leads": "nogrant|nogrant|nogrant|nogrant",
+      "anon/ports": "nogrant|nogrant|nogrant|nogrant",
+      "anon/roles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/sales": "nogrant|nogrant|nogrant|nogrant",
+      "anon/tasks": "nogrant|nogrant|nogrant|nogrant",
+      "admin/leads": "rows|allow|none|allow",
+      "admin/ports": "rows|allow|rows|rows",
+      "admin/roles": "rows|nogrant|nogrant|nogrant",
+      "admin/sales": "rows|allow|rows|rows",
+      "admin/tasks": "none|allow|none|none",
+      "anon/events": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quotes": "nogrant|nogrant|nogrant|nogrant",
+      "owner/leads": "rows|allow|none|allow",
+      "owner/ports": "rows|allow|rows|rows",
+      "owner/roles": "rows|nogrant|nogrant|nogrant",
+      "owner/sales": "rows|allow|rows|rows",
+      "owner/tasks": "rows|allow|rows|rows",
+      "admin/events": "rows|allow|rows|rows",
+      "admin/quotes": "rows|allow|rows|none",
+      "owner/events": "rows|allow|rows|rows",
+      "owner/quotes": "rows|allow|rows|none",
+      "advisor/leads": "rows|allow|rows|none",
+      "advisor/ports": "rows|deny|none|none",
+      "advisor/roles": "rows|nogrant|nogrant|nogrant",
+      "advisor/sales": "rows|deny|none|none",
+      "advisor/tasks": "rows|allow|rows|rows",
+      "anon/profiles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_faqs": "nogrant|nogrant|nogrant|nogrant",
+      "admin/profiles": "rows|deny|rows|none",
+      "admin/vehicles": "rows|allow|rows|none",
+      "admin/web_faqs": "rows|allow|rows|rows",
+      "advisor/events": "rows|allow|rows|rows",
+      "advisor/quotes": "rows|allow|rows|none",
+      "anon/lead_tags": "nogrant|nogrant|nogrant|nogrant",
+      "anon/pipelines": "nogrant|nogrant|nogrant|nogrant",
+      "anon/shipments": "nogrant|nogrant|nogrant|nogrant",
+      "owner/profiles": "rows|deny|rows|allow",
+      "owner/vehicles": "rows|allow|rows|allow",
+      "owner/web_faqs": "rows|allow|rows|rows",
+      "admin/lead_tags": "none|allow|none|none",
+      "admin/pipelines": "rows|allow|rows|rows",
+      "admin/shipments": "rows|nogrant|nogrant|nogrant",
+      "anon/audit_logs": "nogrant|nogrant|nogrant|nogrant",
+      "anon/follow_ups": "nogrant|nogrant|nogrant|nogrant",
+      "anon/help_links": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_items": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_types": "nogrant|nogrant|nogrant|nogrant",
+      "anon/user_roles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_events": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/leads": "none|deny|none|none",
+      "noProfile/ports": "none|deny|none|none",
+      "noProfile/roles": "none|nogrant|nogrant|nogrant",
+      "noProfile/sales": "none|deny|none|none",
+      "noProfile/tasks": "none|deny|none|none",
+      "owner/lead_tags": "rows|allow|rows|rows",
+      "owner/pipelines": "rows|allow|rows|rows",
+      "owner/shipments": "rows|nogrant|nogrant|nogrant",
+      "admin/audit_logs": "rows|deny|none|none",
+      "admin/follow_ups": "rows|deny|none|none",
+      "admin/help_links": "rows|allow|rows|rows",
+      "admin/part_items": "none|deny|nogrant|nogrant",
+      "admin/part_types": "rows|allow|rows|allow",
+      "admin/user_roles": "rows|nogrant|nogrant|nogrant",
+      "admin/web_events": "none|deny|none|none",
+      "advisor/profiles": "rows|deny|rows|none",
+      "advisor/vehicles": "rows|allow|rows|none",
+      "advisor/web_faqs": "rows|deny|none|none",
+      "anon/china_units": "nogrant|nogrant|nogrant|nogrant",
+      "anon/lead_phones": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_quotes": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_states": "nogrant|nogrant|nogrant|nogrant",
+      "anon/permissions": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/events": "none|deny|none|none",
+      "noProfile/quotes": "none|deny|none|none",
+      "owner/audit_logs": "rows|deny|none|none",
+      "owner/follow_ups": "rows|deny|rows|rows",
+      "owner/help_links": "rows|allow|rows|rows",
+      "owner/part_items": "none|deny|nogrant|nogrant",
+      "owner/part_types": "rows|allow|rows|allow",
+      "owner/user_roles": "rows|nogrant|nogrant|nogrant",
+      "owner/web_events": "none|deny|none|none",
+      "admin/china_units": "none|nogrant|nogrant|nogrant",
+      "admin/lead_phones": "none|deny|none|none",
+      "admin/part_quotes": "none|nogrant|nogrant|none",
+      "admin/part_states": "rows|allow|rows|allow",
+      "admin/permissions": "rows|nogrant|nogrant|nogrant",
+      "advisor/lead_tags": "rows|allow|rows|rows",
+      "advisor/pipelines": "rows|allow|rows|allow",
+      "advisor/shipments": "rows|nogrant|nogrant|nogrant",
+      "anon/app_settings": "nogrant|nogrant|nogrant|nogrant",
+      "anon/lead_origins": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_articles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_settings": "nogrant|nogrant|nogrant|nogrant",
+      "owner/china_units": "none|nogrant|nogrant|nogrant",
+      "owner/lead_phones": "none|deny|none|none",
+      "owner/part_quotes": "none|nogrant|nogrant|none",
+      "owner/part_states": "rows|allow|rows|allow",
+      "owner/permissions": "rows|nogrant|nogrant|nogrant",
+      "admin/app_settings": "rows|deny|none|none",
+      "admin/lead_origins": "rows|allow|rows|rows",
+      "admin/web_articles": "rows|allow|rows|rows",
+      "admin/web_settings": "rows|allow|rows|rows",
+      "adminBlocked/leads": "none|deny|none|none",
+      "adminBlocked/ports": "none|deny|none|none",
+      "adminBlocked/roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/sales": "none|deny|none|none",
+      "adminBlocked/tasks": "none|deny|none|none",
+      "advisor/audit_logs": "none|deny|none|none",
+      "advisor/follow_ups": "rows|deny|rows|rows",
+      "advisor/help_links": "rows|allow|none|none",
+      "advisor/part_items": "none|deny|nogrant|nogrant",
+      "advisor/part_types": "none|deny|none|none",
+      "advisor/user_roles": "rows|nogrant|nogrant|nogrant",
+      "advisor/web_events": "none|deny|none|none",
+      "anon/chat_messages": "nogrant|nogrant|nogrant|nogrant",
+      "anon/flow_settings": "nogrant|nogrant|nogrant|nogrant",
+      "anon/lead_advisors": "nogrant|nogrant|nogrant|nogrant",
+      "anon/notifications": "nogrant|nogrant|nogrant|nogrant",
+      "anon/opportunities": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_projects": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_reports": "nogrant|nogrant|nogrant|nogrant",
+      "anon/trash_batches": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_leads": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_notes": "nogrant|nogrant|nogrant|nogrant",
+      "anon/visited_items": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/profiles": "none|deny|none|none",
+      "noProfile/vehicles": "none|deny|none|none",
+      "noProfile/web_faqs": "none|deny|none|none",
+      "owner/app_settings": "rows|deny|rows|none",
+      "owner/lead_origins": "rows|allow|rows|rows",
+      "owner/web_articles": "rows|allow|rows|rows",
+      "owner/web_settings": "rows|allow|rows|rows",
+      "ownerBlocked/leads": "none|deny|none|none",
+      "ownerBlocked/ports": "none|deny|none|none",
+      "ownerBlocked/roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/sales": "none|deny|none|none",
+      "ownerBlocked/tasks": "none|deny|none|none",
+      "admin/chat_messages": "none|deny|nogrant|none",
+      "admin/flow_settings": "rows|nogrant|nogrant|nogrant",
+      "admin/lead_advisors": "rows|allow|rows|rows",
+      "admin/notifications": "none|deny|none|none",
+      "admin/opportunities": "rows|deny|rows|rows",
+      "admin/part_projects": "none|allow|none|nogrant",
+      "admin/quote_reports": "rows|allow|none|rows",
+      "admin/trash_batches": "rows|deny|none|none",
+      "admin/vehicle_leads": "rows|allow|rows|rows",
+      "admin/vehicle_notes": "rows|nogrant|nogrant|nogrant",
+      "admin/visited_items": "none|allow|none|none",
+      "adminBlocked/events": "none|deny|none|none",
+      "adminBlocked/quotes": "none|deny|none|none",
+      "advisor/china_units": "none|nogrant|nogrant|nogrant",
+      "advisor/lead_phones": "rows|deny|rows|rows",
+      "advisor/part_quotes": "none|nogrant|nogrant|none",
+      "advisor/part_states": "rows|deny|none|none",
+      "advisor/permissions": "rows|nogrant|nogrant|nogrant",
+      "anon/contact_people": "nogrant|nogrant|nogrant|nogrant",
+      "anon/document_types": "nogrant|nogrant|nogrant|nogrant",
+      "anon/lead_favorites": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_box_sizes": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_purchases": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_comments": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_invoices": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_states": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/lead_tags": "none|deny|none|none",
+      "noProfile/pipelines": "none|deny|none|none",
+      "noProfile/shipments": "none|nogrant|nogrant|nogrant",
+      "owner/chat_messages": "rows|deny|nogrant|none",
+      "owner/flow_settings": "rows|nogrant|nogrant|nogrant",
+      "owner/lead_advisors": "rows|allow|rows|rows",
+      "owner/notifications": "rows|deny|none|none",
+      "owner/opportunities": "rows|deny|rows|rows",
+      "owner/part_projects": "none|allow|none|nogrant",
+      "owner/quote_reports": "rows|allow|none|rows",
+      "owner/trash_batches": "rows|deny|none|none",
+      "owner/vehicle_leads": "rows|allow|rows|rows",
+      "owner/vehicle_notes": "rows|nogrant|nogrant|nogrant",
+      "owner/visited_items": "rows|allow|rows|rows",
+      "ownerBlocked/events": "none|deny|none|none",
+      "ownerBlocked/quotes": "none|deny|none|none",
+      "admin/contact_people": "none|deny|none|none",
+      "admin/document_types": "rows|allow|rows|allow",
+      "admin/lead_favorites": "none|allow|none|none",
+      "admin/part_box_sizes": "rows|nogrant|rows|rows",
+      "admin/part_purchases": "none|nogrant|nogrant|none",
+      "admin/quote_comments": "rows|allow|rows|rows",
+      "admin/quote_invoices": "rows|allow|rows|none",
+      "admin/vehicle_states": "rows|allow|rows|allow",
+      "advisor/app_settings": "rows|deny|none|none",
+      "advisor/lead_origins": "rows|deny|none|none",
+      "advisor/web_articles": "rows|deny|none|none",
+      "advisor/web_settings": "rows|deny|none|none",
+      "advisorBlocked/leads": "none|deny|none|none",
+      "advisorBlocked/ports": "none|deny|none|none",
+      "advisorBlocked/roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/sales": "none|deny|none|none",
+      "advisorBlocked/tasks": "none|deny|none|none",
+      "anon/dealer_vehicles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/office_vehicles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_conditions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_item_notes": "nogrant|nogrant|nogrant|nogrant",
+      "anon/pipeline_stages": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_favorites": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_revisions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/share_templates": "nogrant|nogrant|nogrant|nogrant",
+      "anon/transport_rates": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/audit_logs": "none|deny|none|none",
+      "noProfile/follow_ups": "none|deny|none|none",
+      "noProfile/help_links": "none|deny|none|none",
+      "noProfile/part_items": "none|deny|nogrant|nogrant",
+      "noProfile/part_types": "none|deny|none|none",
+      "noProfile/user_roles": "none|nogrant|nogrant|nogrant",
+      "noProfile/web_events": "none|deny|none|none",
+      "owner/contact_people": "none|deny|none|none",
+      "owner/document_types": "rows|allow|rows|allow",
+      "owner/lead_favorites": "rows|allow|none|rows",
+      "owner/part_box_sizes": "rows|nogrant|rows|rows",
+      "owner/part_purchases": "none|nogrant|nogrant|none",
+      "owner/quote_comments": "rows|allow|rows|rows",
+      "owner/quote_invoices": "rows|allow|rows|none",
+      "owner/vehicle_states": "rows|allow|rows|allow",
+      "admin/dealer_vehicles": "none|allow|none|none",
+      "admin/office_vehicles": "none|allow|none|none",
+      "admin/part_conditions": "rows|allow|rows|rows",
+      "admin/part_item_notes": "none|allow|none|nogrant",
+      "admin/pipeline_stages": "rows|deny|rows|rows",
+      "admin/quote_favorites": "none|allow|none|none",
+      "admin/quote_revisions": "rows|deny|none|none",
+      "admin/share_templates": "none|allow|none|none",
+      "admin/transport_rates": "rows|allow|rows|rows",
+      "adminBlocked/profiles": "rows|deny|none|none",
+      "adminBlocked/vehicles": "none|deny|none|none",
+      "adminBlocked/web_faqs": "none|deny|none|none",
+      "advisor/chat_messages": "none|deny|nogrant|none",
+      "advisor/flow_settings": "rows|nogrant|nogrant|nogrant",
+      "advisor/lead_advisors": "rows|deny|none|none",
+      "advisor/notifications": "rows|deny|none|none",
+      "advisor/opportunities": "rows|deny|rows|rows",
+      "advisor/part_projects": "none|deny|none|nogrant",
+      "advisor/quote_reports": "rows|allow|none|none",
+      "advisor/trash_batches": "none|deny|none|none",
+      "advisor/vehicle_leads": "rows|deny|none|none",
+      "advisor/vehicle_notes": "rows|nogrant|nogrant|nogrant",
+      "advisor/visited_items": "rows|allow|rows|rows",
+      "advisorBlocked/events": "none|deny|none|none",
+      "advisorBlocked/quotes": "none|deny|none|none",
+      "anon/catalog_vehicles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/event_recipients": "nogrant|nogrant|nogrant|nogrant",
+      "anon/help_link_hidden": "nogrant|nogrant|nogrant|nogrant",
+      "anon/invoice_counters": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_quote_lines": "nogrant|nogrant|nogrant|nogrant",
+      "anon/role_permissions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "anon/tax_ice_brackets": "nogrant|nogrant|nogrant|nogrant",
+      "anon/transport_routes": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_bodywork": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_expenses": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_payments": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_testimonials": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/china_units": "none|nogrant|nogrant|nogrant",
+      "noProfile/lead_phones": "none|deny|none|none",
+      "noProfile/part_quotes": "none|nogrant|nogrant|none",
+      "noProfile/part_states": "none|deny|none|none",
+      "noProfile/permissions": "none|nogrant|nogrant|nogrant",
+      "owner/dealer_vehicles": "none|allow|none|none",
+      "owner/office_vehicles": "none|allow|none|none",
+      "owner/part_conditions": "rows|allow|rows|rows",
+      "owner/part_item_notes": "none|allow|none|nogrant",
+      "owner/pipeline_stages": "rows|deny|rows|rows",
+      "owner/quote_favorites": "rows|allow|none|rows",
+      "owner/quote_revisions": "rows|deny|none|none",
+      "owner/share_templates": "rows|allow|rows|rows",
+      "owner/transport_rates": "rows|allow|rows|rows",
+      "ownerBlocked/profiles": "rows|deny|none|none",
+      "ownerBlocked/vehicles": "none|deny|none|none",
+      "ownerBlocked/web_faqs": "none|deny|none|none",
+      "admin/catalog_vehicles": "none|allow|none|none",
+      "admin/event_recipients": "rows|allow|none|rows",
+      "admin/help_link_hidden": "none|allow|none|none",
+      "admin/invoice_counters": "none|deny|none|none",
+      "admin/part_quote_lines": "none|nogrant|nogrant|none",
+      "admin/role_permissions": "rows|nogrant|nogrant|nogrant",
+      "admin/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "admin/tax_ice_brackets": "rows|allow|rows|rows",
+      "admin/transport_routes": "rows|allow|rows|rows",
+      "admin/vehicle_bodywork": "rows|nogrant|nogrant|nogrant",
+      "admin/vehicle_expenses": "rows|allow|rows|rows",
+      "admin/vehicle_payments": "rows|allow|rows|none",
+      "admin/web_testimonials": "rows|allow|rows|rows",
+      "adminBlocked/lead_tags": "none|deny|none|none",
+      "adminBlocked/pipelines": "none|deny|none|none",
+      "adminBlocked/shipments": "none|nogrant|nogrant|nogrant",
+      "advisor/contact_people": "none|deny|none|none",
+      "advisor/document_types": "rows|deny|none|none",
+      "advisor/lead_favorites": "rows|allow|none|rows",
+      "advisor/part_box_sizes": "none|nogrant|none|none",
+      "advisor/part_purchases": "none|nogrant|nogrant|none",
+      "advisor/quote_comments": "rows|allow|rows|rows",
+      "advisor/quote_invoices": "rows|allow|none|none",
+      "advisor/vehicle_states": "rows|deny|none|none",
+      "anon/china_quote_units": "nogrant|nogrant|nogrant|nogrant",
+      "anon/china_unit_states": "nogrant|nogrant|nogrant|nogrant",
+      "anon/contact_companies": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_attachments": "nogrant|nogrant|nogrant|nogrant",
+      "anon/shipment_vehicles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/tax_vehicle_types": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_documents": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_interests": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_transport": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_advisor_queue": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/app_settings": "none|deny|none|none",
+      "noProfile/lead_origins": "none|deny|none|none",
+      "noProfile/web_articles": "none|deny|none|none",
+      "noProfile/web_settings": "none|deny|none|none",
+      "owner/catalog_vehicles": "none|allow|none|none",
+      "owner/event_recipients": "rows|allow|none|rows",
+      "owner/help_link_hidden": "rows|allow|rows|rows",
+      "owner/invoice_counters": "none|deny|none|none",
+      "owner/part_quote_lines": "none|nogrant|nogrant|none",
+      "owner/role_permissions": "rows|nogrant|nogrant|nogrant",
+      "owner/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "owner/tax_ice_brackets": "rows|allow|rows|rows",
+      "owner/transport_routes": "rows|allow|rows|rows",
+      "owner/vehicle_bodywork": "rows|nogrant|nogrant|nogrant",
+      "owner/vehicle_expenses": "rows|allow|rows|rows",
+      "owner/vehicle_payments": "rows|allow|rows|rows",
+      "owner/web_testimonials": "rows|allow|rows|rows",
+      "ownerBlocked/lead_tags": "none|deny|none|none",
+      "ownerBlocked/pipelines": "none|deny|none|none",
+      "ownerBlocked/shipments": "none|nogrant|nogrant|nogrant",
+      "admin/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "admin/china_unit_states": "none|allow|none|none",
+      "admin/contact_companies": "rows|allow|rows|rows",
+      "admin/quote_attachments": "rows|allow|rows|rows",
+      "admin/shipment_vehicles": "rows|nogrant|nogrant|nogrant",
+      "admin/tax_vehicle_types": "rows|allow|rows|rows",
+      "admin/vehicle_documents": "rows|allow|rows|rows",
+      "admin/vehicle_interests": "rows|deny|rows|rows",
+      "admin/vehicle_transport": "rows|allow|rows|rows",
+      "admin/web_advisor_queue": "rows|allow|rows|rows",
+      "adminBlocked/audit_logs": "none|deny|none|none",
+      "adminBlocked/follow_ups": "none|deny|none|none",
+      "adminBlocked/help_links": "none|deny|none|none",
+      "adminBlocked/part_items": "none|deny|nogrant|nogrant",
+      "adminBlocked/part_types": "none|deny|none|none",
+      "adminBlocked/user_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/web_events": "none|deny|none|none",
+      "advisor/dealer_vehicles": "none|deny|none|none",
+      "advisor/office_vehicles": "none|deny|none|none",
+      "advisor/part_conditions": "none|deny|none|none",
+      "advisor/part_item_notes": "none|deny|none|nogrant",
+      "advisor/pipeline_stages": "rows|deny|rows|allow",
+      "advisor/quote_favorites": "rows|allow|none|rows",
+      "advisor/quote_revisions": "rows|deny|none|none",
+      "advisor/share_templates": "rows|allow|rows|rows",
+      "advisor/transport_rates": "rows|deny|none|none",
+      "advisorBlocked/profiles": "rows|deny|none|none",
+      "advisorBlocked/vehicles": "none|deny|none|none",
+      "advisorBlocked/web_faqs": "none|deny|none|none",
+      "anon/catalog_categories": "nogrant|nogrant|nogrant|nogrant",
+      "anon/chat_conversations": "nogrant|nogrant|nogrant|nogrant",
+      "anon/contact_categories": "nogrant|nogrant|nogrant|nogrant",
+      "anon/expense_categories": "nogrant|nogrant|nogrant|nogrant",
+      "anon/lead_portal_access": "nogrant|nogrant|nogrant|nogrant",
+      "anon/push_subscriptions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_follow_ups": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/chat_messages": "none|deny|nogrant|none",
+      "noProfile/flow_settings": "none|nogrant|nogrant|nogrant",
+      "noProfile/lead_advisors": "none|deny|none|none",
+      "noProfile/notifications": "none|deny|none|none",
+      "noProfile/opportunities": "none|deny|none|none",
+      "noProfile/part_projects": "none|deny|none|nogrant",
+      "noProfile/quote_reports": "none|deny|none|none",
+      "noProfile/trash_batches": "none|deny|none|none",
+      "noProfile/vehicle_leads": "none|deny|none|none",
+      "noProfile/vehicle_notes": "none|nogrant|nogrant|nogrant",
+      "noProfile/visited_items": "none|deny|none|none",
+      "owner/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "owner/china_unit_states": "none|allow|none|none",
+      "owner/contact_companies": "rows|allow|rows|rows",
+      "owner/quote_attachments": "rows|allow|rows|rows",
+      "owner/shipment_vehicles": "rows|nogrant|nogrant|nogrant",
+      "owner/tax_vehicle_types": "rows|allow|rows|rows",
+      "owner/vehicle_documents": "rows|allow|rows|rows",
+      "owner/vehicle_interests": "rows|deny|rows|rows",
+      "owner/vehicle_transport": "rows|allow|rows|rows",
+      "owner/web_advisor_queue": "rows|allow|rows|rows",
+      "ownerBlocked/audit_logs": "none|deny|none|none",
+      "ownerBlocked/follow_ups": "none|deny|none|none",
+      "ownerBlocked/help_links": "none|deny|none|none",
+      "ownerBlocked/part_items": "none|deny|nogrant|nogrant",
+      "ownerBlocked/part_types": "none|deny|none|none",
+      "ownerBlocked/user_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/web_events": "none|deny|none|none",
+      "admin/catalog_categories": "rows|allow|rows|rows",
+      "admin/chat_conversations": "none|allow|nogrant|none",
+      "admin/contact_categories": "rows|allow|rows|rows",
+      "admin/expense_categories": "rows|allow|rows|allow",
+      "admin/lead_portal_access": "none|deny|none|none",
+      "admin/push_subscriptions": "none|allow|none|none",
+      "admin/vehicle_follow_ups": "rows|allow|rows|rows",
+      "adminBlocked/china_units": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/lead_phones": "none|deny|none|none",
+      "adminBlocked/part_quotes": "none|nogrant|nogrant|none",
+      "adminBlocked/part_states": "none|deny|none|none",
+      "adminBlocked/permissions": "none|nogrant|nogrant|nogrant",
+      "advisor/catalog_vehicles": "none|deny|none|none",
+      "advisor/event_recipients": "rows|deny|none|rows",
+      "advisor/help_link_hidden": "rows|allow|rows|rows",
+      "advisor/invoice_counters": "none|deny|none|none",
+      "advisor/part_quote_lines": "none|nogrant|nogrant|none",
+      "advisor/role_permissions": "rows|nogrant|nogrant|nogrant",
+      "advisor/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "advisor/tax_ice_brackets": "rows|deny|none|none",
+      "advisor/transport_routes": "rows|deny|none|none",
+      "advisor/vehicle_bodywork": "rows|nogrant|nogrant|nogrant",
+      "advisor/vehicle_expenses": "rows|deny|none|none",
+      "advisor/vehicle_payments": "rows|deny|none|none",
+      "advisor/web_testimonials": "rows|deny|none|none",
+      "advisorBlocked/lead_tags": "none|deny|none|none",
+      "advisorBlocked/pipelines": "none|deny|none|none",
+      "advisorBlocked/shipments": "none|nogrant|nogrant|nogrant",
+      "anon/lead_strikethroughs": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_document_types": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_item_documents": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_quote_settings": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_type_box_rates": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/contact_people": "none|deny|none|none",
+      "noProfile/document_types": "none|deny|none|none",
+      "noProfile/lead_favorites": "none|deny|none|none",
+      "noProfile/part_box_sizes": "none|nogrant|none|none",
+      "noProfile/part_purchases": "none|nogrant|nogrant|none",
+      "noProfile/quote_comments": "none|deny|none|none",
+      "noProfile/quote_invoices": "none|deny|none|none",
+      "noProfile/vehicle_states": "none|deny|none|none",
+      "owner/catalog_categories": "rows|allow|rows|rows",
+      "owner/chat_conversations": "rows|allow|nogrant|rows",
+      "owner/contact_categories": "rows|allow|rows|rows",
+      "owner/expense_categories": "rows|allow|rows|allow",
+      "owner/lead_portal_access": "none|deny|none|none",
+      "owner/push_subscriptions": "rows|allow|rows|rows",
+      "owner/vehicle_follow_ups": "rows|allow|rows|rows",
+      "ownerBlocked/china_units": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/lead_phones": "none|deny|none|none",
+      "ownerBlocked/part_quotes": "none|nogrant|nogrant|none",
+      "ownerBlocked/part_states": "none|deny|none|none",
+      "ownerBlocked/permissions": "none|nogrant|nogrant|nogrant",
+      "admin/lead_strikethroughs": "none|allow|none|none",
+      "admin/part_document_types": "rows|allow|rows|rows",
+      "admin/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "admin/part_quote_settings": "rows|nogrant|nogrant|nogrant",
+      "admin/part_type_box_rates": "rows|nogrant|nogrant|rows",
+      "adminBlocked/app_settings": "none|deny|none|none",
+      "adminBlocked/lead_origins": "none|deny|none|none",
+      "adminBlocked/web_articles": "none|deny|none|none",
+      "adminBlocked/web_settings": "none|deny|none|none",
+      "advisor/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "advisor/china_unit_states": "none|deny|none|none",
+      "advisor/contact_companies": "none|deny|none|none",
+      "advisor/quote_attachments": "rows|allow|none|none",
+      "advisor/shipment_vehicles": "rows|nogrant|nogrant|nogrant",
+      "advisor/tax_vehicle_types": "rows|deny|none|none",
+      "advisor/vehicle_documents": "rows|deny|none|none",
+      "advisor/vehicle_interests": "rows|deny|rows|rows",
+      "advisor/vehicle_transport": "rows|deny|none|none",
+      "advisor/web_advisor_queue": "rows|deny|rows|none",
+      "advisorBlocked/audit_logs": "none|deny|none|none",
+      "advisorBlocked/follow_ups": "none|deny|none|none",
+      "advisorBlocked/help_links": "none|deny|none|none",
+      "advisorBlocked/part_items": "none|deny|nogrant|nogrant",
+      "advisorBlocked/part_types": "none|deny|none|none",
+      "advisorBlocked/user_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/web_events": "none|deny|none|none",
+      "anon/china_document_types": "nogrant|nogrant|nogrant|nogrant",
+      "anon/china_unit_documents": "nogrant|nogrant|nogrant|nogrant",
+      "anon/china_unit_transport": "nogrant|nogrant|nogrant|nogrant",
+      "anon/customs_declarations": "nogrant|nogrant|nogrant|nogrant",
+      "anon/flow_transport_ports": "nogrant|nogrant|nogrant|nogrant",
+      "anon/lead_tag_assignments": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_transport_modes": "nogrant|nogrant|nogrant|nogrant",
+      "anon/pipeline_transitions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_reservations": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_contact_requests": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/dealer_vehicles": "none|deny|none|none",
+      "noProfile/office_vehicles": "none|deny|none|none",
+      "noProfile/part_conditions": "none|deny|none|none",
+      "noProfile/part_item_notes": "none|deny|none|nogrant",
+      "noProfile/pipeline_stages": "none|deny|none|none",
+      "noProfile/quote_favorites": "none|deny|none|none",
+      "noProfile/quote_revisions": "none|deny|none|none",
+      "noProfile/share_templates": "none|deny|none|none",
+      "noProfile/transport_rates": "none|deny|none|none",
+      "owner/lead_strikethroughs": "rows|allow|none|rows",
+      "owner/part_document_types": "rows|allow|rows|rows",
+      "owner/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "owner/part_quote_settings": "rows|nogrant|nogrant|nogrant",
+      "owner/part_type_box_rates": "rows|nogrant|nogrant|rows",
+      "ownerBlocked/app_settings": "none|deny|none|none",
+      "ownerBlocked/lead_origins": "none|deny|none|none",
+      "ownerBlocked/web_articles": "none|deny|none|none",
+      "ownerBlocked/web_settings": "none|deny|none|none",
+      "admin/china_document_types": "none|allow|none|none",
+      "admin/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "admin/china_unit_transport": "none|allow|none|nogrant",
+      "admin/customs_declarations": "rows|allow|rows|rows",
+      "admin/flow_transport_ports": "rows|nogrant|nogrant|nogrant",
+      "admin/lead_tag_assignments": "none|deny|none|none",
+      "admin/part_transport_modes": "rows|allow|rows|rows",
+      "admin/pipeline_transitions": "none|deny|none|none",
+      "admin/vehicle_reservations": "rows|allow|rows|rows",
+      "admin/web_contact_requests": "rows|allow|rows|rows",
+      "adminBlocked/chat_messages": "none|deny|nogrant|none",
+      "adminBlocked/flow_settings": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/lead_advisors": "none|deny|none|none",
+      "adminBlocked/notifications": "none|deny|none|none",
+      "adminBlocked/opportunities": "none|deny|none|none",
+      "adminBlocked/part_projects": "none|deny|none|nogrant",
+      "adminBlocked/quote_reports": "none|deny|none|none",
+      "adminBlocked/trash_batches": "none|deny|none|none",
+      "adminBlocked/vehicle_leads": "none|deny|none|none",
+      "adminBlocked/vehicle_notes": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/visited_items": "none|deny|none|none",
+      "advisor/catalog_categories": "rows|deny|none|none",
+      "advisor/chat_conversations": "none|allow|nogrant|none",
+      "advisor/contact_categories": "none|deny|none|none",
+      "advisor/expense_categories": "rows|deny|none|none",
+      "advisor/lead_portal_access": "none|deny|none|none",
+      "advisor/push_subscriptions": "rows|allow|rows|rows",
+      "advisor/vehicle_follow_ups": "rows|allow|rows|rows",
+      "advisorBlocked/china_units": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/lead_phones": "none|deny|none|none",
+      "advisorBlocked/part_quotes": "none|nogrant|nogrant|none",
+      "advisorBlocked/part_states": "none|deny|none|none",
+      "advisorBlocked/permissions": "none|nogrant|nogrant|nogrant",
+      "anon/catalog_vehicle_files": "nogrant|nogrant|nogrant|nogrant",
+      "anon/dealer_vehicle_images": "nogrant|nogrant|nogrant|nogrant",
+      "anon/office_vehicle_images": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_origin_countries": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_project_payments": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_state_history": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/catalog_vehicles": "none|deny|none|none",
+      "noProfile/event_recipients": "none|deny|none|none",
+      "noProfile/help_link_hidden": "none|deny|none|none",
+      "noProfile/invoice_counters": "none|deny|none|none",
+      "noProfile/part_quote_lines": "none|nogrant|nogrant|none",
+      "noProfile/role_permissions": "none|nogrant|nogrant|nogrant",
+      "noProfile/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/tax_ice_brackets": "none|deny|none|none",
+      "noProfile/transport_routes": "none|deny|none|none",
+      "noProfile/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
+      "noProfile/vehicle_expenses": "none|deny|none|none",
+      "noProfile/vehicle_payments": "none|deny|none|none",
+      "noProfile/web_testimonials": "none|deny|none|none",
+      "owner/china_document_types": "none|allow|none|none",
+      "owner/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "owner/china_unit_transport": "none|allow|none|nogrant",
+      "owner/customs_declarations": "rows|allow|rows|rows",
+      "owner/flow_transport_ports": "rows|nogrant|nogrant|nogrant",
+      "owner/lead_tag_assignments": "rows|deny|none|none",
+      "owner/part_transport_modes": "rows|allow|rows|rows",
+      "owner/pipeline_transitions": "none|deny|none|none",
+      "owner/vehicle_reservations": "rows|allow|rows|rows",
+      "owner/web_contact_requests": "rows|allow|rows|rows",
+      "ownerBlocked/chat_messages": "none|deny|nogrant|none",
+      "ownerBlocked/flow_settings": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/lead_advisors": "none|deny|none|none",
+      "ownerBlocked/notifications": "none|deny|none|none",
+      "ownerBlocked/opportunities": "none|deny|none|none",
+      "ownerBlocked/part_projects": "none|deny|none|nogrant",
+      "ownerBlocked/quote_reports": "none|deny|none|none",
+      "ownerBlocked/trash_batches": "none|deny|none|none",
+      "ownerBlocked/vehicle_leads": "none|deny|none|none",
+      "ownerBlocked/vehicle_notes": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/visited_items": "none|deny|none|none",
+      "admin/catalog_vehicle_files": "none|allow|none|none",
+      "admin/dealer_vehicle_images": "none|allow|none|none",
+      "admin/office_vehicle_images": "none|allow|none|none",
+      "admin/part_origin_countries": "rows|allow|rows|rows",
+      "admin/part_project_payments": "none|nogrant|nogrant|none",
+      "admin/vehicle_state_history": "rows|deny|none|none",
+      "adminBlocked/contact_people": "none|deny|none|none",
+      "adminBlocked/document_types": "none|deny|none|none",
+      "adminBlocked/lead_favorites": "none|deny|none|none",
+      "adminBlocked/part_box_sizes": "none|nogrant|none|none",
+      "adminBlocked/part_purchases": "none|nogrant|nogrant|none",
+      "adminBlocked/quote_comments": "none|deny|none|none",
+      "adminBlocked/quote_invoices": "none|deny|none|none",
+      "adminBlocked/vehicle_states": "none|deny|none|none",
+      "advisor/lead_strikethroughs": "rows|allow|none|rows",
+      "advisor/part_document_types": "none|deny|none|none",
+      "advisor/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "advisor/part_quote_settings": "none|nogrant|nogrant|nogrant",
+      "advisor/part_type_box_rates": "none|nogrant|nogrant|none",
+      "advisorBlocked/app_settings": "none|deny|none|none",
+      "advisorBlocked/lead_origins": "none|deny|none|none",
+      "advisorBlocked/web_articles": "none|deny|none|none",
+      "advisorBlocked/web_settings": "none|deny|none|none",
+      "anon/catalog_vehicle_images": "nogrant|nogrant|nogrant|nogrant",
+      "anon/china_commission_rates": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_state_transitions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_formula_versions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_note_documents": "nogrant|nogrant|nogrant|nogrant",
+      "anon/web_article_categories": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "noProfile/china_unit_states": "none|deny|none|none",
+      "noProfile/contact_companies": "none|deny|none|none",
+      "noProfile/quote_attachments": "none|deny|none|none",
+      "noProfile/shipment_vehicles": "none|nogrant|nogrant|nogrant",
+      "noProfile/tax_vehicle_types": "none|deny|none|none",
+      "noProfile/vehicle_documents": "none|deny|none|none",
+      "noProfile/vehicle_interests": "none|deny|none|none",
+      "noProfile/vehicle_transport": "none|deny|none|none",
+      "noProfile/web_advisor_queue": "none|deny|none|none",
+      "owner/catalog_vehicle_files": "none|allow|none|none",
+      "owner/dealer_vehicle_images": "none|allow|none|none",
+      "owner/office_vehicle_images": "none|allow|none|none",
+      "owner/part_origin_countries": "rows|allow|rows|rows",
+      "owner/part_project_payments": "none|nogrant|nogrant|none",
+      "owner/vehicle_state_history": "rows|deny|none|none",
+      "ownerBlocked/contact_people": "none|deny|none|none",
+      "ownerBlocked/document_types": "none|deny|none|none",
+      "ownerBlocked/lead_favorites": "none|deny|none|none",
+      "ownerBlocked/part_box_sizes": "none|nogrant|none|none",
+      "ownerBlocked/part_purchases": "none|nogrant|nogrant|none",
+      "ownerBlocked/quote_comments": "none|deny|none|none",
+      "ownerBlocked/quote_invoices": "none|deny|none|none",
+      "ownerBlocked/vehicle_states": "none|deny|none|none",
+      "admin/catalog_vehicle_images": "none|allow|none|none",
+      "admin/china_commission_rates": "rows|allow|rows|rows",
+      "admin/part_state_transitions": "rows|allow|nogrant|rows",
+      "admin/quote_formula_versions": "rows|deny|none|none",
+      "admin/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "admin/web_article_categories": "rows|allow|rows|allow",
+      "adminBlocked/dealer_vehicles": "none|deny|none|none",
+      "adminBlocked/office_vehicles": "none|deny|none|none",
+      "adminBlocked/part_conditions": "none|deny|none|none",
+      "adminBlocked/part_item_notes": "none|deny|none|nogrant",
+      "adminBlocked/pipeline_stages": "none|deny|none|none",
+      "adminBlocked/quote_favorites": "none|deny|none|none",
+      "adminBlocked/quote_revisions": "none|deny|none|none",
+      "adminBlocked/share_templates": "none|deny|none|none",
+      "adminBlocked/transport_rates": "none|deny|none|none",
+      "advisor/china_document_types": "none|deny|none|none",
+      "advisor/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "advisor/china_unit_transport": "none|deny|none|nogrant",
+      "advisor/customs_declarations": "rows|deny|none|none",
+      "advisor/flow_transport_ports": "rows|nogrant|nogrant|nogrant",
+      "advisor/lead_tag_assignments": "rows|deny|none|rows",
+      "advisor/part_transport_modes": "none|deny|none|none",
+      "advisor/pipeline_transitions": "none|deny|none|none",
+      "advisor/vehicle_reservations": "rows|deny|rows|rows",
+      "advisor/web_contact_requests": "rows|deny|none|none",
+      "advisorBlocked/chat_messages": "none|deny|nogrant|none",
+      "advisorBlocked/flow_settings": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/lead_advisors": "none|deny|none|none",
+      "advisorBlocked/notifications": "none|deny|none|none",
+      "advisorBlocked/opportunities": "none|deny|none|none",
+      "advisorBlocked/part_projects": "none|deny|none|nogrant",
+      "advisorBlocked/quote_reports": "none|deny|none|none",
+      "advisorBlocked/trash_batches": "none|deny|none|none",
+      "advisorBlocked/vehicle_leads": "none|deny|none|none",
+      "advisorBlocked/vehicle_notes": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/visited_items": "none|deny|none|none",
+      "anon/flow_transport_carriers": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_item_state_history": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_logistics_brackets": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_state_requirements": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/catalog_categories": "rows|deny|none|none",
+      "noProfile/chat_conversations": "none|deny|nogrant|none",
+      "noProfile/contact_categories": "none|deny|none|none",
+      "noProfile/expense_categories": "none|deny|none|none",
+      "noProfile/lead_portal_access": "none|deny|none|none",
+      "noProfile/push_subscriptions": "none|deny|none|none",
+      "noProfile/vehicle_follow_ups": "none|deny|none|none",
+      "owner/catalog_vehicle_images": "none|allow|none|none",
+      "owner/china_commission_rates": "rows|allow|rows|rows",
+      "owner/part_state_transitions": "rows|allow|nogrant|rows",
+      "owner/quote_formula_versions": "rows|deny|none|none",
+      "owner/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "owner/web_article_categories": "rows|allow|rows|allow",
+      "ownerBlocked/dealer_vehicles": "none|deny|none|none",
+      "ownerBlocked/office_vehicles": "none|deny|none|none",
+      "ownerBlocked/part_conditions": "none|deny|none|none",
+      "ownerBlocked/part_item_notes": "none|deny|none|nogrant",
+      "ownerBlocked/pipeline_stages": "none|deny|none|none",
+      "ownerBlocked/quote_favorites": "none|deny|none|none",
+      "ownerBlocked/quote_revisions": "none|deny|none|none",
+      "ownerBlocked/share_templates": "none|deny|none|none",
+      "ownerBlocked/transport_rates": "none|deny|none|none",
+      "admin/flow_transport_carriers": "rows|nogrant|nogrant|nogrant",
+      "admin/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "admin/part_logistics_brackets": "rows|nogrant|rows|rows",
+      "admin/part_state_requirements": "none|allow|none|none",
+      "adminBlocked/catalog_vehicles": "none|deny|none|none",
+      "adminBlocked/event_recipients": "none|deny|none|none",
+      "adminBlocked/help_link_hidden": "none|deny|none|none",
+      "adminBlocked/invoice_counters": "none|deny|none|none",
+      "adminBlocked/part_quote_lines": "none|nogrant|nogrant|none",
+      "adminBlocked/role_permissions": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "adminBlocked/tax_ice_brackets": "none|deny|none|none",
+      "adminBlocked/transport_routes": "none|deny|none|none",
+      "adminBlocked/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/vehicle_expenses": "none|deny|none|none",
+      "adminBlocked/vehicle_payments": "none|deny|none|none",
+      "adminBlocked/web_testimonials": "none|deny|none|none",
+      "advisor/catalog_vehicle_files": "none|deny|none|none",
+      "advisor/dealer_vehicle_images": "none|deny|none|none",
+      "advisor/office_vehicle_images": "none|deny|none|none",
+      "advisor/part_origin_countries": "none|deny|none|none",
+      "advisor/part_project_payments": "none|nogrant|nogrant|none",
+      "advisor/vehicle_state_history": "rows|deny|none|none",
+      "advisorBlocked/contact_people": "none|deny|none|none",
+      "advisorBlocked/document_types": "none|deny|none|none",
+      "advisorBlocked/lead_favorites": "none|deny|none|none",
+      "advisorBlocked/part_box_sizes": "none|nogrant|none|none",
+      "advisorBlocked/part_purchases": "none|nogrant|nogrant|none",
+      "advisorBlocked/quote_comments": "none|deny|none|none",
+      "advisorBlocked/quote_invoices": "none|deny|none|none",
+      "advisorBlocked/vehicle_states": "none|deny|none|none",
+      "anon/china_unit_state_history": "nogrant|nogrant|nogrant|nogrant",
+      "anon/part_state_allowed_roles": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/lead_strikethroughs": "none|deny|none|none",
+      "noProfile/part_document_types": "none|deny|none|none",
+      "noProfile/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "noProfile/part_quote_settings": "none|nogrant|nogrant|nogrant",
+      "noProfile/part_type_box_rates": "none|nogrant|nogrant|none",
+      "owner/flow_transport_carriers": "rows|nogrant|nogrant|nogrant",
+      "owner/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "owner/part_logistics_brackets": "rows|nogrant|rows|rows",
+      "owner/part_state_requirements": "none|allow|none|none",
+      "ownerBlocked/catalog_vehicles": "none|deny|none|none",
+      "ownerBlocked/event_recipients": "none|deny|none|none",
+      "ownerBlocked/help_link_hidden": "none|deny|none|none",
+      "ownerBlocked/invoice_counters": "none|deny|none|none",
+      "ownerBlocked/part_quote_lines": "none|nogrant|nogrant|none",
+      "ownerBlocked/role_permissions": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "ownerBlocked/tax_ice_brackets": "none|deny|none|none",
+      "ownerBlocked/transport_routes": "none|deny|none|none",
+      "ownerBlocked/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/vehicle_expenses": "none|deny|none|none",
+      "ownerBlocked/vehicle_payments": "none|deny|none|none",
+      "ownerBlocked/web_testimonials": "none|deny|none|none",
+      "admin/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "admin/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/china_unit_states": "none|deny|none|none",
+      "adminBlocked/contact_companies": "none|deny|none|none",
+      "adminBlocked/quote_attachments": "none|deny|none|none",
+      "adminBlocked/shipment_vehicles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/tax_vehicle_types": "none|deny|none|none",
+      "adminBlocked/vehicle_documents": "none|deny|none|none",
+      "adminBlocked/vehicle_interests": "none|deny|none|none",
+      "adminBlocked/vehicle_transport": "none|deny|none|none",
+      "adminBlocked/web_advisor_queue": "none|deny|none|none",
+      "advisor/catalog_vehicle_images": "none|deny|none|none",
+      "advisor/china_commission_rates": "rows|deny|none|none",
+      "advisor/part_state_transitions": "rows|deny|nogrant|none",
+      "advisor/quote_formula_versions": "rows|deny|none|none",
+      "advisor/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "advisor/web_article_categories": "rows|deny|none|none",
+      "advisorBlocked/dealer_vehicles": "none|deny|none|none",
+      "advisorBlocked/office_vehicles": "none|deny|none|none",
+      "advisorBlocked/part_conditions": "none|deny|none|none",
+      "advisorBlocked/part_item_notes": "none|deny|none|nogrant",
+      "advisorBlocked/pipeline_stages": "none|deny|none|none",
+      "advisorBlocked/quote_favorites": "none|deny|none|none",
+      "advisorBlocked/quote_revisions": "none|deny|none|none",
+      "advisorBlocked/share_templates": "none|deny|none|none",
+      "advisorBlocked/transport_rates": "none|deny|none|none",
+      "anon/chat_conversation_members": "nogrant|nogrant|nogrant|nogrant",
+      "anon/contact_person_categories": "nogrant|nogrant|nogrant|nogrant",
+      "anon/opportunity_state_history": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_state_transitions": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/china_document_types": "none|deny|none|none",
+      "noProfile/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "noProfile/china_unit_transport": "none|deny|none|nogrant",
+      "noProfile/customs_declarations": "none|deny|none|none",
+      "noProfile/flow_transport_ports": "none|nogrant|nogrant|nogrant",
+      "noProfile/lead_tag_assignments": "none|deny|none|none",
+      "noProfile/part_transport_modes": "none|deny|none|none",
+      "noProfile/pipeline_transitions": "none|deny|none|none",
+      "noProfile/vehicle_reservations": "none|deny|none|none",
+      "noProfile/web_contact_requests": "none|deny|none|none",
+      "owner/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "owner/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_unit_states": "none|deny|none|none",
+      "ownerBlocked/contact_companies": "none|deny|none|none",
+      "ownerBlocked/quote_attachments": "none|deny|none|none",
+      "ownerBlocked/shipment_vehicles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/tax_vehicle_types": "none|deny|none|none",
+      "ownerBlocked/vehicle_documents": "none|deny|none|none",
+      "ownerBlocked/vehicle_interests": "none|deny|none|none",
+      "ownerBlocked/vehicle_transport": "none|deny|none|none",
+      "ownerBlocked/web_advisor_queue": "none|deny|none|none",
+      "admin/chat_conversation_members": "none|deny|nogrant|none",
+      "admin/contact_person_categories": "none|deny|none|none",
+      "admin/opportunity_state_history": "rows|deny|none|none",
+      "admin/vehicle_state_transitions": "rows|allow|rows|rows",
+      "adminBlocked/catalog_categories": "rows|deny|none|none",
+      "adminBlocked/chat_conversations": "none|deny|nogrant|none",
+      "adminBlocked/contact_categories": "none|deny|none|none",
+      "adminBlocked/expense_categories": "none|deny|none|none",
+      "adminBlocked/lead_portal_access": "none|deny|none|none",
+      "adminBlocked/push_subscriptions": "none|deny|none|none",
+      "adminBlocked/vehicle_follow_ups": "none|deny|none|none",
+      "advisor/flow_transport_carriers": "rows|nogrant|nogrant|nogrant",
+      "advisor/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "advisor/part_logistics_brackets": "none|nogrant|none|none",
+      "advisor/part_state_requirements": "none|deny|none|none",
+      "advisorBlocked/catalog_vehicles": "none|deny|none|none",
+      "advisorBlocked/event_recipients": "none|deny|none|none",
+      "advisorBlocked/help_link_hidden": "none|deny|none|none",
+      "advisorBlocked/invoice_counters": "none|deny|none|none",
+      "advisorBlocked/part_quote_lines": "none|nogrant|nogrant|none",
+      "advisorBlocked/role_permissions": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
+      "advisorBlocked/tax_ice_brackets": "none|deny|none|none",
+      "advisorBlocked/transport_routes": "none|deny|none|none",
+      "advisorBlocked/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/vehicle_expenses": "none|deny|none|none",
+      "advisorBlocked/vehicle_payments": "none|deny|none|none",
+      "advisorBlocked/web_testimonials": "none|deny|none|none",
+      "anon/contact_company_categories": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_depreciation_factors": "nogrant|nogrant|nogrant|nogrant",
+      "anon/vehicle_state_requirements": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/catalog_vehicle_files": "none|deny|none|none",
+      "noProfile/dealer_vehicle_images": "none|deny|none|none",
+      "noProfile/office_vehicle_images": "none|deny|none|none",
+      "noProfile/part_origin_countries": "none|deny|none|none",
+      "noProfile/part_project_payments": "none|nogrant|nogrant|none",
+      "noProfile/vehicle_state_history": "none|deny|none|none",
+      "owner/chat_conversation_members": "rows|deny|nogrant|rows",
+      "owner/contact_person_categories": "none|deny|none|none",
+      "owner/opportunity_state_history": "rows|deny|none|none",
+      "owner/vehicle_state_transitions": "rows|allow|rows|rows",
+      "ownerBlocked/catalog_categories": "rows|deny|none|none",
+      "ownerBlocked/chat_conversations": "none|deny|nogrant|none",
+      "ownerBlocked/contact_categories": "none|deny|none|none",
+      "ownerBlocked/expense_categories": "none|deny|none|none",
+      "ownerBlocked/lead_portal_access": "none|deny|none|none",
+      "ownerBlocked/push_subscriptions": "none|deny|none|none",
+      "ownerBlocked/vehicle_follow_ups": "none|deny|none|none",
+      "admin/contact_company_categories": "rows|deny|rows|rows",
+      "admin/quote_depreciation_factors": "rows|allow|rows|rows",
+      "admin/vehicle_state_requirements": "rows|allow|rows|rows",
+      "adminBlocked/lead_strikethroughs": "none|deny|none|none",
+      "adminBlocked/part_document_types": "none|deny|none|none",
+      "adminBlocked/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/part_quote_settings": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/part_type_box_rates": "none|nogrant|nogrant|none",
+      "advisor/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "advisor/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_quote_units": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_unit_states": "none|deny|none|none",
+      "advisorBlocked/contact_companies": "none|deny|none|none",
+      "advisorBlocked/quote_attachments": "none|deny|none|none",
+      "advisorBlocked/shipment_vehicles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/tax_vehicle_types": "none|deny|none|none",
+      "advisorBlocked/vehicle_documents": "none|deny|none|none",
+      "advisorBlocked/vehicle_interests": "none|deny|none|none",
+      "advisorBlocked/vehicle_transport": "none|deny|none|none",
+      "advisorBlocked/web_advisor_queue": "none|deny|none|none",
+      "anon/vehicle_state_allowed_roles": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/catalog_vehicle_images": "none|deny|none|none",
+      "noProfile/china_commission_rates": "none|deny|none|none",
+      "noProfile/part_state_transitions": "none|deny|nogrant|none",
+      "noProfile/quote_formula_versions": "none|deny|none|none",
+      "noProfile/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "noProfile/web_article_categories": "none|deny|none|none",
+      "owner/contact_company_categories": "rows|deny|rows|rows",
+      "owner/quote_depreciation_factors": "rows|allow|rows|rows",
+      "owner/vehicle_state_requirements": "rows|allow|rows|rows",
+      "ownerBlocked/lead_strikethroughs": "none|deny|none|none",
+      "ownerBlocked/part_document_types": "none|deny|none|none",
+      "ownerBlocked/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/part_quote_settings": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/part_type_box_rates": "none|nogrant|nogrant|none",
+      "admin/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/china_document_types": "none|deny|none|none",
+      "adminBlocked/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/china_unit_transport": "none|deny|none|nogrant",
+      "adminBlocked/customs_declarations": "none|deny|none|none",
+      "adminBlocked/flow_transport_ports": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/lead_tag_assignments": "none|deny|none|none",
+      "adminBlocked/part_transport_modes": "none|deny|none|none",
+      "adminBlocked/pipeline_transitions": "none|deny|none|none",
+      "adminBlocked/vehicle_reservations": "none|deny|none|none",
+      "adminBlocked/web_contact_requests": "none|deny|none|none",
+      "advisor/chat_conversation_members": "none|deny|nogrant|none",
+      "advisor/contact_person_categories": "none|deny|none|none",
+      "advisor/opportunity_state_history": "rows|deny|none|none",
+      "advisor/vehicle_state_transitions": "rows|deny|none|none",
+      "advisorBlocked/catalog_categories": "rows|deny|none|none",
+      "advisorBlocked/chat_conversations": "none|deny|nogrant|none",
+      "advisorBlocked/contact_categories": "none|deny|none|none",
+      "advisorBlocked/expense_categories": "none|deny|none|none",
+      "advisorBlocked/lead_portal_access": "none|deny|none|none",
+      "advisorBlocked/push_subscriptions": "none|deny|none|none",
+      "advisorBlocked/vehicle_follow_ups": "none|deny|none|none",
+      "anon/china_unit_state_transitions": "nogrant|nogrant|nogrant|nogrant",
+      "anon/customs_declaration_vehicles": "nogrant|nogrant|nogrant|nogrant",
+      "anon/quote_card_template_versions": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/flow_transport_carriers": "none|nogrant|nogrant|nogrant",
+      "noProfile/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "noProfile/part_logistics_brackets": "none|nogrant|none|none",
+      "noProfile/part_state_requirements": "none|deny|none|none",
+      "owner/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_document_types": "none|deny|none|none",
+      "ownerBlocked/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_unit_transport": "none|deny|none|nogrant",
+      "ownerBlocked/customs_declarations": "none|deny|none|none",
+      "ownerBlocked/flow_transport_ports": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/lead_tag_assignments": "none|deny|none|none",
+      "ownerBlocked/part_transport_modes": "none|deny|none|none",
+      "ownerBlocked/pipeline_transitions": "none|deny|none|none",
+      "ownerBlocked/vehicle_reservations": "none|deny|none|none",
+      "ownerBlocked/web_contact_requests": "none|deny|none|none",
+      "admin/china_unit_state_transitions": "none|allow|nogrant|none",
+      "admin/customs_declaration_vehicles": "rows|allow|rows|rows",
+      "admin/quote_card_template_versions": "rows|deny|none|none",
+      "adminBlocked/catalog_vehicle_files": "none|deny|none|none",
+      "adminBlocked/dealer_vehicle_images": "none|deny|none|none",
+      "adminBlocked/office_vehicle_images": "none|deny|none|none",
+      "adminBlocked/part_origin_countries": "none|deny|none|none",
+      "adminBlocked/part_project_payments": "none|nogrant|nogrant|none",
+      "adminBlocked/vehicle_state_history": "none|deny|none|none",
+      "advisor/contact_company_categories": "none|deny|none|none",
+      "advisor/quote_depreciation_factors": "rows|deny|none|none",
+      "advisor/vehicle_state_requirements": "rows|deny|none|none",
+      "advisorBlocked/lead_strikethroughs": "none|deny|none|none",
+      "advisorBlocked/part_document_types": "none|deny|none|none",
+      "advisorBlocked/part_item_documents": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/part_quote_settings": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/part_type_box_rates": "none|nogrant|nogrant|none",
+      "anon/china_unit_state_requirements": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "noProfile/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "owner/china_unit_state_transitions": "none|allow|nogrant|none",
+      "owner/customs_declaration_vehicles": "rows|allow|rows|rows",
+      "owner/quote_card_template_versions": "rows|deny|none|none",
+      "ownerBlocked/catalog_vehicle_files": "none|deny|none|none",
+      "ownerBlocked/dealer_vehicle_images": "none|deny|none|none",
+      "ownerBlocked/office_vehicle_images": "none|deny|none|none",
+      "ownerBlocked/part_origin_countries": "none|deny|none|none",
+      "ownerBlocked/part_project_payments": "none|nogrant|nogrant|none",
+      "ownerBlocked/vehicle_state_history": "none|deny|none|none",
+      "admin/china_unit_state_requirements": "none|allow|none|none",
+      "adminBlocked/catalog_vehicle_images": "none|deny|none|none",
+      "adminBlocked/china_commission_rates": "none|deny|none|none",
+      "adminBlocked/part_state_transitions": "none|deny|nogrant|none",
+      "adminBlocked/quote_formula_versions": "none|deny|none|none",
+      "adminBlocked/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/web_article_categories": "none|deny|none|none",
+      "advisor/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_document_types": "none|deny|none|none",
+      "advisorBlocked/china_unit_documents": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_unit_transport": "none|deny|none|nogrant",
+      "advisorBlocked/customs_declarations": "none|deny|none|none",
+      "advisorBlocked/flow_transport_ports": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/lead_tag_assignments": "none|deny|none|none",
+      "advisorBlocked/part_transport_modes": "none|deny|none|none",
+      "advisorBlocked/pipeline_transitions": "none|deny|none|none",
+      "advisorBlocked/vehicle_reservations": "none|deny|none|none",
+      "advisorBlocked/web_contact_requests": "none|deny|none|none",
+      "anon/china_unit_state_allowed_roles": "nogrant|nogrant|nogrant|nogrant",
+      "noProfile/chat_conversation_members": "none|deny|nogrant|none",
+      "noProfile/contact_person_categories": "none|deny|none|none",
+      "noProfile/opportunity_state_history": "none|deny|none|none",
+      "noProfile/vehicle_state_transitions": "none|deny|none|none",
+      "owner/china_unit_state_requirements": "none|allow|none|none",
+      "ownerBlocked/catalog_vehicle_images": "none|deny|none|none",
+      "ownerBlocked/china_commission_rates": "none|deny|none|none",
+      "ownerBlocked/part_state_transitions": "none|deny|nogrant|none",
+      "ownerBlocked/quote_formula_versions": "none|deny|none|none",
+      "ownerBlocked/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/web_article_categories": "none|deny|none|none",
+      "admin/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/flow_transport_carriers": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/part_logistics_brackets": "none|nogrant|none|none",
+      "adminBlocked/part_state_requirements": "none|deny|none|none",
+      "advisor/china_unit_state_transitions": "none|deny|nogrant|none",
+      "advisor/customs_declaration_vehicles": "rows|deny|none|none",
+      "advisor/quote_card_template_versions": "rows|deny|none|none",
+      "advisorBlocked/catalog_vehicle_files": "none|deny|none|none",
+      "advisorBlocked/dealer_vehicle_images": "none|deny|none|none",
+      "advisorBlocked/office_vehicle_images": "none|deny|none|none",
+      "advisorBlocked/part_origin_countries": "none|deny|none|none",
+      "advisorBlocked/part_project_payments": "none|nogrant|nogrant|none",
+      "advisorBlocked/vehicle_state_history": "none|deny|none|none",
+      "noProfile/contact_company_categories": "none|deny|none|none",
+      "noProfile/quote_depreciation_factors": "none|deny|none|none",
+      "noProfile/vehicle_state_requirements": "none|deny|none|none",
+      "owner/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/flow_transport_carriers": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/part_logistics_brackets": "none|nogrant|none|none",
+      "ownerBlocked/part_state_requirements": "none|deny|none|none",
+      "adminBlocked/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisor/china_unit_state_requirements": "none|deny|none|none",
+      "advisorBlocked/catalog_vehicle_images": "none|deny|none|none",
+      "advisorBlocked/china_commission_rates": "none|deny|none|none",
+      "advisorBlocked/part_state_transitions": "none|deny|nogrant|none",
+      "advisorBlocked/quote_formula_versions": "none|deny|none|none",
+      "advisorBlocked/vehicle_note_documents": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/web_article_categories": "none|deny|none|none",
+      "noProfile/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/chat_conversation_members": "none|deny|nogrant|none",
+      "adminBlocked/contact_person_categories": "none|deny|none|none",
+      "adminBlocked/opportunity_state_history": "none|deny|none|none",
+      "adminBlocked/vehicle_state_transitions": "none|deny|none|none",
+      "advisor/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/flow_transport_carriers": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/part_item_state_history": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/part_logistics_brackets": "none|nogrant|none|none",
+      "advisorBlocked/part_state_requirements": "none|deny|none|none",
+      "noProfile/china_unit_state_transitions": "none|deny|nogrant|none",
+      "noProfile/customs_declaration_vehicles": "none|deny|none|none",
+      "noProfile/quote_card_template_versions": "none|deny|none|none",
+      "ownerBlocked/chat_conversation_members": "none|deny|nogrant|none",
+      "ownerBlocked/contact_person_categories": "none|deny|none|none",
+      "ownerBlocked/opportunity_state_history": "none|deny|none|none",
+      "ownerBlocked/vehicle_state_transitions": "none|deny|none|none",
+      "adminBlocked/contact_company_categories": "none|deny|none|none",
+      "adminBlocked/quote_depreciation_factors": "none|deny|none|none",
+      "adminBlocked/vehicle_state_requirements": "none|deny|none|none",
+      "advisorBlocked/china_unit_state_history": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/part_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "noProfile/china_unit_state_requirements": "none|deny|none|none",
+      "ownerBlocked/contact_company_categories": "none|deny|none|none",
+      "ownerBlocked/quote_depreciation_factors": "none|deny|none|none",
+      "ownerBlocked/vehicle_state_requirements": "none|deny|none|none",
+      "adminBlocked/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/chat_conversation_members": "none|deny|nogrant|none",
+      "advisorBlocked/contact_person_categories": "none|deny|none|none",
+      "advisorBlocked/opportunity_state_history": "none|deny|none|none",
+      "advisorBlocked/vehicle_state_transitions": "none|deny|none|none",
+      "noProfile/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/china_unit_state_transitions": "none|deny|nogrant|none",
+      "adminBlocked/customs_declaration_vehicles": "none|deny|none|none",
+      "adminBlocked/quote_card_template_versions": "none|deny|none|none",
+      "advisorBlocked/contact_company_categories": "none|deny|none|none",
+      "advisorBlocked/quote_depreciation_factors": "none|deny|none|none",
+      "advisorBlocked/vehicle_state_requirements": "none|deny|none|none",
+      "ownerBlocked/china_unit_state_transitions": "none|deny|nogrant|none",
+      "ownerBlocked/customs_declaration_vehicles": "none|deny|none|none",
+      "ownerBlocked/quote_card_template_versions": "none|deny|none|none",
+      "adminBlocked/china_unit_state_requirements": "none|deny|none|none",
+      "advisorBlocked/vehicle_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_unit_state_requirements": "none|deny|none|none",
+      "adminBlocked/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_unit_state_transitions": "none|deny|nogrant|none",
+      "advisorBlocked/customs_declaration_vehicles": "none|deny|none|none",
+      "advisorBlocked/quote_card_template_versions": "none|deny|none|none",
+      "anon/vehicle_state_transition_allowed_roles": "nogrant|nogrant|nogrant|nogrant",
+      "ownerBlocked/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "admin/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_unit_state_requirements": "none|deny|none|none",
+      "owner/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/china_unit_state_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisor/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "noProfile/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "adminBlocked/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "ownerBlocked/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant",
+      "advisorBlocked/vehicle_state_transition_allowed_roles": "none|nogrant|nogrant|nogrant"
+    },
+    "rpc": {
+      "admin/trash_purge_due": "ok",
+      "owner/trash_purge_due": "ok",
+      "advisor/trash_purge_due": "ok",
+      "admin/confirm_web_contact": "ok",
+      "admin/next_invoice_number": "ok",
+      "noProfile/trash_purge_due": "ok",
+      "owner/confirm_web_contact": "ok",
+      "owner/next_invoice_number": "ok",
+      "admin/web_purge_old_events": "ok",
+      "owner/web_purge_old_events": "ok",
+      "advisor/confirm_web_contact": "ok",
+      "advisor/next_invoice_number": "ok",
+      "adminBlocked/trash_purge_due": "blocked",
+      "advisor/web_purge_old_events": "ok",
+      "ownerBlocked/trash_purge_due": "blocked",
+      "noProfile/confirm_web_contact": "err:23503",
+      "noProfile/next_invoice_number": "ok",
+      "admin/grant_lead_portal_access": "ok",
+      "admin/link_web_contact_to_lead": "ok",
+      "advisorBlocked/trash_purge_due": "blocked",
+      "noProfile/web_purge_old_events": "ok",
+      "owner/grant_lead_portal_access": "ok",
+      "owner/link_web_contact_to_lead": "ok",
+      "admin/revoke_lead_portal_access": "ok",
+      "admin/trash_storage_gc_dispatch": "ok",
+      "admin/web_expire_stale_requests": "ok",
+      "owner/revoke_lead_portal_access": "ok",
+      "owner/trash_storage_gc_dispatch": "ok",
+      "owner/web_expire_stale_requests": "ok",
+      "adminBlocked/confirm_web_contact": "blocked",
+      "adminBlocked/next_invoice_number": "blocked",
+      "advisor/grant_lead_portal_access": "ok",
+      "advisor/link_web_contact_to_lead": "ok",
+      "ownerBlocked/confirm_web_contact": "blocked",
+      "ownerBlocked/next_invoice_number": "blocked",
+      "adminBlocked/web_purge_old_events": "blocked",
+      "advisor/revoke_lead_portal_access": "ok",
+      "advisor/trash_storage_gc_dispatch": "ok",
+      "advisor/web_expire_stale_requests": "ok",
+      "ownerBlocked/web_purge_old_events": "blocked",
+      "advisorBlocked/confirm_web_contact": "blocked",
+      "advisorBlocked/next_invoice_number": "blocked",
+      "noProfile/grant_lead_portal_access": "err:23503",
+      "noProfile/link_web_contact_to_lead": "err:23503",
+      "advisorBlocked/web_purge_old_events": "blocked",
+      "noProfile/revoke_lead_portal_access": "err:23503",
+      "noProfile/trash_storage_gc_dispatch": "ok",
+      "noProfile/web_expire_stale_requests": "ok",
+      "adminBlocked/grant_lead_portal_access": "blocked",
+      "adminBlocked/link_web_contact_to_lead": "blocked",
+      "ownerBlocked/grant_lead_portal_access": "blocked",
+      "ownerBlocked/link_web_contact_to_lead": "blocked",
+      "adminBlocked/revoke_lead_portal_access": "blocked",
+      "adminBlocked/trash_storage_gc_dispatch": "blocked",
+      "adminBlocked/web_expire_stale_requests": "blocked",
+      "ownerBlocked/revoke_lead_portal_access": "blocked",
+      "ownerBlocked/trash_storage_gc_dispatch": "blocked",
+      "ownerBlocked/web_expire_stale_requests": "blocked",
+      "advisorBlocked/grant_lead_portal_access": "blocked",
+      "advisorBlocked/link_web_contact_to_lead": "blocked",
+      "advisorBlocked/revoke_lead_portal_access": "blocked",
+      "advisorBlocked/trash_storage_gc_dispatch": "blocked",
+      "advisorBlocked/web_expire_stale_requests": "blocked",
+      "admin/web_anonymize_stale_contact_requests": "ok",
+      "owner/web_anonymize_stale_contact_requests": "ok",
+      "advisor/web_anonymize_stale_contact_requests": "ok",
+      "noProfile/web_anonymize_stale_contact_requests": "ok",
+      "adminBlocked/web_anonymize_stale_contact_requests": "blocked",
+      "ownerBlocked/web_anonymize_stale_contact_requests": "blocked",
+      "advisorBlocked/web_anonymize_stale_contact_requests": "blocked"
+    },
+    "web": {
+      "anon/faqs": "rows",
+      "anon/guias": "none",
+      "anon/ajustes": "rows",
+      "anon/asesores": "none",
+      "anon/vehiculos": "none",
+      "anon/testimonios": "none",
+      "anon/vehiculos_usa": "none",
+      "anon/vehiculos_china": "none",
+      "anon/vehiculos_oficina": "none"
+    },
+    "facts": {
+      "getMyRole/admin": "admin",
+      "getMyRole/owner": "owner",
+      "isBlocked/admin": false,
+      "isBlocked/owner": false,
+      "getMyRole/advisor": "advisor",
+      "isBlocked/advisor": false,
+      "getMyRole/noProfile": null,
+      "isBlocked/noProfile": null,
+      "getMyRole/adminBlocked": "admin",
+      "getMyRole/ownerBlocked": "owner",
+      "isBlocked/adminBlocked": true,
+      "isBlocked/ownerBlocked": true,
+      "getMyRole/advisorBlocked": "advisor",
+      "isBlocked/advisorBlocked": true
+    },
+    "catalog": {
+      "locks": {
+        "public.leads.leads: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.ports.ports: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.sales.sales: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.tasks.tasks: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "storage.objects.no_bloqueado_leer": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((bucket_id = ANY (ARRAY['catalog'::text, 'catalog-files'::text, 'office'::text])) OR ((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1))",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.events.events: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "storage.objects.no_bloqueado_subir": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "storage.objects.no_bloqueado_borrar": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicles.vehicles: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_faqs.web_faqs: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "storage.objects.no_bloqueado_modificar": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.roles.roles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_tags.lead_tags: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.pipelines.pipelines: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quotes.quotes: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.follow_ups.follow_ups: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.help_links.help_links: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_types.part_types: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quotes.quotes: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_phones.lead_phones: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_states.part_states: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.profiles.profiles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((id = auth.uid()) OR (NOT caller_is_blocked()))",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quotes.quotes: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_origins.lead_origins: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_articles.web_articles: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_settings.web_settings: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.profiles.profiles: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.profiles.profiles: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.shipments.shipments: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.chat_messages.chat_messages: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_advisors.lead_advisors: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.opportunities.opportunities: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_leads.vehicle_leads: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.visited_items.visited_items: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.audit_logs.audit_logs: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_items.part_items: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.user_roles.user_roles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_events.web_events: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.contact_people.contact_people: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.document_types.document_types: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_box_sizes.part_box_sizes: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_purchases.part_purchases: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_comments.quote_comments: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_states.vehicle_states: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_units.china_units: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_items.part_items: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_quotes.part_quotes: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.permissions.permissions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_conditions.part_conditions: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.pipeline_stages.pipeline_stages: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.share_templates.share_templates: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.transport_rates.transport_rates: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.app_settings.app_settings: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_units.china_units: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_items.part_items: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_quotes.part_quotes: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_quotes.part_quotes: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.help_link_hidden.help_link_hidden: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_quote_lines.part_quote_lines: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.tax_ice_brackets.tax_ice_brackets: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.transport_routes.transport_routes: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_expenses.vehicle_expenses: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_payments.vehicle_payments: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_testimonials.web_testimonials: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.app_settings.app_settings: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.flow_settings.flow_settings: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.notifications.notifications: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_projects.part_projects: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_reports.quote_reports: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.trash_batches.trash_batches: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_notes.vehicle_notes: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_states.china_unit_states: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.contact_companies.contact_companies: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_attachments.quote_attachments: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.tax_vehicle_types.tax_vehicle_types: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_documents.vehicle_documents: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_interests.vehicle_interests: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_transport.vehicle_transport: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_advisor_queue.web_advisor_queue: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_favorites.lead_favorites: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_projects.part_projects: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_invoices.quote_invoices: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_reports.quote_reports: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_notes.vehicle_notes: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.chat_conversations.chat_conversations: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.contact_categories.contact_categories: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.expense_categories.expense_categories: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.push_subscriptions.push_subscriptions: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_follow_ups.vehicle_follow_ups: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_favorites.lead_favorites: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_notes.part_item_notes: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_projects.part_projects: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_favorites.quote_favorites: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_invoices.quote_invoices: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_reports.quote_reports: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_revisions.quote_revisions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_notes.vehicle_notes: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_document_types.part_document_types: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_type_box_rates.part_type_box_rates: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.event_recipients.event_recipients: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_favorites.lead_favorites: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_notes.part_item_notes: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_favorites.quote_favorites: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_invoices.quote_invoices: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.role_permissions.role_permissions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_bodywork.vehicle_bodywork: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_document_types.china_document_types: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.customs_declarations.customs_declarations: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_transport_modes.part_transport_modes: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.pipeline_transitions.pipeline_transitions: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_reservations.vehicle_reservations: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_contact_requests.web_contact_requests: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_quote_units.china_quote_units: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.event_recipients.event_recipients: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_notes.part_item_notes: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_favorites.quote_favorites: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.shipment_vehicles.shipment_vehicles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_origin_countries.part_origin_countries: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_project_payments.part_project_payments: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.event_recipients.event_recipients: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_portal_access.lead_portal_access: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_commission_rates.china_commission_rates: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.web_article_categories.web_article_categories: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_strikethroughs.lead_strikethroughs: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_documents.part_item_documents: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_quote_settings.part_quote_settings: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_logistics_brackets.part_logistics_brackets: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_state_requirements.part_state_requirements: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_documents.china_unit_documents: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_transport.china_unit_transport: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.flow_transport_ports.flow_transport_ports: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_strikethroughs.lead_strikethroughs: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_tag_assignments.lead_tag_assignments: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_documents.part_item_documents: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_documents.china_unit_documents: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_transport.china_unit_transport: no bloqueado (editar)": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_strikethroughs.lead_strikethroughs: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_tag_assignments.lead_tag_assignments: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_documents.part_item_documents: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_quote_settings.part_quote_settings: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_state_history.vehicle_state_history: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.chat_conversation_members.chat_conversation_members: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.contact_person_categories.contact_person_categories: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_state_transitions.vehicle_state_transitions: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_documents.china_unit_documents: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_transport.china_unit_transport: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.lead_tag_assignments.lead_tag_assignments: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_state_transitions.part_state_transitions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_formula_versions.quote_formula_versions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_note_documents.vehicle_note_documents: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.contact_company_categories.contact_company_categories: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_depreciation_factors.quote_depreciation_factors: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_state_requirements.vehicle_state_requirements: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.flow_transport_carriers.flow_transport_carriers: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_item_state_history.part_item_state_history: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_state_transitions.part_state_transitions: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_state_history.china_unit_state_history: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_state_allowed_roles.part_state_allowed_roles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.part_state_transitions.part_state_transitions: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_note_documents.vehicle_note_documents: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.customs_declaration_vehicles.customs_declaration_vehicles: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.opportunity_state_history.opportunity_state_history: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_state_requirements.china_unit_state_requirements: no bloqueado": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_state_allowed_roles.vehicle_state_allowed_roles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_state_transitions.china_unit_state_transitions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.quote_card_template_versions.quote_card_template_versions: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_state_transitions.china_unit_state_transitions: no bloqueado (borrar)": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_state_allowed_roles.china_unit_state_allowed_roles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "public.china_unit_state_transitions.china_unit_state_transitions: no bloqueado (insertar)": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "using": null,
+          "withCheck": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "permissive": "RESTRICTIVE"
+        },
+        "public.vehicle_state_transition_allowed_roles.vehicle_state_transition_allowed_roles: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        }
+      },
+      "helper": {
+        "body": " select coalesce((select p.is_blocked from public.profiles p where p.id = auth.uid()), true) ",
+        "exists": true,
+        "securityDefiner": true
+      },
+      "rpcGuardFirst": {
+        "trash_purge_due": true,
+        "confirm_web_contact": true,
+        "next_invoice_number": true,
+        "web_purge_old_events": true,
+        "grant_lead_portal_access": true,
+        "link_web_contact_to_lead": true,
+        "revoke_lead_portal_access": true,
+        "trash_storage_gc_dispatch": true,
+        "web_expire_stale_requests": true,
+        "web_anonymize_stale_contact_requests": true
+      },
+      "unlockedDoors": [
+        "public.catalog_categories:DELETE",
+        "public.catalog_categories:INSERT",
+        "public.catalog_categories:SELECT",
+        "public.catalog_categories:UPDATE",
+        "public.catalog_vehicle_files:DELETE",
+        "public.catalog_vehicle_files:INSERT",
+        "public.catalog_vehicle_files:SELECT",
+        "public.catalog_vehicle_files:UPDATE",
+        "public.catalog_vehicle_images:DELETE",
+        "public.catalog_vehicle_images:INSERT",
+        "public.catalog_vehicle_images:SELECT",
+        "public.catalog_vehicle_images:UPDATE",
+        "public.catalog_vehicles:DELETE",
+        "public.catalog_vehicles:INSERT",
+        "public.catalog_vehicles:SELECT",
+        "public.catalog_vehicles:UPDATE",
+        "public.dealer_vehicle_images:DELETE",
+        "public.dealer_vehicle_images:INSERT",
+        "public.dealer_vehicle_images:SELECT",
+        "public.dealer_vehicle_images:UPDATE",
+        "public.dealer_vehicles:DELETE",
+        "public.dealer_vehicles:INSERT",
+        "public.dealer_vehicles:SELECT",
+        "public.dealer_vehicles:UPDATE",
+        "public.office_vehicle_images:DELETE",
+        "public.office_vehicle_images:INSERT",
+        "public.office_vehicle_images:SELECT",
+        "public.office_vehicle_images:UPDATE",
+        "public.office_vehicles:DELETE",
+        "public.office_vehicles:INSERT",
+        "public.office_vehicles:SELECT",
+        "public.office_vehicles:UPDATE"
+      ]
+    },
+    "storage": {
+      "anon/dealer": "none|deny|none|none",
+      "anon/office": "rows|deny|none|none",
+      "admin/dealer": "rows|allow|none|rows",
+      "admin/office": "rows|allow|rows|rows",
+      "anon/avatars": "rows|deny|none|none",
+      "anon/catalog": "rows|deny|none|none",
+      "owner/dealer": "rows|allow|none|rows",
+      "owner/office": "rows|allow|rows|rows",
+      "admin/avatars": "rows|allow|rows|rows",
+      "admin/catalog": "rows|allow|rows|rows",
+      "owner/avatars": "rows|allow|rows|rows",
+      "owner/catalog": "rows|allow|rows|rows",
+      "advisor/dealer": "none|deny|none|none",
+      "advisor/office": "rows|deny|none|none",
+      "advisor/avatars": "rows|allow|rows|rows",
+      "advisor/catalog": "rows|deny|none|none",
+      "anon/quote-files": "none|deny|none|none",
+      "noProfile/dealer": "none|deny|none|none",
+      "noProfile/office": "rows|deny|none|none",
+      "admin/quote-files": "rows|allow|rows|rows",
+      "anon/web-articles": "rows|deny|none|none",
+      "noProfile/avatars": "none|deny|none|none",
+      "noProfile/catalog": "rows|deny|none|none",
+      "owner/quote-files": "rows|allow|rows|rows",
+      "admin/web-articles": "rows|allow|rows|rows",
+      "anon/catalog-files": "none|deny|none|none",
+      "anon/vehicle-files": "none|deny|none|none",
+      "owner/web-articles": "rows|allow|rows|rows",
+      "admin/catalog-files": "rows|allow|rows|rows",
+      "admin/vehicle-files": "rows|allow|rows|rows",
+      "adminBlocked/dealer": "none|deny|none|none",
+      "adminBlocked/office": "rows|deny|none|none",
+      "advisor/quote-files": "rows|allow|none|none",
+      "owner/catalog-files": "rows|allow|rows|rows",
+      "owner/vehicle-files": "rows|allow|rows|rows",
+      "ownerBlocked/dealer": "none|deny|none|none",
+      "ownerBlocked/office": "rows|deny|none|none",
+      "adminBlocked/avatars": "none|deny|none|none",
+      "adminBlocked/catalog": "rows|deny|none|none",
+      "advisor/web-articles": "rows|deny|none|none",
+      "ownerBlocked/avatars": "none|deny|none|none",
+      "ownerBlocked/catalog": "rows|deny|none|none",
+      "advisor/catalog-files": "rows|deny|none|none",
+      "advisor/vehicle-files": "rows|deny|none|none",
+      "advisorBlocked/dealer": "none|deny|none|none",
+      "advisorBlocked/office": "rows|deny|none|none",
+      "anon/web-testimonials": "none|deny|none|none",
+      "noProfile/quote-files": "none|deny|none|none",
+      "admin/web-testimonials": "rows|allow|rows|rows",
+      "advisorBlocked/avatars": "none|deny|none|none",
+      "advisorBlocked/catalog": "rows|deny|none|none",
+      "noProfile/web-articles": "none|deny|none|none",
+      "owner/web-testimonials": "rows|allow|rows|rows",
+      "noProfile/catalog-files": "rows|deny|none|none",
+      "noProfile/vehicle-files": "none|deny|none|none",
+      "adminBlocked/quote-files": "none|deny|none|none",
+      "advisor/web-testimonials": "none|deny|none|none",
+      "ownerBlocked/quote-files": "none|deny|none|none",
+      "adminBlocked/web-articles": "none|deny|none|none",
+      "ownerBlocked/web-articles": "none|deny|none|none",
+      "adminBlocked/catalog-files": "rows|deny|none|none",
+      "adminBlocked/vehicle-files": "none|deny|none|none",
+      "advisorBlocked/quote-files": "none|deny|none|none",
+      "noProfile/web-testimonials": "none|deny|none|none",
+      "ownerBlocked/catalog-files": "rows|deny|none|none",
+      "ownerBlocked/vehicle-files": "none|deny|none|none",
+      "advisorBlocked/web-articles": "none|deny|none|none",
+      "advisorBlocked/catalog-files": "rows|deny|none|none",
+      "advisorBlocked/vehicle-files": "none|deny|none|none",
+      "adminBlocked/web-testimonials": "none|deny|none|none",
+      "ownerBlocked/web-testimonials": "none|deny|none|none",
+      "advisorBlocked/web-testimonials": "none|deny|none|none"
+    },
+    "coverage": {
+      "tables": 134,
+      "emptyTables": [
+        "catalog_vehicle_files",
+        "catalog_vehicle_images",
+        "catalog_vehicles",
+        "china_document_types",
+        "china_quote_units",
+        "china_unit_documents",
+        "china_unit_state_allowed_roles",
+        "china_unit_state_history",
+        "china_unit_state_requirements",
+        "china_unit_state_transitions",
+        "china_unit_states",
+        "china_unit_transport",
+        "china_units",
+        "contact_people",
+        "contact_person_categories",
+        "dealer_vehicle_images",
+        "dealer_vehicles",
+        "invoice_counters",
+        "lead_portal_access",
+        "office_vehicle_images",
+        "office_vehicles",
+        "part_item_documents",
+        "part_item_notes",
+        "part_item_state_history",
+        "part_items",
+        "part_project_payments",
+        "part_projects",
+        "part_purchases",
+        "part_quote_lines",
+        "part_quotes",
+        "part_state_allowed_roles",
+        "part_state_requirements",
+        "pipeline_transitions",
+        "storage_gc_queue",
+        "vehicle_note_documents",
+        "vehicle_state_allowed_roles",
+        "vehicle_state_transition_allowed_roles",
+        "web_events"
+      ]
+    },
+    "profiles": {
+      "otras/admin": "rows",
+      "otras/owner": "rows",
+      "propia/admin": "rows",
+      "propia/owner": "rows",
+      "otras/advisor": "rows",
+      "propia/advisor": "rows",
+      "otras/noProfile": "none",
+      "propia/noProfile": "none",
+      "otras/adminBlocked": "none",
+      "otras/ownerBlocked": "none",
+      "propia/adminBlocked": "rows",
+      "propia/ownerBlocked": "rows",
+      "otras/advisorBlocked": "none",
+      "propia/advisorBlocked": "rows",
+      "otroDuenoDesbloquea/rpc": "ok",
+      "otroDuenoDesbloquea/update": "rows",
+      "desbloquearseRpc/adminBlocked": "blocked",
+      "desbloquearseRpc/ownerBlocked": "blocked",
+      "editarOtroUpdate/adminBlocked": "none",
+      "editarOtroUpdate/ownerBlocked": "none",
+      "desbloquearseRpc/advisorBlocked": "blocked",
+      "editarAvatarPropio/adminBlocked": "none",
+      "editarAvatarPropio/ownerBlocked": "none",
+      "editarOtroUpdate/advisorBlocked": "none",
+      "desbloquearseUpdate/adminBlocked": "none",
+      "desbloquearseUpdate/ownerBlocked": "none",
+      "editarAvatarPropio/advisorBlocked": "none",
+      "desbloquearseUpdate/advisorBlocked": "none"
     }
   },
   "storageColumns": [

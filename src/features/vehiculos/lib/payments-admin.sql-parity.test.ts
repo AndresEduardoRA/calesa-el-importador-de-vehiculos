@@ -4,7 +4,7 @@ import {
   pagosAdminProbe,
   readMigration,
   sqlPolicy,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 
 /**
@@ -116,7 +116,7 @@ describe('pagos de vehículo: quién escribe (20261008180000)', () => {
 
 describe('pagos de vehículo: las políticas', () => {
   it('son cinco, y eliminar sigue siendo una sola política de DELETE', () => {
-    expect(tablePolicies('vehicle_payments')).toEqual([
+    expect(tablePoliciesWithoutLock('vehicle_payments')).toEqual([
       {
         name: 'vehicle_payments: editar admin y owner',
         command: 'UPDATE',

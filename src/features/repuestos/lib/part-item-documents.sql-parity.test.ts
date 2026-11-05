@@ -10,7 +10,7 @@ import {
   sqlPolicy,
   sqlStorageBucket,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import { EVALUATOR_CASES } from '../../../../test/sql-parity/part-item-documents-probe'
 import {
@@ -353,7 +353,7 @@ describe('la tabla part_item_documents', () => {
 
   it('tres políticas y ninguna de DELETE; leer exige parts.project.read y no ver las borradas, escribir exige parts.document.write', () => {
     expect(
-      tablePolicies('part_item_documents')
+      tablePoliciesWithoutLock('part_item_documents')
         .map((p) => `${p.name}|${p.command}|${p.permissive}`)
         .sort(),
     ).toEqual([

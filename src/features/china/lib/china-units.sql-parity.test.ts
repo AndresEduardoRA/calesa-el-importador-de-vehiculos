@@ -7,7 +7,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
   trashForeignKeys,
   trashReaders,
 } from '../../../../test/sql-parity/catalog'
@@ -107,7 +107,7 @@ describe('sin china.unit.read no se lee ninguna fila', () => {
 
 describe('qué se escribe y cómo', () => {
   it('las unidades: sólo la política de leer y la de editar; ni INSERT ni DELETE', () => {
-    expect(tablePolicies('china_units')).toEqual([
+    expect(tablePoliciesWithoutLock('china_units')).toEqual([
       {
         name: 'china_units: editar',
         command: 'UPDATE',
@@ -133,7 +133,9 @@ describe('qué se escribe y cómo', () => {
   })
 
   it('el transporte: leer, insertar y editar; sin DELETE (se va con la unidad)', () => {
-    expect(tablePolicies('china_unit_transport').map((p) => p.name)).toEqual([
+    expect(
+      tablePoliciesWithoutLock('china_unit_transport').map((p) => p.name),
+    ).toEqual([
       'china_unit_transport: editar',
       'china_unit_transport: insertar',
       'china_unit_transport: leer',
@@ -153,7 +155,7 @@ describe('qué se escribe y cómo', () => {
   })
 
   it('el historial y la cantidad de una venta no tienen NINGUNA política de escritura', () => {
-    expect(tablePolicies('china_unit_state_history')).toEqual([
+    expect(tablePoliciesWithoutLock('china_unit_state_history')).toEqual([
       {
         name: 'china_unit_state_history: leer',
         command: 'SELECT',
@@ -166,7 +168,7 @@ describe('qué se escribe y cómo', () => {
         permissive: 'PERMISSIVE',
       },
     ])
-    expect(tablePolicies('china_quote_units')).toEqual([
+    expect(tablePoliciesWithoutLock('china_quote_units')).toEqual([
       {
         name: 'china_quote_units: leer',
         command: 'SELECT',

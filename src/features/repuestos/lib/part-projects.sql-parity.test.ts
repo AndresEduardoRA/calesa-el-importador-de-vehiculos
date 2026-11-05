@@ -6,7 +6,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
   trashForeignKeys,
 } from '../../../../test/sql-parity/catalog'
 import { TRASH_FOREIGN_KEYS } from '../../../../test/sql-parity/manifest'
@@ -137,7 +137,7 @@ describe('con read pero sin write no se crea ni se edita', () => {
 describe('sin DELETE directo: ni política, ni GRANT, ni siquiera para el owner', () => {
   it('ninguna de las cuatro tablas tiene una política que escriba más de lo previsto', () => {
     const shape = (t: string) =>
-      tablePolicies(t).map((p) => `${p.command} ${p.permissive}`)
+      tablePoliciesWithoutLock(t).map((p) => `${p.command} ${p.permissive}`)
     expect(shape('part_projects').sort()).toEqual([
       'INSERT PERMISSIVE',
       'SELECT PERMISSIVE',
@@ -156,7 +156,7 @@ describe('sin DELETE directo: ni política, ni GRANT, ni siquiera para el owner'
   })
 
   it('el historial no tiene NINGUNA política de escritura: sólo lo escribe la RPC de cambio de fase (B3b)', () => {
-    expect(tablePolicies('part_item_state_history')).toEqual([
+    expect(tablePoliciesWithoutLock('part_item_state_history')).toEqual([
       {
         name: 'part_item_state_history: leer',
         command: 'SELECT',

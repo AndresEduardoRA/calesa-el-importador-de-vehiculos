@@ -9,7 +9,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import { COST_READERS } from '../../../../test/sql-parity/cost-readers'
 import { PURCHASE_FIELDS, PAYMENT_FIELDS } from './cost-fields'
@@ -317,7 +317,7 @@ describe('las dos tablas: RLS, privilegios y quién escribe qué', () => {
   it('las políticas: exactamente cuatro por tabla, todas TO authenticated, leer con cost.read y escribir con cost.write', () => {
     for (const table of TABLES) {
       expect(
-        tablePolicies(table)
+        tablePoliciesWithoutLock(table)
           .map((p) => `${p.command}:${p.permissive}`)
           .sort(),
       ).toEqual([

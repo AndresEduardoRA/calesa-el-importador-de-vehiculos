@@ -6,7 +6,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
   trashReaders,
 } from '../../../../test/sql-parity/catalog'
 import { FLOW_FIELDS, PART_FLOW_FIELDS, flowFieldLabel } from './flow-fields'
@@ -162,7 +162,7 @@ describe('las concesiones de rol por fase', () => {
   })
 
   it('part_state_allowed_roles sólo tiene una política, de lectura: ninguna puerta de escritura saltea la dominancia', () => {
-    expect(tablePolicies('part_state_allowed_roles')).toEqual([
+    expect(tablePoliciesWithoutLock('part_state_allowed_roles')).toEqual([
       {
         name: 'part_state_allowed_roles: leer',
         command: 'SELECT',
@@ -219,7 +219,7 @@ describe('las políticas del flujo de repuestos', () => {
   )
 
   it('las transiciones de repuestos sólo se dan de alta y de baja: no hay política de UPDATE', () => {
-    expect(tablePolicies('part_state_transitions')).toEqual([
+    expect(tablePoliciesWithoutLock('part_state_transitions')).toEqual([
       {
         name: 'part_state_transitions: eliminar',
         command: 'DELETE',

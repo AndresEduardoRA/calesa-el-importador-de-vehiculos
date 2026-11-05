@@ -12,6 +12,19 @@
 
 /** Funciones de `public`, por nombre. Se guarda cuerpo + atributos. */
 export const MANIFEST_FUNCTIONS = [
+  // bloqueo-api.sql-parity.test.ts (20261105140000): el ayudante de los candados RESTRICTIVE y las diez RPC DEFINER que
+  // ahora llaman a `assert_not_blocked()` como primera sentencia (`trash_purge_due` va más abajo, con las de la papelera).
+  'caller_is_blocked',
+  'grant_lead_portal_access',
+  'revoke_lead_portal_access',
+  'confirm_web_contact',
+  'link_web_contact_to_lead',
+  'next_invoice_number',
+  'web_purge_old_events',
+  'web_anonymize_stale_contact_requests',
+  'web_expire_stale_requests',
+  'trash_storage_gc_dispatch',
+
   // agenda/lib/standalone-task-scope.sql-parity.test.ts
   'is_standalone_task',
   'reassign_task',

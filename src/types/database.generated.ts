@@ -10712,6 +10712,7 @@ export type Database = {
       }
       assert_authenticated: { Args: never; Returns: undefined }
       assert_not_blocked: { Args: never; Returns: undefined }
+      caller_is_blocked: { Args: never; Returns: boolean }
       can_access_contact_company: {
         Args: { p_company_id: string }
         Returns: boolean

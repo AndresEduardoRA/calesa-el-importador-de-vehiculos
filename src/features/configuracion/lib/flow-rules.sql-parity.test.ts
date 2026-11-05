@@ -5,7 +5,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import type { FlowKind } from './flow-model'
 import {
@@ -245,7 +245,7 @@ describe('flow_settings no se escribe directo', () => {
   })
 
   it('la única política es la de lectura a authenticated', () => {
-    expect(tablePolicies('flow_settings')).toEqual([
+    expect(tablePoliciesWithoutLock('flow_settings')).toEqual([
       {
         name: 'flow_settings: leer',
         command: 'SELECT',

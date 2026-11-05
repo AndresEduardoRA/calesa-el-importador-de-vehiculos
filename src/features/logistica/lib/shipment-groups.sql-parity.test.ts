@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   readMigration,
   sqlFunction,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import { SHIPMENT_GROUP_TRANSPORT_FIELDS } from './shipment-group-transport'
 
@@ -141,10 +141,12 @@ describe('set_vehicle_shipment_transport (el transporte del embarque entero)', (
 describe('shipments y shipment_vehicles: congeladas', () => {
   it('sólo les quedan políticas de LECTURA (y la RESTRICTIVE de la papelera)', () => {
     expect(
-      tablePolicies('shipments').map((p) => `${p.command} ${p.permissive}`),
+      tablePoliciesWithoutLock('shipments').map(
+        (p) => `${p.command} ${p.permissive}`,
+      ),
     ).toEqual(['SELECT PERMISSIVE'])
     expect(
-      tablePolicies('shipment_vehicles')
+      tablePoliciesWithoutLock('shipment_vehicles')
         .map((p) => `${p.command} ${p.permissive}`)
         .sort(),
     ).toEqual(['SELECT PERMISSIVE', 'SELECT RESTRICTIVE'])

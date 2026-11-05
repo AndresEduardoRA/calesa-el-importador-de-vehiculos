@@ -5,7 +5,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import { FLOW_WRITE_KEY } from './flow-access'
 import { SHARE_CANDIDATES, shareBlockedReason } from './flow-transport'
@@ -419,7 +419,7 @@ describe('las dos tablas de la oferta', () => {
 
   it('la única política de cada una es la de lectura a authenticated', () => {
     for (const table of ['flow_transport_ports', 'flow_transport_carriers']) {
-      expect(tablePolicies(table)).toEqual([
+      expect(tablePoliciesWithoutLock(table)).toEqual([
         { name: `${table}: leer`, command: 'SELECT', permissive: 'PERMISSIVE' },
       ])
       expect(sqlPolicy(`${table}: leer`)).toMatchObject({

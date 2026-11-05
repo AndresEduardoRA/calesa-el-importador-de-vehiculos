@@ -8,7 +8,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../../test/sql-parity/catalog'
 import { PART_CURRENCIES } from '../../lib/money'
 import { resolveLine } from './quote-engine'
@@ -405,11 +405,11 @@ describe('el catálogo: políticas, grants, triggers y funciones', () => {
 
   it('part_quotes NO tiene política de INSERT: se crea con create_part_quote', () => {
     expect(
-      tablePolicies('part_quotes')
+      tablePoliciesWithoutLock('part_quotes')
         .map((p) => p.command)
         .sort(),
     ).toEqual(['DELETE', 'SELECT', 'UPDATE'])
-    expect(tablePolicies('part_quote_lines')).toHaveLength(4)
+    expect(tablePoliciesWithoutLock('part_quote_lines')).toHaveLength(4)
   })
 
   it('la configuración la lee también quien cotiza, sin quitarle la clave de configurar', () => {
@@ -439,7 +439,7 @@ describe('el catálogo: políticas, grants, triggers y funciones', () => {
   })
 
   it('los tamaños de caja tienen las cuatro políticas por parts.quote_config.write', () => {
-    expect(tablePolicies('part_box_sizes')).toHaveLength(4)
+    expect(tablePoliciesWithoutLock('part_box_sizes')).toHaveLength(4)
     for (const verb of ['insertar', 'editar', 'borrar']) {
       const policy = sqlPolicy(`part_box_sizes: ${verb}`)
       expect(policy.roles).toEqual(['authenticated'])

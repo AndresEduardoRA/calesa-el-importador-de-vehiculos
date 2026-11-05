@@ -9,7 +9,7 @@ import {
   sqlPolicy,
   sqlStorageBucket,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import { EVALUATOR_CASES } from '../../../../test/sql-parity/china-documents-probe'
 import {
@@ -277,7 +277,7 @@ describe('la tabla china_unit_documents', () => {
 
   it('tres políticas y ninguna de DELETE; leer exige china.unit.read y no ver las borradas, escribir exige china.document.write', () => {
     expect(
-      tablePolicies('china_unit_documents')
+      tablePoliciesWithoutLock('china_unit_documents')
         .map((p) => `${p.name}|${p.command}|${p.permissive}`)
         .sort(),
     ).toEqual([
@@ -502,7 +502,7 @@ describe('el catálogo propio de tipos de documento (decisión #6)', () => {
     expect(c.create.directOwner).toEqual(OK)
     expect(c.create.directDocs.sqlstate).toBe('42501')
     expect(
-      tablePolicies('china_document_types')
+      tablePoliciesWithoutLock('china_document_types')
         .map((p) => `${p.name}|${p.command}|${p.permissive}`)
         .sort(),
     ).toEqual([

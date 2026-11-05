@@ -8,7 +8,7 @@ import {
   sqlFunction,
   sqlPolicy,
   sqlTrigger,
-  tablePolicies,
+  tablePoliciesWithoutLock,
 } from '../../../../test/sql-parity/catalog'
 import { PART_CURRENCIES } from '../../repuestos/lib/money'
 import {
@@ -194,7 +194,7 @@ describe('part_quote_settings sólo se agrega (§9.1)', () => {
 
   it('tiene exactamente dos políticas (leer, insertar): una de UPDATE o DELETE con otro nombre la abriría', () => {
     expect(
-      tablePolicies('part_quote_settings')
+      tablePoliciesWithoutLock('part_quote_settings')
         .map((p) => `${p.command} ${p.permissive}`)
         .sort(),
     ).toEqual(['INSERT PERMISSIVE', 'SELECT PERMISSIVE'])
@@ -265,7 +265,7 @@ describe('el catálogo: políticas, grants, triggers y funciones', () => {
 
   it('las tablas tienen sólo esas políticas (una FOR ALL con otro nombre las abriría)', () => {
     for (const [table, verbs] of Object.entries(TABLES)) {
-      expect(tablePolicies(table), table).toHaveLength(verbs.length)
+      expect(tablePoliciesWithoutLock(table), table).toHaveLength(verbs.length)
     }
   })
 
