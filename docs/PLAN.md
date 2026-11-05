@@ -1069,20 +1069,39 @@ sin cargar para siempre. Ahora se roba a los 5 s. Prueba: `e2e/auth-candado.spec
 - **B (M):** supabase-js ≥2.107 (hoy 2.119) + `@supabase/ssr` 0.12. Desde auth-js 2.107 no hay `navigator.locks` por
   defecto, así que desaparece la clase entera de esperas entre pestañas. Costo: 13 minors, el salto de ssr, la suite
   completa y volver a medir P1 y S4. Al hacerlo se quitan la opción y su unit test; el e2e se queda.
-- **El intermitente de `catalogo-dealer` «archivar» (`movil`, 5,3 s) sigue no probado.** Se descartaron el refresco, el
-  documento anterior, el cierre del contexto y el robo a 5 s. La pista: lo destrabó el informe de fallo de Playwright,
-  así que fue una espera dentro del propio documento. Si vuelve, `e2e-fallos/` trae consola y traza.
-- **Volvió el 2026-11-05, en otro spec y en `chromium`** (la suite del bloqueo en el catálogo, `e2e-fallos/20261105-144659/`):
-  `cotizacion-dealer-pareja.spec.ts:915`, «el admin completa el precio que falta…». Al clic en «Elegir destino», los tres pedidos
-  del navegador de ese momento (`transport_routes`, `quote_card_template_versions`, `notifications`) tardaron ~5.000 ms cada uno con
-  2-3 ms de espera del servidor, y Kong los recibió 5 s después: el navegador los retuvo antes de mandarlos. Volvieron `200` con
-  datos, tarde para el `expect` de 5 s. **Sin aviso de robo del candado en la consola** (el mismo hueco que «archivar»). El mismo
-  test, solo y sobre la misma app compilada, pasó 10 de 10 (~1,9 s). La migración de esa corrida sólo tocó políticas de catálogo,
-  que ninguno de esos pedidos lee.
+- **El intermitente de `catalogo-dealer` «archivar» (`movil`, 5,3 s) y el de `cotizacion-dealer-pareja.spec.ts:915`
+  (`chromium`, 2026-11-05) no eran el candado.** Son la misma causa, probada y reproducida en
+  [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md):
+  - otro stack de Docker de la máquina (`supabase_network_importadora-a`) bajó y subió contenedores;
+  - con el proxy de GNOME en «automático», Chromium frena todas las resoluciones de proxy hasta 2 s después del último
+    cambio de direcciones IP;
+  - una ráfaga de ~3 s más esos 2 s dan los ~5 s.
+- En `:915` se frenaron 7 pedidos de dos hosts, y salieron juntos 2 s después del último cambio:
+  - los tres a Supabase: `notifications` y `quote_card_template_versions`, creados 23 ms **antes** del clic en «Elegir
+    destino», y `transport_routes`;
+  - cuatro prefetch RSC al Next.
+- Sin aviso de robo en la consola: un robo sí lo deja en la traza (medido).
+- Reproducido 20/20 provocando un cambio de red y 0/20 sin provocarlo. El arreglo B no lo resuelve.
 
 No se sube la espera de las pruebas. El último e2e completo es el del bloqueo en el catálogo (2026-11-05): 541 verdes, 1 fallo
 (el de arriba), 38 omitidos, 22,5 min. El anterior, el del arreglo A: 542 verdes, 0 fallos, 38 omitidos, 21,9 min.
 Detalle, tablas y costos: [`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
+
+## `e2e` — Chromium frena los pedidos ~2 s tras cada cambio de red del host (proxy automático) · **causa probada, arreglo pendiente**
+
+En esta máquina el proxy del sistema está en «automático» (`gsettings get org.gnome.system.proxy mode` → `'auto'`), y el
+Chromium de Playwright lo hereda como `auto_detect`.
+
+- **Qué pasa:** cada vez que Docker baja o sube un contenedor de cualquier stack, cambia una IPv6 de enlace del host. Desde
+  ese momento ningún pedido nuevo sale, a ningún host, hasta 2 s después del último cambio (`PAC_FILE_DECIDER_WAIT`). Un
+  `expect` de 5 s que espera una lectura en ese momento falla.
+- **Cuánto pasa:** en la suite del 2026-11-05 hubo 16 bajas de `veth` en dos ráfagas, y una de las dos hizo fallar un test.
+- **Arreglo propuesto (F1, S):** `--proxy-server=direct://` en los `launchOptions.args` de `playwright.config.ts`, con un
+  comentario de la causa junto a los switches de GPU.
+  - Medido en un spec temporal: 0/25 con cambios de red provocados, contra 25/25 sin el switch.
+  - `--no-proxy-server` no sirve: el headless shell lo ignora para los contextos que crea Playwright.
+  - Alternativas y costos en [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md#arreglos-posibles-ninguno-aplicado).
+- **Al aplicarlo:** correr la suite completa y comprobar que nada dependía del proxy del sistema.
 
 ## `cotizaciones` (USA) — una cotización «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0 · **reportado, no reproducido**
 

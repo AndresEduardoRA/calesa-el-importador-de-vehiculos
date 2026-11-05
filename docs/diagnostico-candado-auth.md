@@ -1,16 +1,20 @@
 # Diagnóstico: el candado de auth de supabase-js y el intermitente de `catalogo-dealer` «archivar»
 
-**Estado (2026-11-05): causa encontrada; arreglo A aplicado (`93ce351e`); B pendiente como parte aparte; (a) no probada.**
+**Estado (2026-11-05): causa encontrada; arreglo A aplicado (`93ce351e`); B pendiente como parte aparte; (a) explicada:
+no era el candado ([`diagnostico-espera-5s.md`](diagnostico-espera-5s.md)).**
 
 - **(b) Otra pestaña retiene el candado y la app no carga nunca: causa probada.** supabase-js 2.106.1 le pasa a auth-js
   `lockAcquireTimeout: undefined` y eso borra el límite de 5 s. Sin límite no hay robo: la página espera para siempre.
   Con el límite restituido (arreglo A, ya en `src/lib/supabase/client.ts`), la misma prueba pasa a los 5,8 s.
-- **(a) Una lectura y la campanita esperaron 5,3 s en un e2e real: no probada.** Se descartaron cuatro causas (abajo).
-  La pista que queda: lo destrabó el informe de fallo de Playwright, así que fue una espera dentro del propio
-  documento.
+- **(a) Una lectura y la campanita esperaron 5,3 s en un e2e real: explicada, y no es el candado.**
+  - Es un cambio de red del host: otro stack de Docker de la máquina bajó y subió contenedores.
+  - Con el proxy del sistema en «automático», Chromium frena todas las resoluciones de proxy hasta 2 s después del último
+    cambio.
+  - Volvió el mismo día en `cotizacion-dealer-pareja.spec.ts:915` y se reprodujo provocándolo.
+  - Detalle en [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md).
 - La prueba permanente es `e2e/auth-candado.spec.ts` (`chromium` y `movil`): roja antes del arreglo (la lista no
   aparece en 8 s), verde después (5.855 ms y 5.733 ms hasta la lista).
-- Pendiente en [`PLAN.md`](PLAN.md) («el candado de auth…»): B (supabase-js ≥2.107 + `@supabase/ssr` 0.12) y (a).
+- Pendiente en [`PLAN.md`](PLAN.md) («el candado de auth…»): B (supabase-js ≥2.107 + `@supabase/ssr` 0.12).
 
 ## Mecanismo (versiones del lockfile)
 
@@ -152,7 +156,18 @@ una pestaña tendría que haber quedado con el padre en mano más de 10 s mientr
 auth-js relee la cookie en cada `__loadSession`, haría falta un refresco de ~1 h de duración: no se ve camino práctico.
 No se midió.
 
-## (a) Los 5,3 s del e2e real: no probada
+## (a) Los 5,3 s del e2e real: explicada, no era el candado
+
+**Actualización 2026-11-05:**
+
+- La causa es un cambio de red del host, no el candado. Se demostró en
+  [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md).
+- A las 02:29:04.722 dockerd paró tres contenedores de `supabase_network_importadora-a`. Los `veth` se fueron y volvieron
+  hasta que la última IPv6 de enlace apareció a las 07.986. Chromium hereda el proxy «automático» de GNOME y frenó toda
+  resolución de proxy hasta 2 s después de ese último cambio. Las dos lecturas salieron a las ~10.00.
+- La «pista» de abajo (que la destrabó el informe del fallo) era una coincidencia: la ráfaga más los 2 s duraron lo mismo
+  que el `expect` de 5 s.
+- Lo que sigue es el análisis de entonces, que se conserva por los descartes.
 
 `e2e/catalogo-dealer.spec.ts:395-396`, proyecto `movil`, una vez y sin reproducirse (A1/A2/B del diagnóstico anterior:
 0 en 330 repeticiones, ≈2.100 cargas). El último `goto(&estado=active)` no vio la tarjeta en 5 s.
@@ -206,7 +221,6 @@ buscarlo: un barrido de ~9.000 cargas (95 % de verlo una vez si la tasa es 1 en 
 
 ## Lo que sigue sin probar
 
-- (a), arriba.
 - El arreglo B contra P1 y S4. Se espera `e2e/auth-candado.spec.ts` verde y más rápido, pero no se midió.
 - Retenciones largas reales: un refresco con red caída (reintentos hasta ~30 s dentro del candado), un `fetch` de
   `/token` colgado, una pestaña congelada a mitad de un refresco, una PWA instalada junto a una pestaña. Con el código
