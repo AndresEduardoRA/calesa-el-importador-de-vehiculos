@@ -59,6 +59,8 @@ typecheck están en verde.
     puede quedar vivo: bajarlo por su PID exacto (ver abajo). Primera vez: `npx playwright install chromium`. No hay
     baseline que regenerar; `e2e/fixtures/db.ts` siembra y limpia sus propios
     datos de prueba por `psql` dentro del contenedor de la base.
+    Los **omitidos** de la suite completa (hoy 38) son los `test.skip` por `isMobile` de los specs que corren en `chromium` y
+    `movil`: están así a propósito y no son fallos.
     **Un test que falla deja sus rastros en `e2e-fallos/<corrida>/<test>/`** (gitignored,
     últimas 10 corridas; `e2e/reporters/failure-artifacts.ts`): `trace.zip`, `error-context.md`,
     `consola.txt` y `kong.log` (sin docker, se omite). `test-results/` es por corrida

@@ -1035,8 +1035,42 @@ sin cargar para siempre. Ahora se roba a los 5 s. Prueba: `e2e/auth-candado.spec
   documento anterior, el cierre del contexto y el robo a 5 s. La pista: lo destrabó el informe de fallo de Playwright,
   así que fue una espera dentro del propio documento. Si vuelve, `e2e-fallos/` trae consola y traza.
 
-No se sube la espera de las pruebas. Detalle, tablas y costos:
-[`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
+No se sube la espera de las pruebas. El último e2e completo es el del arreglo A: 542 verdes, 0 fallos, 38 omitidos, 21,9 min.
+Detalle, tablas y costos: [`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
+
+## `cotizaciones` (USA) — una cotización «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0 · **reportado, no reproducido**
+
+Reportado por el dueño: en el cotizador USA, una cotización de tipo «USA → Chile», al reabrirla, muestra valor tabla, DP, GA/IVA/ICE y
+póliza en 0; y si se cambia el tipo a «Auto» queda sin impuestos. El cotizador dealer no tiene el problema: toma los valores de la fórmula
+vigente. **No se reprodujo ni se midió, y no se diagnosticó**: lo de abajo es sólo dónde mirar. USA: `src/features/cotizaciones/usa/components/quote/index.tsx`
+(el cotizador), `src/features/cotizaciones/hooks/use-quote-wizard.ts` (estado y `formula_version_id`, `:204`/`:249`) y
+`src/features/cotizaciones/usa/utils/prefill.ts`. Dealer, el punto que lo resuelve: `src/features/cotizaciones/dealer/lib/build-quote-dealer.ts`
+(`defaultDealerPairInputs` `:207` y `resolveDealerPairInputs` `:246`, que completan lo que el prefill no trae con el default de la fórmula) y
+`src/features/cotizaciones/dealer/hooks/use-dealer-quote.ts:105`. **Qué falta (M):** reproducirlo con una cotización real (reabrir una
+«USA → Chile» y mirar qué trae la fila contra lo que muestra la pantalla) antes de decidir si USA debe resolver igual que dealer.
+
+## `e2e` / scripts — `pnpm test:e2e -- <specs>` no filtra y corre la suite entera
+
+El script es `NEXT_DIST_DIR=.next-e2e next build && E2E_PROD=1 playwright test` (`package.json:20`), así que los argumentos caen al final,
+después del `playwright test`. La sospecha es que Playwright recibe el `--` literal y lo toma como el fin de sus opciones. **No medido.**
+Rodeo que se usa hoy: compilar con `NEXT_DIST_DIR=.next-e2e pnpm exec next build` y correr
+`E2E_PROD=1 pnpm exec playwright test e2e/<spec>.spec.ts` (con `--project=movil` o `--project=chromium` si hace falta). **Qué falta (S):**
+confirmar que es el `--` y dejar un script que filtre (o documentar el rodeo en `CLAUDE.md`).
+
+## `share` / `cotizaciones` — decisión abierta del dueño: ¿la imagen de Compartir lleva fotos del vehículo?
+
+Hoy ninguna plantilla de tarjeta usa fotos, aunque D4 ya las lleva a la tarjeta del listado y al drawer (catálogo dealer). Hay que decidirlo:
+**si la respuesta es sí, es diseño de plantilla nuevo, no un ajuste** (variables de foto en las plantillas, su editor y la imagen que genera
+Compartir). Si es no, queda como está y se cierra esta entrada. **Qué falta:** la decisión del dueño; sin ella no hay tamaño que estimar.
+
+## `leads` / `vehiculos` — la prop `onClose` quedó opcional y sin uso en los cuerpos de los drawers rápidos
+
+Tras quitar el `onClick={onClose}` de los enlaces (`d176ea67`), `LeadQuickDrawerBody` y `VehicleQuickDrawerBody` siguen declarando
+`onClose?: () => void` y sus padres se la pasan. Confirmado con una búsqueda: en ninguno de los dos cuerpos se lee. Rutas:
+`src/features/leads/components/lead-quick-drawer/lead-quick-drawer-body.tsx:33` (la prop) y `lead-quick-drawer.tsx:77` (quien la pasa);
+`src/features/vehiculos/components/vehicle-list/vehicle-quick-drawer/vehicle-quick-drawer-body.tsx:42` (la prop; los `onClose` de `:137` y `:143`
+son de otros componentes) y `vehicle-quick-drawer.tsx:74` (quien la pasa). **Qué falta (S):** quitar la prop de los dos cuerpos y de las dos
+llamadas; el `onClose` del drawer en sí no se toca.
 
 ## `filtros` — `useFilterMemory` restaura `estado=all` al entrar a `?dvid=` y encola el clic detrás de esa navegación
 
