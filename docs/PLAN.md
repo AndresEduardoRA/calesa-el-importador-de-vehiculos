@@ -1015,6 +1015,25 @@ Tres cosas quedaron abiertas:
   del lado de `elimportador-web`; este repo sólo tiene que dejar de prometerlo (`docs/web-publica.md` ya lo marca como retirado).
   **Costo** S–M.
 
+## `e2e` / auth — el candado de auth de supabase-js retenido por otra pestaña deja la app sin cargar y no se roba a los 5 s
+
+Diagnóstico pendiente. Con otro documento del mismo origen reteniendo `lock:sb-127-auth-token`, toda lectura del navegador (la lista dealer,
+la campanita) queda en espera y **no llega ni en 14 s**, aunque `@supabase/auth-js` declara `lockAcquireTimeout: 5000` y debería robarlo. Es
+la sospecha para el intermitente de `catalogo-dealer` «archivar» (`movil`, 2026-11-04: la lista llegó 5,3 s tarde y `expect` espera 5 s), que
+no se reprodujo en 540 cargas de prueba. **Qué falta (M):** averiguar por qué no hay robo (¿pestaña en segundo plano?, ¿otra ruta de
+`_acquireLock`?), qué retuvo el candado en el fallo real y si un `lock` propio o un `lockAcquireTimeout` menor lo evita. No se sube la espera
+de las pruebas. Con `e2e/reporters/failure-artifacts.ts`, la próxima falla trae la consola. Detalle, tablas y la prueba roja:
+[`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
+
+## `filtros` — `useFilterMemory` restaura `estado=all` al entrar a `?dvid=` y encola el clic detrás de esa navegación
+
+`useFilterMemory` (`src/components/ui/filters/use-filter-memory.ts`) restaura la última selección cuando la URL de entrada no trae filtros
+propios. Entrar a `/vehiculos?origen=dealer&dvid=<id>` tras haber visitado `estado=all` dispara una navegación suave (`restore`, con
+`shallow: false`) mientras el drawer ya está abierto; un clic en «Archivar»/«Desarchivar» en ese instante queda **encolado detrás** de la
+navegación (`dispatchAction` en `next/dist/client/components/app-router-instance.js` encola todo lo que no es navegación) o es descartado
+y refrescado después. Se leyó en el código y **no se verificó corriendo**; no causó el fallo de arriba (la línea 393 pasó). **Qué falta (S):**
+medirlo y decidir si un enlace con `dvid` (u otro param no gobernado) cuenta como «filtro propio» para no restaurar.
+
 ## Fuera de esta lista
 
 Se buscó `TODO`/`FIXME`/`XXX`/`HACK` como comentario real en todo
