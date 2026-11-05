@@ -1107,16 +1107,135 @@ Chromium de Playwright lo hereda como `auto_detect`.
   - `--no-proxy-server` no sirve: el headless shell lo ignora para los contextos que crea Playwright.
   - Alternativas descartadas y detalle en [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md).
 
-## `cotizaciones` (USA) — una cotización «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0 · **reportado, no reproducido**
+## `cotizaciones` (USA y dealer) — una «USA → Chile» reabierta y pasada a otro tipo · **diagnosticado 2026-11-05, no arreglado; esperan dos decisiones del dueño**
 
-Reportado por el dueño: en el cotizador USA, una cotización de tipo «USA → Chile», al reabrirla, muestra valor tabla, DP, GA/IVA/ICE y
-póliza en 0; y si se cambia el tipo a «Auto» queda sin impuestos. El cotizador dealer no tiene el problema: toma los valores de la fórmula
-vigente. **No se reprodujo ni se midió, y no se diagnosticó**: lo de abajo es sólo dónde mirar. USA: `src/features/cotizaciones/usa/components/quote/index.tsx`
-(el cotizador), `src/features/cotizaciones/hooks/use-quote-wizard.ts` (estado y `formula_version_id`, `:204`/`:249`) y
-`src/features/cotizaciones/usa/utils/prefill.ts`. Dealer, el punto que lo resuelve: `src/features/cotizaciones/dealer/lib/build-quote-dealer.ts`
-(`defaultDealerPairInputs` `:207` y `resolveDealerPairInputs` `:246`, que completan lo que el prefill no trae con el default de la fórmula) y
-`src/features/cotizaciones/dealer/hooks/use-dealer-quote.ts:105`. **Qué falta (M):** reproducirlo con una cotización real (reabrir una
-«USA → Chile» y mirar qué trae la fila contra lo que muestra la pantalla) antes de decidir si USA debe resolver igual que dealer.
+Reportado por el dueño: en el cotizador USA, una «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0, y pasada a
+«Auto» queda sin impuestos; dealer no lo tendría. **Reproducido** sobre la app compilada con un spec temporal (`chromium`, ya borrado),
+con las fórmulas publicadas de la base local (USA v2 y dealer v1: GA 5 %, IVA 14,94 %, ICE 15 %, factor DP 1, póliza 780 en cinco
+rubros, documentación 700) y los mismos números en todos los casos: subasta 20.000, transporte 1.500, valor tabla 45.000 (dealer:
+precio 65.000, valor tabla 45.000). Las filas se leyeron enteras de `quotes` y se borraron al terminar.
+
+**1. Los 0 al reabrir son correctos como montos.** No es fallo:
+
+| USA → Chile (USA) | Al crearla, antes de guardar  | Fila guardada                     | Reabierta (Editar o «Cotizar de nuevo») |
+| ----------------- | ----------------------------- | --------------------------------- | --------------------------------------- |
+| Valor tabla       | 45.000 (celda deshabilitada)  | `fob_or_msrp` 0                   | 0                                       |
+| Factor DP         | 1                             | snapshot 0                        | 0                                       |
+| GA / IVA / ICE    | 5 / 14,94 / 15 %, cada uno $0 | snapshot 0, `computed_tax_*` 0    | 0 %                                     |
+| Póliza            | $0                            | `policy_*` 0, `computed_policy` 0 | $0                                      |
+| Total USD         | 25.504                        | 25.504                            | 25.504                                  |
+
+25.504 = subasta 20.000 + fee 13 % (2.600) + transferencia 4 % (904) + transporte 1.500 + comisión 500. No lleva documentación,
+impuestos ni póliza, como dice la tabla de DECISIONES 2026-11-04 para USA → Chile. Reabrirla no mueve el total. Lo único que cambia es
+la pantalla. Al crearla muestra los % de la fórmula: el estado los conserva y `toQuoteInputs` los pone en 0 sólo a la salida
+(`src/features/cotizaciones/usa/utils/index.ts:105-128`). Al reabrirla muestra 0, porque el prefill trae los 0 guardados.
+
+**2. El fallo: pasada a otro tipo, hereda los 0.**
+
+- **USA, sin tocar nada:** reabierta y pasada a «Auto Gasolina», vuelve sólo la documentación (700). El factor DP queda en 0, GA, IVA
+  e ICE en 0 %, la póliza y el valor tabla en 0, y el total da **26.204**. Cargar a mano el valor tabla 45.000 no cambia nada (sigue
+  en 26.204): con factor DP 0 la base es 0 y los % siguen en 0. Una Auto hecha desde cero con los mismos números da **43.980** (GA
+  2.353, IVA 7.382, ICE 7.411, póliza 780). Por «Cotizar de nuevo» pasa lo mismo: la URL lleva
+  `gasoline_dp_factor=0&ga_percent=0&…&policy_storage=0&vehicle_type=usa_chile`. No hay aviso. La única pista es la etiqueta
+  «modificada» de «avanzado».
+- **Causa en USA:**
+  - `buildUsaPrefillParams` (`src/features/cotizaciones/list/lib/prefill-params.ts:66-87`) copia del snapshot `gasoline_dp_factor`,
+    `ga/iva/ice_percent` y `policy_*` sin mirar el tipo, y `fob_or_msrp` sale de la columna (`:34`).
+    `buildWizardPrefillFromParams` (`usa/utils/prefill.ts:40-102`) los pasa al estado, y el estado inicial
+    `{ ...initState(formula), ...prefill.state }` (`usa/components/quote/index.tsx:197-200`) pisa con ellos los defaults de la
+    fórmula. Lo usan Editar (`lib/quote-edit-prefill.ts:35-66`) y «Cotizar de nuevo».
+  - `selectVehicleType` (`usa/components/quote/index.tsx:416-441`) sólo repone documentación y export desde la fórmula, y traslada
+    el factor DP entre Moto y el resto. Al salir de USA → Chile no repone nada más.
+- **Dealer también falla, de otra forma.** Reabierta, muestra valor tabla 0 pero los % de la fórmula y factor DP 1.
+  `buildDealerPrefillParams` no emite lo que USA → Chile pone en 0 (`dealer/lib/dealer-prefill.ts:101-112` y `:165-177`), y
+  `resolveDealerPairInputs` (`dealer/lib/build-quote-dealer.ts:246`) lo completa con `defaultDealerPairInputs` (`:207`). Pasada a
+  Auto sí sale con impuestos, pero **calculados sobre el precio del dealer, no sobre el valor tabla**: **111.407 / 107.707** (20 / 40
+  pies), contra **104.036 / 100.336** de una dealer Auto desde cero. Son +7.371 por vehículo. Lo avisa sólo la leyenda «Sin valor
+  tabla, la póliza sale del precio del dealer.». Si se vuelve a cargar a mano el valor tabla 45.000, da exactamente 104.036 / 100.336.
+- **El valor tabla se pierde al guardar, en los dos cotizadores.** USA → Chile guarda `fob_or_msrp = 0` (USA:
+  `usa/utils/index.ts:105`; dealer: `effectiveDealerInputs`). El 45.000 no queda en ninguna columna ni en el snapshot: se buscó en la
+  fila entera de las dos. Con valor tabla 0, el motor calcula sobre la subasta en USA (`usa/lib/build-quote-usa.ts:140`) o sobre el
+  precio del dealer (`dealer/lib/build-quote-dealer.ts:297`). Por eso copiar a USA lo que hace dealer devuelve los impuestos, pero
+  sobre otra base. Con el motor, USA con sólo el arreglo (a) daría **34.766** (GA 1.078, IVA 3.381 e ICE 3.395 sobre 20.000) contra
+  43.980. El error va para arriba o para abajo según la subasta o el precio sean mayores o menores que el valor tabla.
+
+**Lo que no falla:**
+
+- **Al revés (Auto → USA → Chile → Auto):** una Auto reabierta (43.980, igual que al crearla) pasa a USA → Chile (25.504) y vuelve a
+  Auto (43.980). El estado conserva los valores y sólo la salida va a 0.
+- **Moto e Híbrido reabiertas:** mismos campos y mismo total que al crearlas (109.621 y 44.480). Pasadas a Auto, las dos dan 43.980:
+  el factor DP se traslada (de 5 a 1) y el export se quita.
+
+**Arreglos posibles.** Ninguno recalcula al reabrir. Mientras la cotización siga en USA → Chile, `toQuoteInputs` y
+`effectiveDealerInputs` vuelven a poner los 0, así que el total de una existente no se mueve por abrirla.
+
+- **(a) USA, S:** en `buildUsaPrefillParams`, no emitir con USA → Chile `gasoline_dp_factor`, `ga/iva/ice_percent` ni `policy_*` (lo
+  mismo que `ZEROED_BY_USA_CHILE` de dealer, mejor si es una sola lista compartida). Así el estado los toma de `initState`: con la
+  fórmula de la propia cotización al editar, y con la publicada al recotizar. Se cubre con un test de ida y vuelta, como
+  `dealer-share-prefill.test.ts`. En las existentes: al reabrirlas se ven los % de la fórmula en vez de 0, con el mismo total.
+  Pasadas a otro tipo salen con impuestos, pero sobre la subasta (34.766 en el ejemplo) hasta que se cargue el valor tabla.
+- **(b) Descartado:** reponer en `selectVehicleType` los defaults al salir de USA → Chile. Pisa lo que el asesor escribió en la
+  misma sesión (el caso al revés) y deja los 0 en pantalla al reabrir.
+- **(c) USA y dealer, S–M:** guardar el valor tabla de entrada aunque la salida vaya en 0.
+  - Dónde: en `constants_snapshot`, por ejemplo `table_value_input`, sin migración, como `vehicle_type`. En dealer el trigger de la
+    pareja ya compara el snapshot entero, así que el dato viaja igual en las dos filas.
+  - Quién lo escribe y lee: lo escriben `quoteInsertRow` y `dealerQuoteRow`. El prefill lo emite como `fob_or_msrp`/`table_value`
+    con USA → Chile, y la celda deshabilitada lo muestra.
+  - Se cubre con un test de ida y vuelta en los dos cotizadores.
+  - En las existentes: no lo tienen. Pasadas a otro tipo quedan como con (a) sola, con la base en la subasta o el precio del dealer,
+    hasta que se cargue el valor tabla a mano. Sólo las guardadas después del arreglo lo recuperan.
+  - Va junto con (a), no en su lugar: (c) sola no devuelve los %.
+- **Recomendado: (a) + (c),** y en el mismo cambio un aviso cuando una USA → Chile sin valor tabla guardado pasa a otro tipo (las
+  existentes).
+
+**Decisiones del dueño** (preguntas cerradas):
+
+1. Al reabrir una USA → Chile y pasarla a otro tipo, ¿de dónde salen los impuestos, el factor DP y la póliza?
+   - (1) De la fórmula de esa cotización, igual que dealer. **Recomendado.**
+   - (2) De la fórmula publicada hoy.
+   - (3) Quedan como hoy, en 0, con un aviso.
+2. ¿Se guarda el valor tabla que cargó el asesor en una USA → Chile, para que al pasarla a otro tipo los impuestos salgan sobre él?
+   - (1) Sí, en USA y dealer. Las ya guardadas no lo tienen: sacan los impuestos sobre la subasta o el precio del dealer, con un
+     aviso, hasta que se cargue a mano. **Recomendado.**
+   - (2) No. Al pasar a otro tipo se avisa que hay que cargar el valor tabla.
+
+Ninguna opción cambia el total de una USA → Chile que no se toque.
+
+## `cotizaciones` (USA) — una USA sin `vehicle_type` y con documentación cambia de total con sólo abrirla y guardarla · **diagnosticado 2026-11-05, no arreglado; falta contarlas en producción**
+
+**Mecanismo.** El prefill sólo emite el tipo si el snapshot lo tiene (`list/lib/prefill-params.ts:88-91`). Si no lo tiene, el estado
+arranca en `'auto'` (`initState`, `src/features/cotizaciones/usa/utils/index.ts:58`) y `toQuoteInputs` suma la documentación. Pero
+`vehicleTypeRules(null)` (`lib/vehicle-type.ts`) dice que una USA sin tipo va **sin** documentación. Entonces, si una fila guardó
+`documentation <> 0` con un total que no la sumaba, abrirla y guardarla sin tocar nada sube el total exactamente en esa documentación.
+
+**Comprobado** con una fila armada a mano: una Auto a la que se le quitó el tipo del snapshot y se le guardó el total sin los 700. El
+editor la abre como «Auto Gasolina» y muestra **43.980**, contra **43.280** guardados.
+
+**Cuántas son:** en la base local, 0, porque el seed de producción no trae cotizaciones. El tipo se escribe en el snapshot desde el
+primer commit del cotizador USA (`66d94e82`, 2026-07-14), así que sólo podría haber de antes o de una carga externa.
+
+**Qué falta:** contarlas en producción, con una consulta de sólo lectura:
+
+```sql
+select id, documentation, computed_total_usd, computed_total_usd_blue, created_at
+from quotes
+where coalesce(import_source, 'usa') = 'usa'
+  and not (constants_snapshot ? 'vehicle_type')
+  and documentation <> 0
+order by created_at;
+```
+
+Si da 0, se cierra la entrada. Si da más, el arreglo (S) es que una USA sin tipo abra con un tipo que conserve su total. Por ejemplo,
+deducirlo como hace dealer (`deduceDealerVehicleType`), con un test de ida y vuelta: abrir y guardar sin tocar nada no mueve ningún
+monto.
+
+## Logs del servidor de la última suite completa (2026-11-05) · **observados, sin investigar**
+
+- «No se pudieron leer las navieras: …»: lo emite `src/features/china/queries/china-units.ts:267`.
+- «The destination stream closed early»: lo emite el runtime de React Server Components de Next, no el código del repo.
+- El aviso de permisos de China de la misma suite es esperado y no entra acá.
+
+**Qué falta:** ver qué spec y qué pedido los disparan, y si alguno esconde una lectura que falla de verdad.
 
 ## `e2e` / scripts — `pnpm test:e2e -- <specs>` no filtra y corre la suite entera
 
