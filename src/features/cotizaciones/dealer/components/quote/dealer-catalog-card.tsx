@@ -1,6 +1,6 @@
 'use client'
 
-import { ImageOff, Pencil, X } from 'lucide-react'
+import { ArrowRight, ImageOff, Pencil, X } from 'lucide-react'
 import { fmtUsd } from '@/lib/utils'
 import { QuotePickerRow } from '@/features/cotizaciones/components/quote-picker-row'
 import { dealerTypeLabel } from '@/features/catalogo/components/dealer-vehicle-card'
@@ -35,8 +35,10 @@ export function DealerCatalogCard({
       <QuotePickerRow
         selected={selected}
         selectedLabel="Vinculada"
+        // Crece con el contenido: a 390 px, con la imagen y los tres botones al lado el título se quedaba sin ancho.
+        heightClassName="min-h-24"
         onSelect={onSelect}
-        onOpenDetail={onOpenDetail}
+        onOpenDetail={selected ? undefined : onOpenDetail}
         leading={
           v.cover_url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -54,17 +56,17 @@ export function DealerCatalogCard({
           )
         }
         title={
-          <>
-            <h4 className="truncate text-sm font-medium">{v.title}</h4>
-            {!v.is_active && (
-              <span className="badge shrink-0 text-[10px]">Archivada</span>
-            )}
-          </>
+          <h4 className="line-clamp-2 min-w-0 break-words text-sm leading-tight font-medium">
+            {v.title}
+          </h4>
         }
         meta={
-          <div className="flex items-center gap-2 overflow-hidden whitespace-nowrap text-xs text-(--color-ink-faint)">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-(--color-ink-faint)">
+            {!v.is_active && (
+              <span className="badge text-[10px]">Archivada</span>
+            )}
             {v.dealer_price_usd != null && (
-              <span className="shrink-0 tabular font-medium text-(--color-copper)">
+              <span className="tabular font-medium text-(--color-copper)">
                 {fmtUsd(v.dealer_price_usd)}
                 {v.dealer_price_at && (
                   <span className="ml-1 font-normal text-(--color-ink-faint)">
@@ -73,35 +75,52 @@ export function DealerCatalogCard({
                 )}
               </span>
             )}
-            <span className="shrink-0">{dealerTypeLabel(v.vehicle_type)}</span>
-            {modelYear && <span className="truncate">{modelYear}</span>}
+            <span>{dealerTypeLabel(v.vehicle_type)}</span>
+            {modelYear && <span className="break-words">{modelYear}</span>}
           </div>
         }
-        actions={
-          <>
-            {selected && onEditVehicle && (
-              <button
-                type="button"
-                onClick={onEditVehicle}
-                className="btn btn-ghost btn-sm"
-                title="Editar la ficha"
-                aria-label="Editar la ficha"
-              >
-                <Pencil size={14} />
-              </button>
-            )}
-            {selected && onUnlinkVehicle && (
-              <button
-                type="button"
-                onClick={onUnlinkVehicle}
-                className="btn btn-ghost btn-sm"
-                title="Desvincular de la ficha"
-                aria-label="Desvincular de la ficha"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </>
+        // La vinculada lleva sus botones en una fila propia, bajo el texto: al costado no cabían.
+        extra={
+          selected && (onEditVehicle || onUnlinkVehicle || onOpenDetail) ? (
+            <div
+              className="flex justify-end gap-1 pt-1"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {onEditVehicle && (
+                <button
+                  type="button"
+                  onClick={onEditVehicle}
+                  className="btn btn-ghost btn-sm"
+                  title="Editar la ficha"
+                  aria-label="Editar la ficha"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+              {onUnlinkVehicle && (
+                <button
+                  type="button"
+                  onClick={onUnlinkVehicle}
+                  className="btn btn-ghost btn-sm"
+                  title="Desvincular de la ficha"
+                  aria-label="Desvincular de la ficha"
+                >
+                  <X size={14} />
+                </button>
+              )}
+              {onOpenDetail && (
+                <button
+                  type="button"
+                  onClick={onOpenDetail}
+                  className="btn btn-ghost btn-sm"
+                  title="Ver detalle"
+                  aria-label="Ver detalle"
+                >
+                  <ArrowRight size={16} />
+                </button>
+              )}
+            </div>
+          ) : undefined
         }
       />
     </div>

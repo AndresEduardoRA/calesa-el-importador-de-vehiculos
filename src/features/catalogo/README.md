@@ -299,12 +299,13 @@ al 4× de 1920/0.82. No se tocaron `IMAGE_MAX_SIDE`/`IMAGE_QUALITY` en
 `@/lib/images/compress`: es una decisión de producto, no de código, y necesita
 fotos reales para confirmarse con confianza alta.
 
-## Catálogo dealer (D1 datos · D2 pantalla)
+## Catálogo dealer (D1 datos · D2 pantalla · D3 cotizador)
 
 El catálogo de vehículos de **Compra dealer USA** (`dealer_vehicles` + `dealer_vehicle_images`, bucket público
 `dealer`). Diseño y plan: [`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md). Es una tabla propia, **no**
-`catalog_vehicles` con un origen: cada lector de China tendría que filtrar. **D2 (la pantalla) está hecha; el cotizador
-todavía no puede elegir fichas (D3) y las fotos no llegan a la tarjeta de la cotización (D4).**
+`catalog_vehicles` con un origen: cada lector de China tendría que filtrar. **D2 (la pantalla) y D3 (el cotizador elige y
+vincula fichas: [`cotizaciones`](../cotizaciones/README.md#compra-dealer-usa-dealer)) están hechas; las fotos todavía no llegan
+a la tarjeta de la cotización ni a Compartir (D4).**
 
 - **Permisos (P2, respondida el 2026-11-04).** Leer, todo usuario autenticado. Crear, editar, archivar y borrar fichas y
   fotos, **sólo dueño y admin y sin bloqueo**: el mismo mecanismo que `catalog_vehicles` (`get_my_role() = ANY (admin,
@@ -320,8 +321,9 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked`, que las
 
 ### La pantalla (`/vehiculos?origen=dealer`)
 
-- **La lista se lee desde el navegador** (`DealerCatalogClient` → `fetchDealerVehiclesPage`), con la **misma función**
-  que usará el drawer del cotizador. **Un pedido a Supabase por página** (la portada viaja dentro de la RPC; nada de
+- **La lista se lee desde el navegador** (`DealerCatalogClient` → `hooks/use-dealer-vehicle-list` →
+  `fetchDealerVehiclesPage`), con el **mismo hook** que usa el drawer del cotizador dealer (D3): una sola forma de leer y de
+  paginar. **Un pedido a Supabase por página** (la portada viaja dentro de la RPC; nada de
   conteos exactos: se pide `limit + 1` y la fila de más dice que hay otra página). Una respuesta de 12 fichas con portada
   pesa ~6 KB (`e2e/catalogo-dealer.spec.ts` exige < 30 KB y exactamente un pedido).
 - **«Cargar más» por cursor**, con el `created_at` **como texto** (un `Date` pierde los microsegundos). Las cotas están en
@@ -345,8 +347,9 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked`, que las
   tiene `p_type`: filtrar en el cliente una lista ya paginada escondería fichas sin avisar; agregarlo es una migración) **ni
   faceta de marca** (la de China lee las últimas 2000 filas, un corte silencioso; el buscador ya encuentra por marca).
 - **«Cotizar»** (`dealerQuoteHref`) abre el cotizador dealer con `dealer_vehicle_id`, `title`, `dealer_price` y
-  `vehicle_type` en la URL (los nombres que ya lee `dealerPrefillFromParams`); D3 es quien los consume. Una ficha
-  **archivada** no ofrece «Cotizar».
+  `vehicle_type` en la URL (los nombres que ya lee `dealerPrefillFromParams`); el cotizador los consume (D3) y vincula la
+  ficha **sin aplicarla** al montar: lo que trae la URL no se pisa. Una ficha **archivada** no ofrece «Cotizar». Con
+  `returnTo`, guardar vuelve a la ficha de donde se salió.
 - **Sin «visitado»**: `VisitedKind` está respaldado por la base (`visited_items`); sumarle un tipo es una migración que D2
   no pide.
 

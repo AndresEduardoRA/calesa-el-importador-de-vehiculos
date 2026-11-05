@@ -44,6 +44,7 @@ export function QuoteVehiclePostButton({
     <button
       type="button"
       onClick={onClick}
+      data-testid="quote-vehicle-post-button"
       className={cn(
         'group flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
         'border-blue-300/70 bg-blue-50 hover:border-(--color-copper) hover:bg-blue-100',
@@ -64,11 +65,17 @@ export function QuoteVehiclePostButton({
       <span className="min-w-0 flex-1">
         {hasContent ? (
           <>
-            <span className="block truncate text-sm font-semibold text-(--color-ink) sm:text-base">
+            <span
+              data-testid="quote-vehicle-title"
+              className="block truncate text-sm font-semibold text-(--color-ink) sm:text-base"
+            >
               {heading}
             </span>
             {vehicleName && (
-              <span className="mt-0.5 block truncate text-xs text-(--color-ink-faint)">
+              <span
+                data-testid="quote-vehicle-name"
+                className="mt-0.5 block truncate text-xs text-(--color-ink-faint)"
+              >
                 {vehicleName}
               </span>
             )}

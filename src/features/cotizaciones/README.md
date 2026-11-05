@@ -110,8 +110,11 @@ cotizaciones/
     ├── actions.ts               #   saveDealerQuotePair, updateDealerQuotePair (RPC) y updateDealerQuote (suelta); fijan la plantilla de tarjeta
     ├── components/quote/        #   index (cotizador de la pareja, alta y edición) + advanced-dealer-config («avanzado») + dealer-total-card
     │                            #   + transport-modal / transport-rates-dealer-table (tabla de destinos con precio 20/40 pies)
-    ├── hooks/use-dealer-quote.ts
+    │                            #   + catalog-tab / catalog-picker-list / dealer-catalog-card / catalog-detail-body (el drawer «Catálogo dealer», D3)
+    ├── hooks/use-dealer-quote.ts #  estado y guardado; selectDealerVehicle / unlinkDealerVehicle y el estado de la ficha vinculada
     ├── lib/build-quote-dealer.ts #  motor puro + pareja (dealerPairRows, dealerPairUpdateArgs…) + tests dorados del Excel
+    ├── lib/dealer-vehicle-selection.ts # qué pisa elegir una ficha (dealerVehicleSelection), soltarla y el tipo que llega por la URL
+    ├── lib/dealer-save-error.ts #  el 23503 de la FK de la ficha, traducido
     ├── lib/build-quote-dealer-export-data.ts # tarjeta, grupos de pago y texto de Compartir
     ├── lib/dealer-pair-columns.ts #  qué columnas comparten las dos filas y cuáles lleva cada contenedor (espejo del SQL)
     ├── lib/dealer-pair-edit.ts  #   la pareja leída por el editor (dos filas + el token `updated_at`)
@@ -416,6 +419,10 @@ no muestra aviso); cambiar de vehículo rápido no mezcla resultados (guard
   `chinaAccess` (`china.unit.read` / `china.unit.write`, de `getChinaQuoteAccess()`): sin esa prop —las demás
   superficies del drawer: la ficha de un lead, el chat— el drawer se ve exactamente como siempre. **El wizard, `saveChinaQuote` y
   `enforce_final_quote_edit` no cambian** (la cantidad de una venta vive en `china_quote_units`, no en `quotes`; decisión #9).
+- **`@/features/catalogo`** (D3, submódulos, nunca el barrel): el drawer del cotizador dealer usa `hooks/use-dealer-vehicle-list`,
+  `queries/dealer-vehicles.client` (`fetchDealerVehicleById`, `fetchDealerVehicleDetail`), `lib/dealer-list` / `dealer-vehicle-limits` /
+  `dealer-vehicle-draft` y compone `components/dealer-vehicle-modal` (alta y edición, con sus cuatro capas contra huérfanos) y
+  `components/dealer-vehicle-card` (`dealerTypeLabel`). Es el mismo sentido que Oficina (`office-vehicles.client`): `cotizaciones → catalogo`.
 - **`@/features/live`** (solo lectura, `useLive`): modo presentación que oculta
   cifras sensibles.
 - **`@/features/leads`** (`LeadCombobox`) y **`@/features/auth`**
@@ -628,13 +635,42 @@ en 0 el valor tabla, el DP, GA/IVA/ICE y la póliza; «Cotizar de nuevo» y Edit
 sí), así que reabre con la fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa.
 `docs/DECISIONES.md`, 2026-11-04, «El tipo de vehículo de Compra dealer USA».
 
-**El vínculo con una ficha del catálogo dealer (D1, sólo datos).** `quotes.dealer_vehicle_id` (migración
+**El vínculo con una ficha del catálogo dealer (D1 los datos, D3 el cotizador).** `quotes.dealer_vehicle_id` (migración
 `20261105120000_catalogo_dealer.sql`) apunta a una ficha de `dealer_vehicles` (FK `RESTRICT`, CHECK «sólo una
 dealer lo lleva»). **No es un ancla**: `quotes_dealer_preventa_chk` sigue exigiendo las tres de siempre en `NULL`
 y la papelera no la mira. Es **columna compartida de la pareja** (`DEALER_PAIR_SHARED_COLUMNS`, justo después de
 `dealer_destination`, 43 en total): entra por `DealerLinks` → `dealerQuoteRow`, y el trigger de la pareja y
-`update_dealer_quote_pair` la exigen igual en las dos filas. **Hasta D3 la app la deja siempre en `null`**: ninguna
-pantalla cambia. Diseño: [`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md).
+`update_dealer_quote_pair` la exigen igual en las dos filas. Las sueltas también la guardan (`updateDealerQuote`).
+Diseño: [`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md).
+
+**Elegir una ficha en el cotizador (D3).** El botón `QuoteVehiclePostButton` ocupa el lugar de «Vehículo (título)» y abre el
+drawer «Catálogo dealer» (`dealer/components/quote/catalog-tab.tsx`): adentro, el título libre con su rótulo de siempre
+(una dealer sin ficha sigue teniendo dónde escribirlo), la búsqueda (3 letras como mínimo), el «+» (sólo dueño y admin), la
+lista con cursor y «Cargar más» —**el mismo hook que la pestaña Dealer de `/vehiculos`**, `useDealerVehicleList`, con la misma
+RPC y los mismos topes— y el detalle con todas las fotos y «Elegir». La ficha vinculada va **fijada arriba** (✎ para dueño y
+admin, ✕ para todos) y no se repite abajo. Lo decide una función pura, `dealerVehicleSelection` (con test):
+
+- **Elegir pisa el título y «Precio del dealer»** (el punto «sugerido» con su «al dd/mm/aaaa», hasta que se toque la celda);
+  una ficha **sin precio** no toca el precio. Soltarla (`dealerVehicleUnlink`) sólo borra el vínculo: título, precio y tipo se quedan.
+- **El tipo, en una cotización nueva**, corre la regla de la pill (`dealerVehicleTypeChange`: repone documentación y export,
+  traslada el factor DP). **Al editar una guardada no cambia solo**: debajo de las pills sale un aviso («La ficha es Moto; esta
+  cotización está como Auto Gasolina») con «Aplicar Moto» y «Dejarlo así». Un tipo que llega por la URL **sin sus montos**
+  (el «Cotizar» de una ficha) pasa por la misma regla desde los defaults (`dealerArrivingTypePatch`).
+- **Montar el cotizador nunca aplica la ficha**: con `dealer_vehicle_id` en la URL (o en la cotización que se edita) sólo la
+  **lee por id** —un pedido, con la portada embebida— para dibujar el botón; título, precio y tipo ya vienen en el prefill.
+  Un id que no es uuid se descarta al parsear; uno inexistente da «Vehículo no disponible» (con «Desvincular»); una lectura
+  que falla lo dice («No se pudo leer la ficha vinculada») y conserva el vínculo.
+- **Una ficha archivada vinculada** lleva la etiqueta «Archivada» en el botón y en su tarjeta, se conserva al guardar y en «Cotizar
+  de nuevo», y no se ofrece para elegir (la lista pide sólo activas).
+- **Lo guardado no se mueve**: título, precio y tipo son columnas de la cotización; editar la ficha después no las cambia. Lo
+  único que se lee en vivo es el nombre de la ficha bajo el título (si difiere) y la portada del botón.
+- **Quién crea y edita fichas**: dueño y admin, **según la perspectiva** (`canManageDealerCatalog`, una prop aparte de
+  `canManageCatalog`, que habilita el «+» de China y sólo pasa `/nuevo`). `/nuevo` y `/editar` la calculan igual; el asesor elige,
+  vincula y desvincula, también en `/editar`. La RLS es la que manda.
+- **El 23503** de la FK (una ficha borrada, o un id viejo) sale como «La ficha del catálogo dealer ya no existe: elegí otra o
+  desvinculala para guardar» (`dealer-save-error.ts`), en las tres rutas de guardado.
+
+**Todavía no (D4)**: las fotos de la ficha no llegan a la tarjeta del listado ni a Compartir.
 
 Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 pies, dealer 65.000, póliza
 23.000 → **109.600**; 40 pies, dealer 36.000, póliza 14.000 → **63.460**. Los fijan

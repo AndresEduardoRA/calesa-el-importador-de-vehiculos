@@ -171,7 +171,9 @@ export function DealerCatalogPickerList({
         >
           {list.mode === 'search'
             ? 'Sin coincidencias en el catálogo dealer.'
-            : 'Todavía no hay fichas en el catálogo dealer.'}
+            : list.rows.length > 0
+              ? 'No hay otras fichas en el catálogo dealer.'
+              : 'Todavía no hay fichas en el catálogo dealer.'}
         </p>
       ) : (
         <div className="space-y-2.5">
