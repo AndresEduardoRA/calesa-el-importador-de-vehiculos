@@ -878,3 +878,91 @@ describe('el tipo de vehículo de punta a punta: guardar, abrir y recotizar', ()
     })
   })
 })
+
+describe('USA → Chile: el valor tabla que cargó el asesor se guarda y vuelve', () => {
+  const inputsOf = (
+    type: DealerInputs['vehicle_type'],
+    tableValue = 48000,
+  ): DealerInputs => ({
+    ...defaultDealerInputs(PARAMS, RATES, 20),
+    vehicle_type: type,
+    dealer_price: 65000,
+    table_value: tableValue,
+  })
+  const typeCtx = {
+    depreciation: { usa: [], usa_moto: [], china: [], china_moto: [] },
+    documentationDefault: PARAMS.quote_dealer_documentation,
+    hybridExportDefaults: { 20: 1200, 40: 600 },
+  }
+
+  it('la columna sigue en 0 y el snapshot lleva el valor tabla de entrada', () => {
+    const quote = quoteOf(inputsOf('usa_chile'))
+    expect(quote.fob_or_msrp).toBe(0)
+    expect(quote.constants_snapshot).toMatchObject({ table_value_input: 48000 })
+  })
+
+  it.each(['moto', 'auto', 'hybrid'] as const)(
+    '%s: el snapshot no lleva la clave (el valor tabla ya está en la columna)',
+    (type) => {
+      expect(quoteOf(inputsOf(type)).constants_snapshot).not.toHaveProperty(
+        'table_value_input',
+      )
+    },
+  )
+
+  it('USA → Chile sin valor tabla tampoco la lleva', () => {
+    expect(
+      quoteOf(inputsOf('usa_chile', 0)).constants_snapshot,
+    ).not.toHaveProperty('table_value_input')
+  })
+
+  it('el prefill devuelve el valor tabla, y sigue sin llevar lo demás que el tipo guardó en 0', () => {
+    const params = buildDealerPrefillParams(
+      quoteOf(inputsOf('usa_chile')) as unknown as QuoteWithLinks,
+      'blue',
+    )
+    expect(params.get('table_value')).toBe('48000')
+    for (const k of [
+      'gasoline_dp_factor',
+      'ga_percent',
+      'iva_percent',
+      'ice_percent',
+      'policy_agencia',
+    ]) {
+      expect(params.has(k), k).toBe(false)
+    }
+  })
+
+  it('pasada a Auto sale como una Auto hecha desde cero con los mismos números (104.036)', () => {
+    const reopened = throughTheUrl(
+      buildDealerPrefillParams(
+        quoteOf(inputsOf('usa_chile')) as unknown as QuoteWithLinks,
+        'blue',
+      ),
+    )
+    const auto = {
+      ...reopened,
+      ...dealerVehicleTypeChange(reopened, 'auto', typeCtx),
+    }
+    const fromScratch = computeDealerQuote({
+      ...inputsOf('auto'),
+      documentation: PARAMS.quote_dealer_documentation,
+      hybrid_export_cost: null,
+    })
+    expect(computeDealerQuote(dealerInputsOf(auto, 20)).total_usd_blue).toBe(
+      fromScratch.total_usd_blue,
+    )
+  })
+
+  it('una guardada antes del arreglo (sin la clave) reabre con valor tabla 0', () => {
+    const quote = quoteOf(inputsOf('usa_chile'))
+    const { table_value_input: _gone, ...snapshot } =
+      quote.constants_snapshot as Record<string, unknown>
+    const params = buildDealerPrefillParams(
+      { ...quote, constants_snapshot: snapshot } as unknown as QuoteWithLinks,
+      'blue',
+    )
+    expect(params.has('table_value')).toBe(false)
+    expect(throughTheUrl(params).table_value).toBe(0)
+  })
+})

@@ -8238,3 +8238,63 @@ export function seedDrawerCotizarVehicle(): {
     returning id`)
   return { id, name, lot }
 }
+
+// ── «USA → Chile» reabierta (e2e/cotizacion-usa-chile-reabrir.spec.ts) ───────
+
+/** Las columnas y el snapshot de una cotización guardada, para compararlos con lo que muestra la pantalla. */
+export interface QuoteCells {
+  id: string
+  import_source: string
+  auction: number
+  fob_or_msrp: number
+  documentation: number
+  computed_policy: number | null
+  computed_tax_total: number | null
+  computed_total_usd: number
+  computed_total_usd_blue: number
+  snapshot: Record<string, unknown> | null
+}
+
+export function readQuoteCells(id: string): QuoteCells {
+  return JSON.parse(
+    psql(`
+      select row_to_json(q) from (
+        select id, import_source, auction::float8 as auction, fob_or_msrp::float8 as fob_or_msrp,
+               documentation::float8 as documentation, computed_policy::float8 as computed_policy,
+               computed_tax_total::float8 as computed_tax_total, computed_total_usd::float8 as computed_total_usd,
+               computed_total_usd_blue::float8 as computed_total_usd_blue, constants_snapshot as snapshot
+          from quotes where id = '${id}'
+      ) q
+    `),
+  ) as QuoteCells
+}
+
+/** Borra cotizaciones por id (y la otra mitad de su pareja dealer, si la tienen) con su rastro de auditoría. */
+export function deleteQuotesById(ids: readonly string[]): void {
+  if (ids.length === 0) {
+    return
+  }
+  const list = ids.map((i) => `'${i}'`).join(',')
+  const scope = `id in (${list}) or dealer_pair_id in (select dealer_pair_id from quotes where id in (${list}) and dealer_pair_id is not null)`
+  psql(`
+    delete from audit_logs where target_id in (select id from quotes where ${scope});
+    delete from quotes where ${scope};
+  `)
+}
+
+/**
+ * Deja una cotización como la guardaba el código ANTERIOR al arreglo: sin `table_value_input` en el snapshot.
+ * Una sola sentencia por título/id: el trigger diferido de la pareja dealer compara el snapshot al commit.
+ */
+export function stripTableValueInput(
+  where: { id: string } | { title: string },
+): void {
+  const cond =
+    'id' in where
+      ? `id = '${where.id}'`
+      : `title = '${where.title.replace(/'/g, "''")}'`
+  psql(`
+    update quotes set constants_snapshot = constants_snapshot - 'table_value_input'
+     where ${cond};
+  `)
+}
