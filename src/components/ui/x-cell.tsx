@@ -47,6 +47,8 @@ export interface XCellProps {
    * un banner — y desaparece en cuanto el asesor toca la celda.
    */
   suggested?: boolean
+  /** El texto del punto «sugerido» (por defecto, el del vehículo vinculado). */
+  suggestedHint?: string
   /** Modo Live: los montos en USD se muestran sin el símbolo de moneda. */
   live?: boolean
   /**
@@ -235,6 +237,7 @@ export function XCell({
   onRevertFormula,
   disabledReason,
   suggested,
+  suggestedHint = 'Sugerido según el vehículo vinculado — se puede cambiar',
   live = false,
   decimals = 0,
   settingsSlot,
@@ -338,7 +341,7 @@ export function XCell({
       {/* Punto discreto: el valor vino de una sugerencia, no de un clic. */}
       {suggested && !editing && (
         <span
-          title="Sugerido según el vehículo vinculado — se puede cambiar"
+          title={suggestedHint}
           className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-(--color-copper) ring-2 ring-(--color-surface)"
         />
       )}

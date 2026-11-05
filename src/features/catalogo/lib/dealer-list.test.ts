@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   appendDealerPage,
+  dealerRowOf,
   dealerSearchState,
   nextPageLimit,
   renderCapReached,
@@ -10,7 +11,10 @@ import {
   DEALER_VEHICLES_PAGE_SIZE,
   DEALER_VEHICLES_RENDER_CAP,
 } from '@/features/catalogo/lib/dealer-vehicle-limits'
-import type { DealerVehicleRow } from '@/features/catalogo/types'
+import type {
+  DealerVehicleDetail,
+  DealerVehicleRow,
+} from '@/features/catalogo/types'
 
 function row(n: number): DealerVehicleRow {
   return {
@@ -80,5 +84,32 @@ describe('renderCapReached', () => {
     expect(renderCapReached(DEALER_VEHICLES_RENDER_CAP, true)).toBe(true)
     expect(renderCapReached(DEALER_VEHICLES_RENDER_CAP, false)).toBe(false)
     expect(renderCapReached(DEALER_VEHICLES_RENDER_CAP - 1, true)).toBe(false)
+  })
+})
+
+describe('dealerRowOf', () => {
+  it('la ficha entera como una fila de la lista, con la primera foto de portada', () => {
+    const base = row(1)
+    const detail = {
+      vehicle: {
+        ...base,
+        dealer_price_usd: 21500,
+        dealer_price_at: '2026-11-04',
+        color: 'Rojo',
+        vin: 'ABC',
+      },
+      images: [
+        { id: 'a', url: 'https://x/a.webp', sort_order: 0 },
+        { id: 'b', url: 'https://x/b.webp', sort_order: 1 },
+      ],
+      creatorName: 'Ana',
+    } as unknown as DealerVehicleDetail
+    expect(dealerRowOf(detail)).toEqual({
+      ...base,
+      dealer_price_usd: 21500,
+      dealer_price_at: '2026-11-04',
+      cover_url: 'https://x/a.webp',
+    })
+    expect(dealerRowOf({ ...detail, images: [] }).cover_url).toBeNull()
   })
 })

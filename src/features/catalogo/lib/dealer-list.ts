@@ -4,7 +4,10 @@ import {
   DEALER_VEHICLES_PAGE_SIZE,
   DEALER_VEHICLES_RENDER_CAP,
 } from '@/features/catalogo/lib/dealer-vehicle-limits'
-import type { DealerVehicleRow } from '@/features/catalogo/types'
+import type {
+  DealerVehicleDetail,
+  DealerVehicleRow,
+} from '@/features/catalogo/types'
 
 /**
  * La lógica pura de «Cargar más» de la lista dealer: cuánto pedir, cómo sumar la
@@ -61,4 +64,27 @@ export function appendDealerPage(
 /** Hay más fichas pero ya se dibujó el tope: el botón pasa a «afiná la búsqueda». */
 export function renderCapReached(loaded: number, hasMore: boolean): boolean {
   return hasMore && loaded >= DEALER_VEHICLES_RENDER_CAP
+}
+
+/**
+ * La ficha entera vista como una fila de la lista (con la portada = la primera foto):
+ * lo que el cotizador necesita para elegir una ficha que abrió en el detalle, sin
+ * volver a pedirla.
+ */
+export function dealerRowOf(detail: DealerVehicleDetail): DealerVehicleRow {
+  const v = detail.vehicle
+  return {
+    id: v.id,
+    title: v.title,
+    brand: v.brand,
+    model: v.model,
+    year: v.year,
+    vehicle_type: v.vehicle_type,
+    dealer_price_usd: v.dealer_price_usd,
+    dealer_price_at: v.dealer_price_at,
+    dealer_name: v.dealer_name,
+    is_active: v.is_active,
+    created_at: v.created_at,
+    cover_url: detail.images[0]?.url ?? null,
+  }
 }

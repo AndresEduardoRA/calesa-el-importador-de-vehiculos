@@ -385,6 +385,9 @@ export function useDealerQuote({
     }
   }, [typeOffer, setVehicleType])
 
+  /** «Ahora no» del aviso de tipo: la cotización queda con el tipo que tenía. */
+  const dismissTypeOffer = useCallback(() => setTypeOffer(null), [])
+
   /** Tocar la celda «Precio del dealer» apaga el punto «sugerido». */
   const setDealerPrice = useCallback(
     (v: number) => {
@@ -539,6 +542,7 @@ export function useDealerQuote({
     selectDealerVehicle,
     unlinkDealerVehicle,
     applyTypeOffer,
+    dismissTypeOffer,
     setDealerPrice,
     refreshSelectedVehicle,
     computed,

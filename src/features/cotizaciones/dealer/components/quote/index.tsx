@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   CircleHelp,
   Eye,
@@ -26,7 +27,7 @@ import {
 } from '@/features/cotizaciones/components/quote-config-header'
 import { QuoteSectionButton } from '@/features/cotizaciones/components/quote-section-button'
 import { QuoteClientTab } from '@/features/cotizaciones/components/quote-client-tab'
-import { QuoteTitleField } from '@/features/cotizaciones/components/quote-title-field'
+import { QuoteVehiclePostButton } from '@/features/cotizaciones/components/quote-vehicle-post-button'
 import {
   DEALER_POLICY_COPY,
   POLICY_MANUAL_DISABLED_REASON,
@@ -37,6 +38,8 @@ import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import { solvePurchaseFromPoliza } from '@/features/cotizaciones/lib/poliza'
 import { DEALER_PRELIMINARY_ONLY } from '@/features/cotizaciones/lib/quote-validation'
 import { resolveDepreciationTable } from '@/features/cotizaciones/depreciation'
+import { unavailableLinkedVehicleLabel } from '@/features/cotizaciones/lib/linked-vehicle-placeholder'
+import { dealerTypeOfferLabel } from '@/features/cotizaciones/dealer/lib/dealer-vehicle-selection'
 import {
   quoteExchangeLabels,
   rateForMode,
@@ -60,6 +63,11 @@ import {
   dealerContainerVehiclesLabel,
 } from '@/features/cotizaciones/dealer/components/quote/dealer-total-card'
 import { DealerTransportModal } from '@/features/cotizaciones/dealer/components/quote/transport-modal'
+import { DealerCatalogTab } from '@/features/cotizaciones/dealer/components/quote/catalog-tab'
+import { DealerVehicleModal } from '@/features/catalogo/components/dealer-vehicle-modal'
+import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
+import { fetchDealerVehicleDetail } from '@/features/catalogo/queries/dealer-vehicles.client'
+import type { DealerVehicleDetail } from '@/features/catalogo/types'
 import type { AppSettings } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
@@ -85,9 +93,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 /**
  * Cotizador Compra dealer USA (`import_source = 'dealer'`): un vehículo que se
- * compra directo a un dealer en EE. UU. Sin vehículo vinculado —el título es
- * lo único que lo identifica— y sólo preventa: cuando se compra, se crea el
- * vehículo USA y la final se cotiza ahí.
+ * compra directo a un dealer en EE. UU. Sin vehículo de inventario y sólo
+ * preventa: cuando se compra, se crea el vehículo USA y la final se cotiza ahí.
+ * Lo identifica el título, que se elige de una ficha del catálogo dealer (el botón
+ * de arriba abre el drawer: elegir pisa título y «Precio del dealer», vincula la
+ * ficha y propone su tipo) o se escribe a mano, dentro del mismo drawer.
  *
  * Misma estructura que el cotizador USA en desktop (dos columnas, impuestos a
  * todo el ancho y «avanzado» debajo): a la izquierda tipos de cambio, valor
@@ -121,6 +131,7 @@ export function DealerQuote({
   showBob,
   onShowBobChange,
   editQuoteId,
+  canManageDealerCatalog = false,
 }: {
   settings: AppSettings
   formula: DealerFormulaParams
@@ -137,6 +148,8 @@ export function DealerQuote({
   onExchangeModeChange: (m: ExchangeMode) => void
   showBob: boolean
   onShowBobChange: (v: boolean) => void
+  /** Dueño y admin (por rol, según la perspectiva): crean y editan fichas desde el drawer. */
+  canManageDealerCatalog?: boolean
 }) {
   const live = useLive()
   const { depreciation, canEdit } = useQuoteDefaults()
@@ -152,6 +165,17 @@ export function DealerQuote({
     resetAdvanced,
     setContainer,
     setVehicleType,
+    selectedVehicle,
+    linkedVehicleHidden,
+    linkedVehicleFailed,
+    priceSuggested,
+    typeOffer,
+    selectDealerVehicle,
+    unlinkDealerVehicle,
+    applyTypeOffer,
+    dismissTypeOffer,
+    setDealerPrice,
+    refreshSelectedVehicle,
     containerDefaults,
     computed,
     computedByContainer,
@@ -183,6 +207,30 @@ export function DealerQuote({
   const [showPreview, setShowPreview] = useState(false)
 
   const [clientOpen, setClientOpen] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(false)
+  // El modal de alta y edición de fichas (dueño y admin), sobre el drawer.
+  const [vehicleModal, setVehicleModal] = useState<{
+    open: boolean
+    detail: DealerVehicleDetail | null
+  }>({ open: false, detail: null })
+  const [catalogRefreshToken, setCatalogRefreshToken] = useState(0)
+
+  /** El ✎ de la ficha vinculada: la lee entera (con todas sus fotos) y abre el editor. */
+  async function editSelectedVehicle() {
+    if (!selectedVehicle) {
+      return
+    }
+    try {
+      const detail = await fetchDealerVehicleDetail(selectedVehicle.id)
+      if (!detail) {
+        toast.error('Esa ficha ya no existe.')
+        return
+      }
+      setVehicleModal({ open: true, detail })
+    } catch {
+      toast.error('No se pudo abrir la ficha para editarla.')
+    }
+  }
   const [taxHelpOpen, setTaxHelpOpen] = useState(false)
   const [transportHelpOpen, setTransportHelpOpen] = useState(false)
   const [depreciationHelpOpen, setDepreciationHelpOpen] = useState(false)
@@ -351,11 +399,29 @@ export function DealerQuote({
       </div>
 
       <div className="card space-y-3 p-5">
-        <QuoteTitleField
+        {/* El botón en el lugar del título: abre el drawer con el catálogo dealer
+            (elegir, crear, desvincular) y, adentro, el título libre de siempre. */}
+        <QuoteVehiclePostButton
           title={state.title}
-          onTitleChange={(t) => update({ title: t })}
-          label="Vehículo (título)"
-          placeholder="Ej.: Toyota RAV4 Hybrid 2024 · dealer de Miami"
+          vehicleName={
+            selectedVehicle
+              ? selectedVehicle.title !== state.title.trim()
+                ? selectedVehicle.title
+                : undefined
+              : linkedVehicleHidden
+                ? unavailableLinkedVehicleLabel(false)
+                : linkedVehicleFailed
+                  ? 'No se pudo leer la ficha vinculada'
+                  : undefined
+          }
+          imageUrl={selectedVehicle?.cover_url}
+          tag={
+            selectedVehicle && !selectedVehicle.is_active
+              ? 'Archivada'
+              : undefined
+          }
+          placeholder="Selecciona del catálogo dealer"
+          onClick={() => setCatalogOpen(true)}
         />
 
         {looseContainer === null ? (
@@ -502,9 +568,24 @@ export function DealerQuote({
             <XCell
               label="Precio del dealer"
               value={state.dealer_price}
-              onChange={(v) => update({ dealer_price: v })}
+              onChange={setDealerPrice}
               color="green"
+              suggested={priceSuggested}
+              suggestedHint={
+                selectedVehicle?.dealer_price_at
+                  ? `Sugerido por la ficha vinculada, al ${fmtDealerPriceDate(selectedVehicle.dealer_price_at)} — se puede cambiar`
+                  : 'Sugerido por la ficha vinculada — se puede cambiar'
+              }
             />
+            {priceSuggested && selectedVehicle?.dealer_price_at && (
+              <p
+                data-testid="dealer-price-suggested"
+                className="-mt-2 text-xs text-(--color-ink-faint)"
+              >
+                Sugerido por la ficha · al{' '}
+                {fmtDealerPriceDate(selectedVehicle.dealer_price_at)}
+              </p>
+            )}
 
             <XCell
               label="Fee / tax del dealer"
@@ -572,6 +653,36 @@ export function DealerQuote({
               value={state.vehicle_type}
               onChange={setVehicleType}
             />
+            {/* Editando una guardada, el tipo de la ficha no se aplica solo: repondría
+                documentación y export de una cotización que un cliente ya vio. */}
+            {typeOffer !== null && (
+              <div
+                role="status"
+                data-testid="dealer-type-offer"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-(--color-copper)/40 bg-(--color-copper)/5 px-3 py-2 text-sm"
+              >
+                <span>
+                  La ficha es {dealerTypeOfferLabel(typeOffer)}; esta cotización
+                  está como {dealerTypeOfferLabel(state.vehicle_type)}.
+                </span>
+                <span className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={applyTypeOffer}
+                    className="btn btn-copper btn-sm"
+                  >
+                    Aplicar {dealerTypeOfferLabel(typeOffer)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={dismissTypeOffer}
+                    className="btn btn-ghost btn-sm"
+                  >
+                    Dejarlo así
+                  </button>
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* En la pareja, Grúa va sola y a todo el ancho: el transporte (dos
@@ -870,6 +981,42 @@ export function DealerQuote({
           )}
         </div>
       </Modal>
+
+      <Drawer
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        title="Catálogo dealer"
+        size="lg"
+      >
+        <DealerCatalogTab
+          title={state.title}
+          onTitleChange={(t) => update({ title: t })}
+          selectedVehicle={selectedVehicle}
+          linkedVehicleHidden={linkedVehicleHidden}
+          linkedVehicleFailed={linkedVehicleFailed}
+          onSelect={selectDealerVehicle}
+          onUnlink={unlinkDealerVehicle}
+          canManageCatalog={canManageDealerCatalog}
+          refreshToken={catalogRefreshToken}
+          onCreate={() => setVehicleModal({ open: true, detail: null })}
+          onEditSelected={() => void editSelectedVehicle()}
+        />
+      </Drawer>
+
+      {/* Alta y edición de fichas (dueño y admin): una ficha nueva NO se elige sola
+          (aparece arriba de la lista y se elige con un clic); una editada refresca
+          el botón sin tocar el título ni el precio de la cotización (§4.6). */}
+      {canManageDealerCatalog && vehicleModal.open && (
+        <DealerVehicleModal
+          key={vehicleModal.detail?.vehicle.id ?? 'new'}
+          detail={vehicleModal.detail}
+          onClose={() => setVehicleModal({ open: false, detail: null })}
+          onSaved={(id) => {
+            setCatalogRefreshToken((t) => t + 1)
+            refreshSelectedVehicle(id)
+          }}
+        />
+      )}
 
       <Drawer
         open={clientOpen}

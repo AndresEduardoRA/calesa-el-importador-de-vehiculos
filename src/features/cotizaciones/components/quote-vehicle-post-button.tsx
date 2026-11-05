@@ -14,7 +14,9 @@ import { cn } from '@/lib/utils'
  * tiene una cotización entregada) visible sin abrir el modal. `quotedCount`
  * es informativo (no alerta): "ya cotizado" con preventas/finales de
  * cualquier asesor, sin que ninguna sea la entregada — si `warning` está
- * prendido, manda ese (la entregada es lo más importante de saber).
+ * prendido, manda ese (la entregada es lo más importante de saber). `tag` es una
+ * píldora neutra a la derecha para un estado del vínculo que no es ninguno de los
+ * dos (la ficha dealer «Archivada»).
  */
 export function QuoteVehiclePostButton({
   title,
@@ -22,6 +24,7 @@ export function QuoteVehiclePostButton({
   imageUrl,
   warning = false,
   quotedCount = 0,
+  tag,
   placeholder = 'Selecciona o crea un vehículo',
   onClick,
 }: {
@@ -30,6 +33,7 @@ export function QuoteVehiclePostButton({
   imageUrl?: string | null | undefined
   warning?: boolean
   quotedCount?: number
+  tag?: string | undefined
   placeholder?: string
   onClick: () => void
 }) {
@@ -95,6 +99,15 @@ export function QuoteVehiclePostButton({
             Cotizado{quotedCount > 1 ? ` (${quotedCount})` : ''}
           </span>
         )
+      )}
+
+      {tag && (
+        <span
+          className="badge shrink-0 text-[11px]"
+          data-testid="quote-vehicle-tag"
+        >
+          {tag}
+        </span>
       )}
 
       <ChevronRight
