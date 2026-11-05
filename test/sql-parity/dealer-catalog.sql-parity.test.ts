@@ -106,8 +106,12 @@ describe('permisos: el mecanismo de catalog_vehicles, por rol y sin clave (P2)',
       const p = sqlPolicy(china)
       expect(unwrapRole(p.using)).toContain(ROLE_PREDICATE)
       expect(unwrapRole(p.withCheck)).toContain(ROLE_PREDICATE)
-      // …y la de China NO mira el bloqueo: lo que dealer suma.
-      expect(p.using).not.toContain('is_blocked')
+      // …y desde 20261105130000_catalogo_bloqueo.sql la de China también mira el bloqueo, con el mismo NOT COALESCE que
+      // dealer (catalog-blocked.sql-parity.test.ts lo mide para China y Oficina).
+      for (const text of [p.using, p.withCheck]) {
+        expect(text).toContain(NOT_BLOCKED)
+        expect(text).toContain('is_blocked')
+      }
     }
   })
 
@@ -194,7 +198,7 @@ describe('permisos: lo que mide la sonda con cada actor', () => {
     })
   })
 
-  it('un admin bloqueado no escribe aunque get_my_role() siga diciendo «admin»: lo que China no cubre y dealer sí', () => {
+  it('un admin bloqueado no escribe aunque get_my_role() siga diciendo «admin»: lo frena el NOT is_blocked de la política', () => {
     expect(probe.rls['adminBlocked/dealer_vehicles/insert']?.sqlstate).toBe(
       '42501',
     )

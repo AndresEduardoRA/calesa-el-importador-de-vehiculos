@@ -38,6 +38,7 @@ import type { FlowTransportProbeSnapshot } from './flow-transport-probe'
 import type { PartItemTransportProbeSnapshot } from './part-item-transport-probe'
 import type { DealerPairProbeSnapshot } from './dealer-pair-probe'
 import type { DealerCatalogProbeSnapshot } from './dealer-catalog-probe'
+import type { CatalogBlockedProbeSnapshot } from './catalog-blocked-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
@@ -380,6 +381,8 @@ export interface SchemaSnapshot {
   dealerPairProbe: DealerPairProbeSnapshot
   /** El catálogo de vehículos de Compra dealer USA (D1): RLS por rol, storage, fecha del precio, tope de fotos, pareja con ficha, RPC con cursor y refcount. */
   dealerCatalogProbe: DealerCatalogProbeSnapshot
+  /** El bloqueo en el catálogo China y Oficina: un admin o dueño bloqueado no escribe tablas ni buckets; lecturas y vitrina sin cambios. */
+  catalogBlockedProbe: CatalogBlockedProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -737,6 +740,11 @@ export function dealerPairProbe(): DealerPairProbeSnapshot {
 /** El catálogo de vehículos de Compra dealer USA, por comportamiento. */
 export function dealerCatalogProbe(): DealerCatalogProbeSnapshot {
   return loadSnapshot().dealerCatalogProbe
+}
+
+/** El bloqueo en el catálogo China y Oficina, por comportamiento. */
+export function catalogBlockedProbe(): CatalogBlockedProbeSnapshot {
+  return loadSnapshot().catalogBlockedProbe
 }
 
 /** T1: la oferta de transporte de un flujo, por comportamiento. */

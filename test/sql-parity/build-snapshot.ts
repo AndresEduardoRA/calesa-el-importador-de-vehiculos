@@ -142,6 +142,10 @@ import {
   dealerCatalogProbeSql,
   parseDealerCatalogProbe,
 } from './dealer-catalog-probe'
+import {
+  catalogBlockedProbeSql,
+  parseCatalogBlockedProbe,
+} from './catalog-blocked-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -945,6 +949,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // El catálogo de vehículos dealer (docs/catalogo-dealer.md, D1): RLS por rol (dueño y admin escriben; asesor, bloqueados
     // y anon no), storage, la fecha del precio, el tope de fotos, la ficha en la pareja, la RPC con cursor y el refcount.
     dealerCatalogProbe: parseDealerCatalogProbe(psql(dealerCatalogProbeSql())),
+    // El bloqueo en el catálogo China y Oficina (DECISIONES 2026-11-05): un admin o dueño bloqueado no escribe las seis tablas
+    // ni los tres buckets; el asesor y anon siguen como antes, y la vitrina lee lo mismo.
+    catalogBlockedProbe: parseCatalogBlockedProbe(
+      psql(catalogBlockedProbeSql()),
+    ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

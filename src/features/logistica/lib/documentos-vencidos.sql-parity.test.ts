@@ -202,7 +202,7 @@ describe('la migración', () => {
     // confirmar pagos (payments-confirmation.sql-parity.test.ts) sólo agrega un trigger sobre esa tabla, y la del
     // aviso sin fecha (aviso-vencimientos-sin-fecha.sql-parity.test.ts) sólo agrega una cláusula a notify_document_expiry,
     // y la de la auditoría de la purga (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one,
-    // y la última (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones, y la última (catalogo-dealer.sql-parity.test.ts, 20261105120000) sólo agrega las tablas del catálogo dealer, su bucket, una columna de quotes y la RPC de la lista: ninguna toca la papelera ni estas funciones.
+    // y la última (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones, y la última (catalogo-dealer.sql-parity.test.ts, 20261105120000) sólo agrega las tablas del catálogo dealer, su bucket, una columna de quotes y la RPC de la lista, y la de después (catalog-blocked.sql-parity.test.ts, 20261105130000) sólo suma el bloqueo a las políticas de escritura del catálogo China y Oficina con ALTER POLICY: ninguna toca la papelera ni estas funciones.
     expect(files.slice(at + 1)).toEqual([
       ...PASO_5,
       AVISO_VENCIDOS,
@@ -226,6 +226,7 @@ describe('la migración', () => {
       '20261104130000_dealer_pareja_listado.sql',
       '20261104140000_contenedor_en_pies.sql',
       '20261105120000_catalogo_dealer.sql',
+      '20261105130000_catalogo_bloqueo.sql',
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

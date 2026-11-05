@@ -271,7 +271,7 @@ begin
   end if;
 
   -- Un admin bloqueado: lo bloquea la sonda (como postgres, dentro del rollback). get_my_role() sigue diciendo «admin»: lo que
-  -- lo frena es el NOT is_blocked de las políticas dealer, que las de China no tienen.
+  -- lo frena es el NOT is_blocked de las políticas dealer (desde 20261105130000 también el de las de China y Oficina).
   update public.profiles set is_blocked = true where id = v_admin2;
 
   -- Sin esto el trigger diferido de la pareja no correría antes del ROLLBACK.

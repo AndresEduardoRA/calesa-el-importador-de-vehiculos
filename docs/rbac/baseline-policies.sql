@@ -191,8 +191,12 @@ CREATE POLICY "catalog_categories: admin/owner gestionar"
   AS PERMISSIVE
   FOR ALL
   TO authenticated
-  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
-  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY "catalog_categories: leer autenticado"
   ON public.catalog_categories
@@ -206,8 +210,12 @@ CREATE POLICY "catalog_vehicle_files: admin/owner gestionar"
   AS PERMISSIVE
   FOR ALL
   TO authenticated
-  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
-  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY "catalog_vehicle_files: leer autenticado"
   ON public.catalog_vehicle_files
@@ -221,8 +229,12 @@ CREATE POLICY "catalog_vehicle_images: admin/owner gestionar"
   AS PERMISSIVE
   FOR ALL
   TO authenticated
-  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
-  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY "catalog_vehicle_images: leer autenticado"
   ON public.catalog_vehicle_images
@@ -236,8 +248,12 @@ CREATE POLICY "catalog_vehicles: admin/owner gestionar"
   AS PERMISSIVE
   FOR ALL
   TO authenticated
-  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
-  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY "catalog_vehicles: fuera de la papelera"
   ON public.catalog_vehicles
@@ -1199,8 +1215,12 @@ CREATE POLICY "office_vehicle_images: admin/owner gestionar"
   AS PERMISSIVE
   FOR ALL
   TO authenticated
-  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
-  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY "office_vehicle_images: leer autenticado"
   ON public.office_vehicle_images
@@ -1214,8 +1234,12 @@ CREATE POLICY "office_vehicles: admin/owner gestionar"
   AS PERMISSIVE
   FOR ALL
   TO authenticated
-  USING ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])))
-  WITH CHECK ((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])));
+  USING (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY "office_vehicles: fuera de la papelera"
   ON public.office_vehicles
@@ -3066,28 +3090,36 @@ CREATE POLICY catalog_delete_admin
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_delete_admin_owner
   ON storage.objects
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_files_delete_admin_owner
   ON storage.objects
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_files_insert_admin_owner
   ON storage.objects
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  WITH CHECK (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_files_select_auth
   ON storage.objects
@@ -3101,22 +3133,30 @@ CREATE POLICY catalog_files_update_admin_owner
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
-  WITH CHECK (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_insert_admin
   ON storage.objects
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  WITH CHECK (((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_insert_admin_owner
   ON storage.objects
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_read_public
   ON storage.objects
@@ -3137,15 +3177,21 @@ CREATE POLICY catalog_update_admin
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY catalog_update_admin_owner
   ON storage.objects
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
-  WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY dealer_delete_writer
   ON storage.objects
@@ -3179,14 +3225,18 @@ CREATE POLICY office_delete_admin_owner
   AS PERMISSIVE
   FOR DELETE
   TO authenticated
-  USING (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY office_insert_admin_owner
   ON storage.objects
   AS PERMISSIVE
   FOR INSERT
   TO authenticated
-  WITH CHECK (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  WITH CHECK (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY office_select_public
   ON storage.objects
@@ -3200,8 +3250,12 @@ CREATE POLICY office_update_admin_owner
   AS PERMISSIVE
   FOR UPDATE
   TO authenticated
-  USING (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))))
-  WITH CHECK (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))));
+  USING (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))))
+  WITH CHECK (((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked
+   FROM profiles p
+  WHERE (p.id = auth.uid())), true))));
 
 CREATE POLICY quote_files_delete_admin
   ON storage.objects

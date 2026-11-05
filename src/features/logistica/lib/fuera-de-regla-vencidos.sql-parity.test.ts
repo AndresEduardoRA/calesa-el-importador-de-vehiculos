@@ -81,15 +81,15 @@ describe('la migración', () => {
     // (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones.
     // Y 20261009120000_web_revalidate_profiles.sql (trigger de profiles), 20261010120000_whatsapp_unificado.sql (sólo datos)
     // y 20261030120000_compra_directa_usa.sql (quotes, fórmulas y presentación de Compra directa USA; nada de logística ni papelera) y 20261030130000_tarjeta_compra_directa_usa.sql (su plantilla de tarjeta) y 20261030140000_tarjeta_compra_directa_usa_v2.sql (su v2: sólo filas de quote_card_template_versions) y 20261030150000_clave_origen_vehiculos.sql (la clave de origen de vehicles: columna, trigger e índice; no toca la papelera ni la logística) y 20261030160000_precio_publico_por_lotes.sql (apply_vehicle_public_prices y los índices parciales por id: escribe sólo las seis columnas del precio público de filas vivas) y 20261030170000_facetas_filtro_vehiculos.sql (vehicle_filter_facets, INVOKER, y tres índices parciales de vehicles: sólo lee valores distintos de filas vivas) y 20261031120000_papelera_en_el_cotizador.sql (P4: vehicle_trash_lookup, DEFINER de sólo lectura, dos índices parciales de vehicles y trash_restore_preview redefinida —sólo lectura: el listado repetido bloquea y dice qué vuelve—; no toca la purga, la auditoría ni la logística) y 20261031130000_mensaje_preventa_compra_dealer.sql (convert_quote_to_sale con un solo mensaje cambiado: no toca la papelera ni la logística) y 20261031140000_transporte_dealer_tarifas.sql (agrega price_20/price_40 a transport_rates y la ruta dealer; no toca la papelera ni la logística) y 20261104120000_dealer_pareja.sql (la pareja 20/40 de Compra dealer USA: dos columnas de quotes, su chequeo diferido y la RPC; redefine quotes_set_updated_at —que sigue nombrando las tres columnas de la papelera—, delete_quote y set_quote_status; no toca la purga, la auditoría ni la logística) y 20261104130000_dealer_pareja_listado.sql (el índice del orden de /cotizaciones sobre quotes y un REVOKE de la función de trigger de la pareja; no toca la purga, la auditoría ni la logística) y 20261104140000_contenedor_en_pies.sql (el contenedor dealer en «pies»: reemplaza texto en filas de quote_card_template_versions y quote_formula_versions y redefine delete_quote con dos mensajes cambiados; no toca la purga, la auditoría ni la logística) cierran la lista.
-    expect(files.at(-16)).toBe('20261008220000_cerrar_purga_directa.sql')
-    expect(files.at(-17)).toBe('20261008210000_papelera_auditoria_notas.sql')
-    expect(files.at(-18)).toBe(
+    expect(files.at(-17)).toBe('20261008220000_cerrar_purga_directa.sql')
+    expect(files.at(-18)).toBe('20261008210000_papelera_auditoria_notas.sql')
+    expect(files.at(-19)).toBe(
       '20261008200000_aviso_vencimientos_sin_fecha.sql',
     )
-    expect(files.at(-19)).toBe('20261008190000_pagos_confirmacion.sql')
-    expect(files.at(-20)).toBe('20261008180000_pagos_admin.sql')
-    expect(files.at(-21)).toBe(FILE)
-    expect(files.at(-22)).toBe(PASO_5)
+    expect(files.at(-20)).toBe('20261008190000_pagos_confirmacion.sql')
+    expect(files.at(-21)).toBe('20261008180000_pagos_admin.sql')
+    expect(files.at(-22)).toBe(FILE)
+    expect(files.at(-23)).toBe(PASO_5)
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)

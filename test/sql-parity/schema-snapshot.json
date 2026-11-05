@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:a5b10c09793450fcf4b518180432b1ff78d207f25bd9a7b91cd1ba2d95ec12bd",
+  "migrationsDigest": "sha256:f69382c289d0e6da358bab9e825d820dea5caec39a11c2a4ffc5333281106220",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -33,7 +33,8 @@
     "20261104120000_dealer_pareja.sql",
     "20261104130000_dealer_pareja_listado.sql",
     "20261104140000_contenedor_en_pies.sql",
-    "20261105120000_catalogo_dealer.sql"
+    "20261105120000_catalogo_dealer.sql",
+    "20261105130000_catalogo_bloqueo.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -1769,9 +1770,9 @@
     "catalog_vehicle_images: admin/owner gestionar": {
       "roles": ["authenticated"],
       "table": "catalog_vehicle_images",
-      "using": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
       "command": "ALL",
-      "withCheck": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
       "permissive": "PERMISSIVE"
     },
     "catalog_vehicle_images: leer autenticado": {
@@ -1785,9 +1786,9 @@
     "catalog_vehicles: admin/owner gestionar": {
       "roles": ["authenticated"],
       "table": "catalog_vehicles",
-      "using": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
       "command": "ALL",
-      "withCheck": "(get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role]))",
+      "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
       "permissive": "PERMISSIVE"
     },
     "catalog_vehicles: fuera de la papelera": {
@@ -34282,6 +34283,1742 @@
       },
       "advisorBlocked/update": {
         "rows": 0,
+        "message": null,
+        "sqlstate": null
+      }
+    }
+  },
+  "catalogBlockedProbe": {
+    "rls": {
+      "anon/office_vehicles/delete": {
+        "rows": null,
+        "message": "permission denied for table office_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicles/insert": {
+        "rows": null,
+        "message": "permission denied for table office_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicles/select": {
+        "rows": null,
+        "message": "permission denied for table office_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicles/update": {
+        "rows": null,
+        "message": "permission denied for table office_vehicles",
+        "sqlstate": "42501"
+      },
+      "admin/office_vehicles/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicles/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicles/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog_vehicles/delete": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicles/insert": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicles/select": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicles",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicles/update": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicles",
+        "sqlstate": "42501"
+      },
+      "owner/office_vehicles/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicles/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicles/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicles/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicles/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicles/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicles/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicles/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicles/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "advisor/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog_categories/delete": {
+        "rows": null,
+        "message": "permission denied for table catalog_categories",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_categories/insert": {
+        "rows": null,
+        "message": "permission denied for table catalog_categories",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_categories/select": {
+        "rows": null,
+        "message": "permission denied for table catalog_categories",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_categories/update": {
+        "rows": null,
+        "message": "permission denied for table catalog_categories",
+        "sqlstate": "42501"
+      },
+      "admin/catalog_categories/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_categories/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_categories/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "advisor/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_categories/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_categories/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_categories/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_categories/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_categories/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_categories\"",
+        "sqlstate": "42501"
+      },
+      "advisor/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_categories/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog_vehicle_files/delete": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_files",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicle_files/insert": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_files",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicle_files/select": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_files",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicle_files/update": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_files",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicle_images/delete": {
+        "rows": null,
+        "message": "permission denied for table office_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicle_images/insert": {
+        "rows": null,
+        "message": "permission denied for table office_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicle_images/select": {
+        "rows": null,
+        "message": "permission denied for table office_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/office_vehicle_images/update": {
+        "rows": null,
+        "message": "permission denied for table office_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_files/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_files/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_files/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicle_images/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicle_images/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office_vehicle_images/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog_vehicle_images/delete": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicle_images/insert": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicle_images/select": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "anon/catalog_vehicle_images/update": {
+        "rows": null,
+        "message": "permission denied for table catalog_vehicle_images",
+        "sqlstate": "42501"
+      },
+      "owner/catalog_vehicle_files/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_files/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_files/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicle_images/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicle_images/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office_vehicle_images/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_images/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_images/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog_vehicle_images/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_categories/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_categories/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_categories\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_categories/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_images/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_images/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog_vehicle_images/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicle_files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicle_files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_files\"",
+        "sqlstate": "42501"
+      },
+      "advisor/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicle_files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "advisor/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "advisor/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/office_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_categories/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_categories/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_categories\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_categories/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicles/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicles/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicles\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/catalog_vehicles/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicles/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicle_files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicle_files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_files\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicle_files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_categories/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_categories/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_categories\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_categories/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_categories/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_categories/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_categories\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/catalog_categories/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_categories/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicle_files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicle_files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_files\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicle_files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicle_files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicle_files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_files\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicle_files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicle_files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicle_files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_files\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/catalog_vehicle_files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicle_files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"office_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/office_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicle_images/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicle_images/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"catalog_vehicle_images\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/catalog_vehicle_images/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog_vehicle_images/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "facts": {
+      "getMyRole/admin": "admin",
+      "getMyRole/owner": "owner",
+      "isBlocked/admin": false,
+      "isBlocked/owner": false,
+      "getMyRole/advisor": "advisor",
+      "isBlocked/advisor": false,
+      "getMyRole/noProfile": null,
+      "isBlocked/noProfile": null,
+      "getMyRole/adminBlocked": "admin",
+      "getMyRole/ownerBlocked": "owner",
+      "isBlocked/adminBlocked": true,
+      "isBlocked/ownerBlocked": true,
+      "getMyRole/advisorBlocked": "advisor",
+      "isBlocked/advisorBlocked": true
+    },
+    "catalog": {
+      "readPolicies": {
+        "catalog_read_public": {
+          "cmd": "SELECT",
+          "roles": ["public"],
+          "table": "storage.objects",
+          "using": "(bucket_id = 'catalog'::text)",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "office_select_public": {
+          "cmd": "SELECT",
+          "roles": ["public"],
+          "table": "storage.objects",
+          "using": "(bucket_id = 'office'::text)",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_select_public": {
+          "cmd": "SELECT",
+          "roles": ["public"],
+          "table": "storage.objects",
+          "using": "(bucket_id = 'catalog'::text)",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_files_select_auth": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "(bucket_id = 'catalog-files'::text)",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "office_vehicles: leer autenticado": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "public.office_vehicles",
+          "using": "true",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_vehicles: leer autenticado": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "public.catalog_vehicles",
+          "using": "true",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_categories: leer autenticado": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "public.catalog_categories",
+          "using": "true",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "office_vehicles: fuera de la papelera": {
+          "cmd": "SELECT",
+          "roles": ["public"],
+          "table": "public.office_vehicles",
+          "using": "(deleted_at IS NULL)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "catalog_vehicles: fuera de la papelera": {
+          "cmd": "SELECT",
+          "roles": ["public"],
+          "table": "public.catalog_vehicles",
+          "using": "(deleted_at IS NULL)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
+        "catalog_vehicle_files: leer autenticado": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "public.catalog_vehicle_files",
+          "using": "true",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "office_vehicle_images: leer autenticado": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "public.office_vehicle_images",
+          "using": "true",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_vehicle_images: leer autenticado": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "table": "public.catalog_vehicle_images",
+          "using": "true",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        }
+      },
+      "writePolicies": {
+        "catalog_delete_admin": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_insert_admin": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": null,
+          "withCheck": "((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_update_admin": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'catalog'::text) AND (get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "office_delete_admin_owner": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "office_insert_admin_owner": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": null,
+          "withCheck": "((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "office_update_admin_owner": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((bucket_id = 'office'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_delete_admin_owner": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_insert_admin_owner": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": null,
+          "withCheck": "((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_update_admin_owner": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((bucket_id = 'catalog'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_files_delete_admin_owner": {
+          "cmd": "DELETE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": null,
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_files_insert_admin_owner": {
+          "cmd": "INSERT",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": null,
+          "withCheck": "((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_files_update_admin_owner": {
+          "cmd": "UPDATE",
+          "roles": ["authenticated"],
+          "table": "storage.objects",
+          "using": "((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((bucket_id = 'catalog-files'::text) AND (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "office_vehicles: admin/owner gestionar": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "table": "public.office_vehicles",
+          "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_vehicles: admin/owner gestionar": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "table": "public.catalog_vehicles",
+          "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_categories: admin/owner gestionar": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "table": "public.catalog_categories",
+          "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_vehicle_files: admin/owner gestionar": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "table": "public.catalog_vehicle_files",
+          "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "office_vehicle_images: admin/owner gestionar": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "table": "public.office_vehicle_images",
+          "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        },
+        "catalog_vehicle_images: admin/owner gestionar": {
+          "cmd": "ALL",
+          "roles": ["authenticated"],
+          "table": "public.catalog_vehicle_images",
+          "using": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "withCheck": "((get_my_role() = ANY (ARRAY['admin'::user_role, 'owner'::user_role])) AND (NOT COALESCE(( SELECT p.is_blocked\n   FROM profiles p\n  WHERE (p.id = auth.uid())), true)))",
+          "permissive": "PERMISSIVE"
+        }
+      },
+      "writePoliciesWithoutBlock": 0
+    },
+    "storage": {
+      "anon/office/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/office/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "anon/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/office/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/office/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "anon/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/office/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisor/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/office/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisor/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/office/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog-files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog-files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "anon/catalog-files/select": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "anon/catalog-files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog-files/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog-files/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "admin/catalog-files/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/office/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog-files/delete": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog-files/insert": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "owner/catalog-files/update": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/office/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog-files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog-files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisor/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisor/catalog-files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/office/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/office/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/catalog/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog-files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog-files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "noProfile/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "noProfile/catalog-files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog-files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog-files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "adminBlocked/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "adminBlocked/catalog-files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog-files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog-files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "ownerBlocked/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "ownerBlocked/catalog-files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog-files/delete": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog-files/insert": {
+        "rows": null,
+        "message": "new row violates row-level security policy for table \"objects\"",
+        "sqlstate": "42501"
+      },
+      "advisorBlocked/catalog-files/select": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "advisorBlocked/catalog-files/update": {
+        "rows": 0,
+        "message": null,
+        "sqlstate": null
+      }
+    },
+    "vitrina": {
+      "china": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "todas": {
+        "rows": 2,
+        "message": null,
+        "sqlstate": null
+      },
+      "oficina": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "chinaPhoto": {
+        "rows": 1,
+        "message": null,
+        "sqlstate": null
+      },
+      "oficinaPhoto": {
+        "rows": 1,
         "message": null,
         "sqlstate": null
       }
