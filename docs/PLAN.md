@@ -1057,7 +1057,7 @@ Tres cosas quedaron abiertas:
   del lado de `elimportador-web`; este repo sólo tiene que dejar de prometerlo (`docs/web-publica.md` ya lo marca como retirado).
   **Costo** S–M.
 
-## `e2e` / auth — el candado de auth de supabase-js: arreglo A aplicado (`93ce351e`); B (supabase-js ≥2.107 + ssr 0.12) pendiente como parte aparte
+## `e2e` / auth — el candado de auth de supabase-js: arreglo A aplicado (`93ce351e`); B (supabase-js ≥2.107 + ssr 0.12) pendiente como parte aparte, y ya sin ningún fallo conocido que curar: es higiene de dependencias
 
 **Hecho.** `createBrowserClient` pasa `auth: { lockAcquireTimeout: 5000 }` (`src/lib/supabase/client.ts`): supabase-js
 2.106.1 reenviaba `undefined` y pisaba el default de auth-js, así que un candado retenido por otra pestaña dejaba la app
@@ -1066,8 +1066,9 @@ sin cargar para siempre. Ahora se roba a los 5 s. Prueba: `e2e/auth-candado.spec
 
 **Pendiente, aparte:**
 
-- **B (M):** supabase-js ≥2.107 (hoy 2.119) + `@supabase/ssr` 0.12. Desde auth-js 2.107 no hay `navigator.locks` por
-  defecto, así que desaparece la clase entera de esperas entre pestañas. Costo: 13 minors, el salto de ssr, la suite
+- **B (M), higiene de dependencias:** supabase-js ≥2.107 (hoy 2.119) + `@supabase/ssr` 0.12. Desde auth-js 2.107 no hay
+  `navigator.locks` por defecto, así que desaparece la clase entera de esperas entre pestañas. **Ya no es la cura de ningún
+  fallo conocido:** los dos intermitentes que se le atribuían eran la espera de proxy de Chromium (abajo, arreglada). Costo: 13 minors, el salto de ssr, la suite
   completa y volver a medir P1 y S4. Al hacerlo se quitan la opción y su unit test; el e2e se queda.
 - **El intermitente de `catalogo-dealer` «archivar» (`movil`, 5,3 s) y el de `cotizacion-dealer-pareja.spec.ts:915`
   (`chromium`, 2026-11-05) no eran el candado.** Son la misma causa, probada y reproducida en
@@ -1083,11 +1084,12 @@ sin cargar para siempre. Ahora se roba a los 5 s. Prueba: `e2e/auth-candado.spec
 - Sin aviso de robo en la consola: un robo sí lo deja en la traza (medido).
 - Reproducido 20/20 provocando un cambio de red y 0/20 sin provocarlo. El arreglo B no lo resuelve.
 
-No se sube la espera de las pruebas. El último e2e completo es el del bloqueo en el catálogo (2026-11-05): 541 verdes, 1 fallo
-(el de arriba), 38 omitidos, 22,5 min. El anterior, el del arreglo A: 542 verdes, 0 fallos, 38 omitidos, 21,9 min.
+No se sube la espera de las pruebas. El último e2e completo es el del arreglo de la espera de proxy (2026-11-05): 542 verdes,
+0 fallos, 38 omitidos, 22,7 min. El del bloqueo en el catálogo, que trajo el fallo de `:915`: 541 verdes, 1 fallo, 38
+omitidos, 22,5 min.
 Detalle, tablas y costos: [`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
 
-## `e2e` — Chromium frena los pedidos ~2 s tras cada cambio de red del host (proxy automático) · **causa probada, arreglo pendiente**
+## `e2e` — Chromium frena los pedidos ~2 s tras cada cambio de red del host (proxy automático) · **hecha 2026-11-05 (`951fac33`)**
 
 En esta máquina el proxy del sistema está en «automático» (`gsettings get org.gnome.system.proxy mode` → `'auto'`), y el
 Chromium de Playwright lo hereda como `auto_detect`.
@@ -1096,12 +1098,14 @@ Chromium de Playwright lo hereda como `auto_detect`.
   ese momento ningún pedido nuevo sale, a ningún host, hasta 2 s después del último cambio (`PAC_FILE_DECIDER_WAIT`). Un
   `expect` de 5 s que espera una lectura en ese momento falla.
 - **Cuánto pasa:** en la suite del 2026-11-05 hubo 16 bajas de `veth` en dos ráfagas, y una de las dos hizo fallar un test.
-- **Arreglo propuesto (F1, S):** `--proxy-server=direct://` en los `launchOptions.args` de `playwright.config.ts`, con un
-  comentario de la causa junto a los switches de GPU.
-  - Medido en un spec temporal: 0/25 con cambios de red provocados, contra 25/25 sin el switch.
+- **Hecho (F1, `951fac33`):** `--proxy-server=direct://` en los `launchOptions.args` de `playwright.config.ts`, con un
+  comentario de la causa. Lo heredan `chromium` y `movil`, y `test/playwright-config.test.ts` impide que se pierda.
+  - Mismo spec, mismo cambio de red provocado, ×20: **antes 19/20 con espera** (tabla en 2.409 ms de mediana), **después
+    0/20** (81 ms).
+  - Suite completa sobre la base recién reseteada: 542 verdes, 0 fallos, 38 omitidos, 22,7 min. Ningún test dependía del
+    proxy del sistema.
   - `--no-proxy-server` no sirve: el headless shell lo ignora para los contextos que crea Playwright.
-  - Alternativas y costos en [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md#arreglos-posibles-ninguno-aplicado).
-- **Al aplicarlo:** correr la suite completa y comprobar que nada dependía del proxy del sistema.
+  - Alternativas descartadas y detalle en [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md).
 
 ## `cotizaciones` (USA) — una cotización «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0 · **reportado, no reproducido**
 

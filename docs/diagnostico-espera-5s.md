@@ -1,6 +1,6 @@
 # Diagnóstico: la espera de 5 s de `cotizacion-dealer-pareja` y de «archivar» en los e2e
 
-**Estado (2026-11-05): causa probada y reproducida. No es el candado de auth. Arreglo propuesto, no aplicado.**
+**Estado (2026-11-05): causa probada y reproducida. No es el candado de auth. Arreglo F1 aplicado (`951fac33`).**
 
 - **La espera la pone Chromium, no la app.** El proxy de esta máquina está en «automático»: en GNOME,
   `org.gnome.system.proxy mode` vale `'auto'` y `autoconfig-url` está vacío. Chromium lo hereda como `auto_detect`. Cada
@@ -150,9 +150,9 @@ envía.
   - en la iteración 1, el `fetch` de `quote_card_template_versions` se llama a +338,5 ms del `goto`, y CDP lo ve salir a
     +2.279 ms.
 
-## Arreglos posibles (ninguno aplicado)
+## Arreglos posibles (F1 aplicado)
 
-- **F1. `--proxy-server=direct://` en los `launchOptions.args` de `playwright.config.ts`. Recomendado.**
+- **F1. `--proxy-server=direct://` en los `launchOptions.args` de `playwright.config.ts`. Aplicado en `951fac33`.**
   - Es una línea de infraestructura de tests y no toca el producto.
   - Medido: 0/25 con cambios de red provocados, contra 25/25 sin el switch.
   - Costo: ninguno visible, porque la suite no usa proxy. Si algún día un test necesita uno, se le pone el suyo con la
@@ -167,6 +167,25 @@ envía.
 - **Rechazado: subir los timeouts.** Esconde la espera en vez de quitarla, y CLAUDE.md lo prohíbe.
 - **Producto: nada que arreglar.** Un Chrome de usuario con proxy automático hace la misma pausa de 2 s cuando cambia su
   red (cambio de wifi, VPN). Es comportamiento de Chromium y la app no lo puede evitar.
+
+## El arreglo aplicado (F1, `951fac33`)
+
+El argumento está en `use.launchOptions.args`, que heredan los proyectos `chromium` y `movil`, con un comentario que apunta
+acá. `test/playwright-config.test.ts` lo exige y además exige que ningún proyecto pise `launchOptions`. Importa la config
+dentro del test y restaura `process.env`, porque la config hace `loadEnvFile('.env')` y fija `E2E_RUN_ID`.
+
+Mismo spec temporal de la reproducción (login admin → cotizador dealer → tabla de destinos, con una baja de red provocada a
+los 150 ms del `goto`), ×20, sin ningún switch puesto a mano. El spec ya está borrado:
+
+| Config                                | Iteraciones con espera ≥ 1 s | Tabla tras el clic (mediana / máx.) |
+| ------------------------------------- | ---------------------------- | ----------------------------------- |
+| Antes (sin `--proxy-server`)          | **19/20**                    | 2.409 / 2.485 ms                    |
+| Después (con el arreglo en la config) | **0/20**                     | 81 / 119 ms                         |
+
+En 2 de las 19 iteraciones con espera el frenazo cayó antes del clic, así que la tabla no se retrasó (138 y 233 ms). En las
+otras 17 la tabla tardó entre 1,9 y 2,5 s.
+
+Suite completa sobre la base recién reseteada (`pnpm test:e2e`): 542 verdes, 0 fallos, 38 omitidos, 22,7 min.
 
 ## ¿Lo resuelve el arreglo B?
 

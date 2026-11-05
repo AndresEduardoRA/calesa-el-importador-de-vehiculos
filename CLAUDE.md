@@ -67,6 +67,9 @@ typecheck están en verde.
     (`E2E_RUN_ID`). Si falta un rastro, el access log de Kong lo reconstruye: `docker logs
 supabase_kong_ip --since <ISO UTC> --until …` da hora, status, bytes y UA (`Mozilla…Android` =
     `movil`, `node` = servidor) de cada pedido (`docs/diagnostico-candado-auth.md`).
+    Una espera de ~2–5 s en que no sale ningún pedido, a ningún host, y sin aviso del candado en la consola, es la espera
+    de proxy de Chromium tras un cambio de red del host (otro stack de Docker): ver `docs/diagnostico-espera-5s.md`; la
+    config ya pasa `--proxy-server=direct://`, y si vuelve, primero comprobar que el argumento sigue.
 - **Supabase local: la CLI instalada (`supabase …`), nunca `pnpm dlx supabase`.**
   `dlx` sin versión resuelve la última y su `db reset` deja a `anon` con
   privilegios de tabla que las migraciones no pretenden: `pnpm verify:leaks`
