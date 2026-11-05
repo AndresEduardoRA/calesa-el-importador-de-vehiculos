@@ -134,8 +134,9 @@ export default async function NuevoPage({
         }
       : undefined
 
-  // Compra dealer USA: título, cliente y —en «Cotizar de nuevo»— los montos
-  // de la cotización de origen (`buildDealerPrefillParams`).
+  // Compra dealer USA: título, cliente, la ficha del catálogo dealer vinculada y
+  // —en «Cotizar de nuevo»— los montos de la cotización de origen
+  // (`buildDealerPrefillParams`). Montar nunca aplica la ficha: sólo la lee.
   const dealerPrefill: DealerPrefill | undefined =
     sp.source === 'dealer'
       ? dealerPrefillFromParams((k) => sp[k] || undefined)
@@ -158,6 +159,7 @@ export default async function NuevoPage({
           depreciation={depreciation}
           depreciationRows={depreciationRows}
           canManageCatalog={role === 'admin' || role === 'owner'}
+          canManageDealerCatalog={role === 'admin' || role === 'owner'}
           initialSource={initialSource}
           currentUserId={profile.id}
           currentUserRole={role}

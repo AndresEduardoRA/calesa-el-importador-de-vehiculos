@@ -46,6 +46,7 @@ export function NewQuoteSwitcher({
   depreciation,
   depreciationRows,
   canManageCatalog = false,
+  canManageDealerCatalog = false,
   initialSource = 'usa',
   currentUserId,
   currentUserRole,
@@ -78,6 +79,13 @@ export function NewQuoteSwitcher({
   /** Requerida: filas completas para `DepreciationModal` (ver el provider). */
   depreciationRows: DepreciationFactorRows
   canManageCatalog?: boolean
+  /**
+   * Dueño y admin (según la perspectiva): crean y editan fichas del catálogo dealer
+   * desde el drawer del cotizador. Aparte de `canManageCatalog` a propósito: ese lo
+   * pasa sólo `/nuevo` y habilita el «+» de China; en `/editar` China no se toca,
+   * pero dealer sí lo necesita (el asesor elige y vincula; no crea ni edita).
+   */
+  canManageDealerCatalog?: boolean
   initialSource?: ImportSource
   currentUserId?: string
   currentUserRole?: string
@@ -273,6 +281,7 @@ export function NewQuoteSwitcher({
             showBob={showBob}
             onShowBobChange={setShowBob}
             editQuoteId={editQuoteId}
+            canManageDealerCatalog={canManageDealerCatalog}
           />
         ) : null
     }

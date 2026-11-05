@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { requireProfile, requireRole } from '@/features/auth/lib/auth'
 import { RETURN_TO_PARAM, sanitizeReturnTo } from '@/lib/return-to'
+import { getPerspective } from '@/lib/layout/perspective'
 import { Card, PageHeader } from '@/components/ui/ui'
 import { NewQuoteSwitcher } from '@/features/cotizaciones/components/new-quote-switcher'
 import { getNewQuoteData } from '@/features/cotizaciones/queries/new-quote'
@@ -79,6 +80,14 @@ export default async function EditarCotizacionPage({
   // `currentUserRole={profile.role}` más abajo.
   const canManageDepreciation =
     profile.role === 'admin' || profile.role === 'owner'
+
+  // Crear y editar fichas del catálogo dealer desde el cotizador: dueño y admin,
+  // según la perspectiva (igual que `/nuevo`: un dueño simulando asesor ve lo que
+  // ve un asesor; el gate real es la RLS). `/editar` no pasaba `canManageCatalog`
+  // —llegaba `false`—, así que ni un admin veía el «+» al editar; China no se toca.
+  const { role: perspectiveRole } = await getPerspective()
+  const canManageDealerCatalog =
+    perspectiveRole === 'admin' || perspectiveRole === 'owner'
 
   // Una dealer en pareja se edita ENTERA, la abra por la de 20 o por la de 40
   // (docs/dealer-pareja.md §3.4): se leen sus dos filas (acotado por diseño) para
@@ -171,6 +180,7 @@ export default async function EditarCotizacionPage({
           asesor={profile.full_name ?? '—'}
           currentUserId={profile.id}
           currentUserRole={profile.role}
+          canManageDealerCatalog={canManageDealerCatalog}
           initialSource={editSource}
           initialExchangeMode={exchangeMode}
           initialShowBob={quote.show_bob}
