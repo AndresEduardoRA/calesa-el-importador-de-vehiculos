@@ -1,14 +1,16 @@
 # Diagnóstico: el candado de auth de supabase-js y el intermitente de `catalogo-dealer` «archivar»
 
-**Estado (2026-11-05): causa encontrada para el cuelgue; arreglo A pendiente; (a) no probada.**
+**Estado (2026-11-05): causa encontrada; arreglo A aplicado (`93ce351e`); B pendiente como parte aparte; (a) no probada.**
 
 - **(b) Otra pestaña retiene el candado y la app no carga nunca: causa probada.** supabase-js 2.106.1 le pasa a auth-js
   `lockAcquireTimeout: undefined` y eso borra el límite de 5 s. Sin límite no hay robo: la página espera para siempre.
-  Con el límite restituido en vuelo (arreglo A), la misma prueba pasa a los 5,9 s.
+  Con el límite restituido (arreglo A, ya en `src/lib/supabase/client.ts`), la misma prueba pasa a los 5,8 s.
 - **(a) Una lectura y la campanita esperaron 5,3 s en un e2e real: no probada.** Se descartaron cuatro causas (abajo).
   La pista que queda: lo destrabó el informe de fallo de Playwright, así que fue una espera dentro del propio
   documento.
-- Pendiente en [`PLAN.md`](PLAN.md) («el candado de auth…»).
+- La prueba permanente es `e2e/auth-candado.spec.ts` (`chromium` y `movil`): roja antes del arreglo (la lista no
+  aparece en 8 s), verde después (5.855 ms y 5.733 ms hasta la lista).
+- Pendiente en [`PLAN.md`](PLAN.md) («el candado de auth…»): B (supabase-js ≥2.107 + `@supabase/ssr` 0.12) y (a).
 
 ## Mecanismo (versiones del lockfile)
 
@@ -87,81 +89,20 @@ reemplazo por respuesta y una marca en consola, y obtuvo `[1]`.
 | 5.528–5.538                      | Los 7 pedidos encolados detrás (`getSession` de lecturas y realtime) se conceden y sueltan en 10 ms. El tick con `ifAvailable` recibe `lock=null` y no espera, como corresponde |
 | 5.886 desde el `goto`            | La tarjeta está visible                                                                                                                                                         |
 
-### El código de la prueba roja (fuera del repo: está en rojo a propósito)
+### La prueba permanente
 
-Se copia a `e2e/` con un nombre que calce con el `testMatch` de `movil` (por ejemplo
-`e2e/diag-candado-catalogo-dealer.spec.ts`). Se corre con
-`E2E_PROD=1 pnpm exec playwright test e2e/diag-candado-catalogo-dealer.spec.ts --project=movil` después de compilar con
-`NEXT_DIST_DIR=.next-e2e pnpm exec next build`, y se borra. Hoy falla a los 8 s con `element(s) not found`. Con el
-arreglo A aplicado, pasa (la variante en vuelo: 5,9 s). Con el arreglo B también debería pasar, porque ya no habría
-candado; eso queda por medir.
+`e2e/auth-candado.spec.ts` (en `chromium` y en `movil`) es esta misma prueba sin el parche en vuelo: el retenedor
+`/__holder` y la lista dealer visible en ≤8 s. El nombre del candado se arma con el host de
+`NEXT_PUBLIC_SUPABASE_URL` (`lock:sb-127-auth-token` en local). Corrida sobre la app compilada
+(`NEXT_DIST_DIR=.next-e2e pnpm exec next build && E2E_PROD=1 pnpm exec playwright test e2e/auth-candado.spec.ts`):
 
-```ts
-import { expect, test } from '@playwright/test'
-import {
-  cleanupDealerVehicles,
-  DEALER_VEHICLE_PREFIX,
-  seedDealerVehicle,
-} from './fixtures/db'
+| Código                                      | `chromium`                             | `movil`         |
+| ------------------------------------------- | -------------------------------------- | --------------- |
+| Antes del arreglo (`3af56d06`)              | roja: `element(s) not found` a los 8 s | roja, igual     |
+| Con `lockAcquireTimeout: 5000` (`93ce351e`) | verde: la lista llega a los 5.855 ms   | verde: 5.733 ms |
 
-/**
- * Roja hoy: un documento del mismo origen retiene el candado de auth de supabase-js
- * ('lock:sb-127-auth-token' = `sb-<primera etiqueta del host de NEXT_PUBLIC_SUPABASE_URL>-auth-token`).
- * auth-js promete robarlo a los 5 s (`lockAcquireTimeout`), pero supabase-js 2.106 le pasa `undefined` y
- * espera para siempre: la lista no llega nunca.
- */
-test.beforeEach(() => cleanupDealerVehicles())
-test.afterAll(() => cleanupDealerVehicles())
-
-test('con otra pestaña reteniendo el candado de auth, la lista dealer aparece en ≤8 s', async ({
-  page,
-  context,
-}) => {
-  const title = `${DEALER_VEHICLE_PREFIX} candado`
-  seedDealerVehicle({ title, priceUsd: 15000 })
-  await context.route('**/__holder', (r) =>
-    r.fulfill({
-      contentType: 'text/html',
-      body: `<!doctype html><script>
-navigator.locks.request('lock:sb-127-auth-token', { mode: 'exclusive' }, () => {
-  console.log('retenedor: concedido'); return new Promise(() => {}) })
-</script>`,
-    }),
-  )
-  const holder = await context.newPage()
-  const granted = holder.waitForEvent('console', (m) =>
-    m.text().includes('retenedor: concedido'),
-  )
-  await holder.goto('/__holder')
-  await granted
-
-  await page.goto('/vehiculos?origen=dealer&estado=active')
-  await expect(
-    page.getByTestId('dealer-vehicle-card').filter({ hasText: title }),
-  ).toBeVisible({ timeout: 8000 })
-})
-```
-
-El arreglo A en vuelo, para comprobarlo sin tocar el repo (se agrega antes del primer `goto`):
-
-```ts
-const TARGET = 'this.lockAcquireTimeout=i.lockAcquireTimeout' // nombre minificado: verificar en el chunk actual
-await context.route('**/_next/static/chunks/*.js', async (route) => {
-  const resp = await route.fetch()
-  const body = await resp.text()
-  const n = body.split(TARGET).length - 1
-  if (n > 1) {
-    throw new Error(`${n} reemplazos`)
-  }
-  return route.fulfill({
-    response: resp,
-    body: body.replace(
-      TARGET,
-      'this.lockAcquireTimeout=(i.lockAcquireTimeout??5e3)',
-    ),
-  })
-})
-```
+El spec guarda ese tiempo en la anotación `lista-visible-ms` (se lee en el reporte JSON o HTML). Con el arreglo B
+(sin candado) debería seguir verde y más rápido; no se midió.
 
 ## S4: el riesgo propio del arreglo A
 
@@ -240,21 +181,23 @@ Queda sin saber qué fue. La próxima falla trae consola y traza (`e2e/reporters
 buscarlo: un barrido de ~9.000 cargas (95 % de verlo una vez si la tasa es 1 en 3.000) con la instrumentación de
 `LockManager.request` y `fetch` de «Cómo se midió».
 
-## Arreglos posibles (no aplicados)
+## Arreglos (A aplicado; B y C no)
 
-- **A. `auth: { lockAcquireTimeout: 5000 }` en `createBrowserClient`** (`src/lib/supabase/client.ts`).
-  - Una línea. Restituye lo que auth-js documenta: a los 5 s avisa y roba. P1 pasa a verde (5,9 s).
+- **A. `auth: { lockAcquireTimeout: 5000 }` en `createBrowserClient`** (`src/lib/supabase/client.ts`). **Aplicado en
+  `93ce351e`.**
+  - Una línea. Restituye lo que auth-js documenta: a los 5 s avisa y roba. P1 pasa a verde (5,8 s).
   - Costo: cada retención trabada sigue costando 5 s de pantalla vacía, una vez por episodio.
   - El robo puede producir `/token` doble. S4 lo mostró inofensivo en los cuatro casos medidos; el único caso dañino
     (hijo ya rotado y padre presentado pasados 10 s) no tiene camino práctico con la cookie compartida.
-  - Conviene con un test unitario que fije `createClient().auth.lockAcquireTimeout === 5000`. Ese test deja de tener
-    sentido con B.
+  - Va con su unit test (`src/lib/supabase/client.test.ts`: la opción que se pasa y el valor que llega al cliente de
+    auth) y con la prueba de punta a punta de arriba. Con B la opción y el unit test sobran; el e2e se queda.
 - **B. Subir a supabase-js ≥2.107 (hoy 2.119) y `@supabase/ssr` 0.12** (0.12.7 pide `supabase-js ^2.114.0`).
   - Sin `navigator.locks`: refresco en vuelo único más una guarda al guardar. Desaparece la clase entera de esperas
     entre pestañas, incluida cualquier retención larga dentro de un refresco.
   - Costo: 13 minors de supabase-js y un salto de ssr. Hay que leer la guía `lockless-coordination.md` de upstream y
     los cambios de ssr 0.11–0.12, correr la suite e2e completa (~12 min) y volver a medir P1 y S4.
-  - Va como parte aparte.
+  - Va como parte aparte. Al hacerla: quitar `lockAcquireTimeout` de `client.ts` y `client.test.ts`, y comprobar que
+    `e2e/auth-candado.spec.ts` sigue verde.
 - **C. `lock` propio** (`navigatorLock` con timeout corto envuelto, o un candado por pestaña).
   - Costo: código propio en el camino de auth, y la opción está deprecada en las versiones nuevas (avisa en consola).
   - Un candado por pestaña deja refrescar en paralelo a dos pestañas con el mismo token: lo que S4 midió como
@@ -264,10 +207,10 @@ buscarlo: un barrido de ~9.000 cargas (95 % de verlo una vez si la tasa es 1 en 
 ## Lo que sigue sin probar
 
 - (a), arriba.
-- El arreglo B contra P1 y S4. Se espera P1 verde sin espera, pero no se midió.
+- El arreglo B contra P1 y S4. Se espera `e2e/auth-candado.spec.ts` verde y más rápido, pero no se midió.
 - Retenciones largas reales: un refresco con red caída (reintentos hasta ~30 s dentro del candado), un `fetch` de
   `/token` colgado, una pestaña congelada a mitad de un refresco, una PWA instalada junto a una pestaña. Con el código
-  de hoy, cualquiera de ellas cuelga sin límite a las demás pestañas. Con A, les cuesta 5 s.
+  de hoy, cualquiera de ellas cuelga sin límite a las demás pestañas. Con A, se espera que les cueste 5 s; no se midió.
 - El caso dañino de S4 (hijo ya rotado y padre a más de 10 s), probado sólo contra GoTrue, no en el navegador.
 
 ## Cómo se midió

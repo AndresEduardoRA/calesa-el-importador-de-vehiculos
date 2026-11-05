@@ -13471,3 +13471,20 @@ Los totales de los dos dorados con cada tipo (20 pies: 109.600 · 108.400 · 107
 - Los tests: el caso del drawer del lead de `cotizacion-dealer-catalogo.spec.ts` vuelve a hacer clic (ya no `getAttribute('href')` + `goto`); `leads-drawer-cotizar.spec.ts` cubre China, Oficina, «Nueva cotización» y volver atrás; `vehiculo-cotizaciones-tab.spec.ts`, «Nueva cotización» desde `/vehiculos`. Las seis pruebas (la del spec de D3 y las cinco nuevas) fallaban en rojo contra el código anterior, con la URL perdiendo sólo `lead=`/`vehiculo=` y sin llegar al cotizador; con el arreglo pasan (el caso de D3, también en `movil`).
 
 **Lo que no se tocó**: `where-is-it-search.tsx` escribe `q` con un debounce y `shallow: false`; podría cancelar un clic a un resultado hecho dentro de esa ventana por el mismo mecanismo. Está **leído, no medido**: queda como pendiente en `docs/PLAN.md`.
+
+## 2026-11-05 — El candado de auth del navegador se roba a los 5 s: `lockAcquireTimeout: 5000` hasta subir supabase-js
+
+**Problema**: con otro documento del mismo origen reteniendo `lock:sb-<host>-auth-token` (`navigator.locks`), la app no cargaba nunca. `@supabase/auth-js` declara `lockAcquireTimeout: 5000` y roba el candado vencido ese plazo, pero no lo hacía.
+
+**Mecanismo** (leído en el código instalado y comprobado con `node -e`; detalle y líneas en `docs/diagnostico-candado-auth.md`): supabase-js 2.106.1 (`_initSupabaseAuthClient`) reenvía `lockAcquireTimeout` como clave **explícita** aunque nadie lo pase, o sea `undefined`; `Object.assign({}, DEFAULT_OPTIONS, options)` de auth-js lo deja pisando el 5000; `navigatorLock` sólo arma el temporizador con `acquireTimeout > 0`. Sin temporizador, `initialize()` espera para siempre y toda lectura del navegador espera a `initialize` detrás. Medido sobre la app compilada: la lista dealer no aparecía en 8 s.
+
+**Qué se decidió**:
+
+- **`createBrowserClient` pasa `auth: { lockAcquireTimeout: 5000 }`** (`src/lib/supabase/client.ts`). A los 5 s avisa («was not released within 5000ms…») y roba con `steal: true`; la lista llega a ~5,8 s. Lo fijan `src/lib/supabase/client.test.ts` (la opción y el valor que llega a auth) y `e2e/auth-candado.spec.ts` (el retenedor `/__holder`, `chromium` y `movil`; roja antes, verde después).
+- **Es del navegador.** `createServerClient` y el proxy no tienen candado y no se tocaron.
+- **Por qué esto y no un `lock` propio:** la opción `lock` está deprecada desde auth-js 2.107 (avisa en consola) y obliga a mantener código propio en el camino de auth. La opción de tiempo restituye el comportamiento documentado con una línea.
+- **El riesgo del robo, medido (S4):** robarle el candado a una pestaña a mitad de un refresco produce un `/token` doble con el mismo refresh token; GoTrue devuelve el mismo hijo (también pasados los 10 s de reutilización) y la sesión sobrevivió en los cuatro casos. El único caso dañino (el hijo ya rotó otra vez y se presenta el padre pasados 10 s da `400 refresh_token_already_used` y auth-js borra la cookie compartida) se probó sólo contra GoTrue y no tiene camino práctico con la cookie compartida.
+
+**Qué restringe el código**: no quitar la opción mientras el repo esté en supabase-js < 2.107. **Sale con el arreglo B** (supabase-js ≥ 2.107 + `@supabase/ssr` 0.12, sin `navigator.locks`): ahí se borran la opción y su unit test, y `e2e/auth-candado.spec.ts` se queda como la prueba de que una pestaña ajena no cuelga la app.
+
+**Lo que no se probó**: el intermitente de `catalogo-dealer` «archivar» (la lista llegó 5,3 s tarde, una vez) **no** lo explica este arreglo: no hubo refresco ni otro dueño del candado en esa ventana y el temporizador de 5 s no existía. Sigue como pendiente en `docs/PLAN.md`.
