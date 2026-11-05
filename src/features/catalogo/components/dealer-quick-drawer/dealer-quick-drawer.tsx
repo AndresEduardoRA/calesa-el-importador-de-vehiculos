@@ -15,7 +15,10 @@ import {
 } from '@/features/catalogo/actions/dealer-vehicles'
 import { dealerQuoteHref } from '@/features/catalogo/lib/quote-links'
 import type { DealerVehicleDetail } from '@/features/catalogo/types'
-import { DealerQuickDrawerBody } from './dealer-quick-drawer-body'
+import {
+  DealerQuickDrawerBody,
+  type DealerQuotesContext,
+} from './dealer-quick-drawer-body'
 
 /**
  * Drawer lateral con el detalle de una ficha dealer. `detail` llega del servidor
@@ -35,6 +38,7 @@ export function DealerQuickDrawer({
   onEdit,
   onChanged,
   onDeleted,
+  quotes,
 }: {
   open: boolean
   detail: DealerVehicleDetail | null
@@ -48,6 +52,8 @@ export function DealerQuickDrawer({
   onChanged: () => void
   /** Tras borrar: la lista se vuelve a pedir y el id ya no es una ficha «que no existe». */
   onDeleted: (id: string) => void
+  /** La pestaña Cotizaciones de la ficha; sin esto no se monta. */
+  quotes?: DealerQuotesContext | undefined
 }) {
   const returnTo = useCurrentReturnTo()
   const { confirm, dialog } = useConfirm()
@@ -194,6 +200,7 @@ export function DealerQuickDrawer({
             {...(tabParam ? { tabParam } : {})}
             canManage={canManage}
             onEdit={onEdit}
+            quotes={quotes}
           />
         ) : (
           <p className="py-12 text-center text-sm text-(--color-ink-faint)">

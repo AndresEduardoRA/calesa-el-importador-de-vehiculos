@@ -13,7 +13,10 @@ import type {
   DealerVehicleDetail,
 } from '@/features/catalogo/types'
 import { DealerVehicleCard } from './dealer-vehicle-card'
-import { DealerQuickDrawer } from './dealer-quick-drawer'
+import {
+  DealerQuickDrawer,
+  type DealerQuotesContext,
+} from './dealer-quick-drawer'
 import { DealerVehicleModal } from './dealer-vehicle-modal'
 
 /**
@@ -37,6 +40,7 @@ export function DealerCatalogClient({
   detail,
   missingId,
   detailFailed,
+  quotes,
 }: {
   q: string
   status: DealerStatus
@@ -48,6 +52,8 @@ export function DealerCatalogClient({
   missingId: string | null
   /** La lectura de la ficha falló (no es lo mismo que «no existe»). */
   detailFailed: boolean
+  /** La pestaña Cotizaciones del drawer: lo que necesita de la sesión. */
+  quotes: DealerQuotesContext
 }) {
   const router = useRouter()
   const {
@@ -275,6 +281,7 @@ export function DealerCatalogClient({
         tabParam="dtab"
         quoteReady={quoteReady}
         canManage={canManage}
+        quotes={quotes}
         onEdit={
           shown
             ? () => {

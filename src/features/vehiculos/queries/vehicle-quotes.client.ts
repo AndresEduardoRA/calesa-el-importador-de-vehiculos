@@ -5,6 +5,11 @@ import {
   QUOTE_LINKS_COVER_SELECT,
   QUOTE_LINKS_SELECT,
 } from '@/features/cotizaciones/queries/quote-select'
+import { applyQuoteListOrder } from '@/features/cotizaciones/queries/quote-list-order'
+import {
+  keepPairsTogether,
+  pairWindow,
+} from '@/features/cotizaciones/lib/quote-pairs'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 import type { Vehicle } from '@/types/database'
 
@@ -17,8 +22,8 @@ export interface VehicleQuotesResult {
 
 /**
  * A qué vehículo se enlazan las cotizaciones que se piden: la columna de
- * `quotes` y su id. Los tres orígenes tienen la suya (subasta USA, catálogo
- * China y unidad de Oficina) y los tres tienen índice sobre ella.
+ * `quotes` y su id. Los cuatro orígenes tienen la suya (subasta USA, catálogo
+ * China, unidad de Oficina y ficha del catálogo dealer) y los cuatro tienen índice sobre ella.
  */
 export type QuoteLink =
   | {
@@ -26,7 +31,10 @@ export type QuoteLink =
       /** El vehículo de subasta, que se reinyecta en cada fila (ver abajo). */
       vehicle: Vehicle
     }
-  | { column: 'catalog_vehicle_id' | 'office_vehicle_id'; id: string }
+  | {
+      column: 'catalog_vehicle_id' | 'office_vehicle_id' | 'dealer_vehicle_id'
+      id: string
+    }
 
 type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
   vehicle?: QuoteWithLinks['vehicle']
@@ -39,12 +47,12 @@ type QuoteRow = Omit<QuoteWithLinks, 'vehicle' | 'lead'> & {
  * tienen `title` propio — igual que `getLeadQuoteHistory`, la búsqueda solo
  * filtra por `title`.
  *
- * Una sola función para los tres orígenes: lo único que cambia es la columna
+ * Una sola función para los cuatro orígenes: lo único que cambia es la columna
  * que se filtra y el SELECT.
  *
  * - **USA** usa `QUOTE_LINKS_SELECT`, que omite el embed del vehículo a propósito
  *   (la pantalla ya lo tiene): se reinyecta el `vehicle` de contexto en cada fila.
- * - **China y Oficina** usan `QUOTE_LINKS_COVER_SELECT`: las columnas de
+ * - **China, Oficina y dealer** usan `QUOTE_LINKS_COVER_SELECT`: las columnas de
  *   `QUOTE_LINKS_SELECT` más la portada (los embeds del listado de
  *   `/cotizaciones`, acotados por `onlyCoverPhoto`), sin el resto del detalle que
  *   las filas no leen. El vehículo de catálogo vive en sus propios embeds, así
@@ -66,6 +74,8 @@ export async function fetchQuotesByLink({
   const from = (safePage - 1) * VEHICLE_QUOTES_PAGE_SIZE
   const to = from + VEHICLE_QUOTES_PAGE_SIZE - 1
   const isUsa = link.column === 'vehicle_id'
+  const isDealer = link.column === 'dealer_vehicle_id'
+  const window = pairWindow(from, VEHICLE_QUOTES_PAGE_SIZE)
 
   let query = supabase
     .from('quotes')
@@ -79,16 +89,25 @@ export async function fetchQuotesByLink({
     query = query.ilike('title', `%${escapeLikePattern(trimmed)}%`)
   }
 
-  const ordered = query.order('created_at', { ascending: false })
+  const ordered = isDealer
+    ? applyQuoteListOrder(query)
+    : query.order('created_at', { ascending: false })
   const { data, count, error } = await (
     isUsa ? ordered : onlyCoverPhoto(ordered)
-  ).range(from, to)
+  ).range(isDealer ? window.start : from, isDealer ? window.end : to)
 
   if (error) {
     throw new Error(`No se pudieron cargar las cotizaciones: ${error.message}`)
   }
 
-  const rows = (data as unknown as QuoteRow[]) ?? []
+  const read = (data as unknown as QuoteRow[]) ?? []
+  const rows = isDealer
+    ? keepPairsTogether(read, {
+        from,
+        size: VEHICLE_QUOTES_PAGE_SIZE,
+        pairOf: (row) => row.dealer_pair_id,
+      })
+    : read
   const items: QuoteWithLinks[] = rows.map((row) => ({
     ...row,
     vehicle: isUsa ? link.vehicle : (row.vehicle ?? null),

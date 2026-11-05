@@ -11,6 +11,7 @@ import { QuoteMasterDetail } from '@/features/cotizaciones/components/quote-mast
 import { QuoteMiniDetail } from '@/features/cotizaciones/components/quote-mini-detail'
 import { QuoteItemActionsPanel } from '@/features/cotizaciones/components/quote-item-actions-panel'
 import { fmtUsd, relativeTime } from '@/lib/utils'
+import { dealerContainerLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
@@ -30,10 +31,13 @@ import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
 
 /**
  * Las cotizaciones de un vehículo, con su detalle en la misma pestaña. Sirve a
- * los tres orígenes: la ficha de USA, el drawer del inventario y las fichas de
- * catálogo China y Oficina (que la componen desde sus páginas, ver
+ * los cuatro orígenes: la ficha de USA, el drawer del inventario y las fichas de
+ * catálogo China, Oficina y dealer (que la componen desde sus páginas y su drawer, ver
  * `catalogo/README.md`). Lo único que cambia entre ellos es `link`, la columna
  * de `quotes` por la que se filtra (`fetchQuotesByLink`).
+ *
+ * En la ficha dealer una pareja 20/40 pies son dos cotizaciones **juntas** (`fetchQuotesByLink`
+ * no la parte entre dos páginas) y cada fila dice su contenedor.
  */
 export function CotizacionesTab({
   link,
@@ -46,7 +50,7 @@ export function CotizacionesTab({
   title,
   emptyMessage = 'Sin cotizaciones.',
 }: {
-  /** Por qué columna se filtran las cotizaciones: `vehicle_id` (USA) o la del catálogo. */
+  /** Por qué columna se filtran las cotizaciones: `vehicle_id` (USA), la del catálogo o la ficha dealer. */
   link: QuoteLink
   exchangeMode: ExchangeMode
   onClose?: () => void
@@ -100,7 +104,7 @@ export function CotizacionesTab({
     const resolved: QuoteLink = usaVehicle
       ? { column: 'vehicle_id', vehicle: usaVehicle }
       : {
-          column: linkColumn as 'catalog_vehicle_id' | 'office_vehicle_id',
+          column: linkColumn as Exclude<QuoteLink['column'], 'vehicle_id'>,
           id: linkId,
         }
     fetchQuotesByLink({ link: resolved, page, q })
@@ -188,6 +192,12 @@ export function CotizacionesTab({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
+                      {quote.import_source === 'dealer' &&
+                        dealerContainerLabel(quote.dealer_container) && (
+                          <span className="badge mb-0.5 inline-block text-[11px]">
+                            {dealerContainerLabel(quote.dealer_container)}
+                          </span>
+                        )}
                       {quote.lead?.full_name && (
                         <p className="truncate text-sm font-medium">
                           {quote.lead.full_name}

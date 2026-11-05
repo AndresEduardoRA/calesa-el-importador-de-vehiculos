@@ -41,6 +41,8 @@ import {
   type OfficeStatus,
 } from '@/features/catalogo/types'
 import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-showcase'
+import { displayDefaultsFor } from '@/features/configuracion/lib/quote-settings'
+import { getQuoteDisplaySettings } from '@/features/cotizaciones/queries/quotes-list'
 import { isQuotingReady } from '@/features/cotizaciones/queries/new-quote'
 import type { FilterSearchParams } from '@/lib/filter-params'
 
@@ -105,6 +107,11 @@ export default async function VehiculosPage({
         detailFailed = true
       }
     }
+    // El modo de cambio de las cotizaciones que se listan en la pestaña Cotizaciones del drawer.
+    const dealerExchangeMode = displayDefaultsFor(
+      (await getQuoteDisplaySettings()).defaults,
+      'dealer',
+    ).exchangeMode
     return (
       <div className="section space-y-6">
         <PageHeader
@@ -127,6 +134,15 @@ export default async function VehiculosPage({
             detail={detail}
             missingId={dvid && !detail && !detailFailed ? dvid : null}
             detailFailed={detailFailed}
+            quotes={{
+              exchangeMode: dealerExchangeMode,
+              currentUserId: profile.id,
+              currentUserRole: role,
+              advisor: {
+                name: profile.full_name ?? null,
+                phone: profile.phone ?? null,
+              },
+            }}
           />
         </FilterShell>
       </div>
