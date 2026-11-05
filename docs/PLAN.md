@@ -1107,7 +1107,15 @@ Chromium de Playwright lo hereda como `auto_detect`.
   - `--no-proxy-server` no sirve: el headless shell lo ignora para los contextos que crea Playwright.
   - Alternativas descartadas y detalle en [`diagnostico-espera-5s.md`](diagnostico-espera-5s.md).
 
-## `cotizaciones` (USA y dealer) — una «USA → Chile» reabierta y pasada a otro tipo · **diagnosticado 2026-11-05, no arreglado; esperan dos decisiones del dueño**
+## `cotizaciones` (USA y dealer) — una «USA → Chile» reabierta y pasada a otro tipo · **hecha 2026-11-05 (`79b0eb4e`, test en rojo `6f7cf243`, diagnóstico `10133096`)**
+
+**Hecho (`79b0eb4e`).** El dueño respondió las dos preguntas: (1) al pasar una USA → Chile reabierta a otro tipo, los impuestos, el factor
+DP y la póliza salen de la fórmula de ESA cotización al editar y de la publicada al recotizar, igual que dealer; (2) el valor tabla que
+carga el asesor se guarda también en una USA → Chile, en el snapshot, en USA y dealer. Es el arreglo **(a) + (c)** de abajo, sin
+migración. Pasada a Auto, USA da **43.980** (antes 26.204) y dealer **104.036 / 100.336** (antes 111.407 / 107.707); una USA → Chile sin
+tocar mantiene **25.504**. Las guardadas antes de la clave reabren con valor tabla 0 y avisan al pasarlas a otro tipo. Detalle en
+`docs/DECISIONES.md`, 2026-11-05, «La USA → Chile reabierta». Lo de abajo es el diagnóstico original; **lo que queda abierto** son las
+dos entradas siguientes (las USA sin `vehicle_type` y con documentación, y los logs sin investigar), que no se tocaron.
 
 Reportado por el dueño: en el cotizador USA, una «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0, y pasada a
 «Auto» queda sin impuestos; dealer no lo tendría. **Reproducido** sobre la app compilada con un spec temporal (`chromium`, ya borrado),

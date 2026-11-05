@@ -296,6 +296,24 @@ wizard, y `usa/utils/prefill.ts` la hidrata de vuelta.
   cotización NUEVA: arrastrar el estado `final` y el número de factura
   duplicaría un documento fiscal en dos cotizaciones distintas. El **editor**
   (`/cotizaciones/[id]/editar`) sí los recibe, por props.
+- **USA → Chile** guardó en 0 lo que el tipo apaga: el factor DP, GA/IVA/ICE y
+  los cinco rubros de la póliza (`USA_CHILE_ZEROED_FIELDS`, `lib/vehicle-type.ts`,
+  la misma lista de dealer). Eso **no viaja**: el cotizador toma la fórmula de la
+  propia cotización al editar y la publicada al recotizar, así que, pasada a
+  otro tipo, sale cotizada completa (lo que el asesor espera: lo mismo que una
+  Auto hecha desde cero). Mientras siga en USA → Chile, `toQuoteInputs` los
+  vuelve a poner en 0: el total no se mueve. **El valor tabla sí vuelve**: la
+  columna `fob_or_msrp` queda en 0 (el total no lo usa), y el que cargó el
+  asesor se guarda en `constants_snapshot.table_value_input` (USA y dealer,
+  `TABLE_VALUE_INPUT_KEY`, sólo con USA → Chile y valor > 0; sin migración).
+  `quoteInsertRow` y `computeDealerQuote` lo escriben, `buildUsaPrefillParams` y
+  `buildDealerPrefillParams` lo devuelven. Una USA → Chile guardada **antes** de
+  la clave no lo tiene: reabre con valor tabla 0 y, al pasarla a otro tipo, un
+  aviso (`components/table-value-missing-notice.tsx`, el mismo en USA y dealer)
+  dice que los impuestos salen del remate (USA) o del precio del dealer hasta que
+  se cargue; en dealer reemplaza a la leyenda «Sin valor tabla…», no se suma.
+  Lo prueba `e2e/cotizacion-usa-chile-reabrir.spec.ts` y los tests de ida y
+  vuelta de `list/lib/prefill-params.test.ts` y `dealer-share-prefill.test.ts`.
 
 `CHINA_CONSTANT_KEYS` (en `china/lib/build-quote-china.ts`) es la única fuente
 del vocabulario: el snapshot se escribe recorriéndolo y `chinaInputsFromSnapshot`
@@ -654,8 +672,11 @@ cotización guardada no la corre. **Una dealer anterior al tipo** se lee con uno
 export, Híbrido / Eléctrico; sin él (`hybrid_export_removed`), Auto Gasolina (`storedDealerVehicleType`);
 nunca Moto ni USA → Chile, así que abrirla y guardarla sin tocar nada no mueve un monto. **USA → Chile** guarda
 en 0 el valor tabla, el DP, GA/IVA/ICE y la póliza; «Cotizar de nuevo» y Editar **no los llevan** (el tipo
-sí), así que reabre con la fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa.
-`docs/DECISIONES.md`, 2026-11-04, «El tipo de vehículo de Compra dealer USA».
+sí), así que reabre con la fórmula de la propia cotización y, pasada a otro tipo, sale cotizada completa. **El
+valor tabla sí vuelve**: el que cargó el asesor queda en `constants_snapshot.table_value_input` (la columna
+sigue en 0), así que pasada a Auto los impuestos salen sobre él y no sobre el precio del dealer; una guardada
+antes de la clave reabre con valor tabla 0 y avisa (ver «Cotizar de nuevo: qué se hereda y qué no»).
+`docs/DECISIONES.md`, 2026-11-04, «El tipo de vehículo de Compra dealer USA», y 2026-11-05, «La USA → Chile reabierta».
 
 **El vínculo con una ficha del catálogo dealer (D1 los datos, D3 el cotizador).** `quotes.dealer_vehicle_id` (migración
 `20261105120000_catalogo_dealer.sql`) apunta a una ficha de `dealer_vehicles` (FK `RESTRICT`, CHECK «sólo una
@@ -709,8 +730,8 @@ híbrido, comisión, documentación); la garantía de participación queda en 0.
 `computed_policy`) quedan en `NULL`: nadie tiene que sumar impuestos que no se
 cobraron. `constants_snapshot` lleva las constantes de la póliza,
 `nationalization_usd`, `vehicle_type` y `policy_manual: true` /
-`hybrid_export_removed: true` sólo cuando aplican (patrón China; el segundo, con cualquier tipo
-que no sea Híbrido / Eléctrico). La columna propia es `dealer_container`
+`hybrid_export_removed: true` / `table_value_input` sólo cuando aplican (patrón China; el segundo, con
+cualquier tipo que no sea Híbrido / Eléctrico; el tercero, con USA → Chile y valor tabla > 0). La columna propia es `dealer_container`
 (20 | 40).
 
 **La base lo garantiza.** `quotes_dealer_preventa_chk` (preventa, con
