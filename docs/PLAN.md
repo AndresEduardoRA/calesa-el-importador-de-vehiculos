@@ -1019,14 +1019,24 @@ Tres cosas quedaron abiertas:
   del lado de `elimportador-web`; este repo sólo tiene que dejar de prometerlo (`docs/web-publica.md` ya lo marca como retirado).
   **Costo** S–M.
 
-## `e2e` / auth — el candado de auth de supabase-js retenido por otra pestaña deja la app sin cargar y no se roba a los 5 s
+## `e2e` / auth — el candado de auth de supabase-js: causa encontrada; arreglo A pendiente; B (supabase-js ≥2.107 + ssr 0.12) como parte aparte
 
-Diagnóstico pendiente. Con otro documento del mismo origen reteniendo `lock:sb-127-auth-token`, toda lectura del navegador (la lista dealer,
-la campanita) queda en espera y **no llega ni en 14 s**, aunque `@supabase/auth-js` declara `lockAcquireTimeout: 5000` y debería robarlo. Es
-la sospecha para el intermitente de `catalogo-dealer` «archivar» (`movil`, 2026-11-04: la lista llegó 5,3 s tarde y `expect` espera 5 s), que
-no se reprodujo en 540 cargas de prueba. **Qué falta (M):** averiguar por qué no hay robo (¿pestaña en segundo plano?, ¿otra ruta de
-`_acquireLock`?), qué retuvo el candado en el fallo real y si un `lock` propio o un `lockAcquireTimeout` menor lo evita. No se sube la espera
-de las pruebas. Con `e2e/reporters/failure-artifacts.ts`, la próxima falla trae la consola. Detalle, tablas y la prueba roja:
+**Causa encontrada.** supabase-js 2.106.1 le pasa a auth-js `lockAcquireTimeout: undefined`, que pisa el `5000` por
+defecto. `navigatorLock` no arma el temporizador, nunca roba, y con otra pestaña reteniendo `lock:sb-127-auth-token` la
+página espera para siempre: `initialize()` queda pendiente y toda lectura del navegador detrás. Prueba roja medida: la
+lista dealer no aparece en 8 s. Con el límite restituido en vuelo aparece a los 5,9 s.
+
+- **Arreglo A, pendiente (S):** `auth: { lockAcquireTimeout: 5000 }` en `createBrowserClient`
+  (`src/lib/supabase/client.ts`), más un test unitario que lo fije. S4 midió su riesgo: el robo a mitad de un refresco
+  produce `/token` doble, y GoTrue devuelve el mismo token hijo aunque pasen más de 10 s. La sesión sobrevivió en los
+  cuatro casos.
+- **B, parte aparte (M):** supabase-js ≥2.107 (hoy 2.119) + `@supabase/ssr` 0.12. Desde auth-js 2.107 no hay
+  `navigator.locks` por defecto. Costo: 13 minors, el salto de ssr, la suite completa y volver a medir P1 y S4.
+- **El intermitente de `catalogo-dealer` «archivar» (`movil`, 5,3 s) sigue no probado.** Se descartaron el refresco,
+  el documento anterior, el cierre del contexto y el robo a 5 s. La pista: lo destrabó el informe de fallo de
+  Playwright, así que fue una espera dentro del propio documento.
+
+No se sube la espera de las pruebas. Detalle, tablas, la prueba roja y los costos:
 [`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
 
 ## `filtros` — `useFilterMemory` restaura `estado=all` al entrar a `?dvid=` y encola el clic detrás de esa navegación
