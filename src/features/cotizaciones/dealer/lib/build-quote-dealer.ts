@@ -418,8 +418,9 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
 }
 
 /** Vínculos y presentación de la cotización. No hay `kind`: una compra dealer
- * es siempre preventa. Ni vehículo de inventario: no tiene (sólo puede vincular
- * una ficha del catálogo dealer; hasta D3 la app la deja siempre en `null`). */
+ * es siempre preventa. Ni vehículo de inventario: no tiene ancla (sólo puede
+ * vincular una ficha del catálogo dealer, `dealer_vehicle_id`, o ninguna: el
+ * título libre de siempre). */
 export interface DealerLinks {
   lead_id?: string | null
   title?: string | null
@@ -513,7 +514,7 @@ export function dealerQuoteError(
   links: DealerLinks,
 ): string | null {
   if ((links.title ?? '').trim() === '') {
-    return 'Poné un título: es lo único que identifica al vehículo de una compra dealer.'
+    return 'Elegí un vehículo del catálogo o escribí un título.'
   }
   if (!isDealerContainer(i.container)) {
     return 'El contenedor tiene que ser de 20 o de 40 pies.'

@@ -7,6 +7,7 @@ import { checkFormulaVersion } from '@/features/cotizaciones/queries/formula-ver
 import { getPublishedCardTemplateVersionId } from '@/features/cotizaciones/queries/card-template-versions'
 import { quoteUpdateMissReason } from '@/features/cotizaciones/queries/quote-update-miss'
 import { conflictFlag } from '@/lib/db-conflict'
+import { dealerSaveErrorMessage } from '@/features/cotizaciones/dealer/lib/dealer-save-error'
 import {
   computeDealerQuote,
   dealerPairError,
@@ -78,7 +79,7 @@ export async function updateDealerQuote(
     .maybeSingle()
 
   if (error) {
-    return { error: error.message }
+    return { error: dealerSaveErrorMessage(error) }
   }
   if (!data) {
     return { error: await quoteUpdateMissReason(supabase, id) }
@@ -152,7 +153,7 @@ export async function saveDealerQuotePair(
     .select('id, dealer_container')
 
   if (error) {
-    return { error: error.message }
+    return { error: dealerSaveErrorMessage(error) }
   }
   const first = created?.find((r) => r.dealer_container === 20)
   if (!first || created?.length !== 2) {
@@ -247,7 +248,9 @@ export async function updateDealerQuotePair(
       .limit(1)
       .maybeSingle()
     return {
-      error: still ? error.message : 'La cotización ya no existe.',
+      error: still
+        ? dealerSaveErrorMessage(error)
+        : 'La cotización ya no existe.',
     }
   }
 

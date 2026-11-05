@@ -6,36 +6,21 @@ import { parseAsString, useQueryState } from 'nuqs'
 import { Handshake, Loader2, Plus, Search, X } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { useUrlState } from '@/hooks/use-url-state'
-import { fetchDealerVehiclesPage } from '@/features/catalogo/queries/dealer-vehicles.client'
-import {
-  appendDealerPage,
-  dealerSearchState,
-  nextPageLimit,
-  renderCapReached,
-} from '@/features/catalogo/lib/dealer-list'
+import { useDealerVehicleList } from '@/features/catalogo/hooks/use-dealer-vehicle-list'
 import { DEALER_VEHICLES_MIN_SEARCH } from '@/features/catalogo/lib/dealer-vehicle-limits'
 import type {
   DealerStatus,
   DealerVehicleDetail,
-  DealerVehicleRow,
 } from '@/features/catalogo/types'
 import { DealerVehicleCard } from './dealer-vehicle-card'
 import { DealerQuickDrawer } from './dealer-quick-drawer'
 import { DealerVehicleModal } from './dealer-vehicle-modal'
 
-/** Lo que dejó el último pedido de la lista, con la consulta a la que pertenece. */
-interface ListResult {
-  query: string
-  rows: DealerVehicleRow[]
-  hasMore: boolean
-  error: boolean
-}
-
 /**
  * Pestaña Dealer de `/vehiculos`: la lista de fichas, el drawer y el editor.
  *
- * **La lista se lee desde el navegador**, con la misma función que usará el
- * drawer del cotizador (`fetchDealerVehiclesPage`): un solo pedido por página,
+ * **La lista se lee desde el navegador**, con el mismo hook que usa el
+ * drawer del cotizador (`useDealerVehicleList`): un solo pedido por página,
  * «Cargar más» por cursor y, pasadas `DEALER_VEHICLES_RENDER_CAP` tarjetas, «afiná
  * la búsqueda» (nada se trunca en silencio ni se dibujan miles). Una lectura de
  * cliente no la alcanza ninguna revalidación, así que tras mutar se vuelve a pedir
@@ -65,79 +50,17 @@ export function DealerCatalogClient({
   detailFailed: boolean
 }) {
   const router = useRouter()
-  const mode = dealerSearchState(q)
-  const query = JSON.stringify({ q: q.trim(), status })
-
-  const [result, setResult] = useState<ListResult | null>(null)
-  const [refreshToken, setRefreshToken] = useState(0)
-  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle')
-  // Cada pedido de la primera página invalida los «Cargar más» que quedaron en vuelo.
-  const generation = useRef(0)
-
-  useEffect(() => {
-    if (mode === 'too-short') {
-      return
-    }
-    generation.current += 1
-    let active = true
-    const limit = nextPageLimit(0)
-    fetchDealerVehiclesPage({ q, status, limit })
-      .then((fetched) => {
-        if (active) {
-          const page = appendDealerPage([], fetched, limit)
-          setResult({ query, ...page, error: false })
-          setMore('idle')
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setResult({ query, rows: [], hasMore: false, error: true })
-        }
-      })
-    return () => {
-      active = false
-    }
-    // `query` es la forma serializada de `q` + `status`.
-  }, [mode, q, status, query, refreshToken])
-
-  const current = result?.query === query ? result : null
-  const rows = current?.rows ?? []
-  const hasMore = current?.hasMore ?? false
-  const loading = mode !== 'too-short' && current === null
-  const capReached = renderCapReached(rows.length, hasMore)
-
-  async function loadMore() {
-    const last = rows[rows.length - 1]
-    const limit = nextPageLimit(rows.length)
-    if (!last || limit === 0) {
-      return
-    }
-    const mine = generation.current
-    setMore('loading')
-    try {
-      const fetched = await fetchDealerVehiclesPage({
-        q,
-        status,
-        after: last,
-        limit,
-      })
-      if (mine !== generation.current) {
-        return
-      }
-      setResult((prev) => {
-        if (!prev || prev.query !== query) {
-          return prev
-        }
-        const page = appendDealerPage(prev.rows, fetched, limit)
-        return { ...prev, ...page }
-      })
-      setMore('idle')
-    } catch {
-      if (mine === generation.current) {
-        setMore('error')
-      }
-    }
-  }
+  const {
+    mode,
+    rows,
+    hasMore,
+    loading,
+    error: listError,
+    capReached,
+    more,
+    loadMore,
+    refresh: refreshList,
+  } = useDealerVehicleList({ q, status })
 
   // ── El drawer: `?dvid=` ──
   const [dvid, setDvid] = useQueryState(
@@ -197,10 +120,6 @@ export function DealerCatalogClient({
     }
   }
 
-  function refreshList() {
-    setRefreshToken((t) => t + 1)
-  }
-
   const searching = mode === 'search'
 
   return (
@@ -250,7 +169,7 @@ export function DealerCatalogClient({
           <Loader2 size={15} className="mr-1 inline animate-spin" />
           Cargando fichas…
         </p>
-      ) : current?.error ? (
+      ) : listError ? (
         <div
           role="alert"
           data-testid="dealer-list-error"

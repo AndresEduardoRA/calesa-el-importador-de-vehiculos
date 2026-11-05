@@ -38,8 +38,9 @@ export function buildEditorQuote(
   const catalog = quote.catalog
   const office = quote.office
 
-  // Compra dealer USA no tiene vehículo: ni fotos, ni año, ni lote. El editor
-  // muestra el estado vacío de fotos y el título que puso el asesor.
+  // Compra dealer USA no tiene vehículo de inventario: ni año, ni lote. Sus fotos
+  // (las de la ficha del catálogo dealer, si la vinculó) llegan en D4; hasta
+  // entonces el editor muestra el estado vacío de fotos y el título del asesor.
   const photos =
     source === 'china'
       ? sortedUrls(catalog?.images)

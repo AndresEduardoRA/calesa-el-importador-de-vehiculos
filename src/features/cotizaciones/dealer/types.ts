@@ -15,6 +15,12 @@ import type { SelectedLead } from '@/features/cotizaciones/types'
  */
 export interface DealerPrefill {
   title?: string | undefined
+  /**
+   * La ficha del catálogo dealer vinculada (`quotes.dealer_vehicle_id`). Montar el
+   * cotizador nunca la «aplica»: sólo la lee para dibujar el botón; el título, el
+   * precio y el tipo ya vienen en este mismo prefill (de la cotización o de la ficha).
+   */
+  dealer_vehicle_id?: string | undefined
   lead?: SelectedLead | undefined
   inputs?: Partial<DealerPairInputs> | undefined
   /** El destino de transporte guardado (§4); sólo viaja cuando la fuente es una pareja. */
@@ -40,6 +46,8 @@ export interface DealerPrefill {
  */
 export type DealerState = DealerPairInputs & {
   title: string
+  /** La ficha del catálogo dealer vinculada, o `null` (el título libre de siempre). */
+  dealer_vehicle_id: string | null
   /** El destino de transporte elegido en la tabla de tarifas; `null` si se tipeó a mano. */
   destination: string | null
   container: DealerContainer | null

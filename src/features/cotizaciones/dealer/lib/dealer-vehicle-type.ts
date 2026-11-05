@@ -6,6 +6,15 @@ import type { DealerPairInputs } from '@/features/cotizaciones/dealer/lib/build-
 import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
 
+/** Lo que la regla de la pill necesita de afuera: las tablas DP y los defaults de la fórmula. */
+export interface DealerTypeChangeContext {
+  depreciation: DepreciationTables
+  /** Documentación de la fórmula. */
+  documentationDefault: number
+  /** Export híbrido de la fórmula, por contenedor. */
+  hybridExportDefaults: { 20: number; 40: number }
+}
+
 /**
  * Lo que cambia en el estado del cotizador dealer al elegir otra pill de tipo de
  * vehículo. Es `selectVehicleType` del cotizador USA, en una función pura:
@@ -28,13 +37,7 @@ import type { VehicleType } from '@/features/cotizaciones/usa/types'
 export function dealerVehicleTypeChange(
   current: Pick<DealerPairInputs, 'vehicle_type' | 'gasoline_dp_factor'>,
   next: VehicleType,
-  ctx: {
-    depreciation: DepreciationTables
-    /** Documentación de la fórmula. */
-    documentationDefault: number
-    /** Export híbrido de la fórmula, por contenedor. */
-    hybridExportDefaults: { 20: number; 40: number }
-  },
+  ctx: DealerTypeChangeContext,
 ): Pick<
   DealerPairInputs,
   | 'vehicle_type'

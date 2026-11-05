@@ -1,9 +1,14 @@
 import { createClient } from '@/lib/supabase/client'
 import {
+  DEALER_VEHICLE_MAX_IMAGES,
   DEALER_VEHICLES_MAX_PAGE,
   DEALER_VEHICLES_PAGE_SIZE,
 } from '@/features/catalogo/lib/dealer-vehicle-limits'
-import type { DealerStatus, DealerVehicleRow } from '@/features/catalogo/types'
+import type {
+  DealerStatus,
+  DealerVehicleDetail,
+  DealerVehicleRow,
+} from '@/features/catalogo/types'
 
 /**
  * Una página de fichas dealer desde el navegador, por la RPC `search_dealer_vehicles`
@@ -46,4 +51,72 @@ export async function fetchDealerVehiclesPage({
     throw new Error(error.message)
   }
   return (data ?? []) as DealerVehicleRow[]
+}
+
+/**
+ * Una ficha por id desde el navegador, como una fila de la lista (con su portada):
+ * el cotizador la lee al montar con un vínculo, sólo para dibujar el botón. **Un solo
+ * pedido** (la portada viaja embebida, acotada a una foto).
+ *
+ * `null` = no existe o la RLS no la deja ver (el «Vehículo no disponible»). Un error de
+ * lectura **se lanza**: «no hay» y «no se pudo leer» no son lo mismo (`escala.md` §2).
+ * Lee la ficha **archivada** igual que una activa: el vínculo de una cotización no
+ * depende de que la ficha siga ofrecida para elegir.
+ */
+export async function fetchDealerVehicleById(
+  id: string,
+): Promise<DealerVehicleRow | null> {
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('dealer_vehicles')
+    .select(
+      'id, title, brand, model, year, vehicle_type, dealer_price_usd, dealer_price_at, dealer_name, is_active, created_at, images:dealer_vehicle_images(url, sort_order)',
+    )
+    .eq('id', id)
+    .order('sort_order', { referencedTable: 'dealer_vehicle_images' })
+    .limit(1, { referencedTable: 'dealer_vehicle_images' })
+    .maybeSingle()
+  if (error) {
+    throw new Error(error.message)
+  }
+  if (!data) {
+    return null
+  }
+  const { images, ...row } = data
+  return { ...row, cover_url: images[0]?.url ?? null }
+}
+
+/**
+ * La ficha entera con todas sus fotos en orden, para el detalle del drawer del
+ * cotizador y para abrir el editor desde el ✎. Las fotos tienen la cota escrita
+ * (`DEALER_VEHICLE_MAX_IMAGES`, el trigger de la base): el `.limit` es esa misma cota.
+ * `null` = no existe; un error se lanza.
+ */
+export async function fetchDealerVehicleDetail(
+  id: string,
+): Promise<DealerVehicleDetail | null> {
+  const supabase = createClient()
+  const { data, error } = await supabase
+    .from('dealer_vehicles')
+    .select(
+      '*, creator:profiles!dealer_vehicles_created_by_fkey(full_name), images:dealer_vehicle_images(id, url, sort_order)',
+    )
+    .eq('id', id)
+    .order('sort_order', { referencedTable: 'dealer_vehicle_images' })
+    .limit(DEALER_VEHICLE_MAX_IMAGES, {
+      referencedTable: 'dealer_vehicle_images',
+    })
+    .maybeSingle()
+  if (error) {
+    throw new Error(error.message)
+  }
+  if (!data) {
+    return null
+  }
+  const { creator, images, ...vehicle } = data
+  return {
+    vehicle,
+    images: [...images].sort((a, b) => a.sort_order - b.sort_order),
+    creatorName: creator?.full_name ?? null,
+  }
 }

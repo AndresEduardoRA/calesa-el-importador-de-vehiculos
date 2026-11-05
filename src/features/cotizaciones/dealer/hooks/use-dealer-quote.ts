@@ -10,6 +10,7 @@ import {
   dealerPairError,
   dealerQuoteError,
   defaultDealerInputs,
+  defaultDealerPairInputs,
   effectiveDealerInputs,
   resolveDealerPairInputs,
   type DealerContainer,
@@ -22,6 +23,13 @@ import {
   updateDealerQuotePair,
 } from '@/features/cotizaciones/dealer/actions'
 import { dealerVehicleTypeChange } from '@/features/cotizaciones/dealer/lib/dealer-vehicle-type'
+import {
+  dealerArrivingTypePatch,
+  dealerVehicleSelection,
+  dealerVehicleUnlink,
+} from '@/features/cotizaciones/dealer/lib/dealer-vehicle-selection'
+import { fetchDealerVehicleById } from '@/features/catalogo/queries/dealer-vehicles.client'
+import type { DealerVehicleRow } from '@/features/catalogo/types'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
 import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
@@ -40,8 +48,10 @@ import type {
 
 /**
  * Estado, cálculo y guardado del cotizador Compra dealer USA. La presentación
- * vive en `DealerQuote`. Calco de `use-office-quote.ts`, sin vehículo
- * vinculado, sin invoice y sin `kind`: es siempre preventa.
+ * vive en `DealerQuote`. Calco de `use-office-quote.ts`, sin vehículo de
+ * inventario, sin invoice y sin `kind`: es siempre preventa. Sí puede vincular
+ * una ficha del catálogo dealer (`selectDealerVehicle` / `unlinkDealerVehicle`):
+ * elegirla pisa título y «Precio del dealer» (docs/catalogo-dealer.md §4).
  *
  * Tres modos, que salen de `editQuoteId` y del prefill (docs/dealer-pareja.md §3):
  * - **pareja nueva** (sin `editQuoteId`): las dos versiones, 20 y 40 pies, a la vez;
@@ -91,12 +101,36 @@ export function useDealerQuote({
 
   // Los montos del prefill (recotizar o editar) pisan a los defaults de la
   // fórmula; lo que no trae, el default de la fórmula.
-  const [state, setState] = useState<DealerState>(() => ({
-    ...resolveDealerPairInputs(formula, rates, prefill?.inputs),
-    title: prefill?.title ?? '',
-    destination: prefill?.destination ?? null,
-    container: looseContainer,
-  }))
+  const [state, setState] = useState<DealerState>(() => {
+    const resolved = resolveDealerPairInputs(formula, rates, prefill?.inputs)
+    // Un tipo que llega sin sus montos (el «Cotizar» de una ficha) pasa por la
+    // regla de la pill desde los defaults de la fórmula: no se duplica en el parseo.
+    const def = defaultDealerPairInputs(formula, rates)
+    const arriving = dealerArrivingTypePatch(
+      def,
+      {
+        vehicle_type: prefill?.inputs?.vehicle_type,
+        documentation: prefill?.inputs?.documentation,
+        gasoline_dp_factor: prefill?.inputs?.gasoline_dp_factor,
+      },
+      {
+        depreciation,
+        documentationDefault: def.documentation,
+        hybridExportDefaults: {
+          20: formula.quote_dealer_hybrid_export_20,
+          40: formula.quote_dealer_hybrid_export_40,
+        },
+      },
+    )
+    return {
+      ...resolved,
+      ...arriving,
+      title: prefill?.title ?? '',
+      dealer_vehicle_id: prefill?.dealer_vehicle_id ?? null,
+      destination: prefill?.destination ?? null,
+      container: looseContainer,
+    }
+  })
 
   // Lo compartido (no depende del contenedor) y, aparte, lo que cada contenedor
   // trae por defecto. Los defaults contra los que el XCell pinta el anillo
@@ -160,20 +194,31 @@ export function useDealerQuote({
    * decide el export híbrido, que es UNO para la pareja (§5) —Híbrido / Eléctrico,
    * cada celda con el valor de su contenedor; cualquier otro, las dos versiones
    * sin export—, además de la documentación y el factor DP. */
+  const typeChangeContext = useMemo(
+    () => ({
+      depreciation,
+      documentationDefault: defaults.documentation,
+      hybridExportDefaults: {
+        20: containerDefaults[20].hybrid_export_cost,
+        40: containerDefaults[40].hybrid_export_cost,
+      },
+    }),
+    [depreciation, defaults.documentation, containerDefaults],
+  )
+
+  // El tipo que la ficha propone al editar una guardada (el aviso de §4.2). Se
+  // apaga al elegir una pill —a mano ya se decidió—, al aplicarlo y al soltar la ficha.
+  const [typeOffer, setTypeOffer] = useState<VehicleType | null>(null)
+
   const setVehicleType = useCallback(
-    (next: VehicleType) =>
+    (next: VehicleType) => {
+      setTypeOffer(null)
       setState((prev) => ({
         ...prev,
-        ...dealerVehicleTypeChange(prev, next, {
-          depreciation,
-          documentationDefault: defaults.documentation,
-          hybridExportDefaults: {
-            20: containerDefaults[20].hybrid_export_cost,
-            40: containerDefaults[40].hybrid_export_cost,
-          },
-        }),
-      })),
-    [depreciation, defaults.documentation, containerDefaults],
+        ...dealerVehicleTypeChange(prev, next, typeChangeContext),
+      }))
+    },
+    [typeChangeContext],
   )
 
   /** Lo que edita el cotizador sin lo que es sólo de pantalla (título, destino,
@@ -181,6 +226,7 @@ export function useDealerQuote({
   const pairInputs: DealerPairInputs = useMemo(() => {
     const {
       title: _title,
+      dealer_vehicle_id: _dealerVehicleId,
       destination: _destination,
       container: _container,
       ...engine
@@ -259,9 +305,121 @@ export function useDealerQuote({
   // deshabilitado hasta recargar, porque guardar de nuevo pisaría lo del otro.
   const [conflict, setConflict] = useState(false)
 
+  // ── La ficha del catálogo dealer vinculada ──────────────────────────────
+  // Es estado propio, no un `find` sobre la lista: la lista pagina con cursor, así
+  // que la ficha puede no estar en lo cargado — o venir de la URL sin haberse
+  // listado nunca. Montar sólo la LEE para dibujar el botón (un pedido); los valores
+  // (título, precio, tipo) ya vienen en el prefill.
+  const [selectedVehicle, setSelectedVehicle] =
+    useState<DealerVehicleRow | null>(null)
+  // El vínculo está puesto y la lectura volvió vacía (la RLS la esconde, o un id
+  // viejo): «Vehículo no disponible». Hoy inalcanzable con una ficha real —la FK es
+  // `RESTRICT` y la lectura abierta—; un id inventado sí lo muestra.
+  const [linkedVehicleHidden, setLinkedVehicleHidden] = useState(false)
+  // La lectura FALLÓ: no es lo mismo que «no existe» (`escala.md` §2).
+  const [linkedVehicleFailed, setLinkedVehicleFailed] = useState(false)
+  // «Precio del dealer» viene de la ficha: punto «sugerido» hasta que se toque.
+  const [priceSuggested, setPriceSuggested] = useState(false)
+
+  const prefillVehicleId = prefill?.dealer_vehicle_id ?? null
+  useEffect(() => {
+    if (!prefillVehicleId) {
+      return
+    }
+    let active = true
+    fetchDealerVehicleById(prefillVehicleId)
+      .then((v) => {
+        if (!active) {
+          return
+        }
+        if (v) {
+          setSelectedVehicle(v)
+        } else {
+          setLinkedVehicleHidden(true)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLinkedVehicleFailed(true)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [prefillVehicleId])
+
+  /** Elegir una ficha: `dealerVehicleSelection` decide qué pisa y qué sugiere. */
+  const selectDealerVehicle = useCallback(
+    (v: DealerVehicleRow) => {
+      const picked = dealerVehicleSelection(state, v, {
+        ...typeChangeContext,
+        editing: editQuoteId != null,
+      })
+      setSelectedVehicle(v)
+      setLinkedVehicleHidden(false)
+      setLinkedVehicleFailed(false)
+      setState((prev) => ({ ...prev, ...picked.patch }))
+      if (picked.priceSuggested !== null) {
+        setPriceSuggested(picked.priceSuggested)
+      }
+      setTypeOffer(picked.typeOffer)
+    },
+    [state, typeChangeContext, editQuoteId],
+  )
+
+  /** Soltar la ficha: sólo el vínculo. Título, precio y tipo se quedan. */
+  const unlinkDealerVehicle = useCallback(() => {
+    const unlinked = dealerVehicleUnlink()
+    setSelectedVehicle(null)
+    setLinkedVehicleHidden(false)
+    setLinkedVehicleFailed(false)
+    setState((prev) => ({ ...prev, ...unlinked.patch }))
+    setPriceSuggested(false)
+    setTypeOffer(null)
+  }, [])
+
+  /** Aplicar el tipo que el aviso ofrece: recién ahí corre la regla de la pill. */
+  const applyTypeOffer = useCallback(() => {
+    if (typeOffer !== null) {
+      setVehicleType(typeOffer)
+    }
+  }, [typeOffer, setVehicleType])
+
+  /** Tocar la celda «Precio del dealer» apaga el punto «sugerido». */
+  const setDealerPrice = useCallback(
+    (v: number) => {
+      update({ dealer_price: v })
+      setPriceSuggested(false)
+    },
+    [update],
+  )
+
+  /**
+   * Refresca la ficha del botón tras editarla desde el ✎, sin tocar `state`: el
+   * título y el precio de la cotización son independientes de los de la ficha
+   * (§4.6). No hace nada si el id editado no es el vinculado (p. ej. se acaba de
+   * crear otra).
+   */
+  const refreshSelectedVehicle = useCallback(
+    (id: string) => {
+      if (id !== state.dealer_vehicle_id) {
+        return
+      }
+      fetchDealerVehicleById(id)
+        .then((v) => {
+          if (v) {
+            setSelectedVehicle(v)
+          }
+        })
+        .catch(() => {})
+    },
+    [state.dealer_vehicle_id],
+  )
+
   const links: DealerLinks = {
     lead_id: selectedLead?.id ?? null,
     title: state.title.trim() || null,
+    dealer_vehicle_id: state.dealer_vehicle_id,
     exchange_mode: exchangeMode,
     show_bob: showBob,
     formula_version_id: formulaVersionId,
@@ -373,6 +531,16 @@ export function useDealerQuote({
     resetAdvanced,
     setContainer,
     setVehicleType,
+    selectedVehicle,
+    linkedVehicleHidden,
+    linkedVehicleFailed,
+    priceSuggested,
+    typeOffer,
+    selectDealerVehicle,
+    unlinkDealerVehicle,
+    applyTypeOffer,
+    setDealerPrice,
+    refreshSelectedVehicle,
     computed,
     computedByContainer,
     cardContextOf,

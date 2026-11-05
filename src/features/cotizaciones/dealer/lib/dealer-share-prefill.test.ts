@@ -602,6 +602,34 @@ describe('«Cotizar de nuevo» y Editar', () => {
     expect(formula.get('vehicle_type')).toBe('auto')
   })
 
+  it('el vínculo con la ficha del catálogo dealer viaja en las dos direcciones, y sólo si es un uuid', () => {
+    const ficha = '5b0f4a52-9a53-4f6c-8f64-2d1f5b3a9c11'
+    const quote = {
+      ...quoteOf(golden20),
+      dealer_vehicle_id: ficha,
+    } as unknown as QuoteWithLinks
+    const params = buildDealerPrefillParams(quote, 'blue')
+    expect(params.get('dealer_vehicle_id')).toBe(ficha)
+    expect(
+      dealerPrefillFromParams((k) => params.get(k) ?? undefined)
+        .dealer_vehicle_id,
+    ).toBe(ficha)
+    expect(buildDealerEditPrefill(quote, 'blue').dealer_vehicle_id).toBe(ficha)
+
+    // Sin vínculo no viaja nada; y algo que no es un uuid no puede ser una ficha.
+    expect(
+      buildDealerPrefillParams(
+        quoteOf(golden20) as unknown as QuoteWithLinks,
+        'blue',
+      ).has('dealer_vehicle_id'),
+    ).toBe(false)
+    expect(
+      dealerPrefillFromParams((k) =>
+        k === 'dealer_vehicle_id' ? 'no-es-un-uuid' : undefined,
+      ).dealer_vehicle_id,
+    ).toBeUndefined()
+  })
+
   it('un valor inválido en la URL se descarta, y el contenedor ya no se lee', () => {
     const prefill = dealerPrefillFromParams((k) =>
       k === 'container'

@@ -28,6 +28,10 @@ import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
  * vehículo (`vehicle_type`, el de USA) y la póliza manual viajan como marca; el
  * `kind` no existe (es siempre preventa) y tampoco `invoice_*`.
  *
+ * El vínculo con una ficha del catálogo dealer (`dealer_vehicle_id`) viaja en las dos
+ * direcciones: recotizar y editar lo conservan, y el «Cotizar» de una ficha lo manda
+ * con título, precio y tipo (montar nunca los aplica: los lee tal cual).
+ *
  * El tipo de una dealer anterior a él se deduce de su export (`storedDealerVehicleType`).
  * Una USA → Chile guardó en 0 el valor tabla, el factor DP, GA/IVA/ICE y la póliza
  * (no se cobran): esos NO viajan, así que al recotizarla o reabrirla toman la
@@ -106,6 +110,9 @@ const ZEROED_BY_USA_CHILE: ReadonlySet<NumericField> = new Set<NumericField>([
   'policy_sales_invoice',
   'policy_storage',
 ])
+
+const DEALER_VEHICLE_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function finiteNumber(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined
@@ -196,6 +203,11 @@ export function buildDealerPrefillParams(
   if (quote.title) {
     params.set('title', quote.title)
   }
+  // El vínculo viaja aunque la ficha esté archivada: es el asesor quien decide
+  // si desvincula (docs/catalogo-dealer.md §4.4).
+  if (quote.dealer_vehicle_id) {
+    params.set('dealer_vehicle_id', quote.dealer_vehicle_id)
+  }
   if (quote.lead) {
     params.set('lead_id', quote.lead.id)
     params.set('lead_name', quote.lead.full_name)
@@ -261,8 +273,14 @@ export function dealerPrefillFromParams(
 
   const leadId = get('lead_id')
   const leadName = get('lead_name')
+  const dealerVehicleId = get('dealer_vehicle_id')
   return {
     ...(get('title') ? { title: get('title') as string } : {}),
+    // Sólo un uuid: cualquier otra cosa no puede ser una ficha (y mandarla a la
+    // base daría `22P02`, no el «Vehículo no disponible» que el asesor entiende).
+    ...(dealerVehicleId && DEALER_VEHICLE_ID_RE.test(dealerVehicleId)
+      ? { dealer_vehicle_id: dealerVehicleId }
+      : {}),
     lead: leadId && leadName ? { id: leadId, name: leadName } : null,
     ...(Object.keys(inputs).length ? { inputs } : {}),
     ...(get('destination')
