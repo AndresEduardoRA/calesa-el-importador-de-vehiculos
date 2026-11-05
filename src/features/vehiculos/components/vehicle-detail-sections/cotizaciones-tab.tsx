@@ -42,7 +42,6 @@ import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
 export function CotizacionesTab({
   link,
   exchangeMode,
-  onClose,
   urlParam,
   currentUserId,
   currentUserRole,
@@ -53,7 +52,6 @@ export function CotizacionesTab({
   /** Por qué columna se filtran las cotizaciones: `vehicle_id` (USA), la del catálogo o la ficha dealer. */
   link: QuoteLink
   exchangeMode: ExchangeMode
-  onClose?: () => void
   /** Encabezado opcional sobre la lista (las fichas de catálogo lo ponen). */
   title?: string | undefined
   /** Qué decir cuando el vehículo no tiene cotizaciones. */
@@ -142,9 +140,11 @@ export function CotizacionesTab({
       {/* «Nueva cotización» con el vehículo de subasta ya cargado. Las fichas
           de catálogo lo tienen en su cabecera (`quoteReady`). */}
       {link.column === 'vehicle_id' && (
+        // Sin `onClick` que cierre el drawer: el de `/vehiculos` vive en `?vehiculo=` y cerrarlo escribe esa URL con
+        // nuqs en un tick posterior, que pisa la navegación pendiente del `Link` (`docs/DECISIONES.md`, 2026-11-05).
+        // La navegación desmonta el drawer sola y `?vehiculo=` queda en la entrada anterior del historial.
         <Link
           href={newQuoteHref(link.vehicle, returnTo)}
-          {...(onClose ? { onClick: onClose } : {})}
           className="btn btn-primary btn-sm w-full justify-center gap-1"
         >
           <Plus size={13} /> Nueva cotización

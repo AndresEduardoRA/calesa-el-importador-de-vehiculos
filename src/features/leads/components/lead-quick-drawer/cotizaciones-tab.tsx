@@ -15,6 +15,8 @@ import {
 import type { LeadQuoteHistoryItem } from '@/features/leads/queries/lead-quote-history'
 import type { LeadSafe } from '@/types/database'
 import { STATUS_CLASS, STATUS_LABEL } from '@/features/cotizaciones/constants'
+import type { ImportSource } from '@/features/cotizaciones/components/quote-config-header'
+import { isImportSource } from '@/lib/import-source'
 import { dealerContainerLabel } from '@/features/cotizaciones/lib/quote-pairs'
 import { VehiclePhaseLine } from '@/features/logistica/components/shared/vehicle-phase-line'
 import { useVehiclePhases } from '@/features/logistica/hooks/use-vehicle-phases'
@@ -24,22 +26,25 @@ function newQuoteHref(
   vehicle?: { id: string; name: string; lot: string } | null,
   /** URL del listado con este drawer abierto, para volver al guardar. */
   returnTo?: string,
-  /** Una Compra dealer USA abre su propio cotizador con el título y, si la
-   * tenía, la ficha del catálogo dealer (sin vehículo de inventario); el resto,
-   * el de USA como siempre. */
-  dealer?: { title: string | null; vehicleId: string | null },
+  /** «Cotizar de nuevo»: el origen de la cotización de la fila, para abrir SU cotizador (una China o una Oficina no
+   * caen en el de USA). Una Compra dealer USA lleva además el título y, si la tenía, la ficha del catálogo dealer
+   * (sin vehículo de inventario). Sin `origin` («Nueva cotización») no viaja `source` y abre el de USA. */
+  origin?: {
+    source: ImportSource
+    dealer?: { title: string | null; vehicleId: string | null }
+  },
 ) {
   const params = new URLSearchParams({
     lead_id: lead.id,
     lead_name: lead.full_name,
   })
-  if (dealer !== undefined) {
-    params.set('source', 'dealer')
-    if (dealer.title) {
-      params.set('title', dealer.title)
+  if (origin !== undefined) {
+    params.set('source', origin.source)
+    if (origin.dealer?.title) {
+      params.set('title', origin.dealer.title)
     }
-    if (dealer.vehicleId) {
-      params.set('dealer_vehicle_id', dealer.vehicleId)
+    if (origin.dealer?.vehicleId) {
+      params.set('dealer_vehicle_id', origin.dealer.vehicleId)
     }
   }
   if (vehicle) {
@@ -50,13 +55,15 @@ function newQuoteHref(
   return withReturnTo(`/cotizaciones/nuevo?${params.toString()}`, returnTo)
 }
 
-export function CotizacionesTab({
-  lead,
-  onClose,
-}: {
-  lead: LeadSafe
-  onClose: () => void
-}) {
+/**
+ * Los enlaces de esta pestaña **no cierran el drawer** en su `onClick`. El drawer vive en la URL del listado
+ * (`?lead=`) y cerrarlo escribe esa URL con nuqs en un tick posterior, sobre `location.pathname`: ese `pushState`
+ * llega a Next como una navegación ajena (`ACTION_RESTORE`) y descarta la del `Link`, que seguía pendiente, así que el
+ * clic dejaba a la persona en el listado (`docs/DECISIONES.md`, 2026-11-05; el mismo arreglo que `6274266c` hizo en
+ * el drawer de la cotización). La navegación desmonta el listado y el drawer con él; `?lead=` queda en la entrada
+ * anterior del historial y el `returnTo` de cada enlace la repite, así que volver reabre el drawer donde estaba.
+ */
+export function CotizacionesTab({ lead }: { lead: LeadSafe }) {
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -99,7 +106,6 @@ export function CotizacionesTab({
     <div className="space-y-3">
       <Link
         href={newQuoteHref(lead, null, returnTo)}
-        onClick={onClose}
         className="btn btn-primary btn-sm w-full justify-center gap-1"
       >
         <Plus size={13} /> Nueva cotización
@@ -184,14 +190,20 @@ export function CotizacionesTab({
                       lead,
                       vehicle,
                       returnTo,
-                      quote.import_source === 'dealer'
+                      isImportSource(quote.import_source)
                         ? {
-                            title: quote.title,
-                            vehicleId: quote.dealer_vehicle_id,
+                            source: quote.import_source,
+                            ...(quote.import_source === 'dealer'
+                              ? {
+                                  dealer: {
+                                    title: quote.title,
+                                    vehicleId: quote.dealer_vehicle_id,
+                                  },
+                                }
+                              : {}),
                           }
                         : undefined,
                     )}
-                    onClick={onClose}
                     className="btn btn-ghost btn-sm gap-1 text-xs"
                   >
                     <Copy size={12} /> Cotizar de nuevo

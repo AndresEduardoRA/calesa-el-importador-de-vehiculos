@@ -84,8 +84,13 @@ test('volver atrás desde el cotizador reabre el drawer del lead donde estaba', 
     .getByRole('link', { name: /Cotizar de nuevo/ })
     .click()
   await page.waitForURL(/\/cotizaciones\/nuevo\?/, { timeout: 10_000 })
-  // El `returnTo` del enlace es la URL del listado con el drawer abierto.
-  expect(new URL(page.url()).searchParams.get('returnTo')).toBe(leadUrl)
+  // El `returnTo` del enlace es la URL del listado con el drawer abierto. Se compara por parámetros decodificados:
+  // el texto cambia (`%20` / `+`) al recodificarse sin cambiar lo que dice.
+  const decoded = (url: string) =>
+    Object.fromEntries(new URL(url, 'http://x').searchParams)
+  expect(
+    decoded(new URL(page.url()).searchParams.get('returnTo') ?? ''),
+  ).toEqual(decoded(leadUrl))
 
   await page.goBack()
   await page.waitForURL(/\/leads\?/, { timeout: 10_000 })
