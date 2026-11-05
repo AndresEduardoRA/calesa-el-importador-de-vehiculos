@@ -213,7 +213,7 @@ desambiguar la FK con `!fk`**. Y las imágenes **vuelven desordenadas** —igual
 las del catálogo China—, por eso `buildEditorQuote` las ordena por `sort_order`
 en JS y no en la query.
 
-## El vehículo de una cotización China u Oficina: portada en el listado, el resto al abrir Compartir
+## El vehículo de una cotización China, Oficina o dealer: portada en el listado, el resto al abrir Compartir
 
 Una cotización USA trae su vehículo en `vehicle:vehicles(...)` (una foto en
 `image_url`). China y Oficina viven en otras tablas con **muchas** fotos por
@@ -222,29 +222,40 @@ contrato tiene dos tiempos:
 
 **1 · En el listado: UNA foto de portada por fila, en la misma query.**
 `QUOTE_DETAIL_SELECT` embebe `catalogCover:catalog_vehicles(description, year,
-images:catalog_vehicle_images(url, sort_order))` y suma `images:office_vehicle_images(...)`
-al embed `office:`. Quien lista llama a `onlyCoverPhoto(query)`
+images:catalog_vehicle_images(url, sort_order))`, suma `images:office_vehicle_images(...)`
+al embed `office:` y, desde D4, `dealerCover:dealer_vehicles(title, year,
+images:dealer_vehicle_images(url, sort_order))` (la ficha del catálogo dealer: **lista blanca de
+título, año y fotos**, también en `QUOTE_LINKS_COVER_SELECT`). Quien lista llama a `onlyCoverPhoto(query)`
 (`queries/quote-select.ts`), que agrega `order=sort_order,created_at` y `limit=1`
-sobre `catalogCover.images` y `office.images`. **Verificado contra PostgREST: el
+sobre `catalogCover.images`, `office.images` y `dealerCover.images` (sin esta última cada
+cotización dealer arrastraría hasta 12 fotos por fila; lo fija `quote-select.test.ts`). **Verificado contra PostgREST: el
 `order`/`limit` de un embed anidado se aplica por fila padre**, no al total —
 dos cotizaciones del mismo modelo con tres fotos volvieron con una cada una. No
 hizo falta una columna de portada denormalizada ni una función SQL. Va en las
 tres ramas de `getQuotesList`, en el historial de cotizaciones del lead y en la
-pestaña Cotizaciones de las fichas China/Oficina (las queries de varias filas). Las de una sola fila (`fetchQuoteDetailById`, el
+pestaña Cotizaciones de las fichas China/Oficina/dealer (las queries de varias filas). Las de una sola fila (`fetchQuoteDetailById`, el
 editor) no la aplican: traen todas las fotos de UN vehículo, que no escala con
 nada. Medido sobre 20 filas con 8 fotos cada una: China +229 B/fila, Oficina
 +186 B/fila (una URL más las columnas nuevas); sin `onlyCoverPhoto` serían +1 314 B y +1 264 B.
+Dealer, a 50.000 fichas y 5.000 parejas (`scripts/medicion-dealer-fotos-listado.sql`): **+~200 B por fila que
+nombra una ficha** (la página de 20 crece de 2 a 4 KB; sin `'dealerCover.images'` serían +5 y +12 KB), la página 1
+sigue en Index Scan sobre `quotes_list_order_idx` sin Seq Scan y el embed no agrega pedidos por fila: una lectura por
+ficha distinta, por su clave primaria. Una página muy profunda paga el embed también por las filas que salta
+(`DECISIONES.md`, 2026-11-05).
 
 `resolveLinkedVehicle(quote, { seesTrash })` (`lib/quote-linked-vehicle.ts`) lo
 lee todo por `import_source`: **nombre, año y portada** de USA, China u Oficina.
 Elige la portada en JS (`coverPhotoUrl`, menor `sort_order`), así que no depende
 de que la query la haya acotado. Lo usan `toQuoteCardVM` (la foto de la card y la
-línea «modelo (año)» bajo el título, **sólo China/Oficina**) y el drawer
+línea «modelo (año)» bajo el título, **todos menos USA**) y el drawer
 (`ResumenTab`, que usa la portada sólo cuando no hay `appraisal.vehicle`, o sea
 fuera de USA). Si el vínculo está puesto pero el embed vino `null` (el vehículo
 está en la papelera) el nombre es el rótulo de `linkedVehicleName` — el mismo que
 `/compartir/[id]` —, sin foto; y sin vínculo, `null` y el placeholder `Car` de
-siempre. El `<img>` es el mismo de la card USA (sin `loading="lazy"`).
+siempre. **Dealer**: una ficha no va a la papelera (se archiva), así que no hay rótulo de «escondido», y una
+**archivada conserva su portada** (el vínculo de una cotización no depende de que la ficha siga ofrecida
+para elegir); sin fotos, el placeholder. Las dos versiones de una pareja llevan la misma ficha (columna
+compartida), así que las dos tarjetas muestran la misma portada. El `<img>` es el mismo de la card USA (sin `loading="lazy"`).
 
 **2 · Al abrir Compartir: todas las fotos y la ficha.** El listado **no** trae
 las fotos completas ni las características. `useShareLinkedVehicle(quote,
@@ -258,6 +269,17 @@ es el adaptador por origen: fotos ordenadas, y la ficha **ya rotulada** (`Año:
 `china/lib/catalog-vehicle-options`. **Lista blanca**: la lectura pide columnas
 con nombre, nunca `*`, porque esas tablas guardan FOB, precio de compra, notas,
 VIN y placa y el resultado se manda a un cliente. USA no pasa por acá.
+
+**Dealer (D4): la ficha aporta sólo las fotos.** `shareLinkedVehicleKey` gana `dealer:<id>` y `fetchShareLinkedVehicle`
+pide una sola columna, `images:dealer_vehicle_images(url, sort_order)` (`ShareDealerRow`): el texto de una Compra
+dealer USA sigue siendo su resumen (`dealerShareSummaryOf`), y `buildVehicleText` hace **mandar al `summary` sobre el
+`linkedVehicle`**, así que la ficha no aporta ni una característica. Eso cierra de raíz la fuga del dealer, la ubicación,
+el enlace, el VIN, la nota y el precio sugerido (el que le pagamos al dealer). A diferencia de las ramas de China y
+Oficina, **ésta lee `error` y lo lanza** (el hook lo convierte en «sin fotos»). **«Las dos»**
+(`share-dealer-pair.ts`) le da a la hermana el `linkedVehicle` de la abierta —el vínculo es de la pareja—, y sólo si las
+dos nombran la misma ficha. `/compartir/[id]` lee `dealerImages` (otro alias sobre la misma FK, como `officeImages`) y
+`buildEditorQuote` ya no le da `[]` a dealer. Ninguna plantilla de tarjeta usa imágenes: las fotos se ven en la pestaña
+«Fotos» del modal y en el panel del editor, no dentro de la tarjeta que se rasteriza.
 
 ## Cotizar de nuevo: qué se hereda y qué no
 

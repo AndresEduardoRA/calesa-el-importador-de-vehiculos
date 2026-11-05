@@ -5,7 +5,7 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04, D4 sin empezar**
+## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04 y D4 el 2026-11-05: tanda cerrada**
 
 El título del cotizador dealer pasa a funcionar como el de China: `QuoteVehiclePostButton` → drawer con un catálogo propio (elegir, crear,
 desvincular), y elegir llena el título, las fotos (tarjeta y Compartir), el tipo de vehículo y un precio dealer sugerido que precarga «Precio
@@ -17,7 +17,7 @@ una RPC con cursor y trigram, y una pestaña «Dealer» en `/vehiculos`. Es la p
 envejece (sólo mostrar su fecha).
 
 Dealer no está en producción: el catálogo viaja en su misma tanda, con la migración antes que el código. La ficha ya se elige desde el
-cotizador (D3); las fotos no llegan a la tarjeta ni a Compartir hasta D4, así que ningún estado a medias llega a un usuario. Criterio común de terminado
+cotizador (D3) y sus fotos llegan a la tarjeta, al drawer y a Compartir (D4): **la tanda está cerrada**. Criterio común de terminado
 en el §11 del documento.
 
 | Parte | Qué entrega                                                                                                                                                                          | Se verifica con                                                                                                                                                                                    | Estado           |
@@ -25,7 +25,12 @@ en el §11 del documento.
 | D1    | Datos: las dos tablas, el bucket `dealer`, `quotes.dealer_vehicle_id` en la pareja, la RPC `search_dealer_vehicles` con cursor y sus índices medidos a 50.000. Ninguna pantalla      | `test/sql-parity/dealer-catalog-probe.ts`, `dealer-catalog.sql-parity.test.ts`, `dealer-pair.sql-parity.test.ts`; los tres specs dealer de hoy sin cambios; `scripts/medicion-catalogo-dealer.sql` | hecha 2026-11-04 |
 | D2    | `/vehiculos?origen=dealer`: pestaña, lista con cursor y tope, drawer por id (`?dvid=`), modal con fotos, archivar y borrar, «Cotizar»                                                | `e2e/catalogo-dealer.spec.ts`                                                                                                                                                                      | hecha 2026-11-04 |
 | D3    | El cotizador: botón + drawer, elegir (título, precio sugerido, tipo), desvincular, ficha archivada, «Cotizar de nuevo», el rol dueño/admin en `/nuevo` y `/editar`                   | `e2e/cotizacion-dealer-catalogo.spec.ts`; `cotizacion-dealer-pareja` y `cotizacion-compra-directa` adaptados                                                                                       | hecha 2026-11-04 |
-| D4    | Fotos en la tarjeta y el drawer, Compartir (una y «Las dos») sin dealer, ubicación, enlace, VIN, nota ni precio, `/compartir`, pestaña Cotizaciones de la ficha y el buscador global | `e2e/cotizaciones-dealer-fotos.spec.ts`, `e2e/buscador-dealer.spec.ts`; medición antes/después de `/cotizaciones`                                                                                  | sin empezar      |
+| D4    | Fotos en la tarjeta y el drawer, Compartir (una y «Las dos») sin dealer, ubicación, enlace, VIN, nota ni precio, `/compartir`, pestaña Cotizaciones de la ficha y el buscador global | `e2e/cotizaciones-dealer-fotos.spec.ts`, `e2e/buscador-dealer.spec.ts`; medición antes/después de `/cotizaciones`                                                                                  | hecha 2026-11-05 |
+
+### Lo que D4 dejó pendiente (2026-11-05)
+
+- **Una página profunda de `/cotizaciones` paga el embed `dealerCover` también por las filas que salta** (PostgREST pone el `LATERAL` en el mismo `SELECT` que el `OFFSET`): a un desplazamiento de 10.000 son ~1.000 fichas y ~2.000 fotos de más (9.106 → 16.085 buffers, 30 → 41 ms). La página 1 no lo nota. Sólo se arregla paginando `/cotizaciones` por cursor, que es otro trabajo (`DECISIONES.md`, 2026-11-05).
+- **«Cotizar de nuevo» del drawer del lead** sigue como lo dejó D3 (abajo): no se tocó, va aparte.
 
 ### Lo que D3 dejó pendiente (2026-11-04)
 
@@ -37,8 +42,8 @@ en el §11 del documento.
 - **Filtro por tipo en `/vehiculos?origen=dealer`** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`, y filtrar en el
   navegador una lista ya paginada por cursor escondería fichas sin avisar. Hacerlo bien es una migración chica (un parámetro más, una
   línea por rama, medir de nuevo a 50.000). Hoy la pantalla filtra sólo por estado.
-- **La pestaña «Cotizaciones» del drawer de la ficha** (el §6.2 la nombra; el §11 la asigna a D4, junto con `keepPairsTogether`): no está.
-  El mensaje del borrado bloqueado ya cuenta las cotizaciones, pero no hay dónde verlas.
+- ~~**La pestaña «Cotizaciones» del drawer de la ficha**~~ — **hecha en D4** (2026-11-05), con `keepPairsTogether`: el mensaje del borrado
+  bloqueado ya cuenta las cotizaciones y ahora hay dónde verlas.
 
 ## `catalogo` — las políticas de `catalog_vehicles`, sus imágenes y el bucket `catalog` no miran `is_blocked` · **pendiente, aparte, no se arregló**
 

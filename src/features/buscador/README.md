@@ -3,8 +3,8 @@
 ## Propósito
 
 Una sola pregunta —un término escrito en el header, Cmd/Ctrl+K— hecha contra
-cuatro entidades a la vez, **acotada a lo que el que busca puede ver**: leads,
-vehículos de subasta, catálogo China y catálogo Oficina.
+cinco entidades a la vez, **acotada a lo que el que busca puede ver**: leads,
+vehículos de subasta, catálogo China, catálogo Oficina y catálogo dealer.
 
 Este README documenta lo construido y por qué.
 
@@ -19,13 +19,13 @@ tomada porque el término no puede tocar la URL bajo ninguna circunstancia.
 
 ```
 buscador/
-├── types.ts                          # las 4 filas + la forma de la respuesta
+├── types.ts                          # las 5 filas + la forma de la respuesta
 ├── lib/
 │   ├── search-term.ts                # normalizeSearchTerm — puro, sin I/O
 │   ├── result-href.ts                # hrefs por id (nunca por término)
 │   ├── promote-exact-match.ts        # promoción de identificador exacto (§6.3)
 │   └── flatten-navigable-rows.ts     # orden fijo para navegación por teclado
-├── queries/global-search.ts          # 'server-only' — Promise.allSettled de los 4 RPC
+├── queries/global-search.ts          # 'server-only' — Promise.allSettled de los 5 RPC
 ├── actions.ts                        # 'use server' — searchGlobal(term)
 └── components/
     ├── global-search-launcher.tsx    # trigger + atajo Cmd/Ctrl+K + cierre al navegar
@@ -34,7 +34,7 @@ buscador/
     ├── global-search-results-list.tsx
     ├── global-search-section.tsx     # genérica por tipo
     ├── global-search-row-shell.tsx   # wrapper de fila compartido
-    └── global-search-{lead,vehicle,catalog-china,office}-row.tsx
+    └── global-search-{lead,vehicle,catalog-china,catalog-dealer,office}-row.tsx
 ```
 
 ## Flujo de datos
@@ -50,13 +50,27 @@ searchGlobal(rawTerm)                      actions.ts · 'use server' · POST
             ├─ rpc search_leads_scoped(p_q, p_own_only, p_limit)
             ├─ rpc search_vehicles_global(p_q, p_limit)
             ├─ rpc search_catalog_vehicles(p_q, p_limit)
-            └─ rpc search_office_vehicles(p_q, p_limit)
+            ├─ rpc search_office_vehicles(p_q, p_limit)
+            └─ rpc search_dealer_vehicles(p_q, 'active', p_limit)
 ```
 
-Los cuatro RPC son `LANGUAGE sql STABLE` y **`SECURITY INVOKER`**
+Los cuatro primeros RPC son `LANGUAGE sql STABLE` y **`SECURITY INVOKER`**
 (`supabase/migrations/20260828080000_search_global.sql`). No hay ninguna función
 `SECURITY DEFINER` nueva, y no hace falta: cada consulta corre contra la RLS del
 llamante, que ya sabe la respuesta.
+
+### Catálogo dealer (D4)
+
+La quinta sección es **«Catálogo dealer»** y usa la **misma RPC que la lista de `/vehiculos?origen=dealer`**
+(`search_dealer_vehicles`, plpgsql `SECURITY INVOKER`, `catalogo/README.md`): una sola forma de buscar. Se pide con
+`p_status = 'active'` y `p_limit = 5`, sin cursor, así que sólo salen **fichas activas** (una archivada se encuentra desde
+`/vehiculos`: es un filtro de pantalla, no una frontera) y como máximo cinco. El piso de 3 letras lo imponen el panel, la
+action y la RPC. La fila (`GlobalSearchCatalogDealerRow`) muestra título, marca, modelo, año y portada, y **`global-search.ts`
+descarta del resultado todo lo demás** (la RPC también devuelve el precio sugerido y el dealer, que son legibles por
+cualquier autenticado pero no los muestra la fila): el resultado de un buscador no es un listado. Enlaza a
+`/vehiculos?origen=dealer&dvid=<id>` (`catalogDealerHref`); la página lee la ficha **por id**, así que el drawer abre aunque
+la ficha no esté en la primera página de la lista — justo lo que el `?cvid=` de China no hace. Si la consulta cae, las
+otras cuatro secciones siguen (`Promise.allSettled`). `e2e/buscador-dealer.spec.ts` es el primer e2e del buscador global.
 
 ## Las tres capas, con roles no intercambiables
 

@@ -59,7 +59,7 @@ features/catalogo/
 │   ├── catalogo-tabs.tsx              # conmutador USA / China / Oficina / Dealer (enlaces `?origen=`)
 │   ├── dealer-catalog-client.tsx      # tab Dealer: lista con cursor, drawer por `?dvid=`, editor
 │   ├── dealer-vehicle-card.tsx        # card del grid dealer
-│   ├── dealer-quick-drawer/           # drawer de detalle (Resumen · Fotos) con Editar / Archivar / Borrar
+│   ├── dealer-quick-drawer/           # drawer de detalle (Resumen · Fotos · Cotizaciones) con Editar / Archivar / Borrar
 │   ├── dealer-vehicle-modal.tsx       # editor de la ficha con las cuatro capas contra huérfanos
 │   ├── office-catalog-client.tsx      # grid + drawer de detalle + editor + borrado
 │   ├── office-vehicle-card.tsx        # card del grid
@@ -299,13 +299,13 @@ al 4× de 1920/0.82. No se tocaron `IMAGE_MAX_SIDE`/`IMAGE_QUALITY` en
 `@/lib/images/compress`: es una decisión de producto, no de código, y necesita
 fotos reales para confirmarse con confianza alta.
 
-## Catálogo dealer (D1 datos · D2 pantalla · D3 cotizador)
+## Catálogo dealer (D1 datos · D2 pantalla · D3 cotizador · D4 fotos, Compartir y buscador)
 
 El catálogo de vehículos de **Compra dealer USA** (`dealer_vehicles` + `dealer_vehicle_images`, bucket público
 `dealer`). Diseño y plan: [`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md). Es una tabla propia, **no**
 `catalog_vehicles` con un origen: cada lector de China tendría que filtrar. **D2 (la pantalla) y D3 (el cotizador elige y
-vincula fichas: [`cotizaciones`](../cotizaciones/README.md#compra-dealer-usa-dealer)) están hechas; las fotos todavía no llegan
-a la tarjeta de la cotización ni a Compartir (D4).**
+vincula fichas: [`cotizaciones`](../cotizaciones/README.md#compra-dealer-usa-dealer)) y **D4** (las fotos llegan a la tarjeta, al
+drawer y a Compartir; la pestaña Cotizaciones de la ficha; el buscador global) están hechas.**
 
 - **Permisos (P2, respondida el 2026-11-04).** Leer, todo usuario autenticado. Crear, editar, archivar y borrar fichas y
   fotos, **sólo dueño y admin y sin bloqueo**: el mismo mecanismo que `catalog_vehicles` (`get_my_role() = ANY (admin,
@@ -346,6 +346,16 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked`, que las
 - **Filtros**: sólo el estado (Activas · Archivadas · Todas, el `p_status` de la RPC). **No hay filtro de tipo** (la RPC no
   tiene `p_type`: filtrar en el cliente una lista ya paginada escondería fichas sin avisar; agregarlo es una migración) **ni
   faceta de marca** (la de China lee las últimas 2000 filas, un corte silencioso; el buscador ya encuentra por marca).
+- **La pestaña «Cotizaciones» del drawer (D4)** monta `CotizacionesTab` de `vehiculos` con `link = { column:
+'dealer_vehicle_id', id }` (`fetchQuotesByLink`): ordena como `/cotizaciones` (el orden que sostiene
+  `quotes_dealer_vehicle_idx`) y **no parte una pareja 20/40 entre dos páginas** (`keepPairsTogether` sobre la ventana de
+  `pairWindow`: páginas de 9 a 11 filas; `total` sigue contando cotizaciones). Cada fila dice su contenedor. La sesión
+  (modo de cambio del origen dealer, quién mira, el asesor) la baja la página (`quotes: DealerQuotesContext`).
+- **Las fotos de la ficha viajan a las cotizaciones (D4)**: la portada en la tarjeta y el drawer de `/cotizaciones` (embed
+  `dealerCover`, lista blanca de título, año y fotos, una por fila), todas las fotos en Compartir (sólo `url`; el dealer, la
+  ubicación, el enlace, el VIN, la nota y el precio sugerido **no salen**) y en `/compartir/[id]`. Una ficha archivada
+  conserva su portada. Detalle: [`cotizaciones`](../cotizaciones/README.md#el-vehículo-de-una-cotización-china-oficina-o-dealer-portada-en-el-listado-el-resto-al-abrir-compartir).
+- **El buscador global (D4)** ofrece la sección «Catálogo dealer» con esta misma RPC (`buscador/README.md`).
 - **«Cotizar»** (`dealerQuoteHref`) abre el cotizador dealer con `dealer_vehicle_id`, `title`, `dealer_price` y
   `vehicle_type` en la URL (los nombres que ya lee `dealerPrefillFromParams`); el cotizador los consume (D3) y vincula la
   ficha **sin aplicarla** al montar: lo que trae la URL no se pisa. Una ficha **archivada** no ofrece «Cotizar». Con
@@ -384,7 +394,7 @@ Oficina sólo aparecen con el mouse encima.
 | `OfficeQuickDrawer`   | Drawer de detalle (Resumen · Fotos), mismo esqueleto (`Drawer`, `DetailTabs`) que el de `vehiculos`. Tag de origen "Oficina" en el header, "Cotizar" en el footer. Su cuerpo solo acepta `OfficeVehicleCard`, así que no puede filtrar campos internos (`note`/`min_price_usd`).                                                                                                                                                               |
 | `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft. Independiente del drawer de detalle — uno ve, el otro edita.                                                                                                       |
 | `DealerCatalogClient` | Dueño del estado del tab Dealer: la lista con cursor, el drawer (por `?dvid=`), el editor y los avisos. Ver «La pantalla» arriba.                                                                                                                                                                                                                                                                                                              |
-| `DealerQuickDrawer`   | Drawer de detalle (Resumen · Fotos). Footer: «Cotizar» para todos; Editar, Archivar/Desarchivar y Borrar sólo para `canManage`. El borrado bloqueado por cotizaciones deja el mensaje (con cuántas) dentro del footer.                                                                                                                                                                                                                         |
+| `DealerQuickDrawer`   | Drawer de detalle (Resumen · Fotos · Cotizaciones, la de `vehiculos`). Footer: «Cotizar» para todos; Editar, Archivar/Desarchivar y Borrar sólo para `canManage`. El borrado bloqueado por cotizaciones deja el mensaje (con cuántas) dentro del footer.                                                                                                                                                                                       |
 | `DealerVehicleModal`  | Editor de la ficha (campos del §2 del diseño, `VehicleTypePills`, precio con su fecha) con las cuatro capas contra huérfanos.                                                                                                                                                                                                                                                                                                                  |
 | `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles` y `CatalogVehicleModal`, más un `ChinaQuickDrawer` propio para el detalle.                                                                                                                                                                                                                                                                                                            |
 | `ChinaQuickDrawer`    | Drawer de detalle (Resumen · Fotos) para un `CatalogVehicleCard`. Mismo esqueleto que `OfficeQuickDrawer`/el de `vehiculos`; no reutiliza `CatalogDetailBody` (esa sigue siendo del maestro-detalle del cotizador). Eliminar vive en su footer (`ChinaVehicleDeleteButton`, calco del de Oficina): pide el gate de borrado para ese vehículo recién al abrirse (`catalog-vehicle-quote-flags.client.ts`), no precalculado para toda la grilla. |
@@ -419,6 +429,10 @@ lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`
   cotización abre su detalle en la misma pestaña (`?vcot=`), con Compartir, PDF y
   las acciones por rol; ni el `?returnTo=` de la ficha ni `?vtab=` se tocan (ver
   `e2e/vehiculo-cotizaciones-tab.spec.ts`).
+- **La pestaña «Cotizaciones» del drawer dealer (D4)** sí la importa `catalogo`: `DealerQuickDrawerBody` monta
+  `vehiculos/components/vehicle-detail-sections/cotizaciones-tab` (submódulo, nunca el barrel) y `fetchQuotesByLink` de
+  `vehiculos` gana la columna `dealer_vehicle_id`. Es el sentido de siempre: `catalogo → vehiculos → cotizaciones`
+  (`cotizaciones/lib/quote-pairs` aporta `keepPairsTogether`, `pairWindow` y el orden de `/cotizaciones`).
 - `@/features/vehiculos/lib/trash`, `@/features/vehiculos/actions/
 trash-actions` y `@/features/vehiculos/components/trash/use-trash-confirm` —
   «Eliminar» de China y de Oficina (`ChinaVehicleDeleteButton`,

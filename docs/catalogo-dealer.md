@@ -976,7 +976,7 @@ que se hizo distinto o se dejó fuera, y por qué (detalle en [`DECISIONES.md`](
 
 - **Sin filtro por tipo** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`; filtrar en el navegador una lista paginada por cursor escondería fichas sin avisar.
   Agregarlo es una migración (un parámetro más) y quedó en [`PLAN.md`](PLAN.md).
-- **Sin la pestaña «Cotizaciones» del drawer** (el §6.2 la nombra; este §11 la asigna a D4 con `keepPairsTogether`).
+- **Sin la pestaña «Cotizaciones» del drawer** (el §6.2 la nombra; este §11 la asigna a D4 con `keepPairsTogether`): llegó en D4.
 - **Las fotos se asientan antes de tocar la ficha** (no después, como Oficina) y con un diff; el alta es todo o nada (§5).
 - **La pestaña Fotos del drawer** lleva «Gestionar fotos» (abre el editor), como China y Oficina: el orden y el alta se hacen en el editor, no en la pestaña.
 - **«Cotizar» no se ofrece para una ficha archivada** (coherente con la decisión 8: no se ofrece para elegir).
@@ -1030,7 +1030,7 @@ pedido juntas: **147 verdes, 32 omitidos** (los casos marcados «sólo móvil» 
 - **«Cotizar de nuevo» del drawer del lead lleva el vínculo y el título, no los montos** (como ya hacía). Su enlace no navega con un clic en e2e (`onClose` le gana): el spec comprueba el `href`. **Pendiente a mirar**, no arreglado.
 - **No se tocó el comentario de `quotes_dealer_preventa_chk`** en `20261030120000` (cambiaría el sha256 de una migración ya aplicada); los otros dos comentarios viejos sí.
 - **La lista del drawer es el mismo hook que `/vehiculos`** (`useDealerVehicleList`, extraído de `DealerCatalogClient`).
-- **D4 sin empezar**: las fotos de la ficha sólo se ven en el botón del cotizador y en el drawer; no llegan a la tarjeta del listado ni a Compartir.
+- **D4 sin empezar** al cierre de D3: las fotos de la ficha sólo se veían en el botón del cotizador y en el drawer. Llegaron a la tarjeta, a Compartir y a `/compartir/[id]` en D4 (abajo).
 
 ### D4 · Fotos, Compartir y buscador _(costo M)_
 
@@ -1049,6 +1049,29 @@ _Terminado_:
   `/vehiculos?origen=dealer&dvid=<id>` aunque la ficha no esté en la primera página; con 2 letras no consulta;
 - la **medición antes/después de `/cotizaciones`** con el embed (el plan de la página 1 sigue en Index Scan sobre `quotes_list_order_idx`; los
   bytes por fila) reportada en `DECISIONES.md`.
+
+**Hecha en D4** (2026-11-05): **`e2e/cotizaciones-dealer-fotos.spec.ts`** (13 casos, los de Compartir en escritorio y uno propio de 390 px, el resto en `chromium` y en `movil`; sumado al `testMatch` del segundo)
+y **`e2e/buscador-dealer.spec.ts`** (7 casos, escritorio: el primer e2e del buscador global) cubren cada punto de arriba y más: la portada se elige por `sort_order` (la fila de menor orden se siembra **en medio**), la tarjeta
+y el drawer de las dos versiones, el placeholder, una dealer sin ficha, una ficha archivada, la página del listado **sin las otras fotos ni ningún dato interno** (en el payload), Compartir desde la de 20, la de 40 y
+el drawer con **ni el dealer, ni la ubicación, ni el enlace, ni el VIN, ni la nota, ni el precio** buscados en el DOM, en cada respuesta de red de `dealer_vehicles` y en el HTML de `/compartir/[id]`, la pestaña de la ficha con
+el corte de página **en medio de una pareja**, y del lado del buscador: 5 filas como máximo con 6 coincidencias, ninguna **archivada**, 2 letras **sin un solo pedido** al servidor, Enter, la ficha **fuera de la primera
+página** que abre por `?dvid=`, y que el precio sugerido, el dealer y el VIN no viajen en la respuesta. Más tests unitarios (`quote-select`, `quote-linked-vehicle`, `share-linked-vehicle`, `share-dealer-pair`,
+`build-editor-quote.dealer`, `share`). La medición (`scripts/medicion-dealer-fotos-listado.sql`, 50.000 fichas, 150.000 fotos, 5.000 parejas) está en [`DECISIONES.md`](DECISIONES.md), 2026-11-05: **la página 1 sigue en
+Index Scan sobre `quotes_list_order_idx` (36 → 56 buffers, 0,3 → 0,4 ms, sin Seq Scan), el embed no suma un pedido por fila y la página de 20 crece de 2 a 4 KB**; una página profunda paga el embed también por las filas que
+salta (anotado en [`PLAN.md`](PLAN.md)). Lo que se hizo distinto o se dejó fuera, y por qué:
+
+- **La pestaña Cotizaciones pagina por desplazamiento** (el §6.2), no por cursor: como `/cotizaciones` y las demás pestañas de ficha; `keepPairsTogether` la deja de 9 a 11 filas. Cada fila dice su contenedor.
+- **`QUOTE_SHARE_SELECT` suma `dealerImages` (sólo `url` y `sort_order`)**, no «el embed completo de la ficha»: lo completo pondría el VIN, el dealer y el precio en el payload del editor.
+- **`buildVehicleText` hace mandar al `summary` sobre el `linkedVehicle`** (hasta D4 nunca venían juntos): el texto de una Compra dealer sigue siendo su resumen y la ficha aporta sólo las fotos.
+- **Las fotos no salen en la imagen de Compartir** (ninguna plantilla de tarjeta usa imágenes: hecho 6): se ven en la pestaña «Fotos» del modal y en el panel del editor. «Las dos» las tiene en las dos versiones (la hermana hereda las de la abierta, sólo si nombran la misma ficha).
+- **El buscador copia al resultado sólo lo que la fila muestra**: la RPC devuelve también el precio sugerido y el dealer, que no salen del servidor.
+- **No se arregló «Cotizar de nuevo» del drawer del lead** (sigue como lo dejó D3; va aparte).
+
+**Verificado en D4** (2026-11-05, sobre `supabase db reset` limpio con la CLI instalada; la parte no agrega migración, así que `gen:types`, `gen:sql-snapshot` y los seis tests de posición no se mueven): `pnpm typecheck`, `pnpm run lint` y `pnpm build` en
+0 errores y 0 warnings; **`pnpm test` 7.855 verdes** (1 omitido); **`rbac-smoke --check` idéntico** al baseline; **`pnpm verify:demo` OK (los 7)**; las **seis specs de la parte** (`cotizaciones-dealer-fotos`, `buscador-dealer`, `compartir-dealer-pareja`,
+`cotizaciones-dealer-pareja-listado`, `catalogo-dealer`, `cotizacion-dealer-catalogo`): 126 verdes y 14 omitidos, **1 rojo** (`catalogo-dealer`, «archivar la saca de Activas…», `movil`), que **no se reprodujo**: solo, en los dos proyectos, y con el
+spec entero (38/38), pasó; y **la suite completa `pnpm test:e2e` desde la base reseteada, 535 verdes y 38 omitidos en 22,6 min, 0 rojos** (el caso anterior incluido). El recorrido con capturas a 1280 y 390 px (la tarjeta y el drawer de una pareja con
+portada y sin fotos, la imagen **descargada** de «Las dos», el buscador) no encontró nada que corregir; la imagen de Compartir **no lleva** ni el VIN, ni el dealer, ni el precio sugerido (ni foto alguna: ninguna plantilla las usa).
 
 ---
 

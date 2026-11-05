@@ -123,7 +123,7 @@ sigue sin saber qué es un contenedor. Con `pair` aparece el selector «Las dos 
   China, Oficina, una dealer suelta, o una pareja sin hermana cargada— el modal es
   el de siempre, sin selector: nunca un «Las dos» roto.
 
-**Vehículo de catálogo (China/Oficina).** `ShareableQuote.vehicle` es el de
+**Vehículo de catálogo (China/Oficina, y las fotos de una ficha dealer).** `ShareableQuote.vehicle` es el de
 subasta (USA). Para los otros dos orígenes la cotización trae además
 `linkedVehicle?: ShareLinkedVehicle` —`{ name, photos, facts }`, ya aplanado: las
 fotos en orden y las características como pares `{ label, value }` ya
@@ -139,6 +139,12 @@ salió. Se usa **sólo cuando `vehicle` es `null`**, así que USA no cambia:
 - **Fotos** (`vehicleImages`): `linkedVehicle.photos`. Mientras se piden, el prop
   `linkedVehiclePending` hace que `ImagePhotosTab` diga «Cargando fotos…» en vez
   de «no tiene fotos».
+- **El resumen manda sobre la ficha** (`ShareableQuote.summary`). Una Compra dealer USA con ficha del catálogo
+  dealer vinculada (D4) trae `linkedVehicle` **y** `summary`: `buildVehicleText` usa el resumen y la ficha aporta
+  **sólo las fotos** (`facts: []`, `name: ''`). La lectura pide una columna y nada más, así que el dealer, la
+  ubicación, el enlace, el VIN, la nota y el precio sugerido ni siquiera llegan al navegador
+  (`cotizaciones/queries/share-linked-vehicle.client.ts`; lo fija `e2e/cotizaciones-dealer-fotos.spec.ts` en el DOM, en
+  la red y en el payload de `/compartir/[id]`). Con «Las dos», la hermana comparte las fotos de la abierta.
 - Lo que **no** cubre: el redactor de texto del editor (`/compartir/[id]`,
   `use-share-text`) todavía arma su texto con `vehicle` solo — queda como estaba.
 
