@@ -48,6 +48,8 @@ supabase/.temp/
 # playwright (e2e, A6 — docs/repuestos-y-flujos.md §12)
 playwright-report/
 test-results/
+# rastros de los tests que fallan, por corrida (e2e/reporters/failure-artifacts.ts)
+e2e-fallos/
 e2e/.auth/
 # capturas antes/después de A8 (XCell) — pesan, no se commitean
 e2e/.screenshots/

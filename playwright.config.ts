@@ -50,13 +50,26 @@ const PORT = Number(process.env['E2E_PORT'] ?? 3210)
 const DIST_DIR = '.next-e2e'
 const BASE_URL = `http://localhost:${PORT}`
 
+// Una carpeta de salida por corrida, para que el `test-results/` de una no borre el de otra. La marca se fija
+// en `process.env` para que los workers (que recargan este archivo) usen la misma. Se puede fijar a mano con
+// `E2E_RUN_ID`. Los rastros de lo que falla quedan además en `e2e-fallos/<corrida>/` (e2e/reporters).
+process.env['E2E_RUN_ID'] ??= new Date()
+  .toISOString()
+  .replace(/[-:]/g, '')
+  .replace('T', '-')
+  .slice(0, 15)
+const RUN_ID = process.env['E2E_RUN_ID']
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
-  reporter: process.env['CI'] ? [['github'], ['html']] : 'list',
+  reporter: process.env['CI']
+    ? [['github'], ['html'], ['./e2e/reporters/failure-artifacts.ts']]
+    : [['list'], ['./e2e/reporters/failure-artifacts.ts']],
+  outputDir: `test-results/${RUN_ID}`,
   timeout: 60_000,
   use: {
     baseURL: BASE_URL,
