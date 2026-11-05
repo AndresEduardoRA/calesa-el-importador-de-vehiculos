@@ -7938,6 +7938,9 @@ export interface SeedDealerVehicle {
   priceAt?: string
   active?: boolean
   dealerName?: string
+  /** «Miami, FL»: dato interno que no sale de la ficha (Compartir, el listado de cotizaciones). */
+  dealerLocation?: string
+  listingUrl?: string
   mileage?: number
   note?: string
   /** ISO con zona; sin él, ahora. */
@@ -7949,11 +7952,11 @@ export function seedDealerVehicle(o: SeedDealerVehicle): string {
   return psql(`
     insert into dealer_vehicles
       (title, brand, model, year, vin, vehicle_type, dealer_price_usd, dealer_price_at, is_active,
-       dealer_name, mileage_mi, note, created_by, created_at)
+       dealer_name, dealer_location, listing_url, mileage_mi, note, created_by, created_at)
     values (${sqlText(o.title)}, ${sqlOrNull(o.brand)}, ${sqlOrNull(o.model)}, ${o.year ?? 'null'},
             ${sqlOrNull(o.vin)}, '${o.type ?? 'auto'}', ${o.priceUsd ?? 'null'}, ${sqlOrNull(o.priceAt)},
-            ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${o.mileage ?? 'null'},
-            ${sqlOrNull(o.note)}, ${OWNER_ID_SQL},
+            ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${sqlOrNull(o.dealerLocation)},
+            ${sqlOrNull(o.listingUrl)}, ${o.mileage ?? 'null'}, ${sqlOrNull(o.note)}, ${OWNER_ID_SQL},
             ${o.createdAt ? sqlText(o.createdAt) : 'now()'})
     returning id
   `)
@@ -7990,6 +7993,46 @@ export function seedDealerImage(
   psql(`
     insert into dealer_vehicle_images (dealer_vehicle_id, url, sort_order)
     values ('${vehicleId}', ${sqlText(url)}, ${sortOrder})
+  `)
+}
+
+/**
+ * Un cotizador de pareja sembrado con la ficha ya vinculada: `seedDealerPair` + `linkDealerVehicleToPair` en un paso.
+ * Devuelve la pareja. La pareja lleva el prefijo de `DEALER_PAIR_PREFIX` (`cleanupDealerPairs`) y la ficha el de
+ * `DEALER_VEHICLE_PREFIX` (`cleanupDealerVehicles`, que **también** borra las cotizaciones que la nombran).
+ */
+export function seedLinkedDealerPair(o: {
+  title: string
+  createdAt: string
+  vehicleId: string | null
+  total20?: number
+  total40?: number
+}): DealerPairFixture {
+  const pair = seedDealerPair({
+    title: o.title,
+    createdAt: o.createdAt,
+    total20: o.total20 ?? 109600,
+    total40: o.total40 ?? 63460,
+  })
+  if (o.vehicleId) {
+    linkDealerVehicleToPair(pair.pairId, o.vehicleId)
+  }
+  return pair
+}
+
+/** Una suelta (20 pies, sin pareja) que nombra la ficha: para que la pestaña de la ficha mezcle parejas y sueltas. */
+export function seedLinkedDealerSingle(o: {
+  title: string
+  createdAt: string
+  vehicleId: string
+}): string {
+  return psql(`
+    insert into quotes
+      (created_by, created_at, updated_at, import_source, kind, status, title, dealer_container, dealer_vehicle_id,
+       computed_total_usd, computed_total_usd_blue, computed_total_bob, blue_dollar, official_dollar)
+    values (${OWNER_ID_SQL}, ${sqlText(o.createdAt)}, ${sqlText(o.createdAt)}, 'dealer', 'preliminary', 'active',
+            ${sqlText(o.title)}, 20, '${o.vehicleId}', 5000, 5000, 61500, 12.3, 6.97)
+    returning id
   `)
 }
 
