@@ -148,7 +148,7 @@ BEGIN;
 -- `INSERT INTO permissions` ni concesión en `role_permissions`. Cada política de abajo lleva el mismo predicado:
 --   (SELECT public.get_my_role()) = ANY (ARRAY['admin'::public.user_role, 'owner'::public.user_role])
 --   AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)
--- La segunda línea es lo único que China no tiene (hecho 15): un admin o dueño bloqueado no escribe.
+-- La segunda línea es lo único que China no tenía (hecho 15): un admin o dueño bloqueado no escribe. Desde 20261105130000 China y Oficina también la tienen.
 
 -- ── 2. La ficha ─────────────────────────────────────────────────────────────────────────────────────────────────
 CREATE TABLE public.dealer_vehicles (
@@ -734,13 +734,13 @@ que hoy no tienen y su lugar en la unión `web.vehiculos`.
 
 ## 7. Permisos
 
-| Quién                                    | Qué puede                                                                                                                                                            |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Todo usuario autenticado**             | Leer las fichas (activas y archivadas) y sus fotos; **elegir** una en el cotizador y **vincularla** a su cotización; «Cotizar» desde la ficha; verla en el buscador. |
-| **Dueño y admin** (`get_my_role()`)      | Además: crear, editar, archivar, desarchivar, borrar (sin cotizaciones) y gestionar las fotos. Es el mismo mecanismo que `catalog_vehicles` y su bucket `catalog`.   |
-| **El asesor**                            | Lee, elige y vincula (`quotes.dealer_vehicle_id`, `update_dealer_quote_pair`). **No** crea ni edita una ficha ni sus fotos: la RLS le devuelve 42501 / cero filas.   |
-| **Un usuario bloqueado** (cualquier rol) | Nada de lo que escribe: el bloqueo está en la política (`NOT is_blocked`). **Más estricto que China**, cuyas políticas no lo miran (hecho 15).                       |
-| **`anon`**                               | Nada: ni las tablas, ni la RPC, ni el bucket por la API (las URL públicas de las fotos sí, como las de `catalog` y `office`).                                        |
+| Quién                                    | Qué puede                                                                                                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Todo usuario autenticado**             | Leer las fichas (activas y archivadas) y sus fotos; **elegir** una en el cotizador y **vincularla** a su cotización; «Cotizar» desde la ficha; verla en el buscador.                  |
+| **Dueño y admin** (`get_my_role()`)      | Además: crear, editar, archivar, desarchivar, borrar (sin cotizaciones) y gestionar las fotos. Es el mismo mecanismo que `catalog_vehicles` y su bucket `catalog`.                    |
+| **El asesor**                            | Lee, elige y vincula (`quotes.dealer_vehicle_id`, `update_dealer_quote_pair`). **No** crea ni edita una ficha ni sus fotos: la RLS le devuelve 42501 / cero filas.                    |
+| **Un usuario bloqueado** (cualquier rol) | Nada de lo que escribe: el bloqueo está en la política (`NOT is_blocked`). Al diseñarlo era más estricto que China (hecho 15); desde `20261105130000` China y Oficina hacen lo mismo. |
+| **`anon`**                               | Nada: ni las tablas, ni la RPC, ni el bucket por la API (las URL públicas de las fotos sí, como las de `catalog` y `office`).                                                         |
 
 **Respuesta a P2 (2026-11-04).** Crear, editar y archivar fichas lo hacen **sólo dueño y admin**, igual que el catálogo China:
 **no hay clave nueva** (`vehicles.dealer.write` se descartó) y nada se siembra en `permissions` ni `role_permissions`. El

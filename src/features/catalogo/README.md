@@ -309,7 +309,8 @@ drawer y a Compartir; la pestaña Cotizaciones de la ficha; el buscador global) 
 
 - **Permisos (P2, respondida el 2026-11-04).** Leer, todo usuario autenticado. Crear, editar, archivar y borrar fichas y
   fotos, **sólo dueño y admin y sin bloqueo**: el mismo mecanismo que `catalog_vehicles` (`get_my_role() = ANY (admin,
-owner)` en las políticas de tabla y de storage), más `NOT is_blocked`, que las de China no tienen. **No hay clave de
+owner)` en las políticas de tabla y de storage), más `NOT is_blocked` (China y Oficina también lo tienen desde
+  `20261105130000_catalogo_bloqueo.sql`, 2026-11-05). **No hay clave de
   permiso nueva.** El asesor lee, elige y vincula una ficha a su cotización; no la crea ni la edita. En la pantalla,
   `canManage` sale del rol de la **perspectiva** (`getPerspective`, como China) y decide si se ven «+», Editar, Archivar
   y Borrar; las actions comprueban el rol real con `requireRole('admin','owner')` (UX: manda la RLS).

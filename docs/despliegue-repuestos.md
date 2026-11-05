@@ -111,6 +111,39 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > políticas de storage; borrar el bucket **por la API**, no por SQL; las dos funciones de la pareja vuelven al cuerpo de `20261104120000` y el refcount al
 > de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
 
+> **⚠ El bloqueo en el catálogo China y Oficina (2026-11-05): una migración nueva, que NO depende de código ni de ninguna otra de esta guía.**
+> `20261105130000_catalogo_bloqueo.sql` — 18 `ALTER POLICY` que suman la condición de dealer,
+> `AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)`,
+> a las políticas de escritura del catálogo China (`catalog_vehicles`, `catalog_vehicle_images`, `catalog_vehicle_files`,
+> `catalog_categories`, y los buckets `catalog` —sus **seis**, los dos juegos repetidos— y `catalog-files`) y de Oficina (`office_vehicles`,
+> `office_vehicle_images` y el bucket `office`). Desde ahí un admin o dueño bloqueado no escribe por la API; la lectura, la vitrina y el asesor quedan
+> igual. **Toca políticas que ya corren en producción** (las 18 existen desde antes del aplastado). En el orden va **después de `20261105120000`**
+> por fecha, pero no la necesita: se puede aplicar sola, antes o después del código, porque ninguna pantalla deja entrar a un bloqueado. Un solo
+> `BEGIN … COMMIT` que **se puede volver a correr** (`ALTER POLICY` fija la expresión: dos pasadas dejan lo mismo).
+>
+> Comprobación de sólo lectura (la misma consulta antes y después):
+>
+> ```sql
+> select count(*) from pg_policies
+>  where cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+>    and ((schemaname = 'public' and tablename in ('catalog_vehicles', 'catalog_vehicle_images', 'catalog_vehicle_files',
+>                                                   'catalog_categories', 'office_vehicles', 'office_vehicle_images'))
+>      or (schemaname = 'storage' and tablename = 'objects'
+>          and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'bucket_id = ''(catalog|catalog-files|office)''::text'))
+>    and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) not like '%is_blocked%';
+> -- esperado ANTES de aplicarla: 18   ·   DESPUÉS: 0
+> select count(*) from pg_policies
+>  where cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+>    and ((schemaname = 'public' and tablename in ('catalog_vehicles', 'catalog_vehicle_images', 'catalog_vehicle_files',
+>                                                   'catalog_categories', 'office_vehicles', 'office_vehicle_images'))
+>      or (schemaname = 'storage' and tablename = 'objects'
+>          and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~ 'bucket_id = ''(catalog|catalog-files|office)''::text'));
+> -- esperado: 18 antes y después (si antes da otro número, producción no tiene las políticas que la migración altera: no sigas)
+> ```
+>
+> Rollback: el mismo `ALTER POLICY` con la expresión de antes (al pie de la cabecera de la migración). Detalle: [`DECISIONES.md`](DECISIONES.md),
+> 2026-11-05.
+
 > **⚠ P4 «Sacar de la papelera y reintentar» (2026-10-31): una migración nueva, ANTES del código.**
 > `20261031120000_papelera_en_el_cotizador.sql` — dos índices parciales sobre las filas de la papelera, `vehicle_trash_lookup`
 > (DEFINER de sólo lectura, sin `EXECUTE` para `anon`) y `trash_restore_preview` redefinida (bloquea el listado repetido y dice qué

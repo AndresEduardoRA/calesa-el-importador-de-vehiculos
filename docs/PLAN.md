@@ -49,23 +49,61 @@ en el §11 del documento.
 - ~~**La pestaña «Cotizaciones» del drawer de la ficha**~~ — **hecha en D4** (2026-11-05), con `keepPairsTogether`: el mensaje del borrado
   bloqueado ya cuenta las cotizaciones y ahora hay dónde verlas.
 
-## `catalogo` — las políticas de `catalog_vehicles`, sus imágenes y el bucket `catalog` no miran `is_blocked` · **pendiente, aparte, no se arregló**
+## `catalogo` — las políticas de `catalog_vehicles`, sus imágenes y el bucket `catalog` no miran `is_blocked` · **hecha 2026-11-05**
 
-Un admin o dueño **bloqueado** escribe el catálogo China por la API de PostgREST: `"catalog_vehicles: admin/owner gestionar"`,
-`"catalog_vehicle_images: admin/owner gestionar"` (`20261007120000_esquema.sql:42383` y `:42403`) y las tres políticas de
-`storage.objects` del bucket `catalog` (`20261007120002_storage_y_cron.sql:52-66`) piden sólo `get_my_role() = ANY (admin, owner)`, y
-`get_my_role()` no mira el bloqueo (el bloqueo vive en `requireProfile` → `/bloqueado`, en las RPC que llaman `assert_not_blocked()` y
-en las políticas que lo piden explícito, como `vehicles: insertar`). La interfaz lo tapa (un bloqueado es redirigido), la base no.
+Un admin o dueño **bloqueado** escribía el catálogo China y el de Oficina por la API: las políticas pedían sólo
+`get_my_role() = ANY (admin, owner)`, y `get_my_role()` no mira el bloqueo. **Cerrado** con `20261105130000_catalogo_bloqueo.sql`:
+18 `ALTER POLICY` que conservan la expresión de cada una y le suman la condición de dealer,
+`AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)`.
 
-- **Lo que hizo D1 para dealer** y es la referencia del arreglo: cada política de `dealer_vehicles`, `dealer_vehicle_images` y del bucket
-  `dealer` suma `AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)`
-  (`20261105120000_catalogo_dealer.sql`; decisión 11 de [catalogo-dealer.md](catalogo-dealer.md), hecho 15, y
-  [DECISIONES.md](DECISIONES.md), 2026-11-04 «El catálogo de vehículos dealer: los datos (D1)»). La sonda
-  `test/sql-parity/dealer-catalog-probe.ts` mide ese comportamiento por rol (un admin bloqueado no escribe) y es el molde para medir el arreglo.
-- **Cómo se arreglaría**: `ALTER POLICY` insertando la condición (las de China están en producción), una sonda hermana, y repetirlo
-  sobre las de Oficina (`office_vehicles: admin/owner gestionar` y el bucket `office` tienen la misma forma; no se verificó contra la
-  base, sólo contra el texto de las migraciones).
-- **No se arregló en D2** a propósito: cambia el comportamiento de China y de Oficina en producción, y es otra decisión.
+- **Alcance real, medido en `pg_policies`** (no en el texto de las migraciones): de China, `catalog_vehicles`, `catalog_vehicle_images`,
+  `catalog_vehicle_files` y `catalog_categories` (FOR ALL), el bucket `catalog` (**seis** políticas: dos juegos repetidos,
+  `catalog_*_admin` y `catalog_*_admin_owner`, que se cerraron los dos) y el bucket privado `catalog-files` (tres); de Oficina,
+  `office_vehicles`, `office_vehicle_images` y el bucket `office` (tres). Oficina tenía la misma forma que China.
+- **La lectura no cambió**: cada tabla tiene su `leer autenticado` (`USING true`), así que las FOR ALL no se partieron; las de storage
+  que se tocaron son de escritura. La vitrina (`web.*`), el asesor y las funciones `SECURITY DEFINER` siguen igual.
+- **Se verifica con** `test/sql-parity/catalog-blocked-probe.ts` + `catalog-blocked.sql-parity.test.ts` (roja antes, verde después),
+  `rbac-smoke --check` y la suite e2e. Detalle: [DECISIONES.md](DECISIONES.md), 2026-11-05; despliegue:
+  [despliegue-repuestos.md](despliegue-repuestos.md) (no depende de código).
+
+## RLS — 69 políticas de escritura más que dan acceso por `get_my_role()` sin mirar `is_blocked` · **pendiente, aparte, no se arregló**
+
+El inventario que salió del arreglo de China y Oficina (2026-11-05, `pg_policies` de la base local): políticas `INSERT`/`UPDATE`/
+`DELETE`/`ALL` de `public` y de `storage.objects` que dan acceso por `get_my_role()` y no miran el bloqueo. Todas son permisivas y
+`TO authenticated`. Un usuario bloqueado con el rol que piden escribe por la API; la interfaz lo frena (`requireProfile` →
+`/bloqueado`), la base no. Cada una se arregla con el mismo molde (`ALTER POLICY` sumando la condición; una sonda que mida el
+bloqueado), pero **cambia comportamiento en producción** y en varias el bloqueo de un asesor o de un dueño es otra decisión.
+
+- **Directas, en `public` (54):** `app_settings: owner editar` UPDATE · `china_commission_rates: gestionar` ALL ·
+  `contact_categories: admin/owner` ALL · `contact_companies: editar` UPDATE, `: eliminar` DELETE · `event_recipients: eliminar`
+  DELETE, `: insertar` INSERT · `events: editar` UPDATE, `: eliminar` DELETE · `help_links: editar` UPDATE, `: eliminar` DELETE,
+  `: insertar` INSERT · `lead_advisors: admin/owner gestionar` ALL · `lead_origins: admin/owner gestionar` ALL ·
+  `lead_phones: editar con acceso` UPDATE · `leads: admin/owner eliminar` DELETE · `opportunities: editar` UPDATE, `: eliminar`
+  DELETE · `ports: admin/owner gestionar` ALL · `profiles: admin editar` UPDATE, `profiles: owner eliminar` DELETE ·
+  `quote_attachments: editar admin/owner` UPDATE, `: eliminar admin/owner` DELETE · `quote_comments: editar` UPDATE, `: eliminar`
+  DELETE · `quote_depreciation_factors: gestionar` ALL · `quote_invoices: anular admin/owner` UPDATE ·
+  `quote_reports: eliminar admin/owner` DELETE · `quotes: editar` UPDATE, `: insertar` INSERT · `sales: editar` UPDATE,
+  `: eliminar` DELETE, `: insertar` INSERT · `tax_ice_brackets: gestionar` ALL · `tax_vehicle_types: gestionar` ALL ·
+  `transport_rates: gestionar` ALL · `transport_routes: gestionar` ALL · `vehicle_follow_ups: editar` UPDATE, `: eliminar` DELETE,
+  `: insertar` INSERT · `vehicle_interests: editar` UPDATE, `: eliminar` DELETE · `vehicle_leads: admin/owner gestionar` ALL ·
+  `vehicle_payments: eliminar solo owner` DELETE · `vehicle_reservations` `vr: editar` UPDATE, `vr: eliminar` DELETE ·
+  `vehicles: owner eliminar` DELETE · `admin/owner gestionar` ALL de `web_advisor_queue`, `web_article_categories`, `web_articles`,
+  `web_faqs`, `web_settings` y `web_testimonials` · `web_contact_requests: admin/owner todo` ALL.
+- **Directas, en `storage.objects` (10):** `quote_files_update_admin` y `quote_files_update_admin_owner` UPDATE,
+  `quote_files_delete_admin` y `quote_files_delete_admin_owner` DELETE (otro par repetido, como el de `catalog`) ·
+  `web_articles_{insert,update,delete}_admin_owner` · `web_testimonials_{insert,update,delete}_admin_owner`.
+- **Por un ayudante (2):** `contact_company_categories` `ccc: acceso` ALL y `contact_people: acceso` ALL, por
+  `can_access_contact_company()`, que es `get_my_role() in ('admin','owner') and …`.
+- **El bloqueo sólo en una rama (3):** `profiles: owner editar` UPDATE (el `is_blocked` que nombra es la columna que el dueño no se
+  puede cambiar a sí mismo, no un chequeo de quien llama); `vehicle_payments: editar admin y owner` UPDATE e
+  `insertar admin y owner` INSERT (la rama `admin` mira el bloqueo; la de `owner`, no).
+- **Límite del inventario:** sólo las que pasan por `get_my_role()`. Las que dan acceso por `has_permission()` u otra cosa no se
+  revisaron. Entre las que pasan por `get_my_role()` y sí miran el bloqueo, varias lo hacen con `COALESCE(…, false)` (un usuario
+  sin perfil cuenta como no bloqueado, a diferencia del `true` de dealer y China): `chat_conversations: insertar`,
+  `contact_companies: insertar`, `quote_invoices: emitir` y la rama `admin` de las dos de `vehicle_payments`; tampoco se tocaron.
+- **Limpieza aparte (no cambia comportamiento):** los dos pares repetidos de `storage.objects` (`catalog_{insert,update,delete}_admin`
+  junto a `…_admin_owner`, ya con el bloqueo; `quote_files_{update,delete}_admin` junto a `…_admin_owner`) se podrían dejar en uno.
+  Están en producción: borrar el juego repetido es un `DROP POLICY` que hay que decidir.
 
 ## `cotizaciones` — la pareja 20/40 Tn de Compra dealer USA ([dealer-pareja.md](dealer-pareja.md)) · **P1, P2, P3 y P4 hechas el 2026-11-04**
 
@@ -1034,8 +1072,16 @@ sin cargar para siempre. Ahora se roba a los 5 s. Prueba: `e2e/auth-candado.spec
 - **El intermitente de `catalogo-dealer` «archivar» (`movil`, 5,3 s) sigue no probado.** Se descartaron el refresco, el
   documento anterior, el cierre del contexto y el robo a 5 s. La pista: lo destrabó el informe de fallo de Playwright,
   así que fue una espera dentro del propio documento. Si vuelve, `e2e-fallos/` trae consola y traza.
+- **Volvió el 2026-11-05, en otro spec y en `chromium`** (la suite del bloqueo en el catálogo, `e2e-fallos/20261105-144659/`):
+  `cotizacion-dealer-pareja.spec.ts:915`, «el admin completa el precio que falta…». Al clic en «Elegir destino», los tres pedidos
+  del navegador de ese momento (`transport_routes`, `quote_card_template_versions`, `notifications`) tardaron ~5.000 ms cada uno con
+  2-3 ms de espera del servidor, y Kong los recibió 5 s después: el navegador los retuvo antes de mandarlos. Volvieron `200` con
+  datos, tarde para el `expect` de 5 s. **Sin aviso de robo del candado en la consola** (el mismo hueco que «archivar»). El mismo
+  test, solo y sobre la misma app compilada, pasó 10 de 10 (~1,9 s). La migración de esa corrida sólo tocó políticas de catálogo,
+  que ninguno de esos pedidos lee.
 
-No se sube la espera de las pruebas. El último e2e completo es el del arreglo A: 542 verdes, 0 fallos, 38 omitidos, 21,9 min.
+No se sube la espera de las pruebas. El último e2e completo es el del bloqueo en el catálogo (2026-11-05): 541 verdes, 1 fallo
+(el de arriba), 38 omitidos, 22,5 min. El anterior, el del arreglo A: 542 verdes, 0 fallos, 38 omitidos, 21,9 min.
 Detalle, tablas y costos: [`diagnostico-candado-auth.md`](diagnostico-candado-auth.md).
 
 ## `cotizaciones` (USA) — una cotización «USA → Chile» reabierta muestra valor tabla, DP, GA/IVA/ICE y póliza en 0 · **reportado, no reproducido**
