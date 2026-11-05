@@ -2,22 +2,24 @@
 
 ## Propósito
 
-Los orígenes `china` y `oficina` de `/vehiculos` (`?origen=`): el **catálogo
-Oficina** son vehículos que ya están físicamente en la oficina, listos para
-vender en plaza (foto, precio, disponibilidad, ubicación); China son
-vehículos por importar. El tercer origen, `usa` (default), es
+Los orígenes `china`, `oficina` y `dealer` de `/vehiculos` (`?origen=`): el
+**catálogo Oficina** son vehículos que ya están físicamente en la oficina,
+listos para vender en plaza (foto, precio, disponibilidad, ubicación); China son
+vehículos por importar; **Dealer** son las fichas de autos de dealers de EEUU
+para cotizar la Compra dealer USA. El cuarto origen, `usa` (default), es
 `features/vehiculos` — no vive acá, ver su propio README.
 
-Esta feature aporta dos de los tres orígenes de `/vehiculos`, conmutados por
+Esta feature aporta tres de los cuatro orígenes de `/vehiculos`, conmutados por
 `?origen=`:
 
-| `?origen=` | Qué es                                 | Tabla              | Dónde vive el código                                   |
-| ---------- | -------------------------------------- | ------------------ | ------------------------------------------------------ |
-| `oficina`  | Vehículos en plaza, listos para vender | `office_vehicles`  | **esta feature**                                       |
-| `china`    | Vehículos por importar desde China     | `catalog_vehicles` | `features/cotizaciones/china` (reutilizado, no movido) |
+| `?origen=` | Qué es                                  | Tabla              | Dónde vive el código                                   |
+| ---------- | --------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `oficina`  | Vehículos en plaza, listos para vender  | `office_vehicles`  | **esta feature**                                       |
+| `dealer`   | Fichas de autos de dealers de EEUU (D2) | `dealer_vehicles`  | **esta feature**                                       |
+| `china`    | Vehículos por importar desde China      | `catalog_vehicles` | `features/cotizaciones/china` (reutilizado, no movido) |
 
-El nav lateral ya apuntaba a ambos (`src/lib/layout/nav.ts`) desde antes de que
-la ruta existiera: los dos enlaces daban 404 hasta esta feature.
+El nav lateral ya apuntaba a los dos primeros (`src/lib/layout/nav.ts`) desde
+antes de que la ruta existiera: los enlaces daban 404 hasta esta feature.
 
 **Qué NO es**: el inventario de importación. Eso es `public.vehicles`
 (`features/vehiculos`), que gira alrededor de la subasta de Copart —`lot` es
@@ -32,20 +34,33 @@ la publicación, o queda NULL si se compró en plaza.
 features/catalogo/
 ├── actions/
 │   ├── office-actions.ts              # 'use server' — CRUD + syncOfficeImages + refcount
+│   ├── dealer-vehicles.ts             # 'use server' — fichas dealer: alta, edición, archivar, borrar, fotos por diff
 │   └── publish-actions.ts             # 'use server' — vitrina web (is_public/destacado/override) por la RPC set_vehicle_showcase
 ├── queries/
 │   ├── office-vehicles.ts             # 'server-only' — listado paginado y fichas
 │   ├── catalog-categories.ts          # 'server-only' — categorías para el tab China
+│   ├── dealer-vehicles.ts             # 'server-only' — una ficha por id (el `?dvid=` del drawer)
+│   ├── dealer-vehicles.client.ts      # browser — una página de la lista por `search_dealer_vehicles` (cursor)
+│   ├── dealer-vehicle-images.client.ts# browser — subida comprimida al bucket `dealer`
 │   ├── office-vehicle-images.client.ts# browser — fotos + subida comprimida
 │   └── office-vehicle-edit.client.ts  # browser — ficha completa al abrir el editor
 ├── lib/
 │   ├── catalog-filters.ts             # FilterGroupDef declarativos: uno por origen (FilterShell)
+│   ├── dealer-vehicle-limits.ts       # las cotas del catálogo dealer, en UN solo punto (paridad con el SQL)
+│   ├── dealer-list.ts                 # lógica pura de «Cargar más»: qué pedir, cómo sumar, el tope de dibujo
+│   ├── dealer-vehicle-draft.ts        # borrador del formulario ⇄ payload + validación (espeja los CHECK)
+│   ├── dealer-delete-message.ts       # el mensaje del borrado bloqueado por cotizaciones
+│   ├── dealer-images.ts               # bucket `dealer` + naming por hash
 │   ├── office-images.ts               # bucket `office` + naming por hash
 │   ├── office-vehicle-draft.ts        # draft del formulario ⇄ payload
 │   ├── web-visibility.ts              # espejo puro del WHERE de las vistas de `web`
-│   └── quote-links.ts                 # chinaQuoteHref / officeQuoteHref → /cotizaciones/nuevo
+│   └── quote-links.ts                 # chinaQuoteHref / officeQuoteHref / dealerQuoteHref → /cotizaciones/nuevo
 ├── components/
-│   ├── catalogo-tabs.tsx              # conmutador USA / China / Oficina (enlaces `?origen=`)
+│   ├── catalogo-tabs.tsx              # conmutador USA / China / Oficina / Dealer (enlaces `?origen=`)
+│   ├── dealer-catalog-client.tsx      # tab Dealer: lista con cursor, drawer por `?dvid=`, editor
+│   ├── dealer-vehicle-card.tsx        # card del grid dealer
+│   ├── dealer-quick-drawer/           # drawer de detalle (Resumen · Fotos) con Editar / Archivar / Borrar
+│   ├── dealer-vehicle-modal.tsx       # editor de la ficha con las cuatro capas contra huérfanos
 │   ├── office-catalog-client.tsx      # grid + drawer de detalle + editor + borrado
 │   ├── office-vehicle-card.tsx        # card del grid
 │   ├── office-quick-drawer/           # drawer de detalle (Resumen · Fotos), mismo esqueleto que vehiculos
@@ -284,33 +299,90 @@ al 4× de 1920/0.82. No se tocaron `IMAGE_MAX_SIDE`/`IMAGE_QUALITY` en
 `@/lib/images/compress`: es una decisión de producto, no de código, y necesita
 fotos reales para confirmarse con confianza alta.
 
-## Catálogo dealer — los datos (D1)
+## Catálogo dealer (D1 datos · D2 pantalla)
 
 El catálogo de vehículos de **Compra dealer USA** (`dealer_vehicles` + `dealer_vehicle_images`, bucket público
-`dealer`) tiene hoy **sólo la capa de datos**; no hay pantalla, query ni action todavía (D2 en adelante). Diseño y plan:
-[`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md). Es una tabla propia, **no** `catalog_vehicles` con un
-origen: cada lector de China tendría que filtrar.
+`dealer`). Diseño y plan: [`docs/catalogo-dealer.md`](../../../docs/catalogo-dealer.md). Es una tabla propia, **no**
+`catalog_vehicles` con un origen: cada lector de China tendría que filtrar. **D2 (la pantalla) está hecha; el cotizador
+todavía no puede elegir fichas (D3) y las fotos no llegan a la tarjeta de la cotización (D4).**
 
 - **Permisos (P2, respondida el 2026-11-04).** Leer, todo usuario autenticado. Crear, editar, archivar y borrar fichas y
   fotos, **sólo dueño y admin y sin bloqueo**: el mismo mecanismo que `catalog_vehicles` (`get_my_role() = ANY (admin,
 owner)` en las políticas de tabla y de storage), más `NOT is_blocked`, que las de China no tienen. **No hay clave de
-  permiso nueva.** El asesor lee, elige y vincula una ficha a su cotización; no la crea ni la edita.
-- **No es raíz de la papelera**: archivar es `is_active = false`; borrar sólo sin cotizaciones (FK `RESTRICT`).
+  permiso nueva.** El asesor lee, elige y vincula una ficha a su cotización; no la crea ni la edita. En la pantalla,
+  `canManage` sale del rol de la **perspectiva** (`getPerspective`, como China) y decide si se ven «+», Editar, Archivar
+  y Borrar; las actions comprueban el rol real con `requireRole('admin','owner')` (UX: manda la RLS).
+- **No es raíz de la papelera**: archivar es `is_active = false`; borrar sólo sin cotizaciones (FK `RESTRICT`). El origen
+  dealer **no muestra el enlace «Papelera»**.
 - **`search_dealer_vehicles`** (lista y búsqueda con cursor `(created_at, id)`, ramas activas/archivadas, piso de 3
   letras, tope `DEALER_VEHICLES_MAX_PAGE` en `lib/dealer-vehicle-limits.ts`) con sus índices medidos a 50.000 fichas
   (`scripts/medicion-catalogo-dealer.sql`, `docs/DECISIONES.md`).
-- **Fotos**: bucket `dealer`, con una rama `'dealer'` en `storage_object_refcount`; las cuatro capas contra huérfanos
-  llegan con D2.
+
+### La pantalla (`/vehiculos?origen=dealer`)
+
+- **La lista se lee desde el navegador** (`DealerCatalogClient` → `fetchDealerVehiclesPage`), con la **misma función**
+  que usará el drawer del cotizador. **Un pedido a Supabase por página** (la portada viaja dentro de la RPC; nada de
+  conteos exactos: se pide `limit + 1` y la fila de más dice que hay otra página). Una respuesta de 12 fichas con portada
+  pesa ~6 KB (`e2e/catalogo-dealer.spec.ts` exige < 30 KB y exactamente un pedido).
+- **«Cargar más» por cursor**, con el `created_at` **como texto** (un `Date` pierde los microsegundos). Las cotas están en
+  `lib/dealer-vehicle-limits.ts` y nada más: página de 12, tope de la RPC de 50, **tope de dibujo de 120**
+  (`DEALER_VEHICLES_RENDER_CAP`), 12 fotos por ficha, piso de búsqueda de 3 letras. Llegado a 120 el botón desaparece y
+  dice «Hay más fichas: afiná la búsqueda»: ni se trunca en silencio ni se dibujan miles de tarjetas. La lógica
+  (`lib/dealer-list.ts`) es pura y tiene su test.
+- **Tras mutar**, la lista —que ninguna revalidación alcanza porque se lee del navegador— se vuelve a pedir con un
+  `refreshToken`. Las actions revalidan `/vehiculos` y el drawer (que lo lee el servidor) se actualiza solo: **no hay
+  `router.refresh()`** salvo en «Reintentar» de una lectura de ficha fallida.
+- **El drawer lo lee el servidor, por id** (`getDealerVehicle` en la página): `?dvid=` abre aunque la ficha esté en la
+  página 40 (el `?cvid=` de China no abre fuera de la página cargada). Por eso `dvid` se escribe **sin `shallow`**; entre
+  el clic y la respuesta el drawer abre en «Cargando ficha…». Un `dvid` que no existe, que fue borrado o que ni es un
+  uuid muestra un aviso, se limpia de la URL y no rompe nada; una **lectura que falla** (distinto de «no existe») ofrece
+  «Reintentar». Una ficha que acabo de borrar con el drawer abierto no dispara ese aviso.
+- **Estados**: cargando · lista vacía **sin fichas** («Todavía no hay fichas dealer», con «Nueva ficha» para dueño/admin;
+  «No hay fichas archivadas» en ese filtro) **y sin resultados** («Ninguna ficha dealer coincide con …»: distinto a
+  propósito) · 1–2 letras («Escribí al menos 3 letras», sin consultar) · error de carga con «Reintentar» · «Cargar más»
+  que falla (reintenta sin perder lo ya cargado).
+- **Filtros**: sólo el estado (Activas · Archivadas · Todas, el `p_status` de la RPC). **No hay filtro de tipo** (la RPC no
+  tiene `p_type`: filtrar en el cliente una lista ya paginada escondería fichas sin avisar; agregarlo es una migración) **ni
+  faceta de marca** (la de China lee las últimas 2000 filas, un corte silencioso; el buscador ya encuentra por marca).
+- **«Cotizar»** (`dealerQuoteHref`) abre el cotizador dealer con `dealer_vehicle_id`, `title`, `dealer_price` y
+  `vehicle_type` en la URL (los nombres que ya lee `dealerPrefillFromParams`); D3 es quien los consume. Una ficha
+  **archivada** no ofrece «Cotizar».
+- **Sin «visitado»**: `VisitedKind` está respaldado por la base (`visited_items`); sumarle un tipo es una migración que D2
+  no pide.
+
+### Las fotos y las cuatro capas contra huérfanos
+
+El editor (`DealerVehicleModal`) y las actions (`actions/dealer-vehicles.ts`) las implementan **con un orden distinto al de
+Oficina**, para que una foto que falla nunca deje una ficha a medias:
+
+1. **Commit diferido**: los `File` viven en el estado del modal y se suben al guardar; cancelar no deja nada en el bucket.
+2. **Rollback**: las fotos se suben **antes** de tocar la ficha. Si una falla, las que ya subieron se descartan
+   (`discardDealerUploads`, con refcount) y **no se guarda nada**; el modal sigue abierto con las fotos para reintentar. Si
+   la ficha no se asienta, igual. (Oficina guarda la ficha primero y avisa «error en imágenes».)
+3. **Refcount**: antes de borrar un objeto, `storage_object_refcount('dealer', path)`; dos fichas pueden compartir un objeto.
+4. **Cascada al borrar**: se leen las URL antes del `DELETE`, las imágenes caen por `CASCADE` y cada objeto pasa por el
+   refcount.
+
+`syncImages` asienta las fotos con un **diff** (borra las que se van, inserta las nuevas, reordena las que se quedan), no
+con «borrar todo y reinsertar»; **sólo acepta URL del bucket `dealer`** (la RLS no mira qué dice `url`) y rechaza más de 12. El **alta es todo o nada**: si las fotos no se asientan, la ficha recién creada se borra. Preset: `compressImage` con sus
+valores de hoy (1280 px, WebP 0,72), el mismo que China y Oficina; no hay un preset de miniatura con nombre: la portada de
+la tarjeta es la foto guardada.
+
+Los gestos de foto (quitar, hacer principal) se ven siempre en pantallas táctiles (`@media (hover: none)`): en China y
+Oficina sólo aparecen con el mouse encima.
 
 ## Componentes y hooks principales
 
 | Componente            | Rol                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CatalogoTabs`        | Conmutador China/Oficina. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos — el resto (`estado`/`categoria`) no aplica al otro origen y se descarta a propósito al cambiar de tab.                                                                                                                                             |
+| `CatalogoTabs`        | Conmutador USA/China/Oficina/Dealer. Enlaces `?origen=` reales, no estado local: el nav lateral apunta ahí y el back del navegador tiene que funcionar. Preserva `?q=`, el único filtro común a ambos — el resto (`estado`/`categoria`) no aplica al otro origen y se descarta a propósito al cambiar de tab.                                                                                                                                  |
 | `OfficeCatalogClient` | Dueño del estado del tab Oficina: grid, drawer de detalle, editor y confirmación de borrado (`useConfirm`). Recibe las filas resueltas por la página.                                                                                                                                                                                                                                                                                          |
 | `OfficeVehicleCard`   | Card del grid: portada, título, precio, pill de estado, badge "Sin publicar". Sin botones propios — es un `<button onClick={onOpen}>`; Editar/Eliminar viven en el drawer que abre.                                                                                                                                                                                                                                                            |
 | `OfficeQuickDrawer`   | Drawer de detalle (Resumen · Fotos), mismo esqueleto (`Drawer`, `DetailTabs`) que el de `vehiculos`. Tag de origen "Oficina" en el header, "Cotizar" en el footer. Su cuerpo solo acepta `OfficeVehicleCard`, así que no puede filtrar campos internos (`note`/`min_price_usd`).                                                                                                                                                               |
 | `OfficeVehicleModal`  | Editor CRUD. Calco de `CatalogVehicleModal` (China): drag&drop de ficheros, reorden con `useReorderableList`, "hacer principal", y **commit diferido**. El padre lo monta condicionalmente, así que cada apertura es un montaje nuevo y no necesita resincronizar el draft. Independiente del drawer de detalle — uno ve, el otro edita.                                                                                                       |
+| `DealerCatalogClient` | Dueño del estado del tab Dealer: la lista con cursor, el drawer (por `?dvid=`), el editor y los avisos. Ver «La pantalla» arriba.                                                                                                                                                                                                                                                                                                              |
+| `DealerQuickDrawer`   | Drawer de detalle (Resumen · Fotos). Footer: «Cotizar» para todos; Editar, Archivar/Desarchivar y Borrar sólo para `canManage`. El borrado bloqueado por cotizaciones deja el mensaje (con cuántas) dentro del footer.                                                                                                                                                                                                                         |
+| `DealerVehicleModal`  | Editor de la ficha (campos del §2 del diseño, `VehicleTypePills`, precio con su fecha) con las cuatro capas contra huérfanos.                                                                                                                                                                                                                                                                                                                  |
 | `ChinaCatalogClient`  | Tab China sobre lo que ya existe: `fetchCatalogVehicles` y `CatalogVehicleModal`, más un `ChinaQuickDrawer` propio para el detalle.                                                                                                                                                                                                                                                                                                            |
 | `ChinaQuickDrawer`    | Drawer de detalle (Resumen · Fotos) para un `CatalogVehicleCard`. Mismo esqueleto que `OfficeQuickDrawer`/el de `vehiculos`; no reutiliza `CatalogDetailBody` (esa sigue siendo del maestro-detalle del cotizador). Eliminar vive en su footer (`ChinaVehicleDeleteButton`, calco del de Oficina): pide el gate de borrado para ese vehículo recién al abrirse (`catalog-vehicle-quote-flags.client.ts`), no precalculado para toda la grilla. |
 
@@ -331,6 +403,8 @@ lectura es un `ChinaQuickDrawer` propio (ver más abajo), no `CatalogDetailBody`
 - `@/features/auth/lib/permissions` — `getEffectivePermissions()` para `canPublish`
   (`vehicles.showcase.write`, perspectiva aplicada).
 - `@/features/cotizaciones/china` — fetcher y editor del catálogo China.
+- `@/features/cotizaciones/components/vehicle-type-pills` y `lib/vehicle-type` — las pills y los rótulos de los cuatro tipos
+  de USA, que usa el editor y la tarjeta dealer (submódulos, no el barrel: precedente `office/components/quote`).
 - **La pestaña «Cotizaciones» de las fichas completas** (`/vehiculos/china/[id]`,
   `/vehiculos/oficina/[id]`) es el `CotizacionesTab` de `vehiculos`
   (`vehiculos/components/vehicle-detail-sections/cotizaciones-tab.tsx`),

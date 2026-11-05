@@ -5,7 +5,7 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1 hecha el 2026-11-04, D2–D4 sin empezar**
+## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1 y D2 hechas el 2026-11-04, D3–D4 sin empezar**
 
 El título del cotizador dealer pasa a funcionar como el de China: `QuoteVehiclePostButton` → drawer con un catálogo propio (elegir, crear,
 desvincular), y elegir llena el título, las fotos (tarjeta y Compartir), el tipo de vehículo y un precio dealer sugerido que precarga «Precio
@@ -23,9 +23,35 @@ en el §11 del documento.
 | Parte | Qué entrega                                                                                                                                                                          | Se verifica con                                                                                                                                                                                    | Estado           |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | D1    | Datos: las dos tablas, el bucket `dealer`, `quotes.dealer_vehicle_id` en la pareja, la RPC `search_dealer_vehicles` con cursor y sus índices medidos a 50.000. Ninguna pantalla      | `test/sql-parity/dealer-catalog-probe.ts`, `dealer-catalog.sql-parity.test.ts`, `dealer-pair.sql-parity.test.ts`; los tres specs dealer de hoy sin cambios; `scripts/medicion-catalogo-dealer.sql` | hecha 2026-11-04 |
-| D2    | `/vehiculos?origen=dealer`: pestaña, lista con cursor y tope, drawer por id (`?dvid=`), modal con fotos, archivar y borrar, «Cotizar»                                                | `e2e/catalogo-dealer.spec.ts`                                                                                                                                                                      | sin empezar      |
+| D2    | `/vehiculos?origen=dealer`: pestaña, lista con cursor y tope, drawer por id (`?dvid=`), modal con fotos, archivar y borrar, «Cotizar»                                                | `e2e/catalogo-dealer.spec.ts`                                                                                                                                                                      | hecha 2026-11-04 |
 | D3    | El cotizador: botón + drawer, elegir (título, precio sugerido, tipo), desvincular, ficha archivada, «Cotizar de nuevo», el rol dueño/admin en `/nuevo` y `/editar`                   | `e2e/cotizacion-dealer-catalogo.spec.ts`; `cotizacion-dealer-pareja` y `cotizacion-compra-directa` adaptados                                                                                       | sin empezar      |
 | D4    | Fotos en la tarjeta y el drawer, Compartir (una y «Las dos») sin dealer, ubicación, enlace, VIN, nota ni precio, `/compartir`, pestaña Cotizaciones de la ficha y el buscador global | `e2e/cotizaciones-dealer-fotos.spec.ts`, `e2e/buscador-dealer.spec.ts`; medición antes/después de `/cotizaciones`                                                                                  | sin empezar      |
+
+### Lo que D2 dejó fuera o aparte (2026-11-04)
+
+- **Filtro por tipo en `/vehiculos?origen=dealer`** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`, y filtrar en el
+  navegador una lista ya paginada por cursor escondería fichas sin avisar. Hacerlo bien es una migración chica (un parámetro más, una
+  línea por rama, medir de nuevo a 50.000). Hoy la pantalla filtra sólo por estado.
+- **La pestaña «Cotizaciones» del drawer de la ficha** (el §6.2 la nombra; el §11 la asigna a D4, junto con `keepPairsTogether`): no está.
+  El mensaje del borrado bloqueado ya cuenta las cotizaciones, pero no hay dónde verlas.
+
+## `catalogo` — las políticas de `catalog_vehicles`, sus imágenes y el bucket `catalog` no miran `is_blocked` · **pendiente, aparte, no se arregló**
+
+Un admin o dueño **bloqueado** escribe el catálogo China por la API de PostgREST: `"catalog_vehicles: admin/owner gestionar"`,
+`"catalog_vehicle_images: admin/owner gestionar"` (`20261007120000_esquema.sql:42383` y `:42403`) y las tres políticas de
+`storage.objects` del bucket `catalog` (`20261007120002_storage_y_cron.sql:52-66`) piden sólo `get_my_role() = ANY (admin, owner)`, y
+`get_my_role()` no mira el bloqueo (el bloqueo vive en `requireProfile` → `/bloqueado`, en las RPC que llaman `assert_not_blocked()` y
+en las políticas que lo piden explícito, como `vehicles: insertar`). La interfaz lo tapa (un bloqueado es redirigido), la base no.
+
+- **Lo que hizo D1 para dealer** y es la referencia del arreglo: cada política de `dealer_vehicles`, `dealer_vehicle_images` y del bucket
+  `dealer` suma `AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)`
+  (`20261105120000_catalogo_dealer.sql`; decisión 11 de [catalogo-dealer.md](catalogo-dealer.md), hecho 15, y
+  [DECISIONES.md](DECISIONES.md), 2026-11-04 «El catálogo de vehículos dealer: los datos (D1)»). La sonda
+  `test/sql-parity/dealer-catalog-probe.ts` mide ese comportamiento por rol (un admin bloqueado no escribe) y es el molde para medir el arreglo.
+- **Cómo se arreglaría**: `ALTER POLICY` insertando la condición (las de China están en producción), una sonda hermana, y repetirlo
+  sobre las de Oficina (`office_vehicles: admin/owner gestionar` y el bucket `office` tienen la misma forma; no se verificó contra la
+  base, sólo contra el texto de las migraciones).
+- **No se arregló en D2** a propósito: cambia el comportamiento de China y de Oficina en producción, y es otra decisión.
 
 ## `cotizaciones` — la pareja 20/40 Tn de Compra dealer USA ([dealer-pareja.md](dealer-pareja.md)) · **P1, P2, P3 y P4 hechas el 2026-11-04**
 

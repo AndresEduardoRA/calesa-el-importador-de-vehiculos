@@ -968,6 +968,20 @@ _Terminado_: **`e2e/catalogo-dealer.spec.ts`**, a 1280 y a 390 px:
 - un admin (o el dueño) ve «+», ✎, archivar y borrar; un **asesor** ve la lista y el drawer pero ninguno de los cuatro;
 - «Cotizar» abre el cotizador con título, precio y tipo en la URL (D3 verifica el efecto).
 
+**Hecha en D2** (2026-11-04): `e2e/catalogo-dealer.spec.ts` (18 casos, cada uno en `chromium` y en `movil`; sumado al `testMatch` del segundo) cubre cada punto de arriba
+más los estados que la parte exige: lista vacía (sin fichas y sin resultados, con mensajes distintos), error de carga con «Reintentar», `?dvid=` de una
+ficha que no existe o con un id inválido, una foto que falla a mitad de camino (al crear y al editar: ni ficha, ni foto asentada, ni objeto huérfano) y el borrado
+bloqueado por cotizaciones. La lista pide **una sola vez** a Supabase por página y la respuesta de 12 fichas con portada pesa **~6 KB** (el criterio era < 30 KB). Lo
+que se hizo distinto o se dejó fuera, y por qué (detalle en [`DECISIONES.md`](DECISIONES.md), 2026-11-04):
+
+- **Sin filtro por tipo** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`; filtrar en el navegador una lista paginada por cursor escondería fichas sin avisar.
+  Agregarlo es una migración (un parámetro más) y quedó en [`PLAN.md`](PLAN.md).
+- **Sin la pestaña «Cotizaciones» del drawer** (el §6.2 la nombra; este §11 la asigna a D4 con `keepPairsTogether`).
+- **Las fotos se asientan antes de tocar la ficha** (no después, como Oficina) y con un diff; el alta es todo o nada (§5).
+- **La pestaña Fotos del drawer** lleva «Gestionar fotos» (abre el editor), como China y Oficina: el orden y el alta se hacen en el editor, no en la pestaña.
+- **«Cotizar» no se ofrece para una ficha archivada** (coherente con la decisión 8: no se ofrece para elegir).
+- **Sin «visitado»** (`VisitedKind` está en la base) y **sin preset de miniatura con nombre**: `compressImage` con sus valores de hoy, como China.
+
 ### D3 · El cotizador _(costo L)_
 
 `QuoteVehiclePostButton` con la prop `tag`; el drawer (`dealer/components/quote/catalog-tab.tsx`, `catalog-picker-list.tsx`,
