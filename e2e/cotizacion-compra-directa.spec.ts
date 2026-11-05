@@ -12,6 +12,10 @@ import {
   type DealerRateSeed,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
+import {
+  expectDealerTitle,
+  setDealerTitle,
+} from './fixtures/dealer-catalog-drawer'
 
 /**
  * Compra dealer USA (`import_source = 'dealer'`): el cotizador de punta a punta —el primer spec
@@ -94,7 +98,7 @@ async function fillGolden(
     hybrid?: boolean
   },
 ) {
-  await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(q.title)
+  await setDealerTitle(page, q.title)
   await setCell(page, 'Dólar oficial (Bs)', 11.84)
   await setCell(page, 'Dólar paralelo (Bs)', 12.3)
   await setCell(page, 'Precio del dealer', q.price)
@@ -545,9 +549,7 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
 
     await page.goto(`/cotizaciones/${id}/editar`)
     // Precargado: el título, el contenedor, los montos y la póliza manual.
-    await expect(
-      page.getByRole('textbox', { name: 'Vehículo (título)' }),
-    ).toHaveValue(title)
+    await expectDealerTitle(page, title)
     // /editar abre la PAREJA: las dos versiones, cada una con su total.
     await expect(page.getByTestId('dealer-pair-heading')).toBeVisible()
     await expect(totalCard(page, 20)).toContainText('$109,600')
@@ -616,9 +618,7 @@ test.describe('Compra dealer USA — editar y cotizar de nuevo', () => {
     await expect(
       page.getByRole('radio', { name: /dealer USA$/i }),
     ).toHaveAttribute('aria-checked', 'true')
-    await expect(
-      page.getByRole('textbox', { name: 'Vehículo (título)' }),
-    ).toHaveValue(title)
+    await expectDealerTitle(page, title)
     await expect(page.getByTestId('dealer-pair-heading')).toBeVisible()
     await expect(
       page.getByRole('radiogroup', { name: 'Contenedor' }),

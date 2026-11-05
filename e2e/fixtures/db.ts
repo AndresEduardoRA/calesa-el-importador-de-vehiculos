@@ -7938,6 +7938,8 @@ export interface SeedDealerVehicle {
   priceAt?: string
   active?: boolean
   dealerName?: string
+  mileage?: number
+  note?: string
   /** ISO con zona; sin él, ahora. */
   createdAt?: string
 }
@@ -7947,10 +7949,11 @@ export function seedDealerVehicle(o: SeedDealerVehicle): string {
   return psql(`
     insert into dealer_vehicles
       (title, brand, model, year, vin, vehicle_type, dealer_price_usd, dealer_price_at, is_active,
-       dealer_name, created_by, created_at)
+       dealer_name, mileage_mi, note, created_by, created_at)
     values (${sqlText(o.title)}, ${sqlOrNull(o.brand)}, ${sqlOrNull(o.model)}, ${o.year ?? 'null'},
             ${sqlOrNull(o.vin)}, '${o.type ?? 'auto'}', ${o.priceUsd ?? 'null'}, ${sqlOrNull(o.priceAt)},
-            ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${OWNER_ID_SQL},
+            ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${o.mileage ?? 'null'},
+            ${sqlOrNull(o.note)}, ${OWNER_ID_SQL},
             ${o.createdAt ? sqlText(o.createdAt) : 'now()'})
     returning id
   `)
@@ -8078,9 +8081,49 @@ export function cleanupDealerVehicles(): void {
         (select id from dealer_vehicles where title like '${DEALER_VEHICLE_PREFIX}%'));
     delete from quotes where dealer_vehicle_id in
       (select id from dealer_vehicles where title like '${DEALER_VEHICLE_PREFIX}%');
+    -- Las cotizaciones de D3 toman el título de la ficha y a veces la sueltan (desvincular): sin vínculo, igual se van.
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${DEALER_VEHICLE_PREFIX}%');
+    delete from quotes where title like '${DEALER_VEHICLE_PREFIX}%';
     delete from dealer_vehicles where title like '${DEALER_VEHICLE_PREFIX}%';
     set local storage.allow_delete_query = 'true';
     delete from storage.objects where bucket_id = 'dealer';
     commit;
   `)
+}
+
+// ── El cotizador y el catálogo dealer (e2e/cotizacion-dealer-catalogo.spec.ts) ───────────────────────────────
+
+/** El `dealer_vehicle_id` de cada fila de un título (la pareja entera, la de 20 pies primero; `null` = sin ficha). */
+export function dealerVehicleLinks(title: string): (string | null)[] {
+  const out = psql(`
+    select coalesce(json_agg(dealer_vehicle_id order by dealer_container nulls last, id), '[]'::json)
+      from quotes where title = ${sqlText(title)}
+  `)
+  return JSON.parse(out) as (string | null)[]
+}
+
+/** Lo que otro usuario le hace a una ficha mientras se cotiza: otro título, otro precio (sin tocar la cotización). */
+export function editDealerVehicle(
+  id: string,
+  o: { title?: string; priceUsd?: number },
+): void {
+  psql(`
+    update dealer_vehicles
+       set title = ${o.title ? sqlText(o.title) : 'title'},
+           dealer_price_usd = ${o.priceUsd ?? 'dealer_price_usd'}
+     where id = '${id}'
+  `)
+}
+
+/** Cuántas cotizaciones tiene un título (una pareja = 2): para comprobar que un guardado fallido no escribió nada. */
+export function quoteCountByTitle(title: string): number {
+  return Number(
+    psql(`select count(*) from quotes where title = ${sqlText(title)}`),
+  )
+}
+
+/** Archiva o desarchiva una ficha por SQL (lo que hace un dueño desde `/vehiculos` mientras otro cotiza). */
+export function setDealerVehicleActive(id: string, active: boolean): void {
+  psql(`update dealer_vehicles set is_active = ${active} where id = '${id}'`)
 }

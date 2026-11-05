@@ -11,6 +11,10 @@ import {
   type DealerRateSeed,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
+import {
+  expectDealerTitle,
+  setDealerTitle,
+} from './fixtures/dealer-catalog-drawer'
 
 /**
  * El cotizador de la PAREJA 20/40 pies de Compra dealer USA (docs/dealer-pareja.md §3, §4, §5, §8 y
@@ -127,7 +131,7 @@ async function fillPair(
     type?: TypeLabel
   },
 ) {
-  await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(q.title)
+  await setDealerTitle(page, q.title)
   await setCell(page, 'Dólar oficial (Bs)', 11.84)
   await setCell(page, 'Dólar paralelo (Bs)', 12.3)
   await setCell(page, 'Precio del dealer', q.price ?? 65000)
@@ -453,9 +457,7 @@ test.describe('El cotizador de la pareja', () => {
     page,
   }) => {
     await openDealer(page)
-    await page
-      .getByRole('textbox', { name: 'Vehículo (título)' })
-      .fill(titleOf('usa chile formula'))
+    await setDealerTitle(page, titleOf('usa chile formula'))
     await setCell(page, 'Dólar oficial (Bs)', 11.84)
     await setCell(page, 'Dólar paralelo (Bs)', 12.3)
     await setCell(page, 'Precio del dealer', 65000)
@@ -606,7 +608,7 @@ test.describe('El cotizador de la pareja', () => {
     await expect(totalOf(page, 40)).toContainText(usd(104000))
 
     const nueva = `${title} (otra)`
-    await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(nueva)
+    await setDealerTitle(page, nueva)
     await savePair(page)
     const created = readDealerPairColumns(nueva)
     expect(created.map((r) => r.vehicle_type)).toEqual(['moto', 'moto'])
@@ -662,9 +664,7 @@ test.describe('El cotizador de la pareja', () => {
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
     await expect(totalOf(page, 20)).toContainText(usd(MIAMI_20))
     await expect(totalOf(page, 40)).toContainText(usd(MIAMI_40))
-    await expect(
-      page.getByRole('textbox', { name: 'Vehículo (título)' }),
-    ).toHaveValue(title)
+    await expectDealerTitle(page, title)
 
     // Y guarda la pareja junta aunque se haya abierto por la de 40.
     await setCell(page, 'Grúa', 1300)
@@ -814,9 +814,7 @@ test.describe('El cotizador de la pareja', () => {
 
     await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
     await expect(page.getByTestId('dealer-pair-heading')).toBeVisible()
-    await expect(
-      page.getByRole('textbox', { name: 'Vehículo (título)' }),
-    ).toHaveValue(title)
+    await expectDealerTitle(page, title)
     await expect(cell(page, 'Transporte · 20 pies')).toContainText('9,600')
     await expect(cell(page, 'Transporte · 40 pies')).toContainText('5,800')
     await expect(destination(page)).toContainText(`Destino: ${MIAMI}`)
@@ -825,7 +823,7 @@ test.describe('El cotizador de la pareja', () => {
     await expect(totalOf(page, 40)).toContainText(usd(MIAMI_40))
 
     const nueva = `${title} (otra)`
-    await page.getByRole('textbox', { name: 'Vehículo (título)' }).fill(nueva)
+    await setDealerTitle(page, nueva)
     await savePair(page)
 
     const created = readDealerPairColumns(nueva)
@@ -859,9 +857,7 @@ test.describe('El cotizador de la pareja', () => {
       page.getByRole('button', { name: 'Precio del dealer', exact: true }),
     ).toContainText('36,000')
 
-    await page
-      .getByRole('textbox', { name: 'Vehículo (título)' })
-      .fill(`${title} (pareja)`)
+    await setDealerTitle(page, `${title} (pareja)`)
     await savePair(page)
     const created = readDealerPairColumns(`${title} (pareja)`)
     expect(created.map((r) => r.container)).toEqual([20, 40])
