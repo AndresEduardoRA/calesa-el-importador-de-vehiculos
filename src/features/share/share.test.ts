@@ -191,4 +191,19 @@ describe('buildVehicleText · resumen sin vehículo (Compra dealer USA)', () => 
       'Nota',
     ])
   })
+
+  it('con una ficha dealer vinculada (sólo fotos) el texto sigue siendo el resumen, no el de «vehículo de catálogo»', () => {
+    const summary = { heading: 'CONTENEDOR', lines: ['A: $1'], footer: 'Nota' }
+    const sinFicha = buildVehicleText(dealer(summary), 'bolivia', 'Marcos')
+    const conFicha = buildVehicleText(
+      {
+        ...dealer(summary),
+        linkedVehicle: { name: '', photos: ['a.webp', 'b.webp'], facts: [] },
+      },
+      'bolivia',
+      'Marcos',
+    )
+    expect(conFicha).toBe(sinFicha)
+    expect(conFicha).not.toMatch(/Vehículo:/)
+  })
 })

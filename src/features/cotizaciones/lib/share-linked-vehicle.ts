@@ -59,9 +59,20 @@ export interface ShareOfficeRow {
   images: PhotoRow[] | null
 }
 
+/**
+ * Columna de `dealer_vehicles` que Compartir lee: **sólo las fotos**. El texto de una Compra dealer USA sigue siendo
+ * su resumen (`dealerShareSummaryOf`), así que la ficha no aporta ni una característica, y eso cierra de raíz la fuga
+ * de lo que no sale a un cliente: el dealer, la ubicación, el enlace, el VIN, la nota y el precio sugerido
+ * (docs/catalogo-dealer.md §5). El nombre lo pone quien llama, no esta lectura.
+ */
+export interface ShareDealerRow {
+  images: PhotoRow[] | null
+}
+
 export type ShareLinkedVehicleSource =
   | { source: 'china'; row: ShareChinaRow }
   | { source: 'office'; row: ShareOfficeRow }
+  | { source: 'dealer'; row: ShareDealerRow }
 
 type Fact = ShareLinkedVehicle['facts'][number]
 
@@ -131,6 +142,12 @@ export function toShareLinkedVehicle(
         ...fact('Dimensiones', r.dimensions),
       ],
     }
+  }
+
+  if (src.source === 'dealer') {
+    // Sólo las fotos: ni nombre ni características de la ficha (ver `ShareDealerRow`). El nombre vacío no se
+    // muestra: `buildVehicleText` toma el resumen de la cotización cuando hay uno.
+    return { name: '', photos: sortedPhotos(src.row.images), facts: [] }
   }
 
   const r = src.row

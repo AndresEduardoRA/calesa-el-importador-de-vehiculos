@@ -138,11 +138,14 @@ export function buildVehicleText(
   const v = quote.vehicle
 
   if (!v) {
+    // El resumen manda sobre la ficha: una Compra dealer USA con ficha vinculada trae `linkedVehicle` (sólo las
+    // fotos) **y** su resumen, y el texto sigue siendo el resumen (docs/catalogo-dealer.md §5).
+    if (quote.summary) {
+      return buildSummaryText(quote, quote.summary, advisorName)
+    }
     const linked = quote.linkedVehicle
     if (!linked) {
-      return quote.summary
-        ? buildSummaryText(quote, quote.summary, advisorName)
-        : (quote.title ?? 'Sin vehículo')
+      return quote.title ?? 'Sin vehículo'
     }
     return buildLinkedVehicleText(quote, linked, advisorName)
   }

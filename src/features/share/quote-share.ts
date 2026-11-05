@@ -81,8 +81,9 @@ export type ShareableQuote = {
    */
   linkedVehicle?: ShareLinkedVehicle | null | undefined
   /**
-   * Resumen en texto cuando no hay ningún vehículo (Compra dealer USA). Sólo
-   * se usa si `vehicle` y `linkedVehicle` faltan.
+   * Resumen en texto de una Compra dealer USA. Sólo se usa si `vehicle` falta, y
+   * **manda sobre `linkedVehicle`**: la ficha dealer aporta las fotos y el texto
+   * sigue siendo este resumen.
    */
   summary?: ShareSummary | null | undefined
   vehicle: {

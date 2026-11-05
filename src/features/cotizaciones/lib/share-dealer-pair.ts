@@ -60,14 +60,19 @@ export function buildShareDealerPair<
 
   const versionOf = (q: QuoteWithLinks): SharePairVersion => ({
     label: dealerContainerLabel(q.dealer_container) ?? '',
-    // La abierta ya viene lista para compartir (con su resumen); la hermana se prepara igual: una dealer no tiene
-    // vehículo de catálogo, sólo su resumen.
+    // La abierta ya viene lista para compartir (con su resumen y las fotos de su ficha); la hermana se prepara igual.
+    // El vínculo a la ficha es columna compartida de la pareja (`dealer_vehicle_id`, la base obliga a que sea el
+    // mismo), así que las fotos de la abierta son las de la hermana: sin esto la otra versión saldría sin ellas.
     quote:
       q.id === shareQuote.id
         ? shareQuote
         : {
             ...q,
-            linkedVehicle: null,
+            linkedVehicle:
+              q.dealer_vehicle_id != null &&
+              q.dealer_vehicle_id === shareQuote.dealer_vehicle_id
+                ? (shareQuote.linkedVehicle ?? null)
+                : null,
             summary: dealerShareSummaryOf(q),
           },
     exportData: exportOf(q),

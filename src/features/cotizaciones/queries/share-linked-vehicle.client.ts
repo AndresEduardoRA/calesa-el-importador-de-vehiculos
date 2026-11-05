@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/client'
 import type {
   ShareChinaRow,
+  ShareDealerRow,
   ShareLinkedVehicleSource,
   ShareOfficeRow,
 } from '@/features/cotizaciones/lib/share-linked-vehicle'
@@ -14,9 +15,16 @@ const CHINA_SELECT =
 const OFFICE_SELECT =
   'title, brand, model, year, color, condition, mileage_km, transmission, fuel_type, engine_type, drivetrain, body_style, doors, passengers, images:office_vehicle_images(url, sort_order)'
 
+// La ficha dealer: SÓLO las fotos. La tabla guarda el dealer, la ubicación, el enlace, el VIN, la nota y el precio
+// que le pagamos, y nada de eso sale en una imagen ni en un texto que se manda a un cliente (`ShareDealerRow`).
+const DEALER_SELECT = 'images:dealer_vehicle_images(url, sort_order)'
+
 type LinkRef = Pick<
   QuoteDetail,
-  'import_source' | 'catalog_vehicle_id' | 'office_vehicle_id'
+  | 'import_source'
+  | 'catalog_vehicle_id'
+  | 'office_vehicle_id'
+  | 'dealer_vehicle_id'
 >
 
 /**
@@ -31,6 +39,9 @@ export function shareLinkedVehicleKey(quote: LinkRef): string | null {
   if (quote.import_source === 'office' && quote.office_vehicle_id) {
     return `office:${quote.office_vehicle_id}`
   }
+  if (quote.import_source === 'dealer' && quote.dealer_vehicle_id) {
+    return `dealer:${quote.dealer_vehicle_id}`
+  }
   return null
 }
 
@@ -39,6 +50,10 @@ export function shareLinkedVehicleKey(quote: LinkRef): string | null {
  * Se llama recién al abrir Compartir (nunca por fila del listado). `null` = no
  * aplica, o el vehículo no se ve: en la papelera la RLS devuelve cero filas, y
  * Compartir se queda sin fotos ni características en vez de fallar.
+ *
+ * La rama dealer **lee `error` y lo lanza** (las de China y Oficina ignoran un fallo): «no se
+ * pudo leer» y «la ficha no tiene fotos» no son lo mismo (`escala.md` §2); el hook lo convierte
+ * en «sin fotos» como a cualquier lectura que falla. Una ficha archivada se lee igual que una activa.
  */
 export async function fetchShareLinkedVehicle(
   quote: LinkRef,
@@ -64,6 +79,20 @@ export async function fetchShareLinkedVehicle(
       .maybeSingle()
     return data
       ? { source: 'office', row: data as unknown as ShareOfficeRow }
+      : null
+  }
+
+  if (quote.import_source === 'dealer' && quote.dealer_vehicle_id) {
+    const { data, error } = await supabase
+      .from('dealer_vehicles')
+      .select(DEALER_SELECT)
+      .eq('id', quote.dealer_vehicle_id)
+      .maybeSingle()
+    if (error) {
+      throw new Error(error.message)
+    }
+    return data
+      ? { source: 'dealer', row: data as unknown as ShareDealerRow }
       : null
   }
 

@@ -135,6 +135,57 @@ describe('toShareLinkedVehicle · Oficina', () => {
   })
 })
 
+describe('toShareLinkedVehicle · dealer', () => {
+  it('sólo las fotos, ordenadas por sort_order y sin las vacías: ni nombre ni características', () => {
+    const v = toShareLinkedVehicle({
+      source: 'dealer',
+      row: {
+        images: [
+          { url: 'https://img/c.webp', sort_order: 2 },
+          { url: '', sort_order: 1 },
+          { url: 'https://img/a.webp', sort_order: 0 },
+        ],
+      },
+    })
+    expect(v).toEqual({
+      name: '',
+      photos: ['https://img/a.webp', 'https://img/c.webp'],
+      facts: [],
+    })
+  })
+
+  it('tolera `images` null', () => {
+    expect(
+      toShareLinkedVehicle({ source: 'dealer', row: { images: null } }),
+    ).toEqual({ name: '', photos: [], facts: [] })
+  })
+
+  it('aunque la fila trajera más columnas, no sale ninguna (dealer, ubicación, enlace, VIN, nota, precio)', () => {
+    const noisy = {
+      images: [{ url: 'https://img/a.webp', sort_order: 0 }],
+      dealer_name: 'Dealer Secreto',
+      dealer_location: 'Miami, FL',
+      listing_url: 'https://dealer.example.com/x',
+      vin: '1HGBH41JXMN109186',
+      note: 'nota interna',
+      dealer_price_usd: 12345,
+    }
+    const out = JSON.stringify(
+      toShareLinkedVehicle({ source: 'dealer', row: noisy }),
+    )
+    for (const leak of [
+      'Dealer Secreto',
+      'Miami',
+      'dealer.example.com',
+      '1HGBH41JXMN109186',
+      'nota interna',
+      '12345',
+    ]) {
+      expect(out).not.toContain(leak)
+    }
+  })
+})
+
 describe('toShareLinkedVehicle · lo que NO sale', () => {
   it('ningún texto lleva precios, VIN ni notas internas', () => {
     const noisy = {

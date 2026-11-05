@@ -69,6 +69,45 @@ describe('buildShareDealerPair', () => {
     expect(pair?.versions.map((v) => v.quote.id)).toEqual(['q20', 'q40'])
   })
 
+  it('con ficha vinculada la hermana usa las fotos de la abierta (el vínculo es de la pareja)', () => {
+    const photos = { name: '', photos: ['a.webp', 'b.webp'], facts: [] }
+    const open = dealer('q20', 20, {
+      dealer_vehicle_id: 'fic-1',
+      linkedVehicle: photos,
+    } as never)
+    const pair = pairOf(
+      open,
+      dealer('q40', 40, { dealer_vehicle_id: 'fic-1' } as never),
+    )
+    expect(pair?.versions[0].quote.linkedVehicle).toBe(photos)
+    expect(pair?.versions[1].quote.linkedVehicle).toBe(photos)
+  })
+
+  it('si la hermana apuntara a otra ficha, no hereda fotos ajenas', () => {
+    const photos = { name: '', photos: ['a.webp'], facts: [] }
+    const open = dealer('q20', 20, {
+      dealer_vehicle_id: 'fic-1',
+      linkedVehicle: photos,
+    } as never)
+    const pair = pairOf(
+      open,
+      dealer('q40', 40, { dealer_vehicle_id: 'fic-2' } as never),
+    )
+    expect(pair?.versions[1].quote.linkedVehicle).toBeNull()
+  })
+
+  it('con la ficha todavía leyéndose (sin fotos) o sin ficha, la hermana sale sin fotos', () => {
+    const open = dealer('q20', 20, { dealer_vehicle_id: 'fic-1' } as never)
+    expect(
+      pairOf(open, dealer('q40', 40, { dealer_vehicle_id: 'fic-1' } as never))
+        ?.versions[1].quote.linkedVehicle,
+    ).toBeNull()
+    expect(
+      pairOf(dealer('q20', 20), dealer('q40', 40))?.versions[1].quote
+        .linkedVehicle,
+    ).toBeNull()
+  })
+
   it('la hermana sale lista para compartir: con su resumen y sin vehículo de catálogo', () => {
     const open = dealer('q20', 20, { summary: null } as never)
     const pair = pairOf(open, dealer('q40', 40))

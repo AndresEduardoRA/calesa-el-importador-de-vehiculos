@@ -15,17 +15,21 @@ import type { QuoteDetail, QuoteWithLinks } from '@/features/cotizaciones/types'
 
 type LinkRef = Pick<
   QuoteDetail,
-  'import_source' | 'catalog_vehicle_id' | 'office_vehicle_id'
+  | 'import_source'
+  | 'catalog_vehicle_id'
+  | 'office_vehicle_id'
+  | 'dealer_vehicle_id'
 >
 
 /**
  * Las fotos completas y las características del vehículo de catálogo de una
- * cotización China u Oficina, para el modal Compartir.
+ * cotización China u Oficina, para el modal Compartir; de una Compra dealer USA con ficha vinculada,
+ * sólo las fotos.
  *
  * Con `requested` en `false` no pide nada: la card se repite N veces por página
  * y el listado sólo trae la portada, así que esto se pide recién cuando alguien
  * abre Compartir (mismo gate que los adjuntos y la plantilla). USA y las
- * cotizaciones sin vehículo de catálogo nunca piden nada.
+ * cotizaciones sin vehículo de catálogo (o sin ficha dealer) nunca piden nada.
  *
  * Devuelve la cotización con `linkedVehicle` (y `summary`, la de una compra
  * directa) puesto —lista para pasarle a
@@ -42,7 +46,12 @@ export function useShareLinkedVehicle<Q extends LinkRef & QuoteWithLinks>(
   pending: boolean
 } {
   const key = shareLinkedVehicleKey(quote)
-  const { import_source, catalog_vehicle_id, office_vehicle_id } = quote
+  const {
+    import_source,
+    catalog_vehicle_id,
+    office_vehicle_id,
+    dealer_vehicle_id,
+  } = quote
   const [loaded, setLoaded] = useState<{
     key: string
     value: ShareLinkedVehicle | null
@@ -57,6 +66,7 @@ export function useShareLinkedVehicle<Q extends LinkRef & QuoteWithLinks>(
       import_source,
       catalog_vehicle_id,
       office_vehicle_id,
+      dealer_vehicle_id,
     })
       .then((src) => ({ key, value: src ? toShareLinkedVehicle(src) : null }))
       // Un fallo de lectura deja Compartir sin fotos ni características, igual que
@@ -70,11 +80,18 @@ export function useShareLinkedVehicle<Q extends LinkRef & QuoteWithLinks>(
     return () => {
       canceled = true
     }
-  }, [requested, key, import_source, catalog_vehicle_id, office_vehicle_id])
+  }, [
+    requested,
+    key,
+    import_source,
+    catalog_vehicle_id,
+    office_vehicle_id,
+    dealer_vehicle_id,
+  ])
 
   const value = loaded?.key === key ? loaded.value : null
-  // Compra dealer USA no tiene vehículo: su texto sale del resumen de la
-  // propia cotización (contenedor, rubros y total).
+  // El texto de una Compra dealer USA sale del resumen de la propia cotización
+  // (contenedor, rubros y total); la ficha, si la hay, sólo aporta las fotos.
   const shareQuote = useMemo(
     () => ({
       ...quote,
