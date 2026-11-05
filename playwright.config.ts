@@ -80,11 +80,18 @@ export default defineConfig({
     // esperando hasta el timeout. Medido: sólo con `--disable-software-rasterizer` vuelve;
     // `--disable-gpu-compositing` solo no alcanza. La suite no mira píxeles, y en CI no
     // cambia nada.
+    //
+    // `--proxy-server=direct://`: el proxy «automático» del sistema (GNOME) hace que Chromium frene
+    // toda resolución de proxy ~2 s tras cada cambio de IP del host (p. ej. otro stack de Docker
+    // bajando contenedores), y un `expect` de 5 s cae. Sin proxy, esa espera no existe. No usar
+    // `--no-proxy-server`: el headless shell lo ignora en los contextos de Playwright. Lo vigila
+    // `test/playwright-config.test.ts`; causa y medición en docs/diagnostico-espera-5s.md.
     launchOptions: {
       args: [
         '--disable-gpu',
         '--disable-gpu-compositing',
         '--disable-software-rasterizer',
+        '--proxy-server=direct://',
       ],
     },
   },
