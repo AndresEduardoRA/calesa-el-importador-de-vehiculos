@@ -1015,6 +1015,23 @@ _Terminado_: **`e2e/cotizacion-dealer-catalogo.spec.ts`**, a 1280 y a 390 px:
 conserva dentro): `cotizacion-compra-directa.spec.ts:97,549,620` y `cotizacion-dealer-pareja.spec.ts:130,457,609,666,818,828,863`. Los
 `fill` suman abrir el drawer (un helper); los `toHaveValue` pasan a leer el texto del botón.
 
+**Hecha en D3** (2026-11-04): `e2e/cotizacion-dealer-catalogo.spec.ts` (23 casos, cada uno en `chromium` y en `movil`; sumado al `testMatch` del segundo) cubre cada punto de arriba más los
+estados que la parte exige: ficha archivada vinculada, `dealer_vehicle_id` inventado (y uno que no es uuid), lista vacía / sin resultados / 2 letras / error de carga con «Reintentar», lectura de la
+ficha vinculada que falla, el `23503` traducido, el PT409 con el vínculo cambiado y **un solo pedido extra** al montar con una ficha vinculada (ninguno a la lista; uno al abrir el drawer). Los dos
+specs que el §11 listaba (`cotizacion-compra-directa`, `cotizacion-dealer-pareja`) abren el drawer con un helper (`e2e/fixtures/dealer-catalog-drawer.ts`) sin aflojar nada. Las seis specs del
+pedido juntas: **147 verdes, 32 omitidos** (los casos marcados «sólo móvil» / «sólo escritorio»), 0 rojos. Detalle y lo que el recorrido encontró en
+[`DECISIONES.md`](DECISIONES.md), 2026-11-04. Lo que se hizo distinto o se dejó fuera:
+
+- **Elegir pisa título y precio, el tipo no al editar** (§4.2) tal cual; el aviso vive **debajo de las pills del formulario** (no dentro del drawer), con «Aplicar X» y «Dejarlo así».
+- **Sin punto «sugerido» al montar**, tampoco con el «Cotizar» de una ficha: no se puede distinguirlo de «Cotizar de nuevo» y un punto que miente es peor que ninguno. Lo lleva sólo elegir.
+- **El caso «oculta» tiene «Desvincular»** (§4.4 lo quería idéntico al de China, sin salida). Un id que no es uuid se descarta al parsear la URL.
+- **`canManageDealerCatalog`** es una prop aparte de `canManageCatalog` (el «+» de China), calculada con la perspectiva en `/nuevo` y en `/editar`.
+- **Una lectura de la ficha vinculada que falla** tiene su propio rótulo («No se pudo leer la ficha vinculada»): no es «no disponible».
+- **«Cotizar de nuevo» del drawer del lead lleva el vínculo y el título, no los montos** (como ya hacía). Su enlace no navega con un clic en e2e (`onClose` le gana): el spec comprueba el `href`. **Pendiente a mirar**, no arreglado.
+- **No se tocó el comentario de `quotes_dealer_preventa_chk`** en `20261030120000` (cambiaría el sha256 de una migración ya aplicada); los otros dos comentarios viejos sí.
+- **La lista del drawer es el mismo hook que `/vehiculos`** (`useDealerVehicleList`, extraído de `DealerCatalogClient`).
+- **D4 sin empezar**: las fotos de la ficha sólo se ven en el botón del cotizador y en el drawer; no llegan a la tarjeta del listado ni a Compartir.
+
 ### D4 · Fotos, Compartir y buscador _(costo M)_
 
 El embed `dealerCover` (`QUOTE_DETAIL_SELECT`, `QUOTE_LINKS_COVER_SELECT`, `QUOTE_SHARE_SELECT`) y `'dealerCover.images'` en `COVER_EMBEDS`;

@@ -5,7 +5,7 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1 y D2 hechas el 2026-11-04, D3–D4 sin empezar**
+## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04, D4 sin empezar**
 
 El título del cotizador dealer pasa a funcionar como el de China: `QuoteVehiclePostButton` → drawer con un catálogo propio (elegir, crear,
 desvincular), y elegir llena el título, las fotos (tarjeta y Compartir), el tipo de vehículo y un precio dealer sugerido que precarga «Precio
@@ -16,16 +16,21 @@ una RPC con cursor y trigram, y una pestaña «Dealer» en `/vehiculos`. Es la p
 (2026-11-04): vitrina pública (no), quién crea y edita (sólo dueño y admin, por rol, como China: el asesor lee y vincula) y el precio sugerido que
 envejece (sólo mostrar su fecha).
 
-Dealer no está en producción: el catálogo viaja en su misma tanda, con la migración antes que el código. La ficha no se puede elegir desde el
-cotizador hasta D3 y las fotos no llegan a la tarjeta hasta D4, así que ningún estado a medias llega a un usuario. Criterio común de terminado
+Dealer no está en producción: el catálogo viaja en su misma tanda, con la migración antes que el código. La ficha ya se elige desde el
+cotizador (D3); las fotos no llegan a la tarjeta ni a Compartir hasta D4, así que ningún estado a medias llega a un usuario. Criterio común de terminado
 en el §11 del documento.
 
 | Parte | Qué entrega                                                                                                                                                                          | Se verifica con                                                                                                                                                                                    | Estado           |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | D1    | Datos: las dos tablas, el bucket `dealer`, `quotes.dealer_vehicle_id` en la pareja, la RPC `search_dealer_vehicles` con cursor y sus índices medidos a 50.000. Ninguna pantalla      | `test/sql-parity/dealer-catalog-probe.ts`, `dealer-catalog.sql-parity.test.ts`, `dealer-pair.sql-parity.test.ts`; los tres specs dealer de hoy sin cambios; `scripts/medicion-catalogo-dealer.sql` | hecha 2026-11-04 |
 | D2    | `/vehiculos?origen=dealer`: pestaña, lista con cursor y tope, drawer por id (`?dvid=`), modal con fotos, archivar y borrar, «Cotizar»                                                | `e2e/catalogo-dealer.spec.ts`                                                                                                                                                                      | hecha 2026-11-04 |
-| D3    | El cotizador: botón + drawer, elegir (título, precio sugerido, tipo), desvincular, ficha archivada, «Cotizar de nuevo», el rol dueño/admin en `/nuevo` y `/editar`                   | `e2e/cotizacion-dealer-catalogo.spec.ts`; `cotizacion-dealer-pareja` y `cotizacion-compra-directa` adaptados                                                                                       | sin empezar      |
+| D3    | El cotizador: botón + drawer, elegir (título, precio sugerido, tipo), desvincular, ficha archivada, «Cotizar de nuevo», el rol dueño/admin en `/nuevo` y `/editar`                   | `e2e/cotizacion-dealer-catalogo.spec.ts`; `cotizacion-dealer-pareja` y `cotizacion-compra-directa` adaptados                                                                                       | hecha 2026-11-04 |
 | D4    | Fotos en la tarjeta y el drawer, Compartir (una y «Las dos») sin dealer, ubicación, enlace, VIN, nota ni precio, `/compartir`, pestaña Cotizaciones de la ficha y el buscador global | `e2e/cotizaciones-dealer-fotos.spec.ts`, `e2e/buscador-dealer.spec.ts`; medición antes/después de `/cotizaciones`                                                                                  | sin empezar      |
+
+### Lo que D3 dejó pendiente (2026-11-04)
+
+- **El enlace «Cotizar de nuevo» del drawer del lead no navega con un clic en e2e**: lleva `onClick={onClose}` y el cierre del drawer quita `?lead=` de la URL del listado, que le gana a la navegación del enlace. No se investigó si le pasa a una persona; el spec de D3 comprueba el `href` y lo abre. Mirarlo aparte (el código del enlace es anterior a D3).
+- **El comentario de `quotes_dealer_preventa_chk`** en `20261030120000` sigue diciendo que una dealer no tiene vehículo (es cierto de la **ancla**; ya no de la ficha). Corregirlo cambia el sha256 de una migración ya aplicada: se hace si algún día se regenera ese archivo por otra razón.
 
 ### Lo que D2 dejó fuera o aparte (2026-11-04)
 
