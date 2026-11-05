@@ -38,16 +38,17 @@ export function buildEditorQuote(
   const catalog = quote.catalog
   const office = quote.office
 
-  // Compra dealer USA no tiene vehículo de inventario: ni año, ni lote. Sus fotos
-  // (las de la ficha del catálogo dealer, si la vinculó) llegan en D4; hasta
-  // entonces el editor muestra el estado vacío de fotos y el título del asesor.
+  // Compra dealer USA no tiene vehículo de inventario: ni lote. Si vinculó una ficha del catálogo dealer, de ahí
+  // salen las fotos, el nombre y el año; sin ficha el editor muestra el estado vacío de fotos y el título del asesor.
+  // De la ficha sólo se lee lo que `QUOTE_SHARE_SELECT` trae (título, año y fotos): lo demás no existe acá.
+  const dealer = quote.dealerCover
   const photos =
     source === 'china'
       ? sortedUrls(catalog?.images)
       : source === 'office'
         ? sortedUrls(quote.officeImages?.images)
         : source === 'dealer'
-          ? []
+          ? sortedUrls(quote.dealerImages?.images)
           : [
               vehicle?.image_url,
               vehicle?.image_url_2,
@@ -67,7 +68,7 @@ export function buildEditorQuote(
       : source === 'office'
         ? (office?.title ?? null)
         : source === 'dealer'
-          ? null
+          ? (dealer?.title ?? null)
           : (vehicle?.name ?? null)
 
   // Una cotización viva cuyo vehículo enlazado está en la papelera: la FK
@@ -88,7 +89,7 @@ export function buildEditorQuote(
       : source === 'office'
         ? office?.year
         : source === 'dealer'
-          ? null
+          ? (dealer?.year ?? null)
           : vehicle?.year) ?? null
 
   // Sólo la subasta USA tiene lote.

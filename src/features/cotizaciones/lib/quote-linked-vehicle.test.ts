@@ -11,6 +11,7 @@ const NONE: Source = {
   vehicle: null,
   catalogCover: null,
   office: null,
+  dealerCover: null,
   catalog_vehicle_id: null,
   office_vehicle_id: null,
 }
@@ -85,6 +86,45 @@ describe('resolveLinkedVehicle', () => {
         { seesTrash: false },
       ),
     ).toEqual({ name: 'Hilux 2022', year: 2022, coverUrl: 'hilux' })
+  })
+
+  it('dealer: título, año y portada de la ficha (la de menor sort_order)', () => {
+    expect(
+      resolveLinkedVehicle(
+        {
+          ...NONE,
+          import_source: 'dealer',
+          dealerCover: {
+            title: 'Toyota Corolla 2019',
+            year: 2019,
+            images: [
+              { url: 'segunda', sort_order: 1 },
+              { url: 'portada', sort_order: 0 },
+            ],
+          },
+        },
+        { seesTrash: false },
+      ),
+    ).toEqual({ name: 'Toyota Corolla 2019', year: 2019, coverUrl: 'portada' })
+  })
+
+  it('dealer sin fotos o sin ficha: sin portada (placeholder) y sin rótulo de papelera', () => {
+    const base: Source = { ...NONE, import_source: 'dealer' }
+    expect(
+      resolveLinkedVehicle(
+        {
+          ...base,
+          dealerCover: { title: 'Sin fotos', year: null, images: [] },
+        },
+        { seesTrash: true },
+      ),
+    ).toEqual({ name: 'Sin fotos', year: null, coverUrl: null })
+    // Una ficha no va a la papelera: sin vínculo no hay nombre, ni siquiera para el dueño.
+    expect(resolveLinkedVehicle(base, { seesTrash: true })).toEqual({
+      name: null,
+      year: null,
+      coverUrl: null,
+    })
   })
 
   it('usa: lee `vehicle`, sin rótulo de papelera aunque no haya vehículo', () => {

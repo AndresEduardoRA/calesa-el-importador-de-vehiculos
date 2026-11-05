@@ -9,8 +9,9 @@ import type { ImportSource } from '@/types/database'
  * Es el espejo, para card y drawer, de lo que `buildEditorQuote` resuelve para
  * `/compartir/[id]`: un vehículo de subasta vive en `vehicles` (una foto en
  * `image_url`), uno del catálogo China en `catalog_vehicles` +
- * `catalog_vehicle_images` y uno de Oficina en `office_vehicles` +
- * `office_vehicle_images`. Quien pinta no debe saber nada de eso.
+ * `catalog_vehicle_images`, uno de Oficina en `office_vehicles` +
+ * `office_vehicle_images` y una ficha dealer en `dealer_vehicles` +
+ * `dealer_vehicle_images`. Quien pinta no debe saber nada de eso.
  */
 export interface QuoteLinkedVehicle {
   /**
@@ -50,6 +51,7 @@ type LinkedVehicleSource = Pick<
   | 'vehicle'
   | 'catalogCover'
   | 'office'
+  | 'dealerCover'
   | 'catalog_vehicle_id'
   | 'office_vehicle_id'
 >
@@ -84,6 +86,18 @@ export function resolveLinkedVehicle(
       ),
       year: office?.year ?? null,
       coverUrl: coverPhotoUrl(office?.images),
+    }
+  }
+
+  // Compra dealer USA: la ficha del catálogo dealer, si la vinculó. Una ficha **archivada** carga y se ve igual
+  // (conserva su portada: el vínculo de una cotización no depende de que la ficha siga ofrecida para elegir), y una
+  // ficha no va a la papelera, así que no hay rótulo de «escondido». Sin vínculo: sin nombre y sin foto.
+  if (source === 'dealer') {
+    const dealer = quote.dealerCover
+    return {
+      name: dealer?.title ?? null,
+      year: dealer?.year ?? null,
+      coverUrl: coverPhotoUrl(dealer?.images),
     }
   }
 

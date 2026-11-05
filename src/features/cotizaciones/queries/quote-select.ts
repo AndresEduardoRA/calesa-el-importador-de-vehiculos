@@ -55,14 +55,23 @@ const CATALOG_COVER_EMBED =
   'catalogCover:catalog_vehicles(description, year, images:catalog_vehicle_images(url, sort_order))'
 
 /**
- * `QUOTE_LINKS_SELECT` más lo mínimo para la portada de un vehículo China u
- * Oficina (nombre, año y fotos), sin el resto del detalle: es lo que lee la
+ * La ficha del catálogo dealer enlazada, con sus fotos (se acotan a la portada con `onlyCoverPhoto`). **Lista blanca
+ * de tres columnas**: título, año y fotos. Ni el dealer, ni la ubicación, ni el enlace, ni el VIN, ni la nota, ni el
+ * precio sugerido viajan en el listado (docs/catalogo-dealer.md §5).
+ */
+const DEALER_COVER_EMBED =
+  'dealerCover:dealer_vehicles(title, year, images:dealer_vehicle_images(url, sort_order))'
+
+/**
+ * `QUOTE_LINKS_SELECT` más lo mínimo para la portada de un vehículo China, Oficina o
+ * de una ficha dealer (nombre, año y fotos), sin el resto del detalle: es lo que lee la
  * pestaña Cotizaciones de sus fichas. Va con `onlyCoverPhoto`.
  */
 export const QUOTE_LINKS_COVER_SELECT = [
   QUOTE_BASE_COLUMNS.join(', '),
   CATALOG_COVER_EMBED,
   'office:office_vehicles(id, title, year, images:office_vehicle_images(url, sort_order))',
+  DEALER_COVER_EMBED,
 ].join(', ')
 
 /**
@@ -90,11 +99,19 @@ export const QUOTE_DETAIL_SELECT = [
   // `onlyCoverPhoto` las acota a una por fila en el listado.
   CATALOG_COVER_EMBED,
   'office:office_vehicles(id, title, brand, model, year, price_usd, status, images:office_vehicle_images(url, sort_order))',
+  DEALER_COVER_EMBED,
   'reporter:profiles!quotes_reported_by_fkey(full_name)',
 ].join(', ')
 
-/** Las dos rutas de embed que llevan fotos en `QUOTE_DETAIL_SELECT`. */
-const COVER_EMBEDS = ['catalogCover.images', 'office.images'] as const
+/**
+ * Las rutas de embed que llevan fotos en `QUOTE_DETAIL_SELECT`. Sin `'dealerCover.images'` cada cotización dealer
+ * arrastraría todas las fotos de su ficha (hasta 12) en cada fila del listado.
+ */
+const COVER_EMBEDS = [
+  'catalogCover.images',
+  'office.images',
+  'dealerCover.images',
+] as const
 
 /** Lo mínimo de un builder de PostgREST que necesita `onlyCoverPhoto`. */
 interface CoverLimitable<T> {
@@ -138,4 +155,8 @@ export const QUOTE_SHARE_SELECT = [
   // de cada fila para nada. Verificado contra PostgREST: el alias alcanza, no
   // hace falta desambiguar la FK con `!fk`.
   'officeImages:office_vehicles(images:office_vehicle_images(url, sort_order))',
+  // Las fotos de la ficha dealer, con el mismo criterio: otro alias sobre la FK `dealer_vehicle_id`, para que
+  // `/compartir/[id]` no dependa de que ninguna query la acote a la portada (`dealerCover` va con `onlyCoverPhoto`
+  // en el listado). Sólo `url` y `sort_order`: lo demás de la ficha no sale en una imagen que se manda a un cliente.
+  'dealerImages:dealer_vehicles(images:dealer_vehicle_images(url, sort_order))',
 ].join(', ')

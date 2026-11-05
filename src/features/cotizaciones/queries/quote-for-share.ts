@@ -16,12 +16,15 @@ export type QuoteForShareCatalog = CatalogVehicle & {
  * Es el `SELECT` de `QuoteDetail` (para que `buildAccordionExportData` funcione
  * sin tocarlo) más las fotos de los otros dos orígenes: `import_source` decide
  * de dónde salen — `vehicle.image_url…image_url_5` en USA, `catalog.images[]`
- * en China y `officeImages.images[]` en Oficina.
+ * en China, `officeImages.images[]` en Oficina y `dealerImages.images[]` en una Compra
+ * dealer USA con ficha vinculada.
  */
 export type QuoteForShare = QuoteDetail & {
   catalog: QuoteForShareCatalog | null
   /** Fotos del vehículo de Oficina, sin ordenar (se ordenan en JS). */
   officeImages: { images: { url: string; sort_order: number }[] } | null
+  /** Fotos de la ficha dealer, sin ordenar (se ordenan en JS). Sólo `url` y `sort_order`. */
+  dealerImages: { images: { url: string; sort_order: number }[] } | null
 }
 
 /**

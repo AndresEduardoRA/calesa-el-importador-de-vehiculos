@@ -192,6 +192,15 @@ export type QuoteDetail = QuoteWithLinks & {
     year: number | null
     images: CoverPhotoRow[]
   } | null
+  /**
+   * La ficha del catálogo dealer enlazada (`dealer_vehicle_id`), con su(s) foto(s) de portada. Sólo título, año y
+   * fotos (lista blanca de `DEALER_COVER_EMBED`). `null` = sin vínculo. Opcional por lo mismo que `catalogCover`.
+   */
+  dealerCover?: {
+    title: string
+    year: number | null
+    images: CoverPhotoRow[]
+  } | null
   vehicle:
     | (QuoteWithLinks['vehicle'] & {
         vin?: string | null
