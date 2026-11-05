@@ -8170,3 +8170,71 @@ export function quoteCountByTitle(title: string): number {
 export function setDealerVehicleActive(id: string, active: boolean): void {
   psql(`update dealer_vehicles set is_active = ${active} where id = '${id}'`)
 }
+
+// ── «Cotizar de nuevo» y «Nueva cotización» desde un drawer que vive en la URL ───────────────────────────
+//
+// El drawer del lead (`/leads?lead=`) y el del vehículo (`/vehiculos?vehiculo=`) guardan su estado en la URL. Un
+// enlace de adentro que navega no puede cerrarlo escribiendo esa URL en el mismo clic (docs/DECISIONES.md, 2026-11-05).
+// Acá se siembra lo que esos specs necesitan: un lead con una China y una Oficina, y un vehículo de subasta.
+
+export const DRAWER_COTIZAR_PREFIX = 'E2E drawer cotizar'
+
+export interface DrawerCotizarFixture {
+  leadId: string
+  leadName: string
+  china: { title: string }
+  office: { title: string }
+}
+
+export function cleanupDrawerCotizar(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${DRAWER_COTIZAR_PREFIX}%');
+    delete from quotes where title like '${DRAWER_COTIZAR_PREFIX}%';
+    delete from leads where full_name like '${DRAWER_COTIZAR_PREFIX}%';
+    delete from vehicles where name like '${DRAWER_COTIZAR_PREFIX}%';
+  `)
+}
+
+/** Un lead del dueño con una cotización China y una Oficina (sin vehículo vinculado: ninguna de las dos lo pide). */
+export function seedDrawerCotizarLead(): DrawerCotizarFixture {
+  const ts = Date.now()
+  const leadName = `${DRAWER_COTIZAR_PREFIX} lead ${ts}`
+  const phone = `+5917${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`
+  const leadId = psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('${leadName}', '${phone}', ${OWNER_ID_SQL})
+    returning id`)
+  const quote = (source: 'china' | 'office', tag: string, at: string) => {
+    const title = `${DRAWER_COTIZAR_PREFIX} ${tag} ${ts}`
+    psql(`
+      insert into quotes (created_by, created_at, updated_at, import_source, kind, status, title, lead_id,
+                          computed_total_usd, computed_total_usd_blue, computed_total_bob,
+                          blue_dollar, official_dollar)
+      values (${OWNER_ID_SQL}, '${at}', '${at}', '${source}', 'preliminary', 'active', '${title}', '${leadId}',
+              23450.50, 23450.50, 163500, 12.3, 6.97)`)
+    return { title }
+  }
+  return {
+    leadId,
+    leadName,
+    china: quote('china', 'china', '2031-06-10T12:00:00Z'),
+    office: quote('office', 'oficina', '2031-06-09T12:00:00Z'),
+  }
+}
+
+/** Un vehículo de subasta (inventario USA) sin cotizaciones, para abrir su drawer en `/vehiculos`. */
+export function seedDrawerCotizarVehicle(): {
+  id: string
+  name: string
+  lot: string
+} {
+  const ts = Date.now()
+  const name = `${DRAWER_COTIZAR_PREFIX} vehiculo ${ts}`
+  const lot = `E2E-DC-${ts}`
+  const id = psql(`
+    insert into vehicles (lot, name, created_by)
+    values ('${lot}', '${name}', ${OWNER_ID_SQL})
+    returning id`)
+  return { id, name, lot }
+}

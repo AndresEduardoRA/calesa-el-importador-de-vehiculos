@@ -957,16 +957,16 @@ test.describe('Una dealer suelta de hoy, «Cotizar» y «Cotizar de nuevo»', ()
     await page.goto(
       `/leads?q=${encodeURIComponent(leadName)}&lead=${leadId}&ltab=cotizaciones`,
     )
-    // Se comprueba el enlace del drawer (su destino) y se lo abre: un clic en e2e pierde la navegación contra el
-    // `onClose` del propio enlace, que le quita `?lead=` a la URL del listado (ver DECISIONES.md, 2026-11-05).
-    const recotizar = page
+    // Un clic real: el enlace navega solo, sin que el drawer cierre escribiendo `?lead=` en la URL del listado
+    // (ver DECISIONES.md, 2026-11-05).
+    await page
       .getByRole('dialog')
       .getByRole('link', { name: /Cotizar de nuevo/ })
       .first()
-    const href = await recotizar.getAttribute('href')
-    expect(href).toContain(`dealer_vehicle_id=${fichaId}`)
-    await page.goto(href as string)
-    await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
+      .click()
+    await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/, {
+      timeout: 10_000,
+    })
     const lead = new URL(page.url()).searchParams
     expect(lead.get('dealer_vehicle_id')).toBe(fichaId)
     expect(lead.get('lead_id')).toBe(leadId)

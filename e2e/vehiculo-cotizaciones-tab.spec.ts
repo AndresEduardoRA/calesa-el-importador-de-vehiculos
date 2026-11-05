@@ -2,10 +2,12 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   addChinaQuotesToFixture,
   cleanupOrigenFotos,
+  cleanupDrawerCotizar,
   createOrigenFotosFixture,
   OF_COVER_URL,
   OF_OFFICE_AGREED,
   OF_OFFICE_DISCOUNT,
+  seedDrawerCotizarVehicle,
   type OrigenFotosFixture,
 } from './fixtures/db'
 
@@ -314,5 +316,35 @@ test.describe('mini-desglose por origen', () => {
       path: `${SHOTS}/oficina-mini-desglose.png`,
       fullPage: true,
     })
+  })
+})
+
+test.describe('drawer del vehículo en /vehiculos (inventario USA)', () => {
+  let vehicle: { id: string; name: string; lot: string }
+
+  test.beforeAll(() => {
+    cleanupDrawerCotizar()
+    vehicle = seedDrawerCotizarVehicle()
+  })
+  test.afterAll(() => cleanupDrawerCotizar())
+
+  // El drawer vive en `?vehiculo=`: si el enlace lo cerrara en su `onClick`, nuqs escribiría esa URL un tick
+  // después y Next descartaría la navegación pendiente del `Link` (docs/DECISIONES.md, 2026-11-05).
+  test('«Nueva cotización» de un vehículo de subasta abre el cotizador con un clic real', async ({
+    page,
+  }) => {
+    await page.goto(
+      `/vehiculos?q=${encodeURIComponent(vehicle.name)}&vehiculo=${vehicle.id}&vtab=cotizaciones`,
+    )
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('link', { name: 'Nueva cotización' }).click()
+    await page.waitForURL(/\/cotizaciones\/nuevo\?.*vehicle_id=/, {
+      timeout: 10_000,
+    })
+    const url = new URL(page.url())
+    expect(url.pathname).toBe('/cotizaciones/nuevo')
+    expect(url.searchParams.get('vehicle_id')).toBe(vehicle.id)
+    expect(url.searchParams.get('vehicle_lot')).toBe(vehicle.lot)
   })
 })
