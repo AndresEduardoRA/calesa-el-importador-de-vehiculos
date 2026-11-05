@@ -128,7 +128,7 @@ export default defineConfig({
     {
       name: 'movil',
       testMatch:
-        /(fichas-tira-pestanas|compartir-dealer-pareja|cotizacion-dealer-pareja|cotizacion-dealer-catalogo|catalogo-dealer|cotizaciones-dealer-fotos)\.spec\.ts/,
+        /(fichas-tira-pestanas|compartir-dealer-pareja|cotizacion-dealer-pareja|cotizacion-dealer-catalogo|catalogo-dealer|cotizaciones-dealer-fotos|auth-candado)\.spec\.ts/,
       use: {
         ...devices['Pixel 7'],
         viewport: { width: 390, height: 844 },
