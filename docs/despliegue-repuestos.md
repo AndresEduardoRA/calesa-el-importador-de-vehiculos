@@ -111,6 +111,98 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > políticas de storage; borrar el bucket **por la API**, no por SQL; las dos funciones de la pareja vuelven al cuerpo de `20261104120000` y el refcount al
 > de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
 
+> **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
+> `20261105140000_bloqueo_api.sql` — un usuario con `profiles.is_blocked` deja de escribir y de leer por PostgREST y por Storage, salvo su propia fila de
+> `profiles` y el catálogo de venta (China, Oficina, dealer: ocho tablas y los buckets `catalog`, `catalog-files` y `office`). Crea `public.caller_is_blocked()`,
+> **170 políticas RESTRICTIVE** `TO authenticated` (166 en 124 tablas de `public` y 4 en `storage.objects`) y redefine **10 RPC** `SECURITY DEFINER`
+> (`CREATE OR REPLACE`, con `PERFORM public.assert_not_blocked();` como primera sentencia): `grant_lead_portal_access`, `revoke_lead_portal_access`,
+> `confirm_web_contact`, `link_web_contact_to_lead`, `next_invoice_number`, `web_purge_old_events`, `web_anonymize_stale_contact_requests`,
+> `web_expire_stale_requests`, `trash_purge_due` y `trash_storage_gc_dispatch`. **No toca `get_my_role()`, ni reescribe ninguna política existente.** Un dueño,
+> admin o asesor activo y `anon` no cambian en nada (medido celda por celda).
+>
+> **Orden y dependencias.** No depende de ninguna otra migración de esta guía (sólo de que las tablas y las 10 RPC existan: están desde antes del aplastado) ni
+> de código. Con el código viejo funciona igual: ninguna pantalla deja entrar a un bloqueado. **Conviene** que el código con el arreglo de
+> `src/features/vehiculos/lib/update-failure.ts` (`diagnoseZeroRows` mira el bloqueo antes de decir «papelera») vaya antes o junto: sin él, a un bloqueado que intenta
+> guardar un vehículo se le diría «está en la papelera» en vez de «tu cuenta está bloqueada». No cambia nada para un activo.
+>
+> **Cómo se aplica.** Un solo `BEGIN … COMMIT` con `SET LOCAL lock_timeout = '5s'`, **idempotente** (`DROP POLICY IF EXISTS` + `CREATE POLICY`, y
+> `CREATE OR REPLACE FUNCTION`: se puede volver a correr). `CREATE POLICY` toma **ACCESS EXCLUSIVE** sobre cada tabla hasta el `COMMIT` (125 tablas): aplicarla en un
+> momento tranquilo. Si una transacción larga tiene una tabla, salta el `lock_timeout` y **la migración se revierte entera**; se reintenta.
+>
+> **Pre-vuelo (sólo lectura, ANTES).** Las diez RPC tienen que tener el cuerpo que la migración copia (si no coincide, producción tiene otro cuerpo: no sigas, la
+> migración lo pisaría). Los `md5` de `prosrc` de la base local son:
+>
+> ```sql
+> select proname, md5(prosrc) from pg_proc
+>  where pronamespace = 'public'::regnamespace
+>    and proname in ('grant_lead_portal_access', 'revoke_lead_portal_access', 'confirm_web_contact', 'link_web_contact_to_lead', 'next_invoice_number',
+>                    'web_purge_old_events', 'web_anonymize_stale_contact_requests', 'web_expire_stale_requests', 'trash_purge_due', 'trash_storage_gc_dispatch')
+>  order by proname;
+> -- esperado ANTES (los de la base local):
+> --   confirm_web_contact                   0fc6a5431fc2210cc526086209dcedd6
+> --   grant_lead_portal_access              9b1fe3521875ff55e19b00b51c9b5718
+> --   link_web_contact_to_lead              ee09ffeb844fdf9e6e6809707dca0ae3
+> --   next_invoice_number                   498f7b8366ac7a89ebb357710caa0a0f
+> --   revoke_lead_portal_access             04cb2f122d65727d0779dfd0fca1a505
+> --   trash_purge_due                       5e6570196dace199fd0b0f7a3e747ede
+> --   trash_storage_gc_dispatch             29d49be4c20c41818f1323ab9c16ba3c
+> --   web_anonymize_stale_contact_requests  20eea08baeb5edd603a9ea4de71ae008
+> --   web_expire_stale_requests             9d440d5f7410d95a8f01d5181641f3d2
+> --   web_purge_old_events                  34a3a7bbe7bae74189ee7a0115a48a1c
+> select role, count(*) filter (where is_blocked) as bloqueados, count(*) as total from public.profiles group by role order by role;
+> -- informativo: cuántos bloqueados hay hoy por rol (a ésos se les cierra la API)
+> ```
+>
+> **Comprobación de sólo lectura, antes y después** (la misma consulta):
+>
+> ```sql
+> -- 1. los candados
+> select count(*) from pg_policies
+>  where policyname like '%: no bloqueado%' or policyname like 'no\_bloqueado\_%';
+> -- esperado ANTES: 0   ·   DESPUÉS: 170
+> -- 2. las RPC con la guarda como PRIMERA sentencia
+> select count(*) from pg_proc
+>  where pronamespace = 'public'::regnamespace
+>    and proname in ('grant_lead_portal_access', 'revoke_lead_portal_access', 'confirm_web_contact', 'link_web_contact_to_lead', 'next_invoice_number',
+>                    'web_purge_old_events', 'web_anonymize_stale_contact_requests', 'web_expire_stale_requests', 'trash_purge_due', 'trash_storage_gc_dispatch')
+>    and regexp_replace(prosrc, '^.*?\mbegin\M', '', 'i') ~* '^\s*perform\s+public\.assert_not_blocked\(\)\s*;';
+> -- esperado ANTES: 0   ·   DESPUÉS: 10
+> -- 3. puertas abiertas sin candado (una política permisiva para authenticated, por comando, sin una RESTRICTIVE que mire caller_is_blocked), sin el catálogo de venta
+> select count(*) from (
+>   select distinct p.schemaname || '.' || p.tablename || ':' || c as d
+>     from pg_policies p
+>    cross join lateral unnest(case when p.cmd = 'ALL' then array['SELECT','INSERT','UPDATE','DELETE'] else array[p.cmd] end) c
+>    where p.schemaname in ('public', 'storage') and p.permissive = 'PERMISSIVE'
+>      and (p.roles && array['authenticated', 'public']::name[])
+>      and btrim(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) not in ('false', 'false false')
+>      and p.tablename not in ('catalog_vehicles', 'catalog_vehicle_images', 'catalog_vehicle_files', 'catalog_categories',
+>                              'office_vehicles', 'office_vehicle_images', 'dealer_vehicles', 'dealer_vehicle_images')
+>      and not exists (
+>        select 1 from pg_policies r
+>         where r.schemaname = p.schemaname and r.tablename = p.tablename and r.permissive = 'RESTRICTIVE'
+>           and (r.cmd = c or r.cmd = 'ALL') and (r.roles && array['authenticated', 'public']::name[])
+>           and (coalesce(r.qual, '') || ' ' || coalesce(r.with_check, '')) like '%caller_is_blocked%')
+> ) x;
+> -- esperado ANTES: 392 (la base local; si da otro número, producción tiene otras políticas: no es un error de la migración, pero revisalo)   ·   DESPUÉS: 0
+> ```
+>
+> **Qué mirar después de aplicarla.** Con una sesión de un usuario activo, la cadena de Logística, `/vehiculos`, `/leads` y `/cotizaciones` responden como antes
+> (la migración está medida a 50.000 vehículos: mismos planes, buffers +2 a +40; `scripts/medicion-bloqueo-api.sql`). Con una sesión de un bloqueado, la API da
+> listas vacías y 42501 al escribir; `/bloqueado` se muestra (lee su fila de `profiles`). **Si una consulta de un activo se vuelve lenta o da `500` a los 8 s**, es el
+> candado: la forma `(SELECT caller_is_blocked())::integer <> 1` es la medida, no la cambies por un `NOT …` (ver `DECISIONES.md`).
+>
+> **Rollback.** Generar y correr los `DROP POLICY`, y después soltar el ayudante (las políticas lo nombran: va al final). Las 10 RPC pueden quedarse (para un no
+> bloqueado la línea de la guarda es transparente) o volver al cuerpo de antes (el mismo `CREATE OR REPLACE` sin la línea `PERFORM public.assert_not_blocked();`):
+>
+> ```sql
+> select format('DROP POLICY %I ON %I.%I;', policyname, schemaname, tablename) from pg_policies
+>  where policyname like '%: no bloqueado%' or policyname like 'no\_bloqueado\_%';
+> -- correr lo que devuelve, y después:
+> DROP FUNCTION public.caller_is_blocked();
+> ```
+>
+> Detalle, la comparación de las tres formas y la medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-05.
+
 > **⚠ El bloqueo en el catálogo China y Oficina (2026-11-05): una migración nueva, que NO depende de código ni de ninguna otra de esta guía.**
 > `20261105130000_catalogo_bloqueo.sql` — 18 `ALTER POLICY` que suman la condición de dealer,
 > `AND NOT COALESCE((SELECT p.is_blocked FROM public.profiles p WHERE p.id = auth.uid()), true)`,

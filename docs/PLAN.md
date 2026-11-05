@@ -66,44 +66,56 @@ Un admin o dueño **bloqueado** escribía el catálogo China y el de Oficina por
   `rbac-smoke --check` y la suite e2e. Detalle: [DECISIONES.md](DECISIONES.md), 2026-11-05; despliegue:
   [despliegue-repuestos.md](despliegue-repuestos.md) (no depende de código).
 
-## RLS — 69 políticas de escritura más que dan acceso por `get_my_role()` sin mirar `is_blocked` · **pendiente, aparte, no se arregló**
+## RLS — un usuario bloqueado no escribe ni lee por la API ni por Storage · **hecha 2026-11-05**
 
-El inventario que salió del arreglo de China y Oficina (2026-11-05, `pg_policies` de la base local): políticas `INSERT`/`UPDATE`/
-`DELETE`/`ALL` de `public` y de `storage.objects` que dan acceso por `get_my_role()` y no miran el bloqueo. Todas son permisivas y
-`TO authenticated`. Un usuario bloqueado con el rol que piden escribe por la API; la interfaz lo frena (`requireProfile` →
-`/bloqueado`), la base no. Cada una se arregla con el mismo molde (`ALTER POLICY` sumando la condición; una sonda que mida el
-bloqueado), pero **cambia comportamiento en producción** y en varias el bloqueo de un asesor o de un dueño es otra decisión.
+Hasta hoy a un `profiles.is_blocked` sólo lo frenaba la interfaz (`requireProfile` → `/bloqueado`); la base le dejaba escribir, y leer, con su sesión.
+**Cerrado** con `20261105140000_bloqueo_api.sql`. El inventario de 69 políticas era **un tercio** del problema: sólo miraba `get_my_role()`. Medido en
+`pg_policies`/`pg_proc` de la base local: **202** políticas de escritura permisivas `TO authenticated` sin `is_blocked` (las 69, unas 98 por
+`has_permission()` —`my_permissions()` tampoco mira el bloqueo— y unas 35 por propiedad `auth.uid()` o por un ayudante), **10** RPC `SECURITY DEFINER` que
+escriben sin llamar a `assert_not_blocked()` (se saltan la RLS) y **171** de lectura.
 
-- **Directas, en `public` (54):** `app_settings: owner editar` UPDATE · `china_commission_rates: gestionar` ALL ·
-  `contact_categories: admin/owner` ALL · `contact_companies: editar` UPDATE, `: eliminar` DELETE · `event_recipients: eliminar`
-  DELETE, `: insertar` INSERT · `events: editar` UPDATE, `: eliminar` DELETE · `help_links: editar` UPDATE, `: eliminar` DELETE,
-  `: insertar` INSERT · `lead_advisors: admin/owner gestionar` ALL · `lead_origins: admin/owner gestionar` ALL ·
-  `lead_phones: editar con acceso` UPDATE · `leads: admin/owner eliminar` DELETE · `opportunities: editar` UPDATE, `: eliminar`
-  DELETE · `ports: admin/owner gestionar` ALL · `profiles: admin editar` UPDATE, `profiles: owner eliminar` DELETE ·
-  `quote_attachments: editar admin/owner` UPDATE, `: eliminar admin/owner` DELETE · `quote_comments: editar` UPDATE, `: eliminar`
-  DELETE · `quote_depreciation_factors: gestionar` ALL · `quote_invoices: anular admin/owner` UPDATE ·
-  `quote_reports: eliminar admin/owner` DELETE · `quotes: editar` UPDATE, `: insertar` INSERT · `sales: editar` UPDATE,
-  `: eliminar` DELETE, `: insertar` INSERT · `tax_ice_brackets: gestionar` ALL · `tax_vehicle_types: gestionar` ALL ·
-  `transport_rates: gestionar` ALL · `transport_routes: gestionar` ALL · `vehicle_follow_ups: editar` UPDATE, `: eliminar` DELETE,
-  `: insertar` INSERT · `vehicle_interests: editar` UPDATE, `: eliminar` DELETE · `vehicle_leads: admin/owner gestionar` ALL ·
-  `vehicle_payments: eliminar solo owner` DELETE · `vehicle_reservations` `vr: editar` UPDATE, `vr: eliminar` DELETE ·
-  `vehicles: owner eliminar` DELETE · `admin/owner gestionar` ALL de `web_advisor_queue`, `web_article_categories`, `web_articles`,
-  `web_faqs`, `web_settings` y `web_testimonials` · `web_contact_requests: admin/owner todo` ALL.
-- **Directas, en `storage.objects` (10):** `quote_files_update_admin` y `quote_files_update_admin_owner` UPDATE,
-  `quote_files_delete_admin` y `quote_files_delete_admin_owner` DELETE (otro par repetido, como el de `catalog`) ·
-  `web_articles_{insert,update,delete}_admin_owner` · `web_testimonials_{insert,update,delete}_admin_owner`.
-- **Por un ayudante (2):** `contact_company_categories` `ccc: acceso` ALL y `contact_people: acceso` ALL, por
-  `can_access_contact_company()`, que es `get_my_role() in ('admin','owner') and …`.
-- **El bloqueo sólo en una rama (3):** `profiles: owner editar` UPDATE (el `is_blocked` que nombra es la columna que el dueño no se
-  puede cambiar a sí mismo, no un chequeo de quien llama); `vehicle_payments: editar admin y owner` UPDATE e
-  `insertar admin y owner` INSERT (la rama `admin` mira el bloqueo; la de `owner`, no).
-- **Límite del inventario:** sólo las que pasan por `get_my_role()`. Las que dan acceso por `has_permission()` u otra cosa no se
-  revisaron. Entre las que pasan por `get_my_role()` y sí miran el bloqueo, varias lo hacen con `COALESCE(…, false)` (un usuario
-  sin perfil cuenta como no bloqueado, a diferencia del `true` de dealer y China): `chat_conversations: insertar`,
-  `contact_companies: insertar`, `quote_invoices: emitir` y la rama `admin` de las dos de `vehicle_payments`; tampoco se tocaron.
-- **Limpieza aparte (no cambia comportamiento):** los dos pares repetidos de `storage.objects` (`catalog_{insert,update,delete}_admin`
-  junto a `…_admin_owner`, ya con el bloqueo; `quote_files_{update,delete}_admin` junto a `…_admin_owner`) se podrían dejar en uno.
-  Están en producción: borrar el juego repetido es un `DROP POLICY` que hay que decidir.
+- **La forma** (comparada en [DECISIONES.md](DECISIONES.md), 2026-11-05): **no se toca `get_my_role()`** (devolviendo NULL al bloqueado _abriría_ cuatro RPC) ni se
+  reescribe ninguna política: **un candado RESTRICTIVE por tabla**, `TO authenticated`, `(SELECT caller_is_blocked())::integer <> 1` (**170** políticas: 166 en 124
+  tablas de `public` y 4 en `storage.objects`; un candado sólo en cada comando que alguna permisiva ya abre) + `PERFORM assert_not_blocked()` como primera sentencia
+  de las **10** RPC. Una permisiva nueva mañana nace cerrada, y `bloqueo-api.sql-parity.test.ts` falla si una tabla nueva abre una puerta sin candado.
+- **La forma del candado está medida, no es un gusto**: `NOT caller_is_blocked()` a secas se evalúa por fila en la RLS (`logistics_admin_operations_facts` 0,02 s → 33 s)
+  y `NOT (SELECT …)` tiene selectividad por defecto ½ (con seis tablas con candado en un join el estimado cae a 1 fila y el planner elige bucles anidados: 3 s, y
+  `chain_summary` pasa de 8 s). `x <> 1` sobre un entero tiene selectividad 0,995. Con esa forma, a 50.000 vehículos, **todas las lecturas calientes quedan igual que sin
+  candados** (ratio 1,0; tabla en DECISIONES) y un bloqueado lee 0 filas en 3-8 ms.
+- **Lo que un bloqueado conserva**: su propia fila de `profiles` (`requireProfile` la lee para mandar a `/bloqueado`; si la RLS la escondiera, bucle de redirects a
+  `/auth/login`) y el catálogo de venta, **a propósito** (ver abajo). `/bloqueado` no pide nada a la base. Un dueño bloqueado no se desbloquea solo y otro dueño activo
+  sí; dueño, admin y asesor **activos** y `anon` no cambian en una sola celda (381 de 1.265 celdas de la sonda cambiaron: todas de un bloqueado).
+- **Se verifica con** `test/sql-parity/bloqueo-api-probe.ts` + `bloqueo-api.sql-parity.test.ts` (rojo antes, verde después; `bloqueo-api.pre.json` es la foto de antes),
+  `rbac-smoke --check` (sólo cambian las filas del asesor bloqueado y los conteos de `meta`), `verify:leaks` (881 OK), `verify:demo`, las sondas de China, Oficina y
+  dealer (sin tocar) y la suite e2e. Medición: `scripts/medicion-bloqueo-api.sql`. Despliegue: [despliegue-repuestos.md](despliegue-repuestos.md) (no depende de código;
+  el arreglo de `update-failure.ts` conviene antes).
+
+### Lo que quedó fuera (decidido o hallado, nada se tocó)
+
+- **Lectura del catálogo de venta** (decidido con el usuario): un bloqueado sigue leyendo `catalog_*`, `office_*` y `dealer_*` (ocho tablas) y los buckets `catalog`,
+  `catalog-files` y `office`. Las sondas de China y dealer afirman que lee, la Red 3 de `trash-policies` prohíbe toda RESTRICTIVE en las imágenes, y un candado de lectura
+  en `dealer_vehicles` le quita el índice trigram a `search_dealer_vehicles`. Su **escritura** ya estaba cerrada (`20261105120000`, `20261105130000`). Cerrarla es medir
+  esa búsqueda a 50.000 con el candado y reescribir esas aserciones.
+- **RPC `SECURITY DEFINER` de lectura sin guarda de bloqueo**: `get_lead_phone`, `get_lead_phones`, `get_vehicle_estimate`, `get_vehicle_margin`,
+  `vehicle_reservation_summary`, las de esperas (`vehicle_waits`, `china_unit_waits`…), los `_vehicle_*_fact` y `storage_object_refcount`. `docs/rbac/README.md` las excluyó
+  a propósito («denegar filas, no reventar consultas»; `get_lead_phone(s)` las llama la vista `leads_safe`). Con `leads` cerrada ya no se llega por la vista; sí por llamada
+  directa si el bloqueado conoce un id.
+- **Seis RPC siguen sin guarda de rol**: `next_invoice_number`, `web_purge_old_events`, `web_anonymize_stale_contact_requests`, `web_expire_stale_requests`,
+  `trash_purge_due` y `trash_storage_gc_dispatch` ahora paran a un bloqueado, pero las ejecuta **cualquier autenticado activo** (la ACL las deja a `authenticated`).
+  Cerrarlas cambia a los activos: es otra decisión.
+- **Un usuario sin fila en `profiles`** cuenta como bloqueado en la RLS (`COALESCE(…, true)`), pero `assert_not_blocked()` lo deja pasar (a propósito) y cuatro RPC
+  (`grant/revoke_lead_portal_access`, `confirm_web_contact`, `link_web_contact_to_lead`) tienen una guarda `… AND get_my_role() NOT IN (…)` que con `NULL` no levanta: sólo
+  las frena una FK. Un usuario así no existe (Auth crea la fila), pero `assert_authenticated()` en esas cuatro lo cerraría.
+- **El push le sigue llegando a un bloqueado** (`api/push/webhook` usa el cliente admin y no filtra por `is_blocked`).
+- **Un bloqueado a mitad de sesión ve páginas vacías, no `/bloqueado`**: 31 páginas de los grupos de rutas no llaman a `requireProfile` (lo hace el layout, que Next no
+  vuelve a correr al navegar dentro del grupo). Antes veía datos; ahora ve nada. Sólo `configuracion/flujos` mira el bloqueo y da 404.
+- **`profiles.is_blocked` de otro**: un admin o dueño activo puede cambiarlo por el UPDATE directo (sin `blocked_at/by/reason` ni `audit_logs`); la migración sólo cierra
+  al bloqueado. El comentario de `equipo-actions.ts` dice que no se puede.
+- **`logistics_chain_summary` a 50.000 vehículos tarda ~15 s con y sin candados** (medido): pasa el `statement_timeout` de 8 s. Pre-existente: hoy la cadena tiene
+  decenas de vehículos; el RPC es el que se creó para escalar y agrega por fase en SQL, pero su plan a ese volumen no está medido en `verify:chain-scale` (que fabrica 2.053).
+- **Limpieza (no cambia comportamiento)**: los dos pares repetidos de `storage.objects` (`catalog_{insert,update,delete}_admin` junto a `…_admin_owner`;
+  `quote_files_{update,delete}_admin` junto a `…_admin_owner`) se podrían dejar en uno: un `DROP POLICY` en producción. Y el título de
+  `trash-purge.sql-parity.test.ts:180` dice que `authenticated` no llama a `trash_purge_due`; sí la llama (su ACL se dejó a propósito en `20261008220000`).
 
 ## `cotizaciones` — la pareja 20/40 Tn de Compra dealer USA ([dealer-pareja.md](dealer-pareja.md)) · **P1, P2, P3 y P4 hechas el 2026-11-04**
 
