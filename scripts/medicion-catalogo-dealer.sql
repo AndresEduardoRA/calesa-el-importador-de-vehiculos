@@ -32,6 +32,14 @@
 --   migración 20261105135000 (después: más la RPC real, sección TR). `tiene_idx_tipo` / `tiene_rpc_tipo` etiquetan la corrida.
 --   «ANTES»: la forma de China (`.or(ilike)` sin índice trigram, search_catalog_vehicles / catalog-vehicles
 --   .client.ts) sobre las mismas filas, para ver lo que el índice evita.
+--   FILTROS DE FICHA (secciones FN, FI, FC, FS, FB, FA, FF, FR, FM, FG, FX; migración 20261105138000): la forma EXACTA de la RPC con
+--   los parámetros ya constantes. FN = todo NULL (tiene que dar el plan de A / C). FI = cada filtro solo con un valor común, uno raro y,
+--   en marca y año, uno intermedio (el peor caso: con varios valores o un rango ningún índice da el orden y el planificador elige entre
+--   el orden + filtro y el índice del filtro + top-N). FC / FS = combinaciones, con y sin término. FA = cómo saldrían las opciones sin
+--   facetas (las 2000 recientes de China, que pierden lo que sólo tienen las fichas viejas, y un DISTINCT de toda la tabla). FF / FR /
+--   FM / FG sólo con la migración: las facetas por saltos, la RPC entera paginando un filtro, qué encuentra, 12 llamadas seguidas y las
+--   guardas. Se corre DOS veces: sin la migración (`tiene_idx_filtros` = f: los recorridos sin índice, y FX, lo que tarda crearlos) y con
+--   ella.
 -- =============================================================================
 
 \set ON_ERROR_STOP on
@@ -63,31 +71,105 @@ select (:fichas / 10)       as n_parejas_div, -- 5.000 parejas con 50.000 fichas
 \timing on
 set local session_replication_role = replica;
 
--- 20 marcas x 10 modelos = 200 combinaciones; VIN de 17 caracteres; unos 60 dealers; años 2005-2025; una de cada
--- tres con created_at redondeado al minuto (empates: el desempate por id tiene que trabajar).
+-- La forma de las columnas que filtra el panel (los filtros de ficha, 20261105138000), no un ciclo `i % n`: cada valor sale de un
+-- hash propio, así marca, año, millas, precio, dealer y color no quedan atados entre sí ni a la paridad de i.
+--   · 40 marcas con Zipf (s = 0,8): Toyota ~17 %, la 20.ª ~1,5 %, la 40.ª ~0,9 %. Fuera de la distribución, «Lotus» (la marca RARA:
+--     3 fichas repartidas en el tiempo) y «Lada» (sólo las 3 fichas MÁS VIEJAS de todas: la que pierde una faceta que lee «las
+--     últimas N»). De 3 a 12 modelos por marca, sesgados al primero; Toyota con nombres reales (Corolla, su primero) y «Supra» rara.
+--   · ~300 dealers con Zipf (s = 0,9), cada uno con UNA ubicación «Ciudad, ST» (unas 60); «Dealer Raro Autos» en «Anchorage, AK», 3.
+--   · 14 colores con Zipf (s = 1); «Turquesa» rara (3) y «Burdeos» sólo en las 3 más viejas; 8 % sin color.
+--   · Años 2011-2026 sesgados a lo reciente, 3 % de 1985-2009, 5 % sin año. Millas: 15 % en 0, 10 % sin dato, cola hasta 300.000.
+--     Precio nuevo en el 85 % (15-120 mil, 1 % de cola de 150-400 mil); usado en el 25 % (5-65 mil).
+-- VIN de 17 caracteres; una de cada tres fichas con created_at redondeado al minuto (empates: el desempate por id tiene que trabajar).
+create temp table med_marcas on commit drop as
+  with m as (select r, brand, power(r, -0.8) as w
+               from unnest(array['Toyota', 'Ford', 'Chevrolet', 'Honda', 'Nissan', 'Hyundai', 'Kia', 'Jeep', 'Ram', 'GMC',
+                                 'Subaru', 'Mazda', 'Volkswagen', 'BMW', 'Mercedes-Benz', 'Lexus', 'Tesla', 'Dodge', 'Audi', 'Buick',
+                                 'Cadillac', 'Acura', 'Infiniti', 'Chrysler', 'Volvo', 'Lincoln', 'Mitsubishi', 'Land Rover', 'Porsche', 'Yamaha',
+                                 'Suzuki', 'Mini', 'Genesis', 'Jaguar', 'Fiat', 'Alfa Romeo', 'Maserati', 'Polaris', 'Harley-Davidson', 'Bentley'])
+                    with ordinality as t(brand, r))
+  select r, brand, sum(w) over (order by r) / sum(w) over () as hi, 3 + abs(hashtext(brand)) % 10 as n_modelos from m;
+create temp table med_dealers on commit drop as
+  with d as (select k, power(k, -0.9) as w from generate_series(1, 300) k),
+       c as (select array['Miami, FL', 'Houston, TX', 'Orlando, FL', 'Dallas, TX', 'Atlanta, GA', 'Phoenix, AZ', 'Los Angeles, CA',
+                          'San Diego, CA', 'Las Vegas, NV', 'Denver, CO', 'Chicago, IL', 'Detroit, MI', 'Charlotte, NC', 'Nashville, TN',
+                          'Austin, TX', 'San Antonio, TX', 'Tampa, FL', 'Jacksonville, FL', 'Newark, NJ', 'New York, NY', 'Philadelphia, PA',
+                          'Boston, MA', 'Seattle, WA', 'Portland, OR', 'Salt Lake City, UT', 'Albuquerque, NM', 'El Paso, TX', 'Tucson, AZ',
+                          'Sacramento, CA', 'San Jose, CA', 'Fresno, CA', 'Kansas City, MO', 'St. Louis, MO', 'Columbus, OH', 'Cleveland, OH',
+                          'Cincinnati, OH', 'Indianapolis, IN', 'Louisville, KY', 'Memphis, TN', 'New Orleans, LA', 'Baton Rouge, LA',
+                          'Birmingham, AL', 'Raleigh, NC', 'Richmond, VA', 'Baltimore, MD', 'Pittsburgh, PA', 'Buffalo, NY', 'Milwaukee, WI',
+                          'Minneapolis, MN', 'Omaha, NE', 'Oklahoma City, OK', 'Tulsa, OK', 'Little Rock, AR', 'Charleston, SC',
+                          'Savannah, GA', 'Fort Lauderdale, FL', 'West Palm Beach, FL', 'Boise, ID', 'Reno, NV', 'Honolulu, HI'] as cities)
+  select k, 'Dealer ' || k || ' Motors' as dealer_name, c.cities[1 + (k * 7) % cardinality(c.cities)] as dealer_location,
+         sum(w) over (order by k) / sum(w) over () as hi
+    from d, c;
+create index on med_dealers (hi);
+create temp table med_colores on commit drop as
+  with m as (select r, color, power(r, -1.0) as w
+               from unnest(array['Blanco', 'Negro', 'Gris', 'Plata', 'Azul', 'Rojo', 'Marrón', 'Verde', 'Beige', 'Naranja', 'Amarillo',
+                                 'Dorado', 'Violeta', 'Celeste']) with ordinality as t(color, r))
+  select r, color, sum(w) over (order by r) / sum(w) over () as hi from m;
+
 insert into public.dealer_vehicles
   (title, brand, model, year, trim, mileage_mi, vin, color, dealer_name, dealer_location, listing_url,
    vehicle_type, dealer_price_new_usd, dealer_price_used_usd, dealer_price_at, note, is_active, created_by, created_at, updated_at)
-select b.brand || ' ' || m.model || ' ' || y.year,
+select b.brand || ' ' || m.model || coalesce(' ' || y.year, ''),
        b.brand, m.model, y.year, (array['LE', 'XLE', 'SE', 'Limited', 'Sport'])[1 + i % 5],
-       (i * 37) % 120000, 'V' || upper(substr(md5(i::text), 1, 16)),
-       (array['blanco', 'negro', 'gris', 'rojo', 'azul'])[1 + i % 5],
-       'Dealer ' || (i % 60) || ' de ' || (array['Miami', 'Houston', 'Orlando', 'Dallas'])[1 + i % 4],
-       (array['Miami, FL', 'Houston, TX', 'Orlando, FL', 'Dallas, TX'])[1 + i % 4],
+       mi.mileage, 'V' || upper(substr(md5(i::text), 1, 16)), co.color, de.dealer_name, de.dealer_location,
        'https://dealer' || (i % 60) || '.example.com/inventory/' || i,
        -- Tipo con la forma real de un catálogo (no uniforme): auto ~70 %, moto ~25 %, hybrid ~4,8 %, usa_chile ~0,2 %. Repartido por hash
-       -- (no por i % 6): así no queda atado a la marca (i % 20) ni al año.
+       -- (no por i % 6): así no queda atado a la marca ni al año.
        case when th.h < 2 then 'usa_chile' when th.h < 50 then 'hybrid' when th.h < 300 then 'moto' else 'auto' end,
-       3000 + (i * 37) % 60000, case when i % 4 = 0 then 2000 + (i * 29) % 40000 end, date '2026-11-01' - (i % 90),
+       pr.price_new, pr.price_used, case when pr.price_new is not null or pr.price_used is not null then date '2026-11-01' - (i % 90) end,
        case when i % 7 = 0 then 'nota interna ' || i end,
-       abs(hashtext(i::text)) % 10 <> 0, :'dueno'::uuid, s.ts, s.ts
+       -- Las raras y las más viejas, activas (los casos de la lista las piden); el resto, 10 % archivadas.
+       i in (7777, 23456, 40001, 5003, 25007, 45011, 12345, 33333, 47777) or i > :fichas - 3 or abs(hashtext(i::text)) % 10 <> 0,
+       :'dueno'::uuid, s.ts, s.ts
   from generate_series(1, :fichas) i
-  cross join lateral (select (array['Toyota', 'Honda', 'Ford', 'Chevrolet', 'Nissan', 'Mazda', 'Hyundai', 'Kia', 'Jeep', 'Dodge',
-                                    'Subaru', 'Volkswagen', 'BMW', 'Audi', 'Lexus', 'Tesla', 'Yamaha', 'Suzuki', 'Ram', 'GMC'])[1 + i % 20] as brand) b
-  cross join lateral (select (array['Corolla', 'Civic', 'Ranger', 'Silverado', 'Rogue', 'CX-5', 'Tucson', 'Sportage', 'Wrangler', 'Charger'])[1 + (i / 20) % 10] as model) m
-  cross join lateral (select 2005 + i % 21 as year) y
+  cross join lateral (select abs(hashtext('marca' || i)) % 1000000 / 1e6 as u) ub
+  cross join lateral (select case when i in (7777, 23456, 40001) then 'Lotus'
+                                  when i > :fichas - 3 then 'Lada'
+                                  when i in (5003, 25007, 45011) then 'Toyota'
+                                  else coalesce((select brand from med_marcas where hi > ub.u order by hi limit 1), 'Bentley') end as brand) b
+  cross join lateral (select case when b.brand = 'Lotus' then 'Emira'
+                                  when b.brand = 'Lada' then 'Niva'
+                                  when i in (5003, 25007, 45011) then 'Supra'
+                                  else (select case when b.brand = 'Toyota'
+                                                      then (array['Corolla', 'Camry', 'RAV4', 'Tacoma', 'Highlander', 'Tundra', 'Sienna',
+                                                                  '4Runner', 'Prius', 'Yaris', 'Avalon', 'Venza'])[k]
+                                                    else upper(left(replace(b.brand, ' ', ''), 3)) || ' ' || (k * 100) end
+                                          from (select 1 + floor(coalesce((select n_modelos from med_marcas mm where mm.brand = b.brand), 5)
+                                                                 * power(abs(hashtext('modelo' || i)) % 1000000 / 1e6, 2))::int as k) kk)
+                             end as model) m
+  cross join lateral (select abs(hashtext('anio' || i)) % 1000 as h, abs(hashtext('anio2' || i)) % 1000000 / 1e6 as u) hy
+  cross join lateral (select case when hy.h < 50 then null
+                                  when hy.h < 80 then 1985 + hy.h % 25
+                                  else 2026 - floor(16 * power(hy.u, 1.5))::int end as year) y
+  cross join lateral (select abs(hashtext('millas' || i)) % 1000 as h, abs(hashtext('millas2' || i)) % 1000000 / 1e6 as u) hm
+  cross join lateral (select case when hm.h < 100 then null
+                                  when hm.h < 250 then 0
+                                  when hm.h < 270 then 150000 + floor(150000 * hm.u)::int
+                                  else floor(150000 * power(hm.u, 2))::int end as mileage) mi
+  cross join lateral (select abs(hashtext('precio' || i)) % 1000 as h, abs(hashtext('precio2' || i)) % 1000000 / 1e6 as u,
+                             abs(hashtext('usado' || i)) % 100 as hu) hp
+  cross join lateral (select case when hp.h < 150 then null
+                                  when hp.h < 160 then round((150000 + 250000 * hp.u)::numeric, 2)
+                                  else round((15000 + 105000 * hp.u)::numeric, 2) end as price_new,
+                             case when hp.hu < 25 then round((5000 + 60000 * hp.u)::numeric, 2) end as price_used) pr
+  cross join lateral (select case when i in (12345, 33333, 47777) then 'Dealer Raro Autos' else d.dealer_name end as dealer_name,
+                             case when i in (12345, 33333, 47777) then 'Anchorage, AK' else d.dealer_location end as dealer_location
+                        from (select dealer_name, dealer_location from med_dealers
+                               where hi > abs(hashtext('dealer' || i)) % 1000000 / 1e6 order by hi limit 1) d
+                       right join (select 1) one on true) de
+  cross join lateral (select case when i in (7777, 12345, 45011) then 'Turquesa'
+                                  when i > :fichas - 3 then 'Burdeos'
+                                  when abs(hashtext('color' || i)) % 100 < 8 then null
+                                  else coalesce((select color from med_colores
+                                                  where hi > abs(hashtext('color2' || i)) % 1000000 / 1e6 order by hi limit 1), 'Celeste') end as color) co
   cross join lateral (select abs(hashtext('tipo' || i::text)) % 1000 as h) th
-  cross join lateral (select case when i % 3 = 0 then date_trunc('minute', t) else t end as ts
+  -- Las 3 más viejas (Lada / Burdeos) quedan antes que todas las demás; el resto, repartidas al azar en dos años.
+  cross join lateral (select case when i > :fichas - 3 then timestamptz '2024-10-01 00:00+00' - (i - (:fichas - 3)) * interval '1 hour'
+                                  when i % 3 = 0 then date_trunc('minute', t) else t end as ts
                         from (select timestamptz '2026-11-01 12:00+00' - random() * interval '730 days' as t) x) s;
 
 -- Fotos: de 1 a 5 por ficha (3 en promedio); un 2 % de las fichas comparten el primer objeto (el nombre sale del
@@ -152,6 +234,38 @@ select count(*) as fichas,
 select vehicle_type as tipo, count(*) filter (where is_active) as activas, count(*) filter (where not is_active) as archivadas,
        round(100.0 * count(*) / sum(count(*)) over (), 2) as pct
   from public.dealer_vehicles group by vehicle_type order by count(*) desc;
+-- La forma de las columnas de los filtros de ficha: cuántos valores distintos, cuántas sin dato, y las frecuencias que se miden.
+select count(distinct brand) as marcas, count(distinct model) as modelos, count(distinct dealer_name) as dealers,
+       count(distinct dealer_location) as ubicaciones, count(distinct color) as colores,
+       round(100.0 * count(*) filter (where year is null) / count(*), 1) as pct_sin_anio,
+       round(100.0 * count(*) filter (where mileage_mi is null) / count(*), 1) as pct_sin_millas,
+       round(100.0 * count(*) filter (where color is null) / count(*), 1) as pct_sin_color,
+       round(100.0 * count(*) filter (where dealer_price_new_usd is not null) / count(*), 1) as pct_precio_nuevo,
+       round(100.0 * count(*) filter (where dealer_price_used_usd is not null) / count(*), 1) as pct_precio_usado
+  from public.dealer_vehicles;
+select v as valor, n as fichas, round(100.0 * n / :fichas, 2) as pct from (values
+  ('marca Toyota',          (select count(*) from public.dealer_vehicles where brand = 'Toyota')),
+  ('marca Buick (20.ª)',    (select count(*) from public.dealer_vehicles where brand = 'Buick')),
+  ('marca Bentley (40.ª)',  (select count(*) from public.dealer_vehicles where brand = 'Bentley')),
+  ('marca Lotus (rara)',    (select count(*) from public.dealer_vehicles where brand = 'Lotus')),
+  ('marca Lada (3 viejas)', (select count(*) from public.dealer_vehicles where brand = 'Lada')),
+  ('modelo Corolla',        (select count(*) from public.dealer_vehicles where model = 'Corolla')),
+  ('modelo Supra (raro)',   (select count(*) from public.dealer_vehicles where model = 'Supra')),
+  ('dealer 1 (común)',      (select count(*) from public.dealer_vehicles where dealer_name = 'Dealer 1 Motors')),
+  ('dealer raro',           (select count(*) from public.dealer_vehicles where dealer_name = 'Dealer Raro Autos')),
+  ('ubicación de dealer 1', (select count(*) from public.dealer_vehicles where dealer_location = (select dealer_location from med_dealers where k = 1))),
+  ('ubicación Anchorage',   (select count(*) from public.dealer_vehicles where dealer_location = 'Anchorage, AK')),
+  ('color Blanco',          (select count(*) from public.dealer_vehicles where color = 'Blanco')),
+  ('color Turquesa (raro)', (select count(*) from public.dealer_vehicles where color = 'Turquesa')),
+  ('años 2020-2026',        (select count(*) from public.dealer_vehicles where year between 2020 and 2026)),
+  ('años 2010-2012',        (select count(*) from public.dealer_vehicles where year between 2010 and 2012)),
+  ('años 1985-1988',        (select count(*) from public.dealer_vehicles where year between 1985 and 1988)),
+  ('millas <= 30.000',      (select count(*) from public.dealer_vehicles where mileage_mi <= 30000)),
+  ('millas >= 280.000',     (select count(*) from public.dealer_vehicles where mileage_mi >= 280000)),
+  ('precio 20-60 mil (cualquiera)', (select count(*) from public.dealer_vehicles
+                                      where dealer_price_new_usd between 20000 and 60000 or dealer_price_used_usd between 20000 and 60000)),
+  ('precio >= 350 mil',     (select count(*) from public.dealer_vehicles where dealer_price_new_usd >= 350000 or dealer_price_used_usd >= 350000)),
+  ('con precio usado',      (select count(*) from public.dealer_vehicles where dealer_price_used_usd is not null))) t(v, n);
 select count(*) as fotos,
        round(count(*)::numeric / (select count(*) from public.dealer_vehicles), 2) as fotos_por_ficha,
        pg_size_pretty(pg_total_relation_size('public.dealer_vehicle_images')) as tamano_con_indices
@@ -188,7 +302,10 @@ select format('%L', substring(url from '/dealer/(.*)$')) as path_unico
   from public.dealer_vehicle_images where url not like '%compartida%' order by md5(id::text) limit 1 \gset
 select format('%L', 'med/compartida-' || 0 || '.webp') as path_compartido \gset
 -- El filtro de tipo: qué corrida es, y los insumos de cada tipo (cursores DENTRO del tipo, un VIN de una ficha de ese tipo).
-select to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)') is not null as tiene_rpc_tipo \gset
+-- La RPC con p_type: la de seis argumentos (20261105135000) o la de dieciocho (20261105138000, que la reemplaza; el sexto sigue siendo p_type).
+select to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)') is not null
+    or to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text, text[], text[], integer, integer, '
+                       'integer, integer, numeric, numeric, text, text[], text[], text[])') is not null as tiene_rpc_tipo \gset
 select to_regclass('public.idx_dealer_vehicles_type_active_order') is not null as tiene_idx_tipo \gset
 select format('%L', created_at::text) as cur_raro_mitad_at, format('%L', id::text) as cur_raro_mitad_id
   from (select created_at, id from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile'
@@ -214,6 +331,29 @@ select set_config('med.cur_raro_final_id', :cur_raro_final_id, false) \gset
 select set_config('med.cur_raro_mitad_at', :cur_raro_mitad_at, false) \gset
 select set_config('med.cur_raro_mitad_id', :cur_raro_mitad_id, false) \gset
 \echo === corrida: índice de tipo presente = :tiene_idx_tipo · la RPC con p_type presente = :tiene_rpc_tipo ===
+-- Los filtros de ficha (20261105138000): qué corrida es (sin / con los índices, la RPC de 18 argumentos y las facetas) y los
+-- cursores DENTRO de un filtro común (una página profunda tiene que leer lo mismo que la primera).
+select to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text, text[], text[], integer, integer, '
+                       'integer, integer, numeric, numeric, text, text[], text[], text[])') is not null as tiene_rpc_filtros \gset
+select to_regclass('public.idx_dealer_vehicles_brand_active_order') is not null as tiene_idx_filtros \gset
+select to_regprocedure('public.dealer_filter_facets()') is not null as tiene_facetas \gset
+select format('%L', created_at::text) as cur_toyota_mitad_at, format('%L', id::text) as cur_toyota_mitad_id
+  from (select created_at, id from public.dealer_vehicles where is_active and brand = 'Toyota'
+         order by created_at desc, id desc offset (select count(*) / 2 from public.dealer_vehicles where is_active and brand = 'Toyota') limit 1) x \gset
+select format('%L', created_at::text) as cur_blanco_mitad_at, format('%L', id::text) as cur_blanco_mitad_id
+  from (select created_at, id from public.dealer_vehicles where is_active and color = 'Blanco'
+         order by created_at desc, id desc offset (select count(*) / 2 from public.dealer_vehicles where is_active and color = 'Blanco') limit 1) x \gset
+select format('%L', created_at::text) as cur_anios_mitad_at, format('%L', id::text) as cur_anios_mitad_id
+  from (select created_at, id from public.dealer_vehicles where is_active and year between 2020 and 2026
+         order by created_at desc, id desc offset (select count(*) / 2 from public.dealer_vehicles where is_active and year between 2020 and 2026) limit 1) x \gset
+select dealer_location as ubic_comun from med_dealers where k = 1 \gset
+-- Qué encuentra un filtro: 200 fichas activas que EXISTEN, con marca, modelo, año, color y dealer.
+select (jsonb_agg(jsonb_build_object('id', id, 'brand', brand, 'model', model, 'year', year, 'color', color, 'dealer', dealer_name)))::text
+         as muestra_filtros
+  from (select id, brand, model, year, color, dealer_name from public.dealer_vehicles
+         where is_active and brand is not null and model is not null and year is not null and color is not null and dealer_name is not null
+         order by md5(id::text) limit 200) s \gset
+\echo === corrida de los filtros de ficha: índices = :tiene_idx_filtros · RPC de 18 argumentos = :tiene_rpc_filtros · facetas = :tiene_facetas ===
 select (jsonb_agg(jsonb_build_object('id', id, 'vin', vin)))::text as muestra
   from (select id, vin from public.dealer_vehicles where is_active order by md5(id::text) limit 500) s \gset
 
@@ -312,6 +452,85 @@ prepare g_busca_t(boolean, boolean, timestamptz, uuid, integer, text, text) as
       ) s
      order by s.created_at desc, s.id desc limit $5;
 
+-- Los filtros de ficha con la forma EXACTA de la RPC (20261105138000) y los parámetros ya constantes (el plan a medida). Cada array se
+-- parte en «un valor» (igualdad: el índice (col, created_at DESC, id DESC) da el orden; un `= ANY('{x}')` NO, medido en PG 17) y «varios»
+-- (`= ANY`). El precio se compara en double precision (la expresión de sus índices: con RLS el operador de numeric, que no es leakproof,
+-- no usa las estadísticas y el planificador estima a ciegas). Con NULL todo se pliega. `f` es un jsonb con las claves de la URL de la pantalla: marcas, modelos, dealers, ubicaciones,
+-- colores (arrays), anio_min/max, millas_min/max, precio_min/max, con_precio (new|used) y tipo.
+create function pg_temp.pred_filtros(f jsonb) returns text
+language plpgsql as $f$
+declare
+  s text := ''; c record; arr text[];
+begin
+  for c in select * from (values ('marcas', 'brand'), ('modelos', 'model'), ('dealers', 'dealer_name'),
+                                 ('ubicaciones', 'dealer_location'), ('colores', 'color')) v(k, col) loop
+    arr := case when f ? c.k then array(select jsonb_array_elements_text(f -> c.k)) end;
+    s := s || format(' and (%1$L::text is null or d.%3$I = %1$L::text) and (%2$L::text[] is null or d.%3$I = any (%2$L::text[]))',
+                     case when cardinality(arr) = 1 then arr[1] end, case when cardinality(arr) > 1 then arr end, c.col);
+  end loop;
+  s := s || format(' and (%1$L::integer is null or d.year >= %1$L::integer) and (%2$L::integer is null or d.year <= %2$L::integer)',
+                   f ->> 'anio_min', f ->> 'anio_max');
+  s := s || format(' and (%1$L::integer is null or d.mileage_mi >= %1$L::integer) and (%2$L::integer is null or d.mileage_mi <= %2$L::integer)',
+                   f ->> 'millas_min', f ->> 'millas_max');
+  s := s || format($p$ and (%1$L::text is null or (%1$L::text = 'new' and d.dealer_price_new_usd is not null)
+                           or (%1$L::text = 'used' and d.dealer_price_used_usd is not null))
+     and ((%2$L::double precision is null and %3$L::double precision is null)
+          or (%1$L::text is distinct from 'used' and d.dealer_price_new_usd::double precision >= coalesce(%2$L::double precision, 0)
+              and (%3$L::double precision is null or d.dealer_price_new_usd::double precision <= %3$L::double precision))
+          or (%1$L::text is distinct from 'new' and d.dealer_price_used_usd::double precision >= coalesce(%2$L::double precision, 0)
+              and (%3$L::double precision is null or d.dealer_price_used_usd::double precision <= %3$L::double precision)))$p$,
+                   f ->> 'con_precio', f ->> 'precio_min', f ->> 'precio_max');
+  return s;
+end
+$f$;
+
+create function pg_temp.q_filtros(p_act boolean, p_arc boolean, p_at text, p_id text, p_limit int, p_q text, f jsonb) returns text
+language sql as $f$
+  select format($q$
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at, s.dealer_name,
+           s.is_active, s.created_at,
+           (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
+      from (
+        (select d.* from public.dealer_vehicles d
+          where %1$s and d.is_active and (%7$L::text is null or d.vehicle_type = %7$L::text) %8$s %6$s
+            and (d.created_at, d.id) < (%3$L::timestamptz, %4$L::uuid)
+          order by d.created_at desc, d.id desc limit %5$s)
+        union all
+        (select d.* from public.dealer_vehicles d
+          where %2$s and not d.is_active and (%7$L::text is null or d.vehicle_type = %7$L::text) %8$s %6$s
+            and (d.created_at, d.id) < (%3$L::timestamptz, %4$L::uuid)
+          order by d.created_at desc, d.id desc limit %5$s)
+      ) s
+     order by s.created_at desc, s.id desc limit %5$s$q$,
+    p_act::text, p_arc::text, coalesce(p_at, 'infinity'), coalesce(p_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'), p_limit,
+    case when p_q is null then ''
+         else format('and d.search_text like %L escape %L', '%' || p_q || '%', '\') end,
+    f ->> 'tipo', pg_temp.pred_filtros(coalesce(f, '{}'::jsonb)));
+$f$;
+
+-- El cuerpo de dealer_filter_facets() (20261105138000) en línea (el EXPLAIN de la llamada sólo muestra «Function Scan»: el SET search_path
+-- impide inlinear la función). Por columna, los saltos sobre el índice de las activas ∪ los del de las archivadas: «el menor valor mayor
+-- que el último», un Index Scan con LIMIT 1 por valor distinto. `p_cols` acota a unas columnas (para medir una sola).
+create function pg_temp.q_facetas(p_cols text[] default array['brand', 'model', 'dealer_name', 'dealer_location', 'color']) returns text
+language plpgsql as $f$
+declare
+  ctes text := ''; sel text := ''; c text;
+begin
+  foreach c in array p_cols loop
+    ctes := ctes || case when ctes = '' then '' else ',' end || format($c$
+  %1$s_a(v) as ((select %1$I from public.dealer_vehicles where is_active and %1$I is not null order by %1$I limit 1)
+                union all
+                select (select %1$I from public.dealer_vehicles where is_active and %1$I > p.v order by %1$I limit 1) from %1$s_a p where p.v is not null),
+  %1$s_z(v) as ((select %1$I from public.dealer_vehicles where not is_active and %1$I is not null order by %1$I limit 1)
+                union all
+                select (select %1$I from public.dealer_vehicles where not is_active and %1$I > p.v order by %1$I limit 1) from %1$s_z p where p.v is not null)$c$, c);
+    sel := sel || case when sel = '' then '' else ', ' end
+               || format('array(select v from %1$s_a where v is not null union select v from %1$s_z where v is not null order by 1) as %1$s', c);
+  end loop;
+  return 'with recursive ' || ctes || ' select ' || sel;
+end
+$f$;
+
 -- Cuántas filas y cuántos bytes viajan (octet_length del JSON de cada fila, como lo manda PostgREST) por una consulta.
 create function pg_temp.bytes(consulta text) returns text
 language plpgsql as $f$
@@ -382,6 +601,11 @@ select pg_temp.q_lista(true, false, null, null, 12, null) as q_j1 \gset
 select pg_temp.q_lista(true, false, :cur_mitad_at, :cur_mitad_id, 12, null) as q_j2 \gset
 select pg_temp.q_lista(true, false, null, null, 12, 'toyota') as q_j3 \gset
 select pg_temp.q_lista(true, false, null, null, 12, :'vin_raro') as q_j4 \gset
+select pg_temp.q_filtros(true, false, null, null, 12, null, '{"marcas":["Toyota"]}') as q_j7 \gset
+select pg_temp.q_filtros(true, false, null, null, 12, null, '{"marcas":["Lotus"]}') as q_j8 \gset
+select pg_temp.q_filtros(true, false, null, null, 12, null, '{"marcas":["Buick","Cadillac"]}') as q_j9 \gset
+select pg_temp.q_filtros(true, false, null, null, 12, null, '{"precio_min":20000,"precio_max":60000}') as q_j10 \gset
+select pg_temp.q_filtros(true, false, null, null, 12, null, '{"marcas":["Toyota"],"colores":["Turquesa"]}') as q_j11 \gset
 
 -- Se mide como un asesor (RLS aplicada), no como postgres.
 set local role authenticated;
@@ -483,6 +707,95 @@ select 'TB2 COMÚN p1 (12)        ' || pg_temp.bytes(pg_temp.q_lista(true, false
 select 'TB3 COMÚN p1 (50, tope)  ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 50, null, 'auto'));
 select 'TB4 RARO + «toyota» (12) ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 12, 'toyota', 'usa_chile'));
 select 'TB5 sin tipo p1 (12)     ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 12, null));
+
+\echo
+\echo --- FN. Los filtros de ficha con la forma EXACTA de la RPC y todo en NULL: tiene que dar el plan de A / C (mismos nodos, índice y buffers)
+select pg_temp.resumen('FN1 todo NULL · lista p1 (= A1)',  pg_temp.q_filtros(true,  false, null, null, 12, null, '{}'));
+select pg_temp.resumen('FN2 todo NULL · mitad (= A2)',     pg_temp.q_filtros(true,  false, :cur_mitad_at, :cur_mitad_id, 12, null, '{}'));
+select pg_temp.resumen('FN3 todo NULL · archivadas (= A4)', pg_temp.q_filtros(false, true,  null, null, 12, null, '{}'));
+select pg_temp.resumen('FN4 todo NULL · todas (= A6)',     pg_temp.q_filtros(true,  true,  null, null, 12, null, '{}'));
+select pg_temp.resumen('FN5 todo NULL + «toyota» (= C2)',  pg_temp.q_filtros(true,  false, null, null, 12, 'toyota', '{}'));
+
+\echo
+\echo --- FI. Cada filtro solo · plan a medida · índices de los filtros: :tiene_idx_filtros
+\echo ---    Lo que se busca: sin Seq Scan, sin «quitadas» de miles, filas leídas ≈ devueltas con un valor (común o raro) en cualquier posición
+\echo ---    del cursor. Con VARIOS valores o un rango de frecuencia intermedia el planificador elige entre el orden + filtro y el índice
+\echo ---    del filtro + top-N: ahí se mide el peor caso (FI09, FI16, FI19b, FI21b), no se promete.
+select pg_temp.resumen('FI01 marca Toyota (17 %) p1',      pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Toyota"]}'));
+select pg_temp.resumen('FI02 marca Toyota · mitad',        pg_temp.q_filtros(true,  false, :cur_toyota_mitad_at, :cur_toyota_mitad_id, 12, null, '{"marcas":["Toyota"]}'));
+select pg_temp.resumen('FI03 marca Toyota · archivadas',   pg_temp.q_filtros(false, true,  null, null, 12, null, '{"marcas":["Toyota"]}'));
+select pg_temp.resumen('FI04 marca Toyota · todas',        pg_temp.q_filtros(true,  true,  null, null, 12, null, '{"marcas":["Toyota"]}'));
+select pg_temp.resumen('FI05 marca Buick (1,5 %) p1',      pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Buick"]}'));
+select pg_temp.resumen('FI06 marca Lotus (3) p1',          pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Lotus"]}'));
+select pg_temp.resumen('FI07 marca Lotus · archivadas (0)', pg_temp.q_filtros(false, true,  null, null, 12, null, '{"marcas":["Lotus"]}'));
+select pg_temp.resumen('FI08 Toyota + Ford (comunes)',     pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Toyota","Ford"]}'));
+select pg_temp.resumen('FI09 Buick + Cadillac (medias)',   pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Buick","Cadillac"]}'));
+select pg_temp.resumen('FI10 Lotus + Lada (raras)',        pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Lotus","Lada"]}'));
+select pg_temp.resumen('FI11 modelo Corolla p1',           pg_temp.q_filtros(true,  false, null, null, 12, null, '{"modelos":["Corolla"]}'));
+select pg_temp.resumen('FI12 modelo Supra (3) p1',         pg_temp.q_filtros(true,  false, null, null, 12, null, '{"modelos":["Supra"]}'));
+select pg_temp.resumen('FI13 años 2020-2026 p1',           pg_temp.q_filtros(true,  false, null, null, 12, null, '{"anio_min":2020,"anio_max":2026}'));
+select pg_temp.resumen('FI14 años 2020-2026 · mitad',      pg_temp.q_filtros(true,  false, :cur_anios_mitad_at, :cur_anios_mitad_id, 12, null, '{"anio_min":2020,"anio_max":2026}'));
+select pg_temp.resumen('FI15 años 2010-2012 (medio)',      pg_temp.q_filtros(true,  false, null, null, 12, null, '{"anio_min":2010,"anio_max":2012}'));
+select pg_temp.resumen('FI16 años 1985-1988 (raro)',       pg_temp.q_filtros(true,  false, null, null, 12, null, '{"anio_min":1985,"anio_max":1988}'));
+select pg_temp.resumen('FI16b año 1986 (0,2 %)',         pg_temp.q_filtros(true,  false, null, null, 12, null, '{"anio_min":1986,"anio_max":1986}'));
+select pg_temp.resumen('FI16c años 1985-2000 (1,3 %)',   pg_temp.q_filtros(true,  false, null, null, 12, null, '{"anio_min":1985,"anio_max":2000}'));
+select pg_temp.resumen('FI17 sólo año mín 2024',           pg_temp.q_filtros(true,  false, null, null, 12, null, '{"anio_min":2024}'));
+select pg_temp.resumen('FI18 millas <= 30.000',            pg_temp.q_filtros(true,  false, null, null, 12, null, '{"millas_max":30000}'));
+select pg_temp.resumen('FI19 millas >= 280.000 (raro)',    pg_temp.q_filtros(true,  false, null, null, 12, null, '{"millas_min":280000}'));
+select pg_temp.resumen('FI19b millas >= 200.000 (medio)', pg_temp.q_filtros(true,  false, null, null, 12, null, '{"millas_min":200000}'));
+select pg_temp.resumen('FI20 precio 20-60 mil (cualq.)',   pg_temp.q_filtros(true,  false, null, null, 12, null, '{"precio_min":20000,"precio_max":60000}'));
+select pg_temp.resumen('FI21 precio >= 350 mil (raro)',    pg_temp.q_filtros(true,  false, null, null, 12, null, '{"precio_min":350000}'));
+select pg_temp.resumen('FI21b precio >= 200 mil (medio)', pg_temp.q_filtros(true,  false, null, null, 12, null, '{"precio_min":200000}'));
+select pg_temp.resumen('FI21c precio >= 350 mil · arch.',  pg_temp.q_filtros(false, true,  null, null, 12, null, '{"precio_min":350000}'));
+select pg_temp.resumen('FI22 con precio nuevo (85 %)',     pg_temp.q_filtros(true,  false, null, null, 12, null, '{"con_precio":"new"}'));
+select pg_temp.resumen('FI23 con precio usado (25 %)',     pg_temp.q_filtros(true,  false, null, null, 12, null, '{"con_precio":"used"}'));
+select pg_temp.resumen('FI24 usado 10-20 mil',             pg_temp.q_filtros(true,  false, null, null, 12, null, '{"con_precio":"used","precio_min":10000,"precio_max":20000}'));
+select pg_temp.resumen('FI25 nuevo >= 350 mil (raro)',     pg_temp.q_filtros(true,  false, null, null, 12, null, '{"con_precio":"new","precio_min":350000}'));
+select pg_temp.resumen('FI26 dealer 1 (común) p1',         pg_temp.q_filtros(true,  false, null, null, 12, null, '{"dealers":["Dealer 1 Motors"]}'));
+select pg_temp.resumen('FI27 dealer raro (3)',             pg_temp.q_filtros(true,  false, null, null, 12, null, '{"dealers":["Dealer Raro Autos"]}'));
+select pg_temp.resumen('FI28 ubicación común',             pg_temp.q_filtros(true,  false, null, null, 12, null, jsonb_build_object('ubicaciones', jsonb_build_array(:'ubic_comun'))));
+select pg_temp.resumen('FI29 ubicación Anchorage (3)',     pg_temp.q_filtros(true,  false, null, null, 12, null, '{"ubicaciones":["Anchorage, AK"]}'));
+select pg_temp.resumen('FI30 color Blanco p1',             pg_temp.q_filtros(true,  false, null, null, 12, null, '{"colores":["Blanco"]}'));
+select pg_temp.resumen('FI31 color Blanco · mitad',        pg_temp.q_filtros(true,  false, :cur_blanco_mitad_at, :cur_blanco_mitad_id, 12, null, '{"colores":["Blanco"]}'));
+select pg_temp.resumen('FI32 color Turquesa (3)',          pg_temp.q_filtros(true,  false, null, null, 12, null, '{"colores":["Turquesa"]}'));
+select pg_temp.resumen('FI33 color Burdeos (3 viejas)',    pg_temp.q_filtros(true,  false, null, null, 12, null, '{"colores":["Burdeos"]}'));
+
+\echo
+\echo --- FC. Combinaciones (sin un índice por combinación: el planificador elige el filtro más selectivo, o un BitmapAnd)
+select pg_temp.resumen('FC1 Toyota + años 2018-2022',      pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Toyota"],"anio_min":2018,"anio_max":2022}'));
+select pg_temp.resumen('FC2 Lotus (raro) + Blanco',        pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Lotus"],"colores":["Blanco"]}'));
+select pg_temp.resumen('FC3 Toyota + Turquesa (raro)',     pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Toyota"],"colores":["Turquesa"]}'));
+select pg_temp.resumen('FC4 Toyota+Corolla+2020+Blanco',   pg_temp.q_filtros(true,  false, null, null, 12, null,
+                                                             '{"marcas":["Toyota"],"modelos":["Corolla"],"anio_min":2020,"colores":["Blanco"]}'));
+select pg_temp.resumen('FC5 moto + Toyota',                pg_temp.q_filtros(true,  false, null, null, 12, null, '{"tipo":"moto","marcas":["Toyota"]}'));
+select pg_temp.resumen('FC6 usa_chile + Toyota',           pg_temp.q_filtros(true,  false, null, null, 12, null, '{"tipo":"usa_chile","marcas":["Toyota"]}'));
+select pg_temp.resumen('FC7 Toyota+Ford + 1985-1988',      pg_temp.q_filtros(true,  false, null, null, 12, null, '{"marcas":["Toyota","Ford"],"anio_min":1985,"anio_max":1988}'));
+\echo ---    con término (trigrama): el criterio de la búsqueda (el GIN o el filtro más selectivo, filas leídas ≈ coincidencias)
+select pg_temp.resumen('FS1 «toyota» + Turquesa',          pg_temp.q_filtros(true,  false, null, null, 12, 'toyota', '{"colores":["Turquesa"]}'));
+select pg_temp.resumen('FS2 VIN parcial + Toyota',         pg_temp.q_filtros(true,  false, null, null, 12, :'vin_raro', '{"marcas":["Toyota"]}'));
+select pg_temp.resumen('FS3 «corolla» + 2020-2026',        pg_temp.q_filtros(true,  false, null, null, 12, 'corolla', '{"anio_min":2020,"anio_max":2026}'));
+select pg_temp.resumen('FS4 «toyota» + Toyota',            pg_temp.q_filtros(true,  false, null, null, 12, 'toyota', '{"marcas":["Toyota"]}'));
+
+\echo
+\echo --- FB. Bytes que viajan con filtros (no cambian: la fila es la misma)
+select 'FB1 Toyota p1 (12)        ' || pg_temp.bytes(pg_temp.q_filtros(true, false, null, null, 12, null, '{"marcas":["Toyota"]}'));
+select 'FB2 Toyota p1 (50, tope)  ' || pg_temp.bytes(pg_temp.q_filtros(true, false, null, null, 50, null, '{"marcas":["Toyota"]}'));
+select 'FB3 Lotus (3)             ' || pg_temp.bytes(pg_temp.q_filtros(true, false, null, null, 12, null, '{"marcas":["Lotus"]}'));
+
+\echo
+\echo --- FA. ANTES de las facetas: cómo saldrían hoy las opciones de marca y color (sin índice para saltar)
+\echo ---    FA1 la forma de China: los valores de las 2000 fichas más recientes (catalog-filter-options.ts). ¿Están Lada y Burdeos (sólo las 3 más viejas)?
+select pg_temp.resumen('FA1 marcas de las 2000 recientes', $q$select array_agg(distinct brand)
+   from (select brand from public.dealer_vehicles where brand is not null order by created_at desc limit 2000) x$q$);
+select 'FA1 marcas vistas ' || count(distinct brand) || ' de ' || (select count(distinct brand) from public.dealer_vehicles)
+       || ' · Lada: ' || coalesce(bool_or(brand = 'Lada'), false) || ' · Lotus: ' || coalesce(bool_or(brand = 'Lotus'), false)
+  from (select brand from public.dealer_vehicles where brand is not null order by created_at desc limit 2000) x;
+select 'FA1 colores vistos ' || count(distinct color) || ' de ' || (select count(distinct color) from public.dealer_vehicles)
+       || ' · Burdeos: ' || coalesce(bool_or(color = 'Burdeos'), false)
+  from (select color from public.dealer_vehicles where color is not null order by created_at desc limit 2000) x;
+\echo ---    FA2 lo correcto sin índice: un DISTINCT sobre toda la tabla (lee las :fichas)
+select pg_temp.resumen('FA2 DISTINCT de las 5 columnas', $q$select array_agg(distinct brand), array_agg(distinct model), array_agg(distinct dealer_name),
+          array_agg(distinct dealer_location), array_agg(distinct color) from public.dealer_vehicles$q$);
 
 \echo
 \echo --- M. LA RPC ENTERA, llamadas seguidas en la MISMA sesión (el caso real: PostgREST reusa la conexión).
@@ -669,6 +982,152 @@ select 'TR3b con p_type = auto       encontradas ' ||
   from muestra m;
 \endif
 
+\if :tiene_idx_filtros
+\echo
+\echo --- FF. DESPUÉS de las facetas: los saltos sobre los índices de los filtros (el cuerpo de dealer_filter_facets() en línea)
+\echo ---    Lo que se busca: filas leídas ≈ valores distintos (no :fichas), sin Seq Scan. En este script en ROLLBACK las filas recién
+\echo ---    sembradas no están en el mapa de visibilidad: el Index Only Scan visita el heap (Heap Fetches) y los buffers son más que en una base real.
+select pg_temp.resumen('FF1 las cinco columnas',  pg_temp.q_facetas());
+select pg_temp.resumen('FF2 sólo marcas',         pg_temp.q_facetas(array['brand']));
+select pg_temp.resumen('FF3 sólo modelos',        pg_temp.q_facetas(array['model']));
+select pg_temp.resumen('FF4 sólo dealers',        pg_temp.q_facetas(array['dealer_name']));
+select pg_temp.resumen('FF5 sólo colores',        pg_temp.q_facetas(array['color']));
+select 'FF6 bytes de la fila de facetas: ' || pg_temp.bytes(pg_temp.q_facetas());
+\echo
+\echo --- FS. Lo que cuestan los índices de los filtros (a :fichas fichas)
+select indexrelname as indice, pg_size_pretty(pg_relation_size(indexrelid)) as tamano
+  from pg_stat_user_indexes
+ where relname = 'dealer_vehicles'
+   and indexrelname ~ '^idx_dealer_vehicles_(brand|model|dealer_name|dealer_location|color|year|mileage|price_new|price_used)(_|$)'
+ order by indexrelname;
+select pg_size_pretty(sum(pg_relation_size(indexrelid))) as los_16_indices,
+       pg_size_pretty(pg_total_relation_size('public.dealer_vehicles')) as tabla_con_todos_sus_indices
+  from pg_stat_user_indexes
+ where relname = 'dealer_vehicles'
+   and indexrelname ~ '^idx_dealer_vehicles_(brand|model|dealer_name|dealer_location|color|year|mileage|price_new|price_used)(_|$)';
+\endif
+
+\if :tiene_facetas
+\echo
+\echo --- FF7. La función dealer_filter_facets() de verdad: cuántos valores por columna (= los DISTINCT de la tabla) y si están los raros y los de las 3 más viejas
+select 'FF7 marcas ' || cardinality(f.brands) || ' (tabla ' || (select count(distinct brand) from public.dealer_vehicles) || ')'
+       || ' · modelos ' || cardinality(f.models) || ' (' || (select count(distinct model) from public.dealer_vehicles) || ')'
+       || ' · dealers ' || cardinality(f.dealers) || ' (' || (select count(distinct dealer_name) from public.dealer_vehicles) || ')'
+       || ' · ubicaciones ' || cardinality(f.locations) || ' (' || (select count(distinct dealer_location) from public.dealer_vehicles) || ')'
+       || ' · colores ' || cardinality(f.colors) || ' (' || (select count(distinct color) from public.dealer_vehicles) || ')'
+  from public.dealer_filter_facets() f;
+select 'FF8 Lada ' || ('Lada' = any (f.brands)) || ' · Lotus ' || ('Lotus' = any (f.brands)) || ' · Supra ' || ('Supra' = any (f.models))
+       || ' · Dealer Raro ' || ('Dealer Raro Autos' = any (f.dealers)) || ' · Anchorage ' || ('Anchorage, AK' = any (f.locations))
+       || ' · Turquesa ' || ('Turquesa' = any (f.colors)) || ' · Burdeos ' || ('Burdeos' = any (f.colors))
+       || ' · bytes=' || octet_length(to_jsonb(f)::text)
+  from public.dealer_filter_facets() f;
+\endif
+
+\if :tiene_rpc_filtros
+\echo
+\echo --- FR. LA RPC ENTERA con los filtros de ficha (sólo si la migración está aplicada)
+create function pg_temp.arr(f jsonb, k text) returns text[]
+language sql immutable as $f$ select case when f ? k then array(select jsonb_array_elements_text(f -> k)) end $f$;
+-- Recorre la lista ENTERA de un filtro con el cursor de la fila anterior; con p_must, para apenas lo encuentra (qué encuentra).
+create function pg_temp.pagina_entera_f(p_status text, p_limit int, f jsonb, p_must uuid default null) returns jsonb
+language plpgsql as $f$
+declare
+  v_at timestamptz; v_id uuid; v_ids uuid[] := '{}'; v_pages int := 0; v_n int; r record; v_t0 timestamptz := clock_timestamp();
+begin
+  loop
+    v_n := 0;
+    for r in select * from public.search_dealer_vehicles(
+        p_status => p_status, p_after_created_at => v_at, p_after_id => v_id, p_limit => p_limit, p_type => f ->> 'tipo',
+        p_brands => pg_temp.arr(f, 'marcas'), p_models => pg_temp.arr(f, 'modelos'),
+        p_year_min => (f ->> 'anio_min')::integer, p_year_max => (f ->> 'anio_max')::integer,
+        p_mileage_min => (f ->> 'millas_min')::integer, p_mileage_max => (f ->> 'millas_max')::integer,
+        p_price_min => (f ->> 'precio_min')::numeric, p_price_max => (f ->> 'precio_max')::numeric,
+        p_price_condition => f ->> 'con_precio', p_dealers => pg_temp.arr(f, 'dealers'),
+        p_locations => pg_temp.arr(f, 'ubicaciones'), p_colors => pg_temp.arr(f, 'colores')) loop
+      v_n := v_n + 1; v_ids := v_ids || r.id; v_at := (r.created_at::text)::timestamptz; v_id := r.id;
+    end loop;
+    v_pages := v_pages + 1;
+    exit when v_n = 0 or v_pages > 100000 or (p_must is not null and p_must = any (v_ids));
+  end loop;
+  return jsonb_build_object('filas', cardinality(v_ids), 'distintas', (select count(distinct x) from unnest(v_ids) x), 'paginas', v_pages,
+                            'ms', round(extract(epoch from clock_timestamp() - v_t0) * 1000), 'encontrada', p_must = any (v_ids));
+end
+$f$;
+\t on
+select 'FR0 todo NULL por nombre = la lista de siempre: '
+       || ((select array_agg(id order by created_at desc, id desc) from public.search_dealer_vehicles(null, 'active', null, null, 50))
+           = (select array_agg(id order by created_at desc, id desc) from public.search_dealer_vehicles(
+                p_status => 'active', p_limit => 50, p_brands => null, p_models => null, p_year_min => null, p_year_max => null,
+                p_mileage_min => null, p_mileage_max => null, p_price_min => null, p_price_max => null, p_price_condition => null,
+                p_dealers => null, p_locations => null, p_colors => null)));
+\echo --- FR1. Las páginas completas de un filtro por cursor: filas = las de la tabla (el elemento 1001 de un filtro común aparece, nada se trunca)
+select 'FR1a Toyota activas de a 50:   ' || pg_temp.pagina_entera_f('active', 50, '{"marcas":["Toyota"]}')::text
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active and brand = 'Toyota');
+select 'FR1b Lotus todas de a 12:      ' || pg_temp.pagina_entera_f('all', 12, '{"marcas":["Lotus"]}')::text
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where brand = 'Lotus');
+select 'FR1c Blanco activas de a 50:   ' || pg_temp.pagina_entera_f('active', 50, '{"colores":["Blanco"]}')::text
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active and color = 'Blanco');
+select 'FR1d Toyota+Ford 2018-2022:    ' || pg_temp.pagina_entera_f('active', 50, '{"marcas":["Toyota","Ford"],"anio_min":2018,"anio_max":2022}')::text
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active and brand in ('Toyota', 'Ford') and year between 2018 and 2022);
+select 'FR1e precio 20-60 mil (cualq.): ' || pg_temp.pagina_entera_f('active', 50, '{"precio_min":20000,"precio_max":60000}')::text
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active
+                                   and (dealer_price_new_usd between 20000 and 60000 or dealer_price_used_usd between 20000 and 60000));
+select 'FR1f usado 10-20 mil:          ' || pg_temp.pagina_entera_f('active', 50, '{"con_precio":"used","precio_min":10000,"precio_max":20000}')::text
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active and dealer_price_used_usd between 10000 and 20000);
+\echo --- FR2. Qué encuentra: de 200 fichas activas que EXISTEN, cuántas aparecen filtrando por su marca, modelo, año, color y dealer (paginando)
+with muestra as (select (m ->> 'id')::uuid as id, m from jsonb_array_elements(:'muestra_filtros'::jsonb) m)
+select 'FR2 encontradas ' || count(*) filter (where (pg_temp.pagina_entera_f('active', 50,
+          jsonb_build_object('marcas', jsonb_build_array(m ->> 'brand'), 'modelos', jsonb_build_array(m ->> 'model'),
+                             'anio_min', (m ->> 'year')::int, 'anio_max', (m ->> 'year')::int,
+                             'colores', jsonb_build_array(m ->> 'color'), 'dealers', jsonb_build_array(m ->> 'dealer')), id) ->> 'encontrada')::boolean)
+       || ' de ' || count(*)
+  from muestra;
+\echo --- FR3. Bytes por la RPC con filtros
+select 'FR3 Toyota p1 (12)  filas=' || count(*) || ' bytes=' || coalesce(sum(octet_length(to_jsonb(r)::text)), 0)
+  from public.search_dealer_vehicles(p_status => 'active', p_limit => 12, p_brands => array['Toyota']) r;
+\t off
+\echo --- FM. LA RPC ENTERA con filtros, 12 llamadas seguidas en la MISMA sesión (si la 6.ª en adelante se dispara, pasó al plan genérico)
+do $$
+declare
+  i int; t0 timestamptz; n int; r text;
+begin
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12, p_brands => array['Toyota']);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM1 marca común                  ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12, p_brands => array['Lotus']);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM2 marca rara                   ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12, p_brands => array['Buick', 'Cadillac']);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM3 dos marcas medias            ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12, p_year_min => 1985, p_year_max => 1988);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM4 años raros                   ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12, p_brands => array['Toyota'], p_colors => array['Turquesa']);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM5 marca común + color raro     ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12, p_price_min => 350000);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM6 precio raro (cualquiera)     ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(p_limit => 12);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM7 todo NULL (= M4)             ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.dealer_filter_facets();
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'FM8 dealer_filter_facets()       ms por llamada: %', r;
+end
+$$;
+\t on
+\echo --- FG. Las guardas (22023), como las ve quien llama
+\set ON_ERROR_STOP off
+savepoint fg; select count(*) from public.search_dealer_vehicles(p_year_min => 2020, p_year_max => 2010); rollback to savepoint fg;
+savepoint fg; select count(*) from public.search_dealer_vehicles(p_mileage_min => -1); rollback to savepoint fg;
+savepoint fg; select count(*) from public.search_dealer_vehicles(p_price_condition => 'nuevo'); rollback to savepoint fg;
+savepoint fg; select count(*) from public.search_dealer_vehicles(p_brands => array['Toyota', '  ']); rollback to savepoint fg;
+\set ON_ERROR_STOP on
+\t off
+\endif
+
 -- ── 3. Planes completos de las consultas clave ──────────────────────────────
 \echo
 \echo === J. planes completos
@@ -686,6 +1145,16 @@ explain (analyze, buffers, costs off, summary off) execute g_lista(true, false, 
 \echo --- J6 BÚSQUEDA «toyota» · activas · p1 (GENÉRICO)
 explain (analyze, buffers, costs off, summary off) execute g_busca(true, false, 'infinity', 'ffffffff-ffff-ffff-ffff-ffffffffffff', 12, 'toyota');
 reset plan_cache_mode;
+\echo --- J7 FILTRO marca Toyota · p1 (a medida)
+explain (analyze, buffers, costs off, summary off) :q_j7;
+\echo --- J8 FILTRO marca Lotus (3) · p1 (a medida)
+explain (analyze, buffers, costs off, summary off) :q_j8;
+\echo --- J9 FILTRO Buick + Cadillac (el peor caso: dos valores de frecuencia intermedia)
+explain (analyze, buffers, costs off, summary off) :q_j9;
+\echo --- J10 FILTRO precio 20-60 mil (cualquiera de los dos)
+explain (analyze, buffers, costs off, summary off) :q_j10;
+\echo --- J11 FILTRO Toyota + Turquesa (común + raro)
+explain (analyze, buffers, costs off, summary off) :q_j11;
 
 \echo
 \echo --- K. La llamada a la RPC entera, medida de punta a punta (la segunda llamada de la sesión; la primera planifica)
@@ -708,6 +1177,30 @@ delete from public.dealer_vehicles where id = :ficha_con_cotizaciones;
 rollback to savepoint l2;
 \set ON_ERROR_STOP on
 reset role;
+
+\if :tiene_idx_filtros
+\else
+\echo
+\echo --- FX. Cuánto tarda crear los 16 índices de los filtros a :fichas fichas (lo que hará la migración sobre una tabla de ese tamaño)
+\timing on
+create index idx_dealer_vehicles_brand_active_order             on public.dealer_vehicles (brand, created_at desc, id desc) where is_active;
+create index idx_dealer_vehicles_brand_archived_order           on public.dealer_vehicles (brand, created_at desc, id desc) where not is_active;
+create index idx_dealer_vehicles_model_active_order             on public.dealer_vehicles (model, created_at desc, id desc) where is_active;
+create index idx_dealer_vehicles_model_archived_order           on public.dealer_vehicles (model, created_at desc, id desc) where not is_active;
+create index idx_dealer_vehicles_dealer_name_active_order       on public.dealer_vehicles (dealer_name, created_at desc, id desc) where is_active;
+create index idx_dealer_vehicles_dealer_name_archived_order     on public.dealer_vehicles (dealer_name, created_at desc, id desc) where not is_active;
+create index idx_dealer_vehicles_dealer_location_active_order   on public.dealer_vehicles (dealer_location, created_at desc, id desc) where is_active;
+create index idx_dealer_vehicles_dealer_location_archived_order on public.dealer_vehicles (dealer_location, created_at desc, id desc) where not is_active;
+create index idx_dealer_vehicles_color_active_order             on public.dealer_vehicles (color, created_at desc, id desc) where is_active;
+create index idx_dealer_vehicles_color_archived_order           on public.dealer_vehicles (color, created_at desc, id desc) where not is_active;
+create index idx_dealer_vehicles_year_active                    on public.dealer_vehicles (year) where is_active;
+create index idx_dealer_vehicles_year_archived                  on public.dealer_vehicles (year) where not is_active;
+create index idx_dealer_vehicles_mileage_active                 on public.dealer_vehicles (mileage_mi) where is_active;
+create index idx_dealer_vehicles_mileage_archived               on public.dealer_vehicles (mileage_mi) where not is_active;
+create index idx_dealer_vehicles_price_new                      on public.dealer_vehicles ((dealer_price_new_usd::double precision));
+create index idx_dealer_vehicles_price_used                     on public.dealer_vehicles ((dealer_price_used_usd::double precision));
+\timing off
+\endif
 
 rollback;
 \echo

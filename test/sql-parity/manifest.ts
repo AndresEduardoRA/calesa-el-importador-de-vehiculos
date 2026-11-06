@@ -646,6 +646,8 @@ export const MANIFEST_FUNCTIONS = [
   'search_dealer_vehicles',
   'dealer_vehicles_price_date',
   'dealer_vehicle_images_cap',
+  // Ídem, D6 (20261105138000): las opciones de los filtros de texto de la lista dealer, por saltos de índice (INVOKER).
+  'dealer_filter_facets',
 ] as const
 
 /**

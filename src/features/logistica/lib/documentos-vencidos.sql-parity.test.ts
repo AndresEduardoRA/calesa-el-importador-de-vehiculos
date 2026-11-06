@@ -204,6 +204,7 @@ describe('la migración', () => {
     // y la de la auditoría de la purga (papelera-auditoria-notas.sql-parity.test.ts) sólo suma dos conteos a _trash_purge_one,
     // y la última (cerrar-purga-directa.sql-parity.test.ts) sólo cierra el EXECUTE de tres funciones, y la última (catalogo-dealer.sql-parity.test.ts, 20261105120000) sólo agrega las tablas del catálogo dealer, su bucket, una columna de quotes y la RPC de la lista, y la de después (catalog-blocked.sql-parity.test.ts, 20261105130000) sólo suma el bloqueo a las políticas de escritura del catálogo China y Oficina con ALTER POLICY: y la de después (dealer-catalog.sql-parity.test.ts, 20261105135000) sólo suma el parámetro p_type a search_dealer_vehicles (DROP + CREATE de esa RPC INVOKER de sólo lectura) y dos índices parciales de dealer_vehicles, y la de los dos precios (dealer-catalog.sql-parity.test.ts, 20261105136000) sólo suma dos columnas a dealer_vehicles, las rellena desde dealer_price_usd y recrea el trigger de su fecha y search_dealer_vehicles: ninguna toca la papelera ni estas funciones.
     // Y 20261105137000_dealer_quita_precio_viejo.sql sólo borra dealer_vehicles.dealer_price_usd y su CHECK (ni logística ni papelera).
+    // Y 20261105138000_dealer_filtros_ficha.sql sólo redefine search_dealer_vehicles (los filtros de ficha), crea dealer_filter_facets y suma índices a dealer_vehicles: INVOKER de sólo lectura (ni logística ni papelera).
     expect(files.slice(at + 1)).toEqual([
       ...PASO_5,
       AVISO_VENCIDOS,
@@ -231,6 +232,7 @@ describe('la migración', () => {
       '20261105135000_catalogo_dealer_tipo.sql',
       '20261105136000_dealer_precio_nuevo_usado.sql',
       '20261105137000_dealer_quita_precio_viejo.sql',
+      '20261105138000_dealer_filtros_ficha.sql',
       '20261105140000_bloqueo_api.sql',
       '20261105150000_bloqueo_api_lecturas.sql',
       '20261106120000_total_dealer_sin_aprox.sql',

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:f4c97c255ce4360e4652d2d763065fa4f3ff158b4fdab8fa39adbfbfd38710be",
+  "migrationsDigest": "sha256:d0c7e37593e4eeb29d4a795aae722de743e5b4af49f1fd206d844242325a4dd7",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -38,6 +38,7 @@
     "20261105135000_catalogo_dealer_tipo.sql",
     "20261105136000_dealer_precio_nuevo_usado.sql",
     "20261105137000_dealer_quita_precio_viejo.sql",
+    "20261105138000_dealer_filtros_ficha.sql",
     "20261105140000_bloqueo_api.sql",
     "20261105150000_bloqueo_api_lecturas.sql",
     "20261106120000_total_dealer_sin_aprox.sql",
@@ -753,6 +754,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "dealer_filter_facets": {
+      "src": "\n  WITH RECURSIVE\n  brand_a(v) AS (\n    (SELECT brand FROM public.dealer_vehicles WHERE is_active AND brand IS NOT NULL ORDER BY brand LIMIT 1)\n    UNION ALL\n    SELECT (SELECT brand FROM public.dealer_vehicles WHERE is_active AND brand > p.v ORDER BY brand LIMIT 1) FROM brand_a p WHERE p.v IS NOT NULL),\n  brand_z(v) AS (\n    (SELECT brand FROM public.dealer_vehicles WHERE NOT is_active AND brand IS NOT NULL ORDER BY brand LIMIT 1)\n    UNION ALL\n    SELECT (SELECT brand FROM public.dealer_vehicles WHERE NOT is_active AND brand > p.v ORDER BY brand LIMIT 1) FROM brand_z p WHERE p.v IS NOT NULL),\n  model_a(v) AS (\n    (SELECT model FROM public.dealer_vehicles WHERE is_active AND model IS NOT NULL ORDER BY model LIMIT 1)\n    UNION ALL\n    SELECT (SELECT model FROM public.dealer_vehicles WHERE is_active AND model > p.v ORDER BY model LIMIT 1) FROM model_a p WHERE p.v IS NOT NULL),\n  model_z(v) AS (\n    (SELECT model FROM public.dealer_vehicles WHERE NOT is_active AND model IS NOT NULL ORDER BY model LIMIT 1)\n    UNION ALL\n    SELECT (SELECT model FROM public.dealer_vehicles WHERE NOT is_active AND model > p.v ORDER BY model LIMIT 1) FROM model_z p WHERE p.v IS NOT NULL),\n  dealer_a(v) AS (\n    (SELECT dealer_name FROM public.dealer_vehicles WHERE is_active AND dealer_name IS NOT NULL ORDER BY dealer_name LIMIT 1)\n    UNION ALL\n    SELECT (SELECT dealer_name FROM public.dealer_vehicles WHERE is_active AND dealer_name > p.v ORDER BY dealer_name LIMIT 1) FROM dealer_a p WHERE p.v IS NOT NULL),\n  dealer_z(v) AS (\n    (SELECT dealer_name FROM public.dealer_vehicles WHERE NOT is_active AND dealer_name IS NOT NULL ORDER BY dealer_name LIMIT 1)\n    UNION ALL\n    SELECT (SELECT dealer_name FROM public.dealer_vehicles WHERE NOT is_active AND dealer_name > p.v ORDER BY dealer_name LIMIT 1) FROM dealer_z p WHERE p.v IS NOT NULL),\n  location_a(v) AS (\n    (SELECT dealer_location FROM public.dealer_vehicles WHERE is_active AND dealer_location IS NOT NULL ORDER BY dealer_location LIMIT 1)\n    UNION ALL\n    SELECT (SELECT dealer_location FROM public.dealer_vehicles WHERE is_active AND dealer_location > p.v ORDER BY dealer_location LIMIT 1) FROM location_a p WHERE p.v IS NOT NULL),\n  location_z(v) AS (\n    (SELECT dealer_location FROM public.dealer_vehicles WHERE NOT is_active AND dealer_location IS NOT NULL ORDER BY dealer_location LIMIT 1)\n    UNION ALL\n    SELECT (SELECT dealer_location FROM public.dealer_vehicles WHERE NOT is_active AND dealer_location > p.v ORDER BY dealer_location LIMIT 1) FROM location_z p WHERE p.v IS NOT NULL),\n  color_a(v) AS (\n    (SELECT color FROM public.dealer_vehicles WHERE is_active AND color IS NOT NULL ORDER BY color LIMIT 1)\n    UNION ALL\n    SELECT (SELECT color FROM public.dealer_vehicles WHERE is_active AND color > p.v ORDER BY color LIMIT 1) FROM color_a p WHERE p.v IS NOT NULL),\n  color_z(v) AS (\n    (SELECT color FROM public.dealer_vehicles WHERE NOT is_active AND color IS NOT NULL ORDER BY color LIMIT 1)\n    UNION ALL\n    SELECT (SELECT color FROM public.dealer_vehicles WHERE NOT is_active AND color > p.v ORDER BY color LIMIT 1) FROM color_z p WHERE p.v IS NOT NULL)\n  SELECT ARRAY(SELECT v FROM brand_a WHERE v IS NOT NULL UNION SELECT v FROM brand_z WHERE v IS NOT NULL ORDER BY 1),\n         ARRAY(SELECT v FROM model_a WHERE v IS NOT NULL UNION SELECT v FROM model_z WHERE v IS NOT NULL ORDER BY 1),\n         ARRAY(SELECT v FROM dealer_a WHERE v IS NOT NULL UNION SELECT v FROM dealer_z WHERE v IS NOT NULL ORDER BY 1),\n         ARRAY(SELECT v FROM location_a WHERE v IS NOT NULL UNION SELECT v FROM location_z WHERE v IS NOT NULL ORDER BY 1),\n         ARRAY(SELECT v FROM color_a WHERE v IS NOT NULL UNION SELECT v FROM color_z WHERE v IS NOT NULL ORDER BY 1)\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": false
+    },
     "dealer_vehicle_images_cap": {
       "src": "\nBEGIN\n  IF (SELECT count(*) FROM public.dealer_vehicle_images WHERE dealer_vehicle_id = NEW.dealer_vehicle_id) >= 12 THEN\n    RAISE EXCEPTION 'Una ficha dealer admite hasta 12 fotos' USING ERRCODE = '23514';\n  END IF;\n  RETURN NEW;\nEND\n",
       "args": "",
@@ -1396,8 +1403,8 @@
       "securityDefiner": true
     },
     "search_dealer_vehicles": {
-      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\n  v_type  constant text        := nullif(btrim(coalesce(p_type, '')), '');\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n  IF v_type IS NOT NULL AND v_type NOT IN ('moto', 'auto', 'usa_chile', 'hybrid') THEN\n    RAISE EXCEPTION 'p_type: moto, auto, usa_chile o hybrid' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
-      "args": "p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text",
+      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\n  v_type  constant text        := nullif(btrim(coalesce(p_type, '')), '');\n  -- Filtros de texto: UN valor va por igualdad (el índice (col, created_at DESC, id DESC) da el orden; un `= ANY` de un elemento no lo\n  -- da) y VARIOS por `= ANY`. Un array vacío o NULL deja los dos en NULL: sin filtro.\n  v_brand     constant text   := CASE WHEN cardinality(p_brands) = 1 THEN p_brands[1] END;\n  v_brands    constant text[] := CASE WHEN cardinality(p_brands) > 1 THEN p_brands END;\n  v_model     constant text   := CASE WHEN cardinality(p_models) = 1 THEN p_models[1] END;\n  v_models    constant text[] := CASE WHEN cardinality(p_models) > 1 THEN p_models END;\n  v_dealer    constant text   := CASE WHEN cardinality(p_dealers) = 1 THEN p_dealers[1] END;\n  v_dealers   constant text[] := CASE WHEN cardinality(p_dealers) > 1 THEN p_dealers END;\n  v_location  constant text   := CASE WHEN cardinality(p_locations) = 1 THEN p_locations[1] END;\n  v_locations constant text[] := CASE WHEN cardinality(p_locations) > 1 THEN p_locations END;\n  v_color     constant text   := CASE WHEN cardinality(p_colors) = 1 THEN p_colors[1] END;\n  v_colors    constant text[] := CASE WHEN cardinality(p_colors) > 1 THEN p_colors END;\n  v_pcond     constant text   := nullif(btrim(coalesce(p_price_condition, '')), '');\n  -- El precio se compara en double precision: es la expresión de idx_dealer_vehicles_price_*, y su operador es leakproof (con RLS el\n  -- de numeric no usa las estadísticas). Para numeric(14,2) da lo mismo que comparar en numeric.\n  v_pmin      constant double precision := p_price_min;\n  v_pmax      constant double precision := p_price_max;\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n  IF v_type IS NOT NULL AND v_type NOT IN ('moto', 'auto', 'usa_chile', 'hybrid') THEN\n    RAISE EXCEPTION 'p_type: moto, auto, usa_chile o hybrid' USING ERRCODE = '22023';\n  END IF;\n  IF v_pcond IS NOT NULL AND v_pcond NOT IN ('new', 'used') THEN\n    RAISE EXCEPTION 'p_price_condition: new o used' USING ERRCODE = '22023';\n  END IF;\n  IF p_year_min > p_year_max OR p_mileage_min > p_mileage_max OR p_price_min > p_price_max THEN\n    RAISE EXCEPTION 'un rango con el mínimo mayor que el máximo' USING ERRCODE = '22023';\n  END IF;\n  IF p_mileage_min < 0 OR p_mileage_max < 0 OR p_price_min < 0 OR p_price_max < 0 THEN\n    RAISE EXCEPTION 'las millas y el precio no pueden ser negativos' USING ERRCODE = '22023';\n  END IF;\n  IF EXISTS (SELECT 1 FROM unnest(coalesce(p_brands, '{}') || coalesce(p_models, '{}') || coalesce(p_dealers, '{}')\n                                  || coalesce(p_locations, '{}') || coalesce(p_colors, '{}')) AS x(v)\n              WHERE x.v IS NULL OR btrim(x.v) = '') THEN\n    RAISE EXCEPTION 'un filtro de texto trae un valor vacío' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (v_brand IS NULL OR d.brand = v_brand) AND (v_brands IS NULL OR d.brand = ANY (v_brands))\n            AND (v_model IS NULL OR d.model = v_model) AND (v_models IS NULL OR d.model = ANY (v_models))\n            AND (p_year_min IS NULL OR d.year >= p_year_min) AND (p_year_max IS NULL OR d.year <= p_year_max)\n            AND (p_mileage_min IS NULL OR d.mileage_mi >= p_mileage_min) AND (p_mileage_max IS NULL OR d.mileage_mi <= p_mileage_max)\n            AND (v_pcond IS NULL OR (v_pcond = 'new' AND d.dealer_price_new_usd IS NOT NULL)\n                 OR (v_pcond = 'used' AND d.dealer_price_used_usd IS NOT NULL))\n            AND ((v_pmin IS NULL AND v_pmax IS NULL)\n                 OR (v_pcond IS DISTINCT FROM 'used' AND d.dealer_price_new_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_new_usd::double precision <= v_pmax))\n                 OR (v_pcond IS DISTINCT FROM 'new' AND d.dealer_price_used_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_used_usd::double precision <= v_pmax)))\n            AND (v_dealer IS NULL OR d.dealer_name = v_dealer) AND (v_dealers IS NULL OR d.dealer_name = ANY (v_dealers))\n            AND (v_location IS NULL OR d.dealer_location = v_location) AND (v_locations IS NULL OR d.dealer_location = ANY (v_locations))\n            AND (v_color IS NULL OR d.color = v_color) AND (v_colors IS NULL OR d.color = ANY (v_colors))\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (v_brand IS NULL OR d.brand = v_brand) AND (v_brands IS NULL OR d.brand = ANY (v_brands))\n            AND (v_model IS NULL OR d.model = v_model) AND (v_models IS NULL OR d.model = ANY (v_models))\n            AND (p_year_min IS NULL OR d.year >= p_year_min) AND (p_year_max IS NULL OR d.year <= p_year_max)\n            AND (p_mileage_min IS NULL OR d.mileage_mi >= p_mileage_min) AND (p_mileage_max IS NULL OR d.mileage_mi <= p_mileage_max)\n            AND (v_pcond IS NULL OR (v_pcond = 'new' AND d.dealer_price_new_usd IS NOT NULL)\n                 OR (v_pcond = 'used' AND d.dealer_price_used_usd IS NOT NULL))\n            AND ((v_pmin IS NULL AND v_pmax IS NULL)\n                 OR (v_pcond IS DISTINCT FROM 'used' AND d.dealer_price_new_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_new_usd::double precision <= v_pmax))\n                 OR (v_pcond IS DISTINCT FROM 'new' AND d.dealer_price_used_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_used_usd::double precision <= v_pmax)))\n            AND (v_dealer IS NULL OR d.dealer_name = v_dealer) AND (v_dealers IS NULL OR d.dealer_name = ANY (v_dealers))\n            AND (v_location IS NULL OR d.dealer_location = v_location) AND (v_locations IS NULL OR d.dealer_location = ANY (v_locations))\n            AND (v_color IS NULL OR d.color = v_color) AND (v_colors IS NULL OR d.color = ANY (v_colors))\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (v_brand IS NULL OR d.brand = v_brand) AND (v_brands IS NULL OR d.brand = ANY (v_brands))\n            AND (v_model IS NULL OR d.model = v_model) AND (v_models IS NULL OR d.model = ANY (v_models))\n            AND (p_year_min IS NULL OR d.year >= p_year_min) AND (p_year_max IS NULL OR d.year <= p_year_max)\n            AND (p_mileage_min IS NULL OR d.mileage_mi >= p_mileage_min) AND (p_mileage_max IS NULL OR d.mileage_mi <= p_mileage_max)\n            AND (v_pcond IS NULL OR (v_pcond = 'new' AND d.dealer_price_new_usd IS NOT NULL)\n                 OR (v_pcond = 'used' AND d.dealer_price_used_usd IS NOT NULL))\n            AND ((v_pmin IS NULL AND v_pmax IS NULL)\n                 OR (v_pcond IS DISTINCT FROM 'used' AND d.dealer_price_new_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_new_usd::double precision <= v_pmax))\n                 OR (v_pcond IS DISTINCT FROM 'new' AND d.dealer_price_used_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_used_usd::double precision <= v_pmax)))\n            AND (v_dealer IS NULL OR d.dealer_name = v_dealer) AND (v_dealers IS NULL OR d.dealer_name = ANY (v_dealers))\n            AND (v_location IS NULL OR d.dealer_location = v_location) AND (v_locations IS NULL OR d.dealer_location = ANY (v_locations))\n            AND (v_color IS NULL OR d.color = v_color) AND (v_colors IS NULL OR d.color = ANY (v_colors))\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (v_brand IS NULL OR d.brand = v_brand) AND (v_brands IS NULL OR d.brand = ANY (v_brands))\n            AND (v_model IS NULL OR d.model = v_model) AND (v_models IS NULL OR d.model = ANY (v_models))\n            AND (p_year_min IS NULL OR d.year >= p_year_min) AND (p_year_max IS NULL OR d.year <= p_year_max)\n            AND (p_mileage_min IS NULL OR d.mileage_mi >= p_mileage_min) AND (p_mileage_max IS NULL OR d.mileage_mi <= p_mileage_max)\n            AND (v_pcond IS NULL OR (v_pcond = 'new' AND d.dealer_price_new_usd IS NOT NULL)\n                 OR (v_pcond = 'used' AND d.dealer_price_used_usd IS NOT NULL))\n            AND ((v_pmin IS NULL AND v_pmax IS NULL)\n                 OR (v_pcond IS DISTINCT FROM 'used' AND d.dealer_price_new_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_new_usd::double precision <= v_pmax))\n                 OR (v_pcond IS DISTINCT FROM 'new' AND d.dealer_price_used_usd::double precision >= coalesce(v_pmin, 0)\n                     AND (v_pmax IS NULL OR d.dealer_price_used_usd::double precision <= v_pmax)))\n            AND (v_dealer IS NULL OR d.dealer_name = v_dealer) AND (v_dealers IS NULL OR d.dealer_name = ANY (v_dealers))\n            AND (v_location IS NULL OR d.dealer_location = v_location) AND (v_locations IS NULL OR d.dealer_location = ANY (v_locations))\n            AND (v_color IS NULL OR d.color = v_color) AND (v_colors IS NULL OR d.color = ANY (v_colors))\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
+      "args": "p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text, p_brands text[], p_models text[], p_year_min integer, p_year_max integer, p_mileage_min integer, p_mileage_max integer, p_price_min numeric, p_price_max numeric, p_price_condition text, p_dealers text[], p_locations text[], p_colors text[]",
       "config": ["search_path=public", "plan_cache_mode=force_custom_plan"],
       "securityDefiner": false
     },
@@ -34255,6 +34262,11 @@
       }
     },
     "cases": {
+      "facets/asAnon": {
+        "rows": null,
+        "message": "permission denied for function dealer_filter_facets",
+        "sqlstate": "42501"
+      },
       "search/asAnon": {
         "rows": null,
         "message": "permission denied for function search_dealer_vehicles",
@@ -34264,6 +34276,11 @@
         "rows": null,
         "message": "Una ficha dealer admite hasta 12 fotos",
         "sqlstate": "23514"
+      },
+      "filters/asAnon": {
+        "rows": null,
+        "message": "permission denied for function search_dealer_vehicles",
+        "sqlstate": "42501"
       },
       "pair/sameFicha": {
         "rows": 2,
@@ -34385,6 +34402,11 @@
         "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_title_chk\"",
         "sqlstate": "23514"
       },
+      "filters/nullElement": {
+        "rows": null,
+        "message": "un filtro de texto trae un valor vacío",
+        "sqlstate": "22023"
+      },
       "price/negativePrice": {
         "rows": null,
         "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_new_chk\"",
@@ -34405,6 +34427,21 @@
         "message": null,
         "sqlstate": null
       },
+      "filters/blankElement": {
+        "rows": null,
+        "message": "un filtro de texto trae un valor vacío",
+        "sqlstate": "22023"
+      },
+      "filters/emptyElement": {
+        "rows": null,
+        "message": "un filtro de texto trae un valor vacío",
+        "sqlstate": "22023"
+      },
+      "filters/invertedYear": {
+        "rows": null,
+        "message": "un rango con el mínimo mayor que el máximo",
+        "sqlstate": "22023"
+      },
       "pair/differentFichas": {
         "rows": null,
         "message": "Una cotización dealer en pareja no puede quedar sola ni distinta de su par",
@@ -34418,6 +34455,16 @@
       "search/invalidStatus": {
         "rows": null,
         "message": "p_status: active, archived o all",
+        "sqlstate": "22023"
+      },
+      "filters/invertedPrice": {
+        "rows": null,
+        "message": "un rango con el mínimo mayor que el máximo",
+        "sqlstate": "22023"
+      },
+      "filters/negativePrice": {
+        "rows": null,
+        "message": "las millas y el precio no pueden ser negativos",
         "sqlstate": "22023"
       },
       "pair/fichaOnNonDealer": {
@@ -34445,6 +34492,16 @@
         "message": null,
         "sqlstate": null
       },
+      "filters/invertedMileage": {
+        "rows": null,
+        "message": "un rango con el mínimo mayor que el máximo",
+        "sqlstate": "22023"
+      },
+      "filters/negativeMileage": {
+        "rows": null,
+        "message": "las millas y el precio no pueden ser negativos",
+        "sqlstate": "22023"
+      },
       "price/negativeUsedPrice": {
         "rows": null,
         "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_used_chk\"",
@@ -34452,6 +34509,21 @@
       },
       "search/percentIsLiteral": {
         "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "filters/conditionInvalid": {
+        "rows": null,
+        "message": "p_price_condition: new o used",
+        "sqlstate": "22023"
+      },
+      "filters/emptyArrayIsNone": {
+        "rows": 12,
+        "message": null,
+        "sqlstate": null
+      },
+      "filters/sixArgsStillWork": {
+        "rows": 12,
         "message": null,
         "sqlstate": null
       },
@@ -34485,8 +34557,23 @@
         "message": null,
         "sqlstate": null
       },
+      "filters/conditionUppercase": {
+        "rows": null,
+        "message": "p_price_condition: new o used",
+        "sqlstate": "22023"
+      },
+      "filters/equalMinMaxIsValid": {
+        "rows": 50,
+        "message": null,
+        "sqlstate": null
+      },
       "search/underscoreIsLiteral": {
         "rows": 0,
+        "message": null,
+        "sqlstate": null
+      },
+      "filters/conditionBlankIsNone": {
+        "rows": 12,
         "message": null,
         "sqlstate": null
       },
@@ -34545,6 +34632,31 @@
         "equalsRowCount": 15,
         "strictlyOrdered": true
       },
+      "price/none": {
+        "rows": 8,
+        "pages": 2,
+        "titles": [
+          "Sonda filtro precio A",
+          "Sonda filtro precio B",
+          "Sonda filtro precio C",
+          "Sonda filtro precio D",
+          "Sonda filtro precio E",
+          "Sonda filtro precio F",
+          "Sonda filtro precio G",
+          "Sonda filtro precio H"
+        ],
+        "distinct": 8,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "price/range": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda filtro precio C", "Sonda filtro precio F"],
+        "distinct": 2,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
       "type/hybrid": {
         "rows": 10,
         "pages": 4,
@@ -34578,6 +34690,83 @@
         "equalsRowCount": 20,
         "strictlyOrdered": true
       },
+      "filters/color": {
+        "rows": 304,
+        "pages": 8,
+        "titles": null,
+        "distinct": 304,
+        "includesLast": false,
+        "equalsRowCount": 304,
+        "strictlyOrdered": true
+      },
+      "filters/combo": {
+        "rows": 46,
+        "pages": 8,
+        "titles": null,
+        "distinct": 46,
+        "includesLast": false,
+        "equalsRowCount": 46,
+        "strictlyOrdered": true
+      },
+      "filters/model": {
+        "rows": 59,
+        "pages": 3,
+        "titles": null,
+        "distinct": 59,
+        "includesLast": false,
+        "equalsRowCount": 59,
+        "strictlyOrdered": true
+      },
+      "price/condNew": {
+        "rows": 5,
+        "pages": 2,
+        "titles": [
+          "Sonda filtro precio A",
+          "Sonda filtro precio C",
+          "Sonda filtro precio D",
+          "Sonda filtro precio F",
+          "Sonda filtro precio G"
+        ],
+        "distinct": 5,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "price/maxOnly": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda filtro precio A", "Sonda filtro precio B"],
+        "distinct": 2,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "price/minOnly": {
+        "rows": 3,
+        "pages": 2,
+        "titles": [
+          "Sonda filtro precio D",
+          "Sonda filtro precio G",
+          "Sonda filtro precio H"
+        ],
+        "distinct": 3,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "price/zeroMin": {
+        "rows": 7,
+        "pages": 2,
+        "titles": [
+          "Sonda filtro precio A",
+          "Sonda filtro precio B",
+          "Sonda filtro precio C",
+          "Sonda filtro precio D",
+          "Sonda filtro precio F",
+          "Sonda filtro precio G",
+          "Sonda filtro precio H"
+        ],
+        "distinct": 7,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
       "type/usaChile": {
         "rows": 3,
         "pages": 2,
@@ -34587,12 +34776,135 @@
         "equalsRowCount": 3,
         "strictlyOrdered": true
       },
+      "filters/dealer": {
+        "rows": 112,
+        "pages": 4,
+        "titles": null,
+        "distinct": 112,
+        "includesLast": false,
+        "equalsRowCount": 112,
+        "strictlyOrdered": true
+      },
+      "price/condUsed": {
+        "rows": 5,
+        "pages": 2,
+        "titles": [
+          "Sonda filtro precio B",
+          "Sonda filtro precio C",
+          "Sonda filtro precio D",
+          "Sonda filtro precio F",
+          "Sonda filtro precio H"
+        ],
+        "distinct": 5,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "price/rangeNew": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda filtro precio F"],
+        "distinct": 1,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
       "cap/afterTwelve": 12,
       "cursor/archived": {
         "rows": 5,
         "pages": 2,
         "distinct": 5,
         "includesLast": true,
+        "strictlyOrdered": true
+      },
+      "filters/yearMax": {
+        "rows": 149,
+        "pages": 4,
+        "titles": null,
+        "distinct": 149,
+        "includesLast": false,
+        "equalsRowCount": 149,
+        "strictlyOrdered": true
+      },
+      "filters/yearMin": {
+        "rows": 250,
+        "pages": 6,
+        "titles": null,
+        "distinct": 250,
+        "includesLast": false,
+        "equalsRowCount": 250,
+        "strictlyOrdered": true
+      },
+      "price/rangeUsed": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda filtro precio C", "Sonda filtro precio F"],
+        "distinct": 2,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "facets/asAdvisor": {
+        "colors": [
+          "Sonda azul",
+          "Sonda burdeos",
+          "Sonda gris",
+          "Sonda rojo",
+          "Sonda solo archivada",
+          "Sonda turquesa"
+        ],
+        "noNulls": true,
+        "hasRareBrand": true,
+        "hasOldestBrand": true,
+        "hasOldestColor": true,
+        "brandsAreTheDistinct": true,
+        "colorsAreTheDistinct": true,
+        "hasArchivedOnlyColor": true,
+        "hasLocationWithComma": true,
+        "modelsAreTheDistinct": true,
+        "dealersAreTheDistinct": true,
+        "locationsAreTheDistinct": true
+      },
+      "filters/brandOne": {
+        "rows": 252,
+        "pages": 7,
+        "titles": null,
+        "distinct": 252,
+        "includesLast": false,
+        "equalsRowCount": 252,
+        "strictlyOrdered": true
+      },
+      "filters/location": {
+        "rows": 335,
+        "pages": 8,
+        "titles": null,
+        "distinct": 335,
+        "includesLast": false,
+        "equalsRowCount": 335,
+        "strictlyOrdered": true
+      },
+      "filters/priceAny": {
+        "rows": 190,
+        "pages": 5,
+        "titles": null,
+        "distinct": 190,
+        "includesLast": false,
+        "equalsRowCount": 190,
+        "strictlyOrdered": true
+      },
+      "filters/priceNew": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda filtro precio D", "Sonda filtro precio G"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
+        "strictlyOrdered": true
+      },
+      "filters/yearRare": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
         "strictlyOrdered": true
       },
       "vehicle/defaults": {
@@ -34605,6 +34917,100 @@
         "distinct": 1013,
         "includesLast": true,
         "equalsRowCount": 1013,
+        "strictlyOrdered": true
+      },
+      "filters/brandMany": {
+        "rows": 504,
+        "pages": 12,
+        "titles": null,
+        "distinct": 504,
+        "includesLast": false,
+        "equalsRowCount": 504,
+        "strictlyOrdered": true
+      },
+      "filters/brandRare": {
+        "rows": 2,
+        "pages": 3,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
+        "strictlyOrdered": true
+      },
+      "filters/colorMany": {
+        "rows": 607,
+        "pages": 14,
+        "titles": null,
+        "distinct": 607,
+        "includesLast": false,
+        "equalsRowCount": 607,
+        "strictlyOrdered": true
+      },
+      "filters/colorRare": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
+        "strictlyOrdered": true
+      },
+      "filters/comboType": {
+        "rows": 5,
+        "pages": 3,
+        "titles": [
+          "Sonda Toyota 100",
+          "Sonda Toyota 300",
+          "Sonda Toyota 500",
+          "Sonda Toyota 700",
+          "Sonda Toyota 900"
+        ],
+        "distinct": 5,
+        "includesLast": false,
+        "equalsRowCount": 5,
+        "strictlyOrdered": true
+      },
+      "filters/modelMany": {
+        "rows": 117,
+        "pages": 4,
+        "titles": null,
+        "distinct": 117,
+        "includesLast": false,
+        "equalsRowCount": 117,
+        "strictlyOrdered": true
+      },
+      "filters/modelRare": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
+        "strictlyOrdered": true
+      },
+      "filters/yearRange": {
+        "rows": 251,
+        "pages": 7,
+        "titles": null,
+        "distinct": 251,
+        "includesLast": false,
+        "equalsRowCount": 251,
+        "strictlyOrdered": true
+      },
+      "price/decimalUsed": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda filtro precio H"],
+        "distinct": 1,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
+      "price/maxOnlyUsed": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda filtro precio B"],
+        "distinct": 1,
+        "includesLast": false,
         "strictlyOrdered": true
       },
       "refcount/oneImage": 1,
@@ -34623,6 +35029,66 @@
         "equalsRowCount": 5,
         "strictlyOrdered": true
       },
+      "filters/dealerMany": {
+        "rows": 224,
+        "pages": 6,
+        "titles": null,
+        "distinct": 224,
+        "includesLast": false,
+        "equalsRowCount": 224,
+        "strictlyOrdered": true
+      },
+      "filters/dealerRare": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
+        "strictlyOrdered": true
+      },
+      "filters/mileageMax": {
+        "rows": 24,
+        "pages": 2,
+        "titles": [
+          "Sonda Ford 11",
+          "Sonda Ford 15",
+          "Sonda Ford 19",
+          "Sonda Ford 23",
+          "Sonda Ford 27",
+          "Sonda Ford 3",
+          "Sonda Honda 1",
+          "Sonda Honda 13",
+          "Sonda Honda 17",
+          "Sonda Honda 25",
+          "Sonda Honda 5",
+          "Sonda Honda 9",
+          "Sonda Mazda 10",
+          "Sonda Mazda 18",
+          "Sonda Mazda 2",
+          "Sonda Mazda 22",
+          "Sonda Mazda 26",
+          "Sonda Mazda 6",
+          "Sonda Toyota 12",
+          "Sonda Toyota 16",
+          "Sonda Toyota 20",
+          "Sonda Toyota 24",
+          "Sonda Toyota 4",
+          "Sonda Toyota 8"
+        ],
+        "distinct": 24,
+        "includesLast": false,
+        "equalsRowCount": 24,
+        "strictlyOrdered": true
+      },
+      "price/exactDecimal": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda filtro precio G"],
+        "distinct": 1,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
       "type/nullSameAsAll": {
         "rows": 1008,
         "pages": 22,
@@ -34630,6 +35096,32 @@
         "distinct": 1008,
         "includesLast": true,
         "equalsRowCount": 1008,
+        "strictlyOrdered": true
+      },
+      "filters/brandOldest": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda Lada vieja"],
+        "distinct": 1,
+        "includesLast": true,
+        "strictlyOrdered": true
+      },
+      "filters/comboSearch": {
+        "rows": 75,
+        "pages": 12,
+        "titles": null,
+        "distinct": 75,
+        "includesLast": false,
+        "equalsRowCount": 75,
+        "strictlyOrdered": true
+      },
+      "filters/mileageRare": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
         "strictlyOrdered": true
       },
       "price/noPriceNoDate": true,
@@ -34651,6 +35143,42 @@
         "equalsRowCount": 5,
         "strictlyOrdered": true
       },
+      "filters/brandRareAll": {
+        "rows": 3,
+        "pages": 4,
+        "titles": ["Sonda rara 1", "Sonda rara 2", "Sonda rara 3"],
+        "distinct": 3,
+        "includesLast": false,
+        "equalsRowCount": 3,
+        "strictlyOrdered": true
+      },
+      "filters/locationMany": {
+        "rows": 667,
+        "pages": 15,
+        "titles": null,
+        "distinct": 667,
+        "includesLast": false,
+        "equalsRowCount": 667,
+        "strictlyOrdered": true
+      },
+      "filters/locationRare": {
+        "rows": 2,
+        "pages": 2,
+        "titles": ["Sonda rara 1", "Sonda rara 2"],
+        "distinct": 2,
+        "includesLast": false,
+        "equalsRowCount": 2,
+        "strictlyOrdered": true
+      },
+      "filters/mileageRange": {
+        "rows": 230,
+        "pages": 6,
+        "titles": null,
+        "distinct": 230,
+        "includesLast": false,
+        "equalsRowCount": 230,
+        "strictlyOrdered": true
+      },
       "refcount/sharedByTwo": 2,
       "refcount/unknownPath": 0,
       "cursor/searchSondavin": {
@@ -34661,7 +35189,25 @@
         "strictlyOrdered": true,
         "equalsActiveSondaRows": 1000
       },
+      "facets/asAdminBlocked": true,
+      "filters/nullSameAsAll": {
+        "rows": 1019,
+        "pages": 22,
+        "titles": null,
+        "distinct": 1019,
+        "includesLast": false,
+        "equalsRowCount": 1019,
+        "strictlyOrdered": true
+      },
       "rpc/advisorLinkedBoth": true,
+      "price/decimalJustAbove": {
+        "rows": 0,
+        "pages": 1,
+        "titles": [],
+        "distinct": 0,
+        "includesLast": false,
+        "strictlyOrdered": true
+      },
       "price/oneLeftKeepsDate": true,
       "delete/imagesFellWithIt": true,
       "price/newPriceSetsToday": true,
@@ -34671,14 +35217,69 @@
       "price/dateOnlyChangeKept": true,
       "price/usedPriceSetsToday": true,
       "search/returnsBothPrices": true,
+      "filters/brandRareArchived": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda rara 3"],
+        "distinct": 1,
+        "includesLast": false,
+        "equalsRowCount": 1,
+        "strictlyOrdered": true
+      },
+      "filters/colorArchivedOnly": {
+        "rows": 1,
+        "pages": 2,
+        "titles": ["Sonda rara 3"],
+        "distinct": 1,
+        "includesLast": false,
+        "equalsRowCount": 1,
+        "strictlyOrdered": true
+      },
+      "filters/yearAllBeyond1000": {
+        "rows": 1005,
+        "pages": 22,
+        "titles": null,
+        "distinct": 1005,
+        "includesLast": true,
+        "equalsRowCount": 1005,
+        "strictlyOrdered": true
+      },
+      "filters/priceUsedCondition": {
+        "rows": 252,
+        "pages": 7,
+        "titles": null,
+        "distinct": 252,
+        "includesLast": false,
+        "equalsRowCount": 252,
+        "strictlyOrdered": true
+      },
       "price/handCorrectedDateKept": true,
       "type/asAdminBlockedReadsToo": 15,
+      "filters/emptyArraysSameAsAll": {
+        "rows": 1019,
+        "pages": 22,
+        "titles": null,
+        "distinct": 1019,
+        "includesLast": false,
+        "equalsRowCount": 1019,
+        "strictlyOrdered": true
+      },
       "price/insertWithPriceIsToday": true,
       "cursor/asAdminBlockedReadsToo": 1008,
+      "filters/asAdminBlockedReadsToo": 2,
       "price/insertWithUsedOnlyIsToday": true,
       "search/coverIsNullWithoutPhotos": true,
       "price/nullDateWithPriceSetsToday": true,
-      "search/coverIsTheLowestSortOrder": true
+      "search/coverIsTheLowestSortOrder": true,
+      "filters/colorArchivedOnlyInActive": {
+        "rows": 0,
+        "pages": 1,
+        "titles": [],
+        "distinct": 0,
+        "includesLast": false,
+        "equalsRowCount": 0,
+        "strictlyOrdered": true
+      }
     },
     "catalog": {
       "bucket": {
@@ -34688,16 +35289,37 @@
       },
       "indexes": {
         "quotes_dealer_vehicle_idx": "CREATE INDEX quotes_dealer_vehicle_idx ON public.quotes USING btree (dealer_vehicle_id, created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC) WHERE (dealer_vehicle_id IS NOT NULL)",
+        "idx_dealer_vehicles_price_new": "CREATE INDEX idx_dealer_vehicles_price_new ON public.dealer_vehicles USING btree (((dealer_price_new_usd)::double precision))",
         "idx_dealer_vehicle_images_path": "CREATE INDEX idx_dealer_vehicle_images_path ON public.dealer_vehicle_images USING btree (storage_path_from_public_url('dealer'::text, url))",
+        "idx_dealer_vehicles_price_used": "CREATE INDEX idx_dealer_vehicles_price_used ON public.dealer_vehicles USING btree (((dealer_price_used_usd)::double precision))",
+        "idx_dealer_vehicles_year_active": "CREATE INDEX idx_dealer_vehicles_year_active ON public.dealer_vehicles USING btree (year) WHERE is_active",
         "idx_dealer_vehicles_active_order": "CREATE INDEX idx_dealer_vehicles_active_order ON public.dealer_vehicles USING btree (created_at DESC, id DESC) WHERE is_active",
         "idx_dealer_vehicle_images_vehicle": "CREATE INDEX idx_dealer_vehicle_images_vehicle ON public.dealer_vehicle_images USING btree (dealer_vehicle_id, sort_order)",
         "idx_dealer_vehicles_search_active": "CREATE INDEX idx_dealer_vehicles_search_active ON public.dealer_vehicles USING gin (search_text gin_trgm_ops) WHERE is_active",
+        "idx_dealer_vehicles_year_archived": "CREATE INDEX idx_dealer_vehicles_year_archived ON public.dealer_vehicles USING btree (year) WHERE (NOT is_active)",
         "idx_dealer_vehicles_archived_order": "CREATE INDEX idx_dealer_vehicles_archived_order ON public.dealer_vehicles USING btree (created_at DESC, id DESC) WHERE (NOT is_active)",
-        "idx_dealer_vehicles_search_archived": "CREATE INDEX idx_dealer_vehicles_search_archived ON public.dealer_vehicles USING gin (search_text gin_trgm_ops) WHERE (NOT is_active)"
+        "idx_dealer_vehicles_mileage_active": "CREATE INDEX idx_dealer_vehicles_mileage_active ON public.dealer_vehicles USING btree (mileage_mi) WHERE is_active",
+        "idx_dealer_vehicles_search_archived": "CREATE INDEX idx_dealer_vehicles_search_archived ON public.dealer_vehicles USING gin (search_text gin_trgm_ops) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_mileage_archived": "CREATE INDEX idx_dealer_vehicles_mileage_archived ON public.dealer_vehicles USING btree (mileage_mi) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_brand_active_order": "CREATE INDEX idx_dealer_vehicles_brand_active_order ON public.dealer_vehicles USING btree (brand, created_at DESC, id DESC) WHERE is_active",
+        "idx_dealer_vehicles_color_active_order": "CREATE INDEX idx_dealer_vehicles_color_active_order ON public.dealer_vehicles USING btree (color, created_at DESC, id DESC) WHERE is_active",
+        "idx_dealer_vehicles_model_active_order": "CREATE INDEX idx_dealer_vehicles_model_active_order ON public.dealer_vehicles USING btree (model, created_at DESC, id DESC) WHERE is_active",
+        "idx_dealer_vehicles_brand_archived_order": "CREATE INDEX idx_dealer_vehicles_brand_archived_order ON public.dealer_vehicles USING btree (brand, created_at DESC, id DESC) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_color_archived_order": "CREATE INDEX idx_dealer_vehicles_color_archived_order ON public.dealer_vehicles USING btree (color, created_at DESC, id DESC) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_model_archived_order": "CREATE INDEX idx_dealer_vehicles_model_archived_order ON public.dealer_vehicles USING btree (model, created_at DESC, id DESC) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_dealer_name_active_order": "CREATE INDEX idx_dealer_vehicles_dealer_name_active_order ON public.dealer_vehicles USING btree (dealer_name, created_at DESC, id DESC) WHERE is_active",
+        "idx_dealer_vehicles_dealer_name_archived_order": "CREATE INDEX idx_dealer_vehicles_dealer_name_archived_order ON public.dealer_vehicles USING btree (dealer_name, created_at DESC, id DESC) WHERE (NOT is_active)",
+        "idx_dealer_vehicles_dealer_location_active_order": "CREATE INDEX idx_dealer_vehicles_dealer_location_active_order ON public.dealer_vehicles USING btree (dealer_location, created_at DESC, id DESC) WHERE is_active",
+        "idx_dealer_vehicles_dealer_location_archived_order": "CREATE INDEX idx_dealer_vehicles_dealer_location_archived_order ON public.dealer_vehicles USING btree (dealer_location, created_at DESC, id DESC) WHERE (NOT is_active)"
       },
       "rlsEnabled": {
         "dealer_vehicles": true,
         "dealer_vehicle_images": true
+      },
+      "facetsExecute": {
+        "anon": false,
+        "public": false,
+        "authenticated": true
       },
       "publicPolicies": 0,
       "searchFnExecute": {
@@ -34736,6 +35358,7 @@
         "dealer_vehicle_images/update": false
       },
       "searchFnPublicExecute": false,
+      "searchFnSixArgsExists": false,
       "searchFnFiveArgsExists": false
     },
     "storage": {

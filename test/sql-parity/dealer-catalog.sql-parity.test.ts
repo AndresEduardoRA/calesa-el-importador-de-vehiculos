@@ -7,7 +7,15 @@ import {
   DEALER_VEHICLE_TYPES,
 } from '../../src/features/catalogo/lib/dealer-vehicle-limits'
 import type { VehicleType } from '../../src/features/cotizaciones/usa/types'
+import { dealerPriceMatches } from '../../src/features/catalogo/lib/dealer-filters'
 
+import {
+  DEALER_FILTER_INDEXES,
+  DEALER_FILTER_PAGINATIONS,
+  DEALER_PRICE_PROBE_CASES,
+  DEALER_PRICE_PROBE_ROWS,
+  DEALER_SEARCH_SIGNATURE,
+} from './dealer-catalog-probe'
 import {
   dealerCatalogProbe,
   readMigration,
@@ -35,6 +43,7 @@ const FILE = '20261105120000_catalogo_dealer.sql'
 const PAIR_FILE = '20261104120000_dealer_pareja.sql'
 const TYPE_FILE = '20261105135000_catalogo_dealer_tipo.sql'
 const PRICES_FILE = '20261105136000_dealer_precio_nuevo_usado.sql'
+const FILTERS_FILE = '20261105138000_dealer_filtros_ficha.sql'
 
 /** El predicado de rol que comparten China y dealer (P2: dueño y admin). */
 const ROLE_PREDICATE =
@@ -465,7 +474,7 @@ describe('la RPC search_dealer_vehicles', () => {
   const probe = dealerCatalogProbe()
   const fn = sqlFunction('search_dealer_vehicles')
 
-  it('es INVOKER (manda la RLS de quien llama), con search_path fijo, plan a medida siempre y seis argumentos (el sexto, p_type, opcional)', () => {
+  it('es INVOKER (manda la RLS de quien llama), con search_path fijo, plan a medida siempre y dieciocho argumentos (p_type y los doce de los filtros de ficha, opcionales y al final)', () => {
     expect(fn.securityDefiner).toBe(false)
     // force_custom_plan: con un plan genérico un término raro o ausente recorre todas las fichas (medido, DECISIONES.md 2026-11-04).
     expect(fn.config).toEqual([
@@ -473,7 +482,9 @@ describe('la RPC search_dealer_vehicles', () => {
       'plan_cache_mode=force_custom_plan',
     ])
     expect(fn.args).toBe(
-      'p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text',
+      'p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text, ' +
+        'p_brands text[], p_models text[], p_year_min integer, p_year_max integer, p_mileage_min integer, p_mileage_max integer, ' +
+        'p_price_min numeric, p_price_max numeric, p_price_condition text, p_dealers text[], p_locations text[], p_colors text[]',
     )
   })
 
@@ -637,11 +648,16 @@ describe('la RPC search_dealer_vehicles', () => {
     expect(probe.cases['search/typeByName']?.rows).toBe(3)
   })
 
-  it('una sola función con ese nombre (la de cinco argumentos se soltó), sin EXECUTE para PUBLIC ni anon, y anon no la ejecuta ni con tipo', () => {
+  it('una sola función con ese nombre (las de cinco y seis argumentos se soltaron), sin EXECUTE para PUBLIC ni anon, y anon no la ejecuta ni con tipo', () => {
     const { catalog } = dealerCatalogProbe()
     expect(catalog.searchFnOverloads).toBe(1)
     expect(catalog.searchFnFiveArgsExists).toBe(false)
+    expect(catalog.searchFnSixArgsExists).toBe(false)
     expect(catalog.searchFnPublicExecute).toBe(false)
+    expect(catalog.searchFnExecute).toEqual({
+      authenticated: true,
+      anon: false,
+    })
     expect(probe.cases['search/typeAsAnon']?.sqlstate).toBe('42501')
   })
 
@@ -682,6 +698,355 @@ describe('la RPC search_dealer_vehicles', () => {
     expect(indexes['quotes_dealer_vehicle_idx']).toContain(
       '(dealer_vehicle_id, created_at DESC, dealer_pair_id DESC NULLS LAST, dealer_container, id DESC) WHERE (dealer_vehicle_id IS NOT NULL)',
     )
+  })
+
+  it('los índices de los filtros de ficha: el valor y el orden de la lista para los de texto, el valor para año y millas, la expresión en double precision (no parcial) para el precio', () => {
+    const { indexes } = dealerCatalogProbe().catalog
+    expect(DEALER_FILTER_INDEXES).toHaveLength(16)
+    for (const col of [
+      'brand',
+      'model',
+      'dealer_name',
+      'dealer_location',
+      'color',
+    ]) {
+      expect(indexes[`idx_dealer_vehicles_${col}_active_order`], col).toContain(
+        `(${col}, created_at DESC, id DESC) WHERE is_active`,
+      )
+      expect(
+        indexes[`idx_dealer_vehicles_${col}_archived_order`],
+        col,
+      ).toContain(`(${col}, created_at DESC, id DESC) WHERE (NOT is_active)`)
+    }
+    for (const [name, col] of [
+      ['year', 'year'],
+      ['mileage', 'mileage_mi'],
+    ] as const) {
+      expect(indexes[`idx_dealer_vehicles_${name}_active`]).toContain(
+        `(${col}) WHERE is_active`,
+      )
+      expect(indexes[`idx_dealer_vehicles_${name}_archived`]).toContain(
+        `(${col}) WHERE (NOT is_active)`,
+      )
+    }
+    // Con RLS, el planificador usa las estadísticas de una columna sólo con un operador leakproof (numeric_ge no lo es, float8ge
+    // sí), y nunca las de la expresión de un índice PARCIAL: por eso el precio va en double precision y sin WHERE.
+    expect(indexes['idx_dealer_vehicles_price_new']).toMatch(
+      /\(\(\(dealer_price_new_usd\)::double precision\)\)$/,
+    )
+    expect(indexes['idx_dealer_vehicles_price_used']).toMatch(
+      /\(\(\(dealer_price_used_usd\)::double precision\)\)$/,
+    )
+  })
+})
+
+/**
+ * Lo que se sembró en la sonda con una fórmula (dealer-catalog-probe.ts, las 1005 fichas): los conteos esperados de los filtros
+ * salen de acá, no de la propia consulta ni del conteo de la tabla.
+ */
+const SEEDED = Array.from({ length: 1005 }, (_, k) => {
+  const i = k + 1
+  return {
+    active: i % 200 !== 0,
+    brand: ['Toyota', 'Honda', 'Mazda', 'Ford'][i % 4]!,
+    model: `Modelo ${i % 17}`,
+    dealer: `Dealer ${i % 9}`,
+    year: 2000 + (i % 20),
+    mileage: i % 7 === 0 ? null : (i * 37) % 200000,
+    color:
+      i % 11 === 0 ? null : ['Sonda rojo', 'Sonda azul', 'Sonda gris'][i % 3]!,
+    location: ['Sonda Miami, FL', 'Sonda Houston, TX', 'Sonda Orlando, FL'][
+      Math.floor(i / 3) % 3
+    ]!,
+  }
+})
+const activeSeeded = SEEDED.filter((r) => r.active)
+
+describe('los filtros de ficha de search_dealer_vehicles (20261105138000, docs/catalogo-dealer.md D6)', () => {
+  const probe = dealerCatalogProbe()
+  const fn = sqlFunction('search_dealer_vehicles')
+  const page = (key: string): Record<string, unknown> =>
+    probe.facts[`filters/${key}`] as Record<string, unknown>
+
+  it('cada filtro se resuelve en el servidor y se pagina ENTERO por cursor: sin repetir ni saltar, y trae lo mismo que la tabla', () => {
+    expect(DEALER_FILTER_PAGINATIONS.length).toBeGreaterThan(30)
+    for (const { key } of DEALER_FILTER_PAGINATIONS) {
+      const p = page(key)
+      expect(p['error'], key).toBeUndefined()
+      expect(p['rows'], key).toBe(p['equalsRowCount'])
+      expect(p['distinct'], key).toBe(p['rows'])
+      expect(p['strictlyOrdered'], key).toBe(true)
+    }
+    // Sólo uno vuelve vacío a propósito: un color que sólo tiene una archivada, pedido en «activas».
+    expect(
+      DEALER_FILTER_PAGINATIONS.filter((c) => page(c.key)['rows'] === 0).map(
+        (c) => c.key,
+      ),
+    ).toEqual(['colorArchivedOnlyInActive'])
+  })
+
+  it('los conteos conocidos de la siembra (no se leen de la propia consulta)', () => {
+    const rows = (key: string): unknown => page(key)['rows']
+    const n = (pred: (r: (typeof SEEDED)[number]) => boolean): number =>
+      activeSeeded.filter(pred).length
+    // Las raras: dos activas y una archivada, sembradas a mano.
+    expect(rows('brandRare')).toBe(2)
+    expect(rows('brandRareAll')).toBe(3)
+    expect(rows('brandRareArchived')).toBe(1)
+    for (const key of [
+      'modelRare',
+      'yearRare',
+      'mileageRare',
+      'dealerRare',
+      'locationRare',
+      'colorRare',
+    ]) {
+      expect(rows(key), key).toBe(2)
+    }
+    expect(rows('colorArchivedOnly')).toBe(1)
+    // Las de la fórmula (la «Mazda Tributé» suelta de la búsqueda suma una Mazda).
+    expect(rows('brandOne')).toBe(n((r) => r.brand === 'Mazda') + 1)
+    expect(rows('model')).toBe(n((r) => r.model === 'Modelo 3'))
+    expect(rows('modelMany')).toBe(
+      n((r) => r.model === 'Modelo 3' || r.model === 'Modelo 5'),
+    )
+    expect(rows('yearRange')).toBe(n((r) => r.year >= 2005 && r.year <= 2009))
+    expect(rows('yearMin')).toBe(n((r) => r.year >= 2015))
+    // ≤ 2002 también trae las dos raras activas (de 1987 y 1988).
+    expect(rows('yearMax')).toBe(n((r) => r.year <= 2002) + 2)
+    expect(rows('mileageRange')).toBe(
+      n((r) => r.mileage != null && r.mileage >= 10000 && r.mileage <= 20000),
+    )
+    expect(rows('mileageMax')).toBe(
+      n((r) => r.mileage != null && r.mileage <= 1000),
+    )
+    expect(rows('dealer')).toBe(n((r) => r.dealer === 'Dealer 3'))
+    expect(rows('dealerMany')).toBe(
+      n((r) => r.dealer === 'Dealer 3' || r.dealer === 'Dealer 5'),
+    )
+    expect(rows('location')).toBe(n((r) => r.location === 'Sonda Houston, TX'))
+    expect(rows('locationMany')).toBe(
+      n(
+        (r) =>
+          r.location === 'Sonda Houston, TX' ||
+          r.location === 'Sonda Orlando, FL',
+      ),
+    )
+    expect(rows('color')).toBe(n((r) => r.color === 'Sonda rojo'))
+    expect(rows('colorMany')).toBe(
+      n((r) => r.color === 'Sonda rojo' || r.color === 'Sonda azul'),
+    )
+    expect(rows('combo')).toBe(
+      n(
+        (r) =>
+          r.brand === 'Mazda' &&
+          r.year >= 2005 &&
+          r.year <= 2014 &&
+          r.color === 'Sonda gris',
+      ),
+    )
+    // Cada conteo de verdad filtra: ninguno es «la lista entera».
+    for (const key of ['model', 'yearRange', 'dealer', 'location', 'color']) {
+      expect(rows(key) as number, key).toBeLessThan(activeSeeded.length / 2)
+      expect(rows(key) as number, key).toBeGreaterThan(0)
+    }
+  })
+
+  it('se suman entre sí, con el tipo, con el estado y con la búsqueda', () => {
+    expect(page('combo')['pages']).toBe(
+      Math.ceil((page('combo')['rows'] as number) / 7) + 1,
+    )
+    expect(page('comboType')['titles']).toEqual(
+      [100, 300, 500, 700, 900].map((i) => `Sonda Toyota ${i}`),
+    )
+    expect(page('comboSearch')['rows'] as number).toBeGreaterThan(0)
+    expect(page('brandRareArchived')['titles']).toEqual(['Sonda rara 3'])
+  })
+
+  it('con todo NULL (o los arrays vacíos) es la lista de siempre; por nombre, como PostgREST, y con seis argumentos sigue andando', () => {
+    for (const key of ['nullSameAsAll', 'emptyArraysSameAsAll']) {
+      expect(page(key)['rows'], key).toBe(page(key)['equalsRowCount'])
+      expect(page(key)['rows'] as number, key).toBeGreaterThan(1000)
+    }
+    expect(probe.cases['filters/sixArgsStillWork']?.rows).toBe(12)
+    expect(probe.cases['filters/emptyArrayIsNone']?.rows).toBe(12)
+    expect(probe.cases['filters/conditionBlankIsNone']?.rows).toBe(12)
+    expect(probe.cases['filters/equalMinMaxIsValid']?.sqlstate).toBeNull()
+  })
+
+  it('nada se trunca: un filtro que trae las 1005 pagina más allá de la 1000, y la ficha más vieja de todas aparece por su marca', () => {
+    expect(page('yearAllBeyond1000')).toMatchObject({
+      rows: 1005,
+      distinct: 1005,
+      includesLast: true,
+      strictlyOrdered: true,
+    })
+    expect(page('brandOldest')).toMatchObject({
+      rows: 1,
+      includesLast: true,
+      titles: ['Sonda Lada vieja'],
+    })
+  })
+
+  it('el precio: lo que devuelve la RPC es lo que dice dealerPriceMatches, caso por caso (bordes, decimales, nuevo, usado, cualquiera)', () => {
+    expect(DEALER_PRICE_PROBE_CASES.length).toBeGreaterThan(10)
+    for (const c of DEALER_PRICE_PROBE_CASES) {
+      const got = probe.facts[`price/${c.key}`] as Record<string, unknown>
+      expect(got['error'], c.key).toBeUndefined()
+      const want = DEALER_PRICE_PROBE_ROWS.filter((r) =>
+        dealerPriceMatches(r, {
+          min: c.min,
+          max: c.max,
+          condition: c.condition,
+        }),
+      )
+        .map((r) => r.title)
+        .sort()
+      expect(got['titles'], c.key).toEqual(want)
+    }
+    // Y la elección no es trivial: sin condición mira los dos, con condición sólo uno.
+    const titles = (k: string): unknown =>
+      (probe.facts[`price/${k}`] as Record<string, unknown>)['titles']
+    expect(titles('range')).not.toEqual(titles('rangeNew'))
+    expect(titles('range')).toEqual(titles('rangeUsed'))
+  })
+
+  it('las guardas: un rango invertido, millas o precio negativos, una condición fuera de new | used o un valor vacío en un array dan 22023', () => {
+    for (const key of [
+      'invertedYear',
+      'invertedMileage',
+      'invertedPrice',
+      'negativeMileage',
+      'negativePrice',
+      'conditionInvalid',
+      'conditionUppercase',
+      'blankElement',
+      'emptyElement',
+      'nullElement',
+    ]) {
+      expect(probe.cases[`filters/${key}`]?.sqlstate, key).toBe('22023')
+    }
+  })
+
+  it('anon no la ejecuta con filtros; un bloqueado sigue leyendo, también filtrado', () => {
+    expect(probe.cases['filters/asAnon']?.sqlstate).toBe('42501')
+    expect(probe.facts['filters/asAdminBlockedReadsToo']).toBe(2)
+  })
+
+  it('cada filtro va en las CUATRO consultas (lista y búsqueda, activas y archivadas), justo después del tipo', () => {
+    const count = (needle: string): number => fn.src.split(needle).length - 1
+    for (const [one, many, col] of [
+      ['v_brand', 'v_brands', 'brand'],
+      ['v_model', 'v_models', 'model'],
+      ['v_dealer', 'v_dealers', 'dealer_name'],
+      ['v_location', 'v_locations', 'dealer_location'],
+      ['v_color', 'v_colors', 'color'],
+    ] as const) {
+      expect(count(`(${one} IS NULL OR d.${col} = ${one})`), col).toBe(4)
+      expect(count(`(${many} IS NULL OR d.${col} = ANY (${many}))`), col).toBe(
+        4,
+      )
+    }
+    for (const needle of [
+      '(p_year_min IS NULL OR d.year >= p_year_min)',
+      '(p_year_max IS NULL OR d.year <= p_year_max)',
+      '(p_mileage_min IS NULL OR d.mileage_mi >= p_mileage_min)',
+      '(p_mileage_max IS NULL OR d.mileage_mi <= p_mileage_max)',
+      "(v_pcond = 'new' AND d.dealer_price_new_usd IS NOT NULL)",
+      "(v_pcond = 'used' AND d.dealer_price_used_usd IS NOT NULL)",
+      "v_pcond IS DISTINCT FROM 'used' AND d.dealer_price_new_usd::double precision >= coalesce(v_pmin, 0)",
+      "v_pcond IS DISTINCT FROM 'new' AND d.dealer_price_used_usd::double precision >= coalesce(v_pmin, 0)",
+    ]) {
+      expect(count(needle), needle).toBe(4)
+    }
+    // Las dos ramas siguen implicando su índice parcial, con el tipo primero y los filtros después.
+    expect(fn.src).toMatch(
+      /v_act AND d\.is_active\s+AND \(v_type IS NULL OR d\.vehicle_type = v_type\)\s+AND \(v_brand IS NULL/,
+    )
+    expect(fn.src).toMatch(
+      /v_arc AND NOT d\.is_active\s+AND \(v_type IS NULL OR d\.vehicle_type = v_type\)\s+AND \(v_brand IS NULL/,
+    )
+  })
+
+  it('un valor va por igualdad y varios por = ANY (un = ANY de un elemento no usa el orden del índice), y el precio en double precision', () => {
+    for (const [one, many, p] of [
+      ['v_brand', 'v_brands', 'p_brands'],
+      ['v_model', 'v_models', 'p_models'],
+      ['v_dealer', 'v_dealers', 'p_dealers'],
+      ['v_location', 'v_locations', 'p_locations'],
+      ['v_color', 'v_colors', 'p_colors'],
+    ] as const) {
+      expect(fn.src).toMatch(
+        new RegExp(
+          `${one}\\s+constant text\\s+:= CASE WHEN cardinality\\(${p}\\) = 1 THEN ${p}\\[1\\] END;`,
+        ),
+      )
+      expect(fn.src).toMatch(
+        new RegExp(
+          `${many}\\s+constant text\\[\\] := CASE WHEN cardinality\\(${p}\\) > 1 THEN ${p} END;`,
+        ),
+      )
+    }
+    expect(fn.src).toMatch(/v_pmin\s+constant double precision := p_price_min;/)
+    expect(fn.src).toMatch(/v_pmax\s+constant double precision := p_price_max;/)
+    // Nada compara el precio como numeric (con RLS el planificador estimaría a ciegas).
+    expect(fn.src).not.toMatch(/d\.dealer_price_(new|used)_usd\s*[<>]=/)
+    expect(fn.src).toContain("'new', 'used'")
+  })
+})
+
+describe('dealer_filter_facets (las opciones de los filtros de texto)', () => {
+  const probe = dealerCatalogProbe()
+  const fn = sqlFunction('dealer_filter_facets')
+
+  it('es INVOKER, con search_path fijo, sin argumentos; sólo authenticated la ejecuta (ni PUBLIC ni anon)', () => {
+    expect(fn.securityDefiner).toBe(false)
+    expect(fn.config).toEqual(['search_path=public'])
+    expect(fn.args).toBe('')
+    expect(probe.catalog.facetsExecute).toEqual({
+      authenticated: true,
+      anon: false,
+      public: false,
+    })
+    expect(probe.cases['facets/asAnon']?.sqlstate).toBe('42501')
+    expect(probe.facts['facets/asAdminBlocked']).toBe(true)
+  })
+
+  it('trae los DISTINCT de cada columna de TODAS las fichas: la más vieja, una que sólo tiene una archivada y una ubicación con coma; sin NULL', () => {
+    const f = probe.facts['facets/asAdvisor'] as Record<string, unknown>
+    expect(f['error']).toBeUndefined()
+    expect(f).toMatchObject({
+      brandsAreTheDistinct: true,
+      modelsAreTheDistinct: true,
+      dealersAreTheDistinct: true,
+      locationsAreTheDistinct: true,
+      colorsAreTheDistinct: true,
+      noNulls: true,
+      hasOldestBrand: true,
+      hasOldestColor: true,
+      hasRareBrand: true,
+      hasArchivedOnlyColor: true,
+      hasLocationWithComma: true,
+    })
+  })
+
+  it('recorre cada columna por saltos sobre sus dos índices (activas y archivadas), no fila por fila', () => {
+    expect(fn.src).toMatch(/WITH RECURSIVE/)
+    for (const [cte, col] of [
+      ['brand', 'brand'],
+      ['model', 'model'],
+      ['dealer', 'dealer_name'],
+      ['location', 'dealer_location'],
+      ['color', 'color'],
+    ] as const) {
+      expect(fn.src, col).toContain(
+        `SELECT (SELECT ${col} FROM public.dealer_vehicles WHERE is_active AND ${col} > p.v ORDER BY ${col} LIMIT 1) FROM ${cte}_a p`,
+      )
+      expect(fn.src, col).toContain(
+        `SELECT (SELECT ${col} FROM public.dealer_vehicles WHERE NOT is_active AND ${col} > p.v ORDER BY ${col} LIMIT 1) FROM ${cte}_z p`,
+      )
+    }
+    expect(fn.src).not.toMatch(/\bDISTINCT\b/i)
   })
 })
 
@@ -901,5 +1266,91 @@ describe('la migración de los dos precios (20261105136000)', () => {
     expect(sqlFunction('search_dealer_vehicles').src).toContain(
       's.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at',
     )
+  })
+})
+
+describe('la migración de los filtros de ficha (20261105138000)', () => {
+  const sql = (): string => readMigration(FILTERS_FILE)
+  const code = (): string =>
+    sql()
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n')
+  const OLD_SIG =
+    'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)'
+  const FACETS_SIG = 'public.dealer_filter_facets()'
+
+  it('suelta la firma de seis y crea la de dieciocho (no un CREATE OR REPLACE: sería una sobrecarga), en un solo BEGIN … COMMIT', () => {
+    expect(code()).toContain(`DROP FUNCTION ${OLD_SIG};`)
+    expect(code()).toMatch(/CREATE FUNCTION public\.search_dealer_vehicles\(/)
+    expect(code()).not.toMatch(/CREATE OR REPLACE FUNCTION/)
+    expect(sql().match(/^BEGIN;$/gm)).toHaveLength(1)
+    expect(sql().match(/^COMMIT;$/gm)).toHaveLength(1)
+    expect(code()).not.toMatch(/\bEXECUTE\s+format\b/i)
+  })
+
+  it('REVOKE ALL … FROM PUBLIC y FROM anon con la firma completa de las dos funciones, y GRANT sólo a authenticated', () => {
+    for (const sig of [DEALER_SEARCH_SIGNATURE, FACETS_SIG]) {
+      expect(sql(), sig).toContain(`REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC;`)
+      expect(sql(), sig).toContain(`REVOKE ALL ON FUNCTION ${sig} FROM anon;`)
+      expect(sql(), sig).toContain(
+        `GRANT EXECUTE ON FUNCTION ${sig} TO authenticated;`,
+      )
+    }
+    expect(code()).not.toMatch(/TO public/i)
+    expect(code()).not.toMatch(/\bTO anon\b/i)
+    expect(code()).not.toMatch(/TO service_role/i)
+    expect(code()).not.toMatch(/has_permission/i)
+  })
+
+  it('no toca tablas, políticas ni cotizaciones; INVOKER, el search_path y el plan a medida; ANALYZE al final (el índice de expresión nace sin estadísticas)', () => {
+    expect(code()).not.toMatch(
+      /CREATE POLICY|ALTER POLICY|DROP POLICY|ALTER TABLE|CREATE TABLE|DROP COLUMN/i,
+    )
+    expect(code()).not.toMatch(/public\.quotes/i)
+    expect(code()).not.toMatch(/SECURITY DEFINER/i)
+    expect(code()).toContain("SET search_path TO 'public'")
+    expect(code()).toContain("SET plan_cache_mode TO 'force_custom_plan'")
+    expect(code()).toContain('LANGUAGE plpgsql STABLE')
+    expect(code()).toContain('LANGUAGE sql STABLE SECURITY INVOKER')
+    const c = code()
+    expect(c.indexOf('ANALYZE public.dealer_vehicles;')).toBeGreaterThan(
+      c.lastIndexOf('CREATE INDEX'),
+    )
+    expect(c.match(/^CREATE INDEX /gm)).toHaveLength(16)
+  })
+
+  it('el cuerpo de la RPC es el de 20261105136000 más las líneas de los filtros: ni la paginación, ni la búsqueda, ni las guardas de antes cambian', () => {
+    const body = (text: string): string[] => {
+      const start = text.indexOf(
+        'CREATE FUNCTION public.search_dealer_vehicles(',
+      )
+      expect(start, 'la RPC no está').toBeGreaterThanOrEqual(0)
+      const end = text.indexOf('\n$$;', start)
+      return text
+        .slice(start, end)
+        .split('\n')
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter((l) => l !== '' && !l.startsWith('--'))
+    }
+    const was = body(readMigration(PRICES_FILE))
+    const now = body(sql())
+    const added = now.filter((l) => !was.includes(l))
+    const removed = was.filter((l) => !now.includes(l))
+    // Sólo cambia la línea del sexto argumento, que ahora sigue con una coma.
+    expect(removed).toEqual(['p_type text DEFAULT NULL'])
+    expect(added).toContain('p_type text DEFAULT NULL,')
+    const FILTER =
+      /p_brands|p_models|p_year_|p_mileage_|p_price_|p_dealers|p_locations|p_colors|v_brand|v_model|v_dealer|v_location|v_color|v_pcond|v_pmin|v_pmax|x\.v|un rango con el mínimo|las millas y el precio|un filtro de texto|p_type text DEFAULT NULL,/
+    for (const l of added) {
+      expect(l, l).toMatch(FILTER)
+    }
+    // Lo que no es nuevo está en el mismo orden que antes. `END IF;` se cuenta aparte: cada guarda nueva (cuatro) cierra con uno.
+    const endIf = (lines: string[]): number =>
+      lines.filter((l) => l === 'END IF;').length
+    expect(endIf(now)).toBe(endIf(was) + 4)
+    const kept = (lines: string[], other: string[]): string[] =>
+      lines.filter((l) => l !== 'END IF;' && other.includes(l))
+    expect(kept(now, was)).toEqual(kept(was, now))
   })
 })

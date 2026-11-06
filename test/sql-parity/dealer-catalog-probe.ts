@@ -81,12 +81,350 @@ export interface DealerCatalogProbeSnapshot {
     searchFnFiveArgsExists: boolean
     /** ¿Puede ejecutarla `PUBLIC`? (una función nueva nace con EXECUTE para PUBLIC) */
     searchFnPublicExecute: boolean | null
+    /** ¿Sigue existiendo la firma de seis argumentos (la de `p_type`)? (no debe: la de los filtros de ficha la reemplazó) */
+    searchFnSixArgsExists: boolean
+    /** Los privilegios sobre `dealer_filter_facets()` (`null` = no existe). */
+    facetsExecute: {
+      authenticated: boolean | null
+      anon: boolean | null
+      public: boolean | null
+    }
     tableAnonPrivileges: Record<string, boolean>
     rlsEnabled: Record<string, boolean>
     /** Cuántas políticas de las dos tablas nuevas son `TO public`. */
     publicPolicies: number
   }
 }
+
+/**
+ * La paridad del rango de precio de los filtros de ficha (`20261105138000`, docs/catalogo-dealer.md D6): fichas con precios
+ * conocidos y los casos que corre la sonda. `dealer-catalog.sql-parity.test.ts` compara lo que devuelve la RPC con
+ * `dealerPriceMatches` sobre estas mismas filas. Todas llevan la marca `DEALER_PRICE_PROBE_BRAND`, que las aísla del resto de
+ * la siembra (y el filtro de marca se suma al de precio).
+ */
+export const DEALER_PRICE_PROBE_BRAND = 'Sonda Precio'
+
+export const DEALER_PRICE_PROBE_ROWS: readonly {
+  title: string
+  newUsd: number | null
+  usedUsd: number | null
+}[] = [
+  { title: 'Sonda filtro precio A', newUsd: 10000, usedUsd: null },
+  { title: 'Sonda filtro precio B', newUsd: null, usedUsd: 10000 },
+  { title: 'Sonda filtro precio C', newUsd: 30000, usedUsd: 15000 },
+  { title: 'Sonda filtro precio D', newUsd: 50000, usedUsd: 45000 },
+  { title: 'Sonda filtro precio E', newUsd: null, usedUsd: null },
+  { title: 'Sonda filtro precio F', newUsd: 20000, usedUsd: 20000 },
+  { title: 'Sonda filtro precio G', newUsd: 99999.99, usedUsd: null },
+  { title: 'Sonda filtro precio H', newUsd: null, usedUsd: 60000.5 },
+]
+
+export const DEALER_PRICE_PROBE_CASES: readonly {
+  key: string
+  min: number | null
+  max: number | null
+  condition: 'new' | 'used' | null
+}[] = [
+  { key: 'none', min: null, max: null, condition: null },
+  { key: 'range', min: 15000, max: 20000, condition: null },
+  { key: 'rangeNew', min: 15000, max: 20000, condition: 'new' },
+  { key: 'rangeUsed', min: 15000, max: 20000, condition: 'used' },
+  { key: 'condNew', min: null, max: null, condition: 'new' },
+  { key: 'condUsed', min: null, max: null, condition: 'used' },
+  { key: 'minOnly', min: 50000, max: null, condition: null },
+  { key: 'maxOnly', min: null, max: 10000, condition: null },
+  { key: 'maxOnlyUsed', min: null, max: 10000, condition: 'used' },
+  { key: 'exactDecimal', min: 99999.99, max: 99999.99, condition: null },
+  { key: 'decimalUsed', min: 60000.5, max: null, condition: 'used' },
+  { key: 'decimalJustAbove', min: 60000.51, max: null, condition: 'used' },
+  { key: 'zeroMin', min: 0, max: null, condition: null },
+]
+
+/** Un literal SQL de un número o NULL. */
+const sqlNum = (n: number | null): string => (n == null ? 'null' : String(n))
+
+/** Los filtros de ficha que la sonda pagina entera, con lo que la tabla dice que tienen que traer (el conteo, como `postgres`). */
+export const DEALER_FILTER_PAGINATIONS: readonly {
+  key: string
+  q?: string
+  status: 'active' | 'archived' | 'all'
+  limit: number
+  filters: Record<string, unknown>
+  /** El mismo filtro escrito a mano, sobre la tabla: `equalsRowCount`. */
+  where: string
+}[] = [
+  {
+    key: 'brandOne',
+    status: 'active',
+    limit: 50,
+    filters: { p_brands: ['Mazda'] },
+    where: "is_active and brand = 'Mazda'",
+  },
+  {
+    key: 'brandMany',
+    status: 'active',
+    limit: 50,
+    filters: { p_brands: ['Mazda', 'Ford'] },
+    where: "is_active and brand in ('Mazda', 'Ford')",
+  },
+  {
+    key: 'brandRare',
+    status: 'active',
+    limit: 1,
+    filters: { p_brands: ['Sonda Rara'] },
+    where: "is_active and brand = 'Sonda Rara'",
+  },
+  {
+    key: 'brandRareAll',
+    status: 'all',
+    limit: 1,
+    filters: { p_brands: ['Sonda Rara'] },
+    where: "brand = 'Sonda Rara'",
+  },
+  {
+    key: 'brandRareArchived',
+    status: 'archived',
+    limit: 50,
+    filters: { p_brands: ['Sonda Rara'] },
+    where: "not is_active and brand = 'Sonda Rara'",
+  },
+  {
+    key: 'model',
+    status: 'active',
+    limit: 50,
+    filters: { p_models: ['Modelo 3'] },
+    where: "is_active and model = 'Modelo 3'",
+  },
+  {
+    key: 'modelMany',
+    status: 'active',
+    limit: 50,
+    filters: { p_models: ['Modelo 3', 'Modelo 5'] },
+    where: "is_active and model in ('Modelo 3', 'Modelo 5')",
+  },
+  {
+    key: 'modelRare',
+    status: 'active',
+    limit: 50,
+    filters: { p_models: ['Sonda Único'] },
+    where: "is_active and model = 'Sonda Único'",
+  },
+  {
+    key: 'yearRange',
+    status: 'active',
+    limit: 50,
+    filters: { p_year_min: 2005, p_year_max: 2009 },
+    where: 'is_active and year between 2005 and 2009',
+  },
+  {
+    key: 'yearMin',
+    status: 'active',
+    limit: 50,
+    filters: { p_year_min: 2015 },
+    where: 'is_active and year >= 2015',
+  },
+  {
+    key: 'yearMax',
+    status: 'active',
+    limit: 50,
+    filters: { p_year_max: 2002 },
+    where: 'is_active and year <= 2002',
+  },
+  {
+    key: 'yearRare',
+    status: 'active',
+    limit: 50,
+    filters: { p_year_min: 1985, p_year_max: 1990 },
+    where: 'is_active and year between 1985 and 1990',
+  },
+  {
+    key: 'mileageRange',
+    status: 'active',
+    limit: 50,
+    filters: { p_mileage_min: 10000, p_mileage_max: 20000 },
+    where: 'is_active and mileage_mi between 10000 and 20000',
+  },
+  {
+    key: 'mileageMax',
+    status: 'active',
+    limit: 50,
+    filters: { p_mileage_max: 1000 },
+    where: 'is_active and mileage_mi <= 1000',
+  },
+  {
+    key: 'mileageRare',
+    status: 'active',
+    limit: 50,
+    filters: { p_mileage_min: 240000 },
+    where: 'is_active and mileage_mi >= 240000',
+  },
+  {
+    key: 'dealer',
+    status: 'active',
+    limit: 50,
+    filters: { p_dealers: ['Dealer 3'] },
+    where: "is_active and dealer_name = 'Dealer 3'",
+  },
+  {
+    key: 'dealerMany',
+    status: 'active',
+    limit: 50,
+    filters: { p_dealers: ['Dealer 3', 'Dealer 5'] },
+    where: "is_active and dealer_name in ('Dealer 3', 'Dealer 5')",
+  },
+  {
+    key: 'dealerRare',
+    status: 'active',
+    limit: 50,
+    filters: { p_dealers: ['Sonda Dealer Raro'] },
+    where: "is_active and dealer_name = 'Sonda Dealer Raro'",
+  },
+  {
+    key: 'location',
+    status: 'active',
+    limit: 50,
+    filters: { p_locations: ['Sonda Houston, TX'] },
+    where: "is_active and dealer_location = 'Sonda Houston, TX'",
+  },
+  {
+    key: 'locationMany',
+    status: 'active',
+    limit: 50,
+    filters: { p_locations: ['Sonda Houston, TX', 'Sonda Orlando, FL'] },
+    where:
+      "is_active and dealer_location in ('Sonda Houston, TX', 'Sonda Orlando, FL')",
+  },
+  {
+    key: 'locationRare',
+    status: 'active',
+    limit: 50,
+    filters: { p_locations: ['Sonda Anchorage, AK'] },
+    where: "is_active and dealer_location = 'Sonda Anchorage, AK'",
+  },
+  {
+    key: 'color',
+    status: 'active',
+    limit: 50,
+    filters: { p_colors: ['Sonda rojo'] },
+    where: "is_active and color = 'Sonda rojo'",
+  },
+  {
+    key: 'colorMany',
+    status: 'active',
+    limit: 50,
+    filters: { p_colors: ['Sonda rojo', 'Sonda azul'] },
+    where: "is_active and color in ('Sonda rojo', 'Sonda azul')",
+  },
+  {
+    key: 'colorRare',
+    status: 'active',
+    limit: 50,
+    filters: { p_colors: ['Sonda turquesa'] },
+    where: "is_active and color = 'Sonda turquesa'",
+  },
+  {
+    key: 'colorArchivedOnly',
+    status: 'archived',
+    limit: 50,
+    filters: { p_colors: ['Sonda solo archivada'] },
+    where: "not is_active and color = 'Sonda solo archivada'",
+  },
+  {
+    key: 'colorArchivedOnlyInActive',
+    status: 'active',
+    limit: 50,
+    filters: { p_colors: ['Sonda solo archivada'] },
+    where: "is_active and color = 'Sonda solo archivada'",
+  },
+  {
+    key: 'combo',
+    status: 'active',
+    limit: 7,
+    filters: {
+      p_brands: ['Mazda'],
+      p_year_min: 2005,
+      p_year_max: 2014,
+      p_colors: ['Sonda gris'],
+    },
+    where:
+      "is_active and brand = 'Mazda' and year between 2005 and 2014 and color = 'Sonda gris'",
+  },
+  {
+    key: 'comboType',
+    status: 'active',
+    limit: 3,
+    filters: { p_type: 'moto', p_brands: ['Toyota'] },
+    where: "is_active and vehicle_type = 'moto' and brand = 'Toyota'",
+  },
+  {
+    key: 'comboSearch',
+    q: 'sonda mazda',
+    status: 'active',
+    limit: 7,
+    filters: { p_colors: ['Sonda azul'] },
+    where:
+      "is_active and search_text like '%sonda mazda%' and color = 'Sonda azul'",
+  },
+  {
+    key: 'priceAny',
+    status: 'active',
+    limit: 50,
+    filters: { p_price_min: 20000, p_price_max: 30000 },
+    where:
+      'is_active and (dealer_price_new_usd between 20000 and 30000 or dealer_price_used_usd between 20000 and 30000)',
+  },
+  {
+    key: 'priceNew',
+    status: 'active',
+    limit: 50,
+    filters: { p_price_condition: 'new', p_price_min: 50000 },
+    where: 'is_active and dealer_price_new_usd >= 50000',
+  },
+  {
+    key: 'priceUsedCondition',
+    status: 'active',
+    limit: 50,
+    filters: { p_price_condition: 'used' },
+    where: 'is_active and dealer_price_used_usd is not null',
+  },
+  {
+    key: 'nullSameAsAll',
+    status: 'active',
+    limit: 50,
+    filters: {
+      p_type: null,
+      p_brands: null,
+      p_models: null,
+      p_year_min: null,
+      p_year_max: null,
+      p_mileage_min: null,
+      p_mileage_max: null,
+      p_price_min: null,
+      p_price_max: null,
+      p_price_condition: null,
+      p_dealers: null,
+      p_locations: null,
+      p_colors: null,
+    },
+    where: 'is_active',
+  },
+  {
+    key: 'emptyArraysSameAsAll',
+    status: 'active',
+    limit: 50,
+    filters: {
+      p_brands: [],
+      p_models: [],
+      p_dealers: [],
+      p_locations: [],
+      p_colors: [],
+    },
+    where: 'is_active',
+  },
+]
+
+/** Un literal SQL de texto (comillas simples duplicadas). */
+const sqlText = (s: string): string => `'${s.replace(/'/g, "''")}'`
 
 const textArray = (list: readonly string[]): string =>
   `array[${list.map((c) => `'${c}'`).join(', ')}]::text[]`
@@ -95,9 +433,122 @@ const textArray = (list: readonly string[]): string =>
  * El script entero. Se corre con `psql -v ON_ERROR_STOP=1 -qAt`: la única
  * línea de salida es el JSON. Cualquier error de fixture aborta la sonda.
  */
+/** La firma vigente de la RPC (18 argumentos, desde `20261105138000`). */
+export const DEALER_SEARCH_SIGNATURE =
+  'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text, text[], text[], integer, integer, integer, integer, numeric, numeric, text, text[], text[], text[])'
+
+/** Los 16 índices de los filtros de ficha (`20261105138000`). */
+export const DEALER_FILTER_INDEXES = [
+  ...['brand', 'model', 'dealer_name', 'dealer_location', 'color'].flatMap(
+    (c) => [
+      `idx_dealer_vehicles_${c}_active_order`,
+      `idx_dealer_vehicles_${c}_archived_order`,
+    ],
+  ),
+  ...['year', 'mileage'].flatMap((c) => [
+    `idx_dealer_vehicles_${c}_active`,
+    `idx_dealer_vehicles_${c}_archived`,
+  ]),
+  'idx_dealer_vehicles_price_new',
+  'idx_dealer_vehicles_price_used',
+] as const
+
+/** La sección de los filtros de ficha del bloque principal: la siembra propia, las paginaciones, la paridad del precio y las guardas. */
+function filterSectionSql(): string {
+  const priceRows = DEALER_PRICE_PROBE_ROWS.map(
+    (r) =>
+      `(${sqlText(r.title)}, ${sqlText(DEALER_PRICE_PROBE_BRAND)}, ${sqlNum(r.newUsd)}, ${sqlNum(r.usedUsd)}, v_owner)`,
+  ).join(',\n         ')
+  const paginations = DEALER_FILTER_PAGINATIONS.map(
+    (
+      c,
+    ) => `  perform pg_temp.rec('facts', 'filters/${c.key}', pg_temp.paginate_filters(v_adv, ${c.q ? sqlText(c.q) : 'null'}, '${c.status}', ${c.limit}, null,
+      ${sqlText(JSON.stringify(c.filters))}::jsonb)
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where ${c.where})));`,
+  ).join('\n')
+  const prices = DEALER_PRICE_PROBE_CASES.map(
+    (
+      c,
+    ) => `  perform pg_temp.rec('facts', 'price/${c.key}', pg_temp.paginate_filters(v_adv, null, 'all', 50, null,
+      ${sqlText(JSON.stringify({ p_brands: [DEALER_PRICE_PROBE_BRAND], p_price_min: c.min, p_price_max: c.max, p_price_condition: c.condition }))}::jsonb));`,
+  ).join('\n')
+  const guards: [string, string][] = [
+    ['invertedYear', 'p_year_min => 2010, p_year_max => 2000'],
+    ['invertedMileage', 'p_mileage_min => 10, p_mileage_max => 9'],
+    ['invertedPrice', 'p_price_min => 20000, p_price_max => 19999.99'],
+    ['negativeMileage', 'p_mileage_max => -1'],
+    ['negativePrice', 'p_price_min => -0.01'],
+    ['conditionInvalid', "p_price_condition => 'nuevo'"],
+    ['conditionUppercase', "p_price_condition => 'NEW'"],
+    ['blankElement', "p_brands => array['Mazda', '  ']"],
+    ['emptyElement', "p_colors => array['']"],
+    ['nullElement', "p_models => array['Modelo 3', null]"],
+    ['conditionBlankIsNone', "p_price_condition => '  ', p_limit => 12"],
+    ['emptyArrayIsNone', "p_locations => '{}', p_limit => 12"],
+    [
+      'equalMinMaxIsValid',
+      'p_year_min => 2005, p_year_max => 2005, p_limit => 50',
+    ],
+  ]
+  const guardCases = guards
+    .map(
+      ([key, args]) =>
+        `  perform pg_temp.rec('cases', 'filters/${key}', pg_temp.run('authenticated', v_adv,
+    ${sqlText(`select count(*) from public.search_dealer_vehicles(${args})`)}, false, true));`,
+    )
+    .join('\n')
+  return `
+  -- ── Los filtros de ficha (p_brands … p_colors, 20261105138000) ──────────────────────────
+  -- Siembra propia, con valores que sólo tienen estas filas: tres raras (dos activas y una archivada, con un color que sólo tiene la
+  -- archivada), la más vieja de todas (una marca y un color que sólo tiene ella: las facetas la tienen que encontrar más allá de la fila
+  -- 1000) y las de la paridad del precio (DEALER_PRICE_PROBE_ROWS, marca DEALER_PRICE_PROBE_BRAND). Va DESPUÉS de lo de arriba: no cambia
+  -- ningún conteo del cursor ni del tipo.
+  insert into public.dealer_vehicles (title, brand, model, year, mileage_mi, dealer_name, dealer_location, color, is_active, created_by, created_at)
+  values ('Sonda rara 1', 'Sonda Rara', 'Sonda Único', 1987, 250000, 'Sonda Dealer Raro', 'Sonda Anchorage, AK', 'Sonda turquesa', true,
+          v_owner, timestamptz '2021-03-01 00:00:00+00'),
+         ('Sonda rara 2', 'Sonda Rara', 'Sonda Único', 1988, 260000, 'Sonda Dealer Raro', 'Sonda Anchorage, AK', 'Sonda turquesa', true,
+          v_owner, timestamptz '2021-03-02 00:00:00+00'),
+         ('Sonda rara 3', 'Sonda Rara', 'Sonda Único', 1989, 270000, 'Sonda Dealer Raro', 'Sonda Anchorage, AK', 'Sonda solo archivada', false,
+          v_owner, timestamptz '2021-03-03 00:00:00+00');
+  insert into public.dealer_vehicles (id, title, brand, color, created_by, created_at)
+  values (v_lada, 'Sonda Lada vieja', 'Sonda Lada', 'Sonda burdeos', v_owner, timestamptz '2015-01-01 00:00:00+00');
+  insert into public.dealer_vehicles (title, brand, dealer_price_new_usd, dealer_price_used_usd, created_by)
+  values ${priceRows};
+
+  -- Cada filtro se pagina ENTERO por cursor (por nombre, como PostgREST) y se compara con el conteo de la tabla escrito a mano.
+${paginations}
+  -- La más vieja de todas por su marca, y un filtro que trae las 1005 sembradas (más allá de la 1000): la última aparece.
+  perform pg_temp.rec('facts', 'filters/brandOldest', pg_temp.paginate_filters(v_adv, null, 'active', 50, v_lada, '{"p_brands": ["Sonda Lada"]}'));
+  perform pg_temp.rec('facts', 'filters/yearAllBeyond1000', pg_temp.paginate_filters(v_adv, null, 'all', 50, v_oldest, '{"p_year_min": 2000}')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where year >= 2000)));
+  -- Un bloqueado sigue leyendo, también filtrado.
+  perform pg_temp.rec('facts', 'filters/asAdminBlockedReadsToo', pg_temp.paginate_filters(v_admin2, null, 'active', 50, null, '{"p_brands": ["Sonda Rara"]}') -> 'rows');
+
+  -- La paridad del precio: cada caso de DEALER_PRICE_PROBE_CASES sobre las filas de DEALER_PRICE_PROBE_ROWS (los títulos que vuelven).
+${prices}
+
+  -- Las guardas (22023) y lo que NO es un error.
+${guardCases}
+  perform pg_temp.rec('cases', 'filters/asAnon', pg_temp.run('anon', null,
+    'select count(*) from public.search_dealer_vehicles(p_brands => array[''Mazda''])', false, true));
+  perform pg_temp.rec('cases', 'filters/sixArgsStillWork', pg_temp.run('authenticated', v_adv,
+    'select count(*) from public.search_dealer_vehicles(null, ''active'', null, null, 12, null)', false, true));
+
+  -- Las facetas: los DISTINCT de la tabla (las viejas, las archivadas y una ubicación con coma incluidas), sin NULL; anon no las lee.
+  perform pg_temp.rec('facts', 'facets/asAdvisor', pg_temp.facets_as(v_adv));
+  perform pg_temp.rec('facts', 'facets/asAdminBlocked', pg_temp.facets_as(v_admin2) -> 'hasRareBrand');
+  perform pg_temp.rec('cases', 'facets/asAnon', pg_temp.run('anon', null, 'select count(*) from public.dealer_filter_facets()', false, true));
+`
+}
+
 export function dealerCatalogProbeSql(): string {
   const written = textArray(DEALER_PAIR_WRITTEN_SHARED_COLUMNS)
   const perContainer = DEALER_PAIR_PER_CONTAINER_COLUMNS
+  const filterSection = filterSectionSql()
+  const SEARCH_SIG = DEALER_SEARCH_SIGNATURE
+  const FILTER_INDEX_LIST = DEALER_FILTER_INDEXES.map((n) => `'${n}'`).join(
+    ', ',
+  )
   return `
 begin;
 
@@ -290,6 +741,107 @@ begin
 end
 $f$;
 
+-- Un text[] desde un jsonb de filtros: NULL si la clave no está o es null; un null DENTRO del array es un elemento NULL (la guarda lo
+-- rechaza con 22023).
+create function pg_temp.jarr(f jsonb, k text) returns text[] language sql immutable as $f$
+  select case when jsonb_typeof(f -> k) = 'array' then array(select jsonb_array_elements_text(f -> k)) end
+$f$;
+
+-- Lo mismo que paginate_type con los filtros de ficha (20261105138000) en un jsonb con los nombres de los parámetros, llamada POR NOMBRE
+-- como lo hace PostgREST. Devuelve además los títulos (ordenados) cuando son pocos: la paridad del precio los compara. Un error de la
+-- llamada no aborta la sonda: vuelve como {error: sqlstate}.
+create function pg_temp.paginate_filters(p_uid uuid, p_q text, p_status text, p_limit int, p_must uuid, f jsonb) returns jsonb
+language plpgsql as $f$
+declare
+  v_at     timestamptz;
+  v_id     uuid;
+  v_ids    uuid[] := '{}';
+  v_pages  int := 0;
+  v_n      int;
+  v_sorted boolean := true;
+  v_prev_at timestamptz;
+  v_prev_id uuid;
+  r        record;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    loop
+      v_n := 0;
+      for r in select * from public.search_dealer_vehicles(
+          p_q => p_q, p_status => p_status, p_after_created_at => v_at, p_after_id => v_id, p_limit => p_limit,
+          p_type => f ->> 'p_type', p_brands => pg_temp.jarr(f, 'p_brands'), p_models => pg_temp.jarr(f, 'p_models'),
+          p_year_min => (f ->> 'p_year_min')::integer, p_year_max => (f ->> 'p_year_max')::integer,
+          p_mileage_min => (f ->> 'p_mileage_min')::integer, p_mileage_max => (f ->> 'p_mileage_max')::integer,
+          p_price_min => (f ->> 'p_price_min')::numeric, p_price_max => (f ->> 'p_price_max')::numeric,
+          p_price_condition => f ->> 'p_price_condition', p_dealers => pg_temp.jarr(f, 'p_dealers'),
+          p_locations => pg_temp.jarr(f, 'p_locations'), p_colors => pg_temp.jarr(f, 'p_colors')) loop
+        v_n := v_n + 1;
+        v_ids := v_ids || r.id;
+        if v_prev_at is not null and not (r.created_at, r.id) < (v_prev_at, v_prev_id) then
+          v_sorted := false;
+        end if;
+        v_prev_at := r.created_at;
+        v_prev_id := r.id;
+        v_at := (r.created_at::text)::timestamptz;
+        v_id := r.id;
+      end loop;
+      v_pages := v_pages + 1;
+      exit when v_n = 0 or v_pages > 400;
+    end loop;
+  exception when others then
+    execute 'reset role';
+    perform set_config('request.jwt.claims', '', true);
+    return jsonb_build_object('error', sqlstate);
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return jsonb_build_object(
+    'rows', cardinality(v_ids),
+    'distinct', (select count(distinct x) from unnest(v_ids) x),
+    'pages', v_pages,
+    'strictlyOrdered', v_sorted,
+    'includesLast', coalesce(p_must = any (v_ids), false),
+    'titles', case when cardinality(v_ids) <= 30
+                   then (select coalesce(jsonb_agg(d.title order by d.title), '[]'::jsonb) from public.dealer_vehicles d where d.id = any (v_ids))
+              end);
+end
+$f$;
+
+-- dealer_filter_facets() como un autenticado: qué valores trae, comparados con los DISTINCT de la tabla (leídos como postgres).
+create function pg_temp.facets_as(p_uid uuid) returns jsonb
+language plpgsql as $f$
+declare
+  f record;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    select * into f from public.dealer_filter_facets();
+  exception when others then
+    execute 'reset role';
+    perform set_config('request.jwt.claims', '', true);
+    return jsonb_build_object('error', sqlstate);
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return jsonb_build_object(
+    'brandsAreTheDistinct',    f.brands    = (select array_agg(distinct brand order by brand) from public.dealer_vehicles where brand is not null),
+    'modelsAreTheDistinct',    f.models    = (select array_agg(distinct model order by model) from public.dealer_vehicles where model is not null),
+    'dealersAreTheDistinct',   f.dealers   = (select array_agg(distinct dealer_name order by dealer_name) from public.dealer_vehicles where dealer_name is not null),
+    'locationsAreTheDistinct', f.locations = (select array_agg(distinct dealer_location order by dealer_location) from public.dealer_vehicles where dealer_location is not null),
+    'colorsAreTheDistinct',    f.colors    = (select array_agg(distinct color order by color) from public.dealer_vehicles where color is not null),
+    'noNulls', array_position(f.brands, null) is null and array_position(f.models, null) is null and array_position(f.dealers, null) is null
+               and array_position(f.locations, null) is null and array_position(f.colors, null) is null,
+    'hasOldestBrand', 'Sonda Lada' = any (f.brands),
+    'hasOldestColor', 'Sonda burdeos' = any (f.colors),
+    'hasRareBrand', 'Sonda Rara' = any (f.brands),
+    'hasArchivedOnlyColor', 'Sonda solo archivada' = any (f.colors),
+    'hasLocationWithComma', 'Sonda Houston, TX' = any (f.locations),
+    'colors', to_jsonb(f.colors));
+end
+$f$;
+
 do $sonda$
 declare
   v_owner  uuid;
@@ -308,6 +860,7 @@ declare
   v_fp     uuid := gen_random_uuid();   -- la del trigger de la fecha
   v_fpu    uuid := gen_random_uuid();   -- la del trigger de la fecha, con sólo precio usado
   v_oldest uuid := gen_random_uuid();
+  v_lada   uuid := gen_random_uuid();   -- la más vieja de todas, con una marca y un color que sólo tiene ella (las facetas)
   v_p1     constant uuid := gen_random_uuid();
   v_p2     constant uuid := gen_random_uuid();
   v_p3     constant uuid := gen_random_uuid();
@@ -550,11 +1103,19 @@ begin
   -- 1005 fichas con empates de created_at (de a tres) para ejercitar el desempate por id; 5 archivadas (i múltiplo de 200).
   -- vehicle_type: 'moto' cada 50 (20 fichas: 15 activas y 5 archivadas), 'hybrid' en i % 100 = 7 (10, todas activas), 'usa_chile' cada
   -- 331 (3) y el resto 'auto' (el DEFAULT). Los cuatro tipos con conteos conocidos y distintos; ninguno coincide con las archivadas de más.
-  insert into public.dealer_vehicles (id, title, brand, model, vin, dealer_name, vehicle_type, is_active, created_by, created_at)
+  -- Los campos de los filtros de ficha (20261105138000), con valores que sólo tienen estas filas: año 2000-2019 (nunca NULL), millas con
+  -- NULL cada 7, color de tres (NULL cada 11), ubicación de tres con coma, precio nuevo (NULL cada 5) y usado (sólo cada 4).
+  insert into public.dealer_vehicles (id, title, brand, model, vin, dealer_name, year, mileage_mi, color, dealer_location,
+                                      dealer_price_new_usd, dealer_price_used_usd, vehicle_type, is_active, created_by, created_at)
   select case when i = 1 then v_oldest else gen_random_uuid() end,
          'Sonda ' || (array['Toyota', 'Honda', 'Mazda', 'Ford'])[1 + i % 4] || ' ' || i,
          (array['Toyota', 'Honda', 'Mazda', 'Ford'])[1 + i % 4], 'Modelo ' || i % 17,
          'SONDAVIN' || lpad(i::text, 9, '0'), 'Dealer ' || i % 9,
+         2000 + i % 20, case when i % 7 = 0 then null else (i * 37) % 200000 end,
+         case when i % 11 = 0 then null else (array['Sonda rojo', 'Sonda azul', 'Sonda gris'])[1 + i % 3] end,
+         (array['Sonda Miami, FL', 'Sonda Houston, TX', 'Sonda Orlando, FL'])[1 + (i / 3) % 3],
+         case when i % 5 = 0 then null else 10000 + (i * 13) % 90000 end,
+         case when i % 4 = 0 then 5000 + (i * 7) % 40000 end,
          case when i % 50 = 0 then 'moto' when i % 100 = 7 then 'hybrid' when i % 331 = 0 then 'usa_chile' else 'auto' end,
          i % 200 <> 0, v_owner,
          timestamptz '2020-01-01 00:00:00+00' + ((i / 3) || ' seconds')::interval + ((i / 3) || ' microseconds')::interval
@@ -662,6 +1223,8 @@ begin
   perform pg_temp.rec('cases', 'search/omittedTypeStillWorks', pg_temp.run('authenticated', v_adv,
     'select count(*) from public.search_dealer_vehicles(null, ''active'', null, null, 12)', false, true));
 
+${filterSection}
+
   insert into _sonda_dc (payload) values (jsonb_build_object(
     'rls', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _dc_r where kind = 'rls'),
     'storage', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _dc_r where kind = 'storage'),
@@ -672,7 +1235,7 @@ begin
                     from unnest(array['idx_dealer_vehicles_active_order', 'idx_dealer_vehicles_archived_order',
                                       'idx_dealer_vehicles_search_active', 'idx_dealer_vehicles_search_archived',
                                       'idx_dealer_vehicle_images_vehicle', 'idx_dealer_vehicle_images_path',
-                                      'quotes_dealer_vehicle_idx']) n),
+                                      'quotes_dealer_vehicle_idx', ${FILTER_INDEX_LIST}]) n),
       'bucket', (select jsonb_build_object('public', b.public, 'fileSizeLimit', b.file_size_limit,
                                            'allowedMimeTypes', to_jsonb(b.allowed_mime_types))
                    from storage.buckets b where b.id = 'dealer'),
@@ -682,12 +1245,17 @@ begin
       -- La firma de seis argumentos (p_type). to_regprocedure da NULL si no existe (en vez de abortar la sonda): has_function_privilege
       -- con un oid NULL devuelve NULL y el test lo ve rojo.
       'searchFnExecute', jsonb_build_object(
-        'authenticated', has_function_privilege('authenticated', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)')::oid, 'execute'),
-        'anon', has_function_privilege('anon', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)')::oid, 'execute')),
-      -- Una sola función con ese nombre (dos sobrecargas confunden a PostgREST) y la de cinco argumentos ya no existe.
+        'authenticated', has_function_privilege('authenticated', to_regprocedure('${SEARCH_SIG}')::oid, 'execute'),
+        'anon', has_function_privilege('anon', to_regprocedure('${SEARCH_SIG}')::oid, 'execute')),
+      -- Una sola función con ese nombre (dos sobrecargas confunden a PostgREST): ni la de cinco argumentos ni la de seis existen.
       'searchFnOverloads', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_dealer_vehicles'),
       'searchFnFiveArgsExists', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)') is not null,
-      'searchFnPublicExecute', has_function_privilege('public', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)')::oid, 'execute'),
+      'searchFnSixArgsExists', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)') is not null,
+      'searchFnPublicExecute', has_function_privilege('public', to_regprocedure('${SEARCH_SIG}')::oid, 'execute'),
+      'facetsExecute', jsonb_build_object(
+        'authenticated', has_function_privilege('authenticated', to_regprocedure('public.dealer_filter_facets()')::oid, 'execute'),
+        'anon', has_function_privilege('anon', to_regprocedure('public.dealer_filter_facets()')::oid, 'execute'),
+        'public', has_function_privilege('public', to_regprocedure('public.dealer_filter_facets()')::oid, 'execute')),
       'tableAnonPrivileges', (select jsonb_object_agg(t || '/' || p, has_table_privilege('anon', 'public.' || t, p))
                                 from unnest(array['dealer_vehicles', 'dealer_vehicle_images']) t,
                                      unnest(array['select', 'insert', 'update', 'delete']) p),

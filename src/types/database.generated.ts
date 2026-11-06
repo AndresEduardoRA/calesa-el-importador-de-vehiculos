@@ -11156,6 +11156,16 @@ export type Database = {
           total_count: number
         }[]
       }
+      dealer_filter_facets: {
+        Args: never
+        Returns: {
+          brands: string[]
+          colors: string[]
+          dealers: string[]
+          locations: string[]
+          models: string[]
+        }[]
+      }
       delete_chat_message: {
         Args: { p_message_id: string }
         Returns: undefined
@@ -11901,10 +11911,22 @@ export type Database = {
         Args: {
           p_after_created_at?: string
           p_after_id?: string
+          p_brands?: string[]
+          p_colors?: string[]
+          p_dealers?: string[]
           p_limit?: number
+          p_locations?: string[]
+          p_mileage_max?: number
+          p_mileage_min?: number
+          p_models?: string[]
+          p_price_condition?: string
+          p_price_max?: number
+          p_price_min?: number
           p_q?: string
           p_status?: string
           p_type?: string
+          p_year_max?: number
+          p_year_min?: number
         }
         Returns: {
           brand: string
