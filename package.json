@@ -17,7 +17,7 @@
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "NEXT_DIST_DIR=.next-e2e next build && E2E_PROD=1 playwright test",
+    "test:e2e": "node scripts/test-e2e.mjs",
     "test:e2e:dev": "playwright test",
     "preinstall": "only-allow pnpm",
     "gen:types": "supabase gen types typescript --db-url \"postgresql://postgres:postgres@127.0.0.1:54342/postgres\" --schema public > src/types/database.generated.ts.tmp && (echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.'; cat src/types/database.generated.ts.tmp) > src/types/database.generated.ts && rm -f src/types/database.generated.ts.tmp && prettier --write src/types/database.generated.ts",

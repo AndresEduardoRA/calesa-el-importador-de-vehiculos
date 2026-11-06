@@ -55,7 +55,10 @@ typecheck están en verde.
     por el servidor saturado y escondía dos bugs que sólo existen compilados
     (`docs/DECISIONES.md`, 2026-10-05); `pnpm test:e2e:dev` la corre igual
     sobre dev, para depurar. Sin reintentos: no se suben tiempos de espera ni
-    se marca nada como flaky. Si se corta a mano, el `next-server` del 3210
+    se marca nada como flaky. **Filtrar por spec**: `pnpm test:e2e e2e/x.spec.ts
+e2e/y.spec.ts` (con o sin `--` antes; `scripts/test-e2e.mjs` quita el `--`
+    que pnpm agrega, y sin él Playwright ignora los filtros y corre toda la
+    suite). Sigue compilando una vez antes de correr. Si se corta a mano, el `next-server` del 3210
     puede quedar vivo: bajarlo por su PID exacto (ver abajo). Primera vez: `npx playwright install chromium`. No hay
     baseline que regenerar; `e2e/fixtures/db.ts` siembra y limpia sus propios
     datos de prueba por `psql` dentro del contenedor de la base.
