@@ -111,7 +111,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > políticas de storage; borrar el bucket **por la API**, no por SQL; las dos funciones de la pareja vuelven al cuerpo de `20261104120000` y el refcount al
 > de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
 
-> **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
+> **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas y va AL FINAL de toda la tanda; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
 > `20261105140000_bloqueo_api.sql` — un usuario con `profiles.is_blocked` deja de escribir y de leer por PostgREST y por Storage, salvo su propia fila de
 > `profiles` y el catálogo de venta (China, Oficina, dealer: ocho tablas y los buckets `catalog`, `catalog-files` y `office`). Crea `public.caller_is_blocked()`,
 > **170 políticas RESTRICTIVE** `TO authenticated` (166 en 124 tablas de `public` y 4 en `storage.objects`) y redefine **10 RPC** `SECURITY DEFINER`
@@ -120,14 +120,77 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > `web_expire_stale_requests`, `trash_purge_due` y `trash_storage_gc_dispatch`. **No toca `get_my_role()`, ni reescribe ninguna política existente.** Un dueño,
 > admin o asesor activo y `anon` no cambian en nada (medido celda por celda).
 >
-> **Orden y dependencias.** No depende de ninguna otra migración de esta guía (sólo de que las tablas y las 10 RPC existan: están desde antes del aplastado) ni
-> de código. Con el código viejo funciona igual: ninguna pantalla deja entrar a un bloqueado. **Conviene** que el código con el arreglo de
-> `src/features/vehiculos/lib/update-failure.ts` (`diagnoseZeroRows` mira el bloqueo antes de decir «papelera») vaya antes o junto: sin él, a un bloqueado que intenta
-> guardar un vehículo se le diría «está en la papelera» en vez de «tu cuenta está bloqueada». No cambia nada para un activo.
+> **Orden y dependencias (B2): va AL FINAL de toda la tanda, después de `20261008100000_vehicle_notes.sql` y `20261008120000_chaperia.sql`.** Lleva candado en 124 tablas de
+> `public`, y **41 de ellas no existen en producción** hasta aplicar la tanda (producción está en `20260922120000`): todas las `part_*`, `china_*` y `flow_*`, `vehicle_transport`,
+> `vehicle_state_allowed_roles`, `vehicle_state_transition_allowed_roles`, y tres que salen de las dos migraciones de `20261008…` que **esta guía no lista** (están en
+> [`diseno-chaperia-llegadas-vencimientos.md`](diseno-chaperia-llegadas-vencimientos.md)): `vehicle_notes`, `vehicle_note_documents` y `vehicle_bodywork`. Aplicada antes de tiempo
+> falla con `42P01` y **se revierte entera** (es un solo `BEGIN … COMMIT`): no daña nada, pero hay que repetirla. Tampoco depende de código: con el código viejo funciona igual
+> (ninguna pantalla deja entrar a un bloqueado). **Conviene** que el código con el arreglo de `src/features/vehiculos/lib/update-failure.ts` (`diagnoseZeroRows` mira el bloqueo
+> antes de decir «papelera») vaya antes o junto: sin él, a un bloqueado que intenta guardar un vehículo se le diría «está en la papelera» en vez de «tu cuenta está bloqueada».
+> No cambia nada para un activo.
+>
+> **Pre-vuelo de las tablas (sólo lectura, ANTES; tiene que dar CERO filas).** Una fila es una tabla que la migración bloquea y que producción todavía no tiene: si sale alguna, falta
+> aplicar algo de la tanda y **no se sigue**:
+>
+> ```sql
+> select t as tabla_que_falta from unnest(array[
+>     'app_settings', 'audit_logs', 'chat_conversation_members', 'chat_conversations',
+>     'chat_messages', 'china_commission_rates', 'china_document_types', 'china_quote_units',
+>     'china_unit_documents', 'china_unit_state_allowed_roles', 'china_unit_state_history', 'china_unit_state_requirements',
+>     'china_unit_state_transitions', 'china_unit_states', 'china_unit_transport', 'china_units',
+>     'contact_categories', 'contact_companies', 'contact_company_categories', 'contact_people',
+>     'contact_person_categories', 'customs_declaration_vehicles', 'customs_declarations', 'document_types',
+>     'event_recipients', 'events', 'expense_categories', 'flow_settings',
+>     'flow_transport_carriers', 'flow_transport_ports', 'follow_ups', 'help_link_hidden',
+>     'help_links', 'lead_advisors', 'lead_favorites', 'lead_origins',
+>     'lead_phones', 'lead_portal_access', 'lead_strikethroughs', 'lead_tag_assignments',
+>     'lead_tags', 'leads', 'notifications', 'opportunities',
+>     'opportunity_state_history', 'part_box_sizes', 'part_conditions', 'part_document_types',
+>     'part_item_documents', 'part_item_notes', 'part_item_state_history', 'part_items',
+>     'part_logistics_brackets', 'part_origin_countries', 'part_project_payments', 'part_projects',
+>     'part_purchases', 'part_quote_lines', 'part_quote_settings', 'part_quotes',
+>     'part_state_allowed_roles', 'part_state_requirements', 'part_state_transitions', 'part_states',
+>     'part_transport_modes', 'part_type_box_rates', 'part_types', 'permissions',
+>     'pipeline_stages', 'pipeline_transitions', 'pipelines', 'ports',
+>     'profiles', 'push_subscriptions', 'quote_attachments', 'quote_card_template_versions',
+>     'quote_comments', 'quote_depreciation_factors', 'quote_favorites', 'quote_formula_versions',
+>     'quote_invoices', 'quote_reports', 'quote_revisions', 'quotes',
+>     'role_permissions', 'roles', 'sales', 'share_templates',
+>     'shipment_vehicles', 'shipments', 'tasks', 'tax_ice_brackets',
+>     'tax_vehicle_types', 'transport_rates', 'transport_routes', 'trash_batches',
+>     'user_roles', 'vehicle_bodywork', 'vehicle_documents', 'vehicle_expenses',
+>     'vehicle_follow_ups', 'vehicle_interests', 'vehicle_leads', 'vehicle_note_documents',
+>     'vehicle_notes', 'vehicle_payments', 'vehicle_reservations', 'vehicle_state_allowed_roles',
+>     'vehicle_state_history', 'vehicle_state_requirements', 'vehicle_state_transition_allowed_roles', 'vehicle_state_transitions',
+>     'vehicle_states', 'vehicle_transport', 'vehicles', 'visited_items',
+>     'web_advisor_queue', 'web_article_categories', 'web_articles', 'web_contact_requests',
+>     'web_events', 'web_faqs', 'web_settings', 'web_testimonials'
+> ]) as t where to_regclass('public.' || t) is null;
+> -- esperado: 0 filas
+> ```
 >
 > **Cómo se aplica.** Un solo `BEGIN … COMMIT` con `SET LOCAL lock_timeout = '5s'`, **idempotente** (`DROP POLICY IF EXISTS` + `CREATE POLICY`, y
 > `CREATE OR REPLACE FUNCTION`: se puede volver a correr). `CREATE POLICY` toma **ACCESS EXCLUSIVE** sobre cada tabla hasta el `COMMIT` (125 tablas): aplicarla en un
 > momento tranquilo. Si una transacción larga tiene una tabla, salta el `lock_timeout` y **la migración se revierte entera**; se reintenta.
+>
+> **El `lock_timeout` de 5 s acota CADA espera, no el total (I4).** La migración toma los locks de a uno y los retiene hasta el `COMMIT`, y `storage.objects` va **al final**,
+> cuando ya tiene las 124 tablas: cada espera de casi 5 s ocurre con todas las anteriores cerradas para todos (medido: `CREATE POLICY` toma `AccessExclusiveLock`, y
+> `DROP POLICY IF EXISTS` también), y los pedidos nuevos a la tabla esperada se encolan detrás del lock pendiente. Lo normal es que tarde milisegundos. Para que lo peor tenga tope:
+>
+> ```sql
+> -- 1. JUSTO ANTES (sólo lectura): ninguna transacción de más de 2 s abierta. Si sale alguna, esperá o resolvela; no apliques encima.
+> select pid, now() - xact_start as abierta_hace, state, left(query, 80) as consulta
+>   from pg_stat_activity
+>  where datname = current_database() and pid <> pg_backend_pid() and xact_start < now() - interval '2 s'
+>  order by xact_start;
+> -- esperado: 0 filas
+> show server_version_num;
+> -- 2. Si dice 170000 o más (PG17), en la MISMA sesión y ANTES de correr el archivo, un tope para toda la transacción (`transaction_timeout`
+> --    existe sólo desde PG17; en una versión anterior el comando falla y no se pone):
+> set transaction_timeout = '30s';
+> ```
+>
+> Si salta el `transaction_timeout`, la transacción se revierte entera, igual que con el `lock_timeout`; se reintenta en otro momento.
 >
 > **Pre-vuelo (sólo lectura, ANTES).** Las diez RPC tienen que tener el cuerpo que la migración copia (si no coincide, producción tiene otro cuerpo: no sigas, la
 > migración lo pisaría). Los `md5` de `prosrc` de la base local son:
@@ -151,6 +214,9 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > --   web_purge_old_events                  34a3a7bbe7bae74189ee7a0115a48a1c
 > select role, count(*) filter (where is_blocked) as bloqueados, count(*) as total from public.profiles group by role order by role;
 > -- informativo: cuántos bloqueados hay hoy por rol (a ésos se les cierra la API)
+> select count(*) as usuarios_de_auth_sin_perfil from auth.users u where not exists (select 1 from public.profiles p where p.id = u.id);
+> -- esperado: 0 (m4). La RLS cuenta como BLOQUEADO a quien no tiene fila en `profiles`: un usuario de Auth sin perfil perdería TODO lo que lee. En local hay 0 y el
+> -- trigger `handle_new_user` crea la fila; en producción no está comprobado. Si sale alguno, creale el perfil ANTES o ese usuario queda sin acceso.
 > ```
 >
 > **Comprobación de sólo lectura, antes y después** (la misma consulta):
@@ -191,17 +257,145 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > listas vacías y 42501 al escribir; `/bloqueado` se muestra (lee su fila de `profiles`). **Si una consulta de un activo se vuelve lenta o da `500` a los 8 s**, es el
 > candado: la forma `(SELECT caller_is_blocked())::integer <> 1` es la medida, no la cambies por un `NOT …` (ver `DECISIONES.md`).
 >
-> **Rollback.** Generar y correr los `DROP POLICY`, y después soltar el ayudante (las políticas lo nombran: va al final). Las 10 RPC pueden quedarse (para un no
-> bloqueado la línea de la guarda es transparente) o volver al cuerpo de antes (el mismo `CREATE OR REPLACE` sin la línea `PERFORM public.assert_not_blocked();`):
+> **Rollback (I5): dentro de una transacción con `lock_timeout`, y con `20261105150000` revertida ANTES.** Un `DROP POLICY` que espera detrás de una transacción larga encola sin
+> tope a todo lo que pida esa tabla, así que el rollback también va en `BEGIN … COMMIT` con `SET LOCAL lock_timeout`. Si ya se aplicó `20261105150000` (abajo), **se revierte primero**:
+> sus funciones llaman a `caller_is_blocked()`, y soltarlo antes las rompería en la primera llamada. Las diez RPC pueden quedarse (para un no bloqueado la línea de la guarda es
+> transparente) o volver al cuerpo de antes: **nueve vuelven EXACTAS** con el mismo `CREATE OR REPLACE` sin la línea `PERFORM public.assert_not_blocked();` (los `md5` de arriba);
+> **`trash_storage_gc_dispatch` NO**: la migración le sumó un bloque `BEGIN … EXCEPTION` interno para que el guardia quedara antes del handler, y quitar la línea deja ESE cuerpo (`md5`
+> `b85d4515af8063d415677b6eba73c214`, no el original `29d49be4c20c41818f1323ab9c16ba3c`). Para volver al byte exacto, este es su cuerpo de antes, el de
+> `supabase/migrations/20261007120000_esquema.sql:24196-24232` (la 24233 es un blanco):
 >
 > ```sql
+> CREATE OR REPLACE FUNCTION public.trash_storage_gc_dispatch() RETURNS void
+>     LANGUAGE plpgsql SECURITY DEFINER
+>     SET search_path TO 'public'
+>     AS $$
+> declare
+>   v_url     text;
+>   v_secret  text;
+>   v_pending integer;
+> begin
+>   select count(*) into v_pending from public.storage_gc_queue;
+>   if v_pending = 0 then
+>     return;
+>   end if;
+>
+>   select decrypted_secret into v_url
+>     from vault.decrypted_secrets where name = 'trash_storage_gc_url';
+>   select decrypted_secret into v_secret
+>     from vault.decrypted_secrets where name = 'trash_storage_gc_secret';
+>
+>   if v_url is null or v_secret is null then
+>     raise warning 'trash_storage_gc_dispatch: faltan los secretos de vault (trash_storage_gc_url / trash_storage_gc_secret). % objeto(s) esperando en storage_gc_queue.', v_pending;
+>     return;
+>   end if;
+>
+>   perform net.http_post(
+>     v_url,
+>     '{}'::jsonb,
+>     '{}'::jsonb,
+>     jsonb_build_object('Content-type', 'application/json',
+>                        'Authorization', 'Bearer ' || v_secret),
+>     10000
+>   );
+> exception
+>   when others then
+>     raise warning 'trash_storage_gc_dispatch: %', sqlerrm;
+> end;
+> $$;
+> ```
+>
+> ```sql
+> BEGIN;
+> SET LOCAL lock_timeout = '5s';
+> -- 1. los candados: correr lo que devuelve este SELECT (copiar las filas y pegarlas acá, dentro de la transacción):
 > select format('DROP POLICY %I ON %I.%I;', policyname, schemaname, tablename) from pg_policies
 >  where policyname like '%: no bloqueado%' or policyname like 'no\_bloqueado\_%';
-> -- correr lo que devuelve, y después:
+> -- 2. (opcional) el CREATE OR REPLACE de arriba, con el cuerpo original de trash_storage_gc_dispatch
+> -- 3. el ayudante, AL FINAL (las políticas lo nombran):
 > DROP FUNCTION public.caller_is_blocked();
+> COMMIT;
+> -- verificar: el conteo de candados de «Comprobación de sólo lectura» da 0.
 > ```
 >
 > Detalle, la comparación de las tres formas y la medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-05.
+
+> **⚠ Las lecturas DEFINER de un bloqueado y el cierre de sesiones (2026-11-05): una migración nueva, DESPUÉS de `20261105140000`, que no bloquea ninguna tabla.**
+> `20261105150000_bloqueo_api_lecturas.sql` — redefine **14 funciones** `SECURITY DEFINER` con `CREATE OR REPLACE` (mismo cuerpo, firma, `search_path`, volatilidad y ACL; `diff` de
+> `pg_get_functiondef`: sólo las líneas de la guarda): las **trece de lectura** (`get_lead_phone`, `get_lead_phones`, `get_vehicle_margin`, `get_vehicle_estimate`,
+> `vehicle_reservation_summary`, `vehicle_waits`, `vehicle_wait_status`, `china_unit_waits`, `china_unit_wait_status`, `_vehicle_customs_fact`, `_vehicle_parts_wait`,
+> `_vehicle_bodywork_fact`, `storage_object_refcount`) devuelven NULL, `false` o cero filas a un bloqueado (nunca levantan: `leads_safe` llama a `get_lead_phone` por fila) y lo de
+> siempre a un activo; y **`set_user_blocked(…, true)` borra las `auth.sessions` del usuario** (el refresh token cae por CASCADE). No hay ban en Auth: el bloqueado vuelve a entrar y ve
+> `/bloqueado`; desbloquear no toca sesiones; el JWT que ya tenga vale hasta su vencimiento (3600 s), con la API cerrada por los candados. Un solo `BEGIN … COMMIT`, **idempotente**, sin
+> `lock_timeout` (no toma locks de tabla). Una dependencia dura: **llama a `caller_is_blocked()`**, así que va después de `20261105140000`.
+>
+> **Pre-vuelo (sólo lectura, ANTES; los dos primeros son OBLIGATORIOS).**
+>
+> ```sql
+> -- 1. ¿puede el dueño de set_user_blocked borrar sesiones? (no se pudo comprobar en Supabase alojado: en local es true/true/true/postgres)
+> select has_table_privilege('postgres', 'auth.sessions', 'DELETE') as borra_sesiones,
+>        has_table_privilege('postgres', 'auth.refresh_tokens', 'DELETE') as borra_refresh_tokens,
+>        (select rolbypassrls from pg_roles where rolname = 'postgres') as postgres_salta_rls,
+>        (select pg_get_userbyid(proowner) from pg_proc where oid = 'public.set_user_blocked(uuid, boolean, text)'::regprocedure) as dueño_de_la_funcion;
+> -- esperado: true | true | true | postgres. Si algún valor da false o el dueño no es postgres, NO sigas con esta migración: sin el permiso,
+> -- `set_user_blocked(…, true)` fallaría ENTERO con 42501 y no se podría bloquear a nadie. El plan B es cerrar las sesiones con la API admin de
+> -- GoTrue desde `setUserBlocked` (`src/features/configuracion/actions/equipo-actions.ts:84`), no esta migración.
+> -- 2. las catorce con el cuerpo que la migración copia (si no coincide, producción tiene otro cuerpo: no sigas, la migración lo pisaría):
+> select proname, md5(prosrc) from pg_proc
+>  where pronamespace = 'public'::regnamespace and proname in ('get_lead_phone', 'get_lead_phones', 'get_vehicle_margin', 'get_vehicle_estimate', 'vehicle_reservation_summary', 'vehicle_waits', 'vehicle_wait_status', 'china_unit_waits', 'china_unit_wait_status', '_vehicle_customs_fact', '_vehicle_parts_wait', '_vehicle_bodywork_fact', 'storage_object_refcount', 'set_user_blocked')
+>  order by proname;
+> -- esperado ANTES (los de la base local):
+> --   _vehicle_bodywork_fact         7fd030ef7bf3c68ab3b22b0b7d24a606
+> --   _vehicle_customs_fact          13f5122cdf55fdecceb06feea0c54a98
+> --   _vehicle_parts_wait            001d235c93aab4a94b8d31ee5841cf62
+> --   china_unit_wait_status         a6d709c14379e3e0d513b9604ccafceb
+> --   china_unit_waits               ab55ae2624e6a9b44d8ce70f32895031
+> --   get_lead_phone                 ebbfe1a23ee504a201810702ac8123a2
+> --   get_lead_phones                bfc0e38bdf7b4415f9eda545cf4bb03f
+> --   get_vehicle_estimate           5993d981eae773b751214a7b0ffe7db6
+> --   get_vehicle_margin             8957fcded57914f9126174de2c65871b
+> --   set_user_blocked               f8f07a56bacf36cf10b4045e96a32cb3
+> --   storage_object_refcount        3b72ba57d99939c15f226bd148752237
+> --   vehicle_reservation_summary    83e85f3429f51b6c9fbe7dc9aaad6423
+> --   vehicle_wait_status            f0ecfa6015b71d9d3b9d9551685cd58c
+> --   vehicle_waits                  4b43301fb3bca2992d4628780ccb02cd
+> -- 3. que 20261105140000 esté aplicada: tiene que devolver una fila
+> select proname from pg_proc where pronamespace = 'public'::regnamespace and proname = 'caller_is_blocked';
+> ```
+>
+> **Comprobación de sólo lectura, DESPUÉS** (la misma consulta del punto 2, y un conteo):
+>
+> ```sql
+> -- los md5 de DESPUÉS:
+> --   _vehicle_bodywork_fact         c432389e4bb5f325a357859ecfc8eee2
+> --   _vehicle_customs_fact          25c6b365470fe6fcf0aadfaea8589942
+> --   _vehicle_parts_wait            5429000438d9aee668090eaa44932165
+> --   china_unit_wait_status         dc9670305e8e0e277202c30929bc6598
+> --   china_unit_waits               3ed2454894de190e89e3613133db6c54
+> --   get_lead_phone                 4f8bc013aa97eb03ab828c86f5eecb16
+> --   get_lead_phones                eebf796d52c20523df248b9c77a9e794
+> --   get_vehicle_estimate           3ffa2bfe4b6a2197a8ab6c8b6739bb9f
+> --   get_vehicle_margin             b85c0b7c854986368d21185f4bceee83
+> --   set_user_blocked               a9d0e3301bc56b817536e5b9fe10d013
+> --   storage_object_refcount        198b3b913a6dc56fd86cc0f157fac935
+> --   vehicle_reservation_summary    a47eaa6d7f56f11decd2342baa15da15
+> --   vehicle_wait_status            07903a6def8582fc121c7077b8c34cd0
+> --   vehicle_waits                  51289f2c244361925a34646e0f7c4698
+> select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'caller_is_blocked' and proname <> 'caller_is_blocked';
+> -- esperado ANTES: 0   ·   DESPUÉS: 13
+> ```
+>
+> **Qué mirar después.** Con una sesión de un activo, la lista de leads y la ficha (`/leads`, `/leads/<id>`, el teléfono completo en los suyos), la cadena de Logística y la ficha de un
+> vehículo responden como antes; **medido a 50.000 leads y 50.000 vehículos** (`scripts/medicion-bloqueo-lecturas.sql`), la lista y el contador de `leads_safe`, la cadena y el panel de
+> operaciones quedan igual (×0,9 a ×1,07), y proyectar el teléfono de TODO el ámbito cuesta ~17 µs por fila más (1,75 → 2,62 s a 50.000), algo que ninguna pantalla hace. Con una sesión de
+> un bloqueado, `get_lead_phone` da `null` y las listas dan vacío; **al bloquear a alguien (en producción, con un usuario de prueba, y desbloquearlo)** `select count(*) from auth.sessions
+where user_id = '<id>'` pasa de ≥ 1 a 0, y el usuario puede volver a iniciar sesión y ve `/bloqueado`.
+>
+> **Rollback.** Los 14 `CREATE OR REPLACE` sin la guarda (cada función está entera en la migración: quitar la línea `IF auth.uid() IS NOT NULL AND public.caller_is_blocked() …` o el
+> `AND (auth.uid() IS NULL OR …)`; `vehicle_reservation_summary` vuelve a su `select jsonb_build_object(…) from … where …`; `set_user_blocked` sin el `if p_blocked then delete from auth.sessions … end if;`).
+> Los `md5` de ANTES de arriba son los de ese estado. Para un activo la guarda es transparente: se puede dejar. **Va ANTES del rollback de `20261105140000`**, no después.
+>
+> Detalle, la medición y qué no se cerró: [`DECISIONES.md`](DECISIONES.md), 2026-11-05 («Bloquear cierra las sesiones…»); `PLAN.md`.
 
 > **⚠ El bloqueo en el catálogo China y Oficina (2026-11-05): una migración nueva, que NO depende de código ni de ninguna otra de esta guía.**
 > `20261105130000_catalogo_bloqueo.sql` — 18 `ALTER POLICY` que suman la condición de dealer,

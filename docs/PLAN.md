@@ -96,10 +96,29 @@ escriben sin llamar a `assert_not_blocked()` (se saltan la RLS) y **171** de lec
   `catalog-files` y `office`. Las sondas de China y dealer afirman que lee, la Red 3 de `trash-policies` prohíbe toda RESTRICTIVE en las imágenes, y un candado de lectura
   en `dealer_vehicles` le quita el índice trigram a `search_dealer_vehicles`. Su **escritura** ya estaba cerrada (`20261105120000`, `20261105130000`). Cerrarla es medir
   esa búsqueda a 50.000 con el candado y reescribir esas aserciones.
-- **RPC `SECURITY DEFINER` de lectura sin guarda de bloqueo**: `get_lead_phone`, `get_lead_phones`, `get_vehicle_estimate`, `get_vehicle_margin`,
-  `vehicle_reservation_summary`, las de esperas (`vehicle_waits`, `china_unit_waits`…), los `_vehicle_*_fact` y `storage_object_refcount`. `docs/rbac/README.md` las excluyó
-  a propósito («denegar filas, no reventar consultas»; `get_lead_phone(s)` las llama la vista `leads_safe`). Con `leads` cerrada ya no se llega por la vista; sí por llamada
-  directa si el bloqueado conoce un id.
+- **RPC `SECURITY DEFINER` de lectura sin guarda de bloqueo** · **trece cerradas el 2026-11-05** con `20261105150000_bloqueo_api_lecturas.sql`:
+  `get_lead_phone(s)` (un asesor bloqueado sacaba el teléfono completo de sus leads), `get_vehicle_margin` (un admin bloqueado conserva el permiso de margen),
+  `get_vehicle_estimate`, `vehicle_reservation_summary`, las cuatro de esperas, los tres `_vehicle_*` y `storage_object_refcount` devuelven NULL, `false` o cero filas a un
+  bloqueado y lo de siempre a un activo (sin levantar nada: `leads_safe` llama a `get_lead_phone` por fila). **Siguen abiertas, a propósito, y ahora con su motivo en
+  `test/sql-parity/bloqueo-api-definer.ts`** (una DEFINER nueva sin guarda ni decisión hace fallar el test): los **oráculos booleanos sobre un id** (`can_access_*`,
+  `can_see_*_directly`, `can_write_lead`, `is_chat_member`, `is_lead_dormant`…, 22) —un bloqueado que conozca un id sólo aprende que existe y si estaba a su alcance— y las de
+  **rol** (`get_my_role`, `has_permission`, `my_permissions`, `my_effective_permissions`, `my_role_context`, `rbac_*`). Cerrarlos es otra decisión: las políticas RLS los
+  usan como INVOKER, así que no se les puede quitar el EXECUTE.
+- **`get_vehicle_estimate` no acota a los activos**: no llama a ningún `can_*` ni a `has_permission`: cualquier autenticado activo con el id de un vehículo recibe el total de su
+  cotización activa. Anterior a este trabajo; `20261105150000` sólo le sumó la guarda del bloqueo. Acotarla (`can_access_vehicle_logistics`) cambia a los activos.
+- **Bloquear cierra las sesiones, pero el JWT que ya tenga vale hasta su vencimiento** (`jwt_expiry`, 3600 s): `set_user_blocked(…, true)` borra `auth.sessions` (el refresh
+  token cae por CASCADE) y el bloqueado no saca otro; con el que tiene, los candados le dan cero filas. Un ban de Auth lo cerraría del todo, pero perdería la pantalla `/bloqueado`
+  (decisión del dueño, 2026-11-05).
+- **`leads_safe` evalúa `get_lead_phone` por fila y la guarda suma ~17 µs por fila**: medido a 50.000 leads, la lista (50 filas) y el contador no cambian (×1,03 y ×1,07), pero
+  proyectar el teléfono de TODO el ámbito pasa de 1,75 s a 2,62 s (dueño) y de 1,67 s a 2,09 s (asesor). Ninguna pantalla lo hace (todas paginan en 50), así que se aceptó. Lo
+  evitaría calcular el teléfono en la vista con un `CASE` sobre `phone_visible` en vez de llamar a la función por fila: cambia la vista y su orden de columnas.
+- **Realtime: un DELETE llega a todos los suscriptores, un bloqueado incluido, sólo con la PK** (`realtime.apply_rls`: la RLS no filtra DELETE). Vale igual para los activos, en
+  las cuatro tablas publicadas (`chat_messages`, `chat_conversation_members`, `notifications`, `quote_comments`). El INSERT y el UPDATE sí los frena el candado (medido).
+- **`web-testimonials` es un bucket público con política de lectura sólo de admin y dueño**: la URL `/object/public/` la lee cualquiera, también `anon`. Anterior a este trabajo; los
+  otros cinco públicos (`avatars`, `catalog`, `dealer`, `office`, `web-articles`) sí son material de venta. Decidir si pasa a privado.
+- **`next_invoice_number` la ejecuta cualquier activo** y cada llamada avanza el contador: huecos en la numeración de facturas. Anterior; es una de las seis RPC sin guarda de rol (abajo).
+- **Dos triggers BEFORE responden 23514 antes que la RLS** (`china_unit_state_requirements`, `vehicle_note_documents`): a un bloqueado le dan 23514 en vez de 42501. Las dos tablas
+  tienen su candado y no se escribe nada; sólo cambia el código del error.
 - **Seis RPC siguen sin guarda de rol**: `next_invoice_number`, `web_purge_old_events`, `web_anonymize_stale_contact_requests`, `web_expire_stale_requests`,
   `trash_purge_due` y `trash_storage_gc_dispatch` ahora paran a un bloqueado, pero las ejecuta **cualquier autenticado activo** (la ACL las deja a `authenticated`).
   Cerrarlas cambia a los activos: es otra decisión.
