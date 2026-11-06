@@ -165,6 +165,52 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 >
 > Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md) §6.1 y §8.
 
+> **⚠ Precio nuevo y usado en la ficha dealer (2026-11-06, D5): una migración nueva, aditiva, ENTRE `20261105135000` y `20261105140000`; no crea tablas ni toca políticas.**
+> `20261105136000_dealer_precio_nuevo_usado.sql` — `dealer_vehicles` gana `dealer_price_new_usd` y `dealer_price_used_usd` (`numeric(14,2)`, cada una con su CHECK `NULL` o `> 0`) y el
+> `dealer_price_usd` de hoy se copia a `dealer_price_new_usd` (en producción son **0 filas**: dealer no está desplegado). `dealer_vehicles_price_at_chk` pasa a «hay fecha si y sólo si hay algún precio»,
+> `dealer_vehicles_price_date()` y su trigger miran los dos precios, y `search_dealer_vehicles` se recrea con **la misma firma de seis argumentos** (`DROP` + `CREATE`: cambia el `RETURNS TABLE`, que
+> devuelve los dos precios donde devolvía uno) con sus `REVOKE … FROM PUBLIC` / `FROM anon` y el `GRANT` a `authenticated`. `dealer_price_usd` **se queda** (obsoleta, sin lector) y se borra en una
+> migración aparte antes de desplegar (`PLAN.md`). Un solo `BEGIN … COMMIT`; **no se vuelve a correr** (los `ADD COLUMN` / `ADD CONSTRAINT` fallan la segunda vez).
+>
+> **Dónde va.** En el orden de su nombre, después de `20261105135000` (la RPC con `p_type`, que recrea) y **antes** de `20261105140000`: como la del tipo, deja a `20261105140000` y
+> `20261105150000` como **las dos últimas** de la tanda. Ni el bloqueo ni las lecturas DEFINER la leen: `dealer_vehicles` no tiene candado RESTRICTIVE (su RPC perdería los GIN) y la RPC es INVOKER.
+> Producción no tiene nada de la tanda aplicado, así que una versión intermedia no obliga a `db push --include-all`; en una base local que ya aplicó `20261105150000` sí (o `supabase db reset`).
+>
+> **Migración y código viajan juntos.** Código viejo contra la base nueva: la ficha guarda el precio en la columna vieja y queda sin fecha, y la lista no ve precios (la RPC ya no devuelve
+> `dealer_price_usd`). Código nuevo contra la base vieja: la ficha no se puede guardar (columnas que no existen) y la lista no ve precios.
+>
+> **Pre-vuelo (sólo lectura, ANTES):**
+>
+> ```sql
+> select count(*) as columnas_nuevas from information_schema.columns
+>  where table_schema = 'public' and table_name = 'dealer_vehicles' and column_name in ('dealer_price_new_usd', 'dealer_price_used_usd');
+> -- esperado: 0
+> select count(*) as fichas, count(dealer_price_usd) as con_precio from public.dealer_vehicles;
+> -- informativo: cuántas copia el relleno (a 50.000 fichas con 34.890 precios tardó 3,7 s con un lock de la tabla: scripts/medicion-relleno-precio-dealer.sql)
+> ```
+>
+> **Comprobación de sólo lectura, DESPUÉS de aplicarla:**
+>
+> ```sql
+> select count(*) filter (where dealer_price_usd is not null and dealer_price_new_usd is distinct from dealer_price_usd) as mal_copiadas
+>   from public.dealer_vehicles;
+> -- esperado: 0
+> select conname from pg_constraint where conrelid = 'public.dealer_vehicles'::regclass and conname like 'dealer_vehicles_price%' order by 1;
+> -- esperado: dealer_vehicles_price_at_chk, dealer_vehicles_price_chk, dealer_vehicles_price_new_chk, dealer_vehicles_price_used_chk
+> select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_dealer_vehicles';
+> -- esperado: UNA fila, search_dealer_vehicles(text,text,timestamp with time zone,uuid,integer,text)
+> select pg_get_function_result('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)'::regprocedure) like '%dealer_price_used_usd%' as rpc_nueva,
+>        has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)', 'execute') as anon,
+>        has_function_privilege('authenticated', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)', 'execute') as authenticated;
+> -- esperado: rpc_nueva = t, anon = f, authenticated = t
+> ```
+>
+> **Rollback** (en una transacción; primero el código, que sin las columnas no guarda una ficha): el pie de la cabecera de la migración (la RPC con el cuerpo de `20261105135000`, el trigger con el de
+> `20261105120000`, el CHECK de la fecha otra vez sobre `dealer_price_usd` —antes, copiar `dealer_price_new_usd` donde falte y poner en NULL la fecha de las fichas que queden sin precio—, y soltar los dos
+> CHECK y las dos columnas).
+>
+> Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md) §11, D5.
+
 > **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas y va AL FINAL de toda la tanda; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
 > `20261105140000_bloqueo_api.sql` — un usuario con `profiles.is_blocked` deja de escribir y de leer por PostgREST y por Storage, salvo su propia fila de
 > `profiles` y el catálogo de venta (China, Oficina, dealer: ocho tablas y los buckets `catalog`, `catalog-files` y `office`). Crea `public.caller_is_blocked()`,

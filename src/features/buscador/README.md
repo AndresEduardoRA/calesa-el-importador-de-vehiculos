@@ -66,7 +66,7 @@ La quinta sección es **«Catálogo dealer»** y usa la **misma RPC que la lista
 `p_status = 'active'` y `p_limit = 5`, sin cursor, así que sólo salen **fichas activas** (una archivada se encuentra desde
 `/vehiculos`: es un filtro de pantalla, no una frontera) y como máximo cinco. El piso de 3 letras lo imponen el panel, la
 action y la RPC. La fila (`GlobalSearchCatalogDealerRow`) muestra título, marca, modelo, año y portada, y **`global-search.ts`
-descarta del resultado todo lo demás** (la RPC también devuelve el precio sugerido y el dealer, que son legibles por
+descarta del resultado todo lo demás** (la RPC también devuelve los precios sugeridos —nuevo y usado desde `20261105136000`— y el dealer, que son legibles por
 cualquier autenticado pero no los muestra la fila): el resultado de un buscador no es un listado. Enlaza a
 `/vehiculos?origen=dealer&dvid=<id>` (`catalogDealerHref`); la página lee la ficha **por id**, así que el drawer abre aunque
 la ficha no esté en la primera página de la lista — justo lo que el `?cvid=` de China no hace. Si la consulta cae, las

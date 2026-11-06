@@ -16,6 +16,10 @@ Compra dealer USA», dejó esto como **pendiente**: «el catálogo de vehículos
   vehículo** (Moto / Auto Gasolina / USA → Chile / Híbrido: `constants_snapshot.vehicle_type`, la parte anterior) y un
   **precio dealer sugerido** que precarga «Precio del dealer».
 
+**D5 (2026-11-06, decidido por el usuario):** la ficha pasa a tener **dos precios sugeridos, «Precio nuevo» y «Precio usado»**
+(cualquiera puede faltar) con **una sola fecha**; en el cotizador, una ficha con los dos precios hace elegir Nuevo o Usado y la cotización
+recuerda la condición. Diseño, decisiones y lo verificado en el §11, D5; las secciones de abajo llevan la marca **D5** donde cambiaron.
+
 Esto es **diseño**: no hay migración ni código. Todo lo que dice «hoy» se leyó contra `supabase/migrations/` y `src/` el
 2026-11-04, sobre `main` en `f0c1e3fd`. «esquema» es `supabase/migrations/20261007120000_esquema.sql`; «S» es
 `supabase/migrations/20261007120002_storage_y_cron.sql`. El contenedor de la pareja se nombra en pies (20 / 40), como en la
@@ -110,10 +114,10 @@ auth.uid()` (esquema:11084-11089) y `has_permission` lo dice en su comentario (:
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | 1   | **Tabla nueva** `dealer_vehicles` + `dealer_vehicle_images`, no `catalog_vehicles` con una columna de origen: cada lector del hecho 2 tendría que filtrar, y uno que lo olvide publica un dealer en la vitrina China o le crea unidades China.                                                                                                                                                                                                                                         | §1       |
 | 2   | **No es raíz de la papelera.** Archivar (`is_active = false`) la saca de las listas sin romper nada; borrar, sólo sin cotizaciones (FK `RESTRICT`, `23503` traducido). El enlace «Papelera» no se muestra en el origen dealer.                                                                                                                                                                                                                                                         | §1, §9   |
-| 3   | **La ficha:** título obligatorio + marca, modelo, año, versión, millas, VIN, color, dealer, ubicación, enlace, nota; **tipo** (los cuatro de USA, `NOT NULL`, `auto` por defecto); **precio sugerido en USD con su fecha de referencia** (los dos o ninguno; la fecha se pone sola al cambiar el precio y se puede corregir).                                                                                                                                                          | §2       |
+| 3   | **La ficha:** título obligatorio + marca, modelo, año, versión, millas, VIN, color, dealer, ubicación, enlace, nota; **tipo** (los cuatro de USA, `NOT NULL`, `auto` por defecto); **precio sugerido en USD con su fecha de referencia** (los dos o ninguno; la fecha se pone sola al cambiar el precio y se puede corregir). **D5:** dos precios, nuevo y usado (cualquiera puede faltar), con una sola fecha: hay fecha si y sólo si hay algún precio.                               | §2       |
 | 4   | **El vínculo va en `quotes.dealer_vehicle_id`** (FK, CHECK «sólo dealer», índice parcial), no en `constants_snapshot`. Es **columna compartida** de la pareja, en la misma posición en las cuatro listas, y entra por `DealerLinks` → `dealerQuoteRow`.                                                                                                                                                                                                                                | §3       |
-| 5   | **Elegir** escribe vínculo, título y precio (si la ficha tiene) pisando lo escrito a mano, como China; el precio queda con el punto «sugerido» hasta que se toque. **El tipo** se aplica con la regla de la pill en un alta; **al editar no se cambia solo** (repondría documentación y export que un cliente ya vio): un aviso lo ofrece.                                                                                                                                             | §4       |
-| 6   | **Desvincular** sólo borra el vínculo (y con él las fotos); título, precio y tipo quedan.                                                                                                                                                                                                                                                                                                                                                                                              | §4       |
+| 5   | **Elegir** escribe vínculo, título y precio (si la ficha tiene) pisando lo escrito a mano, como China; el precio queda con el punto «sugerido» hasta que se toque. **D5:** con los dos precios el asesor elige Nuevo o Usado y la condición queda en `constants_snapshot.dealer_price_condition`. **El tipo** se aplica con la regla de la pill en un alta; **al editar no se cambia solo** (repondría documentación y export que un cliente ya vio): un aviso lo ofrece.              | §4       |
+| 6   | **Desvincular** sólo borra el vínculo (y con él las fotos y, desde D5, la condición del precio); título, precio y tipo quedan.                                                                                                                                                                                                                                                                                                                                                         | §4       |
 | 7   | **Lo guardado no se mueve:** título, precio y tipo son columnas de la cotización; las fotos se leen en vivo de la ficha, como China, y la FK `RESTRICT` asegura que la ficha no desaparezca.                                                                                                                                                                                                                                                                                           | §3, §5   |
 | 8   | **Ficha archivada vinculada:** carga y se comporta como un inactivo de China (fijada arriba, con ✕ para desvincular) **más** una etiqueta «Archivada»; el vínculo se conserva al guardar y al recotizar; no se ofrece para elegir. El caso «oculta» es idéntico al de China (rótulo, vínculo conservado), hoy inalcanzable.                                                                                                                                                            | §4       |
 | 9   | **Montar el cotizador nunca aplica la ficha:** sólo la lee para el botón. «Cotizar» desde la ficha pasa id, título, precio y tipo por la URL; «Cotizar de nuevo» (tarjeta, drawer y drawer del lead) lleva el vínculo. Un id viejo da `23503` y sale traducido.                                                                                                                                                                                                                        | §4       |
@@ -135,6 +139,10 @@ envejece. **Las tres están respondidas (2026-11-04)**: P1 no, P2 sólo dueño y
 ---
 
 ## 1. Modelo de datos
+
+> **D5 (2026-11-06):** el SQL de abajo es el de D1 tal como se aplicó. `20261105136000_dealer_precio_nuevo_usado.sql` suma
+> `dealer_price_new_usd` y `dealer_price_used_usd`, rellena la primera desde `dealer_price_usd` (que queda obsoleta), ata la fecha a los
+> dos precios y recrea `search_dealer_vehicles` con los dos en el `RETURNS TABLE` (§11, D5).
 
 **Una sola migración** (`20261105120000_catalogo_dealer.sql`, la fecha es la del día que se escriba) con un único
 `BEGIN … COMMIT`: cada archivo de migración extra obliga a volver a mover seis tests de posición (§11). Va **antes** del código
@@ -439,12 +447,16 @@ ahora.
 | `vin`, `color`                                  | Para reconocerlo y para no cargar dos veces el mismo auto; el VIN es **buscable** (§8).                                                                                                                                                                               |
 | `dealer_name`, `dealer_location`, `listing_url` | De dónde sale el auto y cómo volver a mirarlo. **Nunca salen en Compartir** (§5): le dirían al cliente dónde comprarlo sin nosotros.                                                                                                                                  |
 | `vehicle_type`                                  | Los cuatro valores de USA (`moto`, `auto`, `usa_chile`, `hybrid`), `NOT NULL` y `auto` por defecto: el mismo que el de partida de la cotización. Con las mismas pills (`VehicleTypePills`). Un test de paridad compara el CHECK con `VehicleType` (`usa/types.ts:4`). |
-| `dealer_price_usd`, `dealer_price_at`           | El **precio sugerido** y la fecha en que se vio.                                                                                                                                                                                                                      |
+| `dealer_price_usd`, `dealer_price_at`           | El **precio sugerido** y la fecha en que se vio. **D5:** el precio pasa a ser dos, `dealer_price_new_usd` y `dealer_price_used_usd` (cualquiera puede faltar), con la misma fecha para los dos; `dealer_price_usd` queda obsoleta (se copió al nuevo).                |
 | `note`                                          | Interna. No sale.                                                                                                                                                                                                                                                     |
 | `is_active`                                     | `false` = archivada (§9).                                                                                                                                                                                                                                             |
 
 **El precio sugerido.**
 
+- **D5: dos precios, una fecha.** «Precio nuevo (USD)» y «Precio usado (USD)», cada uno `NULL` o `> 0`
+  (`dealer_vehicles_price_new_chk` / `_used_chk`); la fecha existe si y sólo si hay al menos uno (`dealer_vehicles_price_at_chk`) y el
+  trigger la pone en hoy cuando cambia **cualquiera** de los dos. El formulario rechaza un precio `≤ 0` y una fecha sin ningún precio
+  (`invalidDealerPayload`, el espejo de los tres CHECK). Lo de abajo vale para cada uno de los dos.
 - **Moneda: USD, siempre.** La celda «Precio del dealer» es USD (`quotes.auction`, el precio del dealer **antes** del fee y la
   transferencia, `dealer/components/quote/index.tsx:502-535`). No hay conversión que decidir: el tipo de cambio de la cotización
   se aplica después.
@@ -549,21 +561,22 @@ no hace nada si el id no es el actual). Aparece arriba de la lista, por ser la m
 Una función pura, **`dealerVehicleSelection(state, ficha, { editing, … })`**, con test, devuelve el parche del estado: así la regla
 vive en un solo lugar y se prueba sin React.
 
-| Campo del cotizador                                  | Al elegir una ficha                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dealer_vehicle_id`                                  | La ficha. Siempre.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Título                                               | El de la ficha. **Pisa lo escrito**, como China (`use-china-quote.ts:261-262`). Se sigue pudiendo editar después sin desvincular.                                                                                                                                                                                                                                                                                    |
-| «Precio del dealer»                                  | El de la ficha **si tiene**; si no, no se toca. **Pisa lo escrito**, como China pisa la compra (:263-265). La celda queda con el punto «sugerido» (`XCell suggested`) hasta que el asesor la toca; si se edita, el punto desaparece. En un estado `priceSuggested` del hook, gemelo de `transportSuggested` de China.                                                                                                |
-| Tipo de vehículo, **en una cotización nueva**        | El de la ficha, **por `dealerVehicleTypeChange`** (la misma función que una pill): repone documentación y export a los de la fórmula y traslada el factor DP entre `usa_moto` y `usa`. Si el tipo ya es el mismo, no se toca nada. Lo que el asesor hubiera escrito a mano en documentación o export se pierde, **como al tocar una pill**: el botón está arriba del formulario, así que se elige antes de escribir. |
-| Tipo de vehículo, **editando una guardada**          | **No cambia solo.** Un aviso («La ficha es una moto; esta cotización está como Auto Gasolina») ofrece aplicarlo, y recién ahí corre `dealerVehicleTypeChange`. Cambiarlo solo repondría documentación y export de una cotización que un cliente ya vio: es lo que China evita con «editar una cotización ya guardada nunca recalcula un tributo solo» (:269-273).                                                    |
-| Todo lo demás (fee, transferencia, grúa, DP, póliza) | **Nada.** La ficha no sabe nada de eso.                                                                                                                                                                                                                                                                                                                                                                              |
+| Campo del cotizador                                  | Al elegir una ficha                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dealer_vehicle_id`                                  | La ficha. Siempre.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Título                                               | El de la ficha. **Pisa lo escrito**, como China (`use-china-quote.ts:261-262`). Se sigue pudiendo editar después sin desvincular.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| «Precio del dealer»                                  | **D5:** con un solo precio entra ese sin preguntar; con los dos, el de la condición que el asesor eligió en el detalle («Elegir nuevo» / «Elegir usado»: un clic en la tarjeta de una ficha con los dos precios abre el detalle en vez de elegir), y la condición queda en el estado y en `constants_snapshot.dealer_price_condition`. El de la ficha **si tiene**; si no, no se toca. **Pisa lo escrito**, como China pisa la compra (:263-265). La celda queda con el punto «sugerido» (`XCell suggested`) hasta que el asesor la toca; si se edita, el punto desaparece. En un estado `priceSuggested` del hook, gemelo de `transportSuggested` de China. |
+| Tipo de vehículo, **en una cotización nueva**        | El de la ficha, **por `dealerVehicleTypeChange`** (la misma función que una pill): repone documentación y export a los de la fórmula y traslada el factor DP entre `usa_moto` y `usa`. Si el tipo ya es el mismo, no se toca nada. Lo que el asesor hubiera escrito a mano en documentación o export se pierde, **como al tocar una pill**: el botón está arriba del formulario, así que se elige antes de escribir.                                                                                                                                                                                                                                         |
+| Tipo de vehículo, **editando una guardada**          | **No cambia solo.** Un aviso («La ficha es una moto; esta cotización está como Auto Gasolina») ofrece aplicarlo, y recién ahí corre `dealerVehicleTypeChange`. Cambiarlo solo repondría documentación y export de una cotización que un cliente ya vio: es lo que China evita con «editar una cotización ya guardada nunca recalcula un tributo solo» (:269-273).                                                                                                                                                                                                                                                                                            |
+| Todo lo demás (fee, transferencia, grúa, DP, póliza) | **Nada.** La ficha no sabe nada de eso.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 **El año de la ficha no elige el factor DP**, aunque la fila de años de la pantalla (`dpTable`, `index.tsx:471-489`) lo permitiría.
 Queda como punto de extensión: sería una sugerencia más, con su punto.
 
 ### 4.3 Desvincular
 
-`dealer_vehicle_id = null` y el estado de «sugerido» se apaga. **Título, precio y tipo se quedan** (China: `use-china-quote.ts:349-358`,
+`dealer_vehicle_id = null`, el estado de «sugerido» se apaga y (D5) la condición del precio se borra: dice cuál de los precios de la ficha
+se usó, y sin ficha no hay cuál. **Título, precio y tipo se quedan** (China: `use-china-quote.ts:349-358`,
 no toca título ni precio). Con eso las fotos desaparecen de la cotización: ya no hay ficha de donde leerlas. Si el asesor se
 arrepiente, vuelve a elegirla.
 
@@ -588,7 +601,8 @@ China (hecho 5) tiene dos caminos y dealer **los respeta**:
 de la cotización o de la ficha, según el origen:
 
 - **«Cotizar» desde la ficha** (el drawer de `/vehiculos?origen=dealer`): `dealerQuoteHref(ficha, returnTo?)`, gemela de `chinaQuoteHref`
-  (`catalogo/lib/quote-links.ts:10-24`): `source=dealer`, `dealer_vehicle_id`, `title`, `dealer_price` (si hay) y `vehicle_type`. Un
+  (`catalogo/lib/quote-links.ts:10-24`): `source=dealer`, `dealer_vehicle_id`, `title`, `dealer_price` (si hay) y `vehicle_type`. **D5:** con
+  `dealer_price` viaja `dealer_price_condition`; una ficha con los dos precios ofrece «Cotizar a precio nuevo» y «Cotizar a precio usado». Un
   tipo que llega **sin sus montos** (documentación, export) pasa por la regla de la pill desde los defaults de la fórmula: la regla
   de «elegir una pill» queda en un solo lugar (`dealerVehicleTypeChange`), no se duplica en el parseo del prefill.
 - **Editar** (`/cotizaciones/[id]/editar`): `buildDealerEditPrefill` (`dealer-prefill.ts:281-299`) agrega `dealer_vehicle_id`.
@@ -645,7 +659,8 @@ images:dealer_vehicle_images(url, sort_order))` (`queries/quote-select.ts:54-66`
 **2 · Al abrir Compartir: todas las fotos.** Lista blanca, **sólo `url` y `sort_order`**: el texto de Compartir sigue siendo el
 resumen dealer de hoy (`dealerShareSummaryOf`, `hooks/use-share-linked-vehicle.ts:76-83`), así que la ficha **no aporta ni una
 característica**. Eso deja la whitelist en una columna y cierra de raíz la fuga de lo que no debe salir: `dealer_name`,
-`dealer_location`, `listing_url`, `vin`, `note` **y `dealer_price_usd`** (el precio que le pagamos al dealer).
+`dealer_location`, `listing_url`, `vin`, `note` **y `dealer_price_usd`** (el precio que le pagamos al dealer; desde D5 también
+`dealer_price_new_usd` y `dealer_price_used_usd`, que los tests de fuga buscan).
 
 - `shareLinkedVehicleKey` y `fetchShareLinkedVehicle` (`queries/share-linked-vehicle.client.ts:27-69`) ganan el caso
   `dealer` (`dealer:<id>`); `ShareLinkedVehicleSource` (`lib/share-linked-vehicle.ts:62-64`) gana `'dealer'` y `toShareLinkedVehicle`
@@ -698,7 +713,7 @@ de C5 la anterior; si se escribiera sin comillas el test **no la vería y quedar
 - **`?dvid=<id>`** abre el drawer (`dealer-quick-drawer`: Resumen · Fotos · Cotizaciones). **Lee la ficha por id** (`getDealerVehicle`,
   server, en la página), así abre aunque no esté en la página cargada: el `?cvid=` de China no (hecho 13), y es justo el enlace que
   genera el buscador.
-- **Resumen**: tipo, precio con su fecha, dealer y ubicación, millas, VIN, enlace, nota, quién la cargó. Acciones, sólo para dueño y admin:
+- **Resumen**: tipo, precio con su fecha (D5: los dos, «Nuevo · Usado · al dd/mm/aaaa», `DealerPriceSummary`), dealer y ubicación, millas, VIN, enlace, nota, quién la cargó. Acciones, sólo para dueño y admin:
   **Editar**, **Archivar / Desarchivar** y **Borrar** (confirmación; si tiene cotizaciones, el mensaje dice cuántas y propone archivar).
   Para todos: **«Cotizar»** (`dealerQuoteHref`).
 - **Fotos**: las de la ficha, `PhotoSwipeViewer`, y, para dueño y admin, el orden y el alta (las cuatro capas).
@@ -1079,6 +1094,102 @@ salta (anotado en [`PLAN.md`](PLAN.md)). Lo que se hizo distinto o se dejó fuer
 `cotizaciones-dealer-pareja-listado`, `catalogo-dealer`, `cotizacion-dealer-catalogo`): 126 verdes y 14 omitidos, **1 rojo** (`catalogo-dealer`, «archivar la saca de Activas…», `movil`), que **no se reprodujo**: solo, en los dos proyectos, y con el
 spec entero (38/38), pasó; y **la suite completa `pnpm test:e2e` desde la base reseteada, 535 verdes y 38 omitidos en 22,6 min, 0 rojos** (el caso anterior incluido). El recorrido con capturas a 1280 y 390 px (la tarjeta y el drawer de una pareja con
 portada y sin fotos, la imagen **descargada** de «Las dos», el buscador) no encontró nada que corregir; la imagen de Compartir **no lleva** ni el VIN, ni el dealer, ni el precio sugerido (ni foto alguna: ninguna plantilla las usa).
+
+### D5 · Precio nuevo y precio usado _(2026-11-06)_
+
+**Pedido** (el usuario, 2026-11-06): la ficha tiene «Precio nuevo» y «Precio usado» en USD en vez del único `dealer_price_usd`; cualquiera
+puede faltar, pero el formulario exige al menos uno si se carga fecha. En el cotizador, al vincular una ficha con los dos precios el asesor
+elige Nuevo o Usado y ese precio precarga «Precio del dealer»; con uno solo entra ese sin preguntar; sin precio, nada. La cotización recuerda
+la condición, igual para las dos versiones de la pareja, y respeta la regla de China (elegir pisa el precio; al editar, lo derivado no se
+recalcula solo). Lo dispara «PRECIOS DEALER USA.xlsx» (la parte que sigue, `PLAN.md`): por modelo, «Precio nuevo (USD)» y «Precio usado
+(USD)»; 70 modelos: 54 con sólo nuevo, 16 con los dos, ninguno con sólo usado.
+
+**Decisiones** (las tres primeras con el visto bueno del usuario):
+
+1. **El `dealer_price_usd` de hoy pasa a `dealer_price_new_usd`.** 0 fichas en la base local y 0 en producción (dealer no está desplegado);
+   el precio único de un dealer es su precio de lista. **La columna vieja se queda** (migración aditiva), sin lector ni escritor y con un
+   `COMMENT` de obsoleta; se borra en una migración aparte antes de desplegar la tanda (`PLAN.md`).
+2. **`dealer_price_at` sigue siendo una sola fecha** para los dos precios: hay fecha si y sólo si hay algún precio, y se pone en hoy al
+   cambiar cualquiera de los dos (se puede corregir a mano, como antes).
+3. **La condición vive en `quotes.constants_snapshot.dealer_price_condition`** (`'new' | 'used'`; sin la clave = sin condición), no en una
+   columna. Es un dato de presentación sin integridad referencial, como `vehicle_type`, `policy_manual` o `hybrid_export_removed`, y el
+   snapshot **ya es columna compartida de la pareja**: las dos versiones la llevan igual por construcción (`dealerPairRows` usa los mismos
+   `links`) y el trigger diferido lo confirma. Por eso **el §0, hecho 10, no aplica**: ni `quotes_check_dealer_pair` ni
+   `update_dealer_quote_pair` se redefinen, ni hay entrada nueva en `DELIBERATE_QUOTE_ALTERS`. Una columna haría falta sólo para filtrar
+   o indexar por condición, y nadie lo pidió. Una cotización anterior no tiene la clave: abre sin condición y no rompe.
+4. **Desvincular borra la condición** (dice cuál de los precios de la ficha se usó; sin ficha no hay cuál). Título, precio y tipo se quedan.
+   El servidor la escribe sólo si hay `dealer_vehicle_id` (`dealerQuoteRow`), y `dealerPrefillFromParams` sólo la acepta con una ficha.
+5. **Editar a mano «Precio del dealer» no borra la condición** (apaga el punto «sugerido», como siempre).
+6. **Dónde se ve la condición: en el cotizador** (alta, «Cotizar de nuevo» y `/editar`). La tarjeta, Compartir, la tasación y el drawer de la
+   cotización no cambian: ninguno leía el precio de la ficha.
+
+**Datos** (`20261105136000_dealer_precio_nuevo_usado.sql`, un `BEGIN … COMMIT`):
+
+- `dealer_price_new_usd` y `dealer_price_used_usd` (`numeric(14,2)`, `NULL` o `> 0` cada una).
+- El relleno, **antes** de redefinir el trigger: el viejo dispara sólo con `UPDATE OF dealer_price_usd, dealer_price_at`, así que copiar no
+  mueve ninguna fecha. Es idempotente.
+- `dealer_vehicles_price_at_chk` pasa a «fecha si y sólo si hay algún precio».
+- `dealer_vehicles_price_date()` y su trigger, con los dos precios.
+- `search_dealer_vehicles` recreada con **la misma firma** (`DROP` + `CREATE`: el tipo de retorno no cambia con `OR REPLACE`). Devuelve los
+  dos precios donde devolvía uno, y el cuerpo es el de `20261105135000` salvo esas líneas: **ni la paginación ni la búsqueda cambian**.
+- `ANALYZE` de las dos columnas.
+
+La red:
+
+- la sonda y `dealer-catalog.sql-parity.test.ts` cubren la fecha con los dos precios, los cuatro casos `≤ 0` y que la RPC devuelve los dos;
+- los tres CHECK de precio están en el manifest, fijados contra su definición deparseada (el espejo de `invalidDealerPayload`);
+- un describe propio lee el texto de la migración: aditiva (sin `DROP COLUMN`, sin `public.quotes`, sin políticas), los `REVOKE`/`GRANT`
+  con la firma completa, y el diff del cuerpo de la RPC contra `20261105135000`.
+
+**Medición del relleno** (`scripts/medicion-relleno-precio-dealer.sql`, `escala.md` §3.5): el script vuelve, dentro de su `BEGIN …
+ROLLBACK`, al estado de antes de la migración, siembra 50.000 fichas (~70 % con precio) y repite los pasos de la migración tal cual:
+
+- **34.890 copiadas en 3,7 s**, con un lock de la tabla mientras dura (en producción son 0 filas);
+- 0 fechas movidas y 0 filas en `audit_logs`;
+- la segunda pasada actualiza 0 filas;
+- la lista sigue en Index Scan sobre `idx_dealer_vehicles_active_order`: 12 fichas leídas para 12 devueltas.
+
+`medicion-catalogo-dealer.sql` a 50.000, con las columnas nuevas: la búsqueda sigue en Bitmap sobre el GIN sin Seq Scan, y la página de 12
+pesa 5,7 KB (D2: ~6 KB).
+
+**Pantallas.**
+
+- _La ficha_:
+  - el modal pide «Precio nuevo (USD)», «Precio usado (USD)» y «Visto el» (una fecha para los dos);
+  - la tarjeta, el Resumen del drawer y el selector del cotizador muestran los dos con su fecha (`DealerPriceSummary`, un componente para
+    los cuatro lugares, con el texto en `--color-copper-ink`);
+  - con los dos precios, «Cotizar» se vuelve «Cotizar a precio nuevo» y «Cotizar a precio usado» (`QuoteButton` gana `label`), y la URL
+    lleva `dealer_price` y `dealer_price_condition`.
+- _El cotizador_:
+  - un clic en la tarjeta de una ficha con los dos precios **abre el detalle** en vez de elegir, y el detalle ofrece «Elegir nuevo · US$ X» y
+    «Elegir usado · US$ Y»; con uno o ninguno se elige como siempre;
+  - bajo «Precio del dealer», con la ficha vinculada y sus dos precios, un control **Nuevo / Usado** muestra la condición guardada al
+    reabrir (ninguna marcada en una cotización anterior). Cambiarla pisa el precio con el de la ficha y lo deja «sugerido», también al
+    editar: es una elección del asesor, como volver a elegir;
+  - sin los dos precios, un texto dice «Precio nuevo/usado de la ficha»;
+  - el punto y el rótulo «Sugerido por la ficha» nombran la condición.
+- Las reglas viven en funciones puras con test:
+  - `catalogo/lib/dealer-prices.ts`: `dealerPriceOptions`, `dealerPriceFor` (sin precios, ninguno; con uno, ese; con los dos, el pedido o
+    ninguno: la pantalla no elige por el asesor) e `isDealerPriceCondition`;
+  - `dealerVehicleSelection` (con `condition`), `dealerPriceConditionChange`, `dealerVehicleUnlink`;
+  - `storedDealerPriceCondition`, y la ida y vuelta de `dealer-prefill.ts`.
+
+**Lo que no se tocó**:
+
+- la tarjeta y el texto de Compartir (no leen la ficha), y el buscador global (copia sólo lo que muestra; la RPC devuelve los dos precios y
+  no salen del servidor: `buscador-dealer.spec.ts` lo busca en la red, con los nombres de las columnas);
+- la paginación y la búsqueda del catálogo;
+- la columna vieja.
+
+_Verificado_ (2026-11-06, sobre `supabase db reset` limpio con la CLI instalada; `gen:types` y `gen:sql-snapshot` regenerados; los seis tests de posición, +1):
+
+- `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings, y **`pnpm test` con 8.187 verdes**;
+- `rbac-smoke --check` idéntico al baseline y **`pnpm verify:demo` OK (los 7)**;
+- las cinco specs tocadas: 131 verdes y 6 omitidos;
+- **la suite completa `pnpm test:e2e`: 628 verdes, 40 omitidos, 0 rojos (29,1 min)**, con `cotizacion-compra-directa` y
+  `cotizaciones-dealer-fotos` adentro.
+
+Detalle en [`DECISIONES.md`](DECISIONES.md), 2026-11-06.
 
 ---
 

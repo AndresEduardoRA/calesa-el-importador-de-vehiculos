@@ -13669,3 +13669,69 @@ Los 654 tests listados = 596 de antes + 58 nuevos, y cada diferencia se explica:
 `[movil]` «un clic en el fondo cierra el selector…», el `test.skip` por `isMobile` que el spec lleva a propósito) y **+6 verdes del filtro por tipo** (los tres casos nuevos de `catalogo-dealer.spec.ts`
 en `chromium` y `movil`). 558 + 50 + 6 = 614 y 38 + 2 = 40. Los +2,0 min son esos 58 tests. El servidor del 3210 no cayó (`servidor.log`: `terminó: passed`); sus 10 líneas `[err]` son ruido ajeno a
 dealer (0 menciones): tres lecturas de China negadas a un usuario sin permiso y siete «The destination stream closed early» por navegaciones abortadas por el cliente.
+
+## 2026-11-06 — Precio nuevo y precio usado en la ficha dealer, y la condición elegida en la cotización (D5)
+
+**Problema.** Una ficha del catálogo dealer tenía un solo precio sugerido (`dealer_price_usd`), pero el material que se va a importar
+(«PRECIOS DEALER USA.xlsx», `PLAN.md`) trae por modelo «Precio nuevo (USD)» y «Precio usado (USD)»: 70 modelos, 54 con sólo nuevo, 16 con
+los dos y ninguno con sólo usado. El usuario pidió:
+
+- los dos precios en la ficha (cualquiera puede faltar; al menos uno si se carga fecha);
+- en el cotizador dealer, que el asesor elija Nuevo o Usado al vincular una ficha con los dos, y que con uno solo entre ese sin preguntar;
+- que la cotización recuerde la condición, igual en las dos versiones de la pareja 20/40, con la regla de China: elegir pisa el precio, y
+  al editar lo derivado no se recalcula solo.
+
+**Qué se decidió** (las tres primeras, con el visto bueno del usuario antes de ejecutar):
+
+1. **El precio único pasa a `dealer_price_new_usd`.** 0 fichas en la base local y 0 en producción (dealer no está desplegado); el precio de
+   un dealer es su precio de lista. La migración es **aditiva**: `dealer_price_usd` se queda, obsoleta, sin lector ni escritor, y se borra
+   aparte antes de desplegar (`PLAN.md`).
+2. **Una sola fecha para los dos precios** (`dealer_price_at`): hay fecha si y sólo si hay algún precio, y el trigger la pone en hoy cuando
+   cambia cualquiera de los dos.
+3. **La condición vive en `constants_snapshot.dealer_price_condition`**, no en una columna.
+   - Es presentación sin integridad referencial, como `vehicle_type` o `policy_manual`.
+   - El snapshot **ya es columna compartida de la pareja**, así que el §0.10 de `catalogo-dealer.md` (una columna compartida nueva obliga a
+     redefinir `quotes_check_dealer_pair`, `update_dealer_quote_pair` y su test de paridad) no aplica, y no hay `ALTER TABLE public.quotes`.
+   - Una cotización anterior abre sin condición.
+   - Una columna haría falta sólo para filtrar o indexar por condición.
+4. **Desvincular borra la condición** (dice cuál de los precios de la ficha se usó). El servidor la escribe sólo con `dealer_vehicle_id`.
+5. **La migración va entre `20261105135000` y `20261105140000`** (`20261105136000`), no al final: como la del tipo, deja a
+   `20261105140000` y `20261105150000` como las dos últimas de la tanda, que es lo que la guía de despliegue promete. Se escribió primero
+   como `20261106130000` y se renombró antes de publicar el commit, que nunca salió de la máquina.
+6. **`search_dealer_vehicles` se recrea con la misma firma** (`DROP` + `CREATE`: Postgres no cambia un `RETURNS TABLE` con `OR REPLACE`).
+   El cuerpo es el de `20261105135000` salvo las líneas del precio, y un test lo compara línea por línea. La paginación y la búsqueda no se
+   tocaron.
+
+**Pantallas** (detalle en `catalogo-dealer.md` §11, D5):
+
+- _Ficha_: el modal pide los dos precios y una fecha, y cuatro lugares los muestran con un solo componente (`DealerPriceSummary`). Con los
+  dos precios, «Cotizar» se parte en «a precio nuevo» y «a precio usado».
+- _Cotizador_: un clic en una ficha con dos precios abre el detalle («Elegir nuevo · US$ X» / «Elegir usado · US$ Y»). Bajo «Precio del
+  dealer», un control Nuevo / Usado muestra la condición guardada al reabrir, y cambiarla pisa el precio, también al editar: es una
+  elección explícita del asesor, como volver a elegir. El tipo sigue siendo un aviso al editar.
+- _Sin cambios_: la tarjeta, Compartir y el buscador global no cambiaron, porque ninguno leía el precio de la ficha. Los tests de fuga suman
+  las dos columnas nuevas.
+
+**La medición del relleno** (`scripts/medicion-relleno-precio-dealer.sql`, `escala.md` §3.5). Como la base ya tiene la migración, el
+script vuelve al estado de antes dentro de su `BEGIN … ROLLBACK`, siembra 50.000 fichas y repite los pasos de la migración:
+
+- **34.890 copiadas en 3,7 s**, con un lock de la tabla mientras dura;
+- **0 fechas movidas** (el trigger viejo no dispara: el `UPDATE` no nombra sus columnas) y **0 filas en `audit_logs`**;
+- la **segunda pasada actualiza 0**;
+- la página 1 de la lista sigue en Index Scan sobre `idx_dealer_vehicles_active_order`, 12 leídas para 12.
+
+`medicion-catalogo-dealer.sql` a 50.000 con las columnas nuevas: búsqueda en Bitmap sobre el GIN sin Seq Scan y página de 12 en 5,7 KB.
+A 20.000 fichas el planificador eligió Seq Scan para la búsqueda: es el volumen, no el cambio, porque a 50.000 vuelve al GIN como en D1.
+
+**Verificado**:
+
+- sobre `supabase db reset` limpio con la CLI instalada (2.109.1), y después de `pnpm gen:types` y `pnpm gen:sql-snapshot`:
+  `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings, y **`pnpm test` con 8.187 verdes** (1 omitido);
+- `rbac-smoke --check` idéntico al baseline;
+- **`pnpm verify:demo` OK, los 7**;
+- las cinco specs tocadas, juntas: 131 verdes y 6 omitidos (los `test.skip` por `isMobile`);
+- **la suite completa `pnpm test:e2e`** (compilada en `.next-e2e`, sin reintentos), desde la base reseteada: **628 verdes, 40 omitidos y 0 rojos, en 29,1 min**. Son 668 listados =
+  654 de la corrida anterior + 14 nuevos (los tres de `catalogo-dealer` y los cuatro de `cotizacion-dealer-catalogo`, cada uno en `chromium` y `movil`), y los 40 omitidos son los `test.skip` por
+  `isMobile` de siempre. Incluye `cotizacion-compra-directa` y `cotizaciones-dealer-fotos`, editadas en `aae2a900` sin correr. El servidor del 3210 no cayó (`servidor.log`: `terminó: passed`), y sus
+  `[err]` son el ruido de siempre, con 0 menciones de dealer: seis «The destination stream closed early» y tres lecturas de China negadas a un usuario sin permiso. Los +6,5 min contra la última
+  corrida (22,6) no se investigaron: 14 tests más explican una parte.

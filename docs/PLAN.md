@@ -5,7 +5,54 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04 y D4 el 2026-11-05: tanda cerrada**
+## `catalogo` — (3) importar «PRECIOS DEALER USA.xlsx» al catálogo dealer · **sin empezar (registrada el 2026-11-06)**
+
+La parte que sigue a D5 (precio nuevo y usado, abajo): cargar en `dealer_vehicles` los modelos del Excel que el usuario dejó en
+`~/Descargas/PRECIOS DEALER USA.xlsx`. **Todavía no existe nada en el repo** (ni script ni migración de datos).
+
+Lo que se sabe del archivo (leído el 2026-11-06, sólo encabezados y conteos):
+
+- **6 hojas**: una por marca (Toyota, Lexus, Ford, Chevrolet y BMW) más «Plantilla» (título «NOMBRE», sin filas). La de BMW tiene sólo
+  el encabezado.
+- Columnas **Modelo · Año · Precio nuevo (USD) · Precio usado (USD)**, más la marca en la primera celda de la hoja.
+- **70 modelos: 54 con sólo precio nuevo, 16 con los dos, ninguno con sólo usado** (Toyota 40, Lexus 6, Ford 14, Chevrolet 10).
+
+**Qué falta decidir antes de escribir código**:
+
+- cómo se arma el título (¿«MARCA MODELO AÑO»?);
+- de dónde sale el tipo (moto / auto / híbrido: el modelo dice «HYBRID» en algunos, pero no siempre);
+- qué fecha llevan los precios (¿la del archivo, la de la carga?);
+- qué hacer con un modelo que ya existe (marca + modelo + año: ¿se actualiza o se salta?) y con las hojas sin filas (BMW, «Plantilla»).
+
+**Cómo** (a confirmar): una action o script de una vez, con la cuenta del dueño (la RLS de escritura es por rol), idempotente, que reporte
+cuántas creó, actualizó y saltó; nunca un `INSERT` en una migración (son datos de negocio, no de esquema). Se verifica contando filas
+contra el Excel y abriendo una ficha de cada caso (dos precios, uno solo).
+
+## `auth` — (4) completar auth: registro sólo por invitación, recuperar contraseña, fijar contraseña desde la invitación y cambiarla desde el perfil · **sin empezar (registrada el 2026-11-06)**
+
+**Todavía no existe en el repo.** Hoy hay login por email y contraseña o Google (`auth/components/panel-form.tsx`, `signInWithPassword` /
+`signInWithOAuth`) y un interruptor de «registro abierto» (`app_settings.registration_open`, que se lee con `get_registration_open()`, la
+única función que `anon` ejecuta). No hay invitación, ni recuperar contraseña, ni fijarla desde un enlace, ni cambiarla desde
+`/perfil`.
+
+Lo pedido:
+
+- **registro sólo por invitación**: nadie se da de alta solo; el dueño o el admin invita, y el registro abierto deja de ser camino;
+- **recuperar contraseña** desde el login;
+- **fijar la contraseña desde la invitación** (el primer ingreso);
+- **cambiarla desde el perfil** (`features/perfil`).
+
+**Qué falta decidir**:
+
+- quién invita (¿dueño y admin, como el resto de la gestión de equipo en `configuracion`?);
+- qué rol nace con la invitación;
+- qué pasa con `registration_open` y el login con Google para una cuenta no invitada;
+- la plantilla y el remitente de los correos de Supabase Auth (locales: Inbucket; producción: SMTP propio).
+
+Toca `auth`, `perfil`, `configuracion` (equipo) y las rutas `src/app/(auth)` / `src/app/auth`. El candado de auth de supabase-js
+(`docs/diagnostico-candado-auth.md`) aplica a cualquier pantalla nueva que lea la sesión.
+
+## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04 y D4 el 2026-11-05: tanda cerrada; D5 (precio nuevo y usado) el 2026-11-06**
 
 El título del cotizador dealer pasa a funcionar como el de China: `QuoteVehiclePostButton` → drawer con un catálogo propio (elegir, crear,
 desvincular), y elegir llena el título, las fotos (tarjeta y Compartir), el tipo de vehículo y un precio dealer sugerido que precarga «Precio
@@ -26,6 +73,16 @@ en el §11 del documento.
 | D2    | `/vehiculos?origen=dealer`: pestaña, lista con cursor y tope, drawer por id (`?dvid=`), modal con fotos, archivar y borrar, «Cotizar»                                                | `e2e/catalogo-dealer.spec.ts`                                                                                                                                                                      | hecha 2026-11-04 |
 | D3    | El cotizador: botón + drawer, elegir (título, precio sugerido, tipo), desvincular, ficha archivada, «Cotizar de nuevo», el rol dueño/admin en `/nuevo` y `/editar`                   | `e2e/cotizacion-dealer-catalogo.spec.ts`; `cotizacion-dealer-pareja` y `cotizacion-compra-directa` adaptados                                                                                       | hecha 2026-11-04 |
 | D4    | Fotos en la tarjeta y el drawer, Compartir (una y «Las dos») sin dealer, ubicación, enlace, VIN, nota ni precio, `/compartir`, pestaña Cotizaciones de la ficha y el buscador global | `e2e/cotizaciones-dealer-fotos.spec.ts`, `e2e/buscador-dealer.spec.ts`; medición antes/después de `/cotizaciones`                                                                                  | hecha 2026-11-05 |
+| D5    | Precio nuevo y usado en la ficha (una fecha); en el cotizador, elegir Nuevo o Usado al vincular y recordar la condición en `constants_snapshot` (igual en la pareja)                 | `dealer-catalog.sql-parity.test.ts` y su sonda; `scripts/medicion-relleno-precio-dealer.sql`; `e2e/catalogo-dealer.spec.ts`, `e2e/cotizacion-dealer-catalogo.spec.ts`                              | hecha 2026-11-06 |
+
+### Lo que D5 dejó pendiente (2026-11-06)
+
+- **Borrar `dealer_price_usd`** (obsoleta desde `20261105136000`: se copió a `dealer_price_new_usd` y nadie la lee ni la escribe; quedó
+  porque la migración tenía que ser aditiva). Una migración chica —`ALTER TABLE public.dealer_vehicles DROP CONSTRAINT
+dealer_vehicles_price_chk, DROP COLUMN dealer_price_usd`, más `pnpm gen:types` y `gen:sql-snapshot`— **antes de desplegar la tanda**:
+  dealer no está en producción, así que borrarla antes cuesta nada y después obliga a una ventana propia. Los tests de fuga que la nombran
+  (`quote-select.test.ts`, `share-linked-vehicle.test.ts`, `build-editor-quote.dealer.test.ts`, `buscador-dealer.spec.ts`) pueden
+  quedarse: buscan que no viaje.
 
 ### Lo que D4 dejó pendiente (2026-11-05)
 

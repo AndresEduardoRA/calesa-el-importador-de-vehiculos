@@ -314,6 +314,11 @@ wizard, y `usa/utils/prefill.ts` la hidrata de vuelta.
   se cargue; en dealer reemplaza a la leyenda «Sin valor tabla…», no se suma.
   Lo prueba `e2e/cotizacion-usa-chile-reabrir.spec.ts` y los tests de ida y
   vuelta de `list/lib/prefill-params.test.ts` y `dealer-share-prefill.test.ts`.
+- **Compra dealer USA: la condición del precio de la ficha** (nuevo / usado,
+  `constants_snapshot.dealer_price_condition`, D5) viaja con el vínculo
+  (`dealer_vehicle_id`) al recotizar y al editar: la guardada, nunca recalculada
+  de la ficha. Sin ficha no viaja. Una cotización anterior a la clave abre sin
+  condición.
 
 `CHINA_CONSTANT_KEYS` (en `china/lib/build-quote-china.ts`) es la única fuente
 del vocabulario: el snapshot se escribe recorriéndolo y `chinaInputsFromSnapshot`
@@ -694,7 +699,21 @@ RPC y los mismos topes— y el detalle con todas las fotos y «Elegir». La fich
 admin, ✕ para todos) y no se repite abajo. Lo decide una función pura, `dealerVehicleSelection` (con test):
 
 - **Elegir pisa el título y «Precio del dealer»** (el punto «sugerido» con su «al dd/mm/aaaa», hasta que se toque la celda);
-  una ficha **sin precio** no toca el precio. Soltarla (`dealerVehicleUnlink`) sólo borra el vínculo: título, precio y tipo se quedan.
+  una ficha **sin precio** no toca el precio. Soltarla (`dealerVehicleUnlink`) sólo borra el vínculo (y, desde D5, la condición):
+  título, precio y tipo se quedan.
+- **Precio nuevo o usado (D5, 2026-11-06).** La ficha tiene dos precios sugeridos (`dealer_price_new_usd`,
+  `dealer_price_used_usd`; `catalogo/lib/dealer-prices.ts`). **Con los dos**, un clic en su tarjeta abre el detalle en vez de
+  elegir, y el detalle ofrece «Elegir nuevo · US$ X» y «Elegir usado · US$ Y»: esa condición decide qué precio entra
+  (`dealerVehicleSelection(…, { condition })`). **Con uno**, entra ese sin preguntar; **sin precio**, nada (como siempre). La
+  condición aplicada queda en el estado (`DealerState.dealer_price_condition`) y se guarda en
+  **`constants_snapshot.dealer_price_condition`** (`'new' | 'used'`): el snapshot ya es columna compartida de la pareja, así que
+  las dos versiones la llevan igual sin tocar el trigger ni la RPC de la pareja (`dealerQuoteRow` la escribe sólo con ficha;
+  `storedDealerPriceCondition` la lee). Bajo «Precio del dealer», con la ficha vinculada y sus dos precios, un control
+  **Nuevo / Usado** (`data-testid="dealer-price-condition"`) muestra la condición —la guardada al reabrir en `/editar`, ninguna
+  marcada en una cotización anterior— y cambiarla pisa el precio con el de la ficha y lo deja «sugerido»
+  (`dealerPriceConditionChange`), también al editar: es una elección del asesor, como volver a elegir. Sin los dos precios, un texto
+  dice «Precio nuevo/usado de la ficha». Editar el precio a mano apaga el punto pero no la condición. El tipo sigue su regla
+  (aviso al editar). La tarjeta, Compartir y la tasación no muestran la condición. Diseño: `docs/catalogo-dealer.md` §11, D5.
 - **El tipo, en una cotización nueva**, corre la regla de la pill (`dealerVehicleTypeChange`: repone documentación y export,
   traslada el factor DP). **Al editar una guardada no cambia solo**: debajo de las pills sale un aviso («La ficha es Moto; esta
   cotización está como Auto Gasolina») con «Aplicar Moto» y «Dejarlo así». Un tipo que llega por la URL **sin sus montos**
@@ -713,7 +732,7 @@ admin, ✕ para todos) y no se repite abajo. Lo decide una función pura, `deale
 - **El 23503** de la FK (una ficha borrada, o un id viejo) sale como «La ficha del catálogo dealer ya no existe: elegí otra o
   desvinculala para guardar» (`dealer-save-error.ts`), en las tres rutas de guardado.
 
-**Todavía no (D4)**: las fotos de la ficha no llegan a la tarjeta del listado ni a Compartir.
+Las fotos de la ficha llegan a la tarjeta del listado, al drawer y a Compartir desde D4 (más arriba, «El vehículo de una cotización»).
 
 Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 pies, dealer 65.000, póliza
 23.000 → **109.600**; 40 pies, dealer 36.000, póliza 14.000 → **63.460**. Los fijan
