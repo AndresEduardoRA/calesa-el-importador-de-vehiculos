@@ -16,8 +16,8 @@ const FIELDS: { key: keyof AppSettings; label: string; hint?: string }[] = [
 /**
  * Datos del negocio que se imprimen en los comprobantes de venta.
  *
- * Sigue el patrón de `registration-toggle.tsx`: estado local de guardado, sin
- * optimismo, `router.refresh()` al terminar y un «Guardado» que se apaga solo.
+ * Estado local de guardado, sin optimismo, `router.refresh()` al terminar y un
+ * «Guardado» que se apaga solo.
  *
  * Los cuatro campos pueden quedar vacíos — el comprobante se imprime con lo que
  * haya. No se les pone valor de ejemplo a propósito: un NIT inventado impreso

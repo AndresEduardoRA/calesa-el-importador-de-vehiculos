@@ -42,6 +42,7 @@ import type { DealerCatalogProbeSnapshot } from './dealer-catalog-probe'
 import type { CatalogBlockedProbeSnapshot } from './catalog-blocked-probe'
 import type { BloqueoApiProbeSnapshot } from './bloqueo-api-probe'
 import type { BloqueoSesionesProbeSnapshot } from './bloqueo-sesiones-probe'
+import type { InvitacionesProbeSnapshot } from './invitaciones-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
@@ -390,6 +391,8 @@ export interface SchemaSnapshot {
   bloqueoApiProbe: BloqueoApiProbeSnapshot
   /** Bloquear cierra las sesiones, y el bloqueo no falla si el cierre falla (sin permiso sobre `auth.sessions`, otro error). */
   bloqueoSesionesProbe: BloqueoSesionesProbeSnapshot
+  /** Alta sólo por invitación: el rol sale de la invitación, el dominio de roles, la segunda pared de auth.users y aceptar. */
+  invitacionesProbe: InvitacionesProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -772,6 +775,11 @@ export function bloqueoApiProbe(): BloqueoApiProbeSnapshot {
 /** El cierre de sesiones de `set_user_blocked`, con y sin permiso sobre `auth.sessions`. */
 export function bloqueoSesionesProbe(): BloqueoSesionesProbeSnapshot {
   return loadSnapshot().bloqueoSesionesProbe
+}
+
+/** El alta sólo por invitación, medida por comportamiento (invitar, aceptar, revocar y la segunda pared de auth.users). */
+export function invitacionesProbe(): InvitacionesProbeSnapshot {
+  return loadSnapshot().invitacionesProbe
 }
 
 /** T1: la oferta de transporte de un flujo, por comportamiento. */

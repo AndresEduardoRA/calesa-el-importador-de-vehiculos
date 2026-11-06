@@ -28,6 +28,37 @@ port = 54344
 smtp_port = 54345
 pop3_port = 54346
 
+[auth]
+# Alta SÓLO por invitación (docs/DECISIONES.md, 2026-11-06). `enable_signup = false` cierra el alta pública y de Google
+# (`signup_disabled`), pero deja funcionando `auth.admin.inviteUserByEmail`: el handler de invitación no mira ese ajuste.
+# ⚠ NO apagar `[auth.email] enable_signup`: no cierra el alta, desactiva el proveedor de correo (el login con contraseña).
+# `auth-config.test.ts` vigila las dos cosas.
+enable_signup = false
+site_url = "http://localhost:3000"
+# URLs EXACTAS a las que GoTrue puede redirigir. Si `redirectTo` de una invitación no está acá, GoTrue cae a `site_url` y el
+# enlace llega a `/?token_hash=…` (`src/app/page.tsx` lo reenvía a /auth/invitacion). 3000 = `pnpm dev`; 3210 = la suite e2e.
+additional_redirect_urls = [
+  "http://localhost:3000/auth/invitacion",
+  "http://127.0.0.1:3000/auth/invitacion",
+  "http://localhost:3210/auth/invitacion",
+  "http://127.0.0.1:3210/auth/invitacion",
+  "http://localhost:3000/auth/callback",
+  "http://127.0.0.1:3000/auth/callback",
+  "http://localhost:3210/auth/callback",
+  "http://127.0.0.1:3210/auth/callback",
+]
+# Reglas de contraseña al fijarla: las espeja `features/auth/lib/password-rules.ts` (y el test de configuración).
+minimum_password_length = 8
+password_requirements = "letters_digits"
+
+[auth.email]
+# Una hora: un solo vencimiento para todos los enlaces por correo (invitación hoy; recuperar contraseña, parte 4b).
+otp_expiry = 3600
+
+[auth.email.template.invite]
+subject = "Te invitaron al panel de El Importador de Vehículos"
+content_path = "./supabase/templates/invitacion.html"
+
 [analytics]
 port = 54347
 

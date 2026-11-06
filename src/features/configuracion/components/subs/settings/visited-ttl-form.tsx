@@ -12,7 +12,7 @@ const MAX_HOURS = 720
 /**
  * Ventana de vigencia del sistema de "visto": cuántas horas queda marcada una
  * card como vista antes de que se descuente sola. Sigue el patrón de
- * `registration-toggle.tsx`: estado local de guardado, sin optimismo,
+ * `company-info-form.tsx`: estado local de guardado, sin optimismo,
  * `router.refresh()` al terminar y un «Guardado» que se apaga solo.
  *
  * El rango (1–720h) también se valida en el RPC — acá es sólo UX.

@@ -29,7 +29,7 @@ const SOURCES: readonly ImportSource[] = IMPORT_SOURCES
  * (`QuoteModeDefaultModal`) sólo edita el del origen abierto, y manda acá
  * para los otros.
  *
- * Cada bloque guarda apenas se toca (mismo patrón que `RegistrationToggle`):
+ * Cada bloque guarda apenas se toca (mismo patrón que `VisitedTtlForm`):
  * no hay un botón "Guardar" compartido entre los tres orígenes, porque el
  * fallo de uno no tiene por qué bloquear a los otros dos.
  */

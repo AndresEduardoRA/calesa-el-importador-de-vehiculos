@@ -83,7 +83,6 @@ export type Database = {
           quote_unified_dollar: number
           quote_utility: number
           rates_updated_at: string | null
-          registration_open: boolean
           updated_at: string
           updated_by: string | null
           visited_ttl_hours: number
@@ -160,7 +159,6 @@ export type Database = {
           quote_unified_dollar?: number
           quote_utility?: number
           rates_updated_at?: string | null
-          registration_open?: boolean
           updated_at?: string
           updated_by?: string | null
           visited_ttl_hours?: number
@@ -237,7 +235,6 @@ export type Database = {
           quote_unified_dollar?: number
           quote_utility?: number
           rates_updated_at?: string | null
-          registration_open?: boolean
           updated_at?: string
           updated_by?: string | null
           visited_ttl_hours?: number
@@ -6995,6 +6992,76 @@ export type Database = {
           },
         ]
       }
+      team_invitations: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          id: string
+          invited_by: string | null
+          last_sent_at: string
+          revoke_reason: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          role_id: string
+          send_count: number
+          status: string
+          user_id: string | null
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          id?: string
+          invited_by?: string | null
+          last_sent_at?: string
+          revoke_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          role_id: string
+          send_count?: number
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          id?: string
+          invited_by?: string | null
+          last_sent_at?: string
+          revoke_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          role_id?: string
+          send_count?: number
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'team_invitations_invited_by_fkey'
+            columns: ['invited_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'team_invitations_revoked_by_fkey'
+            columns: ['revoked_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'team_invitations_role_id_fkey'
+            columns: ['role_id']
+            isOneToOne: false
+            referencedRelation: 'roles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       transport_rates: {
         Row: {
           body_styles: Database['public']['Enums']['catalog_body_style'][]
@@ -10187,6 +10254,10 @@ export type Database = {
       }
     }
     Functions: {
+      _accept_team_invitation: {
+        Args: { p_email: string; p_meta: Json; p_user_id: string }
+        Returns: undefined
+      }
       _app_bob_per_usd: { Args: never; Returns: number }
       _china_quote_units_blocker: {
         Args: {
@@ -11171,7 +11242,6 @@ export type Database = {
           reference_count: number
         }[]
       }
-      get_registration_open: { Args: never; Returns: boolean }
       get_vehicle_estimate: { Args: { p_vehicle_id: string }; Returns: Json }
       get_vehicle_margin: { Args: { p_vehicle_id: string }; Returns: Json }
       grant_lead_portal_access: {
@@ -12174,6 +12244,16 @@ export type Database = {
         Args: { p_catalog: string; p_id_a: string; p_id_b: string }
         Returns: undefined
       }
+      team_invitation_create: {
+        Args: { p_email: string; p_role_id: string }
+        Returns: string
+      }
+      team_invitation_mark_sent: { Args: { p_id: string }; Returns: undefined }
+      team_invitation_resend: { Args: { p_id: string }; Returns: string }
+      team_invitation_revoke: {
+        Args: { p_id: string; p_reason?: string }
+        Returns: string
+      }
       toggle_lead_favorite: { Args: { p_lead_id: string }; Returns: Json }
       toggle_lead_strikethrough: { Args: { p_lead_id: string }; Returns: Json }
       toggle_quote_favorite: { Args: { p_quote_id: string }; Returns: Json }
@@ -12609,6 +12689,10 @@ export type Database = {
         | 'vehicle_shipment_transport_updated'
         | 'expense_category_updated'
         | 'flow_wait_lifted'
+        | 'team_invitation_created'
+        | 'team_invitation_resent'
+        | 'team_invitation_revoked'
+        | 'team_invitation_accepted'
       notification_type:
         | 'auction_ended'
         | 'auction_ending_soon'
@@ -12893,6 +12977,10 @@ export const Constants = {
         'vehicle_shipment_transport_updated',
         'expense_category_updated',
         'flow_wait_lifted',
+        'team_invitation_created',
+        'team_invitation_resent',
+        'team_invitation_revoked',
+        'team_invitation_accepted',
       ],
       notification_type: [
         'auction_ended',

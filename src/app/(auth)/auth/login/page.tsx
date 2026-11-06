@@ -36,9 +36,6 @@ export default async function PanelLoginPage() {
     redirect('/dashboard')
   }
 
-  const { data } = await supabase.rpc('get_registration_open')
-  const registrationOpen = data ?? false
-
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 py-16">
       <div className="absolute right-4 top-4 z-20">
@@ -64,7 +61,7 @@ export default async function PanelLoginPage() {
 
           <div className="px-8 py-7">
             <Suspense fallback={<div className="h-60" />}>
-              <AdvisorLoginForm registrationOpen={registrationOpen} />
+              <AdvisorLoginForm />
             </Suspense>
           </div>
         </div>

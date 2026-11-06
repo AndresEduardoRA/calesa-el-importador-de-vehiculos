@@ -106,6 +106,7 @@ ALTER TABLE public.storage_gc_queue ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tax_ice_brackets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tax_vehicle_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.team_invitations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_rates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transport_routes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.trash_batches ENABLE ROW LEVEL SECURITY;
@@ -3291,6 +3292,20 @@ CREATE POLICY "tax_vehicle_types: no bloqueado"
   ON public.tax_vehicle_types
   AS RESTRICTIVE
   FOR ALL
+  TO authenticated
+  USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
+
+CREATE POLICY "team_invitations: leer"
+  ON public.team_invitations
+  AS PERMISSIVE
+  FOR SELECT
+  TO authenticated
+  USING (( SELECT has_permission('rbac.user_role.write'::text) AS has_permission));
+
+CREATE POLICY "team_invitations: no bloqueado (leer)"
+  ON public.team_invitations
+  AS RESTRICTIVE
+  FOR SELECT
   TO authenticated
   USING (((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1));
 

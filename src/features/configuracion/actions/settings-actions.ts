@@ -283,29 +283,6 @@ export async function updateDollarRates(formData: FormData) {
 }
 
 /**
- * Abre/cierra el registro de nuevos usuarios. No es configuración de
- * cotización: se edita desde el panel de configuración, no desde el wizard.
- */
-export async function updateRegistrationOpen(open: boolean) {
-  const denied = await checkAdminOrOwner()
-  if (denied) {
-    return { error: denied }
-  }
-
-  const supabase = await createClient()
-  const user = await getSessionUser(supabase)
-
-  const { error } = await supabase
-    .from('app_settings')
-    .update({ registration_open: open, updated_by: user?.id ?? null })
-    .eq('id', 1)
-  if (error) {
-    return { error: error.message }
-  }
-  return { ok: true }
-}
-
-/**
  * Ventana de vigencia del sistema de "visto" (`app_settings.visited_ttl_hours`).
  * No es configuración de cotización, así que no pasa por
  * `update_quote_constants`: usa su propio RPC `update_visited_ttl`, que

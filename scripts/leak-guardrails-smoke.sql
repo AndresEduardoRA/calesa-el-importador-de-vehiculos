@@ -1988,13 +1988,13 @@ reset role;
 --   1. anon no tiene EXECUTE sobre ninguna SECURITY DEFINER de `public` fuera
 --      de v_public_site (lo que el sitio público llama como anon desde
 --      `public`; las RPC de elimportador-web viven en el esquema `web`);
---   2. la lista blanca no se achicó en silencio: get_registration_open SÍ la
---      ejecuta anon (la pantalla de login lo necesita);
+--   2. la lista blanca no creció en silencio: está VACÍA desde que el alta es sólo
+--      por invitación (se fue get_registration_open) y anon no ejecuta ninguna;
 --   3. revocar PUBLIC no le quitó el acceso a quien lo necesita: authenticated
 --      y service_role siguen ejecutando las RPC de la app.
 do $$
 declare
-  v_public_site constant text[] := array['get_registration_open'];
+  v_public_site constant text[] := '{}'::text[];
   v_app_rpcs    constant text[] := array[
     'add_vehicle_state_transition', 'create_document_type',
     'create_vehicle_state', 'delete_chat_message', 'delete_event',
@@ -2036,7 +2036,7 @@ begin
     join pg_proc p on p.proname = f and p.pronamespace = 'public'::regnamespace
    where has_function_privilege('anon', p.oid, 'EXECUTE');
   if v_n = cardinality(v_public_site) then
-    raise notice 'LEAK|PASS|F10|get_registration_open sigue ejecutable por anon (la pantalla de login la llama)';
+    raise notice 'LEAK|PASS|F10|la lista del sitio público está vacía: anon no ejecuta ninguna función SECURITY DEFINER de public';
   else
     raise notice 'LEAK|FAIL|F10|la lista del sitio público perdió EXECUTE de anon (% de %)', v_n, cardinality(v_public_site);
   end if;

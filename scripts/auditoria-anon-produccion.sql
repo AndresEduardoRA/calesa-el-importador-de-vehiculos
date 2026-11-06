@@ -46,10 +46,12 @@
 -- REVOKE … FROM PUBLIC no toca); `public` = EXECUTE de PUBLIC (default de
 -- Postgres); `anon+public`.
 --
--- Lo que SÍ es legítimo que aparezca (el sitio público lo llama como anon):
--- get_registration_open; y las vistas del esquema `web` (no son de `public`,
--- este script no las lista). Cualquier otra fila con urgencia ≤ 4 es un
--- hallazgo a explicar.
+-- Lo que SÍ es legítimo que aparezca (el sitio público lo llama como anon): las
+-- vistas del esquema `web` (no son de `public`, este script no las lista).
+-- Desde que el alta es sólo por invitación (2026-11-06) ninguna función de
+-- `public` es legítima para anon: `get_registration_open` se borró; si todavía
+-- aparece, es que producción no tiene aplicada la migración 20261106131000.
+-- Cualquier otra fila con urgencia ≤ 4 es un hallazgo a explicar.
 --
 -- La Data API de Supabase solo expone `public` y `graphql_public` por
 -- defecto; si el proyecto expone otros esquemas, cambiar `'public'` abajo.

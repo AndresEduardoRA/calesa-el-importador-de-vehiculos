@@ -151,6 +151,10 @@ import {
   bloqueoSesionesProbeSql,
   parseBloqueoSesionesProbe,
 } from './bloqueo-sesiones-probe'
+import {
+  invitacionesProbeSql,
+  parseInvitacionesProbe,
+} from './invitaciones-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -994,6 +998,12 @@ export function buildSnapshot(): SchemaSnapshot {
     // `auth.sessions` dentro del ROLLBACK, así que corre como `supabase_admin` (el superusuario local).
     bloqueoSesionesProbe: parseBloqueoSesionesProbe(
       psqlAdmin(bloqueoSesionesProbeSql()),
+    ),
+    // Alta sólo por invitación (DECISIONES 2026-11-06): el rol sale de la invitación y no del metadata, el dominio de roles,
+    // la segunda pared de `auth.users` y la aceptación. Imita a GoTrue con `supabase_auth_admin`, así que corre como
+    // `supabase_admin`.
+    invitacionesProbe: parseInvitacionesProbe(
+      psqlAdmin(invitacionesProbeSql()),
     ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),

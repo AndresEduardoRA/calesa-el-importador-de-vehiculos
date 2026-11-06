@@ -12,7 +12,6 @@ import { getConfigHubData } from '@/features/configuracion/queries/config-hub'
 import { getConfigHubMetadata } from '@/features/configuracion/queries/config-hub-metadata'
 import { canSeeQuoteFormulas } from '@/features/configuracion/queries/quote-formula-visibility'
 import { getEffectivePermissions } from '@/features/auth/lib/permissions'
-import { RegistrationToggle } from '@/features/configuracion/components/subs/settings/registration-toggle'
 import { VisitedTtlForm } from '@/features/configuracion/components/subs/settings/visited-ttl-form'
 import { CompanyInfoCard } from './company-info-card'
 import { ClearVisitedCard } from './clear-visited-card'
@@ -174,7 +173,6 @@ export async function ConfigHub({ role }: { role: UserRole }) {
         <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
           <CompanyInfoCard settings={settings} />
           <div className="flex flex-col gap-3">
-            <RegistrationToggle open={settings.registration_open} />
             {isAdminOrOwner && (
               <VisitedTtlForm hours={settings.visited_ttl_hours} />
             )}

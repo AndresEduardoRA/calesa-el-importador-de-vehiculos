@@ -54,6 +54,15 @@ const SECTIONS: Section[] = [
   'facts',
 ]
 
+/**
+ * Tablas creadas DESPUÉS de capturar `bloqueo-api.pre.json`: no tienen celda «de antes». Su candado lo miran los demás
+ * invariantes (cada tabla con RLS lleva el suyo, un bloqueado no lee nada); sólo se las excluye de la comparación celda
+ * por celda. Una tabla nueva de una migración posterior a `20261105140000` se agrega acá.
+ */
+const CREATED_AFTER_PRE: readonly string[] = ['team_invitations']
+const isAfterPre = (key: string): boolean =>
+  CREATED_AFTER_PRE.some((t) => key.split('/').includes(t))
+
 const probe = bloqueoApiProbe()
 const pre = JSON.parse(
   fs.readFileSync(
@@ -78,9 +87,9 @@ const READ_OPEN_TABLES: readonly string[] = BLOQUEO_READ_EXCEPTION_TABLES
 const READ_OPEN_BUCKETS: readonly string[] = BLOQUEO_READ_EXCEPTION_BUCKETS
 
 describe('la sonda recorre todo el inventario', () => {
-  it('las 134 tablas de public, los nueve buckets y las diez RPC, para cada uno de los ocho actores', () => {
-    expect(probe.coverage.tables).toBe(134)
-    expect(Object.keys(probe.rls)).toHaveLength(134 * BLOQUEO_ACTORS.length)
+  it('las 135 tablas de public, los nueve buckets y las diez RPC, para cada uno de los ocho actores', () => {
+    expect(probe.coverage.tables).toBe(135)
+    expect(Object.keys(probe.rls)).toHaveLength(135 * BLOQUEO_ACTORS.length)
     expect(Object.keys(probe.storage)).toHaveLength(
       BLOQUEO_BUCKETS.length * BLOQUEO_ACTORS.length,
     )
@@ -106,7 +115,11 @@ describe('los activos y anon no cambian en nada (celda por celda contra pre.json
     (section) => {
       const now = probe[section] as Record<string, unknown>
       const before = pre[section] as Record<string, unknown>
-      expect(Object.keys(now).sort()).toEqual(Object.keys(before).sort())
+      expect(
+        Object.keys(now)
+          .filter((k) => !isAfterPre(k))
+          .sort(),
+      ).toEqual(Object.keys(before).sort())
       const changed: string[] = []
       for (const key of Object.keys(before)) {
         const actor = actorOf(section, key)
@@ -173,8 +186,8 @@ describe('un bloqueado no escribe ni lee nada, salvo su fila de profiles y el ca
         const sel = (probe.rls[`${actor}/${table}`] as string).split(
           '|',
         )[0] as string
-        const before = (pre.rls[`${actor}/${table}`] as string).split('|')[0]
         if (READ_OPEN_TABLES.includes(table)) {
+          const before = (pre.rls[`${actor}/${table}`] as string).split('|')[0]
           if (sel !== before) {
             bad.push(`${table} leer=${sel} (antes ${before})`)
           }
@@ -356,7 +369,7 @@ describe('la red: toda puerta abierta tiene su candado (también la de mañana)'
   })
 
   it('cada candado es RESTRICTIVE, TO authenticated y pide que caller_is_blocked() sea falso', () => {
-    expect(lockEntries.length).toBe(170)
+    expect(lockEntries.length).toBe(171)
     for (const [name, p] of lockEntries) {
       expect(p, name).toMatchObject({
         permissive: 'RESTRICTIVE',
@@ -372,7 +385,7 @@ describe('la red: toda puerta abierta tiene su candado (también la de mañana)'
       n.startsWith('storage.objects.'),
     )
     expect(inStorage).toHaveLength(4)
-    expect(lockEntries.length - inStorage.length).toBe(166)
+    expect(lockEntries.length - inStorage.length).toBe(167)
   })
 
   it('los candados de lectura de storage dejan pasar sólo los tres buckets del catálogo de venta', () => {

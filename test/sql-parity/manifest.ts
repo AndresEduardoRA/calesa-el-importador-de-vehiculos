@@ -12,6 +12,17 @@
 
 /** Funciones de `public`, por nombre. Se guarda cuerpo + atributos. */
 export const MANIFEST_FUNCTIONS = [
+  // test/sql-parity/invitaciones.sql-parity.test.ts: alta sólo por invitación (20261106131000). Las cuatro RPC de Equipo y las
+  // tres funciones que mueven el alta de `auth.users` (que el rol sale de la invitación y no del metadata se mide con la
+  // sonda; acá se lee el cuerpo para que nadie le agregue una lectura de `raw_*_meta_data`).
+  'team_invitation_create',
+  'team_invitation_resend',
+  'team_invitation_mark_sent',
+  'team_invitation_revoke',
+  '_accept_team_invitation',
+  'accept_team_invitation_on_confirm',
+  'auth_users_require_invitation',
+  'handle_new_user',
   // bloqueo-api.sql-parity.test.ts (20261105140000): el ayudante de los candados RESTRICTIVE y las diez RPC DEFINER que
   // ahora llaman a `assert_not_blocked()` como primera sentencia (`trash_purge_due` va más abajo, con las de la papelera).
   'caller_is_blocked',

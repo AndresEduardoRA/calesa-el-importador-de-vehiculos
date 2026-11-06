@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:b81be017464478469b3d45e1364a3eaa18eb4a2d20caa4e9d09c3dcf154d1506",
+  "migrationsDigest": "sha256:776cb1f1e73589575be6eee9539d7dbf52f2142d0a30b03b3eb77c4509e1cb12",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -39,9 +39,17 @@
     "20261105136000_dealer_precio_nuevo_usado.sql",
     "20261105140000_bloqueo_api.sql",
     "20261105150000_bloqueo_api_lecturas.sql",
-    "20261106120000_total_dealer_sin_aprox.sql"
+    "20261106120000_total_dealer_sin_aprox.sql",
+    "20261106130000_log_action_invitaciones.sql",
+    "20261106131000_alta_por_invitacion.sql"
   ],
   "functions": {
+    "_accept_team_invitation": {
+      "src": "\ndeclare\n  v_email    text := lower(btrim(coalesce(p_email, '')));\n  v_inv      public.team_invitations%rowtype;\n  v_role_key text;\nbegin\n  -- Quien ya tiene perfil no necesita invitación (un usuario previo sin confirmar, el «recuperar contraseña» de la 4b).\n  if exists (select 1 from public.profiles p where p.id = p_user_id) then\n    return;\n  end if;\n\n  -- FOR UPDATE: revocar y aceptar a la vez no pueden ganar los dos.\n  select i.* into v_inv\n    from public.team_invitations i\n   where i.status = 'pending'\n     and (i.user_id = p_user_id or (i.user_id is null and i.email = v_email))\n   order by i.created_at, i.id\n   limit 1\n     for update;\n\n  if not found then\n    raise exception 'alta_solo_por_invitacion: no hay una invitación pendiente para este correo.'\n      using hint = 'La invitación se revocó o nunca existió. Pídele al administrador una nueva.';\n  end if;\n\n  select r.\"key\" into v_role_key from public.roles r where r.id = v_inv.role_id;\n\n  -- Nombre y avatar salen del metadata (visibles y editables en /perfil). El ROL, jamás.\n  insert into public.profiles (id, email, full_name, avatar_url, role)\n  values (\n    p_user_id,\n    p_email,\n    coalesce(nullif(btrim(p_meta->>'full_name'), ''), split_part(v_email, '@', 1)),\n    p_meta->>'avatar_url',\n    v_role_key::public.user_role\n  );\n\n  update public.team_invitations\n     set status = 'accepted', accepted_at = now(), user_id = p_user_id\n   where id = v_inv.id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('team_invitation_accepted', p_user_id, 'team_invitations', v_inv.id,\n          jsonb_build_object('email', v_email, 'role', v_role_key));\nend;\n",
+      "args": "p_user_id uuid, p_email text, p_meta jsonb",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "_app_bob_per_usd": {
       "src": "\n  select case when s.quote_blue_dollar > 0 then s.quote_blue_dollar end\n    from public.app_settings s\n   where s.id = 1;\n",
       "args": "",
@@ -426,6 +434,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "accept_team_invitation_on_confirm": {
+      "src": "\nbegin\n  perform public._accept_team_invitation(new.id, new.email, new.raw_user_meta_data);\n  return null;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "add_china_unit_state_requirement": {
       "src": "\ndeclare\n  v_state_name text;\n  v_doc_name   text;  -- nombre de documento O etiqueta de dato, según kind\n  v_notes      text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_doc_id     uuid;\n  v_field_key  text;\n  v_min_files  integer := coalesce(p_min_files, 1);\n  v_max_files  integer := p_max_files;\n  v_mimes      text[]  := p_allowed_mime_types;\n  v_id         uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('flows.china.write') then\n    raise exception 'No tenés permiso para configurar los requisitos de una fase de China.'\n      using errcode = '42501';\n  end if;\n\n  if p_kind not in ('document', 'field') then\n    raise exception 'El tipo de requisito tiene que ser \"document\" o \"field\".'\n      using errcode = '22023';\n  end if;\n\n  -- 20261008130000: la firma es la de su gemela de USA (add_state_requirement), que ganó el umbral de\n  -- un requisito de dato; en este flujo ninguna clave lo toma.\n  if p_threshold_pct is not null then\n    raise exception 'Un requisito de este flujo no lleva umbral.' using errcode = '22023';\n  end if;\n\n  select name into v_state_name from public.china_unit_states where id = p_state_id;\n  if not found then\n    raise exception 'La fase % no existe.', p_state_id using errcode = '23503';\n  end if;\n\n  if p_kind = 'document' then\n    v_doc_id    := p_document_type_id;\n    v_field_key := null;\n\n    if v_doc_id is null then\n      raise exception 'Elegí qué documento pide este requisito.'\n        using errcode = '23502';\n    end if;\n\n    select name into v_doc_name from public.china_document_types where id = v_doc_id;\n    if not found then\n      raise exception 'El tipo de documento % no existe.', v_doc_id\n        using errcode = '23503';\n    end if;\n\n    if v_min_files < 1 then\n      raise exception 'El mínimo tiene que ser 1 o más.' using errcode = '23514';\n    end if;\n    if v_max_files is not null and v_max_files < v_min_files then\n      raise exception 'El máximo no puede ser menor que el mínimo.'\n        using errcode = '23514';\n    end if;\n    if v_mimes is not null and cardinality(v_mimes) = 0 then\n      raise exception 'Elegí al menos un formato, o ninguno para aceptar los que admite el sistema.'\n        using errcode = '23514';\n    end if;\n\n    -- Un mismo tipo dos veces en la misma fase rompería el medidor aprobados/esperados.\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and document_type_id = v_doc_id) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n  else\n    v_doc_id    := null;\n    v_field_key := p_field_key;\n\n    if v_field_key is null then\n      raise exception 'Elegí qué dato pide este requisito.' using errcode = '23502';\n    end if;\n\n    select label into v_doc_name from public._china_unit_state_requirement_fields()\n     where field_key = v_field_key;\n    if not found then\n      raise exception 'El campo \"%\" no existe en el catálogo de requisitos del flujo China.', v_field_key\n        using errcode = '23514';\n    end if;\n\n    if exists (select 1 from public.china_unit_state_requirements\n                where state_id = p_state_id and field_key = v_field_key) then\n      raise exception '«%» ya es requisito de «%».', v_doc_name, v_state_name\n        using errcode = '23505';\n    end if;\n\n    -- Un dato no tiene cantidad ni formato: siempre la forma de siempre.\n    v_min_files := 1;\n    v_max_files := null;\n    v_mimes     := null;\n  end if;\n\n  insert into public.china_unit_state_requirements\n    (state_id, kind, document_type_id, field_key, is_blocking, notes,\n     min_files, max_files, allowed_mime_types, created_by)\n  values\n    (p_state_id, p_kind, v_doc_id, v_field_key, coalesce(p_is_blocking, false), v_notes,\n     v_min_files, v_max_files, v_mimes, auth.uid())\n  returning id into v_id;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, new_data)\n  values\n    ('state_requirement_created', auth.uid(), 'china_unit_state_requirements', v_id,\n     jsonb_build_object(\n       'name', v_doc_name || ' → ' || v_state_name,\n       'state_id', p_state_id, 'state_name', v_state_name,\n       'kind', p_kind,\n       'document_type_id', v_doc_id,\n       'document_type_name', case when p_kind = 'document' then v_doc_name end,\n       'field_key', v_field_key,\n       'field_label', case when p_kind = 'field' then v_doc_name end,\n       'is_blocking', coalesce(p_is_blocking, false),\n       'notes', v_notes,\n       'min_files', v_min_files, 'max_files', v_max_files,\n       'allowed_mime_types', v_mimes));\n\n  return v_id;\nend;\n",
       "args": "p_state_id uuid, p_kind text, p_document_type_id uuid, p_field_key text, p_is_blocking boolean, p_notes text, p_min_files integer, p_max_files integer, p_allowed_mime_types text[], p_threshold_pct numeric",
@@ -489,6 +503,12 @@
     "apply_vehicle_public_prices": {
       "src": "\ndeclare\n  v_n  integer;\n  v_at timestamptz := now();\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('vehicles.showcase.write') then\n    raise exception 'No tenés permiso para publicar vehículos en el sitio.'\n      using errcode = '42501';\n  end if;\n\n  if \"p_origin\" is null or \"p_origin\" not in ('usa', 'china', 'office') then\n    raise exception 'Origen inválido: %.', coalesce(\"p_origin\", 'null')\n      using errcode = '22023';\n  end if;\n\n  if \"p_rows\" is null or jsonb_typeof(\"p_rows\") <> 'array' then\n    raise exception 'El lote de precios públicos tiene que ser una lista.' using errcode = '22023';\n  end if;\n  if jsonb_array_length(\"p_rows\") = 0 then\n    return 0;\n  end if;\n\n  -- Las mismas reglas que apply_vehicle_public_price, fila por fila; una sola inválida rechaza el\n  -- lote entero antes de escribir nada.\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where r.id is null\n  ) then\n    raise exception 'Cada fila del lote lleva el id del vehículo.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where (r.\"from\" is null) <> (r.\"to\" is null)\n  ) then\n    raise exception 'El precio público lleva el desde y el hasta, o ninguno.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where r.\"from\" is not null and (r.\"from\" < 0 or r.\"to\" < r.\"from\")\n  ) then\n    raise exception 'El rango del precio público es inválido.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where r.\"from\" is not null\n       and (r.blue is null or r.official is null or r.blue <= 0 or r.official <= 0)\n  ) then\n    raise exception 'Un precio público calculado lleva los dos tipos de cambio con que se calculó.' using errcode = '22023';\n  end if;\n  if exists (\n    select 1\n      from jsonb_to_recordset(\"p_rows\") as r(id uuid)\n     group by r.id having count(*) > 1\n  ) then\n    raise exception 'El lote repite un vehículo.' using errcode = '22023';\n  end if;\n\n  if \"p_origin\" = 'usa' then\n    update \"public\".\"vehicles\" v set\n      \"public_price_from_usd\" = r.\"from\",\n      \"public_price_to_usd\" = r.\"to\",\n      \"public_price_version_id\" = case when r.\"from\" is not null then r.version_id end,\n      \"public_price_blue\" = case when r.\"from\" is not null then r.blue end,\n      \"public_price_official\" = case when r.\"from\" is not null then r.official end,\n      \"public_price_at\" = case when r.\"from\" is not null then v_at end\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where v.\"id\" = r.id and v.\"deleted_at\" is null;\n  elsif \"p_origin\" = 'china' then\n    update \"public\".\"catalog_vehicles\" v set\n      \"public_price_from_usd\" = r.\"from\",\n      \"public_price_to_usd\" = r.\"to\",\n      \"public_price_version_id\" = case when r.\"from\" is not null then r.version_id end,\n      \"public_price_blue\" = case when r.\"from\" is not null then r.blue end,\n      \"public_price_official\" = case when r.\"from\" is not null then r.official end,\n      \"public_price_at\" = case when r.\"from\" is not null then v_at end\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where v.\"id\" = r.id and v.\"deleted_at\" is null;\n  else\n    update \"public\".\"office_vehicles\" v set\n      \"public_price_from_usd\" = r.\"from\",\n      \"public_price_to_usd\" = r.\"to\",\n      \"public_price_version_id\" = case when r.\"from\" is not null then r.version_id end,\n      \"public_price_blue\" = case when r.\"from\" is not null then r.blue end,\n      \"public_price_official\" = case when r.\"from\" is not null then r.official end,\n      \"public_price_at\" = case when r.\"from\" is not null then v_at end\n      from jsonb_to_recordset(\"p_rows\")\n             as r(id uuid, \"from\" numeric, \"to\" numeric, version_id uuid, blue numeric, official numeric)\n     where v.\"id\" = r.id and v.\"deleted_at\" is null;\n  end if;\n\n  get diagnostics v_n = row_count;\n  return v_n;\nend;\n",
       "args": "p_origin text, p_rows jsonb",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "auth_users_require_invitation": {
+      "src": "\ndeclare\n  v_email text := lower(btrim(coalesce(new.email, '')));\nbegin\n  if current_setting('ip.alta_sin_invitacion', true) = 'on' then\n    return new;\n  end if;\n\n  if exists (select 1 from public.team_invitations i where i.status = 'pending' and i.email = v_email) then\n    return new;\n  end if;\n\n  raise exception 'alta_solo_por_invitacion'\n    using hint = 'El panel es sólo por invitación: un dueño o admin invita desde Configuración › Equipo.';\nend;\n",
+      "args": "",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1030,6 +1050,12 @@
       "src": "\ndeclare\n  v_me       uuid := auth.uid();\n  v_code     text;\n  v_alfabeto text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';\n  v_i        int;\n  v_existing text;\nbegin\n  PERFORM public.assert_not_blocked();\n  if v_me is null then\n    raise exception 'Hace falta estar autenticado.' using errcode = '42501';\n  end if;\n\n  if not exists (select 1 from public.lead_advisors la\n                  where la.lead_id = p_lead_id and la.advisor_id = v_me and la.revoked_at is null)\n     and public.get_my_role() not in ('admin'::public.user_role, 'owner'::public.user_role) then\n    raise exception 'Ese lead no es tuyo.' using errcode = '42501';\n  end if;\n\n  if p_password is null or length(p_password) < 8 then\n    raise exception 'La clave del portal debe tener al menos 8 caracteres.' using errcode = '22023';\n  end if;\n\n  select access_code into v_existing from public.lead_portal_access where lead_id = p_lead_id;\n\n  if v_existing is null then\n    loop\n      v_code := 'IPV-';\n      for v_i in 1..5 loop\n        v_code := v_code || substr(v_alfabeto, 1 + floor(random() * length(v_alfabeto))::int, 1);\n      end loop;\n      exit when not exists (select 1 from public.lead_portal_access where access_code = v_code);\n    end loop;\n  else\n    v_code := v_existing;\n  end if;\n\n  insert into public.lead_portal_access\n    (\"lead_id\",\"access_code\",\"password_hash\",\"granted_by\",\"must_change_password\",\"is_enabled\")\n  values (p_lead_id, v_code, extensions.crypt(p_password, extensions.gen_salt('bf')), v_me, true, true)\n  on conflict (\"lead_id\") do update\n    set password_hash        = excluded.password_hash,\n        must_change_password = true,\n        is_enabled           = true,\n        failed_attempts      = 0,\n        locked_until         = null,\n        revoked_at           = null,\n        revoked_by           = null,\n        granted_by           = v_me,\n        granted_at           = now();\n\n  insert into public.audit_logs (\"action\",\"actor_id\",\"target_table\",\"target_id\",\"new_data\")\n  values ('portal_access_granted', v_me, 'lead_portal_access', p_lead_id,\n          jsonb_build_object('access_code', v_code, 'reset', v_existing is not null));\n\n  return v_code;\nend;\n",
       "args": "p_lead_id uuid, p_password text",
       "config": ["search_path=public, extensions"],
+      "securityDefiner": true
+    },
+    "handle_new_user": {
+      "src": "\ndeclare\n  v_email text := lower(btrim(coalesce(new.email, '')));\nbegin\n  -- Hay invitación pendiente: se enlaza el usuario de auth y el perfil NACE AL ACEPTAR (con el rol de la invitación). Si el\n  -- usuario ya nace confirmado (admin.createUser con email_confirm, o «Create user» del panel de Supabase) no habrá un UPDATE\n  -- posterior: se acepta en el acto.\n  if exists (select 1 from public.team_invitations i where i.status = 'pending' and i.email = v_email) then\n    update public.team_invitations\n       set user_id = new.id\n     where status = 'pending' and email = v_email and user_id is distinct from new.id;\n    if new.email_confirmed_at is not null then\n      perform public._accept_team_invitation(new.id, new.email, new.raw_user_meta_data);\n    end if;\n    return new;\n  end if;\n\n  -- Sin invitación sólo llegan acá los seeds (SET LOCAL ip.alta_sin_invitacion); el BEFORE INSERT ya rechazó el resto.\n  insert into public.profiles (id, email, full_name, avatar_url)\n  values (\n    new.id,\n    new.email,\n    coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),\n    new.raw_user_meta_data->>'avatar_url'\n  )\n  on conflict (id) do nothing;\n  return new;\nend;\n",
+      "args": "",
+      "config": ["search_path=public"],
       "securityDefiner": true
     },
     "is_lead_dormant": {
@@ -1605,6 +1631,30 @@
     "swap_parts_catalog_sort_order": {
       "src": "\ndeclare\n  v_meta record;\n  v_a    jsonb;\n  v_b    jsonb;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  if p_id_a = p_id_b then\n    return;\n  end if;\n\n  -- Un solo candado, en orden de id: dos swaps cruzados no se esperan el uno\n  -- al otro (mismo criterio que cualquier lock multi-fila).\n  execute format('select 1 from public.%I where id in ($1, $2) order by id for update', v_meta.tbl)\n    using p_id_a, p_id_b;\n  execute format('select to_jsonb(t) from public.%I t where id = $1', v_meta.tbl)\n    into v_a using p_id_a;\n  execute format('select to_jsonb(t) from public.%I t where id = $1', v_meta.tbl)\n    into v_b using p_id_b;\n\n  if v_a is null or v_b is null then\n    raise exception 'El valor no existe: puede que ya lo hayan borrado.'\n      using errcode = '23503';\n  end if;\n\n  execute format('update public.%I set sort_order = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id_a, (v_b ->> 'sort_order')::integer;\n  execute format('update public.%I set sort_order = $2, updated_by = auth.uid() where id = $1', v_meta.tbl)\n    using p_id_b, (v_a ->> 'sort_order')::integer;\n\n  insert into public.audit_logs\n    (action, actor_id, target_table, target_id, old_data, new_data)\n  values\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id_a,\n     jsonb_build_object('name', v_a ->> 'name', 'sort_order', (v_a ->> 'sort_order')::integer),\n     jsonb_build_object('name', v_a ->> 'name', 'sort_order', (v_b ->> 'sort_order')::integer)),\n    ('parts_catalog_updated', auth.uid(), v_meta.tbl, p_id_b,\n     jsonb_build_object('name', v_b ->> 'name', 'sort_order', (v_b ->> 'sort_order')::integer),\n     jsonb_build_object('name', v_b ->> 'name', 'sort_order', (v_a ->> 'sort_order')::integer));\nend;\n",
       "args": "p_catalog text, p_id_a uuid, p_id_b uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "team_invitation_create": {
+      "src": "\ndeclare\n  v_email   text := lower(btrim(coalesce(p_email, '')));\n  v_role    public.roles%rowtype;\n  v_keys    text[];\n  v_profile record;\n  v_auth    record;\n  v_id      uuid;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  perform public.rbac_assert_permission('rbac.user_role.write');\n\n  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' then\n    raise exception 'Escribe un correo válido.' using errcode = '22023';\n  end if;\n\n  select r.* into v_role from public.roles r where r.id = p_role_id;\n  if not found then\n    raise exception 'El rol no existe.' using errcode = '22023';\n  end if;\n  if not v_role.is_system then\n    raise exception 'Sólo se puede invitar con un rol base (Dueño, Administrador o Asesor). Los roles adicionales se agregan después de que acepte.'\n      using errcode = '22023';\n  end if;\n\n  select coalesce(array_agg(rp.permission_key), array[]::text[]) into v_keys\n    from public.role_permissions rp where rp.role_id = p_role_id;\n  perform public.rbac_assert_dominates_keys(v_keys, format('invitar con el rol \"%s\"', v_role.name));\n\n  -- profiles es una tabla acotada por diseño (el equipo: decenas de filas), sin índice sobre lower(email).\n  select p.id, p.is_blocked into v_profile from public.profiles p where lower(p.email) = v_email limit 1;\n  if found then\n    if v_profile.is_blocked then\n      raise exception 'Esa persona ya tiene una cuenta y está bloqueada. Desbloquéala desde la lista del equipo.';\n    end if;\n    raise exception 'Esa persona ya tiene una cuenta activa en el equipo.';\n  end if;\n\n  if exists (select 1 from public.team_invitations i where i.status = 'pending' and i.email = v_email) then\n    raise exception 'Ya hay una invitación pendiente para ese correo. Reenvíala desde la lista.';\n  end if;\n\n  -- GoTrue guarda el correo en minúsculas: igualdad sobre el índice único de auth.users.\n  select u.id, u.email_confirmed_at into v_auth from auth.users u where u.email = v_email limit 1;\n  if found and v_auth.email_confirmed_at is not null then\n    raise exception 'Ese correo ya tiene un usuario de acceso sin perfil en el equipo. Contacta a soporte antes de invitarlo.';\n  end if;\n\n  begin\n    insert into public.team_invitations (email, role_id, invited_by, user_id)\n    values (v_email, p_role_id, auth.uid(), case when found then v_auth.id else null end)\n    returning id into v_id;\n  exception when unique_violation then\n    raise exception 'Ya hay una invitación pendiente para ese correo. Reenvíala desde la lista.';\n  end;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('team_invitation_created', auth.uid(), 'team_invitations', v_id,\n          jsonb_build_object('email', v_email, 'role', v_role.\"key\"));\n\n  return v_id;\nend;\n",
+      "args": "p_email text, p_role_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "team_invitation_mark_sent": {
+      "src": "\ndeclare\n  v_email text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  perform public.rbac_assert_permission('rbac.user_role.write');\n\n  update public.team_invitations\n     set send_count = send_count + 1, last_sent_at = now()\n   where id = p_id and status = 'pending'\n  returning email into v_email;\n\n  if not found then\n    raise exception 'La invitación ya no está pendiente. Recarga la lista.' using errcode = 'PT409';\n  end if;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('team_invitation_resent', auth.uid(), 'team_invitations', p_id, jsonb_build_object('email', v_email));\nend;\n",
+      "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "team_invitation_resend": {
+      "src": "\ndeclare\n  v_inv  public.team_invitations%rowtype;\n  v_role public.roles%rowtype;\n  v_keys text[];\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  perform public.rbac_assert_permission('rbac.user_role.write');\n\n  select i.* into v_inv from public.team_invitations i where i.id = p_id for update;\n  if not found then\n    raise exception 'La invitación no existe.' using errcode = '22023';\n  end if;\n  if v_inv.status <> 'pending' then\n    raise exception 'La invitación ya no está pendiente. Recarga la lista.' using errcode = 'PT409';\n  end if;\n\n  select r.* into v_role from public.roles r where r.id = v_inv.role_id;\n  select coalesce(array_agg(rp.permission_key), array[]::text[]) into v_keys\n    from public.role_permissions rp where rp.role_id = v_inv.role_id;\n  perform public.rbac_assert_dominates_keys(v_keys, format('reenviar la invitación con el rol \"%s\"', v_role.name));\n\n  if v_inv.user_id is not null\n     and exists (select 1 from auth.users u where u.id = v_inv.user_id and u.email_confirmed_at is not null) then\n    raise exception 'La persona ya aceptó la invitación. Recarga la lista.' using errcode = 'PT409';\n  end if;\n\n  return v_inv.email;\nend;\n",
+      "args": "p_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "team_invitation_revoke": {
+      "src": "\ndeclare\n  v_inv  public.team_invitations%rowtype;\n  v_role public.roles%rowtype;\n  v_keys text[];\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  perform public.rbac_assert_permission('rbac.user_role.write');\n\n  select i.* into v_inv from public.team_invitations i where i.id = p_id for update;\n  if not found then\n    raise exception 'La invitación no existe.' using errcode = '22023';\n  end if;\n  if v_inv.status = 'accepted' then\n    raise exception 'La persona ya aceptó la invitación: bloquéala desde el equipo.' using errcode = 'PT409';\n  end if;\n  if v_inv.status <> 'pending' then\n    raise exception 'La invitación ya no está pendiente. Recarga la lista.' using errcode = 'PT409';\n  end if;\n\n  select r.* into v_role from public.roles r where r.id = v_inv.role_id;\n  select coalesce(array_agg(rp.permission_key), array[]::text[]) into v_keys\n    from public.role_permissions rp where rp.role_id = v_inv.role_id;\n  perform public.rbac_assert_dominates_keys(v_keys, format('revocar la invitación con el rol \"%s\"', v_role.name));\n\n  update public.team_invitations\n     set status = 'revoked', revoked_at = now(), revoked_by = auth.uid(), revoke_reason = p_reason\n   where id = p_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values ('team_invitation_revoked', auth.uid(), 'team_invitations', p_id,\n          jsonb_build_object('email', v_inv.email, 'role', v_role.\"key\", 'reason', p_reason));\n\n  return v_inv.user_id;\nend;\n",
+      "args": "p_id uuid, p_reason text",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -27237,31 +27287,31 @@
       "none": {
         "hits": [],
         "errors": [],
-        "checked": 153,
+        "checked": 154,
         "skipped": 1
       },
       "admin": {
         "hits": [],
         "errors": [],
-        "checked": 153,
+        "checked": 154,
         "skipped": 1
       },
       "owner": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 153,
+        "checked": 154,
         "skipped": 1
       },
       "reader": {
         "hits": ["public.part_project_payments", "public.part_purchases"],
         "errors": [],
-        "checked": 153,
+        "checked": 154,
         "skipped": 1
       },
       "writer": {
         "hits": [],
         "errors": [],
-        "checked": 153,
+        "checked": 154,
         "skipped": 1
       }
     },
@@ -36803,6 +36853,7 @@
       "anon/role_permissions": "nogrant|nogrant|nogrant|nogrant",
       "anon/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "anon/tax_ice_brackets": "nogrant|nogrant|nogrant|nogrant",
+      "anon/team_invitations": "nogrant|nogrant|nogrant|nogrant",
       "anon/transport_routes": "nogrant|nogrant|nogrant|nogrant",
       "anon/vehicle_bodywork": "nogrant|nogrant|nogrant|nogrant",
       "anon/vehicle_expenses": "nogrant|nogrant|nogrant|nogrant",
@@ -36833,6 +36884,7 @@
       "admin/role_permissions": "rows|nogrant|nogrant|nogrant",
       "admin/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "admin/tax_ice_brackets": "rows|allow|rows|rows",
+      "admin/team_invitations": "none|nogrant|nogrant|nogrant",
       "admin/transport_routes": "rows|allow|rows|rows",
       "admin/vehicle_bodywork": "rows|nogrant|nogrant|nogrant",
       "admin/vehicle_expenses": "rows|allow|rows|rows",
@@ -36871,6 +36923,7 @@
       "owner/role_permissions": "rows|nogrant|nogrant|nogrant",
       "owner/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "owner/tax_ice_brackets": "rows|allow|rows|rows",
+      "owner/team_invitations": "none|nogrant|nogrant|nogrant",
       "owner/transport_routes": "rows|allow|rows|rows",
       "owner/vehicle_bodywork": "rows|nogrant|nogrant|nogrant",
       "owner/vehicle_expenses": "rows|allow|rows|rows",
@@ -36963,6 +37016,7 @@
       "advisor/role_permissions": "rows|nogrant|nogrant|nogrant",
       "advisor/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "advisor/tax_ice_brackets": "rows|deny|none|none",
+      "advisor/team_invitations": "none|nogrant|nogrant|nogrant",
       "advisor/transport_routes": "rows|deny|none|none",
       "advisor/vehicle_bodywork": "rows|nogrant|nogrant|nogrant",
       "advisor/vehicle_expenses": "rows|deny|none|none",
@@ -37097,6 +37151,7 @@
       "noProfile/role_permissions": "none|nogrant|nogrant|nogrant",
       "noProfile/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "noProfile/tax_ice_brackets": "none|deny|none|none",
+      "noProfile/team_invitations": "none|nogrant|nogrant|nogrant",
       "noProfile/transport_routes": "none|deny|none|none",
       "noProfile/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
       "noProfile/vehicle_expenses": "none|deny|none|none",
@@ -37250,6 +37305,7 @@
       "adminBlocked/role_permissions": "none|nogrant|nogrant|nogrant",
       "adminBlocked/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "adminBlocked/tax_ice_brackets": "none|deny|none|none",
+      "adminBlocked/team_invitations": "none|nogrant|nogrant|nogrant",
       "adminBlocked/transport_routes": "none|deny|none|none",
       "adminBlocked/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
       "adminBlocked/vehicle_expenses": "none|deny|none|none",
@@ -37288,6 +37344,7 @@
       "ownerBlocked/role_permissions": "none|nogrant|nogrant|nogrant",
       "ownerBlocked/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "ownerBlocked/tax_ice_brackets": "none|deny|none|none",
+      "ownerBlocked/team_invitations": "none|nogrant|nogrant|nogrant",
       "ownerBlocked/transport_routes": "none|deny|none|none",
       "ownerBlocked/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
       "ownerBlocked/vehicle_expenses": "none|deny|none|none",
@@ -37369,6 +37426,7 @@
       "advisorBlocked/role_permissions": "none|nogrant|nogrant|nogrant",
       "advisorBlocked/storage_gc_queue": "nogrant|nogrant|nogrant|nogrant",
       "advisorBlocked/tax_ice_brackets": "none|deny|none|none",
+      "advisorBlocked/team_invitations": "none|nogrant|nogrant|nogrant",
       "advisorBlocked/transport_routes": "none|deny|none|none",
       "advisorBlocked/vehicle_bodywork": "none|nogrant|nogrant|nogrant",
       "advisorBlocked/vehicle_expenses": "none|deny|none|none",
@@ -38458,6 +38516,13 @@
           "withCheck": null,
           "permissive": "RESTRICTIVE"
         },
+        "public.team_invitations.team_invitations: no bloqueado (leer)": {
+          "cmd": "SELECT",
+          "roles": ["authenticated"],
+          "using": "((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)",
+          "withCheck": null,
+          "permissive": "RESTRICTIVE"
+        },
         "public.vehicle_bodywork.vehicle_bodywork: no bloqueado (leer)": {
           "cmd": "SELECT",
           "roles": ["authenticated"],
@@ -38941,7 +39006,6 @@
           "public.customs_declaration_in_full_scope",
           "public.delete_vehicle",
           "public.get_my_role",
-          "public.get_registration_open",
           "public.has_permission",
           "public.is_chat_conversation_creator",
           "public.is_chat_member",
@@ -38965,7 +39029,6 @@
         "tablesWithoutRls": [],
         "viewsWithoutInvoker": [],
         "definerAnonExecutable": [
-          "public.get_registration_open",
           "web.registrar_evento",
           "web.solicitar_asesor"
         ]
@@ -39192,7 +39255,7 @@
       "advisorBlocked/web-testimonials": "none|deny|none|none"
     },
     "coverage": {
-      "tables": 134,
+      "tables": 135,
       "emptyTables": [
         "catalog_vehicle_files",
         "catalog_vehicle_images",
@@ -39228,6 +39291,7 @@
         "part_state_requirements",
         "pipeline_transitions",
         "storage_gc_queue",
+        "team_invitations",
         "vehicle_note_documents",
         "vehicle_state_allowed_roles",
         "vehicle_state_transition_allowed_roles",
@@ -39297,6 +39361,53 @@
       "desbloquearNormal/refreshTokensDelBlanco": "2",
       "desbloquearSinPermiso/sesionesDelTestigo": "1",
       "desbloquearSinPermiso/refreshTokensDelBlanco": "2"
+    }
+  },
+  "invitacionesProbe": {
+    "cells": {
+      "anon/tabla": "false",
+      "lectura/admin": "1",
+      "aceptar/estado": "accepted",
+      "aceptar/nombre": "Sonda Seis",
+      "lectura/asesor": "0",
+      "aceptar/revocar": "err:PT409",
+      "revocada/estado": "revoked",
+      "aceptar/enlazada": "si",
+      "aceptar/reenviar": "err:PT409",
+      "revocada/otraVez": "err:PT409",
+      "aceptar/auditoria": "1",
+      "aceptar/confirmar": "ok",
+      "revocada/perfiles": "0",
+      "aceptar/altaDeAuth": "ok",
+      "revocada/confirmar": "err:P0001",
+      "aceptar/rolPrimario": "admin",
+      "aceptar/rolDelPerfil": "admin",
+      "aceptar/perfilesAntes": "0",
+      "asesorInvita/devuelve": "err:42501",
+      "cuentaActiva/devuelve": "err:P0001",
+      "naceConfirmado/estado": "accepted",
+      "adminInvitaAdmin/email": "sonda-3@example.com",
+      "adminInvitaDueno/filas": "0",
+      "seedConBypass/devuelve": "ok",
+      "seedConBypass/perfiles": "1",
+      "adminInvitaAdmin/estado": "pending",
+      "registroAbierto/columna": "no existe",
+      "registroAbierto/funcion": "no existe",
+      "revocada/devuelveUserId": "uuid",
+      "adminInvitaAdmin/devuelve": "uuid",
+      "adminInvitaDueno/devuelve": "err:42501",
+      "naceConfirmado/altaDeAuth": "ok",
+      "altaSinInvitacion/devuelve": "err:P0001",
+      "altaSinInvitacion/usuarios": "0",
+      "anon/team_invitation_create": "false",
+      "anon/team_invitation_resend": "false",
+      "anon/team_invitation_revoke": "false",
+      "naceConfirmado/rolDelPerfil": "advisor",
+      "pendienteDuplicada/devuelve": "err:P0001",
+      "anon/_accept_team_invitation": "false",
+      "anon/team_invitation_mark_sent": "false",
+      "anon/auth_users_require_invitation": "false",
+      "anon/accept_team_invitation_on_confirm": "false"
     }
   },
   "storageColumns": [

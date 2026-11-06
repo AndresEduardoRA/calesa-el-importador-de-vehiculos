@@ -1,9 +1,9 @@
 section,actor,object,op,outcome,value,total,sqlstate,note
-meta,-,policies_public,count,ok,538,-,-,-
+meta,-,policies_public,count,ok,540,-,-,-
 meta,-,policies_storage,count,ok,55,-,-,-
 meta,-,policies_other_schemas,count,ok,2,-,-,-
-meta,-,rls_tables_public,count,ok,134,-,-,-
-meta,-,rls_tables_swept,count,ok,136,-,-,-
+meta,-,rls_tables_public,count,ok,135,-,-,-
+meta,-,rls_tables_swept,count,ok,137,-,-,-
 actors,owner,00000000-0000-0000-0000-000000000001,resolve,ok,00000000-0000-0000-0000-000000000001,-,-,authenticated
 actors,admin,00000000-0000-0000-0000-000000000002,resolve,ok,00000000-0000-0000-0000-000000000002,-,-,authenticated
 actors,advisor,00000000-0000-0000-0000-000000000003,resolve,ok,00000000-0000-0000-0000-000000000003,-,-,authenticated
@@ -2069,6 +2069,26 @@ rls_sweep,anon,public.tax_vehicle_types,select,no_grant,-,3,42501,rls=not_reache
 rls_sweep,anon,public.tax_vehicle_types,insert,no_grant,-,3,42501,rls=not_reached
 rls_sweep,anon,public.tax_vehicle_types,update,no_grant,-,3,42501,rls=not_reached
 rls_sweep,anon,public.tax_vehicle_types,delete,no_grant,-,3,42501,rls=not_reached
+rls_sweep,owner,public.team_invitations,select,ok,0,0,-,rls=allow
+rls_sweep,owner,public.team_invitations,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.team_invitations,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,owner,public.team_invitations,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.team_invitations,select,ok,0,0,-,rls=allow
+rls_sweep,admin,public.team_invitations,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.team_invitations,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,admin,public.team_invitations,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.team_invitations,select,ok,0,0,-,rls=allow
+rls_sweep,advisor,public.team_invitations,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.team_invitations,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor,public.team_invitations,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.team_invitations,select,ok,0,0,-,rls=allow
+rls_sweep,advisor_blocked,public.team_invitations,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.team_invitations,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,advisor_blocked,public.team_invitations,delete,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.team_invitations,select,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.team_invitations,insert,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.team_invitations,update,no_grant,-,0,42501,rls=not_reached
+rls_sweep,anon,public.team_invitations,delete,no_grant,-,0,42501,rls=not_reached
 rls_sweep,owner,public.transport_rates,select,ok,23,23,-,rls=allow
 rls_sweep,owner,public.transport_rates,insert,blocked_other,-,23,23502,rls=allow
 rls_sweep,owner,public.transport_rates,update,ok,23,23,-,rls=allow
@@ -2979,7 +2999,6 @@ has_permission,anon,rbac.user_role.write,call,error,null,-,42501,rbac_key
 has_permission,anon,rbac.smoke.nonexistent.key,call,error,null,-,42501,control_key_expect_false
 has_permission,anon,logistics.section.read,call,error,null,-,42501,facade_key
 has_permission,anon,logistics.bodywork.write,call,error,null,-,42501,facade_key
-anon_rpc,anon,get_registration_open,call,executed,-,-,-,whitelist_expect_executed
 anon_rpc,anon,get_analytics,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,set_user_blocked,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,update_quote_constants,call,no_grant,-,-,42501,expect_no_grant
@@ -3079,6 +3098,10 @@ anon_rpc,anon,create_china_document_type,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,delete_china_document_type,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,vehicle_trash_lookup,call,no_grant,-,-,42501,expect_no_grant
 anon_rpc,anon,update_dealer_quote_pair,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,team_invitation_create,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,team_invitation_resend,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,team_invitation_mark_sent,call,no_grant,-,-,42501,expect_no_grant
+anon_rpc,anon,team_invitation_revoke,call,no_grant,-,-,42501,expect_no_grant
 internal_rpc,authenticated,_china_quote_units_blocker,execute_priv,revoked,-,-,-,condición de «venta China final» de set_china_quote_units y create_china_units_from_quote; pura
 internal_rpc,authenticated,_china_unit_field_is_set,execute_priv,revoked,-,-,-,evaluador de datos de unidades China; sólo lo llaman las RPC de cambio de fase
 internal_rpc,authenticated,_china_unit_parts_wait_facts,execute_priv,revoked,-,-,-,cuenta de una espera de una unidad a sus repuestos; sin gate, sólo la llaman funciones DEFINER
@@ -3352,6 +3375,7 @@ coverage,-,public.shipment_vehicles,partial,empty_table,0,0,-,sin filas: update/
 coverage,-,public.shipments,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.storage_gc_queue,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.tasks,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
+coverage,-,public.team_invitations,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.trash_batches,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_bodywork,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
 coverage,-,public.vehicle_documents,partial,empty_table,0,0,-,sin filas: update/delete devuelven 0 y no distinguen denegado de vacio
@@ -3476,6 +3500,7 @@ residue,-,public.storage_gc_queue,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.tasks,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.tax_ice_brackets,rowcount_after_probes,ok,5,-,-,-
 residue,-,public.tax_vehicle_types,rowcount_after_probes,ok,3,-,-,-
+residue,-,public.team_invitations,rowcount_after_probes,ok,0,-,-,-
 residue,-,public.transport_rates,rowcount_after_probes,ok,23,-,-,-
 residue,-,public.transport_routes,rowcount_after_probes,ok,4,-,-,-
 residue,-,public.trash_batches,rowcount_after_probes,ok,0,-,-,-

@@ -83,10 +83,6 @@ export const BLOQUEO_DEFINER_UNGUARDED: Record<string, BloqueoDefinerDecision> =
       kind: 'vitrina',
       why: 'La llama el sitio público con `anon`: un bloqueado puede lo mismo que cualquier visitante.',
     },
-    'public.get_registration_open': {
-      kind: 'vitrina',
-      why: 'La pantalla de registro la pide sin sesión: un booleano público.',
-    },
 
     // ── Rol y permisos de quien llama ───────────────────────────────────────
     'public.get_my_role': rol(
@@ -190,9 +186,6 @@ export const BLOQUEO_DEFINER_UNGUARDED: Record<string, BloqueoDefinerDecision> =
  * comprueba aparte que ninguna de las trece, `caller_is_blocked` ni `set_user_blocked` esté en la lista.
  */
 export const BLOQUEO_DEFINER_ANON: Record<string, { why: string }> = {
-  'public.get_registration_open': {
-    why: 'La pantalla de registro la pide sin sesión (un booleano público); `verify:leaks` F10 la tiene en su lista del sitio público.',
-  },
   'web.registrar_evento': {
     why: 'La vitrina registra eventos de navegación con `anon`; no lee datos de la aplicación.',
   },

@@ -586,7 +586,8 @@ begin
 
   for p in
     select * from (values
-      ( 1,'get_registration_open',       'select public.get_registration_open()',                                                              'whitelist_expect_executed'),
+      -- (La ord 1, get_registration_open, se fue con el registro abierto: el alta es sólo por invitación y anon ya no ejecuta
+      -- ninguna función de public. `ord` sólo ordena el bucle y no se emite al CSV.)
       ( 2,'get_analytics',               'select public.get_analytics()',                                                                      'expect_no_grant'),
       -- La sonda de set_user_role() se eliminó con la propia funcion en
       -- 20260806280000, y las 26 siguientes se renumeraron (4→3 … 29→28). El
@@ -771,7 +772,13 @@ begin
       (99,'vehicle_trash_lookup',             format('select count(*) from public.vehicle_trash_lookup(%L, null, %L)', 'copart:91990001', '91990001'), 'expect_no_grant'),
       -- Pareja 20/40 de Compra dealer USA (20261104120000): guarda las dos cotizaciones con PT409.
       -- INVOKER (la política «quotes: editar» autoriza): sin sonda nadie notaría si naciera sin su REVOKE a anon.
-      (100,'update_dealer_quote_pair',        format('select public.update_dealer_quote_pair(%L::uuid, now(), %L::jsonb, %L::jsonb)::text', v_state, '{}', '{}'), 'expect_no_grant')
+      (100,'update_dealer_quote_pair',        format('select public.update_dealer_quote_pair(%L::uuid, now(), %L::jsonb, %L::jsonb)::text', v_state, '{}', '{}'), 'expect_no_grant'),
+      -- Invitaciones al equipo (20261106131000): las cuatro RPC de Equipo. DEFINER con gate propio, pero sin sonda nadie notaría
+      -- si alguna naciera sin su REVOKE a anon (el EXECUTE de PUBLIC es el default de Postgres).
+      (101,'team_invitation_create',          format('select public.team_invitation_create(%L, %L::uuid)::text', 'anon@example.com', v_role),   'expect_no_grant'),
+      (102,'team_invitation_resend',          format('select public.team_invitation_resend(%L::uuid)', v_role),                                  'expect_no_grant'),
+      (103,'team_invitation_mark_sent',       format('select public.team_invitation_mark_sent(%L::uuid)', v_role),                               'expect_no_grant'),
+      (104,'team_invitation_revoke',          format('select public.team_invitation_revoke(%L::uuid, null)::text', v_role),                      'expect_no_grant')
     ) v(ord, fn, sql, note) order by v.ord
   loop
     v_out := null; v_sqlst := null; v_msg := null;

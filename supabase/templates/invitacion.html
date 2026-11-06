@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+  <body style="margin:0;padding:24px;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;color:#1c1c1c">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px">
+      <tr>
+        <td>
+          <h2 style="margin:0 0 16px;font-size:20px">Te invitaron al panel</h2>
+          <p style="margin:0 0 16px;line-height:1.5">
+            Un administrador de El Importador de Vehículos te dio acceso al panel del equipo.
+            Abre el enlace, elige tu contraseña y entrarás con el rol que te asignaron.
+          </p>
+          <p style="margin:24px 0">
+            <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=invite"
+               style="display:inline-block;background:#2f6f4f;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:bold">
+              Aceptar la invitación
+            </a>
+          </p>
+          <p style="margin:0 0 8px;line-height:1.5;font-size:14px;color:#555">
+            El enlace sirve una sola vez y vence en 1 hora. Si ya venció, pídele al administrador que te envíe otra invitación.
+          </p>
+          <p style="margin:0;line-height:1.5;font-size:14px;color:#555">
+            Después podrás entrar con tu correo y contraseña, o con Google usando este mismo correo.
+            Si no esperabas este mensaje, ignóralo.
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

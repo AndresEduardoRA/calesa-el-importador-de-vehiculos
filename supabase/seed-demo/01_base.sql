@@ -98,11 +98,10 @@ DELETE FROM auth.users;
 
 -- -----------------------------------------------------------------------------
 -- 1. APP SETTINGS
---    registration_open = true de arranque: el trigger block_signup_when_closed
---    aborta TODO INSERT en auth.users si está cerrado. Se cierra al final.
+--    (Sin interruptor de registro: el alta es sólo por invitación.)
 -- -----------------------------------------------------------------------------
 INSERT INTO public.app_settings (
-  id, registration_open,
+  id,
   quote_commission, quote_documentation, quote_official_dollar,
   quote_fees_percent, quote_transfer_percent, quote_gasoline_dp_factor,
   quote_sure_percent, quote_flete, quote_gto_pto, quote_gto_garage, quote_utility,
@@ -124,7 +123,7 @@ INSERT INTO public.app_settings (
   company_legal_name, company_tax_id, company_address, company_phone,
   updated_by, updated_at
 ) VALUES (
-  1, true,
+  1,
   500.00, 700.00, 6.9700,
   0.130000, 0.040000, 0.800000,
   0.020000, 900.00, 35.00, 200.00, 20.00,
@@ -147,7 +146,6 @@ INSERT INTO public.app_settings (
   NULL, now()
 )
 ON CONFLICT (id) DO UPDATE SET
-  registration_open = true,
   updated_at        = now();
 
 -- -----------------------------------------------------------------------------
@@ -343,6 +341,10 @@ ON CONFLICT (id) DO UPDATE SET
   office_hours      = EXCLUDED.office_hours,
   updated_at        = now();
 
+-- El trigger de auth.users sólo admite altas con una invitación pendiente (alta sólo por invitación). Los seeds insertan
+-- por SQL y pasan con este permiso explícito, de esta transacción: GoTrue nunca lo fija.
+SET LOCAL ip.alta_sin_invitacion = 'on';
+
 -- -----------------------------------------------------------------------------
 -- 2. USUARIOS (auth.users) — 9
 --    El trigger handle_new_user crea el profile, rbac_sync_user_primary_role le
@@ -521,10 +523,9 @@ UPDATE public.vehicle_states SET is_public_listing = true
  );
 
 -- -----------------------------------------------------------------------------
--- 6. Cerrar el registro de la app. Cambia a `true` si quieres dejarlo abierto.
+-- 6. Autor del último cambio de ajustes.
 -- -----------------------------------------------------------------------------
 UPDATE public.app_settings SET
-  registration_open = false,
   updated_by        = '00000000-0000-0000-0000-000000000001',
   updated_at        = now()
 WHERE id = 1;

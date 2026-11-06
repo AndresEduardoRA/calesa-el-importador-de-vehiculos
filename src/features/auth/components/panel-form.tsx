@@ -5,11 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, Mail, Lock, AlertCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 
-export function AdvisorLoginForm({
-  registrationOpen,
-}: {
-  registrationOpen: boolean
-}) {
+export function AdvisorLoginForm() {
   const router = useRouter()
   const params = useSearchParams()
 
@@ -171,13 +167,6 @@ export function AdvisorLoginForm({
         )}
         Continuar con Google
       </button>
-
-      {registrationOpen ?? (
-        <p className="text-center text-xs text-(--color-ink-faint)">
-          Registros nuevos cerrados — los asesores existentes pueden entrar con
-          email y contraseña.
-        </p>
-      )}
     </div>
   )
 }

@@ -54,6 +54,7 @@ const TARGET_TABLE_LABEL: Record<string, string> = {
   roles: 'Rol',
   lead_tags: 'Etiqueta',
   profiles: 'Persona',
+  team_invitations: 'Invitación al equipo',
   web_contact_requests: 'Solicitud web',
   lead_portal_access: 'Acceso al portal',
 }
@@ -85,6 +86,7 @@ export function TargetTableIcon({
     case 'leads':
     case 'opportunities':
     case 'profiles':
+    case 'team_invitations':
     case 'web_contact_requests':
       return <UserRound size={size} className={className} />
     case 'vehicles':
