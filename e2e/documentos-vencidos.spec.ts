@@ -309,21 +309,6 @@ test.describe('USA: el aviso «Fuera de regla» dice que el documento venció', 
     await history
       .locator('xpath=following::select[1]')
       .selectOption({ label: fixture.documentTypeName })
-    // El selector centrado y quieto ANTES del clic: con el tipo que vence aparece «Emitido el» y el
-    // campo queda al borde del cajón; el clic lo acomodaba desplazando el cuerpo del cajón, y ese scroll
-    // (que llega un frame después) cierra el calendario recién abierto (`DateTimePicker` se cierra con
-    // cualquier scroll). Centrarlo y esperar dos frames deja al clic sin nada que desplazar.
-    await drawer
-      .locator('label:text-is("Vence el *")')
-      .locator('xpath=..')
-      .locator('button[aria-haspopup="dialog"]')
-      .evaluate((el) => el.scrollIntoView({ block: 'center' }))
-    await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
-    )
     await pickDay(page, drawer, 'Vence el *', 1, future)
     await history
       .locator('xpath=following::input[@type="file"][1]')

@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Search } from 'lucide-react'
 import { countries as rawCountries } from 'country-codes-flags-phone-codes'
+import { isTriggerVisible } from './is-trigger-visible'
 
 export interface CountryItem {
   name: string
@@ -19,38 +20,6 @@ const COUNTRIES = [...(rawCountries as CountryItem[])].sort((a, b) =>
 const PANEL_WIDTH = 320
 const PANEL_GAP = 6
 const PANEL_EST_HEIGHT = 360
-
-/** ¿El botón sigue a la vista? Se recorta contra el viewport y contra cada
- *  ancestro con overflow (el body del Modal hace scroll con `overflow-y-auto`,
- *  así que el botón puede quedar tapado sin salir del viewport). */
-function isTriggerVisible(el: HTMLElement) {
-  const rect = el.getBoundingClientRect()
-  let top = 0
-  let bottom = window.innerHeight
-  let left = 0
-  let right = window.innerWidth
-  for (
-    let parent = el.parentElement;
-    parent && parent !== document.body;
-    parent = parent.parentElement
-  ) {
-    const { overflowX, overflowY } = getComputedStyle(parent)
-    if (overflowX === 'visible' && overflowY === 'visible') {
-      continue
-    }
-    const clip = parent.getBoundingClientRect()
-    top = Math.max(top, clip.top)
-    bottom = Math.min(bottom, clip.bottom)
-    left = Math.max(left, clip.left)
-    right = Math.min(right, clip.right)
-  }
-  return (
-    rect.bottom > top &&
-    rect.top < bottom &&
-    rect.right > left &&
-    rect.left < right
-  )
-}
 
 function flagEmojiFromCountryCode(code: string) {
   const clean = code.trim().toUpperCase()

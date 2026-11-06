@@ -11,6 +11,7 @@ import 'react-day-picker/style.css'
 import { cn } from '@/lib/utils'
 import { format12h, serializeDateOnly } from '@/lib/dates'
 import { useClickOutside } from '@/hooks/use-click-outside'
+import { isTriggerVisible } from './is-trigger-visible'
 
 export interface DateTimePickerProps {
   /** Controlado: si se pasa (aunque sea `null`), el padre es dueño del estado. */
@@ -129,20 +130,33 @@ export function DateTimePicker({
     updatePosition()
   }, [open, inline])
 
-  // Cierra al hacer scroll/resize (evita que el panel quede flotando mal
-  // posicionado tras desplazar el contenido del Modal que lo contiene).
+  // Con scroll (en captura, así que llega el de cualquier contenedor) o resize,
+  // reposiciona el panel contra el botón; sólo lo cierra si el botón quedó fuera
+  // de vista. Cerrarlo con cualquier scroll lo hacía desaparecer por un
+  // desplazamiento de unos píxeles —el que fuerza el clic de Playwright al
+  // llevar el campo a la vista, o la inercia de un trackpad— que llega un frame
+  // DESPUÉS de abrirlo. El scroll de dentro del propio panel se ignora. Misma
+  // lógica que `country-dial-code-select.tsx`.
   useLayoutEffect(() => {
     if (!open || inline) {
       return
     }
-    function onDismiss() {
-      setOpen(false)
+    function onReposition(e: Event) {
+      if (e.target instanceof Node && panelRef.current?.contains(e.target)) {
+        return
+      }
+      const btn = buttonRef.current
+      if (!btn || !isTriggerVisible(btn)) {
+        setOpen(false)
+        return
+      }
+      updatePosition()
     }
-    window.addEventListener('scroll', onDismiss, true)
-    window.addEventListener('resize', onDismiss)
+    window.addEventListener('scroll', onReposition, true)
+    window.addEventListener('resize', onReposition)
     return () => {
-      window.removeEventListener('scroll', onDismiss, true)
-      window.removeEventListener('resize', onDismiss)
+      window.removeEventListener('scroll', onReposition, true)
+      window.removeEventListener('resize', onReposition)
     }
   }, [open, inline])
 
