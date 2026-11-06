@@ -12105,7 +12105,7 @@ export type Database = {
       }
       set_user_blocked: {
         Args: { p_blocked: boolean; p_reason?: string; p_user_id: string }
-        Returns: undefined
+        Returns: boolean
       }
       set_vehicle_bodywork: {
         Args: {

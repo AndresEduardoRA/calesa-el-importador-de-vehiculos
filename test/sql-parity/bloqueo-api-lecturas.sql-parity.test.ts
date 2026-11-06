@@ -35,20 +35,20 @@ const PLPGSQL = [
 ] as const
 
 describe('la migración', () => {
-  it('es un solo BEGIN … COMMIT, sin EXECUTE format, sin GRANT y sin quitarle el EXECUTE a authenticated', () => {
+  it('es un solo BEGIN … COMMIT, sin EXECUTE format, sin GRANT a anon ni a PUBLIC y sin quitarle el EXECUTE a authenticated', () => {
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(code).not.toMatch(/\bEXECUTE\s+format\b/i)
-    expect(code).not.toMatch(/\bGRANT\b/i)
+    expect(code).not.toMatch(/\bGRANT\b[^;]*\bTO\s+(anon|PUBLIC)\b/i)
     // Se comprobó quién las usa: ninguna sale del alcance de authenticated (las llaman funciones INVOKER, la aplicación o el servicio).
     expect(code).not.toMatch(
-      /REVOKE\s+(ALL|EXECUTE)[^;]*FROM\s+(authenticated|PUBLIC)/i,
+      /REVOKE\s+(ALL|EXECUTE)[^;]*FROM\s+authenticated\b/i,
     )
   })
 
   it('redefine exactamente las trece de lectura y set_user_blocked, cada una con su REVOKE ALL … FROM anon con la firma', () => {
     const defined = [
-      ...code.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(/g),
+      ...code.matchAll(/CREATE (?:OR REPLACE )?FUNCTION public\.(\w+)\(/g),
     ].map((m) => m[1])
     expect([...defined].sort()).toEqual(
       [...BLOQUEO_READ_RPCS, 'set_user_blocked'].sort(),
@@ -59,6 +59,15 @@ describe('la migración', () => {
       ),
     ].map((m) => m[1])
     expect([...revoked].sort()).toEqual([...defined].sort())
+  })
+
+  it('set_user_blocked, que es una función NUEVA (DROP + CREATE), cierra EXECUTE a PUBLIC y a anon: anon hereda de PUBLIC', () => {
+    expect(code).toContain(
+      'REVOKE ALL ON FUNCTION public.set_user_blocked(uuid, boolean, text) FROM PUBLIC;',
+    )
+    expect(code).toContain(
+      'REVOKE ALL ON FUNCTION public.set_user_blocked(uuid, boolean, text) FROM anon;',
+    )
   })
 
   it('no toca los candados, las políticas ni ninguna tabla', () => {
@@ -109,8 +118,19 @@ describe('las trece funciones de lectura: mismo atributo, misma guarda', () => {
   })
 })
 
-describe('set_user_blocked: bloquear cierra las sesiones, desbloquear no las toca', () => {
+describe('set_user_blocked: el bloqueo no depende del cierre de sesiones', () => {
   const src = (): string => sqlFunction('set_user_blocked').src
+  const code = (): string =>
+    src()
+      .replace(/--[^\n]*/g, '')
+      .replace(/\s+/g, ' ')
+
+  it('cambia de void a boolean con DROP FUNCTION IF EXISTS + CREATE FUNCTION (CREATE OR REPLACE no puede cambiar el retorno)', () => {
+    expect(migration).toMatch(
+      /DROP FUNCTION IF EXISTS public\.set_user_blocked\(uuid, boolean, text\);\s+CREATE FUNCTION public\.set_user_blocked\(/,
+    )
+    expect(migration).toMatch(/RETURNS boolean/)
+  })
 
   it('sigue llamando a assert_not_blocked() primero y marca el perfil como antes', () => {
     const s = src()
@@ -125,19 +145,30 @@ describe('set_user_blocked: bloquear cierra las sesiones, desbloquear no las toc
     )
   })
 
-  it('borra auth.sessions del usuario sólo si p_blocked, DESPUÉS de marcar el perfil, y no toca refresh_tokens a mano (cae por CASCADE)', () => {
-    const s = src()
-      .replace(/--[^\n]*/g, '')
-      .replace(/\s+/g, ' ')
+  it('el borrado de auth.sessions va en su PROPIO bloque, DESPUÉS de marcar el perfil, sólo si p_blocked, y un error lo deja en false', () => {
+    const s = code()
     expect(s).toContain(
-      'if p_blocked then delete from auth.sessions where user_id = p_user_id; end if;',
+      'if p_blocked then begin delete from auth.sessions where user_id = p_user_id; exception when others then v_sessions_closed := false;',
     )
+    // La marca del perfil queda FUERA del bloque con EXCEPTION: si el borrado falla, se deshace sólo el borrado.
     expect(s.indexOf('update public.profiles')).toBeLessThan(
-      s.indexOf('delete from auth.sessions'),
+      s.indexOf('begin delete from auth.sessions'),
     )
     expect(s.match(/delete from auth\./g)).toHaveLength(1)
     expect(s).not.toContain('auth.refresh_tokens')
     expect(s).not.toContain('auth.users')
+  })
+
+  it('devuelve v_sessions_closed (true si anduvo o si desbloquea, false si no), no levanta por el cierre y lo anota en la auditoría', () => {
+    const s = code()
+    expect(s).toContain('v_sessions_closed boolean := true')
+    expect(s).toContain('return v_sessions_closed;')
+    expect(s).toContain('raise warning')
+    expect(s).toContain(
+      "case when p_blocked then jsonb_build_object('sessions_closed', v_sessions_closed)",
+    )
+    // El único `raise exception` son los de siempre (usuario, rol), ninguno por las sesiones.
+    expect(s.match(/raise exception/g)).toHaveLength(4)
   })
 
   it('sigue siendo DEFINER con search_path fijo', () => {

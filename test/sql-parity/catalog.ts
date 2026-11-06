@@ -41,6 +41,7 @@ import type { DealerPairProbeSnapshot } from './dealer-pair-probe'
 import type { DealerCatalogProbeSnapshot } from './dealer-catalog-probe'
 import type { CatalogBlockedProbeSnapshot } from './catalog-blocked-probe'
 import type { BloqueoApiProbeSnapshot } from './bloqueo-api-probe'
+import type { BloqueoSesionesProbeSnapshot } from './bloqueo-sesiones-probe'
 import type { PartQuotesProbeSnapshot } from './part-quotes-probe'
 import type { PartItemCrudProbeSnapshot } from './part-item-crud-probe'
 import type { VehicleNotesProbeSnapshot } from './vehicle-notes-probe'
@@ -387,6 +388,8 @@ export interface SchemaSnapshot {
   catalogBlockedProbe: CatalogBlockedProbeSnapshot
   /** El bloqueo en toda la API: todas las tablas de public, los nueve buckets y diez RPC, por actor. */
   bloqueoApiProbe: BloqueoApiProbeSnapshot
+  /** Bloquear cierra las sesiones, y el bloqueo no falla si el cierre falla (sin permiso sobre `auth.sessions`, otro error). */
+  bloqueoSesionesProbe: BloqueoSesionesProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
   /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
@@ -764,6 +767,11 @@ export function catalogBlockedProbe(): CatalogBlockedProbeSnapshot {
 /** El bloqueo en toda la API (tablas, buckets, RPC), por comportamiento. */
 export function bloqueoApiProbe(): BloqueoApiProbeSnapshot {
   return loadSnapshot().bloqueoApiProbe
+}
+
+/** El cierre de sesiones de `set_user_blocked`, con y sin permiso sobre `auth.sessions`. */
+export function bloqueoSesionesProbe(): BloqueoSesionesProbeSnapshot {
+  return loadSnapshot().bloqueoSesionesProbe
 }
 
 /** T1: la oferta de transporte de un flujo, por comportamiento. */

@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:edc94e355fbc7f7ea7764eccd9bc9807cd8593310d1a3c5566cc2e532f83f6a6",
+  "migrationsDigest": "sha256:99bdc782bdb2c6df883ac79960d73d756b4eec4a5853fd0f1bddca5044643d5f",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -1504,7 +1504,7 @@
       "securityDefiner": true
     },
     "set_user_blocked": {
-      "src": "declare\n  v_caller_role user_role := public.get_my_role();\n  v_target_role user_role;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select role into v_target_role from public.profiles where id = p_user_id;\n  if not found then raise exception 'Usuario no encontrado'; end if;\n  if p_user_id = auth.uid() then raise exception 'No puedes bloquearte a ti mismo'; end if;\n  if v_caller_role = 'admin' and v_target_role = 'owner' then\n    raise exception 'Un admin no puede bloquear al dueño';\n  end if;\n  if v_caller_role not in ('admin', 'owner') then raise exception 'Sin permisos'; end if;\n\n  update public.profiles\n  set is_blocked     = p_blocked,\n      blocked_at     = case when p_blocked then now() else null end,\n      blocked_by     = case when p_blocked then auth.uid() else null end,\n      blocked_reason = case when p_blocked then p_reason else null end\n  where id = p_user_id;\n\n  -- Bloquear cierra las sesiones: sin esto el refresh token seguía vivo y el bloqueado sacaba JWT nuevos para siempre.\n  -- `auth.refresh_tokens` cae por `ON DELETE CASCADE`. Desbloquear no toca sesiones. Puede volver a entrar (no hay ban en\n  -- Auth) y ve `/bloqueado`. El JWT que ya tenga vale hasta su vencimiento (`jwt_expiry`), con la API cerrada por los candados.\n  if p_blocked then\n    delete from auth.sessions where user_id = p_user_id;\n  end if;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values (\n    (case when p_blocked then 'user_blocked' else 'user_unblocked' end)::log_action,\n    auth.uid(), 'profiles', p_user_id,\n    jsonb_build_object('reason', p_reason, 'blocked', p_blocked)\n  );\nend;",
+      "src": "declare\n  v_caller_role user_role := public.get_my_role();\n  v_target_role user_role;\n  v_sessions_closed boolean := true;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select role into v_target_role from public.profiles where id = p_user_id;\n  if not found then raise exception 'Usuario no encontrado'; end if;\n  if p_user_id = auth.uid() then raise exception 'No puedes bloquearte a ti mismo'; end if;\n  if v_caller_role = 'admin' and v_target_role = 'owner' then\n    raise exception 'Un admin no puede bloquear al dueño';\n  end if;\n  if v_caller_role not in ('admin', 'owner') then raise exception 'Sin permisos'; end if;\n\n  update public.profiles\n  set is_blocked     = p_blocked,\n      blocked_at     = case when p_blocked then now() else null end,\n      blocked_by     = case when p_blocked then auth.uid() else null end,\n      blocked_reason = case when p_blocked then p_reason else null end\n  where id = p_user_id;\n\n  -- Bloquear cierra las sesiones: sin esto el refresh token seguía vivo y el bloqueado sacaba JWT nuevos para siempre.\n  -- `auth.refresh_tokens` cae por `ON DELETE CASCADE`. Desbloquear no toca sesiones. Puede volver a entrar (no hay ban en\n  -- Auth) y ve `/bloqueado`. El JWT que ya tenga vale hasta su vencimiento (`jwt_expiry`), con la API cerrada por los candados.\n  -- El bloqueo de arriba NO depende de esto: el borrado va en su propio bloque, y si falla (falta de permiso de `postgres` sobre\n  -- `auth.sessions` en el alojado u otro error del esquema `auth`) se deshace sólo el borrado, el usuario queda bloqueado y la\n  -- función devuelve false.\n  if p_blocked then\n    begin\n      delete from auth.sessions where user_id = p_user_id;\n    exception when others then\n      v_sessions_closed := false;\n      raise warning 'set_user_blocked: bloqueado %, pero no se cerraron sus sesiones: % (%)', p_user_id, sqlerrm, sqlstate;\n    end;\n  end if;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values (\n    (case when p_blocked then 'user_blocked' else 'user_unblocked' end)::log_action,\n    auth.uid(), 'profiles', p_user_id,\n    jsonb_build_object('reason', p_reason, 'blocked', p_blocked)\n      || case when p_blocked then jsonb_build_object('sessions_closed', v_sessions_closed) else '{}'::jsonb end\n  );\n\n  return v_sessions_closed;\nend;",
       "args": "p_user_id uuid, p_blocked boolean, p_reason text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -38823,7 +38823,12 @@
         ],
         "matviewsReadable": [],
         "tablesWithoutRls": [],
-        "viewsWithoutInvoker": []
+        "viewsWithoutInvoker": [],
+        "definerAnonExecutable": [
+          "public.get_registration_open",
+          "web.registrar_evento",
+          "web.solicitar_asesor"
+        ]
       },
       "rpcGuardFirst": {
         "trash_purge_due": true,
@@ -38875,7 +38880,8 @@
         "matviewReadable": true,
         "tableWithoutRls": true,
         "definerUnguarded": true,
-        "viewWithoutInvoker": true
+        "viewWithoutInvoker": true,
+        "definerAnonExecutable": true
       }
     },
     "rpcRead": {
@@ -39117,6 +39123,40 @@
       "desbloquearseUpdate/ownerBlocked": "none",
       "editarAvatarPropio/advisorBlocked": "none",
       "desbloquearseUpdate/advisorBlocked": "none"
+    }
+  },
+  "bloqueoSesionesProbe": {
+    "cells": {
+      "normal/devuelve": "true",
+      "normal/auditoria": "true",
+      "normal/bloqueado": "true",
+      "otroError/devuelve": "false",
+      "otroError/auditoria": "false",
+      "otroError/bloqueado": "true",
+      "sinPermiso/devuelve": "false",
+      "sinPermiso/auditoria": "false",
+      "sinPermiso/bloqueado": "true",
+      "normal/sesionesDelBlanco": "0",
+      "normal/sesionesDelTestigo": "1",
+      "desbloquearNormal/devuelve": "true",
+      "desbloquearNormal/auditoria": "sin dato",
+      "desbloquearNormal/bloqueado": "false",
+      "otroError/sesionesDelBlanco": "2",
+      "otroError/sesionesDelTestigo": "1",
+      "sinPermiso/sesionesDelBlanco": "2",
+      "normal/refreshTokensDelBlanco": "0",
+      "sinPermiso/sesionesDelTestigo": "1",
+      "desbloquearSinPermiso/devuelve": "true",
+      "desbloquearSinPermiso/auditoria": "sin dato",
+      "desbloquearSinPermiso/bloqueado": "false",
+      "otroError/refreshTokensDelBlanco": "2",
+      "sinPermiso/refreshTokensDelBlanco": "2",
+      "desbloquearNormal/sesionesDelBlanco": "2",
+      "desbloquearNormal/sesionesDelTestigo": "1",
+      "desbloquearSinPermiso/sesionesDelBlanco": "2",
+      "desbloquearNormal/refreshTokensDelBlanco": "2",
+      "desbloquearSinPermiso/sesionesDelTestigo": "1",
+      "desbloquearSinPermiso/refreshTokensDelBlanco": "2"
     }
   },
   "storageColumns": [

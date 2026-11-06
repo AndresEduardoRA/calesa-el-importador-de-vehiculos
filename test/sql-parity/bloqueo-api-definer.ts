@@ -179,3 +179,24 @@ export const BLOQUEO_DEFINER_UNGUARDED: Record<string, BloqueoDefinerDecision> =
       '¿Soy dueño de este embudo? Políticas RLS de oportunidades.',
     ),
   }
+
+/**
+ * Invariante 3 (b): toda función `SECURITY DEFINER` que `anon` puede ejecutar, clasificada. Las guardas del bloqueo dejan pasar
+ * cuando no hay `auth.uid()` (el GC de Storage con `service_role`, pg_cron), y `anon` no tiene `auth.uid()`: una de las trece
+ * funciones de lectura (o `get_lead_phone(s)`, o `caller_is_blocked`) ejecutable por `anon` quedaría abierta sin que la guarda la
+ * frenara. Hoy `anon` ejecuta sólo la vitrina: la pantalla de registro y los dos RPC del sitio público.
+ *
+ * El test falla si una DEFINER que `anon` ejecuta no está acá, o si una de acá ya no existe o `anon` ya no la ejecuta. Y
+ * comprueba aparte que ninguna de las trece, `caller_is_blocked` ni `set_user_blocked` esté en la lista.
+ */
+export const BLOQUEO_DEFINER_ANON: Record<string, { why: string }> = {
+  'public.get_registration_open': {
+    why: 'La pantalla de registro la pide sin sesión (un booleano público); `verify:leaks` F10 la tiene en su lista del sitio público.',
+  },
+  'web.registrar_evento': {
+    why: 'La vitrina registra eventos de navegación con `anon`; no lee datos de la aplicación.',
+  },
+  'web.solicitar_asesor': {
+    why: 'El formulario de contacto de la vitrina, con `anon`: escribe la solicitud y asigna asesor sin sesión.',
+  },
+}

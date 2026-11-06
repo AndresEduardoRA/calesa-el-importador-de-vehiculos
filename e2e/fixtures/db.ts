@@ -8320,3 +8320,51 @@ export function authSessionCount(userId: string): number {
     psql(`select count(*) from auth.sessions where user_id = '${userId}'`),
   )
 }
+
+/**
+ * `psql` como `supabase_admin` (superusuario del contenedor LOCAL; la contraseña es la del stack de desarrollo). Sólo para
+ * tocar privilegios de objetos del esquema `auth`, que `postgres` no puede cambiar.
+ */
+function psqlAdmin(sql: string): string {
+  return execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      '-e',
+      'PGPASSWORD=postgres',
+      CONTAINER,
+      'psql',
+      '-h',
+      '127.0.0.1',
+      '-U',
+      'supabase_admin',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-qAt',
+    ],
+    { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
+  ).trim()
+}
+
+/**
+ * Le quita o le devuelve a `postgres` (el dueño de `set_user_blocked`, DEFINER) el DELETE sobre `auth.sessions`: simula el
+ * Supabase alojado donde ese permiso podría faltar. SIEMPRE se devuelve en un `afterEach`: un spec que lo deja quitado rompe el
+ * bloqueo de la base local.
+ */
+export function setPostgresCanDeleteAuthSessions(can: boolean): void {
+  psqlAdmin(
+    can
+      ? 'grant delete on auth.sessions to postgres;'
+      : 'revoke delete on auth.sessions from postgres;',
+  )
+}
+
+export function isUserBlocked(userId: string): boolean {
+  return (
+    psql(`select is_blocked from public.profiles where id = '${userId}'`) ===
+    't'
+  )
+}

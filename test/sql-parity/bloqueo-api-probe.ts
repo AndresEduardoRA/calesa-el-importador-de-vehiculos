@@ -72,7 +72,8 @@ export interface BloqueoApiProbeSnapshot {
       | 'tableWithoutRls'
       | 'viewWithoutInvoker'
       | 'matviewReadable'
-      | 'definerUnguarded',
+      | 'definerUnguarded'
+      | 'definerAnonExecutable',
       boolean
     >
   }
@@ -87,6 +88,12 @@ export interface BloqueoInvariants {
   matviewsReadable: string[]
   /** `esquema.función` DEFINER ejecutable por `authenticated` que no llama a `assert_not_blocked()` ni a `caller_is_blocked()`. */
   definerUnguarded: string[]
+  /**
+   * `esquema.función` DEFINER que `anon` puede ejecutar (directo, por PUBLIC o por `pg_default_acl`: `has_function_privilege`),
+   * llame o no al guardia. Sin `auth.uid()` las guardas dejan pasar, así que si `anon` ejecutara una de las trece de lectura,
+   * la guarda no la frenaría: cada una tiene que estar en `bloqueo-api-definer.ts` con su motivo.
+   */
+  definerAnonExecutable: string[]
 }
 
 export interface BloqueoPolicyRow {
@@ -327,7 +334,12 @@ language sql as $f$
        where n.nspname in ('public', 'web', 'graphql_public') and p.prokind in ('f', 'p') and p.prosecdef
          and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
          and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-         and p.prosrc !~* '\\m(assert_not_blocked|caller_is_blocked)\\M'))
+         and p.prosrc !~* '\\m(assert_not_blocked|caller_is_blocked)\\M'),
+    'definerAnonExecutable', (select coalesce(jsonb_agg(distinct n.nspname || '.' || p.proname), '[]'::jsonb)
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('public', 'web', 'graphql_public') and p.prokind in ('f', 'p') and p.prosecdef
+         and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+         and has_function_privilege('anon', p.oid, 'EXECUTE')))
 $f$;
 
 do $sonda$
@@ -683,6 +695,8 @@ begin
     grant select on public._sonda_matview to authenticated;
     create function public._sonda_definer_sin_guarda() returns integer language sql security definer set search_path = public as 'select 1';
     grant execute on function public._sonda_definer_sin_guarda() to authenticated;
+    create function public._sonda_definer_para_anon() returns integer language sql security definer set search_path = public as 'select 1';
+    grant execute on function public._sonda_definer_para_anon() to anon;
     v_inv := pg_temp.invariants();
     raise exception 'sonda rollback' using errcode = 'RB003';
   exception
@@ -692,7 +706,8 @@ begin
     'tableWithoutRls', v_inv -> 'tablesWithoutRls' @> '"public._sonda_sin_rls"'::jsonb,
     'viewWithoutInvoker', v_inv -> 'viewsWithoutInvoker' @> '"public._sonda_vista_sin_invoker"'::jsonb,
     'matviewReadable', v_inv -> 'matviewsReadable' @> '"public._sonda_matview"'::jsonb,
-    'definerUnguarded', v_inv -> 'definerUnguarded' @> '"public._sonda_definer_sin_guarda"'::jsonb);
+    'definerUnguarded', v_inv -> 'definerUnguarded' @> '"public._sonda_definer_sin_guarda"'::jsonb,
+    'definerAnonExecutable', v_inv -> 'definerAnonExecutable' @> '"public._sonda_definer_para_anon"'::jsonb);
 
   insert into _sonda_bl (payload) values (jsonb_build_object(
     'rls', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'rls'),

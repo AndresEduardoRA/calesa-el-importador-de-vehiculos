@@ -10,10 +10,16 @@ import {
   validatePublicProfileInput,
   type PublicProfileInput,
 } from '@/features/configuracion/lib/public-profile'
+import { SESSIONS_NOT_CLOSED_WARNING } from '@/features/configuracion/lib/block-warning'
 
 export interface EquipoActionResult {
   ok?: boolean
   error?: string
+  /**
+   * La acción se hizo, pero queda algo por hacer a mano. Hoy: el usuario QUEDÓ bloqueado y no se pudieron cerrar sus sesiones
+   * (`SESSIONS_NOT_CLOSED_WARNING`).
+   */
+  warning?: string
   result?: { leads_transferred: number; importer_id?: string }
 }
 
@@ -81,7 +87,8 @@ export async function setUserBlocked(
   reason: string | null,
 ): Promise<EquipoActionResult> {
   const supabase = await createClient()
-  const { error } = await supabase.rpc('set_user_blocked', {
+  // `set_user_blocked` devuelve `false` sólo cuando bloqueó y NO pudo cerrar las sesiones: el bloqueo no depende de ese cierre.
+  const { data, error } = await supabase.rpc('set_user_blocked', {
     p_user_id: userId,
     p_blocked: blocked,
     ...(reason != null ? { p_reason: reason } : {}),
@@ -95,6 +102,9 @@ export async function setUserBlocked(
   // `formula-actions.ts` revalidando `/configuracion` porque el hub muestra
   // esa metadata.
   revalidatePath('/configuracion')
+  if (blocked && data === false) {
+    return { ok: true, warning: SESSIONS_NOT_CLOSED_WARNING }
+  }
   return { ok: true }
 }
 

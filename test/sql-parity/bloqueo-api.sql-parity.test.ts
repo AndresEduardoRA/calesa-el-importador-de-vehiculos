@@ -16,7 +16,10 @@ import {
   BLOQUEO_UNCHANGED_ACTORS,
   type BloqueoApiProbeSnapshot,
 } from './bloqueo-api-probe'
-import { BLOQUEO_DEFINER_UNGUARDED } from './bloqueo-api-definer'
+import {
+  BLOQUEO_DEFINER_ANON,
+  BLOQUEO_DEFINER_UNGUARDED,
+} from './bloqueo-api-definer'
 import { lockExpressionProblem } from './bloqueo-api-lock'
 
 /**
@@ -454,6 +457,36 @@ describe('la red, tres invariantes más: tablas sin RLS, vistas sin security_inv
     ).toEqual([])
   })
 
+  it('toda DEFINER que anon puede ejecutar (directo, por PUBLIC o por pg_default_acl) está clasificada con su motivo: las guardas dejan pasar sin auth.uid()', () => {
+    const found = invariants.definerAnonExecutable
+    const classified = Object.keys(BLOQUEO_DEFINER_ANON)
+    const unclassified = found.filter((f) => !classified.includes(f))
+    const stale = classified.filter((f) => !found.includes(f))
+    expect(
+      unclassified,
+      `DEFINER ejecutable por anon sin decisión: quitale el EXECUTE (REVOKE ALL … FROM anon) o clasificala en bloqueo-api-definer.ts\n${unclassified.join('\n')}`,
+    ).toEqual([])
+    expect(
+      stale,
+      `clasificadas para anon pero ya no las ejecuta: sacalas\n${stale.join('\n')}`,
+    ).toEqual([])
+    for (const d of Object.values(BLOQUEO_DEFINER_ANON)) {
+      expect(d.why.trim().length).toBeGreaterThan(10)
+    }
+  })
+
+  it('anon NO ejecuta ninguna de las trece de lectura, ni get_lead_phone(s), ni caller_is_blocked, ni set_user_blocked', () => {
+    const forbidden = [
+      ...BLOQUEO_READ_RPCS,
+      'caller_is_blocked',
+      'set_user_blocked',
+    ].map((n) => `public.${n}`)
+    const leaked = invariants.definerAnonExecutable.filter((f) =>
+      forbidden.includes(f),
+    )
+    expect(leaked, leaked.join('\n')).toEqual([])
+  })
+
   it('cada decisión de la lista trae su categoría y un motivo', () => {
     for (const [name, d] of Object.entries(BLOQUEO_DEFINER_UNGUARDED)) {
       expect(d.why.trim().length, name).toBeGreaterThan(10)
@@ -467,6 +500,7 @@ describe('la red, tres invariantes más: tablas sin RLS, vistas sin security_inv
       viewWithoutInvoker: true,
       matviewReadable: true,
       definerUnguarded: true,
+      definerAnonExecutable: true,
     })
   })
 })

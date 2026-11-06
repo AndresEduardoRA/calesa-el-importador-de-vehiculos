@@ -147,6 +147,10 @@ import {
   parseCatalogBlockedProbe,
 } from './catalog-blocked-probe'
 import { bloqueoApiProbeSql, parseBloqueoApiProbe } from './bloqueo-api-probe'
+import {
+  bloqueoSesionesProbeSql,
+  parseBloqueoSesionesProbe,
+} from './bloqueo-sesiones-probe'
 import { parsePartQuotesProbe, partQuotesProbeSql } from './part-quotes-probe'
 import {
   parsePartLeadLinkProbe,
@@ -262,6 +266,34 @@ function psql(query: string): string {
       'psql',
       '-U',
       'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-qAt',
+    ],
+    { input: query, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  ).trim()
+}
+
+/**
+ * Igual que `psql`, pero como `supabase_admin` (superusuario del contenedor LOCAL; la contraseña es la del stack de
+ * desarrollo, `postgres`). Sólo para una sonda que necesita un REVOKE sobre un objeto del esquema `auth` dentro de su ROLLBACK.
+ */
+function psqlAdmin(query: string): string {
+  return execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      '-e',
+      'PGPASSWORD=postgres',
+      CONTAINER,
+      'psql',
+      '-h',
+      '127.0.0.1',
+      '-U',
+      'supabase_admin',
       '-d',
       'postgres',
       '-v',
@@ -958,6 +990,11 @@ export function buildSnapshot(): SchemaSnapshot {
     // El bloqueo en toda la API (DECISIONES 2026-11-05): todas las tablas de public, los nueve buckets y diez RPC, por actor
     // (dueño, admin, asesor, bloqueados, sin perfil y anon).
     bloqueoApiProbe: parseBloqueoApiProbe(psql(bloqueoApiProbeSql())),
+    // Bloquear cierra las sesiones y el bloqueo no falla si el cierre falla: la falta de permiso se simula con un REVOKE sobre
+    // `auth.sessions` dentro del ROLLBACK, así que corre como `supabase_admin` (el superusuario local).
+    bloqueoSesionesProbe: parseBloqueoSesionesProbe(
+      psqlAdmin(bloqueoSesionesProbeSql()),
+    ),
     storageColumns: raw.storageColumns,
     storageBuckets: sortKeys(raw.storageBuckets),
   }

@@ -7,7 +7,12 @@ vi.mock('@/features/auth/lib/auth', () => ({ checkAdminOrOwner: vi.fn() }))
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { checkAdminOrOwner } from '@/features/auth/lib/auth'
-import { setPublicProfile, updatePublicProfile } from './equipo-actions'
+import { SESSIONS_NOT_CLOSED_WARNING } from '../lib/block-warning'
+import {
+  setPublicProfile,
+  setUserBlocked,
+  updatePublicProfile,
+} from './equipo-actions'
 
 interface Target {
   role: 'advisor' | 'admin' | 'owner'
@@ -295,5 +300,62 @@ describe('setPublicProfile', () => {
 
     expect(res).toEqual({ error: 'Sin permisos' })
     expect(updates).toHaveLength(0)
+  })
+})
+
+describe('setUserBlocked: el bloqueo no depende del cierre de sesiones', () => {
+  function fakeRpc(result: { data: unknown; error: DbError | null }) {
+    const rpc = vi.fn(async () => result)
+    vi.mocked(createClient).mockResolvedValue({ rpc } as never)
+    return rpc
+  }
+
+  beforeEach(() => {
+    vi.mocked(revalidatePath).mockClear()
+  })
+
+  it('bloquear y la base cerró las sesiones (true): ok, sin aviso', async () => {
+    const rpc = fakeRpc({ data: true, error: null })
+    const res = await setUserBlocked('u1', true, 'baja')
+    expect(res).toEqual({ ok: true })
+    expect(rpc).toHaveBeenCalledWith('set_user_blocked', {
+      p_user_id: 'u1',
+      p_blocked: true,
+      p_reason: 'baja',
+    })
+    expect(revalidatePath).toHaveBeenCalledWith('/configuracion/equipo')
+  })
+
+  it('bloquear y la base NO pudo cerrar las sesiones (false): ok CON aviso para el dueño, y se revalida igual (quedó bloqueado)', async () => {
+    fakeRpc({ data: false, error: null })
+    const res = await setUserBlocked('u1', true, null)
+    expect(res).toEqual({ ok: true, warning: SESSIONS_NOT_CLOSED_WARNING })
+    expect(res.error).toBeUndefined()
+    expect(revalidatePath).toHaveBeenCalledWith('/configuracion/equipo')
+    expect(revalidatePath).toHaveBeenCalledWith('/configuracion')
+  })
+
+  it('el aviso dice que quedó bloqueada y que no se cerraron las sesiones', () => {
+    expect(SESSIONS_NOT_CLOSED_WARNING).toMatch(/quedó bloqueada/)
+    expect(SESSIONS_NOT_CLOSED_WARNING).toMatch(
+      /no se pudieron cerrar sus sesiones/,
+    )
+  })
+
+  it('desbloquear (la base devuelve true): ok, sin aviso, sin motivo', async () => {
+    const rpc = fakeRpc({ data: true, error: null })
+    const res = await setUserBlocked('u1', false, null)
+    expect(res).toEqual({ ok: true })
+    expect(rpc).toHaveBeenCalledWith('set_user_blocked', {
+      p_user_id: 'u1',
+      p_blocked: false,
+    })
+  })
+
+  it('un error de la base (permiso, usuario no encontrado) sigue siendo un error, sin revalidar', async () => {
+    fakeRpc({ data: null, error: { message: 'Sin permisos' } })
+    const res = await setUserBlocked('u1', true, null)
+    expect(res).toEqual({ error: 'Sin permisos' })
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 })

@@ -96,6 +96,8 @@ export function PersonDrawer({
   const { promptText, dialog: promptDialog } = usePrompt()
   const [blockBusy, setBlockBusy] = useState(false)
   const [blockError, setBlockError] = useState<string | null>(null)
+  // El usuario quedó bloqueado, pero la base no pudo cerrarle las sesiones (set_user_blocked devolvió false).
+  const [blockWarning, setBlockWarning] = useState<string | null>(null)
   const [target, setTarget] = useState('')
   const [reassignBusy, setReassignBusy] = useState(false)
   const [reassignMsg, setReassignMsg] = useState<{
@@ -125,11 +127,15 @@ export function PersonDrawer({
     }
     setBlockBusy(true)
     setBlockError(null)
+    setBlockWarning(null)
     const res = await onSetBlocked(user.id, blocking, reason)
     setBlockBusy(false)
     if (res.error) {
       setBlockError(res.error)
       return
+    }
+    if (res.warning) {
+      setBlockWarning(res.warning)
     }
   }
 
@@ -279,6 +285,15 @@ export function PersonDrawer({
               {blockError && (
                 <p role="alert" className="text-xs text-(--color-rust)">
                   {blockError}
+                </p>
+              )}
+              {blockWarning && (
+                <p
+                  role="status"
+                  data-testid="bloqueo-sesiones-aviso"
+                  className="rounded-md border border-(--color-copper) bg-(--color-copper)/10 p-2 text-xs text-(--color-copper-ink)"
+                >
+                  {blockWarning}
                 </p>
               )}
             </div>

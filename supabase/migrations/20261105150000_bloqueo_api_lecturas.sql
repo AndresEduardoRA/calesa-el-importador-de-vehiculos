@@ -35,13 +35,22 @@
 --      dependientes), pero quitarle el EXECUTE cambiaría lo que un activo recibe: lleva la guarda como las demás.
 --   3. `set_user_blocked(…, true)` borra `auth.sessions` del usuario (`auth.refresh_tokens` cae por `ON DELETE CASCADE`). Decisión
 --      del dueño: no hay ban en Auth, así que al volver a entrar el bloqueado ve `/bloqueado`, y desbloquearlo no toca sesiones. El
---      JWT que ya tenga vale hasta su vencimiento (`jwt_expiry`, 3600 s) con la API cerrada por los candados. La función es DEFINER
---      de `postgres`, que tiene DELETE sobre `auth.sessions` y BYPASSRLS en el stack local (la RLS de `auth` no la frena).
+--      JWT que ya tenga vale hasta su vencimiento (`jwt_expiry`, 3600 s) con la API cerrada por los candados.
+--      **El BLOQUEO NUNCA depende del cierre de sesiones.** En el stack local `postgres` (dueño de la función, DEFINER) tiene DELETE
+--      sobre `auth.sessions` y BYPASSRLS, pero en Supabase alojado no está comprobado: si faltara el permiso, una función que
+--      abortara dejaría sin poder bloquear a nadie. Por eso la marca de `profiles.is_blocked` se aplica SIEMPRE y el borrado va en
+--      su propio bloque con EXCEPTION (`WHEN OTHERS`: `insufficient_privilege` o cualquier otro error del esquema `auth`): si falla,
+--      el usuario queda bloqueado igual, la función avisa con un WARNING y **devuelve `false`** («no se cerraron las sesiones»); si
+--      anduvo, o si desbloquea, devuelve `true`. La fila de `audit_logs` anota `sessions_closed`. Cambia el tipo de retorno de `void`
+--      a `boolean`, y `CREATE OR REPLACE` no puede cambiarlo: `DROP FUNCTION IF EXISTS` + `CREATE FUNCTION` (mismo ACL por los
+--      privilegios por defecto de `postgres` en `public`: `authenticated` y `service_role`, no `anon`). Del lado del servidor,
+--      `setUserBlocked` (`equipo-actions.ts`) lee ese `false` y lo muestra al dueño en la pantalla de Equipo: GoTrue no tiene un
+--      endpoint admin que cierre las sesiones de un usuario por id sin banearlo (docs/DECISIONES.md, 2026-11-05).
 --
 -- Qué NO cambia: los candados, los activos y `anon` (la sonda lo mide celda por celda contra `bloqueo-api.pre.json`), el catálogo de
 -- venta, `get_my_role()`, y los oráculos booleanos sobre un id y las funciones de rol, que quedan como pendientes en docs/PLAN.md.
 --
--- Rollback: el mismo `CREATE OR REPLACE` sin la guarda (las catorce funciones están enteras en esta migración; sin la línea o el
+-- Rollback: el mismo `CREATE OR REPLACE` sin la guarda (las catorce funciones están enteras en esta migración, y `set_user_blocked` vuelve a `void` con un `DROP FUNCTION` previo; sin la línea o el
 -- `AND` de la guarda queda el cuerpo de antes, que es el de `20261007120000_esquema.sql` salvo `set_user_blocked`, que es el de su
 -- última definición). Para un usuario activo la guarda es transparente: se puede dejar.
 
@@ -600,15 +609,18 @@ $function$;
 
 REVOKE ALL ON FUNCTION public._vehicle_parts_wait(uuid, uuid) FROM anon;
 
--- set_user_blocked: bloquear cierra las sesiones
-CREATE OR REPLACE FUNCTION public.set_user_blocked(p_user_id uuid, p_blocked boolean, p_reason text DEFAULT NULL::text)
- RETURNS void
+-- set_user_blocked: bloquear cierra las sesiones, y el bloqueo no depende de que el cierre ande (devuelve false si no pudo)
+DROP FUNCTION IF EXISTS public.set_user_blocked(uuid, boolean, text);
+
+CREATE FUNCTION public.set_user_blocked(p_user_id uuid, p_blocked boolean, p_reason text DEFAULT NULL::text)
+ RETURNS boolean
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$declare
   v_caller_role user_role := public.get_my_role();
   v_target_role user_role;
+  v_sessions_closed boolean := true;
 begin
   perform public.assert_authenticated();
   perform public.assert_not_blocked();
@@ -630,8 +642,16 @@ begin
   -- Bloquear cierra las sesiones: sin esto el refresh token seguía vivo y el bloqueado sacaba JWT nuevos para siempre.
   -- `auth.refresh_tokens` cae por `ON DELETE CASCADE`. Desbloquear no toca sesiones. Puede volver a entrar (no hay ban en
   -- Auth) y ve `/bloqueado`. El JWT que ya tenga vale hasta su vencimiento (`jwt_expiry`), con la API cerrada por los candados.
+  -- El bloqueo de arriba NO depende de esto: el borrado va en su propio bloque, y si falla (falta de permiso de `postgres` sobre
+  -- `auth.sessions` en el alojado u otro error del esquema `auth`) se deshace sólo el borrado, el usuario queda bloqueado y la
+  -- función devuelve false.
   if p_blocked then
-    delete from auth.sessions where user_id = p_user_id;
+    begin
+      delete from auth.sessions where user_id = p_user_id;
+    exception when others then
+      v_sessions_closed := false;
+      raise warning 'set_user_blocked: bloqueado %, pero no se cerraron sus sesiones: % (%)', p_user_id, sqlerrm, sqlstate;
+    end;
   end if;
 
   insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)
@@ -639,9 +659,16 @@ begin
     (case when p_blocked then 'user_blocked' else 'user_unblocked' end)::log_action,
     auth.uid(), 'profiles', p_user_id,
     jsonb_build_object('reason', p_reason, 'blocked', p_blocked)
+      || case when p_blocked then jsonb_build_object('sessions_closed', v_sessions_closed) else '{}'::jsonb end
   );
+
+  return v_sessions_closed;
 end;$function$;
 
+-- Una función NUEVA (no un REPLACE) nace con EXECUTE para PUBLIC —los privilegios por defecto de `postgres` suman
+-- `authenticated` y `service_role` ENCIMA del de PUBLIC— y `anon` hereda de PUBLIC: `REVOKE … FROM anon` solo no alcanza. Sin esta
+-- línea `anon` ejecutaría `set_user_blocked` (medido por el invariante «DEFINER ejecutable por anon» de la sonda del bloqueo).
+REVOKE ALL ON FUNCTION public.set_user_blocked(uuid, boolean, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.set_user_blocked(uuid, boolean, text) FROM anon;
 
 COMMIT;
