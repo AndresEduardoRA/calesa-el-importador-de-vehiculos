@@ -141,20 +141,20 @@ Nunca se regenera el baseline "para que pase".
 
 ### Qué mirar primero cuando hay diff
 
-| Sección del CSV                 | Un diff acá significa                                                                                                                  |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `assert`                        | Se rompió (o se arregló) un invariante nombrado. **Mirar esto antes que nada.**                                                        |
-| `lead_phone`                    | 🔴 Cambió quién ve teléfonos de clientes. Ver la advertencia de abajo.                                                                 |
-| `anon_rpc`                      | 🔴 Cambió lo que consigue alguien **sin autenticarse**. Cualquier `executed` que no sea `get_registration_open` es un agujero abierto. |
-| `internal_rpc`                  | 🔴 Cambió qué ayudantes internos puede invocar un **autenticado**. Un `granted` nuevo es superficie que se abrió. Ver abajo.           |
-| `has_permission`                | Cambió la fachada. Es el objeto de la Fase 2.                                                                                          |
-| `role_gate_drift`               | El `ROLE_GATE` de TypeScript y el SQL se desincronizaron.                                                                              |
-| `perspective`                   | Cambió lo que la UI habilita por perspectiva. **Las 42 filas no se movieron en la Fase 3, y ese es el assert de la fase.**             |
-| `rls_sweep` / `storage_objects` | Cambió una política RLS.                                                                                                               |
-| `state_transition`              | Cambió `change_vehicle_state()` o `allowed_roles`.                                                                                     |
-| `self_write`                    | Cambió lo que un usuario puede escribirse a sí mismo en `profiles`.                                                                    |
-| `meta` / `coverage` / `residue` | Cambió el **schema** (tablas o políticas nuevas), no el comportamiento.                                                                |
-| `actors`                        | Cambiaron los datos semilla. Todo el resto del diff es ruido: re-seedeá y volvé a medir.                                               |
+| Sección del CSV                 | Un diff acá significa                                                                                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assert`                        | Se rompió (o se arregló) un invariante nombrado. **Mirar esto antes que nada.**                                                                                                                         |
+| `lead_phone`                    | 🔴 Cambió quién ve teléfonos de clientes. Ver la advertencia de abajo.                                                                                                                                  |
+| `anon_rpc`                      | 🔴 Cambió lo que consigue alguien **sin autenticarse**. Cualquier `executed` es un agujero abierto (desde el 2026-11-06 no hay lista blanca: `get_registration_open` se borró con el registro abierto). |
+| `internal_rpc`                  | 🔴 Cambió qué ayudantes internos puede invocar un **autenticado**. Un `granted` nuevo es superficie que se abrió. Ver abajo.                                                                            |
+| `has_permission`                | Cambió la fachada. Es el objeto de la Fase 2.                                                                                                                                                           |
+| `role_gate_drift`               | El `ROLE_GATE` de TypeScript y el SQL se desincronizaron.                                                                                                                                               |
+| `perspective`                   | Cambió lo que la UI habilita por perspectiva. **Las 42 filas no se movieron en la Fase 3, y ese es el assert de la fase.**                                                                              |
+| `rls_sweep` / `storage_objects` | Cambió una política RLS.                                                                                                                                                                                |
+| `state_transition`              | Cambió `change_vehicle_state()` o `allowed_roles`.                                                                                                                                                      |
+| `self_write`                    | Cambió lo que un usuario puede escribirse a sí mismo en `profiles`.                                                                                                                                     |
+| `meta` / `coverage` / `residue` | Cambió el **schema** (tablas o políticas nuevas), no el comportamiento.                                                                                                                                 |
+| `actors`                        | Cambiaron los datos semilla. Todo el resto del diff es ruido: re-seedeá y volvé a medir.                                                                                                                |
 
 ---
 
@@ -701,7 +701,8 @@ Con las dos cosas a la vez —el `GRANT` como contrato, el guardia como red—, 
 era la recomendación al descubrirlo:
 
 1. **`REVOKE EXECUTE`** a `PUBLIC` **y** a `anon` sobre todas las funciones de
-   `public`, dejando una sola en la lista blanca: `get_registration_open()`.
+   `public`, dejando una sola en la lista blanca: `get_registration_open()`
+   (borrada el 2026-11-06 con el registro abierto: la lista blanca quedó vacía).
 2. **`ALTER DEFAULT PRIVILEGES`** para que las funciones, tablas y secuencias
    nuevas no nazcan con el agujero.
 3. **`assert_authenticated()`** —que exige llamante **y** perfil— antepuesto a

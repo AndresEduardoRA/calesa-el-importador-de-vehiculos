@@ -29,29 +29,42 @@ price_used, vehicle_type`, **68 filas** (una por fila del Excel, ya limpias: sin
   regresión: cargar el script sólo cuando se quiere ver el catálogo, y `supabase db reset` antes de medir.
 - **Pendiente al desplegar**: correrlo **en producción, después de las migraciones** — [`despliegue-repuestos.md`](despliegue-repuestos.md) §5, punto 8.
 
-## `auth` — (4) completar auth: registro sólo por invitación, recuperar contraseña, fijar contraseña desde la invitación y cambiarla desde el perfil · **sin empezar (registrada el 2026-11-06)**
+## `auth` — (4a) registro sólo por invitación · **hecha el 2026-11-06 (falta la lista de pendientes de producción en el panel de Supabase)**
 
-**Todavía no existe en el repo.** Hoy hay login por email y contraseña o Google (`auth/components/panel-form.tsx`, `signInWithPassword` /
-`signInWithOAuth`) y un interruptor de «registro abierto» (`app_settings.registration_open`, que se lee con `get_registration_open()`, la
-única función que `anon` ejecuta). No hay invitación, ni recuperar contraseña, ni fijarla desde un enlace, ni cambiarla desde
-`/perfil`.
+El panel dejó de tener registro público: un dueño o admin invita por correo desde `/configuracion/equipo`, elige el rol **base**, la
+persona abre el enlace, fija su contraseña y entra con ese rol; después entra con contraseña o con Google (el mismo correo). Nadie sin
+invitación consigue cuenta, ni por formulario ni por Google. Diseño y porqués: [`DECISIONES.md`](DECISIONES.md#2026-11-06--alta-sólo-por-invitación-invitación-sí-registro-público-no-y-el-rol-no-sale-del-metadata),
+[`features/auth/README.md`](../src/features/auth/README.md) y [`features/configuracion/README.md`](../src/features/configuracion/README.md).
 
-Lo pedido:
+- **Cierre del alta**: `[auth] enable_signup = false` (`supabase/config.toml`; producción: «Allow new users to sign up» apagado) y una
+  segunda pared en la base (el trigger de `auth.users` sólo deja insertar con una invitación pendiente). Se comprobó en el código de
+  Supabase Auth que la invitación del admin y `verify` no miran `DisableSignup`, y que Google con un correo no invitado da
+  `signup_disabled`. ⚠ `[auth.email] enable_signup` no cierra el alta: apaga el login con contraseña.
+- **El rol** vive en `team_invitations` (escribe sólo `team_invitation_*`, con el gate de `rbac_grant_role`: `rbac.user_role.write` y
+  dominancia) y se aplica al aceptar; nunca sale de `user_metadata`.
+- **`registration_open` y `get_registration_open`** se borraron (el sitio público no las usa): `anon` ya no ejecuta ninguna función
+  `SECURITY DEFINER` de `public`.
+- **Equipo**: «Invitar persona», «Invitaciones pendientes» con Reenviar y Revocar, paginadas de a 20.
+- **Verificado**: `pnpm lint` / `typecheck` / `test` / `build`; la sonda `invitaciones.sql-parity`; `e2e/auth-invitacion.spec.ts` (el correo se
+  lee del Mailpit local) y la suite e2e completa; `scripts/medicion-invitaciones.sql` con 50.000 filas.
+- **Sin cubrir por automatización**: el viaje real a Google y el SMTP de producción.
+- **Pendiente al desplegar**: [`despliegue-repuestos.md`](despliegue-repuestos.md), el blockquote «Alta sólo por invitación» (dos migraciones y la
+  lista de pendientes del dueño en el panel de Supabase).
 
-- **registro sólo por invitación**: nadie se da de alta solo; el dueño o el admin invita, y el registro abierto deja de ser camino;
-- **recuperar contraseña** desde el login;
-- **fijar la contraseña desde la invitación** (el primer ingreso);
-- **cambiarla desde el perfil** (`features/perfil`).
+## `auth` — (4b) recuperar la contraseña y cambiarla desde el perfil · **registrada el 2026-11-06, sin empezar**
 
-**Qué falta decidir**:
+Lo que la (4a) dejó fuera a propósito:
 
-- quién invita (¿dueño y admin, como el resto de la gestión de equipo en `configuracion`?);
-- qué rol nace con la invitación;
-- qué pasa con `registration_open` y el login con Google para una cuenta no invitada;
-- la plantilla y el remitente de los correos de Supabase Auth (locales: Inbucket; producción: SMTP propio).
-
-Toca `auth`, `perfil`, `configuracion` (equipo) y las rutas `src/app/(auth)` / `src/app/auth`. El candado de auth de supabase-js
-(`docs/diagnostico-candado-auth.md`) aplica a cualquier pantalla nueva que lea la sesión.
+- **recuperar la contraseña** desde el login («Olvidé mi contraseña»): `resetPasswordForEmail`, la plantilla `recovery` en español
+  (`[auth.email.template.recovery]`), una página como `/auth/invitacion` que verifique `type=recovery` con `token_hash` (el GET no
+  gasta el token) y los mismos mensajes de enlace vencido. El enlace vence con el mismo `otp_expiry` (1 hora).
+- **cambiarla desde el perfil** (`features/perfil`): `updateUser({ password })` con la contraseña actual (o reautenticación), con las
+  reglas de `lib/password-rules.ts`.
+- **cerrar el hueco de la invitación**: quien cierra la pestaña tras verificar el enlace y antes de guardar la contraseña queda aceptado
+  sin contraseña y hoy sólo entra con Google; el «recuperar» lo resuelve.
+- `_accept_team_invitation` ya sale sin hacer nada si el usuario tiene perfil, así que el `UPDATE OF email_confirmed_at` de un
+  recuperar no interfiere. El candado de auth de supabase-js (`docs/diagnostico-candado-auth.md`) aplica a cualquier pantalla nueva
+  que lea la sesión.
 
 ## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04 y D4 el 2026-11-05: tanda cerrada; D5 (precio nuevo y usado) el 2026-11-06**
 

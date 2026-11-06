@@ -313,16 +313,18 @@ nada a `anon` por defecto — un proyecto alojado sí):
 
 Los tres archivos del aplastado (`20261007120000`…`120002`) reproducen
 residuos de antes de que existiera la regla (tablas con `MAINTAIN` para anon,
-`get_registration_open`, las políticas `TO public` de la papelera y de los
-buckets públicos). Pasan **sólo en esos tres archivos**, por nombre y con el
+`get_registration_open` —ya borrada por `20261106131000`; su entrada se queda
+porque el test lee el texto del aplastado—, las políticas `TO public` de la
+papelera y de los buckets públicos). Pasan **sólo en esos tres archivos**, por nombre y con el
 GRANT exacto (`test/sql-parity/anon-legacy.ts`), y el test prueba contra el
 historial que ninguno estaba cubierto antes. No se agregan entradas: una
 migración nueva que toque uno de esos objetos lo cierra como cualquier otra.
 
 Además, `pnpm verify:leaks` (F10) mira el catálogo: `anon` no ejecuta ninguna
 función `SECURITY DEFINER` de `public` fuera de la lista del sitio público
-(hoy sólo `get_registration_open`). Una función nueva nace sin `EXECUTE` para
-`anon` o ese chequeo falla.
+(hoy **vacía**: desde el 2026-11-06 el alta es sólo por invitación y no queda
+ninguna). Una función nueva —también una de trigger— nace sin `EXECUTE` para
+`anon` (`REVOKE ALL … FROM PUBLIC` y `FROM anon`) o ese chequeo falla.
 
 Si el analizador no puede decidir una sentencia, falla y dice por qué. Lo ya
 aplicado en producción se mira con `scripts/auditoria-anon-produccion.sql`.

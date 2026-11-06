@@ -81,15 +81,17 @@ migración incremental; el detalle está en
 2. `.env.local` con la URL y la publishable key del proyecto (y
    `SUPABASE_PROJECT_ID` si vas a usar `pnpm gen:types`).
 
-3. **Primer usuario.** `db push` no corre los seeds, así que no hay fila de
-   `app_settings` y el registro queda cerrado (`get_registration_open()` es
-   NULL-safe y ante la ausencia de fila deniega). Crea el usuario desde el
-   panel de Supabase — el trigger `handle_new_user` le crea el perfil con rol
-   `advisor` — y hazlo dueño:
+3. **Primer usuario.** `db push` no corre los seeds, y desde el 2026-11-06 el alta es **sólo por invitación**: crear un usuario
+   desde el panel de Supabase («Add user») falla a propósito (`alta_solo_por_invitacion`) si nadie lo invitó. Para el primer
+   dueño, siembra su invitación por SQL (SQL Editor, como `postgres`) y después crea el usuario **ya confirmado** (Authentication →
+   Add user → _Auto Confirm User_): el perfil nace en el acto con el rol de la invitación.
 
    ```sql
-   update public.profiles set role = 'owner' where email = 'tu@correo.com';
+   insert into public.team_invitations (email, role_id)
+   select 'tu@correo.com', id from public.roles where "key" = 'owner';
    ```
+
+   Del segundo en adelante, el dueño invita desde `/configuracion/equipo`.
 
 ## Estructura
 

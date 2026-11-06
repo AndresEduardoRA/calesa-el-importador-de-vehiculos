@@ -13735,3 +13735,62 @@ A 20.000 fichas el planificador eligió Seq Scan para la búsqueda: es el volume
   `isMobile` de siempre. Incluye `cotizacion-compra-directa` y `cotizaciones-dealer-fotos`, editadas en `aae2a900` sin correr. El servidor del 3210 no cayó (`servidor.log`: `terminó: passed`), y sus
   `[err]` son el ruido de siempre, con 0 menciones de dealer: seis «The destination stream closed early» y tres lecturas de China negadas a un usuario sin permiso. Los +6,5 min contra la última
   corrida (22,6) no se investigaron: 14 tests más explican una parte.
+
+## 2026-11-06 — Alta sólo por invitación: invitación sí, registro público no, y el rol no sale del metadata
+
+**Problema.** El panel no tenía formulario de alta, pero cualquiera con Google conseguía cuenta mientras `app_settings.registration_open` estuviera en `true`: el primer ingreso insertaba en `auth.users`,
+`handle_new_user` creaba el perfil con el rol por defecto (`advisor`) y los triggers de `profiles` lo metían en la cola de asesores de la web y le sembraban un embudo. Con el registro cerrado (producción) el trigger
+`trg_block_signup_when_closed` frenaba **toda** alta, también una invitación, así que invitar era imposible. El aviso «Registros nuevos cerrados» del login nunca se pintaba (`registrationOpen ?? …` sobre un boolean) y el login
+no leía `?error=`: un Google rechazado no decía nada.
+
+**Qué se decidió**
+
+1. **El alta se cierra en dos paredes.** `[auth] enable_signup = false` (producción: «Allow new users to sign up» apagado) cierra el alta pública y la de Google. Se comprobó en el código de Supabase Auth, no de memoria: el handler admin
+   `Invite` y `verify` para `type=invite` no miran `DisableSignup`; Google con un correo no invitado cae en `CreateAccount` y da `signup_disabled`; con un correo invitado cae en `LinkAccount` (que no lo mira) y `Confirm()` lo confirma.
+   La segunda pared está en la base: `auth.users` sólo admite un `INSERT` con una invitación pendiente para ese correo (o con `ip.alta_sin_invitacion = on`, que fijan los seeds y GoTrue nunca). Cubre a quien reabra el alta en el panel por
+   error, `admin.createUser` y el «Invite user» del panel de Supabase.
+   - ⚠ **`[auth.email] enable_signup` no cierra el alta**: la CLI lo traduce a `GOTRUE_EXTERNAL_EMAIL_ENABLED`, y apagarlo desactiva el proveedor de correo entero (el login con contraseña). Sólo se toca `[auth] enable_signup`; `auth-config.test.ts`
+     lo vigila.
+2. **El rol vive en `team_invitations` y nunca sale de `user_metadata`.** El propio usuario edita su metadata con `updateUser({ data })`, así que leerlo después del alta sería una escalada de privilegios. La fila la escriben sólo las RPC
+   `team_invitation_*` (`SECURITY DEFINER`, con el gate de `rbac_grant_role`: `rbac.user_role.write` y dominancia del rol: un admin no invita con el rol de dueño, rechazado con 42501 en el servidor) y el rol se aplica **al aceptar**.
+   El metadata sólo da nombre y avatar. La sonda lo mide: un usuario con `{"role":"owner"}` en el metadata nace `admin` si la invitación decía `admin`.
+3. **El perfil nace al aceptar, no al crearse el usuario de auth.** `handle_new_user` con invitación pendiente sólo enlaza el usuario; `_accept_team_invitation` (con `FOR UPDATE`) crea el perfil con el rol de la invitación cuando GoTrue confirma el
+   correo (`UPDATE OF email_confirmed_at`: lo hace al verificar el enlace y al vincular Google). Así un invitado pendiente no entra a la cola de la web, no recibe embudo y no aparece en Equipo, y **no hay un «invitado bloqueado antes de aceptar»**:
+   no tiene perfil, y lo que se hace es revocar (se borra el usuario de auth, y aunque el borrado falle, aceptar levanta sin invitación pendiente). Revocar y aceptar a la vez: `FOR UPDATE`, gana uno.
+4. **El trigger de `auth.users` no se borra, se renombra la función.** `auth.users` es de `supabase_auth_admin`; `postgres` sólo tiene `TRIGGER` y `DROP TRIGGER` exige ser dueño (comprobado en la base local). Se reemplaza el cuerpo de
+   `block_signup_when_closed()` y la función pasa a `auth_users_require_invitation()`; el trigger apunta por OID y conserva su nombre viejo. El trigger nuevo (`CREATE TRIGGER`) sólo pide `TRIGGER`; el pre-vuelo de despliegue lo comprueba.
+5. **Se van `registration_open` y `get_registration_open()`.** El sitio público (`elimportador-web`) no las usa: sus únicas RPC son `solicitar_asesor`, `registrar_evento`, `portal_login`, `portal_change_password`, `portal_snapshot` y
+   `portal_document_path`; no lee `app_settings`, no usa `supabase.auth` y no enlaza al login. `anon` queda sin ninguna función `SECURITY DEFINER` de `public` (F10 con lista vacía).
+6. **El enlace no verifica al abrirse.** La plantilla (en español) enlaza a `{{ .RedirectTo }}?token_hash=…&type=invite`, no al `/verify` de Auth: el GET sólo muestra el formulario y un escáner de correo no gasta el token. La contraseña se valida
+   antes de verificar (8 o más con letras y números, espejo de `config.toml`), así que una débil no gasta el enlace. Vence a 1 hora (`otp_expiry`, uno solo para todos los enlaces; también vale para el «recuperar» de la 4b).
+   Un enlace vencido, usado o retirado dice que ya no sirve y **no ofrece pedir otro**: se lo pide al administrador.
+7. **El cliente de servicio sólo corre después de la RPC.** `invitation-actions.ts`: `checkAdminOrOwner()` → RPC con la sesión del usuario (el gate real) → `auth.admin` → `revalidatePath`. No sale de ese archivo (hasta hoy sólo lo usaban el webhook de push y
+   un script). Un correo que falla retira la invitación; el reenvío se registra _después_ del correo.
+8. **Lista paginada** (`escala.md`): de a 20 con `.range()` y `count: 'exact'`, página en `?invitaciones=N`, sobre el índice parcial `(created_at DESC, id DESC) WHERE status = 'pending'`.
+
+**Lo que se aprendió.** `postgres` no puede asumir `supabase_auth_admin`: la sonda de invitaciones corre como `supabase_admin` y lo imita con `SET LOCAL ROLE`. Una tabla nueva posterior a `bloqueo-api.pre.json` no tiene celda «de antes»: la red
+tiene una lista de tablas posteriores (`CREATED_AFTER_PRE`). Un archivo `'use server'` sólo puede exportar funciones asíncronas: los mensajes y la clasificación de parámetros viven en `lib/invitation.ts`. El README de instalación ya no sirve
+(«crear el usuario desde el panel»): el primer dueño se siembra con su invitación por SQL y se crea ya confirmado (probado).
+
+**Sin cubrir por automatización.** El viaje real a Google (el consentimiento y el `signup_disabled` del Supabase alojado; el `LinkAccount` de un invitado con Google) se apoya en el código de Supabase Auth leído y en los tests del callback y de la
+configuración, y queda como comprobación manual en la lista de pendientes de producción. Tampoco la entrega por el SMTP de producción.
+
+**La medición** (`scripts/medicion-invitaciones.sql`, 50.000 filas: 40.000 aceptadas, 9.500 revocadas, 500 pendientes; como admin `authenticated`, `EXPLAIN (ANALYZE, BUFFERS)`):
+
+| Consulta                                        | Con los índices parciales                                                                                               | Sin ellos (antes)                                     |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Listado, página 1 (`range(0,19)`)               | Index Scan, 20 filas leídas para 20, **0,8 ms**, 302 buffers (276 son el `has_permission` de la RLS, fijo por consulta) | Seq Scan, **49.500 descartadas**, 4,7 ms, 914 buffers |
+| Listado, página 2                               | Index Scan, 0,4 ms, 46 buffers                                                                                          | —                                                     |
+| Conteo exacto                                   | Index Only Scan, 0,6 ms                                                                                                 | —                                                     |
+| Alta: correo con invitación pendiente / ausente | Index Only Scan sobre el índice único parcial, **0,017 / 0,013 ms**, 3 / 2 buffers                                      | Seq Scan, **49.999 descartadas**, 4,3 ms, 910 buffers |
+| Aceptar (pendiente de un `user_id`)             | BitmapOr sobre los dos índices parciales, 0,05 ms, 6 buffers                                                            | —                                                     |
+
+**Verificado**
+
+- sobre `supabase db reset` limpio con la CLI instalada (2.109.1), tras `pnpm gen:types` y `pnpm gen:sql-snapshot`: `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings, y **`pnpm test` con 8.318 verdes** (1 omitido);
+- `rbac-smoke --check` idéntico al baseline regenerado (la tabla nueva, las cuatro sondas `anon` de las RPC, y se fue `get_registration_open`);
+- **`pnpm verify:demo` OK, los 7** (F10: «la lista del sitio público está vacía»);
+- `e2e/auth-invitacion.spec.ts`: 14 verdes y 2 omitidos (los `test.skip` por `isMobile` de los casos sólo de API), en `chromium` y `movil`;
+- **la suite completa `pnpm test:e2e`** (compilada en `.next-e2e`, sin reintentos), desde la base reseteada: **640 verdes, 42 omitidos y 0 rojos, en 31,3 min** (682 listados: 14 de `auth-invitacion` más los 668 de antes; los 42 omitidos son los
+  `test.skip` por `isMobile` de siempre y los 2 nuevos de los casos sólo de API). El servidor del 3210 no cayó (`servidor.log`: `terminó: passed`);
+- el arranque del primer dueño (invitación por SQL + usuario confirmado) se probó a mano: nace `owner`.

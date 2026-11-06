@@ -23,6 +23,85 @@
 > migraciones (1.2, 2A.4, 4.2) leen de ahí. Un `supabase db push` desde la raíz del repositorio empujaría el aplastado. Detalle:
 > [`DECISIONES.md`](DECISIONES.md), 2026-10-07.
 
+> **⚠ Alta sólo por invitación (2026-11-06, parte 4a de `auth`): dos migraciones nuevas, ANTES del código y DESPUÉS de todas las demás; más una lista de pendientes tuyos en el panel de Supabase.**
+> `20261106130000_log_action_invitaciones.sql` — cuatro `ADD VALUE IF NOT EXISTS` a `log_action`; va **sola y sin `BEGIN`** (un valor nuevo de un enum no se puede usar en la misma transacción que lo agrega). Se puede volver a correr.
+> `20261106131000_alta_por_invitacion.sql` — la tabla `team_invitations` (RLS: sólo `rbac.user_role.write` la lee; sin políticas de escritura), las RPC `team_invitation_create` / `_resend` / `_mark_sent` / `_revoke`, las funciones internas
+> `_accept_team_invitation` y `accept_team_invitation_on_confirm` y su trigger en `auth.users`, el cambio de `handle_new_user` (con invitación pendiente el perfil **nace al aceptar**, con el rol de la invitación) y la segunda pared: el cuerpo de
+> `block_signup_when_closed()` pasa a exigir una invitación pendiente y la función se **renombra** a `auth_users_require_invitation()`. Además **borra** `get_registration_open()` y la columna `app_settings.registration_open`. Un solo
+> `BEGIN … COMMIT`; **no se vuelve a correr**.
+>
+> **El trigger de `auth.users` no se borra ni se vuelve a crear**: `auth.users` es de `supabase_auth_admin` y `postgres` no es su dueño (`DROP TRIGGER` exige serlo). Por eso se cambia el cuerpo de la función y el trigger conserva su nombre viejo
+> (`trg_block_signup_when_closed`). El trigger nuevo (`CREATE TRIGGER … ON auth.users`) sólo pide el privilegio `TRIGGER`: **comprobalo antes** (abajo). En el Supabase alojado `postgres` lo tiene (ya creó `trg_on_auth_user_created`), pero no está probado en este proyecto.
+>
+> **Dónde va.** Después de `20261106120000`. Ni el bloqueo (`20261105140000`) ni las lecturas (`20261105150000`) la leen: `team_invitations` nace con su candado RESTRICTIVE propio. **Migraciones y código viajan juntos, migraciones primero.** Código viejo contra la base
+> nueva: el login funciona (la llamada a `get_registration_open` falla, el código la toma como «cerrado» y sigue), pero el interruptor del hub ya no guarda y no hay forma de invitar. Código nuevo contra la base vieja: «Invitar persona» falla (la RPC no existe).
+>
+> **Efecto inmediato de la migración.** Desde que corre, **nadie sin invitación consigue cuenta aunque el panel de Supabase siga con el alta abierta** (la segunda pared). Los usuarios que ya existen no cambian en nada.
+>
+> **Pre-vuelo (sólo lectura, ANTES):**
+>
+> ```sql
+> select has_table_privilege('postgres', 'auth.users', 'TRIGGER') as postgres_puede_crear_triggers;
+> -- esperado: t. Si da f, PARAR: el CREATE TRIGGER de la migración fallaría (y, al ser una sola transacción, no dejaría nada a medias).
+> select to_regclass('public.team_invitations') as tabla, count(*) as valores_log_action
+>   from pg_enum e join pg_type t on t.oid = e.enumtypid
+>  where t.typname = 'log_action' and e.enumlabel like 'team_invitation_%';
+> -- esperado: tabla = NULL y 0 valores
+> select count(*) filter (where p.id is null) as usuarios_sin_perfil,
+>        count(*) filter (where u.email_confirmed_at is null) as sin_confirmar
+>   from auth.users u left join public.profiles p on p.id = u.id;
+> -- esperado: 0 y 0. Un usuario de auth sin perfil que se confirme después NO podrá aceptar (no hay invitación): se resuelve invitándolo de nuevo.
+> select registration_open from public.app_settings where id = 1;
+> -- informativo: en producción está en false. La columna se borra.
+> ```
+>
+> **Comprobación de sólo lectura, DESPUÉS de aplicarlas:**
+>
+> ```sql
+> select count(*) as valores from pg_enum e join pg_type t on t.oid = e.enumtypid
+>  where t.typname = 'log_action' and e.enumlabel like 'team_invitation_%';                         -- esperado: 4
+> select to_regclass('public.team_invitations') is not null as tabla,
+>        to_regprocedure('public.get_registration_open()') is null as funcion_borrada,
+>        not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'app_settings'
+>                      and column_name = 'registration_open') as columna_borrada;                   -- esperado: t, t, t
+> select tgname, tgfoid::regproc from pg_trigger
+>  where tgrelid = 'auth.users'::regclass and not tgisinternal order by 1;
+> -- esperado: trg_accept_team_invitation_on_confirm → accept_team_invitation_on_confirm
+> --           trg_block_signup_when_closed → auth_users_require_invitation   (el nombre viejo del trigger es a propósito)
+> --           trg_on_auth_user_created → handle_new_user
+> select p.oid::regprocedure as funcion, has_function_privilege('anon', p.oid, 'EXECUTE') as anon
+>   from pg_proc p where p.pronamespace = 'public'::regnamespace
+>    and p.proname in ('team_invitation_create', 'team_invitation_resend', 'team_invitation_mark_sent', 'team_invitation_revoke',
+>                      '_accept_team_invitation', 'accept_team_invitation_on_confirm', 'auth_users_require_invitation');
+> -- esperado: 7 filas, anon = f en todas
+> select count(*) as funciones_definer_de_anon from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+>  where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'EXECUTE')
+>    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
+> -- esperado: 0 (era 1: get_registration_open). scripts/auditoria-anon-produccion.sql ya no debe mostrarla.
+> ```
+>
+> **Rollback** (en una transacción; primero el código): `DROP TRIGGER trg_accept_team_invitation_on_confirm ON auth.users` (es el trigger que creó la migración: `postgres` puede borrarlo si tiene `TRIGGER`; si no, `ALTER FUNCTION public._accept_team_invitation(uuid, text, jsonb)` a un cuerpo
+> que sólo haga `return`); `ALTER FUNCTION public.auth_users_require_invitation() RENAME TO block_signup_when_closed` y `CREATE OR REPLACE` con el cuerpo de `20261007120000` (el que mira `app_settings.registration_open`); `CREATE OR REPLACE public.handle_new_user()` con el
+> cuerpo de `20261007120000`; `ALTER TABLE public.app_settings ADD COLUMN registration_open boolean DEFAULT true NOT NULL` (y `UPDATE … SET registration_open = false`); recrear `get_registration_open()` con su cuerpo, sus `REVOKE` y el `GRANT … TO anon, authenticated, service_role`;
+> y por último `DROP FUNCTION` de las seis funciones nuevas y `DROP TABLE public.team_invitations`. Los cuatro valores de `log_action` se quedan (un valor de enum no se borra y no estorba).
+>
+> **Pendientes tuyos en el panel de Supabase (producción) — el repo no los puede hacer ni verificar.** Sin ellos el código sigue sirviendo, pero **las invitaciones no llegan** o llegan con un enlace que no entra:
+>
+> 1. **Authentication › Sign In / Providers › «Allow new users to sign up» → apagado.** No toques el proveedor _Email_: sólo ese interruptor. Cierra el alta pública y la de Google (`signup_disabled`); la invitación sigue andando.
+> 2. **Authentication › URL Configuration.** _Site URL_ = el dominio del panel (`https://<panel>`). _Redirect URLs_, **exactas y sin comodines**: `https://<panel>/auth/invitacion` y `https://<panel>/auth/callback`. Si falta la primera, el correo llega con un enlace a la raíz (que la
+>    app reenvía a `/auth/invitacion`, pero conviene tenerla).
+> 3. **SMTP propio** (Authentication › SMTP Settings). El correo por defecto de Supabase **sólo escribe a miembros del equipo del proyecto** y a 2 mensajes por hora: una invitación a un correo cualquiera falla con «Email address not authorized». Con SMTP propio, el límite
+>    inicial es 30 por hora (Authentication › Rate Limits › emails sent per hour: súbelo si invitás en tandas). Remitente: el de la empresa.
+> 4. **Authentication › Email Templates › «Invite user».** Asunto: `Te invitaron al panel de El Importador de Vehículos`. Cuerpo: el contenido de `supabase/templates/invitacion.html` (copiado tal cual: el enlace es `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=invite`, **no** `{{ .ConfirmationURL }}`).
+> 5. **Authentication › Providers › Email › «Email OTP Expiration» = 3600** (1 hora; es el default: comprobá que nadie lo haya subido). El texto del correo y la pantalla dicen «1 hora».
+> 6. **Contraseña: mínimo 8 y «Letters and digits»** (Authentication › Sign In / Providers › Password strength, o donde la versión del panel lo ponga). Tiene que coincidir con `features/auth/lib/password-rules.ts`.
+> 7. **No invites ni crees usuarios desde el panel de Supabase** («Invite user» / «Add user»): la segunda pared los rechaza a propósito (`alta_solo_por_invitacion`) salvo que haya una invitación pendiente para ese correo. Para un dueño de emergencia: sembrá su invitación por SQL (`insert into public.team_invitations (email, role_id)
+select 'x@y.com', id from public.roles where "key" = 'owner';`) y después creá el usuario **ya confirmado** (_Auto Confirm User_): el perfil nace en el acto.
+> 8. **Google, a mano (no se automatiza).** Con una cuenta de Google que **nadie invitó**: «Continuar con Google» vuelve a `/auth/login` con «Ese correo no tiene acceso al panel…» y `select count(*) from auth.users where email = '<esa cuenta>'` da 0. Con una cuenta **invitada** (invitá tu
+>    segunda cuenta): «Continuar con Google» entra con el rol elegido, sin pasar por el correo.
+>
+> Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · [`features/auth/README.md`](../src/features/auth/README.md).
+
 > **⚠ La pareja 20/40 Tn de Compra dealer USA (2026-11-04): una migración nueva, ANTES del código y DESPUÉS de las de Compra dealer USA.**
 > `20261104120000_dealer_pareja.sql` — `quotes.dealer_pair_id` y `quotes.dealer_destination` con sus dos CHECK, el índice único
 > `(dealer_pair_id, dealer_container)`, `quotes_check_dealer_pair()` con sus tres `CONSTRAINT TRIGGER` diferidos al commit, `update_dealer_quote_pair`
@@ -785,11 +864,11 @@ columnas `urgencia, seccion, objeto, detalle`, de 0 (lo peor) a 8.
 - **Esperado:** filas de urgencia 0 (con `via` = `anon`, `public` o `anon+public` si estaban abiertas), las cuatro «PEDIDA 20261001150000»
   (abiertas o cerradas), y —según el propio script— filas informativas de urgencia 3, 4, 5, 6 y 7 (privilegios de `anon` frenados por RLS,
   funciones invoker y de trigger ejecutables por `anon` —unas 11 y 5, es la deuda 8 de [`PLAN.md`](PLAN.md)—, políticas `TO public`, `pg_default_acl`).
-  `get_registration_open` es la única función `SECURITY DEFINER` legítima de `anon` (el login la llama): puede salir como urgencia 2.
+  `get_registration_open` era la única función `SECURITY DEFINER` legítima de `anon` (el login la llamaba): puede salir como urgencia 2 hasta que se aplique `20261106131000`, que la borra.
   **Una fila «no existe en esta base»** para una de las 36 de urgencia 0 es una señal de parar: la `20261002170000` fallaría con 42883 porque
   a producción le falta una migración de `origin/main`.
 - **Si da otra cosa:** una fila de **urgencia 1** (tabla o vista donde `anon` tiene privilegio y nada se lo frena) o una función
-  `SECURITY DEFINER` de urgencia 2 que no sea `get_registration_open` es un **hallazgo de seguridad previo a esta tanda**, no algo que
+  `SECURITY DEFINER` de urgencia 2 que no sea `get_registration_open` (mientras exista) es un **hallazgo de seguridad previo a esta tanda**, no algo que
   la tanda cause ni arregle del todo. No es motivo para frenar el despliegue por sí solo, pero hay que corregirlo (un `REVOKE ALL ON <objeto> FROM anon`)
   y decidirlo con quien mantiene el código.
 
@@ -1594,9 +1673,9 @@ tiene que verse; si algo no se ve así, es lo primero que hay que mirar de la se
    repuestos en curso muestra un **bloqueo** que nombra los repuestos y **no** ofrece confirmar.
 6. **`/actividad` abre.** Las filas nuevas (cambios de fase de repuestos, cotizaciones aceptadas…) tienen su etiqueta.
 7. **El sitio público y el login** (no son de esta tanda, pero comparten la base y esta tanda cierra permisos de `anon`):
-   `/auth/login` carga y muestra el acceso (y la opción de registrarse sólo si el registro está abierto: lo decide
-   `get_registration_open`, y si esa función quedara cerrada a `anon` por error el registro aparecería **siempre cerrado, sin ningún
-   mensaje de error**), y el sitio público (`elimportador-web`) muestra su catálogo. **No** envíes el formulario de contacto real.
+   `/auth/login` carga, muestra el acceso y la nota «El acceso al panel es sólo por invitación» (ya no hay registro, ni interruptor de
+   «registro abierto», ni `get_registration_open`), y el sitio público (`elimportador-web`) muestra su catálogo. **No** envíes el formulario de
+   contacto real.
 8. **Cuánto tarda en abrir un proyecto de repuestos.** Desde esta tanda, `/repuestos/proyectos/<id>` espera sus cotizaciones y sus
    costos antes de responder (antes llegaban después, por streaming; ver `docs/DECISIONES.md`, 2026-10-05). Abrí el proyecto de prueba
    del paso 4 —o uno real con compras y cotizaciones— con las herramientas del navegador abiertas (F12 › **Red**), recargá y mirá la
