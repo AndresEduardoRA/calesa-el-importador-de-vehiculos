@@ -28,7 +28,9 @@ import {
   buildDealerFilterGroups,
   buildOfficeFilterGroups,
   parseChinaFilters,
+  parseDealerFilters,
 } from '@/features/catalogo/lib/catalog-filters'
+import { getDealerFilterOptions } from '@/features/catalogo/queries/dealer-filter-options'
 import { getDealerVehicle } from '@/features/catalogo/queries/dealer-vehicles'
 import {
   getOfficeVehicles,
@@ -108,11 +110,18 @@ export default async function VehiculosPage({
         detailFailed = true
       }
     }
-    // El modo de cambio de las cotizaciones que se listan en la pestaña Cotizaciones del drawer.
+    // Las opciones de los filtros de texto (null = no se pudieron leer: el panel sale sin esos grupos y esos filtros no se
+    // aplican) y el modo de cambio de las cotizaciones que se listan en la pestaña Cotizaciones del drawer.
+    const [facets, displaySettings] = await Promise.all([
+      getDealerFilterOptions(),
+      getQuoteDisplaySettings(),
+    ])
     const dealerExchangeMode = displayDefaultsFor(
-      (await getQuoteDisplaySettings()).defaults,
+      displaySettings.defaults,
       'dealer',
     ).exchangeMode
+    // Se resuelven en el servidor, dentro de la consulta por cursor; lo inválido se descarta acá y no llega a la RPC.
+    const dealerFilters = parseDealerFilters(sp, facets)
     return (
       <div className="section space-y-6">
         <PageHeader
@@ -123,7 +132,7 @@ export default async function VehiculosPage({
         <FilterShell
           storageKey="catalogo-dealer"
           searchPlaceholder="Buscar por título, marca, modelo, VIN o dealer…"
-          groups={buildDealerFilterGroups()}
+          groups={buildDealerFilterGroups(facets, dealerFilters.priceCondition)}
           toolbarTop={toolbarTop}
           {...(canManage ? { searchTrailing: <NewVehicleButton /> } : {})}
         >
@@ -131,6 +140,7 @@ export default async function VehiculosPage({
             q={q}
             status={asDealerStatus(sp.estado)}
             type={asDealerType(sp.tipo)}
+            filters={dealerFilters}
             canManage={canManage}
             quoteReady={quoteReady}
             detail={detail}

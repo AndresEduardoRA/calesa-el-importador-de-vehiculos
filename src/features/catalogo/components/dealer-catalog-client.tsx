@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { parseAsString, useQueryState } from 'nuqs'
+import { parseAsString, useQueryState, useQueryStates } from 'nuqs'
 import { Handshake, Loader2, Plus, Search, X } from 'lucide-react'
 import { EmptyState } from '@/components/ui/ui'
 import { useUrlState } from '@/hooks/use-url-state'
 import { useDealerVehicleList } from '@/features/catalogo/hooks/use-dealer-vehicle-list'
+import { DEALER_CLEARABLE_FILTER_PARAMS } from '@/features/catalogo/lib/catalog-filters'
+import {
+  hasDealerFilters,
+  type DealerListFilters,
+} from '@/features/catalogo/lib/dealer-filters'
 import { DEALER_VEHICLES_MIN_SEARCH } from '@/features/catalogo/lib/dealer-vehicle-limits'
-import { VEHICLE_TYPE_OPTIONS } from '@/features/cotizaciones/lib/vehicle-type'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type {
   DealerStatus,
@@ -34,10 +38,16 @@ import { DealerVehicleModal } from './dealer-vehicle-modal'
  * **El drawer lo lee el servidor** (la página, por `?dvid=`): así abre aunque la
  * ficha esté fuera de la primera página. Por eso `dvid` se escribe sin `shallow`.
  */
+/** «Quitar filtros» borra cada param de filtro del panel menos el estado (los mismos parsers para todos). */
+const CLEARABLE_PARAMS = Object.fromEntries(
+  DEALER_CLEARABLE_FILTER_PARAMS.map((p) => [p, parseAsString]),
+)
+
 export function DealerCatalogClient({
   q,
   status,
   type,
+  filters,
   canManage,
   quoteReady,
   detail,
@@ -49,6 +59,8 @@ export function DealerCatalogClient({
   status: DealerStatus
   /** El filtro de tipo de `?tipo=` (ya validado por la página); `null` = todos. */
   type: VehicleType | null
+  /** Los filtros de ficha (marca … color), ya validados por la página (`parseDealerFilters`). */
+  filters: DealerListFilters
   canManage: boolean
   quoteReady?: boolean | undefined
   /** La ficha de `?dvid=`, ya leída por la página. */
@@ -71,28 +83,30 @@ export function DealerCatalogClient({
     more,
     loadMore,
     refresh: refreshList,
-  } = useDealerVehicleList({ q, status, type })
+  } = useDealerVehicleList({ q, status, type, filters })
 
-  // ── El filtro de tipo: «Quitar filtro» del vacío. Se escribe sin `shallow` porque el tipo llega por props de la página. ──
-  const [, setTipo] = useQueryState(
-    'tipo',
-    parseAsString.withOptions({
-      history: 'push',
-      shallow: false,
-      scroll: false,
-      clearOnDefault: true,
-    }),
-  )
-  const typeLabel = type
-    ? (VEHICLE_TYPE_OPTIONS.find((o) => o.key === type)?.label ?? type)
-    : null
-  const clearTypeButton = type ? (
+  // ── «Quitar filtros» del vacío: borra todos los filtros de una vez (el tipo y los de ficha), no el estado ni la búsqueda.
+  // Sin `shallow`: los filtros llegan por props de la página, que los valida.
+  const [, setFilterParams] = useQueryStates(CLEARABLE_PARAMS, {
+    history: 'push',
+    shallow: false,
+    scroll: false,
+    clearOnDefault: true,
+  })
+  const filtered = type != null || hasDealerFilters(filters)
+  const clearFiltersButton = filtered ? (
     <button
       type="button"
-      onClick={() => void setTipo(null)}
+      onClick={() =>
+        void setFilterParams(
+          Object.fromEntries(
+            DEALER_CLEARABLE_FILTER_PARAMS.map((p) => [p, null]),
+          ),
+        )
+      }
       className="btn btn-secondary btn-sm"
     >
-      Quitar filtro
+      Quitar filtros
     </button>
   ) : undefined
 
@@ -224,25 +238,25 @@ export function DealerCatalogClient({
             icon={<Search size={32} />}
             title="Sin resultados"
             description={
-              typeLabel
-                ? `Ninguna ficha dealer de tipo «${typeLabel}» coincide con «${q.trim()}».`
+              filtered
+                ? `Ninguna ficha dealer coincide con «${q.trim()}» con los filtros puestos.`
                 : `Ninguna ficha dealer coincide con «${q.trim()}».`
             }
-            action={clearTypeButton}
+            action={clearFiltersButton}
           />
-        ) : typeLabel ? (
-          // Hay un filtro de tipo: no es «todavía no hay fichas» (puede haberlas de otros tipos) ni una búsqueda.
+        ) : filtered ? (
+          // Hay filtros puestos: no es «todavía no hay fichas» (puede haberlas sin esos filtros) ni una búsqueda.
           <EmptyState
             icon={<Handshake size={32} />}
-            title={`No hay fichas de tipo «${typeLabel}»`}
+            title="Ninguna ficha con esos filtros"
             description={
               status === 'archived'
-                ? 'Ninguna ficha archivada es de ese tipo.'
+                ? 'Ninguna ficha archivada coincide con los filtros puestos.'
                 : status === 'all'
-                  ? 'Ninguna ficha, activa o archivada, es de ese tipo.'
-                  : 'Ninguna ficha activa es de ese tipo.'
+                  ? 'Ninguna ficha, activa o archivada, coincide con los filtros puestos.'
+                  : 'Ninguna ficha activa coincide con los filtros puestos.'
             }
-            action={clearTypeButton}
+            action={clearFiltersButton}
           />
         ) : (
           <EmptyState

@@ -19,8 +19,9 @@ describe('el filtro de tipo de la lista dealer', () => {
   })
 
   it('el panel de la pestaña ofrece «Tipo» (selección única, `tipo`) con los mismos cuatro tipos y en el mismo orden que el cotizador', () => {
-    const groups = buildDealerFilterGroups()
-    expect(groups.map((g) => g.id)).toEqual(['estado', 'tipo'])
+    const groups = buildDealerFilterGroups(null, null)
+    // Sin facetas: estado, tipo y los filtros de ficha que no dependen de ellas (dealer-list-filters.test.ts).
+    expect(groups.map((g) => g.id).slice(0, 2)).toEqual(['estado', 'tipo'])
     const tipo = groups.find((g) => g.id === 'tipo')!
     expect(tipo.fields).toHaveLength(1)
     const field = tipo.fields[0]!

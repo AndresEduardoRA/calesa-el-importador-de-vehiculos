@@ -9,6 +9,11 @@ import {
   renderCapReached,
   type DealerSearchState,
 } from '@/features/catalogo/lib/dealer-list'
+import {
+  dealerFiltersKey,
+  dealerRpcArgsFromKey,
+  type DealerListFilters,
+} from '@/features/catalogo/lib/dealer-filters'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type { DealerStatus, DealerVehicleRow } from '@/features/catalogo/types'
 
@@ -49,23 +54,36 @@ export interface DealerVehicleList {
  *
  * Con 1–2 letras no consulta (`mode === 'too-short'`). `enabled: false` tampoco
  * (el drawer cerrado no pide nada).
+ *
+ * Los filtros de ficha (`filters`, D6) son opcionales: el drawer del cotizador no los
+ * pasa y pide lo de siempre.
  */
 export function useDealerVehicleList({
   q,
   status,
   type = null,
+  filters = null,
   enabled = true,
 }: {
   q: string
   status: DealerStatus
   /** Sólo las fichas de este tipo (el filtro de la pestaña); sin él, todas. */
   type?: VehicleType | null
+  /** Los filtros de ficha de la pestaña, ya validados por la página. */
+  filters?: DealerListFilters | null
   enabled?: boolean
 }): DealerVehicleList {
   const mode = dealerSearchState(q)
-  // El tipo entra a la clave de la consulta: cambiarlo descarta lo cargado y la lista vuelve a la primera página
-  // (el cursor de otro tipo no vale para éste).
-  const query = JSON.stringify({ q: q.trim(), status, type })
+  // Los filtros entran a la clave como texto (en un orden fijo): un objeto NUEVO con los mismos valores —cada render del
+  // servidor baja uno, p. ej. al abrir el drawer con ?dvid=— no vuelve a pedir ni pierde lo cargado con «Cargar más».
+  const filtersKey = filters ? dealerFiltersKey(filters) : ''
+  const rpcFilters = useMemo(
+    () => dealerRpcArgsFromKey(filtersKey),
+    [filtersKey],
+  )
+  // El tipo y los filtros entran a la clave de la consulta: cambiar cualquiera descarta lo cargado y la lista vuelve a la
+  // primera página (el cursor de otro filtro no vale para éste).
+  const query = JSON.stringify({ q: q.trim(), status, type, f: filtersKey })
 
   const [result, setResult] = useState<ListResult | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
@@ -80,7 +98,7 @@ export function useDealerVehicleList({
     generation.current += 1
     let active = true
     const limit = nextPageLimit(0)
-    fetchDealerVehiclesPage({ q, status, type, limit })
+    fetchDealerVehiclesPage({ q, status, type, filters: rpcFilters, limit })
       .then((fetched) => {
         if (active) {
           const page = appendDealerPage([], fetched, limit)
@@ -96,8 +114,8 @@ export function useDealerVehicleList({
     return () => {
       active = false
     }
-    // `query` es la forma serializada de `q` + `status` + `type`.
-  }, [enabled, mode, q, status, type, query, refreshToken])
+    // `query` es la forma serializada de `q` + `status` + `type` + los filtros (`rpcFilters` cambia sólo con su clave).
+  }, [enabled, mode, q, status, type, rpcFilters, query, refreshToken])
 
   const current = result?.query === query ? result : null
   const rows = useMemo(() => current?.rows ?? [], [current])
@@ -116,6 +134,7 @@ export function useDealerVehicleList({
         q,
         status,
         type,
+        filters: rpcFilters,
         after: last,
         limit,
       })
@@ -135,7 +154,7 @@ export function useDealerVehicleList({
         setMore('error')
       }
     }
-  }, [rows, q, status, type, query])
+  }, [rows, q, status, type, rpcFilters, query])
 
   const refresh = useCallback(() => setRefreshToken((t) => t + 1), [])
 

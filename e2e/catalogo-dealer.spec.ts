@@ -172,6 +172,68 @@ async function pickType(
   }
 }
 
+/**
+ * El panel de filtros: en escritorio, la barra lateral; en el móvil, el cajón «Filtros» (que se abre con el botón de los
+ * controles). `closeFilters` lo cierra con «Ver resultados» en el móvil y no hace nada en escritorio.
+ */
+async function openFilters(page: Page, isMobile: boolean): Promise<Locator> {
+  if (isMobile) {
+    await page.locator('button:has(svg.lucide-sliders-horizontal)').click()
+    return drawerOf(page)
+  }
+  return page
+    .locator('aside')
+    .filter({ has: page.getByRole('button', { name: 'Ocultar filtros' }) })
+}
+
+async function closeFilters(page: Page, isMobile: boolean): Promise<void> {
+  if (isMobile) {
+    const sheet = drawerOf(page)
+    await sheet.getByRole('button', { name: 'Ver resultados' }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+}
+
+/** Abre un grupo del panel (un `<details>`) si está cerrado. */
+async function openGroup(panel: Locator, label: string): Promise<void> {
+  const group = panel
+    .locator('details')
+    .filter({ has: panel.page().locator('summary', { hasText: label }) })
+  if (!(await group.evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await group.locator('summary').click()
+  }
+}
+
+/** Escribe un extremo de un rango del panel y lo confirma con Enter (un lado por vez: confirmar navega y remonta el campo). */
+async function commitRange(
+  page: Page,
+  panel: Locator,
+  label: string,
+  value: string,
+  url: RegExp,
+): Promise<void> {
+  const input = panel.getByLabel(label, { exact: true })
+  await input.fill(value)
+  await input.press('Enter')
+  await expect(page).toHaveURL(url)
+}
+
+/** Los parámetros de los filtros de ficha (D6): sin filtros, el pedido no lleva ninguno. */
+const FILTER_RPC_PARAMS = [
+  'p_brands',
+  'p_models',
+  'p_year_min',
+  'p_year_max',
+  'p_mileage_min',
+  'p_mileage_max',
+  'p_price_min',
+  'p_price_max',
+  'p_price_condition',
+  'p_dealers',
+  'p_locations',
+  'p_colors',
+]
+
 /** Los títulos de las tarjetas dibujadas, en orden. */
 function titlesOf(page: Page): Promise<string[]> {
   return cards(page).locator('p.truncate.font-semibold').allTextContents()
@@ -726,29 +788,39 @@ test('el filtro de tipo se resuelve en el servidor: pagina sólo ese tipo, cambi
   await expect(page.getByText('Sin resultados')).toBeVisible()
 })
 
-test('un tipo sin fichas dice que no hay de ese tipo y ofrece quitar el filtro; un tipo inventado en la URL se ignora', async ({
+test('un tipo sin fichas dice que hay filtros puestos y ofrece quitarlos; un tipo o un filtro inventado en la URL se ignora', async ({
   page,
 }) => {
   seedDealerVehicle({ title: `${DEALER_VEHICLE_PREFIX} sólo auto` })
   const rest = watchRest(page)
 
   await page.goto(`${LIST}&tipo=hybrid`)
-  // No es «Todavía no hay fichas dealer» (las hay) ni «Sin resultados» (no hay búsqueda): es el filtro.
-  await expect(page.getByText(/No hay fichas de tipo/)).toContainText(
-    'Híbrido / Eléctrico',
-  )
+  // No es «Todavía no hay fichas dealer» (las hay) ni «Sin resultados» (no hay búsqueda): son los filtros.
+  await expect(page.getByText('Ninguna ficha con esos filtros')).toBeVisible()
+  await expect(
+    page.getByText('Ninguna ficha activa coincide con los filtros puestos.'),
+  ).toBeVisible()
   await expect(page.getByText('Todavía no hay fichas dealer')).toHaveCount(0)
   await expect(page.getByText('Sin resultados')).toHaveCount(0)
   await expect(cards(page)).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Quitar filtro', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Quitar filtros', exact: true })
+    .click()
   await expect(page).not.toHaveURL(/tipo=/)
   await expect(cardOf(page, 'sólo auto')).toHaveCount(1)
 
-  // Un `?tipo=` que no es uno de los cuatro no llega a la RPC: la lista es la de siempre.
-  await page.goto(`${LIST}&tipo=camion`)
+  // Un `?tipo=` que no es uno de los cuatro no llega a la RPC: la lista es la de siempre. Lo mismo un año que no es un
+  // número, una marca que ninguna ficha tiene y una condición de precio inventada: se descartan antes de la RPC.
+  await page.goto(
+    `${LIST}&tipo=camion&anio_min=abc&millas_max=-5&marca=NoExiste&con_precio=nuevo`,
+  )
   await expect(cardOf(page, 'sólo auto')).toHaveCount(1)
-  expect(rest.rpc().at(-1)?.body ?? '').not.toContain('p_type')
+  const body = rest.rpc().at(-1)?.body ?? ''
+  expect(body).not.toContain('p_type')
+  for (const p of FILTER_RPC_PARAMS) {
+    expect(body, p).not.toContain(p)
+  }
 })
 
 test('el tipo se recuerda como los demás filtros: al volver a la pestaña sin query se restaura, y un enlace con filtros gana', async ({
@@ -773,6 +845,200 @@ test('el tipo se recuerda como los demás filtros: al volver a la pestaña sin q
   await page.goto(`${LIST}&estado=all`)
   await expect(page).not.toHaveURL(/tipo=/)
   await expect(cards(page)).toHaveCount(2)
+})
+
+// ── filtros de ficha (D6) ────────────────────────────────────────────────────────────────────────────────────
+
+test('filtrar por marca encuentra una ficha que no está en la primera página sin filtro: el filtro va en el servidor', async ({
+  page,
+  isMobile,
+}) => {
+  const P = `${DEALER_VEHICLE_PREFIX} marca`
+  // 20 fichas NUEVAS ocupan la primera página sin filtro; la de la marca rara es más vieja que todas.
+  seedDealerVehicles({
+    prefix: `${P} común`,
+    count: 20,
+    firstAt: '2033-01-01T00:00:00Z',
+  })
+  seedDealerVehicle({
+    title: `${P} rara`,
+    brand: 'E2E Marca Rara',
+    model: 'E2E Único',
+    year: 2018,
+    createdAt: '2020-01-01T00:00:00Z',
+  })
+  const rest = watchRest(page)
+
+  await page.goto(LIST)
+  await expect(cards(page)).toHaveCount(12)
+  await expect(cardOf(page, `${P} rara`)).toHaveCount(0)
+  // Sin filtros el pedido es el de siempre: ningún parámetro de los filtros de ficha (el drawer del cotizador pide igual).
+  const body = rest.rpc().at(-1)?.body ?? ''
+  for (const p of FILTER_RPC_PARAMS) {
+    expect(body, p).not.toContain(p)
+  }
+
+  const panel = await openFilters(page, isMobile)
+  await openGroup(panel, 'Marca y modelo')
+  await panel.getByRole('checkbox', { name: 'E2E Marca Rara' }).click()
+  await expect(page).toHaveURL(/marca=E2E(\+|%20)Marca(\+|%20)Rara/)
+  await closeFilters(page, isMobile)
+
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cardOf(page, `${P} rara`)).toHaveCount(1)
+  expect(rest.rpc().at(-1)?.body).toContain('"p_brands":["E2E Marca Rara"]')
+  await expect(page.getByText('1 ficha a la vista')).toBeVisible()
+})
+
+test('marca y rango de año desde el panel se suman en el servidor', async ({
+  page,
+  isMobile,
+}) => {
+  const P = `${DEALER_VEHICLE_PREFIX} año`
+  for (const year of [2015, 2018, 2021]) {
+    seedDealerVehicle({
+      title: `${P} ${year}`,
+      brand: 'E2E Marca Año',
+      year,
+    })
+  }
+  seedDealerVehicle({ title: `${P} otra 2018`, brand: 'E2E Otra', year: 2018 })
+  const rest = watchRest(page)
+
+  await page.goto(LIST)
+  await expect(cards(page)).toHaveCount(4)
+  const panel = await openFilters(page, isMobile)
+  await openGroup(panel, 'Marca y modelo')
+  await panel.getByRole('checkbox', { name: 'E2E Marca Año' }).click()
+  await expect(page).toHaveURL(/marca=E2E/)
+  await openGroup(panel, 'Año y millas')
+  await commitRange(page, panel, 'Año — mínimo', '2016', /anio_min=2016/)
+  await commitRange(page, panel, 'Año — máximo', '2020', /anio_max=2020/)
+  await closeFilters(page, isMobile)
+
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cardOf(page, `${P} 2018`)).toHaveCount(1)
+  const last = rest.rpc().at(-1)?.body ?? ''
+  expect(last).toContain('"p_brands":["E2E Marca Año"]')
+  expect(last).toContain('"p_year_min":2016')
+  expect(last).toContain('"p_year_max":2020')
+
+  // Un rango escrito al revés en la URL se da vuelta: es el mismo filtro.
+  await page.goto(
+    `${LIST}&marca=E2E+Marca+A%C3%B1o&anio_min=2020&anio_max=2016`,
+  )
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cardOf(page, `${P} 2018`)).toHaveCount(1)
+})
+
+test('el vacío con filtros dice que hay filtros puestos, y «Quitar filtros» los limpia todos menos el estado y la búsqueda', async ({
+  page,
+}) => {
+  const P = `${DEALER_VEHICLE_PREFIX} vacío`
+  seedDealerVehicle({
+    title: `${P} sola`,
+    brand: 'E2E Sola',
+    color: 'E2E Rojo',
+  })
+  seedDealerVehicle({
+    title: `${P} otra`,
+    brand: 'E2E Otra',
+    color: 'E2E Azul',
+  })
+
+  await page.goto(
+    `${LIST}&estado=all&tipo=auto&marca=E2E+Sola&color=E2E+Azul&precio_max=5000`,
+  )
+  await expect(page.getByText('Ninguna ficha con esos filtros')).toBeVisible()
+  await expect(
+    page.getByText(
+      'Ninguna ficha, activa o archivada, coincide con los filtros puestos.',
+    ),
+  ).toBeVisible()
+  await expect(page.getByText('Todavía no hay fichas dealer')).toHaveCount(0)
+  await expect(cards(page)).toHaveCount(0)
+
+  // Un solo botón para todos: no uno por filtro.
+  await expect(
+    page.getByRole('button', { name: 'Quitar filtros', exact: true }),
+  ).toHaveCount(1)
+  await page
+    .getByRole('button', { name: 'Quitar filtros', exact: true })
+    .click()
+  await expect(page).toHaveURL(/estado=all/)
+  await expect(page).not.toHaveURL(/tipo=|marca=|color=|precio_max=/)
+  await expect(cards(page)).toHaveCount(2)
+
+  // Con búsqueda: «Sin resultados» lo dice, y quitar los filtros deja el término.
+  await page.goto(`${LIST}&q=${encodeURIComponent(`${P} sola`)}&color=E2E+Azul`)
+  await expect(page.getByText('Sin resultados')).toBeVisible()
+  await expect(page.getByText(/con los filtros puestos/)).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Quitar filtros', exact: true })
+    .click()
+  await expect(page).not.toHaveURL(/color=/)
+  await expect(page).toHaveURL(/q=/)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cardOf(page, `${P} sola`)).toHaveCount(1)
+})
+
+test('los filtros viven en la URL: recargar los conserva (panel, chips y pedido), una ubicación con coma anda, y abrir una ficha no vuelve a pedir la lista', async ({
+  page,
+  isMobile,
+}) => {
+  const P = `${DEALER_VEHICLE_PREFIX} recarga`
+  seedDealerVehicle({
+    title: `${P} houston poca`,
+    dealerLocation: 'E2E Houston, TX',
+    mileage: 10000,
+  })
+  seedDealerVehicle({
+    title: `${P} houston mucha`,
+    dealerLocation: 'E2E Houston, TX',
+    mileage: 90000,
+  })
+  seedDealerVehicle({
+    title: `${P} miami`,
+    dealerLocation: 'E2E Miami, FL',
+    mileage: 5000,
+  })
+  const rest = watchRest(page)
+
+  await page.goto(LIST)
+  await expect(cards(page)).toHaveCount(3)
+  const panel = await openFilters(page, isMobile)
+  await openGroup(panel, 'Dealer')
+  await panel.getByRole('checkbox', { name: 'E2E Houston, TX' }).click()
+  await expect(page).toHaveURL(/ubicacion=/)
+  await openGroup(panel, 'Año y millas')
+  await commitRange(page, panel, 'Millas — máximo', '50000', /millas_max=50000/)
+  await closeFilters(page, isMobile)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cardOf(page, `${P} houston poca`)).toHaveCount(1)
+
+  await page.reload()
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cardOf(page, `${P} houston poca`)).toHaveCount(1)
+  // La coma viaja codificada y vuelve entera: el chip y el pedido dicen «E2E Houston, TX».
+  await expect(
+    page.getByRole('button', { name: 'Quitar filtro E2E Houston, TX' }),
+  ).toBeVisible()
+  const body = rest.rpc().at(-1)?.body ?? ''
+  expect(body).toContain('"p_locations":["E2E Houston, TX"]')
+  expect(body).toContain('"p_mileage_max":50000')
+  const reopened = await openFilters(page, isMobile)
+  await expect(
+    reopened.getByRole('checkbox', { name: 'E2E Houston, TX' }),
+  ).toBeChecked()
+  await closeFilters(page, isMobile)
+
+  // Abrir la ficha (`?dvid=`, la página se vuelve a dibujar en el servidor) no vuelve a pedir la lista con los mismos filtros.
+  const before = rest.rpc().length
+  await cardOf(page, `${P} houston poca`).click()
+  await expect(page).toHaveURL(/dvid=/)
+  await expect(drawerOf(page)).toBeVisible()
+  await page.waitForTimeout(800)
+  expect(rest.rpc().length).toBe(before)
 })
 
 test('la lista pide una sola vez a Supabase y la respuesta de 12 fichas pesa menos de 30 KB', async ({

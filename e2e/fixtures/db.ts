@@ -7945,6 +7945,7 @@ export interface SeedDealerVehicle {
   dealerLocation?: string
   listingUrl?: string
   mileage?: number
+  color?: string
   note?: string
   /** ISO con zona; sin él, ahora. */
   createdAt?: string
@@ -7955,12 +7956,12 @@ export function seedDealerVehicle(o: SeedDealerVehicle): string {
   return psql(`
     insert into dealer_vehicles
       (title, brand, model, year, vin, vehicle_type, dealer_price_new_usd, dealer_price_used_usd, dealer_price_at,
-       is_active, dealer_name, dealer_location, listing_url, mileage_mi, note, created_by, created_at)
+       is_active, dealer_name, dealer_location, listing_url, mileage_mi, color, note, created_by, created_at)
     values (${sqlText(o.title)}, ${sqlOrNull(o.brand)}, ${sqlOrNull(o.model)}, ${o.year ?? 'null'},
             ${sqlOrNull(o.vin)}, '${o.type ?? 'auto'}', ${o.priceNewUsd ?? 'null'}, ${o.priceUsedUsd ?? 'null'},
             ${sqlOrNull(o.priceAt)},
             ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${sqlOrNull(o.dealerLocation)},
-            ${sqlOrNull(o.listingUrl)}, ${o.mileage ?? 'null'}, ${sqlOrNull(o.note)}, ${OWNER_ID_SQL},
+            ${sqlOrNull(o.listingUrl)}, ${o.mileage ?? 'null'}, ${sqlOrNull(o.color)}, ${sqlOrNull(o.note)}, ${OWNER_ID_SQL},
             ${o.createdAt ? sqlText(o.createdAt) : 'now()'})
     returning id
   `)
