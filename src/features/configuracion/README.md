@@ -122,6 +122,7 @@ configuracion/
 │   ├── config-hub.ts               # getConfigHubData: settings para el hub
 │   ├── config-hub-metadata.ts      # getConfigHubMetadata: conteos reales de las tarjetas, sólo los que hacen falta según isOwner/canReadRoles
 │   ├── cotizacion-config.ts        # settings + historial de fórmula sólo cuando canSeeQuoteFormulas
+│   ├── invitations.ts              # getPendingInvitations(page): las invitaciones pendientes de Equipo, .range() + count exact
 │   ├── flujos.ts                   # getFlujosData: estados + transiciones + requisitos + tipos de documento + conteos + duraciones + el otro extremo de las esperas
 │   ├── flujos-conexiones.ts        # E3/C6: getFlowConnectionsData — las fases del otro flujo y las esperas suyas que nombran las de éste (USA y China miran Repuestos; Repuestos mira USA y China)
 │   ├── flujos-repuestos.ts         # getPartFlowData (B2b): lo mismo para repuestos, con la forma de FlujosData; los roles ofrecidos son todos y trae quién tiene parts.item.advance
@@ -164,6 +165,7 @@ configuracion/
 │   ├── port-actions.ts             # CRUD de ports (createPort/updatePort/deletePort/togglePortAvailability) — sin cambios desde el rediseño
 │   ├── ports-default-actions.ts    # setPortsDefaultCountry — 'use server', escribe la cookie personal, calco de setPerspective()
 │   ├── equipo-actions.ts           # grantRole/revokeRole/setUserBlocked/reassignAdvisor/setImporterProfile/setPublicProfile/updatePublicProfile (con test)
+│   ├── invitation-actions.ts       # inviteMember/resendInvitation/revokeInvitation: RPC con la sesión + cliente de servicio sólo después (con test)
 │   ├── web-articles-actions.ts     # createWebArticle/updateWebArticle/deleteWebArticle/setWebArticlePublished + cleanupOrphanWebArticleObjects
 │   └── web-article-categories-actions.ts # createWebArticleCategory/updateWebArticleCategory/setWebArticleCategoryActive/reorderWebArticleCategories — no hay delete: "jubilar" (is_active) es la única baja
 └── components/
@@ -227,6 +229,8 @@ configuracion/
     ├── equipo/                      # pantalla de equipo (ruta propia /configuracion/equipo)
     │   ├── index.ts                 #   barrel
     │   ├── equipo-screen.tsx        #   EquipoScreen: dueño del estado (búsqueda, filtro, drawer, importer modal)
+    │   ├── invite-member-modal.tsx  #   «Invitar persona»: correo + rol base (los no dominados, deshabilitados)
+    │   ├── pending-invitations.tsx  #   «Invitaciones pendientes»: Reenviar / Revocar, «Enlace vencido», paginada (?invitaciones=N)
     │   ├── equipo-filters.tsx       #   buscador (ListSearch) + píldoras de filtro por rol/bloqueado con conteo
     │   ├── equipo-table.tsx         #   tabla desktop (DataTable): Persona/Rol/Puede/Cartera
     │   ├── equipo-card-list.tsx     #   tarjetas mobile, mismo contenido que la tabla
@@ -265,7 +269,6 @@ configuracion/
     └── subs/                        # managers reutilizados por el hub + un atajo consumido por el topbar
         ├── dollar-inputs.tsx        # DollarInputs: edición rápida de tipo de cambio (oficial/paralelo)
         └── settings/
-            ├── registration-toggle.tsx     # RegistrationToggle: abre/cierra el registro de usuarios (fila compacta del hub)
             ├── visited-ttl-form.tsx        # VisitedTtlForm: caducidad del "visto" (fila compacta del hub)
             └── company-info-form.tsx       # CompanyInfoForm: el formulario real que CompanyInfoCard revela al editar
 ```
@@ -929,6 +932,24 @@ directo (`setImporterProfile`) y hacen `revalidatePath('/configuracion/equipo')`
 `setUserBlocked` además revalida `/configuracion` porque el hub cuenta
 `profiles.is_blocked` para el badge de la tarjeta "Equipo".
 
+**Invitar a una persona** (desde el 2026-11-06; el alta pública ya no existe, ver el [README de `auth`](../auth/README.md)).
+Quien tiene `rbac.user_role.write` (dueño y admin) ve «Invitar persona» y la sección «Invitaciones pendientes»:
+
+- `invitation-actions.ts` tiene un orden fijo: `checkAdminOrOwner()` → **la RPC `team_invitation_*` con la sesión del usuario**
+  (el gate real: la clave y la dominancia del rol, en la base) → sólo si salió bien, el cliente de servicio
+  (`auth.admin.inviteUserByEmail` / `deleteUser`) → `revalidatePath`. El cliente de servicio no sale de ese archivo. Por eso las
+  tres revalidan en toda rama de éxito y la pantalla **no** llama a `router.refresh()`.
+- El modal ofrece sólo roles **base**; los que el invitador no domina van deshabilitados con el motivo (`isDominated` de
+  `getEquipoData`), pero el servidor los rechaza igual (42501). Los roles adicionales se agregan después de que la persona acepte,
+  desde su ficha.
+- _Reenviar_ manda el correo y **después** registra el reenvío (`team_invitation_mark_sent`): un correo que falla no deja «enviada
+  hace 0 min». _Revocar_ devuelve el `user_id` de Auth y la action lo borra; si el borrado falla queda un aviso, pero el enlace
+  igual no sirve (aceptar exige una invitación pendiente).
+- «Enlace vencido» (`badge badge-rust`) cuando `last_sent_at` pasó la hora de vencimiento de los enlaces (`invitationLinkState`).
+- **Escala:** la lista se pagina de a 20 con `.range()` y `count: 'exact'` («1–20 de N»), página en `?invitaciones=N`, apoyada en el
+  índice parcial `team_invitations_pending_order`. Medida con `scripts/medicion-invitaciones.sql` (50.000 filas).
+- Un conflicto (`PT409`: ya no está pendiente / ya aceptó) revalida la lista y avisa.
+
 `setPublicProfile` (interruptor) y `updatePublicProfile` (usuario, cargo,
 WhatsApp, especialidades, «desde», orden de un asesor) cargan el perfil público
 de `web.asesores` sin SQL; ambas pasan por `checkAdminOrOwner` y revalidan el
@@ -1054,8 +1075,7 @@ también aparece en `lead_advisors`.
 
 **"Último acceso" no se implementó**: `profiles` no tiene columna de último
 acceso y `auth.users.last_sign_in_at` no está expuesta en ninguna vista
-pública. **"Invitar persona" tampoco**: no hay flujo de invitación (ni action
-ni mecanismo de email) en ningún punto del código.
+pública. **"Invitar persona" sí existe desde el 2026-11-06** (arriba).
 
 ## Componentes/hooks principales
 

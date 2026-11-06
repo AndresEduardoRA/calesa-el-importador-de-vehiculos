@@ -471,3 +471,5 @@ export interface Analytics {
       }[]
     | null
 }
+
+export type TeamInvitation = Tables<'team_invitations'>

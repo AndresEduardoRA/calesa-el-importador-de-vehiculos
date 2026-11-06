@@ -50,6 +50,8 @@ import type { Database } from '@/types/database'
 const PUBLIC_PATHS = [
   '/auth/login',
   '/auth/callback',
+  // El enlace del correo de invitación: lo abre quien todavía no tiene sesión (alta sólo por invitación).
+  '/auth/invitacion',
   '/manifest.json',
   '/sw.js',
   '/api/push/webhook',

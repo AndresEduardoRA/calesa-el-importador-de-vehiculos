@@ -4,6 +4,8 @@
 
 Infraestructura de autenticación/autorización base: quién es el usuario
 actual, si está bloqueado, qué **permisos** tiene y qué **roles** ocupa.
+Desde el 2026-11-06 también el **alta por invitación**: el panel no tiene
+registro público ([abajo](#alta-sólo-por-invitación)).
 Es la feature más consumida de todo el proyecto — prácticamente cada página y
 cada `actions.ts` de `src/app/(dashboard)/**` empieza con
 `requireProfile()`/`requireRole()`.
@@ -15,13 +17,20 @@ Desde la **Fase 3 del RBAC** (`docs/rbac/00-diseno-rbac.md`) es además **la
 
 ```
 auth/
+├── actions/
+│   └── accept-invitation.ts      # 'use server': acceptInvitation, finishInvitationPassword
 ├── lib/
 │   ├── auth.ts                   # getCurrentProfile, requireProfile, requireRole
 │   ├── permissions.ts            # getEffectivePermissions — LA puerta de permisos
 │   ├── roles.ts                  # getRoleContext, getDisplayRole
-│   └── role-subjects.ts          # getRoleSubjects — «qué roles tengo», real + perspectiva
+│   ├── role-subjects.ts          # getRoleSubjects — «qué roles tengo», real + perspectiva
+│   ├── password-rules.ts         # reglas de contraseña (espejo de config.toml) y vencimiento del enlace
+│   ├── invitation.ts             # estado de la página de invitación y mensajes (puro)
+│   └── login-errors.ts           # mensajes del login y del callback de OAuth (puro)
 └── components/
-    └── panel-form.tsx            # AdvisorLoginForm: único formulario de login
+    ├── panel-form.tsx            # AdvisorLoginForm: único formulario de login
+    ├── accept-invitation-form.tsx# «Elige tu contraseña» / «Repítela»
+    └── invitation-link-dead.tsx  # «este enlace ya no sirve» (sin botón para pedir otro)
 ```
 
 > Los cuatro archivos de `lib/` hacen I/O, a contramano de la convención general
@@ -45,8 +54,11 @@ Rutas que usan esta feature (fuera de `src/features/`, no se tocan):
 
 - `src/app/(auth)/auth/login/page.tsx` — si ya hay sesión, redirige a
   `/dashboard`; si no, renderiza `AdvisorLoginForm`.
-- `src/app/auth/callback/route.ts` — intercambia el `code` de OAuth/magic
-  link por una sesión (`exchangeCodeForSession`).
+- `src/app/(auth)/auth/invitacion/page.tsx` — destino del enlace del correo de
+  invitación. Pública (`PUBLIC_PATHS` de `src/lib/supabase/session.ts`).
+- `src/app/auth/callback/route.ts` — intercambia el `code` de OAuth por una
+  sesión (`exchangeCodeForSession`) y traduce el error de una cuenta no
+  invitada (`?error=no-invitado`).
 - `src/app/auth/signout/route.ts` — cierra sesión y redirige a login.
 - `src/app/bloqueado/page.tsx` — destino de `requireProfile()` cuando
   `is_blocked`.
@@ -170,6 +182,49 @@ usan `Role`/`Permission` a secas: dos tipos de nombre parecido para dos
 modelos distintos es exactamente la confusión que esta migración existe para
 cerrar.
 
+## Alta sólo por invitación
+
+El alta pública no existe (docs/DECISIONES.md, 2026-11-06). Un dueño o admin invita desde
+`/configuracion/equipo` ([README de `configuracion`](../configuracion/README.md)) y elige el rol **base**; la persona recibe un
+correo, abre el enlace, fija su contraseña y entra con ese rol. Desde entonces puede entrar con contraseña o con Google (el
+mismo correo).
+
+**Cómo se cierra.** `[auth] enable_signup = false` en `supabase/config.toml` (producción: «Allow new users to sign up» apagado)
+cierra el alta pública y la de Google (`signup_disabled`) pero deja andar `auth.admin.inviteUserByEmail`. ⚠ No tocar
+`[auth.email] enable_signup`: no cierra el alta, desactiva el login con contraseña. La segunda pared está en la base: el trigger
+de `auth.users` (`trg_block_signup_when_closed`, función `auth_users_require_invitation()`) sólo deja insertar con una invitación
+pendiente para ese correo. `auth-config.test.ts` lee `config.toml` y la plantilla.
+
+**Dónde queda el rol.** En `team_invitations` (la escriben sólo las RPC `team_invitation_*`, con el gate de `rbac_grant_role`:
+`rbac.user_role.write` y dominancia). El perfil **nace al aceptar** (`_accept_team_invitation`), con el rol de esa fila: nunca de
+`user_metadata`, que el propio usuario edita con `updateUser`. El metadata sólo da nombre y avatar.
+
+**El flujo.**
+
+1. La action `inviteMember` (`configuracion`) llama a la RPC con la sesión del admin y, si salió bien, a
+   `auth.admin.inviteUserByEmail(email, { redirectTo: <origen>/auth/invitacion })` con el cliente de servicio.
+2. El correo (`supabase/templates/invitacion.html`, en español) enlaza a `{{ .RedirectTo }}?token_hash=…&type=invite`, **no** al
+   `/verify` de Auth: así el GET sólo muestra el formulario y un escáner de correo que abre enlaces no gasta el token.
+3. `/auth/invitacion` muestra «Elige tu contraseña / Repítela». La contraseña se valida (`validateNewPassword`, espejo de
+   `config.toml`: 8 o más con letras y números) **antes** de verificar el enlace; después `acceptInvitation` hace
+   `verifyOtp({ type: 'invite' })` + `updateUser({ password })` y redirige a `/dashboard`.
+4. Un enlace vencido (1 hora), ya usado o de una invitación retirada muestra «Este enlace ya no sirve… pídele al administrador una
+   nueva», **sin botón para pedir otro**.
+
+**Casos.**
+
+- _Google con un correo no invitado_: Auth devuelve `signup_disabled` al callback → `/auth/login?error=no-invitado`, sin crear nada.
+- _Google con un correo invitado_: Auth lo vincula y lo confirma; el trigger `AFTER UPDATE OF email_confirmed_at` acepta la invitación.
+- _Cerrar la pestaña tras verificar y antes de guardar la contraseña_: la invitación cuenta como aceptada pero sin contraseña;
+  hasta la parte 4b (recuperar contraseña) sólo se entra con Google.
+- _Contraseña débil que Auth rechaza igual_: el enlace ya se gastó pero hay sesión; el formulario sigue en modo «sólo
+  contraseña» (`finishInvitationPassword`).
+- _Si `redirectTo` no está en `additional_redirect_urls`_, Auth cae a la Site URL y el enlace llega a `/?token_hash=…`; la raíz
+  lo reenvía a `/auth/invitacion` (`invitationRedirectFromRoot`).
+
+**Sin cubrir por automatización:** el viaje real a Google (consentimiento y el `signup_disabled` del Supabase alojado) y el SMTP
+de producción. Se apoya en el código de Supabase Auth y en los tests del callback y de la configuración.
+
 ## Componentes/hooks principales
 
 - **`lib/auth.ts`** — `getCurrentProfile`, `requireProfile`, `requireRole`:
@@ -178,9 +233,12 @@ cerrar.
   permisos del frontend.
 - **`lib/roles.ts`** — `getRoleContext`, `getDisplayRole`.
 - **`components/panel-form.tsx`** (`AdvisorLoginForm`) — login por
-  email/contraseña o Google OAuth (`signInWithPassword`/`signInWithOAuth`),
-  con aviso si el registro de nuevas cuentas está cerrado
-  (`registrationOpen`, viene de `app_settings` vía RPC en la página).
+  email/contraseña o Google OAuth (`signInWithPassword`/`signInWithOAuth`).
+  Muestra el mensaje de `?error=` (`lib/login-errors.ts`) y la nota fija «El
+  acceso al panel es sólo por invitación». Ya no hay interruptor de «registro
+  abierto» ni llamada a `get_registration_open`.
+- **`components/accept-invitation-form.tsx`** + **`actions/accept-invitation.ts`**
+  — fijar la contraseña desde el enlace de invitación.
 
 ## Dependencias
 
@@ -199,7 +257,10 @@ cerrar.
   en `lib/auth.ts` — cualquier cambio aquí afecta a todo el proyecto, tocar
   con cuidado.
 - **Nuevo proveedor de login** (además de password/Google): agregar el botón
-  y su handler en `components/panel-form.tsx`.
+  y su handler en `components/panel-form.tsx`. Con `enable_signup = false` un proveedor nuevo tampoco da de alta: sólo vincula
+  a quien ya fue invitado.
+- **Otra regla de contraseña**: cambiarla en `supabase/config.toml` **y** en `lib/password-rules.ts` (el test de configuración
+  falla si no coinciden), y en el panel de Supabase en producción.
 - **Nuevo campo en el gate** (ej. verificación de email): `getCurrentProfile()`
   ya trae la fila completa de `profiles` — el campo está disponible, solo
   falta la condición de redirect correspondiente.

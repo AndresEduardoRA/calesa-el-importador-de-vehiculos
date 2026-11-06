@@ -8447,3 +8447,64 @@ export function seedDrawersCierre(): DrawersCierreFixture {
     quoteTitle,
   }
 }
+
+// ── Invitaciones al equipo (alta sólo por invitación, docs/DECISIONES.md 2026-11-06) ──────────────────────────────────
+
+/**
+ * Borra todo lo que dejó un spec de invitaciones para los correos que empiezan con `emailPrefix`: las filas de auditoría
+ * (`audit_logs.actor_id` no tiene ON DELETE: sin esto el borrado del usuario falla), las invitaciones y el usuario de auth
+ * (el perfil, sus roles, su embudo y su lugar en la cola de la web se van en cascada). Va en ese orden. `postgres` puede
+ * borrar en `auth.users`.
+ */
+export function cleanupInvitations(emailPrefix: string): void {
+  psql(`
+    delete from audit_logs
+     where target_id in (select id from team_invitations where email like '${emailPrefix}%')
+        or target_id in (select id from profiles where email like '${emailPrefix}%')
+        or actor_id  in (select id from profiles where email like '${emailPrefix}%');
+    delete from team_invitations where email like '${emailPrefix}%';
+    delete from auth.users where email like '${emailPrefix}%';`)
+}
+
+/** Estado, envíos y rol (la `key` del rol base) de la invitación más reciente de un correo; `null` si no hay. */
+export function invitationFacts(
+  email: string,
+): { status: string; sendCount: number; role: string } | null {
+  const row = psql(`
+    select i.status || '|' || i.send_count || '|' || r."key"
+      from team_invitations i join roles r on r.id = i.role_id
+     where i.email = '${email}'
+     order by i.created_at desc limit 1`)
+  if (!row) {
+    return null
+  }
+  const [status, sendCount, role] = row.split('|') as [string, string, string]
+  return { status, sendCount: Number(sendCount), role }
+}
+
+/** El rol base del perfil de un correo, o `null` si no tiene perfil (una invitación pendiente no lo tiene). */
+export function profileRoleOf(email: string): string | null {
+  return (
+    psql(`select role::text from profiles where email = '${email}'`) || null
+  )
+}
+
+export function authUserExists(email: string): boolean {
+  return (
+    Number(psql(`select count(*) from auth.users where email = '${email}'`)) > 0
+  )
+}
+
+/**
+ * Envejece una invitación `hours` horas: el último envío (lo que ve Equipo) y el momento en que GoTrue emitió el enlace (lo
+ * que vence). El token se emitió dentro de la hora, así que con `hours` ≥ 2 el enlace está vencido para las dos.
+ */
+export function ageInvitation(email: string, hours: number): void {
+  psql(`
+    update team_invitations set last_sent_at = last_sent_at - interval '${hours} hours'
+     where email = '${email}' and status = 'pending';
+    update auth.users set confirmation_sent_at = confirmation_sent_at - interval '${hours} hours'
+     where email = '${email}';
+    update auth.one_time_tokens set created_at = created_at - interval '${hours} hours'
+     where user_id in (select id from auth.users where email = '${email}');`)
+}

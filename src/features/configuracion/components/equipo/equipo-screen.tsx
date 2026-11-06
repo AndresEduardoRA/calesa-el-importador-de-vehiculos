@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { GitCompareArrows } from 'lucide-react'
+import { GitCompareArrows, UserPlus } from 'lucide-react'
 import { Card } from '@/components/ui/ui'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import {
@@ -10,6 +10,8 @@ import {
   type EquipoFilterValue,
 } from '@/features/configuracion/lib/equipo-filters'
 import type { EquipoActionResult } from '@/features/configuracion/actions/equipo-actions'
+import type { InvitationActionResult } from '@/features/configuracion/actions/invitation-actions'
+import type { PendingInvitationsPage } from '@/features/configuracion/queries/invitations'
 import type { PublicProfileInput } from '@/features/configuracion/lib/public-profile'
 import type { RoleActionResult } from '@/features/configuracion/actions/role-actions'
 import type { RoleFormSubmit } from '@/features/configuracion/components/roles/role-form-modal'
@@ -20,6 +22,8 @@ import { EquipoTable } from './equipo-table'
 import { EquipoCardList } from './equipo-card-list'
 import { PersonDrawer } from './person-drawer'
 import { ImporterModal } from './importer-modal'
+import { InviteMemberModal } from './invite-member-modal'
+import { PendingInvitations } from './pending-invitations'
 
 export function EquipoScreen({
   currentUserId,
@@ -28,12 +32,17 @@ export function EquipoScreen({
   canBlock,
   canManage,
   canManagePublicProfile,
+  canInvite,
   users,
   roles,
   assignments,
   permissionAdminCount,
   importerProfileId,
   leadCounts,
+  invitations,
+  onInvite,
+  onResendInvitation,
+  onRevokeInvitation,
   onGrantRole,
   onRevokeRole,
   onCreateRole,
@@ -53,12 +62,19 @@ export function EquipoScreen({
   canManage: boolean
   /** Puede prender/apagar el perfil público (misma población que canBlock). */
   canManagePublicProfile: boolean
+  /** Tiene `rbac.user_role.write`: puede invitar, reenviar y revocar. */
+  canInvite: boolean
   users: Profile[]
   roles: AssignableRole[]
   assignments: Record<string, string[]>
   permissionAdminCount: number
   importerProfileId: string | null
   leadCounts: Record<string, number>
+  /** Las invitaciones pendientes (null si no puede verlas). */
+  invitations: PendingInvitationsPage | null
+  onInvite: (email: string, roleId: string) => Promise<InvitationActionResult>
+  onResendInvitation: (id: string) => Promise<InvitationActionResult>
+  onRevokeInvitation: (id: string) => Promise<InvitationActionResult>
   onGrantRole: (userId: string, roleId: string) => Promise<EquipoActionResult>
   onRevokeRole: (userId: string, roleId: string) => Promise<EquipoActionResult>
   onCreateRole: (input: RoleFormSubmit) => Promise<RoleActionResult>
@@ -87,6 +103,7 @@ export function EquipoScreen({
   const [filter, setFilter] = useState<EquipoFilterValue>('all')
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [importerModalOpen, setImporterModalOpen] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
 
   const systemRoles = useMemo(
     () =>
@@ -130,6 +147,30 @@ export function EquipoScreen({
             transacción entera se aborta. Conviene que haya al menos dos.
           </p>
         </Card>
+      )}
+
+      {canInvite && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setInviteOpen(true)}
+            className="btn btn-copper btn-sm"
+            data-testid="invite-person"
+          >
+            <UserPlus size={14} />
+            Invitar persona
+          </button>
+        </div>
+      )}
+
+      {canInvite && invitations && (
+        <PendingInvitations
+          data={invitations}
+          roles={roles}
+          people={users}
+          onResend={onResendInvitation}
+          onRevoke={onRevokeInvitation}
+        />
       )}
 
       <EquipoFilters
@@ -222,6 +263,15 @@ export function EquipoScreen({
         onSetPublicProfile={onSetPublicProfile}
         onUpdatePublicProfile={onUpdatePublicProfile}
       />
+
+      {canInvite && (
+        <InviteMemberModal
+          open={inviteOpen}
+          onClose={() => setInviteOpen(false)}
+          roles={roles}
+          onInvite={onInvite}
+        />
+      )}
 
       {canManage && (
         <ImporterModal

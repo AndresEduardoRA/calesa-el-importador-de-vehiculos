@@ -14,14 +14,25 @@ import {
   updatePublicProfile,
 } from '@/features/configuracion/actions/equipo-actions'
 import { createRole } from '@/features/configuracion/actions/role-actions'
+import {
+  inviteMember,
+  resendInvitation,
+  revokeInvitation,
+} from '@/features/configuracion/actions/invitation-actions'
+import { getPendingInvitations } from '@/features/configuracion/queries/invitations'
 import { getEquipoData } from '@/features/configuracion/queries/equipo'
 
 export const dynamic = 'force-dynamic'
 
-export default async function EquipoPage() {
+export default async function EquipoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invitaciones?: string }>
+}) {
   const profile = await requireRole('admin', 'owner')
   const { role } = await getPerspective()
   const can = await getEffectivePermissions()
+  const { invitaciones } = await searchParams
 
   const {
     users,
@@ -38,6 +49,13 @@ export default async function EquipoPage() {
   // vigente la tienen dueño y admin — exactamente la población que
   // `set_user_role()` ya habilitaba en la base.
   const canManageRoles = can.has('rbac.user_role.write')
+
+  // Invitar, reenviar y revocar piden la misma clave que asignar un rol (la RLS de `team_invitations` y las RPC la exigen).
+  // Sin ella no se lee la tabla: `null`, no una lista vacía que parezca «no hay».
+  const canInvite = canManageRoles
+  const invitations = canInvite
+    ? await getPendingInvitations(Number(invitaciones))
+    : null
 
   // Crear un rol aditivo nuevo desde el drawer (sin permisos: la matriz se
   // sigue editando en /configuracion/roles) exige la misma clave que
@@ -74,12 +92,17 @@ export default async function EquipoPage() {
         // Misma población que canBlock (admin u owner) — ver RLS
         // "profiles: admin editar" / "profiles: owner editar".
         canManagePublicProfile={canManage || isAdmin}
+        canInvite={canInvite}
         users={users}
         roles={roles}
         assignments={assignments}
         permissionAdminCount={permissionAdminCount}
         importerProfileId={importerProfileId}
         leadCounts={leadCounts}
+        invitations={invitations}
+        onInvite={inviteMember}
+        onResendInvitation={resendInvitation}
+        onRevokeInvitation={revokeInvitation}
         onGrantRole={grantRole}
         onRevokeRole={revokeRole}
         onCreateRole={createRole}

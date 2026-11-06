@@ -4,6 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, Mail, Lock, AlertCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { sanitizeReturnTo } from '@/lib/return-to'
+import {
+  loginErrorMessage,
+  signInErrorMessage,
+} from '@/features/auth/lib/login-errors'
 
 export function AdvisorLoginForm() {
   const router = useRouter()
@@ -11,7 +16,10 @@ export function AdvisorLoginForm() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  // `?error=` lo deja el callback de OAuth: «no invitado» si el correo de Google no tiene invitación.
+  const [error, setError] = useState<string | null>(() =>
+    loginErrorMessage(params.get('error')),
+  )
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const emailRef = useRef<HTMLInputElement>(null)
@@ -56,11 +64,11 @@ export function AdvisorLoginForm() {
       password,
     })
     if (error) {
-      setError(error.message) // en vez de "Correo o contraseña incorrectos."
+      setError(signInErrorMessage(error.code))
       setLoading(false)
       return
     }
-    router.push(params.get('next') || '/dashboard')
+    router.push(sanitizeReturnTo(params.get('next')) ?? '/dashboard')
     router.refresh()
   }
 
@@ -117,7 +125,11 @@ export function AdvisorLoginForm() {
         </div>
 
         {error && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-(--color-rust) bg-(--color-rust-soft) px-4 py-3 text-sm text-(--color-rust)">
+          <div
+            role="alert"
+            data-testid="login-error"
+            className="flex items-start gap-2.5 rounded-2xl border border-(--color-rust) bg-(--color-rust-soft) px-4 py-3 text-sm text-(--color-rust)"
+          >
             <AlertCircle size={15} className="mt-0.5 shrink-0" />
             {error}
           </div>
@@ -167,6 +179,10 @@ export function AdvisorLoginForm() {
         )}
         Continuar con Google
       </button>
+
+      <p className="text-center text-xs text-(--color-ink-faint)">
+        El acceso al panel es sólo por invitación.
+      </p>
     </div>
   )
 }
