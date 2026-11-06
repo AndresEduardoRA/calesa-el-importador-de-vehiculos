@@ -323,8 +323,8 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked` (China y
   (`scripts/medicion-catalogo-dealer.sql`, `docs/DECISIONES.md`).
 - **Dos precios sugeridos, una fecha (D5, 2026-11-06).** `dealer_price_new_usd` y `dealer_price_used_usd` (USD, cada uno
   `NULL` o `> 0`; cualquiera puede faltar) con **una** `dealer_price_at`: hay fecha si y sólo si hay algún precio, y el trigger la
-  pone en hoy cuando cambia cualquiera de los dos (se corrige a mano). `dealer_price_usd` quedó **obsoleta** (se copió al nuevo
-  en `20261105136000`; nadie la lee ni la escribe; se borra aparte). El formulario exige cada precio `> 0` y al menos uno si hay
+  pone en hoy cuando cambia cualquiera de los dos (se corrige a mano). `dealer_price_usd` se copió al nuevo
+  en `20261105136000` y se borró en `20261105137000`. El formulario exige cada precio `> 0` y al menos uno si hay
   fecha (`lib/dealer-vehicle-draft.ts#invalidDealerPayload`, espejo de los tres CHECK). Las reglas de «qué precio entra» viven en
   `lib/dealer-prices.ts` (`dealerPriceOptions`, `dealerPriceFor`, `DealerPriceCondition`), que también usa el cotizador; los
   cuatro lugares que muestran los precios usan `components/dealer-price-summary.tsx` («Nuevo US$ X · Usado US$ Y · al

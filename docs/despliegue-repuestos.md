@@ -257,8 +257,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > `20261105136000_dealer_precio_nuevo_usado.sql` — `dealer_vehicles` gana `dealer_price_new_usd` y `dealer_price_used_usd` (`numeric(14,2)`, cada una con su CHECK `NULL` o `> 0`) y el
 > `dealer_price_usd` de hoy se copia a `dealer_price_new_usd` (en producción son **0 filas**: dealer no está desplegado). `dealer_vehicles_price_at_chk` pasa a «hay fecha si y sólo si hay algún precio»,
 > `dealer_vehicles_price_date()` y su trigger miran los dos precios, y `search_dealer_vehicles` se recrea con **la misma firma de seis argumentos** (`DROP` + `CREATE`: cambia el `RETURNS TABLE`, que
-> devuelve los dos precios donde devolvía uno) con sus `REVOKE … FROM PUBLIC` / `FROM anon` y el `GRANT` a `authenticated`. `dealer_price_usd` **se queda** (obsoleta, sin lector) y se borra en una
-> migración aparte antes de desplegar (`PLAN.md`). Un solo `BEGIN … COMMIT`; **no se vuelve a correr** (los `ADD COLUMN` / `ADD CONSTRAINT` fallan la segunda vez).
+> devuelve los dos precios donde devolvía uno) con sus `REVOKE … FROM PUBLIC` / `FROM anon` y el `GRANT` a `authenticated`. `dealer_price_usd` **se queda en esta migración** (obsoleta, sin lector) y la borra la que sigue, `20261105137000` (el bloque de abajo). Un solo `BEGIN … COMMIT`; **no se vuelve a correr** (los `ADD COLUMN` / `ADD CONSTRAINT` fallan la segunda vez).
 >
 > **Dónde va.** En el orden de su nombre, después de `20261105135000` (la RPC con `p_type`, que recrea) y **antes** de `20261105140000`: como la del tipo, deja a `20261105140000` y
 > `20261105150000` como **las dos últimas** de la tanda. Ni el bloqueo ni las lecturas DEFINER la leen: `dealer_vehicles` no tiene candado RESTRICTIVE (su RPC perdería los GIN) y la RPC es INVOKER.
@@ -277,7 +276,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > -- informativo: cuántas copia el relleno (a 50.000 fichas con 34.890 precios tardó 3,7 s con un lock de la tabla: scripts/medicion-relleno-precio-dealer.sql)
 > ```
 >
-> **Comprobación de sólo lectura, DESPUÉS de aplicarla:**
+> **Comprobación de sólo lectura, DESPUÉS de aplicarla** (sólo si se corre **entre** esta y `20261105137000`; con la tanda entera aplicada la columna ya no existe: usá la comprobación del bloque siguiente):
 >
 > ```sql
 > select count(*) filter (where dealer_price_usd is not null and dealer_price_new_usd is distinct from dealer_price_usd) as mal_copiadas
@@ -298,6 +297,31 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > CHECK y las dos columnas).
 >
 > Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md) §11, D5.
+
+> **⚠ Borrar `dealer_price_usd` (2026-11-06): una migración nueva, ENTRE `20261105136000` y `20261105140000`; no crea tablas, funciones ni políticas.**
+> `20261105137000_dealer_quita_precio_viejo.sql` — borra `dealer_vehicles.dealer_price_usd` y su CHECK `dealer_vehicles_price_chk`, la columna que `20261105136000` dejó obsoleta (sin lector ni escritor:
+> ninguna función, vista, índice, trigger ni política la nombra, y el código TypeScript tampoco). **Aborta** (`RAISE EXCEPTION`) si alguna ficha tiene `dealer_price_usd` y no `dealer_price_new_usd`: el
+> relleno de la anterior no la cubrió. En producción son **0 filas**. Un solo `BEGIN … COMMIT`; **no se vuelve a correr** (el `DROP CONSTRAINT` falla la segunda vez).
+>
+> **Dónde va.** En el orden de su nombre, después de `20261105136000` y **antes** de `20261105140000`: el bloqueo y las lecturas **siguen siendo las dos últimas** de la tanda. Con la tanda aplicada en una
+> sola ventana por orden de versión, la comprobación posterior de `20261105136000` sobre `dealer_price_usd` ya no corre: la de abajo la reemplaza. Producción no tiene nada de la tanda aplicado (una versión
+> intermedia no obliga a `db push --include-all`; en una base local que ya aplicó `20261105150000` sí, o `supabase db reset`). **Migración y código viajan juntos:** el código de antes de D5 que escriba
+> `dealer_price_usd` falla contra la base nueva (ninguno lo hace desde `324564eb` / `b0e49ab7`).
+>
+> **Pre-vuelo (sólo lectura, ANTES):** `select count(*) from public.dealer_vehicles where dealer_price_usd is not null and dealer_price_new_usd is null;` — esperado **0** (si no, la migración aborta).
+>
+> **Comprobación de sólo lectura, DESPUÉS:**
+>
+> ```sql
+> select count(*) as columna_vieja from information_schema.columns
+>  where table_schema = 'public' and table_name = 'dealer_vehicles' and column_name = 'dealer_price_usd';
+> -- esperado: 0
+> select conname from pg_constraint where conrelid = 'public.dealer_vehicles'::regclass and conname like 'dealer_vehicles_price%' order by 1;
+> -- esperado: dealer_vehicles_price_at_chk, dealer_vehicles_price_new_chk, dealer_vehicles_price_used_chk
+> ```
+>
+> **Rollback:** `ALTER TABLE public.dealer_vehicles ADD COLUMN dealer_price_usd numeric(14,2), ADD CONSTRAINT dealer_vehicles_price_chk CHECK (dealer_price_usd IS NULL OR dealer_price_usd > 0);` — vuelve vacía; los
+> precios viven en `dealer_price_new_usd`.
 
 > **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas y va AL FINAL de toda la tanda; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
 > `20261105140000_bloqueo_api.sql` — un usuario con `profiles.is_blocked` deja de escribir y de leer por PostgREST y por Storage, salvo su propia fila de

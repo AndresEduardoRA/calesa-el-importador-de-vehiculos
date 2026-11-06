@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:776cb1f1e73589575be6eee9539d7dbf52f2142d0a30b03b3eb77c4509e1cb12",
+  "migrationsDigest": "sha256:f4c97c255ce4360e4652d2d763065fa4f3ff158b4fdab8fa39adbfbfd38710be",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -37,6 +37,7 @@
     "20261105130000_catalogo_bloqueo.sql",
     "20261105135000_catalogo_dealer_tipo.sql",
     "20261105136000_dealer_precio_nuevo_usado.sql",
+    "20261105137000_dealer_quita_precio_viejo.sql",
     "20261105140000_bloqueo_api.sql",
     "20261105150000_bloqueo_api_lecturas.sql",
     "20261106120000_total_dealer_sin_aprox.sql",
@@ -34668,7 +34669,6 @@
       "rpc/advisorUnlinkedBoth": true,
       "pair/sameFichaLinkedBoth": true,
       "price/dateOnlyChangeKept": true,
-      "price/legacyColumnNoDate": true,
       "price/usedPriceSetsToday": true,
       "search/returnsBothPrices": true,
       "price/handCorrectedDateKept": true,

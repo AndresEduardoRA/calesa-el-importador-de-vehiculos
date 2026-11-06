@@ -277,8 +277,6 @@ describe('la ficha', () => {
       'price/nullDateWithPriceSetsToday',
       'price/oneLeftKeepsDate',
       'price/noPriceNoDate',
-      // La columna vieja (obsoleta desde 20261105136000) ya no da fecha.
-      'price/legacyColumnNoDate',
     ]) {
       expect(probe.facts[fact], fact).toBe(true)
     }

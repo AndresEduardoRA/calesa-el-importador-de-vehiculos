@@ -451,10 +451,6 @@ begin
   update public.dealer_vehicles set dealer_price_used_usd = null where id = v_fp;
   perform pg_temp.rec('facts', 'price/noPriceNoDate',
     to_jsonb((select dealer_price_at is null from public.dealer_vehicles where id = v_fp)));
-  -- La columna vieja ya no da fecha: el trigger la mira por los dos precios nuevos.
-  update public.dealer_vehicles set dealer_price_usd = 1234, dealer_price_at = date '2021-02-03' where id = v_fp;
-  perform pg_temp.rec('facts', 'price/legacyColumnNoDate',
-    to_jsonb((select dealer_price_at is null from public.dealer_vehicles where id = v_fp)));
   perform pg_temp.rec('cases', 'price/zeroPrice',
     pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_new_usd = 0 where id = %L', v_fp)));
   perform pg_temp.rec('cases', 'price/negativePrice',

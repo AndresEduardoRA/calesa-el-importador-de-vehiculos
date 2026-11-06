@@ -1984,7 +1984,6 @@ export type Database = {
           dealer_name: string | null
           dealer_price_at: string | null
           dealer_price_new_usd: number | null
-          dealer_price_usd: number | null
           dealer_price_used_usd: number | null
           id: string
           is_active: boolean
@@ -2010,7 +2009,6 @@ export type Database = {
           dealer_name?: string | null
           dealer_price_at?: string | null
           dealer_price_new_usd?: number | null
-          dealer_price_usd?: number | null
           dealer_price_used_usd?: number | null
           id?: string
           is_active?: boolean
@@ -2036,7 +2034,6 @@ export type Database = {
           dealer_name?: string | null
           dealer_price_at?: string | null
           dealer_price_new_usd?: number | null
-          dealer_price_usd?: number | null
           dealer_price_used_usd?: number | null
           id?: string
           is_active?: boolean

@@ -99,12 +99,11 @@ en el §11 del documento.
 
 ### Lo que D5 dejó pendiente (2026-11-06)
 
-- **Borrar `dealer_price_usd`** (obsoleta desde `20261105136000`: se copió a `dealer_price_new_usd` y nadie la lee ni la escribe; quedó
-  porque la migración tenía que ser aditiva). Una migración chica —`ALTER TABLE public.dealer_vehicles DROP CONSTRAINT
-dealer_vehicles_price_chk, DROP COLUMN dealer_price_usd`, más `pnpm gen:types` y `gen:sql-snapshot`— **antes de desplegar la tanda**:
-  dealer no está en producción, así que borrarla antes cuesta nada y después obliga a una ventana propia. Los tests de fuga que la nombran
-  (`quote-select.test.ts`, `share-linked-vehicle.test.ts`, `build-editor-quote.dealer.test.ts`, `buscador-dealer.spec.ts`) pueden
-  quedarse: buscan que no viaje.
+- ~~Borrar `dealer_price_usd`~~ **hecho el 2026-11-06** (`20261105137000_dealer_quita_precio_viejo.sql`, antes de las dos del bloqueo; guía de despliegue
+  actualizada). Los tests de fuga que la nombran (`share-linked-vehicle.test.ts`, `build-editor-quote.dealer.test.ts`, `buscador-dealer.spec.ts`) se quedan: buscan que no viaje.
+- **Un e2e que abra el selector de país** (`CountryDialCodeSelect`, formulario de lead y perfil). Ningún spec lo ejercita: hoy lo cubren sólo typecheck, lint y la suite completa.
+- **Llevar `selector-fecha-scroll.spec.ts` al proyecto `movil`** (agregarlo a su `testMatch`) **y sumar un caso de scroll táctil** (arrastre con el dedo sobre el cuerpo del cajón con el
+  calendario abierto). Hoy el scroll del `DateTimePicker` sólo se prueba con ratón, en `chromium`.
 
 ### Lo que D4 dejó pendiente (2026-11-05)
 
