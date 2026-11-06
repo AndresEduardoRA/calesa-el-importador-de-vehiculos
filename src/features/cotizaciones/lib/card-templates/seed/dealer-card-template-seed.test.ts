@@ -23,13 +23,15 @@ const DEALER_CARD_V2_ID = 'cd888f70-2b95-4ae1-a4b7-109c097d0082'
 
 /**
  * Las migraciones que insertan la v1 y la v2 son historia y siguen diciendo «TN»; lo que hay en la base es ese literal
- * más el reemplazo de `20261104140000_contenedor_en_pies.sql` (el contenedor se muestra en pies). Se le aplica acá el
+ * más el reemplazo de `20261104140000_contenedor_en_pies.sql` (el contenedor se muestra en pies) y el de
+ * `20261106120000_total_dealer_sin_aprox.sql` («TOTAL DÓLARES (APROX.):» → «TOTAL DÓLARES:»). Se le aplica acá el
  * mismo reemplazo, frase por frase, para que la comparación siga siendo exacta contra el TypeScript y el seed.
  */
 function conContenedorEnPies(literal: string): string {
   return literal
     .replaceAll('CONTENEDOR DE 20 TN', 'CONTENEDOR DE 20 PIES')
     .replaceAll('CONTENEDOR DE 40 TN', 'CONTENEDOR DE 40 PIES')
+    .replaceAll('TOTAL DÓLARES (APROX.):', 'TOTAL DÓLARES:')
 }
 
 function migrationLiteral(file: string, marker: string): unknown {

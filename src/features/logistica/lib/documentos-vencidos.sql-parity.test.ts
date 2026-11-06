@@ -230,6 +230,7 @@ describe('la migración', () => {
       '20261105135000_catalogo_dealer_tipo.sql',
       '20261105140000_bloqueo_api.sql',
       '20261105150000_bloqueo_api_lecturas.sql',
+      '20261106120000_total_dealer_sin_aprox.sql',
     ])
     expect(migration.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(migration.match(/^COMMIT;$/gm)).toHaveLength(1)

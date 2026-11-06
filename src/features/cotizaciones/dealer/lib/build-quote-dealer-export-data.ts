@@ -36,7 +36,7 @@ import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 const COPY = {
   category: 'COTIZACIÓN VEHÍCULOS DEALER EEUU - BOL',
-  totalLabel: 'TOTAL DÓLARES (APROX.)',
+  totalLabel: 'TOTAL DÓLARES',
   totalNote: 'Todo con papeles, fuera de Aduana Nacional Cochabamba',
   disclaimer:
     'Nota: Esta es una cotización referencial. Los valores deben ajustarse según el tipo de cambio del día que se realicen los pagos.',

@@ -205,7 +205,7 @@ describe('el texto de Compartir sin vehículo', () => {
       'Comisión: $1,000',
       'Documentación de ingreso: $700',
       'Nacionalización: $23,000',
-      'TOTAL DÓLARES (APROX.): $109,600',
+      'TOTAL DÓLARES: $109,600',
       'Todo con papeles, fuera de Aduana Nacional Cochabamba',
       'Asesor: Diego B.',
     ])
@@ -282,12 +282,12 @@ describe('el texto de Compartir de la pareja 20/40 pies', () => {
       '1 VEHÍCULO CONTENEDOR DE 20 PIES',
       'Export. Hybrid o Electric: $1,200',
       'Transporte: $9,000',
-      'TOTAL DÓLARES (APROX.): $109,600',
+      'TOTAL DÓLARES: $109,600',
       '',
       '2 VEHÍCULOS CONTENEDOR DE 40 PIES',
       'Export. Hybrid o Electric: $600',
       'Transporte: $5,300',
-      `TOTAL DÓLARES (APROX.): ${usd(total40)}`,
+      `TOTAL DÓLARES: ${usd(total40)}`,
       '',
       'Todo con papeles, fuera de Aduana Nacional Cochabamba',
       'Asesor: Diego B.',
@@ -307,8 +307,8 @@ describe('el texto de Compartir de la pareja 20/40 pies', () => {
     const [s20, s40] = summary.sections ?? []
     expect(s20?.heading).toBe(dealerContainerTitle(20))
     expect(s40?.heading).toBe(dealerContainerTitle(40))
-    expect(s20?.lines.at(-1)).toBe('TOTAL DÓLARES (APROX.): $109,600')
-    expect(s40?.lines.at(-1)).toBe('TOTAL DÓLARES (APROX.): $63,460')
+    expect(s20?.lines.at(-1)).toBe('TOTAL DÓLARES: $109,600')
+    expect(s40?.lines.at(-1)).toBe('TOTAL DÓLARES: $63,460')
     // Los dorados salen de entradas distintas (dealer 65.000 vs 36.000): lo que difiere no se
     // esconde en lo común, cae en el bloque de cada contenedor.
     expect(summary.lines.join('\n')).not.toContain('Precio Dealer')

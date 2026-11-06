@@ -564,7 +564,7 @@ export const DEALER_CARD_TEMPLATE_V1: QuoteCardDefinition = {
           {
             span: ['label', 'label'],
             style: 'totalLabel',
-            content: { kind: 'text', text: 'TOTAL DÓLARES (APROX.):' },
+            content: { kind: 'text', text: 'TOTAL DÓLARES:' },
           },
           {
             span: ['value', 'value'],

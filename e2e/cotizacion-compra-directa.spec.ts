@@ -391,7 +391,7 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
     await expect(tarjeta).toContainText('2 días')
     await expect(tarjeta).toContainText('7 días')
     await expect(tarjeta).toContainText('4 meses (aprox.)')
-    await expect(tarjeta).toContainText('TOTAL DÓLARES (APROX.)')
+    await expect(tarjeta).toContainText('TOTAL DÓLARES')
     await expect(tarjeta).toContainText('$109,600')
     await expect(tarjeta).toContainText(
       'Todo con papeles, fuera de Aduana Nacional Cochabamba',
@@ -421,7 +421,7 @@ test.describe('Compra dealer USA — tarjeta, Compartir y tasación', () => {
       'Comisión: $1,000',
       'Documentación de ingreso: $700',
       'Nacionalización: $23,000',
-      'TOTAL DÓLARES (APROX.): $109,600',
+      'TOTAL DÓLARES: $109,600',
     ]) {
       expect(text).toContain(linea)
     }

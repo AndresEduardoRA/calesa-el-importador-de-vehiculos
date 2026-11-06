@@ -844,7 +844,7 @@ v1 de Oficina y se cayó el cotizador entero.
   (filas 80-94): arriba de toda la tarjeta, una fila con el contenedor por
   `lookup` sobre `container` («1 VEHÍCULO CONTENEDOR DE 20 PIES» / «2 VEHÍCULOS
   CONTENEDOR DE 40 PIES»); el banner de abajo lleva el título del asesor; los nueve rubros con su descripción, paralelo 2 días ·
-  paralelo 7 días · oficial 4 meses (aprox.), `TOTAL DÓLARES (APROX.)` y la nota.
+  paralelo 7 días · oficial 4 meses (aprox.), `TOTAL DÓLARES` y la nota.
   El export híbrido sin el tipo Híbrido / Eléctrico no deja fila (`show_hybrid_export`: `vehicle_type === 'hybrid'`). Sus variables
   (22) están en `lib/card-variables/dealer.ts`, espejo de `validate_quote_card_definition`.
   `dealerCardParamsFromQuote` es el único lugar que lee las columnas para la

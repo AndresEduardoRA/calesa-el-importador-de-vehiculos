@@ -132,6 +132,13 @@ test.describe('escritorio', () => {
     await expect(exportCards(page).nth(1)).toContainText(/40 PIES/i)
     await expect(exportCards(page).nth(0)).toContainText(/109[.,]600/)
     await expect(exportCards(page).nth(1)).toContainText(/63[.,]460/)
+    // El total dice «TOTAL DÓLARES:» sin «aprox.» (la tarjeta conserva otros «aprox.» en sus descripciones).
+    for (const i of [0, 1]) {
+      const card = exportCards(page).nth(i)
+      await expect(card).toContainText('TOTAL DÓLARES:')
+      await expect(card).not.toContainText('TOTAL DÓLARES (APROX')
+      await expect(card).not.toContainText(/TOTAL[^\n]{0,12}APROX/i)
+    }
     await page.screenshot({ path: `${SHOTS}/escritorio-las-dos.png` })
   })
 
@@ -140,14 +147,15 @@ test.describe('escritorio', () => {
   }) => {
     await openFromCard(page, 20)
     const text = await showText(page)
-    await expect(text).toHaveValue(/TOTAL DÓLARES \(APROX\.\): \$109,600/)
-    await expect(text).toHaveValue(/TOTAL DÓLARES \(APROX\.\): \$63,460/)
+    await expect(text).toHaveValue(/TOTAL DÓLARES: \$109,600/)
+    await expect(text).toHaveValue(/TOTAL DÓLARES: \$63,460/)
     const both = await text.inputValue()
     expect(both.indexOf('1 VEHÍCULO CONTENEDOR DE 20 PIES')).toBeGreaterThan(-1)
     expect(both.indexOf('1 VEHÍCULO CONTENEDOR DE 20 PIES')).toBeLessThan(
       both.indexOf('2 VEHÍCULOS CONTENEDOR DE 40 PIES'),
     )
     expect(both.match(/TOTAL DÓLARES/g)).toHaveLength(2)
+    expect(both).not.toMatch(/TOTAL DÓLARES \(APROX/i)
 
     await selector(page).getByRole('radio', { name: '40 pies' }).click()
     await expect(text).toHaveValue(/\$63,460/)

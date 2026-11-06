@@ -372,7 +372,7 @@ test.describe('Compartir: todas las fotos y nunca los datos internos de la ficha
       // El texto: el resumen dealer de siempre (no el de «vehículo de catálogo»), sin nada de la ficha.
       await modal.getByRole('button', { name: /^texto$/i }).click()
       const area = modal.locator('textarea').first()
-      await expect(area).toHaveValue(/TOTAL DÓLARES \(APROX\.\): \$109,600/)
+      await expect(area).toHaveValue(/TOTAL DÓLARES: \$109,600/)
       const value = await area.inputValue()
       expect(value).toContain('1 VEHÍCULO CONTENEDOR DE 20 PIES')
       expect(value).not.toMatch(/Vehículo:|Marca:|Modelo:|Año:/)

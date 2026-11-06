@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:bf15fe89cda6f9d5e913e86862fff20a8e2c6a707e0d47e652c4acfde199878b",
+  "migrationsDigest": "sha256:b1fc6e5fefeae0e7c1c387fd1d14bf1ca35a9928cb12ebaafe37e5a98b991374",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -37,7 +37,8 @@
     "20261105130000_catalogo_bloqueo.sql",
     "20261105135000_catalogo_dealer_tipo.sql",
     "20261105140000_bloqueo_api.sql",
-    "20261105150000_bloqueo_api_lecturas.sql"
+    "20261105150000_bloqueo_api_lecturas.sql",
+    "20261106120000_total_dealer_sin_aprox.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
