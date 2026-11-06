@@ -8368,3 +8368,72 @@ export function isUserBlocked(userId: string): boolean {
     't'
   )
 }
+
+// ── Cierre de los detalles in-place (e2e/drawers-rapidos-cierre.spec.ts) ─────────────────────────────────────
+//
+// `LeadQuickDrawerBody` y `VehicleQuickDrawerBody` se montan en cinco sitios sin cascarón propio: tres dentro del cajón
+// «Relaciones» de `/logistica/vehiculo/[id]` y dos dentro de los selectores de Cliente y Vehículo del cotizador USA.
+// Acá se siembra lo que esos cinco recorridos comparten: un cliente, una unidad suya y una cotización USA de las dos.
+// La unidad lleva una subasta abierta (`auction_end_at`): el selector del cotizador sólo lista «vehículos en subasta».
+
+export const DRAWERS_CIERRE_PREFIX = 'E2E drawers cierre'
+
+export interface DrawersCierreFixture {
+  leadId: string
+  leadName: string
+  /** Lo propio de la fila del cliente que el cuerpo muestra: su teléfono, tal como sale en el Resumen. */
+  leadPhone: string
+  vehicleId: string
+  vehicleName: string
+  vehicleLot: string
+  quoteId: string
+  quoteTitle: string
+}
+
+/** Borra lo sembrado, en el orden de las FK: cotización, unidad (apunta al cliente) y cliente. */
+export function cleanupDrawersCierre(): void {
+  psql(`
+    delete from audit_logs where target_id in
+      (select id from quotes where title like '${DRAWERS_CIERRE_PREFIX}%');
+    delete from quotes where title like '${DRAWERS_CIERRE_PREFIX}%';
+    delete from vehicles where name like '${DRAWERS_CIERRE_PREFIX}%';
+    delete from lead_advisors where lead_id in
+      (select id from leads where full_name like '${DRAWERS_CIERRE_PREFIX}%');
+    delete from leads where full_name like '${DRAWERS_CIERRE_PREFIX}%';
+  `)
+}
+
+/** Un cliente del dueño, una unidad suya (`current_lead_id`) y una cotización USA que une a los dos. */
+export function seedDrawersCierre(): DrawersCierreFixture {
+  const ts = Date.now()
+  const leadName = `${DRAWERS_CIERRE_PREFIX} cliente ${ts}`
+  const leadPhone = `+5917${String(ts).slice(-7)}`
+  const leadId = psql(`
+    insert into leads (full_name, primary_phone, created_by)
+    values ('${leadName}', '${leadPhone}', ${OWNER_ID_SQL})
+    returning id`)
+  const vehicleName = `${DRAWERS_CIERRE_PREFIX} unidad ${ts}`
+  const vehicleLot = `E2E-DCI-${ts}`
+  const vehicleId = psql(`
+    insert into vehicles (lot, name, created_by, current_lead_id, auction_end_at)
+    values ('${vehicleLot}', '${vehicleName}', ${OWNER_ID_SQL}, '${leadId}', now() + interval '30 days')
+    returning id`)
+  const quoteTitle = `${DRAWERS_CIERRE_PREFIX} cotizacion ${ts}`
+  const quoteId = psql(`
+    insert into quotes (created_by, import_source, kind, status, title, lead_id, vehicle_id,
+                        computed_total_usd, computed_total_usd_blue, computed_total_bob,
+                        blue_dollar, official_dollar)
+    values (${OWNER_ID_SQL}, 'usa', 'preliminary', 'active', '${quoteTitle}', '${leadId}', '${vehicleId}',
+            31234.50, 31234.50, 217500, 12.3, 6.97)
+    returning id`)
+  return {
+    leadId,
+    leadName,
+    leadPhone,
+    vehicleId,
+    vehicleName,
+    vehicleLot,
+    quoteId,
+    quoteTitle,
+  }
+}
