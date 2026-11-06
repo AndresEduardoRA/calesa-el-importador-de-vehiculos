@@ -5,28 +5,29 @@ como incompleto o diferido — no son propuestas nuevas, son gaps que alguien
 ya dejó anotados y nadie cerró todavía. Cada punto tiene su archivo/línea.
 Ver [ESTADO.md](ESTADO.md) para la foto completa por feature.
 
-## `catalogo` — (3) importar «PRECIOS DEALER USA.xlsx» al catálogo dealer · **sin empezar (registrada el 2026-11-06)**
+## `catalogo` — (3) importar «PRECIOS DEALER USA.xlsx» al catálogo dealer · **hecha el 2026-11-06 (el script está; falta correrlo en producción al desplegar)**
 
-La parte que sigue a D5 (precio nuevo y usado, abajo): cargar en `dealer_vehicles` los modelos del Excel que el usuario dejó en
-`~/Descargas/PRECIOS DEALER USA.xlsx`. **Todavía no existe nada en el repo** (ni script ni migración de datos).
+Cargar en `dealer_vehicles` los modelos del Excel de precios dealer. **Hecho** como script idempotente y no como migración (son datos de negocio, no de
+esquema: un `db reset` y los e2e siguen viendo el catálogo vacío):
 
-Lo que se sabe del archivo (leído el 2026-11-06, sólo encabezados y conteos):
-
-- **6 hojas**: una por marca (Toyota, Lexus, Ford, Chevrolet y BMW) más «Plantilla» (título «NOMBRE», sin filas). La de BMW tiene sólo
-  el encabezado.
-- Columnas **Modelo · Año · Precio nuevo (USD) · Precio usado (USD)**, más la marca en la primera celda de la hoja.
-- **70 modelos: 54 con sólo precio nuevo, 16 con los dos, ninguno con sólo usado** (Toyota 40, Lexus 6, Ford 14, Chevrolet 10).
-
-**Qué falta decidir antes de escribir código**:
-
-- cómo se arma el título (¿«MARCA MODELO AÑO»?);
-- de dónde sale el tipo (moto / auto / híbrido: el modelo dice «HYBRID» en algunos, pero no siempre);
-- qué fecha llevan los precios (¿la del archivo, la de la carga?);
-- qué hacer con un modelo que ya existe (marca + modelo + año: ¿se actualiza o se salta?) y con las hojas sin filas (BMW, «Plantilla»).
-
-**Cómo** (a confirmar): una action o script de una vez, con la cuenta del dueño (la RLS de escritura es por rol), idempotente, que reporte
-cuántas creó, actualizó y saltó; nunca un `INSERT` en una migración (son datos de negocio, no de esquema). Se verifica contando filas
-contra el Excel y abriendo una ficha de cada caso (dos precios, uno solo).
+- **Datos**: [`scripts/datos/precios-dealer-usa.csv`](../scripts/datos/precios-dealer-usa.csv) — la tabla explícita `brand, model, trim, year, price_new,
+price_used, vehicle_type`, **68 filas** (una por fila del Excel, ya limpias: sin espacios sobrantes y «HIGH COUNRTY» → «HIGH COUNTRY»). El `.xlsx` no se
+  versiona. BMW y «Plantilla» no traen filas.
+- **Script**: [`scripts/importar-precios-dealer.ts`](../scripts/importar-precios-dealer.ts), `pnpm importar:precios-dealer` (`--dry-run`, `--autor`,
+  `--fecha`, `--confirmar-base`; la cabecera del archivo lo explica). La lógica pura —leer el CSV, fusionar y planear— está en
+  `features/catalogo/lib/dealer-import.ts`, con sus tests.
+- **Resultado**: 68 filas → **66 fichas** (CORVETTE STINGRAY 1LT y 2LT traen dos filas cada una, nuevo y usado, y se fusionan): **16 con los dos
+  precios, 45 sólo con el nuevo y 5 sólo con el usado**; 23 híbridas (todo «HYBRID», los LX 700h y los tres MUSTANG MACH-E, que van como Híbrido por decisión
+  del usuario) y 43 auto gasolina. Título «Marca Modelo Versión Año» (`Toyota 4RUNNER LIMITED 4WD 2026`), con el modelo y la versión como vienen en el Excel.
+- **Idempotente** por clave natural (marca, modelo, versión, año; sin distinguir mayúsculas): una ficha que ya existe sólo cambia los precios que difieren
+  (y su fecha), nunca fotos, notas, tipo ni título; la segunda pasada da 0 cambios. Escribe con el cliente de servicio, reproduciendo el gating de las
+  actions (el autor es owner/admin) y `invalidDealerPayload`.
+- **Verificado en local** (base con 0 fichas): `--dry-run` → crear 66; carga → 66 creadas y la verificación releyendo da 0; segunda pasada → 0 cambios.
+- **Efecto en la base local**: las specs de `catalogo-dealer` y `cotizacion-dealer-catalogo` suponen el catálogo vacío («Todavía no hay fichas dealer», conteos
+  de 1, 2 o 3 tarjetas) y `test/sql-parity/snapshot-freshness.test.ts` lee la base viva (sus sondas ven `dealer_vehicles` con filas): con la carga puesta,
+  14 de las 52 pruebas de esas dos specs y ese test dan rojo; tras `supabase db reset` (sin cargar) dan 52/52 y 8219/8219. Es el estado de la base, no una
+  regresión: cargar el script sólo cuando se quiere ver el catálogo, y `supabase db reset` antes de medir.
+- **Pendiente al desplegar**: correrlo **en producción, después de las migraciones** — [`despliegue-repuestos.md`](despliegue-repuestos.md) §5, punto 8.
 
 ## `auth` — (4) completar auth: registro sólo por invitación, recuperar contraseña, fijar contraseña desde la invitación y cambiarla desde el perfil · **sin empezar (registrada el 2026-11-06)**
 

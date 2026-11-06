@@ -1441,6 +1441,8 @@ select tgenabled from pg_trigger
 --     (get_registration_open), 21 de 4, 5 de 5, 15 de 6, 31 de 7 y 40 de 8 (las 36 + las 4 PEDIDA)
 ```
 
+**4.3b El catálogo dealer** — con las migraciones ya aplicadas, el script que carga las 66 fichas del Excel de precios: [sección 5, punto 8](#5-después-lo-que-se-carga-desde-la-pantalla). Puede correrse antes o después de la aplicación; sólo necesita las migraciones.
+
 **4.4 La aplicación**
 
 Recién ahora. Cómo se despliega depende de cómo tengas conectado Vercel: si `main` dispara el deploy (lo habitual), basta subir los commits;
@@ -1526,6 +1528,46 @@ Entrá como dueño. Cada punto dice dónde y qué.
 7. **(Opcional) Requisitos de dato o de documento en las fases de vehículos** — `/configuracion/flujos` (flujo de vehículos) ›
    la fase › Requisitos. Ahora una fase puede pedir, además de un documento, un **dato** del vehículo (naviera, puerto, contenedor…).
    Nada de lo que ya existe cambia hasta que cargues uno.
+
+8. **El catálogo dealer: cargar los precios del Excel** — con un script, **después de las migraciones** (necesita las columnas de
+   `20261105136000_dealer_precio_nuevo_usado.sql`; sin ellas falla al leer) y mejor con la aplicación ya en **Ready**, para ver las fichas en
+   `/vehiculos?origen=dealer`. Crea las **66 fichas** de [`scripts/datos/precios-dealer-usa.csv`](../scripts/datos/precios-dealer-usa.csv) (16 con los dos
+   precios, 45 sólo con el nuevo y 5 sólo con el usado). Es **idempotente**: si se corre dos veces, la segunda no cambia nada, y si una ficha ya existe
+   sólo corrige sus precios (nunca fotos, notas, tipo ni título). Se corre desde tu máquina, en la raíz del repositorio, con las credenciales de
+   **producción** en el entorno (el entorno le gana al `.env` local; no las escribas en un archivo ni en el comando):
+
+   ```bash
+   read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY   # la service role de producción; no se ve al pegarla
+   export NEXT_PUBLIC_SUPABASE_URL=https://baursalbatwztsaevlef.supabase.co
+
+   # 1. El plan, sin escribir. Tiene que decir «Base: https://baursalbatwztsaevlef.supabase.co (REMOTA)», «Fichas ya en la base: 0»
+   #    y «Totales: 66 fichas · crear 66 · actualizar 0 · sin cambios 0». Si dice otra cosa, no sigas.
+   pnpm importar:precios-dealer --dry-run
+
+   # 2. Cargar. --autor es el correo (o el uuid) de un dueño o admin activo: queda como autor de las fichas.
+   pnpm importar:precios-dealer --autor <correo-del-dueño> --confirmar-base baursalbatwztsaevlef.supabase.co
+   # esperado al final: «Escrito: 66 fichas creadas, 0 actualizadas.» y «Verificación (releyendo la base): crear 0 · actualizar 0 · sin cambios 66»
+
+   # 3. La segunda pasada, la prueba de que es idempotente. Esperado: «Nada que escribir: 0 cambios.»
+   pnpm importar:precios-dealer --autor <correo-del-dueño> --confirmar-base baursalbatwztsaevlef.supabase.co
+
+   unset SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL
+   ```
+
+   Sin `--confirmar-base` (con el host exacto que imprime) el script se niega a escribir en una base que no es local. `--fecha AAAA-MM-DD` cambia la
+   fecha de los precios (por defecto, la del día de la carga). Comprobación de sólo lectura:
+
+   ```sql
+   select count(*) as fichas,
+          count(*) filter (where dealer_price_new_usd is not null and dealer_price_used_usd is not null) as ambos,
+          count(*) filter (where dealer_price_new_usd is not null and dealer_price_used_usd is null) as solo_nuevo,
+          count(*) filter (where dealer_price_new_usd is null and dealer_price_used_usd is not null) as solo_usado
+     from public.dealer_vehicles;
+   -- esperado en una base que no tenía fichas dealer: 66, 16, 45, 5
+   ```
+
+   Rollback, si hiciera falta: las fichas se archivan o se borran desde la pantalla (`/vehiculos?origen=dealer`); una ficha con cotizaciones sólo se archiva.
+   El script no toca nada más que `dealer_vehicles`.
 
 ---
 

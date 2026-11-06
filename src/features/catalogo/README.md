@@ -380,6 +380,16 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked` (China y
 - **Sin «visitado»**: `VisitedKind` está respaldado por la base (`visited_items`); sumarle un tipo es una migración que D2
   no pide.
 
+### Carga masiva desde el Excel de precios dealer
+
+`pnpm importar:precios-dealer` carga `dealer_vehicles` desde `scripts/datos/precios-dealer-usa.csv` (la tabla `brand, model, trim, year, price_new,
+price_used, vehicle_type` que salió de «PRECIOS DEALER USA.xlsx»: 68 filas → 66 fichas). Es un script y no una migración: son datos de negocio, y un `db reset`
+sigue dando el catálogo vacío. La lógica pura (leer el CSV, fusionar las filas de una misma ficha, planear crear / actualizar / sin cambios) vive en
+`lib/dealer-import.ts` con su test; el script (`scripts/importar-precios-dealer.ts`) sólo lee, imprime y escribe. **Idempotente** por clave natural (marca, modelo,
+versión, año, sin distinguir mayúsculas): una ficha existente sólo cambia los precios que difieren y su fecha, nunca fotos, notas, tipo ni título. Escribe con el
+cliente de servicio (un script no tiene sesión), así que reproduce lo que hacen las actions: el autor es owner/admin activo y cada fila pasa por
+`invalidDealerPayload`. En producción se corre después de las migraciones: `docs/despliegue-repuestos.md` §5, punto 8.
+
 ### Las fotos y las cuatro capas contra huérfanos
 
 El editor (`DealerVehicleModal`) y las actions (`actions/dealer-vehicles.ts`) las implementan **con un orden distinto al de
