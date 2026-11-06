@@ -8298,3 +8298,25 @@ export function stripTableValueInput(
      where ${cond};
   `)
 }
+
+// ── Bloquear a un usuario cierra sus sesiones (docs/DECISIONES.md, 2026-11-05) ─────────────────────────────────────────
+
+/** Deja a un usuario como estaba antes de un spec que lo bloquea: desbloqueado, sin sesiones ni auditoría de bloqueo. */
+export function resetUserBlockState(userId: string): void {
+  psql(`
+    update public.profiles
+       set is_blocked = false, blocked_at = null, blocked_by = null, blocked_reason = null
+     where id = '${userId}';
+    delete from public.audit_logs
+     where target_table = 'profiles' and target_id = '${userId}'
+       and action::text in ('user_blocked', 'user_unblocked');
+    delete from auth.sessions where user_id = '${userId}';
+  `)
+}
+
+/** Cuántas sesiones de Auth tiene un usuario (cada una arrastra sus refresh tokens por `ON DELETE CASCADE`). */
+export function authSessionCount(userId: string): number {
+  return Number(
+    psql(`select count(*) from auth.sessions where user_id = '${userId}'`),
+  )
+}

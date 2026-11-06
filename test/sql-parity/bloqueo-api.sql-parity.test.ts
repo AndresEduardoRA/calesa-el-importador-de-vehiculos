@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { bloqueoApiProbe, readMigration } from './catalog'
 import {
   BLOQUEO_ACTORS,
+  BLOQUEO_READ_RPCS,
   BLOQUEO_BLOCKED_ACTORS,
   BLOQUEO_BLOCKED_WITH_PROFILE,
   BLOQUEO_BUCKETS,
@@ -15,6 +16,8 @@ import {
   BLOQUEO_UNCHANGED_ACTORS,
   type BloqueoApiProbeSnapshot,
 } from './bloqueo-api-probe'
+import { BLOQUEO_DEFINER_UNGUARDED } from './bloqueo-api-definer'
+import { lockExpressionProblem } from './bloqueo-api-lock'
 
 /**
  * Un usuario BLOQUEADO no escribe ni lee por la API de PostgREST ni por Storage (docs/DECISIONES.md, 2026-11-05, «el bloqueo
@@ -36,11 +39,13 @@ import {
 
 const FILE = '20261105140000_bloqueo_api.sql'
 
-type Section = 'rls' | 'storage' | 'rpc' | 'profiles' | 'web' | 'facts'
+type Section =
+  'rls' | 'storage' | 'rpc' | 'rpcRead' | 'profiles' | 'web' | 'facts'
 const SECTIONS: Section[] = [
   'rls',
   'storage',
   'rpc',
+  'rpcRead',
   'profiles',
   'web',
   'facts',
@@ -79,6 +84,10 @@ describe('la sonda recorre todo el inventario', () => {
     // Las RPC se llaman con sesión: `anon` no tiene EXECUTE y no se mide.
     expect(Object.keys(probe.rpc)).toHaveLength(
       BLOQUEO_RPCS.length * (BLOQUEO_ACTORS.length - 1),
+    )
+    // Y las trece DEFINER de lectura, con sesión.
+    expect(Object.keys(probe.rpcRead)).toHaveLength(
+      BLOQUEO_READ_RPCS.length * (BLOQUEO_ACTORS.length - 1),
     )
   })
 
@@ -230,6 +239,46 @@ describe('un bloqueado no escribe ni lee nada, salvo su fila de profiles y el ca
     })
   })
 
+  describe('las trece DEFINER de lectura que 20261105140000 dejó fuera (B1 e I1)', () => {
+    const NOTHING = ['nada', 'vacío']
+
+    it('la sonda mide algo: con fixtures, el dueño y el admin activos reciben datos de las trece', () => {
+      for (const actor of ['owner', 'admin']) {
+        for (const fn of BLOQUEO_READ_RPCS) {
+          expect(probe.rpcRead[`${actor}/${fn}`], `${actor}/${fn}`).toBe('dato')
+        }
+      }
+    })
+
+    it.each([...BLOQUEO_BLOCKED_ACTORS])(
+      '%s: las trece dan NULL, false o cero filas (nunca un dato, nunca un error)',
+      (actor) => {
+        const bad: string[] = []
+        for (const fn of BLOQUEO_READ_RPCS) {
+          const cell = probe.rpcRead[`${actor}/${fn}`] as string
+          if (!NOTHING.includes(cell)) {
+            bad.push(`${fn}: ${cell}`)
+          }
+        }
+        expect(bad, bad.join('\n')).toEqual([])
+      },
+    )
+
+    it('un lead del asesor bloqueado: ni get_lead_phone ni get_lead_phones le dan el teléfono (B1)', () => {
+      expect(probe.rpcRead['advisorBlocked/get_lead_phone']).toBe('nada')
+      expect(probe.rpcRead['advisorBlocked/get_lead_phones']).toBe('nada')
+      // El mismo lead, con el mismo vínculo, sigue dándoselo al asesor activo.
+      expect(probe.rpcRead['advisor/get_lead_phone']).toBe('dato')
+      expect(probe.rpcRead['advisor/get_lead_phones']).toBe('dato')
+    })
+
+    it('un admin bloqueado conserva el permiso de margen y la lectura de vehículos, pero la RPC ya no le contesta', () => {
+      expect(probe.rpcRead['adminBlocked/get_vehicle_margin']).toBe('nada')
+      expect(probe.rpcRead['adminBlocked/get_vehicle_estimate']).toBe('nada')
+      expect(probe.rpcRead['adminBlocked/storage_object_refcount']).toBe('nada')
+    })
+  })
+
   describe('profiles', () => {
     it.each(BLOQUEO_BLOCKED_WITH_PROFILE)(
       '%s ve su fila y ninguna otra',
@@ -310,19 +359,11 @@ describe('la red: toda puerta abierta tiene su candado (también la de mañana)'
         permissive: 'RESTRICTIVE',
         roles: ['authenticated'],
       })
-      const text = `${p.using ?? ''} ${p.withCheck ?? ''}`.replace(/\s+/g, ' ')
-      expect(text, name).toContain('caller_is_blocked()')
-      expect(text, name).toMatch(/NOT|<>\s*1/)
-      // La forma medida: una vez por sentencia (InitPlan) y con selectividad ~1 (`<> 1` sobre un entero). La excepción es el
-      // candado de leer de `profiles`: sin sublink, para no recursar (42P17) con el WITH CHECK de «editar propio».
-      if (name === 'public.profiles.profiles: no bloqueado (leer)') {
-        expect(text, name).not.toMatch(/SELECT\s+(public\.)?caller_is_blocked/i)
-      } else {
-        expect(text, name).toMatch(
-          /\(\s*SELECT\s+caller_is_blocked\(\)\s+AS\s+caller_is_blocked\)\)::integer\s*<>\s*1/i,
-        )
-        expect(text, name).not.toMatch(/\bNOT\s*\(\s*\(?\s*SELECT/i)
-      }
+      // La expresión ENTERA, no una subcadena (m7): `(<la forma buena>) OR true` la contiene y deja pasar a todos.
+      // La forma medida es una vez por sentencia (InitPlan) y con selectividad ~1 (`<> 1` sobre un entero); las dos
+      // excepciones, el candado de leer de `profiles` y el de leer de `storage.objects`, están escritas en
+      // `bloqueo-api-lock.ts`.
+      expect(lockExpressionProblem(name, p), name).toBeNull()
     }
     const inStorage = lockEntries.filter(([n]) =>
       n.startsWith('storage.objects.'),
@@ -378,6 +419,122 @@ describe('la red: toda puerta abierta tiene su candado (también la de mañana)'
         table,
       ).toEqual([])
     }
+  })
+})
+
+describe('la red, tres invariantes más: tablas sin RLS, vistas sin security_invoker y DEFINER sin guarda (I3)', () => {
+  const { invariants, invariantsSelfCheck } = probe.catalog
+
+  it('toda tabla de los esquemas expuestos con algún privilegio para authenticated tiene RLS', () => {
+    // Sin RLS, el GRANT por defecto de `public` (arwdDxtm a `authenticated`) deja a todo el mundo, bloqueado incluido,
+    // leer y escribir. Los candados RESTRICTIVE no existen donde no hay RLS, y la red de «una puerta, un candado» se arma
+    // desde `pg_policies`: no ve una tabla que nunca activó la RLS.
+    expect(invariants.tablesWithoutRls).toEqual([])
+  })
+
+  it('toda vista de public es security_invoker, y ninguna materializada la puede leer authenticated', () => {
+    // Una vista sin `security_invoker` corre con los permisos de su dueño y salta la RLS de las tablas base. Las nueve de
+    // `web` son la vitrina y no entran: las lee `anon` a propósito.
+    expect(invariants.viewsWithoutInvoker).toEqual([])
+    expect(invariants.matviewsReadable).toEqual([])
+  })
+
+  it('toda DEFINER ejecutable por authenticated llama a assert_not_blocked() o a caller_is_blocked(), o está clasificada con su motivo', () => {
+    const found = invariants.definerUnguarded
+    const classified = Object.keys(BLOQUEO_DEFINER_UNGUARDED)
+    const unclassified = found.filter((f) => !classified.includes(f))
+    const stale = classified.filter((f) => !found.includes(f))
+    expect(
+      unclassified,
+      `DEFINER sin guarda y sin decisión: ponele assert_not_blocked()/caller_is_blocked() o clasificala en bloqueo-api-definer.ts\n${unclassified.join('\n')}`,
+    ).toEqual([])
+    expect(
+      stale,
+      `clasificadas en bloqueo-api-definer.ts pero ya no son una DEFINER ejecutable sin guarda: sacalas\n${stale.join('\n')}`,
+    ).toEqual([])
+  })
+
+  it('cada decisión de la lista trae su categoría y un motivo', () => {
+    for (const [name, d] of Object.entries(BLOQUEO_DEFINER_UNGUARDED)) {
+      expect(d.why.trim().length, name).toBeGreaterThan(10)
+    }
+  })
+
+  it('el autocontrol: con una tabla sin RLS, una vista sin invoker, una materializada y una DEFINER sin guarda de prueba, cada invariante los detecta', () => {
+    // La sonda los crea dentro de su BEGIN … ROLLBACK, corre las mismas consultas y anota si aparecieron.
+    expect(invariantsSelfCheck).toEqual({
+      tableWithoutRls: true,
+      viewWithoutInvoker: true,
+      matviewReadable: true,
+      definerUnguarded: true,
+    })
+  })
+})
+
+describe('el comparador de la forma del candado rechaza lo que una subcadena dejaría pasar (m7)', () => {
+  const good =
+    '((( SELECT caller_is_blocked() AS caller_is_blocked))::integer <> 1)'
+  const using = (u: string) => ({ cmd: 'ALL', using: u, withCheck: null })
+
+  it('acepta la expresión exacta, con espacios de más', () => {
+    expect(
+      lockExpressionProblem('public.t.t: no bloqueado', using(good)),
+    ).toBeNull()
+    expect(
+      lockExpressionProblem(
+        'public.t.t: no bloqueado',
+        using(`  ${good.replaceAll(' ', '  ')}\n`),
+      ),
+    ).toBeNull()
+  })
+
+  it.each([
+    ['OR true', `(${good} OR true)`],
+    ['AND true', `(${good} AND true)`],
+    ['<> 0', good.replace('<> 1', '<> 0')],
+    ['NOT delante', `(NOT ${good})`],
+    ['sin SELECT', '(caller_is_blocked()::integer <> 1)'],
+    ['un sufijo', `${good} OR (id IS NOT NULL)`],
+  ])('rechaza «%s»', (_label, expr) => {
+    expect(
+      lockExpressionProblem('public.t.t: no bloqueado', using(expr)),
+    ).not.toBeNull()
+  })
+
+  it('un INSERT lleva sólo WITH CHECK, y un UPDATE o DELETE sólo USING', () => {
+    expect(
+      lockExpressionProblem('public.t.t', {
+        cmd: 'INSERT',
+        using: null,
+        withCheck: good,
+      }),
+    ).toBeNull()
+    expect(
+      lockExpressionProblem('public.t.t', {
+        cmd: 'INSERT',
+        using: good,
+        withCheck: good,
+      }),
+    ).not.toBeNull()
+    expect(
+      lockExpressionProblem('public.t.t', {
+        cmd: 'UPDATE',
+        using: good,
+        withCheck: 'true',
+      }),
+    ).not.toBeNull()
+  })
+
+  it('las dos excepciones tienen su forma propia y no aceptan la general', () => {
+    expect(
+      lockExpressionProblem(
+        'public.profiles.profiles: no bloqueado (leer)',
+        using(good),
+      ),
+    ).not.toBeNull()
+    expect(
+      lockExpressionProblem('storage.objects.no_bloqueado_leer', using(good)),
+    ).not.toBeNull()
   })
 })
 

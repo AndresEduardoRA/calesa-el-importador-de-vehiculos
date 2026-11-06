@@ -11,13 +11,22 @@
  *     error sale como `err:<sqlstate>`.
  *   - `storage/<actor>/<bucket>`: lo mismo sobre `storage.objects` de los nueve buckets.
  *   - `rpc/<actor>/<función>`: las diez RPC. `ok`, `blocked` (42501 con «bloqueada») o `err:<sqlstate>`.
+ *   - `rpcRead/<actor>/<función>`: las trece funciones DEFINER que LEEN sin mirar el bloqueo (20261105150000), con las
+ *     fixtures de la sonda (un lead con `lead_advisors`, un vehículo con cotización, reserva, carrocería y DUI, y una espera
+ *     de repuestos de un vehículo y de una unidad China). `dato` (devolvió algo), `nada` (NULL o `false`), `vacío` (cero
+ *     filas), `blocked` o `err:<sqlstate>`. Un bloqueado tiene que dar `nada` o `vacío`; un activo, lo mismo que antes.
  *   - `profiles/*`: lo que ve un bloqueado de `profiles` (su fila, no las otras) y que un dueño bloqueado no se desbloquea solo
  *     pero otro dueño activo sí.
  *   - `web/anon/<vista>`: lo que lee `anon` por las vistas de `web`. No cambia.
  *   - `facts`: `get_my_role()` de cada actor (no cambia: sigue diciendo «admin» de un admin bloqueado).
  *   - `coverage`: las tablas que quedaron vacías aun con las fixtures (ahí editar y borrar no miden nada).
  *   - `catalog`: el texto de cada candado, las «puertas abiertas» (una política permisiva para `authenticated` sin una
- *     RESTRICTIVE que mire `caller_is_blocked()` en ese comando) y si cada RPC llama al guardia antes que a nada.
+ *     RESTRICTIVE que mire `caller_is_blocked()` en ese comando), si cada RPC llama al guardia antes que a nada y los tres
+ *     invariantes de la red (`invariants`): toda tabla de los esquemas expuestos con privilegios para `authenticated` tiene
+ *     RLS, toda vista de `public` es `security_invoker` (y ninguna materializada se lee), y toda DEFINER ejecutable por
+ *     `authenticated` llama al guardia o está clasificada en `bloqueo-api-definer.ts`. `invariantsSelfCheck` prueba, dentro
+ *     de la propia sonda y con una tabla, una vista, una materializada y una DEFINER de prueba que se deshacen, que cada
+ *     invariante las detecta.
  *
  * Los actores: dueño, admin, asesor, asesor bloqueado (el del seed), admin bloqueado (lo bloquea la sonda), un usuario sin fila
  * en `profiles`, `anon` y, al final, el mismo dueño bloqueado por la sonda (es el único del seed). Sólo texto fijo y banderas:
@@ -34,6 +43,8 @@ export interface BloqueoApiProbeSnapshot {
   storage: Record<string, BloqueoCell>
   /** `actor/función` → `ok`, `blocked` o `err:<sqlstate>`. */
   rpc: Record<string, BloqueoCell>
+  /** `actor/función` → `dato`, `nada`, `vacío`, `blocked` o `err:<sqlstate>`: las trece DEFINER de lectura. */
+  rpcRead: Record<string, BloqueoCell>
   /** Lo medido sobre `profiles` y el desbloqueo. */
   profiles: Record<string, BloqueoCell>
   /** Lo que lee `anon` por las vistas de `web`. */
@@ -54,7 +65,28 @@ export interface BloqueoApiProbeSnapshot {
     helper: { exists: boolean; securityDefiner: boolean; body: string | null }
     /** Por RPC: ¿su primera sentencia es `perform public.assert_not_blocked()`? */
     rpcGuardFirst: Record<string, boolean>
+    /** Los tres invariantes de la red (ver la cabecera). Los tres arreglos tienen que estar vacíos salvo `definerUnguarded`. */
+    invariants: BloqueoInvariants
+    /** ¿Cada invariante detecta un infractor de prueba? (tabla sin RLS, vista sin invoker, materializada, DEFINER sin guarda). */
+    invariantsSelfCheck: Record<
+      | 'tableWithoutRls'
+      | 'viewWithoutInvoker'
+      | 'matviewReadable'
+      | 'definerUnguarded',
+      boolean
+    >
   }
+}
+
+export interface BloqueoInvariants {
+  /** `esquema.tabla` de los esquemas expuestos (public, web, graphql_public) con algún privilegio para `authenticated` y sin RLS. */
+  tablesWithoutRls: string[]
+  /** `public.vista` sin `security_invoker`. */
+  viewsWithoutInvoker: string[]
+  /** Vistas materializadas que `authenticated` puede leer. */
+  matviewsReadable: string[]
+  /** `esquema.función` DEFINER ejecutable por `authenticated` que no llama a `assert_not_blocked()` ni a `caller_is_blocked()`. */
+  definerUnguarded: string[]
 }
 
 export interface BloqueoPolicyRow {
@@ -115,6 +147,27 @@ export const BLOQUEO_RPCS = [
 ] as const
 
 /**
+ * Las trece funciones DEFINER de LECTURA que `20261105140000` dejó fuera (docs/PLAN.md, «Lo que quedó fuera») y que
+ * `20261105150000` cierra con una guarda que no levanta nada: devuelven NULL, `false` o cero filas. `leads_safe` llama a
+ * `get_lead_phone` por fila, y las demás las llaman funciones INVOKER que no pueden perder el EXECUTE de `authenticated`.
+ */
+export const BLOQUEO_READ_RPCS = [
+  'get_lead_phone',
+  'get_lead_phones',
+  'get_vehicle_margin',
+  'get_vehicle_estimate',
+  'vehicle_reservation_summary',
+  'vehicle_waits',
+  'vehicle_wait_status',
+  'china_unit_waits',
+  'china_unit_wait_status',
+  '_vehicle_customs_fact',
+  '_vehicle_parts_wait',
+  '_vehicle_bodywork_fact',
+  'storage_object_refcount',
+] as const
+
+/**
  * El catálogo de venta, que queda fuera del candado de LECTURA (decisión del 2026-11-05): los tests de China y dealer afirman
  * que un bloqueado lee, la Red 3 de `trash-policies` prohíbe toda RESTRICTIVE en las imágenes, y un candado en
  * `dealer_vehicles` le quita el índice trigram a `search_dealer_vehicles` (el `LIKE` no es leakproof). Su escritura ya la
@@ -160,6 +213,7 @@ const textArray = (list: readonly string[]): string =>
 export function bloqueoApiProbeSql(): string {
   const buckets = textArray(BLOQUEO_BUCKETS)
   const rpcs = textArray(BLOQUEO_RPCS)
+  const rpcsRead = textArray(BLOQUEO_READ_RPCS)
   return `
 begin;
 
@@ -174,6 +228,7 @@ declare
   v_state text;
   v_msg   text;
   v_rows  bigint := 0;
+  v_nz    bigint := 0;
   v_out   text;
 begin
   begin
@@ -187,6 +242,10 @@ begin
       execute p_sql into v_rows;
     elsif p_kind = 'rpc' then
       execute p_sql;
+    elsif p_kind = 'val' then
+      -- p_sql devuelve UNA columna de texto, una fila por resultado. Se cuenta cuántas filas hay y cuántas dicen algo.
+      execute format('select count(*), count(*) filter (where c is not null and c <> ''false'') from (%s) x(c)', p_sql)
+        into v_rows, v_nz;
     else
       execute p_sql;
       get diagnostics v_rows = row_count;
@@ -196,6 +255,9 @@ begin
     when sqlstate 'RB000' then
       v_out := case when p_kind = 'ins' then 'allow'
                     when p_kind = 'rpc' then 'ok'
+                    when p_kind = 'val' then case when coalesce(v_rows, 0) = 0 then 'vacío'
+                                                  when coalesce(v_nz, 0) = 0 then 'nada'
+                                                  else 'dato' end
                     when coalesce(v_rows, 0) > 0 then 'rows'
                     else 'none' end;
     when others then
@@ -205,7 +267,7 @@ begin
         when v_state = '42501' and v_msg ~ 'row-level security' then 'deny'
         when v_state = '42501' and v_msg ~ 'permission denied' then 'nogrant'
         when v_state = '42501' and v_msg ~* 'bloquead' then 'blocked'
-        when p_kind = 'rpc' then 'err:' || v_state
+        when p_kind in ('rpc', 'val') then 'err:' || v_state
         when v_state = '42501' then 'trigger'
         when left(v_state, 2) = '23' then 'allow'
         else 'err:' || v_state
@@ -240,6 +302,32 @@ $f$;
 create function pg_temp.rec(p_kind text, p_key text, p_val jsonb) returns void
 language sql as $f$
   insert into _bl_r (kind, key, val) values (p_kind, p_key, p_val)
+$f$;
+
+-- Los tres invariantes de la red. Una función aparte para correrla dos veces: sobre el catálogo de verdad y, abajo, con
+-- infractores de prueba (el autocontrol).
+create function pg_temp.invariants() returns jsonb
+language sql as $f$
+  select jsonb_build_object(
+    'tablesWithoutRls', (select coalesce(jsonb_agg(n.nspname || '.' || c.relname order by n.nspname, c.relname), '[]'::jsonb)
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'web', 'graphql_public') and c.relkind in ('r', 'p') and not c.relrowsecurity
+         and (has_any_column_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+              or has_table_privilege('authenticated', c.oid, 'DELETE,TRUNCATE,TRIGGER'))),
+    'viewsWithoutInvoker', (select coalesce(jsonb_agg(n.nspname || '.' || c.relname order by c.relname), '[]'::jsonb)
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'v'
+         and not exists (select 1 from unnest(coalesce(c.reloptions, '{}'::text[])) o where o ~* '^security_invoker=(true|on)$')),
+    'matviewsReadable', (select coalesce(jsonb_agg(n.nspname || '.' || c.relname order by n.nspname, c.relname), '[]'::jsonb)
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'web', 'graphql_public') and c.relkind = 'm'
+         and has_table_privilege('authenticated', c.oid, 'SELECT')),
+    'definerUnguarded', (select coalesce(jsonb_agg(distinct n.nspname || '.' || p.proname), '[]'::jsonb)
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname in ('public', 'web', 'graphql_public') and p.prokind in ('f', 'p') and p.prosecdef
+         and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
+         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+         and p.prosrc !~* '\\m(assert_not_blocked|caller_is_blocked)\\M'))
 $f$;
 
 do $sonda$
@@ -279,6 +367,16 @@ declare
   v_sel    text;
   v_args   jsonb;
   v_fn     text;
+  v_rr     jsonb;
+  v_rr_veh uuid;
+  v_rr_pst uuid;
+  v_rr_cst2 uuid;
+  v_rr_cst uuid;
+  v_rr_unit uuid;
+  v_rr_prj uuid;
+  v_rr_sql text;
+  v_inv    jsonb;
+  v_selfck jsonb;
   v_owner_names text[] := array[
     'created_by','author_id','advisor_id','owner_id','user_id','actor_id',
     'reporter_id','changed_by','uploaded_by','granted_by','linked_by',
@@ -495,6 +593,59 @@ begin
       end loop;
     end if;
 
+    -- ── Las trece funciones DEFINER de lectura ────────────────────────────────
+    -- Con sus fixtures (como postgres, dentro de una subtransacción que se deshace: no tocan las celdas de arriba ni de
+    -- abajo). Las celdas se juntan en una variable, porque el deshacer también borraría lo que se anotó en _bl_r.
+    if v_actor.role = 'authenticated' then
+      v_rr := '{}'::jsonb;
+      begin
+        select id into v_rr_veh from public.vehicles where lot = 'SONDABL1';
+        select wait_part_state_id into v_rr_pst
+          from public.vehicle_state_requirements where kind = 'wait' order by id limit 1;
+        insert into public.lead_advisors (lead_id, advisor_id, access_type)
+        select v_lead, x, 'shared' from unnest(array[v_owner, v_admin, v_admin2, v_adv, v_blk]) x
+        on conflict (lead_id, advisor_id) do update set revoked_at = null;
+        insert into public.part_projects (vehicle_label, client_name, vehicle_id, kind)
+        values ('SondaBL', 'SondaBL', v_rr_veh, 'vehicle') returning id into v_rr_prj;
+        insert into public.part_items (project_id, description, current_state_id) values (v_rr_prj, 'SondaBL', v_rr_pst);
+        -- La unidad está en una fase anterior a la de la espera (si no, la espera «ya pasó» y no se lista).
+        insert into public.china_unit_states (name, sort_order) values ('SondaBL espera', 2000) returning id into v_rr_cst;
+        insert into public.china_unit_states (name, sort_order) values ('SondaBL actual', 1000) returning id into v_rr_cst2;
+        insert into public.china_units (model_label, client_name, current_state_id)
+        values ('SondaBL', 'SondaBL', v_rr_cst2) returning id into v_rr_unit;
+        insert into public.china_unit_state_requirements (state_id, kind, wait_part_state_id) values (v_rr_cst, 'wait', v_rr_pst);
+        insert into public.part_projects (vehicle_label, client_name, china_unit_id, kind)
+        values ('SondaBLc', 'SondaBLc', v_rr_unit, 'vehicle') returning id into v_rr_prj;
+        insert into public.part_items (project_id, description, current_state_id) values (v_rr_prj, 'SondaBL', v_rr_pst);
+
+        foreach v_fn in array ${rpcsRead} loop
+          v_rr_sql := case v_fn
+            when 'get_lead_phone' then format('select public.get_lead_phone(%L)::text', v_lead)
+            when 'get_lead_phones' then format('select public.get_lead_phones(%L)::text', v_lead)
+            when 'get_vehicle_margin' then format('select public.get_vehicle_margin(%L)::text', v_rr_veh)
+            when 'get_vehicle_estimate' then format('select public.get_vehicle_estimate(%L)::text', v_rr_veh)
+            when 'vehicle_reservation_summary' then format('select public.vehicle_reservation_summary(%L)::text', v_rr_veh)
+            when 'vehicle_waits' then format('select to_jsonb(f)::text from public.vehicle_waits(array[%L]::uuid[]) f', v_rr_veh)
+            when 'vehicle_wait_status' then format('select to_jsonb(f)::text from public.vehicle_wait_status(array[%L]::uuid[]) f', v_rr_veh)
+            when 'china_unit_waits' then format('select to_jsonb(f)::text from public.china_unit_waits(array[%L]::uuid[]) f', v_rr_unit)
+            when 'china_unit_wait_status' then format('select to_jsonb(f)::text from public.china_unit_wait_status(array[%L]::uuid[]) f', v_rr_unit)
+            when '_vehicle_customs_fact' then format('select public._vehicle_customs_fact(%L, ''customs.dui'')::text', v_rr_veh)
+            when '_vehicle_parts_wait' then format('select to_jsonb(f)::text from public._vehicle_parts_wait(%L, %L) f', v_rr_veh, v_rr_pst)
+            when '_vehicle_bodywork_fact' then format('select public._vehicle_bodywork_fact(%L, ''bodywork.budget'')::text', v_rr_veh)
+            when 'storage_object_refcount' then 'select public.storage_object_refcount(''quote-files'', ''sonda-bl/adjunto1'')::text'
+          end;
+          v_rr := v_rr || jsonb_build_object(v_actor.name || '/' || v_fn,
+            pg_temp.run(v_actor.role, v_actor.uid, v_rr_sql, 'val'));
+        end loop;
+        raise exception 'sonda rollback' using errcode = 'RB002';
+      exception
+        when sqlstate 'RB002' then null;
+      end;
+      for v_fn in select jsonb_object_keys(v_rr) loop
+        perform pg_temp.rec('rpcRead', v_fn, v_rr -> v_fn);
+      end loop;
+    end if;
+
     -- ── profiles: qué ve un bloqueado de la tabla ─────────────────────────────
     if v_actor.role = 'authenticated' then
       perform pg_temp.rec('profiles', 'propia/' || v_actor.name, to_jsonb(pg_temp.run(v_actor.role, v_actor.uid,
@@ -524,10 +675,30 @@ begin
   perform pg_temp.rec('profiles', 'otroDuenoDesbloquea/rpc', to_jsonb(pg_temp.run('authenticated', v_admin2,
     format('select public.set_user_blocked(%L, false)', v_owner), 'rpc')));
 
+  -- ── El autocontrol de los invariantes: un infractor de cada clase, que se deshace ─────────────────────────────
+  begin
+    create table public._sonda_sin_rls (id integer);
+    create view public._sonda_vista_sin_invoker as select 1 as x;
+    create materialized view public._sonda_matview as select 1 as x;
+    grant select on public._sonda_matview to authenticated;
+    create function public._sonda_definer_sin_guarda() returns integer language sql security definer set search_path = public as 'select 1';
+    grant execute on function public._sonda_definer_sin_guarda() to authenticated;
+    v_inv := pg_temp.invariants();
+    raise exception 'sonda rollback' using errcode = 'RB003';
+  exception
+    when sqlstate 'RB003' then null;
+  end;
+  v_selfck := jsonb_build_object(
+    'tableWithoutRls', v_inv -> 'tablesWithoutRls' @> '"public._sonda_sin_rls"'::jsonb,
+    'viewWithoutInvoker', v_inv -> 'viewsWithoutInvoker' @> '"public._sonda_vista_sin_invoker"'::jsonb,
+    'matviewReadable', v_inv -> 'matviewsReadable' @> '"public._sonda_matview"'::jsonb,
+    'definerUnguarded', v_inv -> 'definerUnguarded' @> '"public._sonda_definer_sin_guarda"'::jsonb);
+
   insert into _sonda_bl (payload) values (jsonb_build_object(
     'rls', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'rls'),
     'storage', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'storage'),
     'rpc', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'rpc'),
+    'rpcRead', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'rpcRead'),
     'profiles', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'profiles'),
     'web', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'web'),
     'facts', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _bl_r where kind = 'facts'),
@@ -555,6 +726,8 @@ begin
         'exists', exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'caller_is_blocked'),
         'securityDefiner', coalesce((select prosecdef from pg_proc where pronamespace = 'public'::regnamespace and proname = 'caller_is_blocked'), false),
         'body', (select regexp_replace(prosrc, '\\s+', ' ', 'g') from pg_proc where pronamespace = 'public'::regnamespace and proname = 'caller_is_blocked')),
+      'invariants', pg_temp.invariants(),
+      'invariantsSelfCheck', v_selfck,
       'rpcGuardFirst', (select coalesce(jsonb_object_agg(f.proname,
                   regexp_replace(f.prosrc, '^.*?\\mbegin\\M', '', 'i') ~* '^\\s*perform\\s+public\\.assert_not_blocked\\(\\)\\s*;'), '{}'::jsonb)
                   from pg_proc f where f.pronamespace = 'public'::regnamespace and f.proname = any (${rpcs})))));
