@@ -1407,10 +1407,12 @@ begin
         v_in_la::text;
 
       -- El assert propiamente dicho: sin fila en lead_advisors ⇒ enmascarado,
-      -- sin importar el rol. Incluye explícitamente al owner.
+      -- sin importar el rol. Incluye explícitamente al owner. (Al bloqueado, NULL: ver abajo.)
       if not v_in_la and l.primary_phone is not null then
         v_checked := v_checked + 1;
-        if not v_masked then v_fail_ph := v_fail_ph + 1; end if;
+        -- Un bloqueado recibe NULL, no el número enmascarado (20261105150000): NULL no es una fuga. Para el resto, NULL sigue
+        -- siendo un fallo (un activo sin el número ni enmascarado es un bug).
+        if not v_masked and not (a.label = 'advisor_blocked' and v_phone is null) then v_fail_ph := v_fail_ph + 1; end if;
         if v_full      then v_fail_js := v_fail_js + 1; end if;
       end if;
     end loop;

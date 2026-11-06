@@ -143,11 +143,11 @@ describe('H8 — las dos claves de dato las evalúa el mismo motor', () => {
     )
   })
 
-  it('la clave es la regla de acceso Y la verdad: para quien no ve, siempre false (sin oráculo)', () => {
+  it('la clave es la regla de acceso, la guarda del bloqueo Y la verdad: para quien no ve, siempre false (sin oráculo)', () => {
     const fact = sqlFunction('_vehicle_customs_fact')
     expect(fact.securityDefiner).toBe(true)
     expect(squash(fact.src)).toContain(
-      'select public.can_access_vehicle_logistics(p_vehicle_id) and public._vehicle_customs_truth(p_vehicle_id, p_key)',
+      'select public.can_access_vehicle_logistics(p_vehicle_id) and (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1) and public._vehicle_customs_truth(p_vehicle_id, p_key)',
     )
   })
 

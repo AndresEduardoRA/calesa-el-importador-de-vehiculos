@@ -24,6 +24,14 @@ export const MANIFEST_FUNCTIONS = [
   'web_anonymize_stale_contact_requests',
   'web_expire_stale_requests',
   'trash_storage_gc_dispatch',
+  // bloqueo-api-lecturas.sql-parity.test.ts (20261105150000): las trece DEFINER de lectura con la guarda del bloqueo
+  // (las otras ocho ya estaban por otros tests) y `set_user_blocked`, que al bloquear cierra las sesiones.
+  'get_lead_phone',
+  'get_lead_phones',
+  'get_vehicle_margin',
+  'get_vehicle_estimate',
+  'vehicle_reservation_summary',
+  'set_user_blocked',
 
   // agenda/lib/standalone-task-scope.sql-parity.test.ts
   'is_standalone_task',

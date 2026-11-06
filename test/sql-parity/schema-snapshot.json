@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:d0595772141b899e3a59afd716997ada7f8aaf84ff6ab5d1fe9e5e3f463a3cc0",
+  "migrationsDigest": "sha256:edc94e355fbc7f7ea7764eccd9bc9807cd8593310d1a3c5566cc2e532f83f6a6",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -35,7 +35,8 @@
     "20261104140000_contenedor_en_pies.sql",
     "20261105120000_catalogo_dealer.sql",
     "20261105130000_catalogo_bloqueo.sql",
-    "20261105140000_bloqueo_api.sql"
+    "20261105140000_bloqueo_api.sql",
+    "20261105150000_bloqueo_api_lecturas.sql"
   ],
   "functions": {
     "_app_bob_per_usd": {
@@ -309,7 +310,7 @@
       "securityDefiner": false
     },
     "_vehicle_bodywork_fact": {
-      "src": "\n  select public.can_access_vehicle_logistics(p_vehicle_id)\n         -- Un vehículo en la papelera no cumple nada (la DEFINER no confía en que la RLS lo esconda).\n         and exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n         and coalesce(case p_field_key\n           when 'bodywork.budget' then (\n             select b.budget_amount is not null\n               from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id)\n           when 'bodywork.shop' then (\n             select b.shop_company_id is not null\n               from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id)\n           when 'bodywork.threshold_paid' then (\n             select case\n                      when t.budget_amount is null or p_threshold is null then false\n                      when t.budget_amount = 0 then true\n                      -- Un umbral que ningún requisito tiene: sólo a quien lee los montos (sin oráculo del %).\n                      when not (exists (select 1 from public.vehicle_state_requirements r\n                                         where r.kind = 'field'\n                                           and r.field_key = 'bodywork.threshold_paid'\n                                           and r.threshold_pct = p_threshold)\n                                or public._vehicle_bodywork_amounts_visible(p_vehicle_id)) then false\n                      else t.paid_amount * 100 >= t.budget_amount * p_threshold\n                    end\n               from public._vehicle_bodywork_truth(p_vehicle_id) t)\n         end, false)\n",
+      "src": "\n  select public.can_access_vehicle_logistics(p_vehicle_id)\n         and (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n         -- Un vehículo en la papelera no cumple nada (la DEFINER no confía en que la RLS lo esconda).\n         and exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n         and coalesce(case p_field_key\n           when 'bodywork.budget' then (\n             select b.budget_amount is not null\n               from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id)\n           when 'bodywork.shop' then (\n             select b.shop_company_id is not null\n               from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id)\n           when 'bodywork.threshold_paid' then (\n             select case\n                      when t.budget_amount is null or p_threshold is null then false\n                      when t.budget_amount = 0 then true\n                      -- Un umbral que ningún requisito tiene: sólo a quien lee los montos (sin oráculo del %).\n                      when not (exists (select 1 from public.vehicle_state_requirements r\n                                         where r.kind = 'field'\n                                           and r.field_key = 'bodywork.threshold_paid'\n                                           and r.threshold_pct = p_threshold)\n                                or public._vehicle_bodywork_amounts_visible(p_vehicle_id)) then false\n                      else t.paid_amount * 100 >= t.budget_amount * p_threshold\n                    end\n               from public._vehicle_bodywork_truth(p_vehicle_id) t)\n         end, false)\n",
       "args": "p_vehicle_id uuid, p_field_key text, p_threshold numeric",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -321,7 +322,7 @@
       "securityDefiner": false
     },
     "_vehicle_customs_fact": {
-      "src": "\n  select public.can_access_vehicle_logistics(p_vehicle_id)\n         and public._vehicle_customs_truth(p_vehicle_id, p_key)\n",
+      "src": "\n  select public.can_access_vehicle_logistics(p_vehicle_id)\n         and (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n         and public._vehicle_customs_truth(p_vehicle_id, p_key)\n",
       "args": "p_vehicle_id uuid, p_key text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -357,7 +358,7 @@
       "securityDefiner": false
     },
     "_vehicle_parts_wait": {
-      "src": "\n  SELECT f.applies, f.total, f.arrived, f.ended, f.pending\n    FROM public._vehicle_parts_wait_facts(p_vehicle_id, p_part_state_id) f\n   WHERE public.can_access_vehicle_logistics(p_vehicle_id)\n",
+      "src": "\n  SELECT f.applies, f.total, f.arrived, f.ended, f.pending\n    FROM public._vehicle_parts_wait_facts(p_vehicle_id, p_part_state_id) f\n   WHERE public.can_access_vehicle_logistics(p_vehicle_id)\n     AND (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n",
       "args": "p_vehicle_id uuid, p_part_state_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -615,13 +616,13 @@
       "securityDefiner": true
     },
     "china_unit_wait_status": {
-      "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         COALESCE(rs.status, 'pending'),\n         f.applies,\n         CASE WHEN f.applies THEN NULL\n              WHEN pj.id IS NULL THEN 'no_project'\n              WHEN pj.closed_at IS NOT NULL THEN 'closed'\n              WHEN pj.items_stock > 0 THEN 'all_stock'\n              ELSE 'no_parts' END,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         CASE WHEN f.applies THEN public._parts_wait_label(ps.name, f.total, f.arrived, f.ended) END,\n         pj.closed_at,\n         cb.full_name,\n         COALESCE(pj.items_stock, 0)::integer,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN pj.last_stock_at END,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN sb.full_name END\n    FROM public.china_units u\n    JOIN public.china_unit_states cs ON cs.id = u.current_state_id AND NOT cs.is_final\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.china_unit_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n    LEFT JOIN LATERAL public._china_unit_reached_state(u.id, r.state_id) rs ON true\n    LEFT JOIN LATERAL (\n      SELECT p.id,\n             p.closed_at,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NULL) AS items_live,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS items_stock,\n             (SELECT max(i.surplus_at) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS last_stock_at\n        FROM public.part_projects p\n       WHERE p.china_unit_id = u.id\n    ) pj ON true\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.audit_logs a\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE a.action = 'flow_wait_lifted'\n         AND a.target_table = 'china_units'\n         AND a.target_id = u.id\n         AND a.new_data ->> 'cause' = 'project_closed'\n         AND a.new_data ->> 'project_id' = pj.id::text\n         AND (a.new_data ->> 'closed_at')::timestamptz = pj.closed_at\n       ORDER BY a.id DESC\n       LIMIT 1\n    ) cb ON pj.closed_at IS NOT NULL\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.part_items i\n        JOIN public.audit_logs a\n          ON a.action = 'part_item_surplus_marked' AND a.target_table = 'part_items' AND a.target_id = i.id\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE i.project_id = pj.id AND i.surplus_at IS NOT NULL\n       ORDER BY i.surplus_at DESC, a.id DESC\n       LIMIT 1\n    ) sb ON pj.items_live = 0 AND pj.items_stock > 0\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND public.has_permission('china.unit.read')\n     AND (COALESCE(rs.status, 'pending') = 'pending'\n          OR (r.is_blocking AND f.applies AND f.pending > 0))\n   ORDER BY u.id, s.sort_order, ps.name, r.id\n",
+      "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         COALESCE(rs.status, 'pending'),\n         f.applies,\n         CASE WHEN f.applies THEN NULL\n              WHEN pj.id IS NULL THEN 'no_project'\n              WHEN pj.closed_at IS NOT NULL THEN 'closed'\n              WHEN pj.items_stock > 0 THEN 'all_stock'\n              ELSE 'no_parts' END,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         CASE WHEN f.applies THEN public._parts_wait_label(ps.name, f.total, f.arrived, f.ended) END,\n         pj.closed_at,\n         cb.full_name,\n         COALESCE(pj.items_stock, 0)::integer,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN pj.last_stock_at END,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN sb.full_name END\n    FROM public.china_units u\n    JOIN public.china_unit_states cs ON cs.id = u.current_state_id AND NOT cs.is_final\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.china_unit_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n    LEFT JOIN LATERAL public._china_unit_reached_state(u.id, r.state_id) rs ON true\n    LEFT JOIN LATERAL (\n      SELECT p.id,\n             p.closed_at,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NULL) AS items_live,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS items_stock,\n             (SELECT max(i.surplus_at) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS last_stock_at\n        FROM public.part_projects p\n       WHERE p.china_unit_id = u.id\n    ) pj ON true\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.audit_logs a\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE a.action = 'flow_wait_lifted'\n         AND a.target_table = 'china_units'\n         AND a.target_id = u.id\n         AND a.new_data ->> 'cause' = 'project_closed'\n         AND a.new_data ->> 'project_id' = pj.id::text\n         AND (a.new_data ->> 'closed_at')::timestamptz = pj.closed_at\n       ORDER BY a.id DESC\n       LIMIT 1\n    ) cb ON pj.closed_at IS NOT NULL\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.part_items i\n        JOIN public.audit_logs a\n          ON a.action = 'part_item_surplus_marked' AND a.target_table = 'part_items' AND a.target_id = i.id\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE i.project_id = pj.id AND i.surplus_at IS NOT NULL\n       ORDER BY i.surplus_at DESC, a.id DESC\n       LIMIT 1\n    ) sb ON pj.items_live = 0 AND pj.items_stock > 0\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND public.has_permission('china.unit.read')\n     AND (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n     AND (COALESCE(rs.status, 'pending') = 'pending'\n          OR (r.is_blocking AND f.applies AND f.pending > 0))\n   ORDER BY u.id, s.sort_order, ps.name, r.id\n",
       "args": "p_unit_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
     "china_unit_waits": {
-      "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.china_units u\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND f.applies\n     AND public.has_permission('china.unit.read')\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_china_unit_state): los lectores de TypeScript lo conservan.\n   ORDER BY u.id, r.state_id, ps.name, r.id\n",
+      "src": "\n  SELECT u.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.china_units u\n    JOIN public.china_unit_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._china_unit_parts_wait_facts(u.id, r.wait_part_state_id) f\n   WHERE u.id = ANY (COALESCE(p_unit_ids, ARRAY[]::uuid[]))\n     AND f.applies\n     AND public.has_permission('china.unit.read')\n     AND (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_china_unit_state): los lectores de TypeScript lo conservan.\n   ORDER BY u.id, r.state_id, ps.name, r.id\n",
       "args": "p_unit_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -992,9 +993,33 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "get_lead_phone": {
+      "src": "\nDECLARE\n  v_phone text;\nBEGIN\n  IF auth.uid() IS NOT NULL AND public.caller_is_blocked() THEN\n    RETURN NULL;\n  END IF;\n  IF auth.uid() IS NULL THEN RETURN NULL; END IF;\n\n  SELECT primary_phone INTO v_phone\n  FROM public.leads\n  WHERE id = p_lead_id AND deleted_at IS NULL;\n\n  IF NOT FOUND THEN RETURN NULL; END IF;\n\n  -- Solo ve el número completo quien tiene acceso activo en lead_advisors\n  IF EXISTS (\n    SELECT 1 FROM public.lead_advisors\n    WHERE lead_id    = p_lead_id\n      AND advisor_id = auth.uid()\n      AND revoked_at IS NULL\n  ) THEN\n    RETURN v_phone;\n  END IF;\n\n  -- Todos los demás (incluyendo admin y owner) reciben número enmascarado\n  RETURN public.mask_phone(v_phone);\nEND;\n",
+      "args": "p_lead_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "get_lead_phones": {
+      "src": "\nDECLARE\n  v_full    boolean;\n  v_primary text;\n  v_aux     jsonb;\nBEGIN\n  IF auth.uid() IS NOT NULL AND public.caller_is_blocked() THEN\n    RETURN NULL;\n  END IF;\n  IF auth.uid() IS NULL THEN RETURN NULL; END IF;\n\n  SELECT primary_phone INTO v_primary\n  FROM public.leads\n  WHERE id = p_lead_id AND deleted_at IS NULL;\n\n  IF NOT FOUND THEN RETURN NULL; END IF;\n\n  -- Acceso completo SOLO si está en lead_advisors activo\n  v_full := EXISTS (\n    SELECT 1 FROM public.lead_advisors\n    WHERE lead_id    = p_lead_id\n      AND advisor_id = auth.uid()\n      AND revoked_at IS NULL\n  );\n\n  SELECT jsonb_agg(jsonb_build_object(\n    'id',    id,\n    'phone', CASE WHEN v_full THEN phone ELSE public.mask_phone(phone) END,\n    'label', label\n  )) INTO v_aux\n  FROM public.lead_phones\n  WHERE lead_id = p_lead_id;\n\n  RETURN jsonb_build_object(\n    'primary',     CASE WHEN v_full THEN v_primary ELSE public.mask_phone(v_primary) END,\n    'full_access', v_full,\n    'aux',         COALESCE(v_aux, '[]'::jsonb)\n  );\nEND;\n",
+      "args": "p_lead_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "get_parts_catalog_reference_counts": {
       "src": "\ndeclare\n  v_meta record;\n  v_sql  text;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('parts.catalog.write') then\n    raise exception 'No tenés permiso para editar los catálogos de repuestos.'\n      using errcode = '42501';\n  end if;\n\n  select * into v_meta from public._parts_catalog_meta(p_catalog);\n\n  v_sql := public._parts_catalog_reference_sql(v_meta.tbl);\n  if v_sql is null then\n    return;\n  end if;\n\n  return query execute\n    'select r.entry_id, sum(r.reference_count)::bigint from (' || v_sql || ') r group by r.entry_id';\nend;\n",
       "args": "p_catalog text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "get_vehicle_estimate": {
+      "src": "\n  select jsonb_build_object(\n    'quote_id',       q.id,\n    'kind',           q.kind,\n    'total_usd',      q.computed_total_usd,\n    'total_usd_blue', q.computed_total_usd_blue,\n    'total_bob',      q.computed_total_bob,\n    'total_unified',  q.computed_total_unified,\n    'created_at',     q.created_at\n  )\n  from public.quotes q\n  where q.vehicle_id = p_vehicle_id and q.status = 'active'\n    and q.deleted_at is null\n    and (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n  order by q.created_at desc\n  limit 1;\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
+    "get_vehicle_margin": {
+      "src": "\ndeclare\n  v_result jsonb;\nbegin\n  IF auth.uid() IS NOT NULL AND public.caller_is_blocked() THEN\n    RETURN NULL;\n  END IF;\n  if not public.has_permission('logistics.margin.read') then\n    raise exception 'Sin permisos';\n  end if;\n\n  -- Paso que abre Logística por clave (20261005200000): la clave ya no la tienen sólo dueño y\n  -- admin (que ven todo por `read.all`), así que el margen es el de un vehículo a tu alcance. Sin\n  -- alcance, la misma respuesta que sin la clave.\n  if not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'Sin permisos';\n  end if;\n\n  select jsonb_build_object(\n    'vehicle_id',        p_vehicle_id,\n    'quote_id',          q.id,\n    'quoted_total_usd',  q.computed_total_usd,\n    'sale_id',           s.id,\n    'sale_price_usd',    s.sale_price_usd,\n    'real_cost_usd',     coalesce(e.total_usd, 0),\n    'real_external_usd', coalesce(e.external_usd, 0),\n    'real_internal_usd', coalesce(e.internal_usd, 0),\n    'cost_variance_usd', case when q.computed_total_usd is null then null\n                              else q.computed_total_usd - coalesce(e.total_usd, 0) end,\n    'margin_usd',        case when s.sale_price_usd is null then null\n                              else s.sale_price_usd - coalesce(e.total_usd, 0) end\n  )\n    into v_result\n    from (select 1) base\n    -- Última cotización activa del vehículo: mismo criterio que get_vehicle_estimate()\n    -- (fuera de la papelera, docs/papelera-vehiculos.md §1.2).\n    left join lateral (\n      select q2.id, q2.computed_total_usd\n        from public.quotes q2\n       where q2.vehicle_id = p_vehicle_id and q2.status = 'active'\n         and q2.deleted_at is null\n       order by q2.created_at desc\n       limit 1\n    ) q on true\n    -- Venta activa del vehículo (soft delete respetado).\n    left join lateral (\n      select s2.id, s2.sale_price_usd\n        from public.sales s2\n       where s2.vehicle_id = p_vehicle_id and s2.deleted_at is null\n       order by s2.sale_date desc, s2.created_at desc\n       limit 1\n    ) s on true\n    -- Gastos reales: amount_usd ya viene convertido con el TC snapshot de cada fila.\n    left join lateral (\n      select\n        sum(amount_usd)                                      as total_usd,\n        sum(amount_usd) filter (where kind = 'external')     as external_usd,\n        sum(amount_usd) filter (where kind = 'internal')     as internal_usd\n        from public.vehicle_expenses\n       where vehicle_id = p_vehicle_id and deleted_at is null\n    ) e on true;\n\n  return v_result;\nend;\n",
+      "args": "p_vehicle_id uuid",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
@@ -1478,6 +1503,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "set_user_blocked": {
+      "src": "declare\n  v_caller_role user_role := public.get_my_role();\n  v_target_role user_role;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n  select role into v_target_role from public.profiles where id = p_user_id;\n  if not found then raise exception 'Usuario no encontrado'; end if;\n  if p_user_id = auth.uid() then raise exception 'No puedes bloquearte a ti mismo'; end if;\n  if v_caller_role = 'admin' and v_target_role = 'owner' then\n    raise exception 'Un admin no puede bloquear al dueño';\n  end if;\n  if v_caller_role not in ('admin', 'owner') then raise exception 'Sin permisos'; end if;\n\n  update public.profiles\n  set is_blocked     = p_blocked,\n      blocked_at     = case when p_blocked then now() else null end,\n      blocked_by     = case when p_blocked then auth.uid() else null end,\n      blocked_reason = case when p_blocked then p_reason else null end\n  where id = p_user_id;\n\n  -- Bloquear cierra las sesiones: sin esto el refresh token seguía vivo y el bloqueado sacaba JWT nuevos para siempre.\n  -- `auth.refresh_tokens` cae por `ON DELETE CASCADE`. Desbloquear no toca sesiones. Puede volver a entrar (no hay ban en\n  -- Auth) y ve `/bloqueado`. El JWT que ya tenga vale hasta su vencimiento (`jwt_expiry`), con la API cerrada por los candados.\n  if p_blocked then\n    delete from auth.sessions where user_id = p_user_id;\n  end if;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, new_data)\n  values (\n    (case when p_blocked then 'user_blocked' else 'user_unblocked' end)::log_action,\n    auth.uid(), 'profiles', p_user_id,\n    jsonb_build_object('reason', p_reason, 'blocked', p_blocked)\n  );\nend;",
+      "args": "p_user_id uuid, p_blocked boolean, p_reason text",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "set_vehicle_bodywork": {
       "src": "\ndeclare\n  v_row      public.vehicle_bodywork;\n  v_found    boolean;\n  v_notes    text := nullif(btrim(coalesce(p_notes, '')), '');\n  v_currency text := p_budget_currency;\n  v_old_shop text;\n  v_new_shop text;\n  v_inserted integer;\nbegin\n  perform public.assert_authenticated();\n  perform public.assert_not_blocked();\n\n  if not public.has_permission('logistics.bodywork.write') then\n    raise exception 'No tenés permiso para editar la chapería del vehículo.'\n      using errcode = '42501';\n  end if;\n\n  -- El vehículo: vivo y al alcance de quien edita. Un vehículo en la papelera, inexistente o ajeno da\n  -- el mismo mensaje: la RPC no confirma que exista.\n  if not exists (select 1 from public.vehicles v where v.id = p_vehicle_id and v.deleted_at is null)\n     or not public.can_access_vehicle_logistics(p_vehicle_id) then\n    raise exception 'No podés editar la chapería de este vehículo: no existe, está en la papelera o no ves su logística.'\n      using errcode = '42501';\n  end if;\n\n  if v_currency is null or v_currency not in ('USD', 'BOB') then\n    raise exception 'La moneda del presupuesto tiene que ser USD o BOB.'\n      using errcode = '22023';\n  end if;\n  if p_budget_amount is not null and (p_budget_amount < 0 or p_budget_amount >= 10000000000) then\n    raise exception 'El presupuesto tiene que ser un monto entre 0 y 9.999.999.999,99 (0 = no lleva chapería).'\n      using errcode = '22023';\n  end if;\n  if v_notes is not null and char_length(v_notes) > 2000 then\n    raise exception 'Las notas de la chapería tienen como máximo 2000 caracteres.'\n      using errcode = '22023';\n  end if;\n\n  select * into v_row from public.vehicle_bodywork b where b.vehicle_id = p_vehicle_id for update;\n  v_found := found;\n\n  -- Sin fila se espera NULL: dos pestañas que cargan la chapería por primera vez no se pisan.\n  if (case when v_found then v_row.updated_at end) is distinct from p_expected_updated_at then\n    raise exception 'La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.'\n      using errcode = 'PT409';\n  end if;\n\n  -- El chapista: una empresa con una categoría «taller». Sólo se valida cuando cambia, para no frenar\n  -- otra edición si el taller ya guardado dejó de estar marcado.\n  if p_shop_company_id is not null\n     and p_shop_company_id is distinct from (case when v_found then v_row.shop_company_id end)\n     and not exists (\n       select 1\n         from public.contact_company_categories ccc\n         join public.contact_categories cc on cc.id = ccc.category_id\n        where ccc.company_id = p_shop_company_id\n          and cc.purpose_key = 'taller'\n     ) then\n    raise exception 'La empresa elegida no es un taller: en Contactos tiene que tener una categoría marcada como «Talleres».'\n      using errcode = '22023';\n  end if;\n\n  if v_found\n     and v_row.budget_amount is not distinct from p_budget_amount\n     and v_row.budget_currency = v_currency\n     and v_row.shop_company_id is not distinct from p_shop_company_id\n     and v_row.notes is not distinct from v_notes then\n    return;  -- idempotente: nada cambia, nada se escribe ni se audita\n  end if;\n\n  if v_found then\n    update public.vehicle_bodywork b\n       set budget_amount   = p_budget_amount,\n           budget_currency = v_currency,\n           shop_company_id = p_shop_company_id,\n           notes           = v_notes,\n           updated_by      = auth.uid(),\n           updated_at      = now()\n     where b.vehicle_id = p_vehicle_id;\n  else\n    insert into public.vehicle_bodywork\n      (vehicle_id, budget_amount, budget_currency, shop_company_id, notes, updated_by, updated_at)\n    values\n      (p_vehicle_id, p_budget_amount, v_currency, p_shop_company_id, v_notes, auth.uid(), now())\n    on conflict (vehicle_id) do nothing;\n    get diagnostics v_inserted = row_count;\n    if v_inserted = 0 then\n      -- Otra pestaña creó la fila entre la lectura y el INSERT.\n      raise exception 'La chapería de este vehículo cambió en otra pestaña o por otra persona mientras la editabas. Recargá la pantalla para ver cómo quedó.'\n        using errcode = 'PT409';\n    end if;\n  end if;\n\n  -- Por NOMBRE además del id: se lee años después y un nombre dice más que un uuid.\n  select c.name into v_old_shop from public.contact_companies c\n   where c.id = (case when v_found then v_row.shop_company_id end);\n  select c.name into v_new_shop from public.contact_companies c where c.id = p_shop_company_id;\n\n  insert into public.audit_logs (action, actor_id, target_table, target_id, old_data, new_data)\n  values ('vehicle_updated', auth.uid(), 'vehicle_bodywork', p_vehicle_id,\n          case when v_found then jsonb_build_object(\n            'budget_amount', v_row.budget_amount,\n            'budget_currency', v_row.budget_currency,\n            'shop_company_id', v_row.shop_company_id,\n            'shop_name', v_old_shop,\n            'notes', v_row.notes) end,\n          jsonb_build_object(\n            'budget_amount', p_budget_amount,\n            'budget_currency', v_currency,\n            'shop_company_id', p_shop_company_id,\n            'shop_name', v_new_shop,\n            'notes', v_notes));\nend;\n",
       "args": "p_vehicle_id uuid, p_budget_amount numeric, p_budget_currency text, p_shop_company_id uuid, p_notes text, p_expected_updated_at timestamp with time zone",
@@ -1551,7 +1582,7 @@
       "securityDefiner": false
     },
     "storage_object_refcount": {
-      "src": "\ndeclare\n  v_n integer;\nbegin\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'dealer' then\n      select count(*) into v_n from public.dealer_vehicle_images\n       where public.storage_path_from_public_url('dealer', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n           + (select count(*) from public.china_unit_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
+      "src": "\ndeclare\n  v_n integer;\nbegin\n  IF auth.uid() IS NOT NULL AND public.caller_is_blocked() THEN\n    RETURN NULL;\n  END IF;\n  if p_path is null or p_path = '' then\n    raise exception 'storage_object_refcount: hace falta un path.';\n  end if;\n\n  case p_bucket\n    when 'catalog' then\n      select count(*) into v_n from public.catalog_vehicle_images\n       where public.storage_path_from_public_url('catalog', url) = p_path;\n    when 'office' then\n      select count(*) into v_n from public.office_vehicle_images\n       where public.storage_path_from_public_url('office', url) = p_path;\n    when 'dealer' then\n      select count(*) into v_n from public.dealer_vehicle_images\n       where public.storage_path_from_public_url('dealer', url) = p_path;\n    when 'catalog-files' then\n      select count(*) into v_n from public.catalog_vehicle_files\n       where storage_path = p_path;\n    when 'vehicle-files' then\n      select (select count(*) from public.vehicle_documents where storage_path = p_path)\n           + (select count(*) from public.vehicle_expenses  where receipt_storage_path = p_path)\n           + (select count(*) from public.part_item_documents where storage_path = p_path)\n           + (select count(*) from public.china_unit_documents where storage_path = p_path)\n        into v_n;\n    when 'quote-files' then\n      select (select count(*) from public.quote_attachments where storage_path = p_path)\n           + (select count(*) from public.quote_invoices   where storage_path = p_path)\n        into v_n;\n    else\n      raise exception 'storage_object_refcount: el bucket % no está en el mapa de referencias (docs/papelera-vehiculos.md §4.2). Decidí quién lo referencia antes de barrerlo.', p_bucket;\n  end case;\n\n  return v_n;\nend;\n",
       "args": "p_bucket text, p_path text",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -1760,6 +1791,12 @@
       "config": ["search_path=public"],
       "securityDefiner": true
     },
+    "vehicle_reservation_summary": {
+      "src": "\n  select case when (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1) then (\n    select jsonb_build_object(\n      'pending',       count(*) filter (where r.status = 'pending'),\n      'has_confirmed', coalesce(bool_or(r.status = 'confirmed'), false),\n      'total',         count(*)\n    )\n    from public.vehicle_reservations r\n    where r.vehicle_id = p_vehicle_id\n      and exists (select 1 from public.vehicles v\n                   where v.id = r.vehicle_id and v.deleted_at is null)\n  ) end;\n",
+      "args": "p_vehicle_id uuid",
+      "config": ["search_path=public"],
+      "securityDefiner": true
+    },
     "vehicle_shipment_groups": {
       "src": "\n#variable_conflict use_column\nbegin\n  perform public.assert_authenticated();\n\n  return query\n  with t as (\n    select lower(btrim(vt.booking_reference)) as grp,\n           vt.booking_reference              as raw_ref,\n           vt.departed_at                    as departed_at,\n           vt.eta                            as eta,\n           vt.updated_at                     as updated_at,\n           (v.current_state_id = any (coalesce(p_state_ids, array[]::uuid[]))) as shown,\n           s.is_final                        as is_final\n      from public.vehicle_transport vt\n      join public.vehicles v on v.id = vt.vehicle_id\n      join public.vehicle_states s on s.id = v.current_state_id\n     where nullif(btrim(vt.booking_reference), '') is not null\n       and v.deleted_at is null\n       and (p_pattern is null or vt.booking_reference ilike p_pattern)\n  ),\n  g as (\n    select t.grp,\n           min(btrim(t.raw_ref))                                as disp,\n           array_agg(distinct t.raw_ref)                        as rs,\n           (count(*) filter (where t.shown))::integer           as n,\n           min(t.departed_at) filter (where t.shown)            as fd,\n           max(t.departed_at) filter (where t.shown)            as ld,\n           min(t.eta) filter (where t.shown)                    as fe,\n           max(t.eta) filter (where t.shown)                    as le,\n           (count(*) filter (where not t.is_final))::integer    as ed,\n           max(t.updated_at) filter (where not t.is_final)      as lu\n      from t\n     group by t.grp\n    having count(*) filter (where t.shown) > 0\n  )\n  select g.disp, g.rs, g.n, g.fd, g.ld, g.fe, g.le, g.ed, g.lu, count(*) over ()\n    from g\n   order by g.fe nulls last, g.disp\n   limit least(greatest(coalesce(p_limit, 25), 1), 100)\n  offset greatest(coalesce(p_offset, 0), 0);\nend;\n",
       "args": "p_state_ids uuid[], p_pattern text, p_limit integer, p_offset integer",
@@ -1797,13 +1834,13 @@
       "securityDefiner": true
     },
     "vehicle_wait_status": {
-      "src": "\n  SELECT v.id,\n         r.id,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         COALESCE(rs.status, 'pending'),\n         f.applies,\n         CASE WHEN f.applies THEN NULL\n              WHEN pj.id IS NULL THEN 'no_project'\n              WHEN pj.closed_at IS NOT NULL THEN 'closed'\n              WHEN pj.items_stock > 0 THEN 'all_stock'\n              ELSE 'no_parts' END,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         CASE WHEN f.applies THEN public._parts_wait_label(ps.name, f.total, f.arrived, f.ended) END,\n         pj.closed_at,\n         cb.full_name,\n         COALESCE(pj.items_stock, 0)::integer,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN pj.last_stock_at END,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN sb.full_name END\n    FROM public.vehicles v\n    JOIN public.vehicle_states cs ON cs.id = v.current_state_id AND NOT cs.is_final\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait'\n    JOIN public.vehicle_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n    LEFT JOIN LATERAL public._vehicle_reached_state(v.id, r.state_id) rs ON true\n    LEFT JOIN LATERAL (\n      SELECT p.id,\n             p.closed_at,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NULL) AS items_live,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS items_stock,\n             (SELECT max(i.surplus_at) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS last_stock_at\n        FROM public.part_projects p\n       WHERE p.vehicle_id = v.id\n    ) pj ON true\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.audit_logs a\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE a.action = 'flow_wait_lifted'\n         AND a.target_table = 'vehicles'\n         AND a.target_id = v.id\n         AND a.new_data ->> 'cause' = 'project_closed'\n         AND a.new_data ->> 'project_id' = pj.id::text\n         AND (a.new_data ->> 'closed_at')::timestamptz = pj.closed_at\n       ORDER BY a.id DESC\n       LIMIT 1\n    ) cb ON pj.closed_at IS NOT NULL\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.part_items i\n        JOIN public.audit_logs a\n          ON a.action = 'part_item_surplus_marked' AND a.target_table = 'part_items' AND a.target_id = i.id\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE i.project_id = pj.id AND i.surplus_at IS NOT NULL\n       ORDER BY i.surplus_at DESC, a.id DESC\n       LIMIT 1\n    ) sb ON pj.items_live = 0 AND pj.items_stock > 0\n   WHERE v.id = ANY (COALESCE(p_vehicle_ids, ARRAY[]::uuid[]))\n     AND v.deleted_at IS NULL\n     AND public.can_access_vehicle_logistics(v.id)\n     AND (COALESCE(rs.status, 'pending') = 'pending'\n          OR (r.is_blocking AND f.applies AND f.pending > 0))\n   ORDER BY v.id, s.sort_order, ps.name, r.id\n",
+      "src": "\n  SELECT v.id,\n         r.id,\n         r.state_id,\n         s.name,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         COALESCE(rs.status, 'pending'),\n         f.applies,\n         CASE WHEN f.applies THEN NULL\n              WHEN pj.id IS NULL THEN 'no_project'\n              WHEN pj.closed_at IS NOT NULL THEN 'closed'\n              WHEN pj.items_stock > 0 THEN 'all_stock'\n              ELSE 'no_parts' END,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         CASE WHEN f.applies THEN public._parts_wait_label(ps.name, f.total, f.arrived, f.ended) END,\n         pj.closed_at,\n         cb.full_name,\n         COALESCE(pj.items_stock, 0)::integer,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN pj.last_stock_at END,\n         CASE WHEN pj.items_live = 0 AND pj.items_stock > 0 THEN sb.full_name END\n    FROM public.vehicles v\n    JOIN public.vehicle_states cs ON cs.id = v.current_state_id AND NOT cs.is_final\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait'\n    JOIN public.vehicle_states s ON s.id = r.state_id AND s.is_active\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n    LEFT JOIN LATERAL public._vehicle_reached_state(v.id, r.state_id) rs ON true\n    LEFT JOIN LATERAL (\n      SELECT p.id,\n             p.closed_at,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NULL) AS items_live,\n             (SELECT count(*) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS items_stock,\n             (SELECT max(i.surplus_at) FROM public.part_items i WHERE i.project_id = p.id AND i.surplus_at IS NOT NULL) AS last_stock_at\n        FROM public.part_projects p\n       WHERE p.vehicle_id = v.id\n    ) pj ON true\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.audit_logs a\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE a.action = 'flow_wait_lifted'\n         AND a.target_table = 'vehicles'\n         AND a.target_id = v.id\n         AND a.new_data ->> 'cause' = 'project_closed'\n         AND a.new_data ->> 'project_id' = pj.id::text\n         AND (a.new_data ->> 'closed_at')::timestamptz = pj.closed_at\n       ORDER BY a.id DESC\n       LIMIT 1\n    ) cb ON pj.closed_at IS NOT NULL\n    LEFT JOIN LATERAL (\n      SELECT pr.full_name\n        FROM public.part_items i\n        JOIN public.audit_logs a\n          ON a.action = 'part_item_surplus_marked' AND a.target_table = 'part_items' AND a.target_id = i.id\n        LEFT JOIN public.profiles pr ON pr.id = a.actor_id\n       WHERE i.project_id = pj.id AND i.surplus_at IS NOT NULL\n       ORDER BY i.surplus_at DESC, a.id DESC\n       LIMIT 1\n    ) sb ON pj.items_live = 0 AND pj.items_stock > 0\n   WHERE v.id = ANY (COALESCE(p_vehicle_ids, ARRAY[]::uuid[]))\n     AND v.deleted_at IS NULL\n     AND public.can_access_vehicle_logistics(v.id)\n     AND (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n     AND (COALESCE(rs.status, 'pending') = 'pending'\n          OR (r.is_blocking AND f.applies AND f.pending > 0))\n   ORDER BY v.id, s.sort_order, ps.name, r.id\n",
       "args": "p_vehicle_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
     },
     "vehicle_waits": {
-      "src": "\n  SELECT v.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.vehicles v\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n   WHERE v.id = ANY (COALESCE(p_vehicle_ids, ARRAY[]::uuid[]))\n     AND v.deleted_at IS NULL\n     AND f.applies\n     AND public.can_access_vehicle_logistics(v.id)\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_vehicle_state): los lectores de TypeScript lo conservan, no lo reordenan.\n   ORDER BY v.id, r.state_id, ps.name, r.id\n",
+      "src": "\n  SELECT v.id,\n         r.id,\n         r.state_id,\n         r.wait_part_state_id,\n         ps.name,\n         r.is_blocking,\n         f.total,\n         f.arrived,\n         f.ended,\n         f.pending,\n         public._parts_wait_label(ps.name, f.total, f.arrived, f.ended)\n    FROM public.vehicles v\n    JOIN public.vehicle_state_requirements r ON r.kind = 'wait'\n    JOIN public.part_states ps ON ps.id = r.wait_part_state_id\n   CROSS JOIN LATERAL public._vehicle_parts_wait_facts(v.id, r.wait_part_state_id) f\n   WHERE v.id = ANY (COALESCE(p_vehicle_ids, ARRAY[]::uuid[]))\n     AND v.deleted_at IS NULL\n     AND f.applies\n     AND public.can_access_vehicle_logistics(v.id)\n     AND (auth.uid() IS NULL OR (SELECT public.caller_is_blocked())::integer <> 1)\n   -- El orden de las esperas de una misma fase es el de la base (el de `string_agg … order by\n   -- ps.name` de change_vehicle_state): los lectores de TypeScript lo conservan, no lo reordenan.\n   ORDER BY v.id, r.state_id, ps.name, r.id\n",
       "args": "p_vehicle_ids uuid[]",
       "config": ["search_path=public"],
       "securityDefiner": true
@@ -38744,9 +38781,6 @@
       },
       "invariants": {
         "definerUnguarded": [
-          "public._vehicle_bodywork_fact",
-          "public._vehicle_customs_fact",
-          "public._vehicle_parts_wait",
           "public.assert_authenticated",
           "public.assert_not_blocked",
           "public.caller_is_blocked",
@@ -38763,17 +38797,11 @@
           "public.can_see_vehicle_directly",
           "public.can_write_lead",
           "public.check_lead_phone",
-          "public.china_unit_wait_status",
-          "public.china_unit_waits",
           "public.create_lead",
           "public.customs_declaration_in_full_scope",
           "public.delete_vehicle",
-          "public.get_lead_phone",
-          "public.get_lead_phones",
           "public.get_my_role",
           "public.get_registration_open",
-          "public.get_vehicle_estimate",
-          "public.get_vehicle_margin",
           "public.has_permission",
           "public.is_chat_conversation_creator",
           "public.is_chat_member",
@@ -38789,11 +38817,7 @@
           "public.rbac_permission_admin_count",
           "public.rbac_role_is_dominated_by_me",
           "public.reply_target_in_conversation",
-          "public.storage_object_refcount",
           "public.update_lead_phone",
-          "public.vehicle_reservation_summary",
-          "public.vehicle_wait_status",
-          "public.vehicle_waits",
           "web.registrar_evento",
           "web.solicitar_asesor"
         ],
@@ -38869,83 +38893,83 @@
       "noProfile/vehicle_waits": "vacío",
       "admin/get_vehicle_margin": "dato",
       "advisor/china_unit_waits": "vacío",
-      "noProfile/get_lead_phone": "dato",
+      "noProfile/get_lead_phone": "nada",
       "owner/get_vehicle_margin": "dato",
       "admin/_vehicle_parts_wait": "dato",
       "admin/vehicle_wait_status": "dato",
-      "noProfile/get_lead_phones": "dato",
+      "noProfile/get_lead_phones": "nada",
       "owner/_vehicle_parts_wait": "dato",
       "owner/vehicle_wait_status": "dato",
       "admin/get_vehicle_estimate": "dato",
-      "adminBlocked/vehicle_waits": "dato",
+      "adminBlocked/vehicle_waits": "vacío",
       "advisor/get_vehicle_margin": "err:P0001",
       "noProfile/china_unit_waits": "vacío",
       "owner/get_vehicle_estimate": "dato",
-      "ownerBlocked/vehicle_waits": "dato",
+      "ownerBlocked/vehicle_waits": "vacío",
       "admin/_vehicle_customs_fact": "dato",
-      "adminBlocked/get_lead_phone": "dato",
+      "adminBlocked/get_lead_phone": "nada",
       "advisor/_vehicle_parts_wait": "dato",
       "advisor/vehicle_wait_status": "dato",
       "owner/_vehicle_customs_fact": "dato",
-      "ownerBlocked/get_lead_phone": "dato",
+      "ownerBlocked/get_lead_phone": "nada",
       "admin/_vehicle_bodywork_fact": "dato",
       "admin/china_unit_wait_status": "dato",
-      "adminBlocked/get_lead_phones": "dato",
+      "adminBlocked/get_lead_phones": "nada",
       "advisor/get_vehicle_estimate": "dato",
-      "advisorBlocked/vehicle_waits": "dato",
-      "noProfile/get_vehicle_margin": "err:P0001",
+      "advisorBlocked/vehicle_waits": "vacío",
+      "noProfile/get_vehicle_margin": "nada",
       "owner/_vehicle_bodywork_fact": "dato",
       "owner/china_unit_wait_status": "dato",
-      "ownerBlocked/get_lead_phones": "dato",
+      "ownerBlocked/get_lead_phones": "nada",
       "admin/storage_object_refcount": "dato",
-      "adminBlocked/china_unit_waits": "dato",
+      "adminBlocked/china_unit_waits": "vacío",
       "advisor/_vehicle_customs_fact": "dato",
-      "advisorBlocked/get_lead_phone": "dato",
+      "advisorBlocked/get_lead_phone": "nada",
       "noProfile/_vehicle_parts_wait": "vacío",
       "noProfile/vehicle_wait_status": "vacío",
       "owner/storage_object_refcount": "dato",
-      "ownerBlocked/china_unit_waits": "dato",
+      "ownerBlocked/china_unit_waits": "vacío",
       "advisor/_vehicle_bodywork_fact": "dato",
       "advisor/china_unit_wait_status": "vacío",
-      "advisorBlocked/get_lead_phones": "dato",
-      "noProfile/get_vehicle_estimate": "dato",
-      "adminBlocked/get_vehicle_margin": "dato",
+      "advisorBlocked/get_lead_phones": "nada",
+      "noProfile/get_vehicle_estimate": "nada",
+      "adminBlocked/get_vehicle_margin": "nada",
       "advisor/storage_object_refcount": "dato",
       "advisorBlocked/china_unit_waits": "vacío",
       "noProfile/_vehicle_customs_fact": "nada",
-      "ownerBlocked/get_vehicle_margin": "dato",
-      "adminBlocked/_vehicle_parts_wait": "dato",
-      "adminBlocked/vehicle_wait_status": "dato",
+      "ownerBlocked/get_vehicle_margin": "nada",
+      "adminBlocked/_vehicle_parts_wait": "vacío",
+      "adminBlocked/vehicle_wait_status": "vacío",
       "noProfile/_vehicle_bodywork_fact": "nada",
       "noProfile/china_unit_wait_status": "vacío",
-      "ownerBlocked/_vehicle_parts_wait": "dato",
-      "ownerBlocked/vehicle_wait_status": "dato",
+      "ownerBlocked/_vehicle_parts_wait": "vacío",
+      "ownerBlocked/vehicle_wait_status": "vacío",
       "admin/vehicle_reservation_summary": "dato",
-      "adminBlocked/get_vehicle_estimate": "dato",
-      "advisorBlocked/get_vehicle_margin": "err:P0001",
-      "noProfile/storage_object_refcount": "dato",
+      "adminBlocked/get_vehicle_estimate": "nada",
+      "advisorBlocked/get_vehicle_margin": "nada",
+      "noProfile/storage_object_refcount": "nada",
       "owner/vehicle_reservation_summary": "dato",
-      "ownerBlocked/get_vehicle_estimate": "dato",
-      "adminBlocked/_vehicle_customs_fact": "dato",
-      "advisorBlocked/_vehicle_parts_wait": "dato",
-      "advisorBlocked/vehicle_wait_status": "dato",
-      "ownerBlocked/_vehicle_customs_fact": "dato",
-      "adminBlocked/_vehicle_bodywork_fact": "dato",
-      "adminBlocked/china_unit_wait_status": "dato",
+      "ownerBlocked/get_vehicle_estimate": "nada",
+      "adminBlocked/_vehicle_customs_fact": "nada",
+      "advisorBlocked/_vehicle_parts_wait": "vacío",
+      "advisorBlocked/vehicle_wait_status": "vacío",
+      "ownerBlocked/_vehicle_customs_fact": "nada",
+      "adminBlocked/_vehicle_bodywork_fact": "nada",
+      "adminBlocked/china_unit_wait_status": "vacío",
       "advisor/vehicle_reservation_summary": "dato",
-      "advisorBlocked/get_vehicle_estimate": "dato",
-      "ownerBlocked/_vehicle_bodywork_fact": "dato",
-      "ownerBlocked/china_unit_wait_status": "dato",
-      "adminBlocked/storage_object_refcount": "dato",
-      "advisorBlocked/_vehicle_customs_fact": "dato",
-      "ownerBlocked/storage_object_refcount": "dato",
-      "advisorBlocked/_vehicle_bodywork_fact": "dato",
+      "advisorBlocked/get_vehicle_estimate": "nada",
+      "ownerBlocked/_vehicle_bodywork_fact": "nada",
+      "ownerBlocked/china_unit_wait_status": "vacío",
+      "adminBlocked/storage_object_refcount": "nada",
+      "advisorBlocked/_vehicle_customs_fact": "nada",
+      "ownerBlocked/storage_object_refcount": "nada",
+      "advisorBlocked/_vehicle_bodywork_fact": "nada",
       "advisorBlocked/china_unit_wait_status": "vacío",
-      "noProfile/vehicle_reservation_summary": "dato",
-      "advisorBlocked/storage_object_refcount": "dato",
-      "adminBlocked/vehicle_reservation_summary": "dato",
-      "ownerBlocked/vehicle_reservation_summary": "dato",
-      "advisorBlocked/vehicle_reservation_summary": "dato"
+      "noProfile/vehicle_reservation_summary": "nada",
+      "advisorBlocked/storage_object_refcount": "nada",
+      "adminBlocked/vehicle_reservation_summary": "nada",
+      "ownerBlocked/vehicle_reservation_summary": "nada",
+      "advisorBlocked/vehicle_reservation_summary": "nada"
     },
     "storage": {
       "anon/dealer": "none|deny|none|none",

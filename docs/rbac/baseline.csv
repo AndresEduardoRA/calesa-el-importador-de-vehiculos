@@ -3172,8 +3172,8 @@ lead_phone,admin,lead:5e000000-0000-4000-8000-000000000001,get_lead_phone,masked
 lead_phone,admin,lead:5e000000-0000-4000-8000-000000000001,get_lead_phones,masked,false,-,-,in_lead_advisors=false
 lead_phone,advisor,lead:5e000000-0000-4000-8000-000000000001,get_lead_phone,full,full(len=13),-,-,in_lead_advisors=true
 lead_phone,advisor,lead:5e000000-0000-4000-8000-000000000001,get_lead_phones,full,true,-,-,in_lead_advisors=true
-lead_phone,advisor_blocked,lead:5e000000-0000-4000-8000-000000000001,get_lead_phone,masked,+*** ******01,-,-,in_lead_advisors=false
-lead_phone,advisor_blocked,lead:5e000000-0000-4000-8000-000000000001,get_lead_phones,masked,false,-,-,in_lead_advisors=false
+lead_phone,advisor_blocked,lead:5e000000-0000-4000-8000-000000000001,get_lead_phone,null,-,-,-,in_lead_advisors=false
+lead_phone,advisor_blocked,lead:5e000000-0000-4000-8000-000000000001,get_lead_phones,null,false,-,-,in_lead_advisors=false
 assert,-,phone_masking_without_lead_advisors,get_lead_phone,PASS,0,3,-,sin fila activa en lead_advisors el numero debe venir enmascarado (owner incluido)
 assert,-,phone_masking_without_lead_advisors,get_lead_phones,PASS,0,3,-,sin fila activa en lead_advisors full_access debe ser false (owner incluido)
 state_catalog,-,Cancelacion del pago,vehicle_state,ok,-,-,-,allowed_roles={owner} is_active=true is_initial=false
