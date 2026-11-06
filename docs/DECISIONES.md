@@ -13892,3 +13892,122 @@ Google. Y nadie podía recuperarla ni cambiarla. La parte (4b) agrega «¿Olvida
 **Dónde va.** Versión `20261105137000`, entre la de los dos precios y el bloqueo: `20261105140000` y `20261105150000` siguen siendo las dos últimas de la tanda, como promete `docs/despliegue-repuestos.md`. Eso no rompe el orden real (la nueva no depende del bloqueo ni lo toca). Efecto en la guía: la comprobación posterior de `20261105136000` sobre `dealer_price_usd` sólo vale si se corre entre las dos; con la tanda entera aplicada la reemplaza la del bloque nuevo.
 
 **Medido.** `supabase db reset` limpio (CLI 2.109.1); `pnpm gen:types` (−3 líneas) y `gen:sql-snapshot` (el alias de `database.ts` no la nombraba: nada que ajustar); los seis tests de posición (cuatro `at(-N)` +1, dos listas con el archivo nuevo); `pnpm lint`, `typecheck` y `pnpm test` (8408 verdes y 1 omitido); `pnpm importar:precios-dealer --dry-run` sobre la base recién reseteada: **66 fichas, crear 66, actualizar 0, 0 errores**; `e2e/catalogo-dealer.spec.ts` y `e2e/cotizacion-dealer-catalogo.spec.ts`: 102 verdes (escritorio y `movil`).
+
+## 2026-11-06 — Los filtros de ficha del catálogo dealer: doce parámetros en la RPC, 16 índices, las facetas por saltos y el precio en `double precision`
+
+**Problema.** `/vehiculos?origen=dealer` filtraba sólo por estado y tipo. El pedido: marca y modelo (varios), año, millas y precio
+(rangos), «con precio nuevo / usado», dealer, ubicación y color (varios), resueltos en el servidor dentro de la lista por cursor. El
+comentario de `buildDealerFilterGroups` explicaba por qué no había faceta de marca: la de China lee las 2000 fichas recientes y corta en
+silencio. Había que resolver esa objeción, no repetirla. Con nueve filtros combinables no hay un índice por combinación: la pregunta de
+escala era que un valor raro (una marca con 3 fichas entre 50.000) no recorriera miles de filas por el cursor.
+
+**Qué se decidió** (migración `20261105138000_dealer_filtros_ficha.sql`; diseño en `catalogo-dealer.md`, D6):
+
+- **La firma**: doce parámetros al final, `DEFAULT NULL` (arrays para los múltiples), `DROP` de la de seis + `CREATE`, guardas `22023`
+  (rango invertido, negativos, condición fuera de `new | used`, valor vacío en un array), las mismas dos ramas, INVOKER y
+  `force_custom_plan`. Los valores de texto se comparan **tal cual** (decidido por el usuario).
+- **Un valor por igualdad, varios por `= ANY`.** Comprobado con `EXPLAIN` en la base local (PG 17.6): `vehicle_type = ANY ('{moto}')` no
+  usa el orden de `idx_dealer_vehicles_type_active_order` (índice de orden + `Filter`), `vehicle_type = 'moto'` sí. La RPC parte cada
+  array en `DECLARE` y `(v_x IS NULL OR …)` se pliega con el plan a medida.
+- **16 índices**: pares parciales `(col, created_at DESC, id DESC)` para marca, modelo, dealer, ubicación y color; pares parciales `(col)`
+  para año y millas; y dos de expresión `((col)::double precision)` **no parciales** para los precios.
+- **El precio en `double precision`.** Medido como `authenticated` (la regla de `escala.md`), el rango de precio salía con planes
+  absurdos. Uno común (20–60 mil, 45 % de las fichas) leía 20.166 fichas por un BitmapOr, porque el planificador estimaba **1** fila. Uno
+  raro (≥ 350 mil, ~0,2 %) leía 8.462 por el orden, porque estimaba **16.272**. Como `postgres` las estimaciones eran exactas (100 y
+  15.841).
+  - **La causa**: con RLS (aunque la política sea `USING (true)`) `rte->securityQuals` no está vacío, `acl_ok` es falso, y Postgres sólo
+    usa las estadísticas de una columna con un operador _leakproof_. `numeric_ge` / `numeric_le` no lo son (`proleakproof = f`);
+    `int4ge`, `float8ge` y `texteq` sí. Por eso año, millas y texto estimaban bien.
+  - **Primer intento**: índices de expresión en double precision pero **parciales** (activas/archivadas). No alcanzó: `examine_variable`
+    ignora las estadísticas de la expresión de un índice parcial.
+  - **Con los dos no parciales**, el raro lee 104 y el común 31. Para `numeric(14,2)` (14 dígitos) la comparación en double precision es
+    exacta y conserva el orden. La sonda lo prueba con bordes y decimales (`99999.99`, `60000.5` / `60000.51`). Se agregó `ANALYZE` al
+    final de la migración, porque un índice de expresión nace sin estadísticas.
+- **El rango de precio** se cumple con cualquiera de los dos precios; con «con precio nuevo / usado», sólo con ése (`dealerPriceMatches`,
+  test puro, y 13 casos en la sonda comparados con la función).
+- **Las facetas** (`dealer_filter_facets()`): los valores distintos de todas las fichas, por saltos sobre los pares de texto. No dependen
+  del estado ni de los otros filtros. Los modelos van todos, con buscador.
+- **La URL**: reusa `marca` y `anio_min/max`; `con_precio` (no `condicion`, que es de China); las comas de un valor van como `%2C` en el
+  `value` de la opción. Con las facetas caídas, los filtros de texto no se aplican (sin opción no hay chip).
+- **El vacío**: un solo «Quitar filtros», que limpia todo menos el estado y la búsqueda.
+- **El orden de la migración**: `20261105138000`, después de `137000` y antes de `140000`. El bloqueo y las lecturas siguen siendo las dos
+  últimas de la tanda. Seis tests de posición, +1.
+
+**La medición** (`scripts/medicion-catalogo-dealer.sql`, secciones FN … FX). 50.000 fichas con una siembra nueva:
+
+- marcas: 40 con Zipf (Toyota 16 %, Buick 1,5 %), «Lotus» 3 fichas y «Lada» sólo en las 3 más viejas;
+- modelos: 293, «Supra» con 3;
+- dealers y ubicaciones: 301 dealers y 61 ubicaciones con coma;
+- colores: 16, con «Turquesa» en 3 y «Burdeos» sólo en las 3 viejas;
+- años, millas y precios con cola, y nulos.
+
+Como `authenticated`, tras `ANALYZE`, a medida. ANTES = sin la migración (el mismo SQL, sin los índices); DESPUÉS = con ella
+(_quitadas_ = Rows Removed by Filter):
+
+| Consulta (página de 12)                         | Antes: índice · quitadas · leídas · buffers · ms  | Después: índice · quitadas · leídas · buffers · ms   |
+| ----------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| Todo NULL · lista p1 / mitad / archivadas       | `active_order` · 0 · 12 · 63 · 0,1 (= A)          | **idéntico** (= A: mismos nodos, índice y buffers)   |
+| Todo NULL + «toyota»                            | `search_active` · 0 · 7.358 · 2.414 · 8,5 (= C2)  | **idéntico** (= C2)                                  |
+| Marca común (Toyota, 16 %) · p1 / mitad         | `active_order` · 59 / 82 · 71 / 94 · 122 / 145    | `brand_active_order` · 0 · 12 · 63 · 0,1             |
+| Marca media (Buick, 1,5 %)                      | `active_order` · 1.106 · 1.118 · 1.177 · 0,7      | `brand_active_order` · 0 · 12 · 63 · 0,1             |
+| Marca rara (Lotus, 3)                           | **Seq Scan** · 49.997 · 50.000 · 2.096 · 8,6      | `brand_active_order` · 0 · 3 · 18 · 0,1              |
+| Modelo raro (Supra, 3) / dealer raro (3)        | `active_order` · 44.937 · 44.940 · 45.210 · 21-24 | `model_` / `dealer_name_active_order` · 0 · 3 · 18   |
+| Ubicación / color rara (3), color de las viejas | **Seq Scan** · 49.997 · 50.000 · 2.096 · 8,4      | `*_active_order` · 0 · 3 · 16-18 · 0,1               |
+| Dos marcas comunes / dos medias / dos raras     | 53 / 442 / Seq Scan 50.000                        | 36 / **452** / 0 (leídas 48 / **464** / 6)           |
+| Años 2020-2026 (53 %) / 2010-2012 (7,6 %)       | `active_order` · 9 / 195                          | `active_order` · 17 / 163 (lo mismo: común)          |
+| Años 1985-1988 (0,7 %)                          | `active_order` · 2.153 · 2.165 · 1,3              | `active_order` · **2.507 · 2.519** · 1,3 (la franja) |
+| Año 1986 (0,2 %)                                | (no medido antes)                                 | `year_active` · 0 · 78 · 127 · 0,2                   |
+| Millas ≥ 280.000 (0,3 %)                        | `active_order` · 5.948 · 5.960 · 6.049 · 3,2      | `mileage_active` · 0 · 124 · 169 · 0,4               |
+| Millas ≥ 200.000 (franja)                       | —                                                 | `active_order` · 716 · 728 · 0,6                     |
+| Precio 20-60 mil, cualquiera (45 %)             | **Seq Scan** · 29.834 · 50.000 · 22,5             | `active_order` · 19 · 31 · 82 · 0,1                  |
+| Precio ≥ 350 mil (0,2 %) / nuevo ≥ 350 mil      | `active_order` · 4.757 · 4.769 · 3,1-3,4          | `price_new,price_used` / `price_new` · 8 · 104 · 0,3 |
+| Precio ≥ 200 mil (franja)                       | —                                                 | `active_order` · 814 · 826 · 0,9                     |
+| Usado 10-20 mil                                 | **Seq Scan** · 48.075 · 50.000 · 10,7             | `active_order` · 319 · 331 · 0,4                     |
+| Toyota + años 2018-2022                         | `active_order` · 206 · 218 · 0,2                  | `brand_active_order` · 46 · 58 · 0,2                 |
+| Lotus + Blanco / Toyota + Turquesa              | **Seq Scan** · 50.000 · 8,7-8,8                   | `brand_` / `color_active_order` · 1-2 · 3 · 0,1      |
+| Toyota + Corolla + 2020 + Blanco                | `active_order` · 955 · 967 · 0,7                  | `model_active_order` · 76 · 88 · 0,2                 |
+| Toyota + Ford + 1985-1988                       | `active_order` · 4.503 · 4.515 · 5,9              | `year_active` · 229 · 327 · 0,5                      |
+| «toyota» + Turquesa                             | `search_active` · 7.356 · 7.358 · 8,2             | `color_active_order` · 1 · 3 · 0,1                   |
+
+Además:
+
+- **Las facetas**: 1.419 entradas leídas para 713 valores distintos, sin Seq Scan, 11 KB. En este script en `ROLLBACK` las filas recién
+  sembradas no están en el mapa de visibilidad: 5.350 buffers y ~10 ms por llamada, cifras de una base que no es la real.
+- **El «antes» de las facetas** fue doble. La forma de China (las 2000 recientes) vio 40 de 42 marcas y 14 de 16 colores, y le faltaron
+  justo Lada y Burdeos. Un `DISTINCT` honesto de las cinco columnas lee las 50.000 fichas (109 ms).
+- **La RPC entera**:
+  - con todo `NULL` por nombre devuelve lo mismo que la de siempre;
+  - nada se trunca: Toyota de a 50 trae 7.358 de 7.358 en 149 páginas, Blanco 12.636 de 12.636, el precio común 20.166 de 20.166;
+  - qué encuentra: de 200 fichas que existen, filtrando por su marca, modelo, año, color y dealer, aparecen **200 de 200**;
+  - doce llamadas seguidas no se disparan desde la sexta: 0,4-1,1 ms, y 1,5-3,3 ms los años de la franja;
+  - las cuatro guardas dan `22023`.
+- **El costo**: los 16 índices suman ~21,5 MB a 50.000 fichas (`dealer_vehicles` con índices pasa de 39 a 61 MB). Crearlos tarda menos de
+  un segundo (FX: 0,78 s con la primera versión de 18). Un catálogo de fichas cargadas a mano no lo nota.
+
+**Lo que se aprendió.**
+
+1. **Medir como `postgres` habría escondido el problema del precio.** La regla de medir como el rol que usa la consulta no es un detalle:
+   con RLS cambia qué estadísticas ve el planificador.
+2. **Un `= ANY` de un elemento no es una igualdad para el planificador**, y el orden del índice compuesto se pierde. Sin partir el array, la
+   marca común habría seguido leyendo 71.
+3. **Hay una franja que estos índices no cubren**: varios valores, o un rango de ~0,2-1,5 % de las fichas. Ahí el planificador elige entre
+   dos caminos que leen cientos o unos pocos miles. No cambia con `random_page_cost` (probado a 1,1: planes idénticos), porque el modelo
+   supone el heap en caché para el índice de orden. Se dijo en la cabecera de la migración y en el diseño. Con un catálogo real de cientos
+   de fichas son decenas.
+4. **La siembra cambió**: 40 marcas con Zipf en vez de 20 uniformes. «toyota» como término común pasó de 2.237 a 7.358 coincidencias en las
+   secciones C y T. No es una regresión: la búsqueda no cambió, cambió la forma de los datos.
+
+**Verificado**: sobre `supabase db reset` limpio (CLI 2.109.1), `gen:types` y `gen:sql-snapshot` regenerados. `pnpm typecheck` y
+`pnpm run lint` en 0. `pnpm test`: 8.448 verdes, con `sql-parity`, `anon-grants` y `snapshot-freshness`; este último se mide sobre la base
+recién reseteada, porque después de un e2e queda rojo por el residuo conocido. Los tres specs pedidos (`catalogo-dealer`, `buscador-dealer`,
+`cotizacion-dealer-catalogo`, compilados, sin reintentos, `chromium` y `movil`): **117 verdes, 0 rojos, 0 omitidos (5,7 min)**. Los cuatro
+casos nuevos de `catalogo-dealer.spec.ts` son:
+
+- marca que encuentra una ficha fuera de la primera página, sin ningún `p_` nuevo en el pedido sin filtro;
+- marca + rango de año desde el panel;
+- el vacío con «Quitar filtros»;
+- recargar conserva los filtros, con una ubicación con coma, y abrir una ficha no vuelve a pedir la lista.
+
+Además se actualizó el del tipo vacío, que suma valores inválidos en la URL. La primera corrida tuvo 6 rojos, los tres casos que usan el
+panel en los dos proyectos: un helper del test buscaba el `<summary>` desde el panel y no desde el `<details>`. Se corrigió el helper, no el
+producto. No se corrió la suite e2e completa.

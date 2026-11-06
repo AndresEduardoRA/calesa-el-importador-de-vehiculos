@@ -354,13 +354,27 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked` (China y
   «No hay fichas archivadas» en ese filtro) **y sin resultados** («Ninguna ficha dealer coincide con …»: distinto a
   propósito) · 1–2 letras («Escribí al menos 3 letras», sin consultar) · error de carga con «Reintentar» · «Cargar más»
   que falla (reintenta sin perder lo ya cargado).
-- **Filtros**: el estado (Activas · Archivadas · Todas, el `p_status` de la RPC) y el **tipo** (Moto · Auto Gasolina · USA →
-  Chile · Híbrido / Eléctrico, selección única, `?tipo=`, el `p_type` de la RPC desde `20261105135000`). El tipo se resuelve **en
-  el servidor**, dentro de cada rama de la consulta por cursor (filtrarlo en el cliente sobre una lista ya paginada escondería
-  fichas sin avisar) y lo sostienen dos índices parciales por tipo; `asDealerType` valida el valor de la URL, `type` entra a la clave de
-  consulta de `useDealerVehicleList` (cambiar de tipo vuelve a la primera página) y `p_type` viaja sólo cuando hay tipo. Un tipo sin
-  fichas muestra «No hay fichas de tipo …» con «Quitar filtro». **No hay faceta de marca** (la de China lee las últimas 2000
-  filas, un corte silencioso; el buscador ya encuentra por marca).
+- **Filtros**: el estado (Activas · Archivadas · Todas, el `p_status` de la RPC), el **tipo** (Moto · Auto Gasolina · USA →
+  Chile · Híbrido / Eléctrico, selección única, `?tipo=`, el `p_type` desde `20261105135000`) y, desde D6 (`20261105138000`), los
+  **filtros de ficha**: marca y modelo (varios, `marca`/`modelo`), año (`anio_min`/`anio_max`), millas (`millas_min`/`millas_max`), precio
+  (`precio_min`/`precio_max`), «con precio nuevo / usado» (`con_precio=new|used`), dealer, ubicación y color (varios,
+  `dealer`/`ubicacion`/`color`).
+  - **Todos se resuelven en el servidor**, dentro de cada rama de la consulta por cursor (filtrarlos en el cliente sobre una lista ya
+    paginada escondería fichas sin avisar), y los sostienen pares de índices parciales (más los dos de expresión del precio).
+  - **Validación**: `asDealerType` valida el tipo; `parseDealerFilters` (`lib/catalog-filters.ts`) el resto. Lo inválido se descarta, un
+    rango invertido se da vuelta y un valor de texto queda sólo si es una opción.
+  - **La clave de consulta** de `useDealerVehicleList` incluye el tipo y los filtros (`dealerFiltersKey`, en un orden fijo): cambiar
+    cualquiera vuelve a la primera página, y un objeto nuevo con los mismos valores no vuelve a pedir. Sólo viajan los parámetros con valor
+    (`dealerFiltersToRpcArgs`).
+  - **Las opciones** de los de texto salen de `dealer_filter_facets()` (`queries/dealer-filter-options.ts`): los valores distintos de todas
+    las fichas, por saltos de índice, sin traer filas. Si falla, `console.error`, esos grupos no salen y esos filtros no se aplican.
+  - **Tal cual está escrito**: se filtra por igualdad exacta contra lo guardado, sin normalizar mayúsculas.
+  - **Una coma en un valor** («Houston, TX») viaja como `%2C` en el `value` de la opción (`encodeDealerFilterValue`), porque los multi van
+    en CSV.
+  - **El precio**: el rango mira cualquiera de los dos precios, o sólo el de «con precio» si se eligió uno (`dealerPriceMatches`).
+  - **El vacío**: con filtros y sin fichas dice «Ninguna ficha con esos filtros», con un solo **«Quitar filtros»** que borra todos menos el
+    estado y la búsqueda (`DEALER_CLEARABLE_FILTER_PARAMS`).
+  - Diseño y medición: `docs/catalogo-dealer.md` D6.
 - **La pestaña «Cotizaciones» del drawer (D4)** monta `CotizacionesTab` de `vehiculos` con `link = { column:
 'dealer_vehicle_id', id }` (`fetchQuotesByLink`): ordena como `/cotizaciones` (el orden que sostiene
   `quotes_dealer_vehicle_idx`) y **no parte una pareja 20/40 entre dos páginas** (`keepPairsTogether` sobre la ventana de

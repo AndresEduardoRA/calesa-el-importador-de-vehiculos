@@ -323,6 +323,48 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > **Rollback:** `ALTER TABLE public.dealer_vehicles ADD COLUMN dealer_price_usd numeric(14,2), ADD CONSTRAINT dealer_vehicles_price_chk CHECK (dealer_price_usd IS NULL OR dealer_price_usd > 0);` — vuelve vacía; los
 > precios viven en `dealer_price_new_usd`.
 
+> **⚠ Los filtros de ficha del catálogo dealer (2026-11-06, D6): una migración nueva, ENTRE `20261105137000` y `20261105140000`; no toca ninguna tabla ni política.**
+> `20261105138000_dealer_filtros_ficha.sql` — `search_dealer_vehicles` pasa de seis a **dieciocho** argumentos: los doce nuevos, al final y `DEFAULT NULL`, filtran por marca, modelo, dealer,
+> ubicación y color (`text[]`), año y millas (`integer`), precio (`numeric`) y «con precio nuevo / usado» (`p_price_condition`, `new | used`); un rango invertido, millas o precio negativos, una
+> condición inválida o un valor vacío dan `22023`. Con todo `NULL` el resultado y el plan son los de antes. Cambia la firma: `DROP FUNCTION` de la de seis + `CREATE`, con `REVOKE ALL … FROM PUBLIC` y
+> `FROM anon` con la firma completa y `GRANT EXECUTE … TO authenticated`. Crea `dealer_filter_facets()` (INVOKER, las opciones de los filtros de texto; mismos `REVOKE` y `GRANT`) y **16 índices** sobre
+> `dealer_vehicles` (pares parciales por columna y dos de expresión para el precio). Termina con un `ANALYZE public.dealer_vehicles`. Un solo `BEGIN … COMMIT`; **no se vuelve a correr** (el
+> `CREATE INDEX` y el `DROP FUNCTION` fallan la segunda vez).
+>
+> **Dónde va.** En el orden de su nombre, después de `20261105137000` y **antes** de `20261105140000`: el bloqueo y las lecturas **siguen siendo las dos últimas** de la tanda (ninguna lee esta RPC ni las
+> facetas; `dealer_vehicles` no tiene candado RESTRICTIVE). Producción no tiene nada de la tanda aplicado (una versión intermedia no obliga a `db push --include-all`; en una base local que ya aplicó
+> `20261105150000` sí, o `supabase db reset`). **Migración y código viajan juntos:** el código viejo contra la base nueva anda (seis argumentos); el nuevo contra la base vieja anda sin filtros, y con un
+> filtro de ficha la RPC responde `PGRST202` («No se pudieron cargar las fichas dealer») y el panel sale sin marca, modelo, dealer, ubicación ni color (las facetas fallan y la consola lo dice).
+>
+> **Pre-vuelo (sólo lectura, ANTES):**
+>
+> ```sql
+> select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace and proname in ('search_dealer_vehicles', 'dealer_filter_facets');
+> -- esperado: UNA fila, search_dealer_vehicles(text,text,timestamp with time zone,uuid,integer,text)
+> select count(*) from public.dealer_vehicles;
+> -- informativo: con cuántas fichas se crean los 16 índices (a 50.000, menos de un segundo; bloquean escrituras de la tabla mientras dura)
+> ```
+>
+> **Comprobación de sólo lectura, DESPUÉS de aplicarla:**
+>
+> ```sql
+> select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace and proname in ('search_dealer_vehicles', 'dealer_filter_facets') order by 1;
+> -- esperado: DOS filas, dealer_filter_facets() y search_dealer_vehicles(text,text,timestamp with time zone,uuid,integer,text,text[],text[],integer,integer,integer,integer,numeric,numeric,text,text[],text[],text[])
+> select has_function_privilege('anon', 'public.dealer_filter_facets()', 'execute') as anon_facetas,
+>        has_function_privilege('public', 'public.dealer_filter_facets()', 'execute') as public_facetas,
+>        has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text, text[], text[], integer, integer, integer, integer, numeric, numeric, text, text[], text[], text[])', 'execute') as anon_lista,
+>        has_function_privilege('authenticated', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text, text[], text[], integer, integer, integer, integer, numeric, numeric, text, text[], text[], text[])', 'execute') as authenticated_lista;
+> -- esperado: f, f, f, t
+> select count(*) from pg_indexes where schemaname = 'public' and tablename = 'dealer_vehicles'
+>  and indexname ~ '^idx_dealer_vehicles_(brand|model|dealer_name|dealer_location|color|year|mileage|price_new|price_used)(_|$)';
+> -- esperado: 16
+> ```
+>
+> **Rollback** (en una transacción; **primero el código**, o los filtros de la gente dan error): `DROP FUNCTION public.dealer_filter_facets();`, `DROP FUNCTION` de la de dieciocho, volver a crear la de
+> seis con el cuerpo de `20261105136000` (su `CREATE`, el `COMMENT`, los dos `REVOKE` y el `GRANT`) y `DROP INDEX` de los 16 (los nombres están en el pie de la cabecera de la migración).
+>
+> Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md) §11, D6.
+
 > **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas y va AL FINAL de toda la tanda; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
 > `20261105140000_bloqueo_api.sql` — un usuario con `profiles.is_blocked` deja de escribir y de leer por PostgREST y por Storage, salvo su propia fila de
 > `profiles` y el catálogo de venta (China, Oficina, dealer: ocho tablas y los buckets `catalog`, `catalog-files` y `office`). Crea `public.caller_is_blocked()`,

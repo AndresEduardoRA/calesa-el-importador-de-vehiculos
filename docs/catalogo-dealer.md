@@ -697,10 +697,12 @@ de C5 la anterior; si se escribiera sin comillas el test **no la vería y quedar
   (`catalogo-tabs.tsx:9-13`) y **`VEHICULOS_CHILDREN`** una entrada del menú (`lib/layout/nav.ts:84-86`).
 - Una rama `origen === 'dealer'` en `app/(dashboard)/vehiculos/page.tsx` (hoy `china` :84-117 y `oficina` :119-167): `FilterShell`
   con `storageKey="catalogo-dealer"` y el `NewDealerVehicleButton` sólo para dueño y admin. Filtros: **estado**
-  (Activas · Archivadas · Todas) y **tipo** (los cuatro, selección única; `?tipo=`, el `p_type` de la RPC desde `20261105135000`: se
-  resuelve en el servidor dentro de cada rama, nunca en el navegador sobre una página ya paginada). Un tipo sin fichas dice «No hay
-  fichas de tipo …» y ofrece «Quitar filtro». **Sin faceta de marca**: la de China lee las últimas 2000 filas (`catalog-filter-options.ts`), un
-  corte silencioso; el buscador ya encuentra por marca (`search_text`).
+  (Activas · Archivadas · Todas), **tipo** (los cuatro, selección única; `?tipo=`, el `p_type` de la RPC desde `20261105135000`) y, desde
+  D6 (`20261105138000`), **marca, modelo, año, millas, precio, «con precio nuevo / usado», dealer, ubicación y color**. Todos se resuelven
+  en el servidor dentro de cada rama, nunca en el navegador sobre una página ya paginada. Las opciones de los de texto salen de
+  `dealer_filter_facets()` (valores distintos por saltos de índice, de todas las fichas), no de «las últimas N filas» como la faceta de
+  China (`catalog-filter-options.ts`, un corte silencioso). Con filtros y sin fichas, el vacío dice «Ninguna ficha con esos filtros» y ofrece
+  **«Quitar filtros»** (todos menos el estado). Detalle en D6.
 - **Sin enlace «Papelera»** en este origen (`vehiculos/page.tsx:75-81` lo muestra en los tres de hoy): una ficha no va a la papelera.
 - **La lista se lee desde el navegador**, como la de China (`china-catalog-client.tsx`), con la **misma función** que usa el drawer del
   cotizador (`dealer-vehicles.client.ts` → `search_dealer_vehicles`): una sola forma de leer, una sola constante de tope. Los
@@ -796,6 +798,10 @@ Todo cumple `.claude/rules/escala.md`. Cómo, y qué se mide.
 | Lista de archivadas                                            | `idx_dealer_vehicles_archived_order … WHERE NOT is_active`                                                                                                                                                                                                                                       |
 | Búsqueda en activas / en archivadas (3 letras o más)           | `idx_dealer_vehicles_search_active` / `_archived`: GIN `gin_trgm_ops` **parciales**, sobre `search_text`                                                                                                                                                                                         |
 | Lista con tipo, sin término (`p_type`)                         | `idx_dealer_vehicles_type_active_order` / `_archived_order (vehicle_type, created_at DESC, id DESC) WHERE is_active / NOT is_active`: sin ellos un tipo **raro** recorre por el cursor las fichas de los demás (medido a 50.000: 5.043 descartadas por 12 devueltas, `DECISIONES.md` 2026-11-06) |
+| Lista con marca, modelo, dealer, ubicación o color (D6)        | `idx_dealer_vehicles_{brand,model,dealer_name,dealer_location,color}_{active,archived}_order (col, created_at DESC, id DESC)`, parciales: un valor lee ≈ lo que devuelve con cualquier frecuencia (un valor por igualdad: un `= ANY` de un elemento no usa el orden)                             |
+| Lista con año o millas (D6)                                    | `idx_dealer_vehicles_{year,mileage}_{active,archived} (col)`, parciales: un rango raro va por el índice + top-N; uno común, por el orden + filtro                                                                                                                                                |
+| Lista con precio (D6)                                          | `idx_dealer_vehicles_price_new` / `_price_used ((col)::double precision)`, de expresión y **no** parciales: con RLS el operador de `numeric` no usa estadísticas (no es leakproof) y las de la expresión de un índice parcial se ignoran                                                         |
+| Las opciones de los filtros de texto (`dealer_filter_facets`)  | los mismos cinco pares de texto, por saltos: lee tantas entradas como valores distintos hay                                                                                                                                                                                                      |
 | La portada de cada fila                                        | `idx_dealer_vehicle_images_vehicle (dealer_vehicle_id, sort_order)`, una vez por fila **que sale** (el outer del `UNION ALL`)                                                                                                                                                                    |
 | Una ficha por id (el drawer, `?dvid=`)                         | la clave primaria                                                                                                                                                                                                                                                                                |
 | Las cotizaciones de una ficha y el chequeo de la FK `RESTRICT` | `quotes_dealer_vehicle_idx`, parcial; sirve a los dos                                                                                                                                                                                                                                            |
@@ -873,10 +879,11 @@ matices en [`DECISIONES.md`](DECISIONES.md).
 (`CLAUDE.md`, «Imágenes subidas»). Tope de 12 por ficha (§2). El objeto se nombra por hash de contenido (`uploadImageByHash`): dos
 fichas pueden compartir un objeto y por eso el refcount cuenta.
 
-**Ninguna RPC nueva sin su `REVOKE … FROM anon` con firma completa.** Hay **una** (`search_dealer_vehicles(text, text, timestamptz, uuid,
-integer, text)`: desde `20261105135000` con `p_type`; la de cinco argumentos se soltó, con dos sobrecargas PostgREST no sabría cuál llamar) más las tres funciones de trigger (sin `EXECUTE` para `anon` y sin entrar a `verify:leaks` F10, que sólo marca las
-`SECURITY DEFINER`: las nuevas son `INVOKER`), y la entrada de la RPC en `MANIFEST_FUNCTIONS`. `anon-grants.test.ts` lo vigila sobre toda la
-carpeta de migraciones.
+**Ninguna RPC nueva sin su `REVOKE … FROM anon` con firma completa.** Hay **dos**: `search_dealer_vehicles` (desde `20261105138000` con
+dieciocho argumentos, `p_type` y los doce de los filtros de ficha; las de cinco y seis se soltaron, con dos sobrecargas PostgREST no sabría
+cuál llamar) y `dealer_filter_facets()` (D6), más las tres funciones de trigger (sin `EXECUTE` para `anon` y sin entrar a `verify:leaks`
+F10, que sólo marca las `SECURITY DEFINER`: las nuevas son `INVOKER`), y sus entradas en `MANIFEST_FUNCTIONS`. `anon-grants.test.ts` lo
+vigila sobre toda la carpeta de migraciones.
 
 ---
 
@@ -1188,6 +1195,104 @@ _Verificado_ (2026-11-06, sobre `supabase db reset` limpio con la CLI instalada;
 - las cinco specs tocadas: 131 verdes y 6 omitidos;
 - **la suite completa `pnpm test:e2e`: 628 verdes, 40 omitidos, 0 rojos (29,1 min)**, con `cotizacion-compra-directa` y
   `cotizaciones-dealer-fotos` adentro.
+
+Detalle en [`DECISIONES.md`](DECISIONES.md), 2026-11-06.
+
+### D6 · Filtros de ficha _(2026-11-06)_
+
+**Pedido** (el usuario, 2026-11-06): el panel de `/vehiculos?origen=dealer` filtra, además de Estado y Tipo, por los campos de la ficha:
+marca y modelo (varios), año, millas y precio (rangos), «con precio nuevo / con precio usado», dealer, ubicación y color (varios). Todo en
+el servidor, dentro de la lista por cursor. **Decidido por el usuario:** los valores de texto se filtran **tal cual están escritos** (sin
+normalizar mayúsculas ni columnas derivadas; las opciones sólo recortan espacios y descartan vacíos), y **sólo `/vehiculos`**: el drawer
+de elegir del cotizador y el buscador global no mandan los parámetros nuevos, y su resultado y su plan no cambian.
+
+**Decisiones:**
+
+1. **La RPC** (`20261105138000_dealer_filtros_ficha.sql`): los doce parámetros nuevos al final, todos `DEFAULT NULL` (`p_brands`,
+   `p_models`, `p_dealers`, `p_locations`, `p_colors` como `text[]`; `p_year_min/max` y `p_mileage_min/max` `integer`; `p_price_min/max`
+   `numeric`; `p_price_condition` `new | used`). `DROP` de la de seis + `CREATE`; las mismas dos ramas, `INVOKER`, `force_custom_plan`.
+   Guardas `22023`: un rango invertido, millas o precio negativos, una condición fuera de `new | used`, un valor vacío en un array. Con todo
+   `NULL` (o los arrays vacíos) el resultado **y el plan** son los de hoy (sección FN de la medición).
+   - **Un valor va por igualdad y varios por `= ANY`**: en Postgres 17 un `col = ANY('{x}')` de un elemento no usa el orden de un índice
+     `(col, created_at DESC, id DESC)` (medido con `EXPLAIN`: cae al índice de orden + filtro); la igualdad sí. Cada array se parte en
+     `DECLARE` (`v_brand` / `v_brands`).
+2. **Los índices**, sin uno por combinación (son nueve filtros combinables):
+   - **texto**: un par parcial `(col, created_at DESC, id DESC)` por columna. Un valor, común o raro, lee lo que devuelve;
+   - **año y millas**: un par parcial `(col)`. Un rango raro va por el índice + top-N; uno común, por el orden + filtro;
+   - **precio**: dos índices de **expresión** `((col)::double precision)`, **no** parciales. Con RLS (aunque la política sea `USING (true)`)
+     Postgres usa las estadísticas de una columna sólo con un operador _leakproof_, y los de `numeric` no lo son. Comparado como `numeric`, un
+     rango común leía 20.166 fichas por un BitmapOr (estimaba 1) y uno raro 8.462 por el orden (estimaba 16.272). Y el planificador ignora las
+     estadísticas de la expresión de un índice **parcial**: el primer intento con un par activas/archivadas volvió a estimar a ciegas. La RPC
+     compara el precio en `double precision`, que para `numeric(14,2)` da exactamente lo mismo (la sonda lo prueba con bordes y decimales);
+   - **el límite, medido y dicho**: con **varios valores** o con un **rango que cae en ~0,2–1,5 % de las fichas** ningún índice da el
+     orden. El planificador prefiere entonces el orden + filtro, porque supone el heap en caché, y lee hasta ~2.500 fichas a 50.000 (1,3 ms).
+     Un `random_page_cost` más bajo no lo cambia (medido).
+3. **El precio**: sin condición, el rango se cumple si **cualquiera** de los dos precios cae adentro («hay una forma de comprarlo en ese
+   rango»); con «con precio nuevo», sólo el nuevo y la ficha tiene que tenerlo; con «usado», lo mismo con el usado. Sin precio nunca entra
+   en un rango; los bordes entran. El rótulo del rango lo dice («Precio (nuevo o usado)» / «Precio nuevo» / «Precio usado»). Lo fija
+   `dealerPriceMatches` (`catalogo/lib/dealer-filters.ts`, con test) y la sonda corre los mismos 13 casos contra la RPC.
+4. **Las facetas**: `dealer_filter_facets()` (INVOKER), una fila con los valores distintos de cada columna de **todas** las fichas, por saltos
+   sobre los dos índices de texto. **No dependen del estado ni de los otros filtros**: toda opción existe en alguna ficha, una selección no
+   pierde su opción ni su chip al cambiar de estado, y la llamada no cambia con la URL. **Los modelos van todos** (con buscador), no acotados a
+   la marca: acotarlos pediría otro par de índices `(brand, model)`, facetas que dependen de la URL y modelos «huérfanos» al sacar una marca.
+   Marca + modelo es AND: Toyota + Civic da el vacío con «Quitar filtros». `getDealerFilterOptions` (`catalogo/queries/dealer-filter-options.ts`)
+   recorta, descarta vacíos, quita repetidos y ordena en español (`cleanFacetValues`); **no** junta mayúsculas.
+5. **Los params**: reusa `estado`, `tipo`, `marca`, `anio_min`, `anio_max`; nuevos `modelo`, `millas_min`, `millas_max`, `precio_min`,
+   `precio_max`, `con_precio` (`new | used`; **no** `condicion`, que en China es la condición del vehículo), `dealer`, `ubicacion`, `color`.
+   Los multi viajan en CSV y una ubicación lleva coma («Houston, TX»): el `value` de cada opción lleva la coma como `%2C` y el `%` como
+   `%25` (`encodeDealerFilterValue`), el `label` el texto tal cual.
+
+**Estados no felices:**
+
+- `parseDealerFilters` (`catalog-filters.ts`, con test) descarta lo inválido antes de la RPC: año entero 1900–2100, millas entero ≥ 0, precio
+  finito ≥ 0, `con_precio` de la lista; un valor de texto **sólo si es una opción** de las facetas. **Un rango invertido se da vuelta**
+  («2020 – 2015» es 2015–2020; la RPC igual lo rechazaría con `22023`).
+- **Facetas caídas**: `console.error`, el panel sale sin marca, modelo, dealer, ubicación ni color, y esos filtros **no se aplican** (sin
+  opción no hay chip: sería un filtro invisible). Nunca se toma por «no hay».
+- **Vacío con filtros** (cualquiera menos el estado, el tipo incluido): «Ninguna ficha con esos filtros», con una descripción por estado; con
+  búsqueda, «Sin resultados» + «… con los filtros puestos». **Un solo «Quitar filtros»** (reemplaza el «Quitar filtro» del tipo): borra todos
+  los params de filtro menos `estado` y `q` (`DEALER_CLEARABLE_FILTER_PARAMS`). El estado solo ya tiene su vacío sin botón.
+- 1–2 letras con filtros: igual que hoy (no consulta). Error de la RPC: igual que hoy («Reintentar»).
+
+**La lista**: `useDealerVehicleList` y `fetchDealerVehiclesPage` ganan `filters` opcional. La clave de la consulta incluye los filtros como
+texto en un orden fijo (`dealerFiltersKey`): cambiar cualquiera vuelve a la primera página, y un objeto **nuevo con los mismos valores**
+(cada render del servidor baja uno, p. ej. al abrir el drawer con `?dvid=`) no vuelve a pedir ni pierde lo cargado con «Cargar más». Sólo
+viajan los parámetros con valor (`dealerFiltersToRpcArgs`): sin filtros el pedido es el de siempre. Se sigue pidiendo 12 + 1, sin `count`.
+
+**La red** (`test/sql-parity`):
+
+- la sonda siembra valores propios: tres raras (una archivada con un color que sólo tiene ella), la más vieja de todas con una marca y un
+  color propios, y las ocho fichas de la paridad del precio;
+- pagina **entero** cada uno de 36 filtros (solos, varios, combinados con tipo, estado y búsqueda) y lo compara con el conteo de la tabla. Los
+  conteos de la siembra se calculan aparte en el test, desde la misma fórmula;
+- prueba las guardas, `anon` (42501), el bloqueado (lee), las facetas (los `DISTINCT` de la tabla, la más vieja, la sólo archivada, la coma)
+  y los 16 índices;
+- `dealer-catalog.sql-parity.test.ts` además lee el cuerpo: cada predicado en las cuatro consultas después del tipo, el reparto un valor / varios,
+  el precio en `double precision`, y un diff del cuerpo contra `20261105136000` (sólo cambia la línea del sexto argumento, que ahora sigue con
+  una coma).
+
+**La medición** (`scripts/medicion-catalogo-dealer.sql`, secciones FN, FI, FC, FS, FB, FA, FF, FR, FM, FG, FX; 50.000 fichas con una
+siembra nueva: 40 marcas con Zipf, de 3 a 12 modelos por marca, ~300 dealers, 61 ubicaciones, 14 colores, años, millas y precios con cola,
+nulos en cada columna, y valores raros y «sólo de las tres más viejas»), **antes** (sin la migración) y **después**, como `authenticated`:
+
+- una marca de 3 fichas: de un **Seq Scan de 50.000** a **3 leídas** (18 buffers);
+- un modelo, un dealer o un color raros: de **44.940** (o un Seq Scan) a **3**;
+- millas raras: de 5.960 a 124; un precio raro: de 4.769 a 104;
+- una marca común en una página profunda: de 94 a 12;
+- la lista sin filtros: el mismo plan, 12 leídas y 63 buffers;
+- las facetas: 1.419 entradas leídas para 713 valores, 11 KB; la forma de China perdía la marca y el color de las fichas más viejas. Los
+  números finos están en `DECISIONES.md`.
+
+**Lo que no se tocó**: el drawer del cotizador y el buscador global (no pasan filtros); la búsqueda por término; las columnas (nada derivado).
+
+**Observación**, sin normalizar como se pidió: las facetas muestran por separado valores que sólo difieren en mayúsculas («TOYOTA» /
+«Toyota»). Y el importador (`dealer-import.ts`, `cleanText`) colapsa los espacios internos, mientras que el modal sólo recorta los costados:
+«Mercedes Benz» y «Mercedes Benz» pueden convivir.
+
+_Verificado_ (2026-11-06, sobre `supabase db reset` limpio; `gen:types` y `gen:sql-snapshot` regenerados; los seis tests de posición, +1):
+
+- `pnpm typecheck` y `pnpm run lint` en 0, y `pnpm test` con 8.448 verdes;
+- los tres specs (`catalogo-dealer`, `buscador-dealer`, `cotizacion-dealer-catalogo`), `chromium` y `movil`: 117 verdes y 0 rojos.
 
 Detalle en [`DECISIONES.md`](DECISIONES.md), 2026-11-06.
 
