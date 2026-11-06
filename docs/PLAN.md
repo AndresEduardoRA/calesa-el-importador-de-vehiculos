@@ -1298,6 +1298,12 @@ Se quitó la prop de `LeadQuickDrawerBody` y `VehicleQuickDrawerBody` y de sus d
 (cotizador de cliente y de vehículo, `LogisticsLeadView`, `VehicleRelationsTab`), y sin quitarlos no tipaba. Con ellos cayó también la cadena
 `onCloseDrawer` de la sección Relaciones de logística (su NOOP en `vehicle-relations-section.tsx`) y la mención en `logistica/README.md`.
 
+**Cobertura cerrada y un bug anterior arreglado (2026-11-06).** Las cinco vistas que quedaron sin e2e ya las recorre `e2e/drawers-rapidos-cierre.spec.ts`
+(chromium y movil), en [`8ec64229`](https://github.com/AndresAlpiri/cli-ip/commit/8ec642291bed9f868548f91c60796d03b89f3ebe). Dio igual con el código de antes
+de `abb592c9` y con el de después, salvo un bug que ya existía: cerrar el cajón Relaciones con una sub-vista abierta dejaba `?rel=` en la URL y al
+reabrir caía en ella. Arreglado en [`179c5ab2`](https://github.com/AndresAlpiri/cli-ip/commit/179c5ab26bb1009c33ff54e9d125c7bf9042ba97): `rel` se suelta con `replace`
+al pasar el cajón a cerrado.
+
 ## `filtros` — `useFilterMemory` restaura `estado=all` al entrar a `?dvid=` y encola el clic detrás de esa navegación
 
 `useFilterMemory` (`src/components/ui/filters/use-filter-memory.ts`) restaura la última selección cuando la URL de entrada no trae filtros
