@@ -321,25 +321,32 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > Detalle, la comparación de las tres formas y la medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-05.
 
 > **⚠ Las lecturas DEFINER de un bloqueado y el cierre de sesiones (2026-11-05): una migración nueva, DESPUÉS de `20261105140000`, que no bloquea ninguna tabla.**
-> `20261105150000_bloqueo_api_lecturas.sql` — redefine **14 funciones** `SECURITY DEFINER` con `CREATE OR REPLACE` (mismo cuerpo, firma, `search_path`, volatilidad y ACL; `diff` de
+> `20261105150000_bloqueo_api_lecturas.sql` — redefine **14 funciones** `SECURITY DEFINER`; las **trece de lectura** con `CREATE OR REPLACE` (mismo cuerpo, firma, `search_path`, volatilidad y ACL; `diff` de
 > `pg_get_functiondef`: sólo las líneas de la guarda): las **trece de lectura** (`get_lead_phone`, `get_lead_phones`, `get_vehicle_margin`, `get_vehicle_estimate`,
 > `vehicle_reservation_summary`, `vehicle_waits`, `vehicle_wait_status`, `china_unit_waits`, `china_unit_wait_status`, `_vehicle_customs_fact`, `_vehicle_parts_wait`,
 > `_vehicle_bodywork_fact`, `storage_object_refcount`) devuelven NULL, `false` o cero filas a un bloqueado (nunca levantan: `leads_safe` llama a `get_lead_phone` por fila) y lo de
-> siempre a un activo; y **`set_user_blocked(…, true)` borra las `auth.sessions` del usuario** (el refresh token cae por CASCADE). No hay ban en Auth: el bloqueado vuelve a entrar y ve
-> `/bloqueado`; desbloquear no toca sesiones; el JWT que ya tenga vale hasta su vencimiento (3600 s), con la API cerrada por los candados. Un solo `BEGIN … COMMIT`, **idempotente**, sin
+> siempre a un activo; y **`set_user_blocked(…, true)` borra las `auth.sessions` del usuario** (el refresh token cae por CASCADE) **sin que el bloqueo dependa de eso**: la marca de `is_blocked` se aplica siempre y el
+> borrado va en su propio bloque; si falla (falta de permiso de `postgres` sobre `auth.sessions`, u otro error de `auth`), la persona queda bloqueada igual, la función **devuelve `false`** y la pantalla de Equipo le avisa al
+> dueño que las sesiones siguen abiertas. Por eso `set_user_blocked` pasa de `void` a `boolean`: `DROP FUNCTION IF EXISTS` + `CREATE FUNCTION` (con `REVOKE … FROM PUBLIC` y `FROM anon`: una función NUEVA nace con EXECUTE para PUBLIC). No hay ban en
+> Auth: el bloqueado vuelve a entrar y ve `/bloqueado`; desbloquear no toca sesiones; el JWT que ya tenga vale hasta su vencimiento (3600 s), con la API cerrada por los candados. Un solo `BEGIN … COMMIT`, **idempotente**, sin
 > `lock_timeout` (no toma locks de tabla). Una dependencia dura: **llama a `caller_is_blocked()`**, así que va después de `20261105140000`.
 >
-> **Pre-vuelo (sólo lectura, ANTES; los dos primeros son OBLIGATORIOS).**
+> **Pre-vuelo (sólo lectura, ANTES; el primero es INFORMATIVO: dice qué caso es, no impide aplicar).**
 >
 > ```sql
-> -- 1. ¿puede el dueño de set_user_blocked borrar sesiones? (no se pudo comprobar en Supabase alojado: en local es true/true/true/postgres)
+> -- 1. INFORMATIVO: ¿puede el dueño de set_user_blocked borrar sesiones? (no se pudo comprobar en Supabase alojado: en local es true/true/true/postgres)
 > select has_table_privilege('postgres', 'auth.sessions', 'DELETE') as borra_sesiones,
 >        has_table_privilege('postgres', 'auth.refresh_tokens', 'DELETE') as borra_refresh_tokens,
 >        (select rolbypassrls from pg_roles where rolname = 'postgres') as postgres_salta_rls,
 >        (select pg_get_userbyid(proowner) from pg_proc where oid = 'public.set_user_blocked(uuid, boolean, text)'::regprocedure) as dueño_de_la_funcion;
-> -- esperado: true | true | true | postgres. Si algún valor da false o el dueño no es postgres, NO sigas con esta migración: sin el permiso,
-> -- `set_user_blocked(…, true)` fallaría ENTERO con 42501 y no se podría bloquear a nadie. El plan B es cerrar las sesiones con la API admin de
-> -- GoTrue desde `setUserBlocked` (`src/features/configuracion/actions/equipo-actions.ts:84`), no esta migración.
+> -- Qué pasa en cada caso (la migración se aplica en los dos; el BLOQUEO no depende de esto):
+> --   true | true | true | postgres  → bloquear bloquea y cierra las sesiones: `set_user_blocked` devuelve true. Es lo medido en local.
+> --   borra_sesiones = false (o `postgres_salta_rls` = false, o el dueño no es postgres) → bloquear BLOQUEA IGUAL (la API queda cerrada por los
+> --     candados), pero NO cierra las sesiones: la función devuelve false, anota `sessions_closed: false` en `audit_logs` y la pantalla de Equipo
+> --     avisa al dueño que las sesiones siguen abiertas y pueden renovarse (el JWT vence en 1 hora, pero el refresh token sigue
+> --     sirviendo para sacar JWT nuevos, que los candados dejan sin datos). No hay endpoint admin de GoTrue que las cierre por id sin banear: el
+> --     camino es ese aviso. Si querés cerrarlas igual: darle el permiso desde el panel (`grant delete on auth.sessions to postgres;` como
+> --     `supabase_admin`) y volver a bloquear, o banear a mano desde el panel de Auth (pierde la pantalla `/bloqueado`).
 > -- 2. las catorce con el cuerpo que la migración copia (si no coincide, producción tiene otro cuerpo: no sigas, la migración lo pisaría):
 > select proname, md5(prosrc) from pg_proc
 >  where pronamespace = 'public'::regnamespace and proname in ('get_lead_phone', 'get_lead_phones', 'get_vehicle_margin', 'get_vehicle_estimate', 'vehicle_reservation_summary', 'vehicle_waits', 'vehicle_wait_status', 'china_unit_waits', 'china_unit_wait_status', '_vehicle_customs_fact', '_vehicle_parts_wait', '_vehicle_bodywork_fact', 'storage_object_refcount', 'set_user_blocked')
@@ -376,13 +383,22 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > --   get_lead_phones                eebf796d52c20523df248b9c77a9e794
 > --   get_vehicle_estimate           3ffa2bfe4b6a2197a8ab6c8b6739bb9f
 > --   get_vehicle_margin             b85c0b7c854986368d21185f4bceee83
-> --   set_user_blocked               a9d0e3301bc56b817536e5b9fe10d013
+> --   set_user_blocked               c97ba0c9eac31725aeee8c4e0bca82dd
 > --   storage_object_refcount        198b3b913a6dc56fd86cc0f157fac935
 > --   vehicle_reservation_summary    a47eaa6d7f56f11decd2342baa15da15
 > --   vehicle_wait_status            07903a6def8582fc121c7077b8c34cd0
 > --   vehicle_waits                  51289f2c244361925a34646e0f7c4698
 > select count(*) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'caller_is_blocked' and proname <> 'caller_is_blocked';
 > -- esperado ANTES: 0   ·   DESPUÉS: 13
+> -- anon NO ejecuta ninguna (las guardas dejan pasar sin auth.uid(), y anon no tiene): incluye set_user_blocked, que nace NUEVA con EXECUTE para PUBLIC
+> -- y la migración se lo quita.
+> select p.proname from pg_proc p
+>  where p.pronamespace = 'public'::regnamespace
+>    and p.proname in ('get_lead_phone', 'get_lead_phones', 'get_vehicle_margin', 'get_vehicle_estimate', 'vehicle_reservation_summary', 'vehicle_waits', 'vehicle_wait_status', 'china_unit_waits', 'china_unit_wait_status', '_vehicle_customs_fact', '_vehicle_parts_wait', '_vehicle_bodywork_fact', 'storage_object_refcount', 'set_user_blocked', 'caller_is_blocked')
+>    and has_function_privilege('anon', p.oid, 'EXECUTE');
+> -- esperado ANTES y DESPUÉS: 0 filas
+> select proacl from pg_proc where oid = 'public.set_user_blocked(uuid, boolean, text)'::regprocedure;
+> -- esperado DESPUÉS: {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres} (sin «=X/postgres», que es PUBLIC)
 > ```
 >
 > **Qué mirar después.** Con una sesión de un activo, la lista de leads y la ficha (`/leads`, `/leads/<id>`, el teléfono completo en los suyos), la cadena de Logística y la ficha de un
@@ -392,7 +408,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 where user_id = '<id>'` pasa de ≥ 1 a 0, y el usuario puede volver a iniciar sesión y ve `/bloqueado`.
 >
 > **Rollback.** Los 14 `CREATE OR REPLACE` sin la guarda (cada función está entera en la migración: quitar la línea `IF auth.uid() IS NOT NULL AND public.caller_is_blocked() …` o el
-> `AND (auth.uid() IS NULL OR …)`; `vehicle_reservation_summary` vuelve a su `select jsonb_build_object(…) from … where …`; `set_user_blocked` sin el `if p_blocked then delete from auth.sessions … end if;`).
+> `AND (auth.uid() IS NULL OR …)`; `vehicle_reservation_summary` vuelve a su `select jsonb_build_object(…) from … where …`; `set_user_blocked` vuelve a `void` con `DROP FUNCTION public.set_user_blocked(uuid, boolean, text)` y su `CREATE FUNCTION` de antes —sin el `if p_blocked then begin delete from auth.sessions … end if;`—, más `REVOKE ALL … FROM PUBLIC` y `FROM anon`; la acción `setUserBlocked` del código nuevo lee un `boolean`, con `void` el aviso simplemente no aparece).
 > Los `md5` de ANTES de arriba son los de ese estado. Para un activo la guarda es transparente: se puede dejar. **Va ANTES del rollback de `20261105140000`**, no después.
 >
 > Detalle, la medición y qué no se cerró: [`DECISIONES.md`](DECISIONES.md), 2026-11-05 («Bloquear cierra las sesiones…»); `PLAN.md`.

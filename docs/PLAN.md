@@ -108,7 +108,9 @@ escriben sin llamar a `assert_not_blocked()` (se saltan la RLS) y **171** de lec
   cotización activa. Anterior a este trabajo; `20261105150000` sólo le sumó la guarda del bloqueo. Acotarla (`can_access_vehicle_logistics`) cambia a los activos.
 - **Bloquear cierra las sesiones, pero el JWT que ya tenga vale hasta su vencimiento** (`jwt_expiry`, 3600 s): `set_user_blocked(…, true)` borra `auth.sessions` (el refresh
   token cae por CASCADE) y el bloqueado no saca otro; con el que tiene, los candados le dan cero filas. Un ban de Auth lo cerraría del todo, pero perdería la pantalla `/bloqueado`
-  (decisión del dueño, 2026-11-05).
+  (decisión del dueño, 2026-11-05). **Si en Supabase alojado a `postgres` le falta el DELETE sobre `auth.sessions`** el bloqueo
+  se aplica igual (el borrado va en su propio bloque), `set_user_blocked` devuelve `false` y la pantalla de Equipo avisa al dueño que las sesiones siguen abiertas: GoTrue no tiene un
+  endpoint admin que las cierre por id sin banear (`auth.admin.signOut` pide el JWT del usuario), así que no hay otro cierre; la consulta de la guía de despliegue dice cuál de los dos casos es.
 - **`leads_safe` evalúa `get_lead_phone` por fila y la guarda suma ~17 µs por fila**: medido a 50.000 leads, la lista (50 filas) y el contador no cambian (×1,03 y ×1,07), pero
   proyectar el teléfono de TODO el ámbito pasa de 1,75 s a 2,62 s (dueño) y de 1,67 s a 2,09 s (asesor). Ninguna pantalla lo hace (todas paginan en 50), así que se aceptó. Lo
   evitaría calcular el teléfono en la vista con un `CASE` sobre `phone_visible` en vez de llamar a la función por fila: cambia la vista y su orden de columnas.
