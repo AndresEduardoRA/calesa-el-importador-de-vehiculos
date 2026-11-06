@@ -85,11 +85,14 @@
 > cuerpo de `20261007120000`; `ALTER TABLE public.app_settings ADD COLUMN registration_open boolean DEFAULT true NOT NULL` (y `UPDATE … SET registration_open = false`); recrear `get_registration_open()` con su cuerpo, sus `REVOKE` y el `GRANT … TO anon, authenticated, service_role`;
 > y por último `DROP FUNCTION` de las seis funciones nuevas y `DROP TABLE public.team_invitations`. Los cuatro valores de `log_action` se quedan (un valor de enum no se borra y no estorba).
 >
+> **Recuperar la contraseña (parte 4b de `auth`, 2026-11-06): sin migraciones.** Es sólo código y la plantilla `supabase/templates/recuperacion.html`; no hay nada que correr en la base. Lo que falta en producción son tres cosas del panel, abajo: la _Redirect URL_ nueva (punto 2), la plantilla
+> «Reset password» (punto 9) y tener presente el tope de correos (punto 10). Sin la plantilla, «¿Olvidaste tu contraseña?» manda el correo por defecto de Supabase, **en inglés y con un enlace que no llega a la pantalla nueva**.
+>
 > **Pendientes tuyos en el panel de Supabase (producción) — el repo no los puede hacer ni verificar.** Sin ellos el código sigue sirviendo, pero **las invitaciones no llegan** o llegan con un enlace que no entra:
 >
 > 1. **Authentication › Sign In / Providers › «Allow new users to sign up» → apagado.** No toques el proveedor _Email_: sólo ese interruptor. Cierra el alta pública y la de Google (`signup_disabled`); la invitación sigue andando.
-> 2. **Authentication › URL Configuration.** _Site URL_ = el dominio del panel (`https://<panel>`). _Redirect URLs_, **exactas y sin comodines**: `https://<panel>/auth/invitacion` y `https://<panel>/auth/callback`. Si falta la primera, el correo llega con un enlace a la raíz (que la
->    app reenvía a `/auth/invitacion`, pero conviene tenerla).
+> 2. **Authentication › URL Configuration.** _Site URL_ = el dominio del panel (`https://<panel>`). _Redirect URLs_, **exactas y sin comodines**: `https://<panel>/auth/invitacion`, `https://<panel>/auth/restablecer` (la pantalla de contraseña nueva, parte 4b) y `https://<panel>/auth/callback`. Si falta la primera o la segunda, el correo llega con un enlace a la raíz (que la
+>    app reenvía a `/auth/invitacion` o a `/auth/restablecer`, pero conviene tenerlas).
 > 3. **SMTP propio** (Authentication › SMTP Settings). El correo por defecto de Supabase **sólo escribe a miembros del equipo del proyecto** y a 2 mensajes por hora: una invitación a un correo cualquiera falla con «Email address not authorized». Con SMTP propio, el límite
 >    inicial es 30 por hora (Authentication › Rate Limits › emails sent per hour: súbelo si invitás en tandas). Remitente: el de la empresa.
 > 4. **Authentication › Email Templates › «Invite user».** Asunto: `Te invitaron al panel de El Importador de Vehículos`. Cuerpo: el contenido de `supabase/templates/invitacion.html` (copiado tal cual: el enlace es `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=invite`, **no** `{{ .ConfirmationURL }}`).
@@ -99,8 +102,14 @@
 select 'x@y.com', id from public.roles where "key" = 'owner';`) y después creá el usuario **ya confirmado** (_Auto Confirm User_): el perfil nace en el acto.
 > 8. **Google, a mano (no se automatiza).** Con una cuenta de Google que **nadie invitó**: «Continuar con Google» vuelve a `/auth/login` con «Ese correo no tiene acceso al panel…» y `select count(*) from auth.users where email = '<esa cuenta>'` da 0. Con una cuenta **invitada** (invitá tu
 >    segunda cuenta): «Continuar con Google» entra con el rol elegido, sin pasar por el correo.
+> 9. **Authentication › Email Templates › «Reset password»** (parte 4b). Asunto: `Restablece tu contraseña del panel de El Importador de Vehículos`. Cuerpo: el contenido de `supabase/templates/recuperacion.html` (copiado tal cual: el enlace es
+>    `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`, **no** `{{ .ConfirmationURL }}`: así el GET sólo muestra el formulario y un escáner de correo no gasta el enlace, y se puede abrir desde otro dispositivo).
+> 10. **El tope de correos por hora es uno solo**: «¿Olvidaste tu contraseña?» lo comparte con las invitaciones (punto 3). La pantalla pública **no muestra** los errores de límite —sería una forma de averiguar qué correos tienen cuenta— y dice lo mismo para cualquier correo: si alguien cuenta que
+>     «no me llegó», mirá _Authentication › Logs_ y _Rate Limits_ antes de dudar del código. La pantalla ya espera 60 s entre pedidos.
+> 11. **Recuperar, a mano (el SMTP real no se automatiza).** Pedí «¿Olvidaste tu contraseña?» con (a) tu correo, (b) uno que no existe: la **misma** respuesta y sólo (a) recibe el correo, en español. Abrí el enlace **desde otro dispositivo**, elegí una contraseña nueva y entrá; el enlace de nuevo
+>     dice «ya no sirve» y ofrece «Pedir otro enlace». Cambiala también desde _Perfil › Contraseña_ y comprobá que una sesión abierta en otro navegador queda cerrada.
 >
-> Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · [`features/auth/README.md`](../src/features/auth/README.md).
+> Detalle: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · [`features/auth/README.md`](../src/features/auth/README.md) · [`features/perfil/README.md`](../src/features/perfil/README.md).
 
 > **⚠ La pareja 20/40 Tn de Compra dealer USA (2026-11-04): una migración nueva, ANTES del código y DESPUÉS de las de Compra dealer USA.**
 > `20261104120000_dealer_pareja.sql` — `quotes.dealer_pair_id` y `quotes.dealer_destination` con sus dos CHECK, el índice único
@@ -1673,7 +1682,8 @@ tiene que verse; si algo no se ve así, es lo primero que hay que mirar de la se
    repuestos en curso muestra un **bloqueo** que nombra los repuestos y **no** ofrece confirmar.
 6. **`/actividad` abre.** Las filas nuevas (cambios de fase de repuestos, cotizaciones aceptadas…) tienen su etiqueta.
 7. **El sitio público y el login** (no son de esta tanda, pero comparten la base y esta tanda cierra permisos de `anon`):
-   `/auth/login` carga, muestra el acceso y la nota «El acceso al panel es sólo por invitación» (ya no hay registro, ni interruptor de
+   `/auth/login` carga, muestra el acceso, el enlace «¿Olvidaste tu contraseña?» (abre `/auth/recuperar`, que dice «Si el correo está registrado…»
+   para cualquier correo) y la nota «El acceso al panel es sólo por invitación» (ya no hay registro, ni interruptor de
    «registro abierto», ni `get_registration_open`), y el sitio público (`elimportador-web`) muestra su catálogo. **No** envíes el formulario de
    contacto real.
 8. **Cuánto tarda en abrir un proyecto de repuestos.** Desde esta tanda, `/repuestos/proyectos/<id>` espera sus cotizaciones y sus

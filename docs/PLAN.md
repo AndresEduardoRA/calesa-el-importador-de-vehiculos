@@ -51,20 +51,27 @@ invitación consigue cuenta, ni por formulario ni por Google. Diseño y porqués
 - **Pendiente al desplegar**: [`despliegue-repuestos.md`](despliegue-repuestos.md), el blockquote «Alta sólo por invitación» (dos migraciones y la
   lista de pendientes del dueño en el panel de Supabase).
 
-## `auth` — (4b) recuperar la contraseña y cambiarla desde el perfil · **registrada el 2026-11-06, sin empezar**
+## `auth` — (4b) recuperar la contraseña y cambiarla desde el perfil · **hecha el 2026-11-06 (falta la lista de pendientes de producción en el panel de Supabase)**
 
-Lo que la (4a) dejó fuera a propósito:
+«¿Olvidaste tu contraseña?» en el login y la tarjeta «Contraseña» en `/perfil`. Sirve también al que la olvidó y al que **nunca tuvo una**
+(quien sólo entra con Google, o el invitado que cerró la pestaña antes de guardarla: el hueco que dejó la 4a). **Sin migración**: es Auth más una
+lectura de `profiles`. Diseño y porqués: [`DECISIONES.md`](DECISIONES.md#2026-11-06--recuperar-y-cambiar-la-contraseña-el-enlace-por-token_hash-una-respuesta-idéntica-para-todos-y-las-otras-sesiones-se-cierran).
 
-- **recuperar la contraseña** desde el login («Olvidé mi contraseña»): `resetPasswordForEmail`, la plantilla `recovery` en español
-  (`[auth.email.template.recovery]`), una página como `/auth/invitacion` que verifique `type=recovery` con `token_hash` (el GET no
-  gasta el token) y los mismos mensajes de enlace vencido. El enlace vence con el mismo `otp_expiry` (1 hora).
-- **cambiarla desde el perfil** (`features/perfil`): `updateUser({ password })` con la contraseña actual (o reautenticación), con las
-  reglas de `lib/password-rules.ts`.
-- **cerrar el hueco de la invitación**: quien cierra la pestaña tras verificar el enlace y antes de guardar la contraseña queda aceptado
-  sin contraseña y hoy sólo entra con Google; el «recuperar» lo resuelve.
-- `_accept_team_invitation` ya sale sin hacer nada si el usuario tiene perfil, así que el `UPDATE OF email_confirmed_at` de un
-  recuperar no interfiere. El candado de auth de supabase-js (`docs/diagnostico-candado-auth.md`) aplica a cualquier pantalla nueva
-  que lea la sesión.
+- **El enlace** es el mismo patrón que el de la invitación (`{{ .RedirectTo }}?token_hash=…&type=recovery`, plantilla en español
+  `supabase/templates/recuperacion.html`): la pantalla `/auth/restablecer` verifica al enviar, no al abrir, y el enlace vencido o usado ofrece
+  «Pedir otro enlace». Se comparte con la invitación la máquina de estados (`SetPasswordForm`), las actions (`verifyLinkAndSetPassword`), los campos
+  y el «enlace muerto».
+- **Una respuesta idéntica para todos** en `/auth/recuperar`: el correo sólo sale si hay un perfil (no a inexistentes, invitaciones pendientes ni
+  revocadas), el envío corre en `after()` y todo error de Auth se traga. La espera entre pedidos es una cuenta atrás en el botón (60 s).
+- **Cambiar desde `/perfil`** pide la contraseña actual (cliente sin sesión, `createEphemeralClient`); quien nunca tuvo una pide un enlace por correo desde la misma tarjeta.
+- **Sesiones**: cambiar o restablecer cierra las demás (`signOut({ scope: 'others' })`); «Cerrar sesión» sigue siendo global.
+- **Verificado**: `pnpm lint` / `typecheck` / `build` en 0/0 y `pnpm test` con 8.403 verdes; `e2e/auth-recuperar.spec.ts` (10 casos × `chromium` y `movil`, 20 verdes); la suite
+  e2e completa: **659 verdes, 42 omitidos y 1 rojo** (`documentos-vencidos.spec.ts:99`, de logística: un tiempo agotado esperando el calendario del cajón de Documentos; ajeno a esta tanda,
+  verde al repetirlo solo, causa **sin establecer**; detalle en DECISIONES).
+- **Sin cubrir por automatización**: el SMTP de producción y el tope de correos por hora del Supabase alojado (lo comparten las invitaciones).
+- **Pendiente al desplegar**: [`despliegue-repuestos.md`](despliegue-repuestos.md), el blockquote «Alta sólo por invitación» (puntos 2, 9, 10 y 11: la _Redirect URL_
+  de `/auth/restablecer`, la plantilla «Reset password» y la comprobación a mano). **Sin migraciones nuevas.**
+- **Propuestos para después**: el aviso por correo de «tu contraseña cambió» (`[auth.email.notification.password_changed]`) y una fila en `audit_logs` por cambio.
 
 ## `catalogo` + `cotizaciones` — el catálogo de vehículos de Compra dealer USA ([catalogo-dealer.md](catalogo-dealer.md)) · **diseño del 2026-11-04, preguntas respondidas; D1, D2 y D3 hechas el 2026-11-04 y D4 el 2026-11-05: tanda cerrada; D5 (precio nuevo y usado) el 2026-11-06**
 

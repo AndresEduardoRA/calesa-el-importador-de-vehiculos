@@ -5,7 +5,8 @@
 Infraestructura de autenticación/autorización base: quién es el usuario
 actual, si está bloqueado, qué **permisos** tiene y qué **roles** ocupa.
 Desde el 2026-11-06 también el **alta por invitación**: el panel no tiene
-registro público ([abajo](#alta-sólo-por-invitación)).
+registro público ([abajo](#alta-sólo-por-invitación)), y la **recuperación de la
+contraseña** desde el login ([abajo](#recuperar-la-contraseña)).
 Es la feature más consumida de todo el proyecto — prácticamente cada página y
 cada `actions.ts` de `src/app/(dashboard)/**` empieza con
 `requireProfile()`/`requireRole()`.
@@ -18,19 +19,36 @@ Desde la **Fase 3 del RBAC** (`docs/rbac/00-diseno-rbac.md`) es además **la
 ```
 auth/
 ├── actions/
-│   └── accept-invitation.ts      # 'use server': acceptInvitation, finishInvitationPassword
+│   ├── accept-invitation.ts      # 'use server': acceptInvitation, finishInvitationPassword
+│   ├── request-recovery.ts       # 'use server': requestPasswordRecovery (pedir el enlace; respuesta idéntica para todos)
+│   └── reset-password.ts         # 'use server': resetPassword, finishPasswordReset
+├── queries/
+│   └── login-account.ts          # profileExistsByEmail (server-only): ¿hay perfil con ese correo?
+├── hooks/
+│   ├── use-mounted.ts            # el botón espera a la hidratación
+│   └── use-cooldown.ts           # cuenta atrás en sessionStorage (los 60 s entre pedidos)
 ├── lib/
 │   ├── auth.ts                   # getCurrentProfile, requireProfile, requireRole
 │   ├── permissions.ts            # getEffectivePermissions — LA puerta de permisos
 │   ├── roles.ts                  # getRoleContext, getDisplayRole
 │   ├── role-subjects.ts          # getRoleSubjects — «qué roles tengo», real + perspectiva
 │   ├── password-rules.ts         # reglas de contraseña (espejo de config.toml) y vencimiento del enlace
-│   ├── invitation.ts             # estado de la página de invitación y mensajes (puro)
+│   ├── invitation.ts             # estado de las pantallas de enlace (invite/recovery) y mensajes (puro)
+│   ├── recovery.ts               # rutas, textos, correo normalizado y espera de «¿Olvidaste tu contraseña?» (puro)
+│   ├── verify-link-and-set-password.ts # validar → verifyOtp → updateUser → signOut(others); lo comparten invitación y restablecer
+│   ├── send-recovery-email.ts    # resetPasswordForEmail con el cliente efímero
 │   └── login-errors.ts           # mensajes del login y del callback de OAuth (puro)
 └── components/
-    ├── panel-form.tsx            # AdvisorLoginForm: único formulario de login
+    ├── panel-form.tsx            # AdvisorLoginForm: único formulario de login (con «¿Olvidaste tu contraseña?»)
+    ├── auth-card-shell.tsx       # el cascarón de las pantallas públicas de auth (logo, tema, tarjeta)
+    ├── set-password-form.tsx     # la máquina de estados «contraseña con un enlace del correo» (invitación y restablecer)
     ├── accept-invitation-form.tsx# «Elige tu contraseña» / «Repítela»
-    └── invitation-link-dead.tsx  # «este enlace ya no sirve» (sin botón para pedir otro)
+    ├── reset-password-form.tsx   # «Nueva contraseña» / «Repítela»
+    ├── password-fields.tsx       # los campos, el aviso de error y el botón (también los usa /perfil)
+    ├── recover-password-form.tsx # pedir el enlace: correo + cuenta atrás
+    ├── link-dead.tsx             # «este enlace ya no sirve», genérico
+    ├── invitation-link-dead.tsx  # …sin botón para pedir otro (lo pide el administrador)
+    └── recovery-link-dead.tsx    # …con «Pedir otro enlace»
 ```
 
 > Los cuatro archivos de `lib/` hacen I/O, a contramano de la convención general
@@ -56,6 +74,10 @@ Rutas que usan esta feature (fuera de `src/features/`, no se tocan):
   `/dashboard`; si no, renderiza `AdvisorLoginForm`.
 - `src/app/(auth)/auth/invitacion/page.tsx` — destino del enlace del correo de
   invitación. Pública (`PUBLIC_PATHS` de `src/lib/supabase/session.ts`).
+- `src/app/(auth)/auth/recuperar/page.tsx` — «¿Olvidaste tu contraseña?»: pide el
+  correo y manda el enlace. Pública.
+- `src/app/(auth)/auth/restablecer/page.tsx` — destino del enlace del correo de
+  recuperación: la contraseña nueva. Pública.
 - `src/app/auth/callback/route.ts` — intercambia el `code` de OAuth por una
   sesión (`exchangeCodeForSession`) y traduce el error de una cuenta no
   invitada (`?error=no-invitado`).
@@ -216,14 +238,61 @@ pendiente para ese correo. `auth-config.test.ts` lee `config.toml` y la plantill
 - _Google con un correo no invitado_: Auth devuelve `signup_disabled` al callback → `/auth/login?error=no-invitado`, sin crear nada.
 - _Google con un correo invitado_: Auth lo vincula y lo confirma; el trigger `AFTER UPDATE OF email_confirmed_at` acepta la invitación.
 - _Cerrar la pestaña tras verificar y antes de guardar la contraseña_: la invitación cuenta como aceptada pero sin contraseña;
-  hasta la parte 4b (recuperar contraseña) sólo se entra con Google.
+  se entra con Google, o se crea una con [«¿Olvidaste tu contraseña?»](#recuperar-la-contraseña) (parte 4b).
 - _Contraseña débil que Auth rechaza igual_: el enlace ya se gastó pero hay sesión; el formulario sigue en modo «sólo
   contraseña» (`finishInvitationPassword`).
 - _Si `redirectTo` no está en `additional_redirect_urls`_, Auth cae a la Site URL y el enlace llega a `/?token_hash=…`; la raíz
-  lo reenvía a `/auth/invitacion` (`invitationRedirectFromRoot`).
+  lo reenvía a `/auth/invitacion` (`authLinkRedirectFromRoot`, que también reenvía `type=recovery` a `/auth/restablecer`).
 
 **Sin cubrir por automatización:** el viaje real a Google (consentimiento y el `signup_disabled` del Supabase alojado) y el SMTP
 de producción. Se apoya en el código de Supabase Auth y en los tests del callback y de la configuración.
+
+## Recuperar la contraseña
+
+«¿Olvidaste tu contraseña?» (parte 4b, docs/DECISIONES.md, 2026-11-06) sirve al que la olvidó y al que **nunca tuvo una**: quien sólo
+entra con Google, o el invitado que cerró la pestaña antes de guardarla. Cambiarla estando dentro es la tarjeta «Contraseña» de
+`/perfil` ([README de `perfil`](../perfil/README.md)).
+
+**El enlace es el mismo patrón que el de la invitación**, no el callback: la plantilla `supabase/templates/recuperacion.html` (en
+español, `[auth.email.template.recovery]`) enlaza a `{{ .RedirectTo }}?token_hash=…&type=recovery`. El callback es PKCE (`code`)
+y exige el code-verifier en una cookie **del mismo navegador**: quien pide el enlace en la PC y lo abre en el celular fallaría. Con
+`token_hash` + `verifyOtp` anda entre dispositivos, y el GET no gasta el token (un escáner de correo que abre enlaces no lo usa).
+
+**El flujo.**
+
+1. `/auth/recuperar` (`RecoverPasswordForm`): correo → `requestPasswordRecovery`.
+2. **La respuesta es idéntica para cualquier correo con formato válido**: «Si el correo está registrado, te enviamos un enlace…».
+   El correo sólo sale si hay un **perfil** (`profileExistsByEmail`, cliente de servicio, por el índice único de `profiles.email`).
+   Eso deja fuera —sin decirlo— al correo inexistente, a la **invitación pendiente** (medido: sin el filtro Auth le manda un
+   correo de confirmación igual) y a la **revocada**. Un **bloqueado** tiene perfil: recibe el enlace, restablece y cae en
+   `/bloqueado` (el bloqueo no es un ban de Auth). El envío corre en `after()`: la respuesta sale igual de rápido haya o no que
+   mandar. **Todo error de Auth se registra y se traga** —el límite de correos incluido—: mostrarlo distinto por correo diría
+   cuáles existen, porque sólo esas llegan a Auth.
+3. **Pedidos repetidos**: el botón espera 60 s con una cuenta atrás (`useCooldown`, en `sessionStorage`, por correo; sobrevive a un
+   F5). Es igual para todos los correos: es lo que se ve del límite de Auth, que se respeta sin insistir.
+4. `/auth/restablecer` (`ResetPasswordForm`, sobre `SetPasswordForm`, el mismo de la invitación): «Nueva contraseña / Repítela».
+   Se valida (`validateNewPassword`) **antes** de verificar; después `resetPassword` hace `verifyOtp({ type: 'recovery' })` +
+   `updateUser({ password })` + `signOut({ scope: 'others' })` y redirige a `/dashboard`.
+5. Enlace vencido (1 hora), usado, o con `?error_code=otp_expired`: «Este enlace ya no sirve», **con «Pedir otro enlace»**
+   (`RecoveryLinkDead`; la invitación no lo ofrece, porque quien la recibe se la pide al administrador).
+6. Si Auth rechaza la contraseña con el enlace ya verificado (p. ej. `same_password`), el formulario sigue en modo «sólo
+   contraseña» (`finishPasswordReset`): el enlace no se puede volver a usar.
+
+**Sesiones.** Restablecer cierra las **demás** sesiones de la persona (`signOut({ scope: 'others' })`) y deja la de ahora: quien
+olvidó su contraseña puede tenerla comprometida. GoTrue 2.189 ya lo hace al cambiarla (medido); se pide igual, explícito, para que
+el criterio sea nuestro. El JWT ya emitido de las otras sesiones vale hasta `jwt_expiry` (≤ 1 h); lo que muere en el acto es su
+refresh token. «Cerrar sesión» (`/auth/signout`) sigue siendo global.
+
+**Login.** El enlace «¿Olvidaste tu contraseña?» (lleva el correo ya escrito, `?email=`) está siempre visible, y el mensaje de un
+login fallido lo sugiere: «Correo o contraseña incorrectos. Si no recuerdas tu contraseña, o hasta ahora sólo entrabas con
+Google, usa «¿Olvidaste tu contraseña?»». Es el mismo texto para una contraseña mala, un correo inexistente y una cuenta que nunca
+tuvo contraseña: no dice si la cuenta existe.
+
+**Cliente efímero.** El envío y la comprobación de la contraseña actual de `/perfil` usan `createEphemeralClient()`
+(`@/lib/supabase/ephemeral`): sin sesión ni cookies, para no pisar la sesión de nadie ni dejar un code-verifier.
+
+**Sin cubrir por automatización:** el SMTP de producción y el límite de correos por hora del Supabase alojado (el recuperar
+comparte ese tope con las invitaciones).
 
 ## Componentes/hooks principales
 
@@ -239,6 +308,13 @@ de producción. Se apoya en el código de Supabase Auth y en los tests del callb
   abierto» ni llamada a `get_registration_open`.
 - **`components/accept-invitation-form.tsx`** + **`actions/accept-invitation.ts`**
   — fijar la contraseña desde el enlace de invitación.
+- **`components/reset-password-form.tsx`** + **`actions/reset-password.ts`** — fijar la
+  contraseña nueva desde el enlace de recuperación. Los dos formularios son envoltorios de
+  **`components/set-password-form.tsx`** (la máquina de estados: validar, verificar al enviar,
+  «sólo contraseña» si Auth la rechaza) y las dos actions de **`lib/verify-link-and-set-password.ts`**.
+- **`components/recover-password-form.tsx`** + **`actions/request-recovery.ts`** — pedir el enlace.
+- **`components/password-fields.tsx`** — los campos, el aviso y el botón; también los usa la
+  tarjeta «Contraseña» de `/perfil`.
 
 ## Dependencias
 
@@ -261,6 +337,12 @@ de producción. Se apoya en el código de Supabase Auth y en los tests del callb
   a quien ya fue invitado.
 - **Otra regla de contraseña**: cambiarla en `supabase/config.toml` **y** en `lib/password-rules.ts` (el test de configuración
   falla si no coinciden), y en el panel de Supabase en producción.
+- **Otro vencimiento de enlaces**: `[auth.email] otp_expiry` y `EMAIL_LINK_TTL_SECONDS` (el test de configuración los compara).
+  Es uno solo para la invitación y la recuperación.
+- **Otro correo de Auth** (cambio de correo, magic link…): el mismo patrón que `invitacion.html` / `recuperacion.html` —una sección
+  `[auth.email.template.<tipo>]` en `config.toml`, `{{ .RedirectTo }}?token_hash=…&type=<tipo>`, su URL en
+  `additional_redirect_urls`, su ruta en `PUBLIC_PATHS` y su caso en `linkPageState`/`authLinkRedirectFromRoot`— y, en
+  producción, su plantilla en el panel.
 - **Nuevo campo en el gate** (ej. verificación de email): `getCurrentProfile()`
   ya trae la fila completa de `profiles` — el campo está disponible, solo
   falta la condición de redirect correspondiente.

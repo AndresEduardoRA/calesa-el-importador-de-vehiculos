@@ -5,7 +5,8 @@
 Página de perfil del usuario autenticado (`/perfil`): cabecera con avatar,
 roles, medidor de completitud y handle copiable; editar datos
 personales/avatar y redes sociales; ver un resumen de cuenta de solo
-lectura y el selector de tema; gestionar "mis etiquetas" (`lead_tags`
+lectura y el selector de tema; **cambiar la contraseña** (o pedir un enlace por
+correo para crearla); gestionar "mis etiquetas" (`lead_tags`
 propias); limpiar el historial de "visto".
 
 ## Estructura de carpetas
@@ -13,6 +14,8 @@ propias); limpiar el historial de "visto".
 ```
 perfil/
 ├── lib/
+│   ├── password.ts               # textos de la tarjeta «Contraseña» (actual incorrecta, límite, enlace enviado) — puro, testeado
+│   ├── password.test.ts
 │   ├── handle.ts                 # formato del usuario (handle_format): HANDLE_CHARS_RE + validateHandle + mensajes — lo comparten /perfil y el equipo
 │   ├── personal-form-data.ts     # setPersonalFormFields(): qué le agrega el form al FormData (avatar_url sólo si cambió, phone) — puro, testeado
 │   ├── personal-form-data.test.ts
@@ -25,6 +28,8 @@ perfil/
 ├── actions/
 │   ├── actions.ts                # updateProfile, updateSocial
 │   ├── actions.test.ts           # updateProfile y updateSocial: avatar_url sólo si viene, handle, WhatsApp único, errores traducidos
+│   ├── password-actions.ts       # changePassword, sendMyPasswordLink
+│   ├── password-actions.test.ts  # actual incorrecta no cambia nada, orden verificar→guardar→cerrar otras, bloqueado, aviso
 │   ├── tag-actions.ts            # createMyTag, updateMyTag, deleteMyTag
 │   └── visited-actions.ts        # clearMyVisited
 └── components/
@@ -34,6 +39,7 @@ perfil/
     ├── profile-completeness-meter.tsx
     ├── perfil-screen.tsx         # PerfilScreen: dueño de la barra de guardado unificada
     ├── account-card.tsx          # AccountCard: correo/estado/miembro desde/ID
+    ├── password-card.tsx         # PasswordCard: contraseña actual + nueva, y «Envíame un enlace por correo»
     ├── session-card.tsx          # SessionCard: ThemeSegmented + cerrar sesión
     ├── clear-visited.tsx         # ClearVisited: variant 'section' | 'compact'
     └── my-tags-manager.tsx       # MyTagsManager: CRUD completo de etiquetas propias
@@ -45,8 +51,8 @@ perfil/
 `requireProfile()` + `getRoleContext()` (roles asignados, ordenados) +
 `getMyTags()`. Pasa `profile`/`roles`/`siteUrl` a `ProfileHeader`, y
 `profile`/`updateProfile`/`updateSocial` a `PerfilScreen` (grid de dos
-columnas: Datos personales + Redes a la izquierda, Cuenta + Sesión a la
-derecha, con la barra de guardado sticky al fondo). `MyTagsManager` y
+columnas: Datos personales + Redes a la izquierda, Cuenta + Contraseña + Sesión
+a la derecha, con la barra de guardado sticky al fondo). `MyTagsManager` y
 `ClearVisited` (`variant="section"`) van al pie, fuera del grid.
 
 **Barra de guardado unificada**: `ProfilePersonalForm`/`ProfileSocialForm`
@@ -113,6 +119,35 @@ texto ocupa su propia fila y los botones bajan a la siguiente.
 Cobertura: `lib/personal-form-data.test.ts`, `actions/actions.test.ts` y
 `e2e/perfil-guardado.spec.ts`.
 
+### Contraseña (parte 4b de `auth`)
+
+La card «Contraseña» (`PasswordCard`) va **fuera de la barra de guardado unificada**: una contraseña a medio escribir no es un
+«cambio sin guardar» de los datos personales, y la barra remonta los forms con un `key`. Tiene su propio botón.
+
+`changePassword(actual, nueva, confirmación)` (`actions/password-actions.ts`) hace, en este orden:
+
+1. `getCurrentProfile()`: sin sesión o **bloqueado** → «No autenticado» (`updateUser` pega a GoTrue; la RLS no lo frena).
+2. La nueva se valida (`validateNewPassword` de `auth`) y se compara con la actual **antes** de tocar Auth.
+3. La actual se comprueba con `signInWithPassword` en un **cliente sin sesión** (`createEphemeralClient`, `@/lib/supabase/ephemeral`):
+   con el cliente de la request esa llamada reemplazaría las cookies de la sesión real. La sesión que crea se cierra enseguida
+   (`signOut({ scope: 'local' })`).
+4. `updateUser({ password })` con la sesión real.
+5. `signOut({ scope: 'others' })`: las demás sesiones se cierran y ésta queda. Si eso falla, la contraseña ya cambió: devuelve
+   `{ ok: true, warning }`.
+
+No se usa `secure_password_change` / `reauthenticate()` de Auth (un código por correo en cada cambio, otra plantilla y otro ajuste en
+el panel de producción): pedir la actual es lo que la gente espera y no depende de la configuración alojada.
+
+**Quien nunca tuvo contraseña** (sólo Google, o un invitado que cerró la pestaña) no se puede detectar de forma fiable
+(`auth.users.encrypted_password` no se expone; `identities` está vacío en el seed y `app_metadata.providers` no distingue), y
+detectarlo costaría una función `SECURITY DEFINER` y una migración. En cambio **todos ven el mismo formulario**, y debajo:
+«¿Entras con Google y nunca creaste una contraseña, o no recuerdas la actual? Te enviamos un enlace…».
+`sendMyPasswordLink()` manda ese enlace al correo **de la sesión** (nunca uno que llegue del cliente) y abre el mismo
+`/auth/restablecer` que «¿Olvidaste tu contraseña?». Como quien lo pide ya está autenticado, acá los errores (el límite de correos
+incluido) se dicen tal cual; la espera de 60 s es la misma clave que en la pantalla del login (`useCooldown`).
+
+Cobertura: `actions/password-actions.test.ts`, `lib/password.test.ts` y `e2e/auth-recuperar.spec.ts` (casos 8, 9 y 10).
+
 ## Componentes/hooks principales
 
 - **`profile-form.tsx`** — `ProfilePersonalForm` (avatar con recorte/resize a
@@ -142,6 +177,10 @@ Cobertura: `lib/personal-form-data.test.ts`, `actions/actions.test.ts` y
   chip queda como referencia rápida y copiable, sin apuntar a nada.
 - **`perfil-screen.tsx` (`PerfilScreen`)** — dueño de la barra de guardado
   unificada (ver "Flujo de datos" arriba) y del grid de dos columnas.
+- **`password-card.tsx` (`PasswordCard`)** — «Contraseña actual», «Contraseña nueva» y «Repítela» (los campos y el aviso son los de
+  `auth/components/password-fields.tsx`, con `label`/`htmlFor`) y, debajo, el enlace por correo. Al cambiar: `toast.success` y
+  los campos se vacían. Importa de `auth` submódulos concretos (`components/password-fields`, `hooks/use-cooldown`,
+  `lib/recovery`), nunca el barrel.
 - **`session-card.tsx` (`SessionCard`)** — `ThemeSegmented`
   (`@/components/layout/theme-segmented`, selector Claro/Oscuro de 2 estados
   explícitos, no el `ThemeToggle` de un click) + "Cerrar sesión" (mismo
@@ -166,6 +205,10 @@ Cobertura: `lib/personal-form-data.test.ts`, `actions/actions.test.ts` y
   `theme-toggle.tsx`: es infraestructura del `ThemeProvider`, no algo
   específico de esta feature).
 - **`@/lib/supabase/avatar`** (`resizeToWebp`, `uploadAvatar`).
+- **`auth`** (la tarjeta «Contraseña»): `lib/password-rules` (`validateNewPassword`), `lib/invitation`
+  (`passwordUpdateErrorMessage`, `SAME_PASSWORD_MESSAGE`), `lib/login-errors` (`RATE_LIMITED_MESSAGE`), `lib/recovery`,
+  `lib/send-recovery-email`, `lib/auth` (`getCurrentProfile`), `components/password-fields` y `hooks/use-cooldown`/`use-mounted`.
+  `perfil` depende de `auth`, nunca al revés. Además `@/lib/supabase/ephemeral` y `@/lib/request-origin`.
 - Es dependencia de **`leads`**: `leads/components/lead-tags-panel.tsx`
   importa `createMyTag` desde `@/features/perfil/actions/tag-actions`.
 - **`configuracion/lib/public-profile`** (`validatePublicWhatsapp`,

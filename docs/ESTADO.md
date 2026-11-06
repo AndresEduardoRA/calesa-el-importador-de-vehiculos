@@ -250,6 +250,10 @@ terminado, está en su documento y en [PLAN.md](PLAN.md).
   ciclo de vida · **P3** Compartir · **P4** el cotizador. **P1 hecha** (2026-11-04: migración
   `20261104120000_dealer_pareja.sql`, sin pantallas); P2, P3 y P4 **sin empezar**.
 
+## Listo para desplegar
+
+_Al 2026-11-06 (este archivo es una foto; los pendientes de cada parte están en [PLAN.md](PLAN.md))._ Hecho y commiteado, sin desplegar: el **catálogo dealer con precio nuevo y usado** (D1–D5), la **importación de precios** (`scripts/importar-precios-dealer.ts`, se corre en producción después de las migraciones), la **invitación** (4a) y la **recuperación de contraseña** (4b, sin migraciones); el orden y los pendientes del panel de Supabase están en [despliegue-repuestos.md](despliegue-repuestos.md).
+
 ## Método
 
 ```bash

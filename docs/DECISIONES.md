@@ -13794,3 +13794,63 @@ configuración, y queda como comprobación manual en la lista de pendientes de p
 - **la suite completa `pnpm test:e2e`** (compilada en `.next-e2e`, sin reintentos), desde la base reseteada: **640 verdes, 42 omitidos y 0 rojos, en 31,3 min** (682 listados: 14 de `auth-invitacion` más los 668 de antes; los 42 omitidos son los
   `test.skip` por `isMobile` de siempre y los 2 nuevos de los casos sólo de API). El servidor del 3210 no cayó (`servidor.log`: `terminó: passed`);
 - el arranque del primer dueño (invitación por SQL + usuario confirmado) se probó a mano: nace `owner`.
+
+## 2026-11-06 — Recuperar y cambiar la contraseña: el enlace por `token_hash`, una respuesta idéntica para todos y las otras sesiones se cierran
+
+**Problema.** La 4a cerró el alta pero dejó sin forma de crear una contraseña a dos tipos de persona: el invitado que verifica el enlace y cierra la pestaña antes de guardarla (queda aceptado, con perfil, y sólo entra con Google) y quien sólo entra con
+Google. Y nadie podía recuperarla ni cambiarla. La parte (4b) agrega «¿Olvidaste tu contraseña?» en el login y la tarjeta «Contraseña» en `/perfil`. **No hay migración**: es Auth más una lectura de `profiles`.
+
+**Qué se decidió**
+
+1. **El enlace de recuperación es el mismo patrón que el de la invitación, no el callback.** La plantilla `recovery` (en español, `supabase/templates/recuperacion.html`) enlaza a `{{ .RedirectTo }}?token_hash=…&type=recovery`, y `/auth/restablecer` verifica con `verifyOtp` **al
+   enviar**, no al abrir: un escáner de correo no gasta el token. El callback es PKCE (`code`) y exige el code-verifier en una cookie **del mismo navegador**: quien pide el enlace en la PC y lo abre en el celular fallaría. `callback/route.ts` no cambia.
+2. **Lo que ve quien pide el enlace es idéntico para cualquier correo con formato válido**, sin revelar si la cuenta existe, está bloqueada, tiene una invitación pendiente o una revocada. Tres piezas, y las tres hacen falta:
+   - el correo **sólo sale si hay un perfil** (`profileExistsByEmail`, cliente de servicio, igualdad por el índice único de `profiles.email`). Medido: sin ese filtro `/recover` **le manda un correo a un invitado pendiente** (usuario de Auth sin confirmar y sin perfil), con la plantilla por defecto de GoTrue.
+     Un correo inexistente no manda nada en ningún caso; una invitación revocada ya no tiene usuario de Auth;
+   - el envío corre en `after()`: la respuesta sale igual de rápido haya o no que mandar (sin oráculo por tiempo). La búsqueda del perfil, en cambio, corre para todos;
+   - **todo error de Auth se registra y se traga**, el límite de correos incluido: sólo las cuentas reales llegan a Auth, así que mostrarlo distinto diría cuáles existen. Un error de **lectura** de `profiles` tampoco se toma por «no hay cuenta»: se registra y se responde lo mismo.
+     Contrapartida aceptada: si se agota el tope global de correos por hora (comparte el de las invitaciones), la pantalla dice lo mismo y el correo no llega; la lista de pendientes del panel lo avisa.
+3. **Pedidos repetidos: la espera visible es una cuenta atrás en el botón**, 60 s (el `max_frequency` por defecto de Auth alojado), guardada en `sessionStorage` por correo para que sobreviva a un F5. Es igual para todos los correos; el límite de Auth se respeta sin insistir pero no se
+   muestra distinto. En `/perfil`, donde quien pide ya está autenticado y el correo es el suyo, sí se dice el límite.
+4. **Cambiar desde `/perfil` pide la contraseña actual**, comprobada con un `signInWithPassword` en un **cliente sin sesión ni cookies** (`createEphemeralClient`; con el cliente de la request esa llamada reemplazaría las cookies de la sesión real) y cerrada enseguida con
+   `signOut({ scope: 'local' })`. No se usa `secure_password_change` / `reauthenticate()`: un código por correo en cada cambio, otra plantilla (`reauthentication`), un ajuste más en el panel de producción y una ventana de 24 h que no se puede verificar en local. `current_password` de GoTrue
+   existe pero esta CLI no lo expone en `config.toml`. Un **bloqueado** no cambia la contraseña desde acá (`updateUser` pega a GoTrue y la RLS no lo frena: se mira `is_blocked`).
+5. **Quien nunca tuvo contraseña no se detecta; se le da una salida.** `auth.users.encrypted_password` no se expone, `identities` está vacío en el seed y `app_metadata.providers` no distingue; detectarlo costaría una función `SECURITY DEFINER`, una migración, `gen:types`, el snapshot y seis tests de
+   posición. Todos ven el mismo formulario y, debajo, «Puedes pedir un enlace…» (`sendMyPasswordLink`: el correo **de la sesión**, nunca uno del cliente), que abre el mismo `/auth/restablecer`. Una actual equivocada repite la sugerencia, con el mismo texto que verá quien no tenía
+   contraseña. El login fallido también lo sugiere, con el mismo texto para contraseña mala, correo inexistente y cuenta sin contraseña.
+6. **El criterio de sesiones, nuevo: cambiar o restablecer la contraseña cierra las demás sesiones** (`signOut({ scope: 'others' })`) y deja la de ahora. Quien olvidó su contraseña puede tenerla comprometida. Medido en el stack local (GoTrue 2.189), `PUT /user { password }` ya las cierra por sí solo
+   (2 sesiones → 1, y el refresh de la otra da `refresh_token_not_found`); se pide igual, explícito, para que el criterio sea nuestro y no un detalle de esa versión (`logout?scope=others` → 204, idempotente). **El límite**, el de siempre (2026-10-10, «Identidad por claims»): el JWT ya emitido de la otra sesión
+   sigue valiendo hasta `jwt_expiry` (≤ 1 h) —el e2e lo mostró: esa sesión todavía navega justo después del cambio—; lo que muere en el acto es la fila de `auth.sessions` y su refresh token. «Cerrar sesión» (`/auth/signout`) sigue siendo **global**. La invitación no cierra sesiones: una cuenta recién aceptada no tiene otras.
+7. **Un bloqueado recibe el enlace, restablece y cae en `/bloqueado`.** Tiene perfil, no hay ban en Auth (2026-11-05) y cambiar la contraseña no le abre nada: `requireProfile()` lo manda a `/bloqueado` y los candados RESTRICTIVE le cierran la API.
+8. **Se comparte lo de la invitación en vez de copiarlo.** `SetPasswordForm` (la máquina de estados: validar, verificar al enviar, «sólo contraseña» si Auth rechaza), `verifyLinkAndSetPassword` / `setPasswordWithSession` (las dos actions), `PasswordFields`, `LinkDead` (la invitación, sin botón para pedir otro; la recuperación,
+   con «Pedir otro enlace») y `AuthCardShell`. `invitationPageState` pasa a `linkPageState(params, type)` y la raíz reenvía también `type=recovery`. El mensaje de `same_password` se traduce. `resolveRequestOrigin` sube de `configuracion/lib` a `src/lib/request-origin.ts` (lo usan tres features; `auth` no puede importar
+   de `configuracion`, que ya depende de `auth`) y el cliente efímero es el quinto de `src/lib/supabase/`.
+
+**Lo que se midió** (sondas contra el GoTrue local, antes de escribir código; usuarios `probe-*` borrados al terminar)
+
+| Pregunta                                                            | Resultado                                                                              |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `POST /recover` a un correo inexistente                             | 200, **0 correos**                                                                     |
+| …a un invitado pendiente (sin confirmar, sin perfil)                | 200, **1 correo** («Reset Your Password»): por eso el filtro por perfil                |
+| …a un usuario confirmado sin contraseña (`encrypted_password = ''`) | 200, 1 correo; verifica, `PUT /user` guarda la contraseña y el login con ella funciona |
+| `POST /verify { type: recovery, token_hash }`                       | sesión; **una segunda vez: 403 `otp_expired`**                                         |
+| `PUT /user { password }` con otras sesiones abiertas                | las cierra solo (2 → 1); misma contraseña: **422 `same_password`**                     |
+| `POST /logout?scope=others`                                         | 204; deja la sesión que lo pide                                                        |
+
+**Lo que se aprendió**
+
+- El correo de `/recover` sale con la plantilla por defecto —en inglés y con `{{ .ConfirmationURL }}`— hasta que `[auth.email.template.recovery]` existe; el stack hay que **reiniciar** (`supabase stop && supabase start`) para que GoTrue la lea (`GOTRUE_MAILER_TEMPLATES_RECOVERY`), no alcanza con `db reset`.
+- Una cuenta creada por `psql` como el seed (`ip.alta_sin_invitacion`) sirve para los specs de recuperación sin tocar la contraseña de ningún usuario del seed; `cleanupInvitations(prefijo)` la borra.
+- El e2e confirmó la limitación del JWT vivo: la primera versión del caso de `/perfil` esperaba que la otra sesión volviera al login al navegar, y no es una garantía de GoTrue. Se afirma lo que sí es inmediato (el conteo de `auth.sessions` y el refresh token).
+
+**Sin cubrir por automatización.** El SMTP de producción y el tope de correos por hora del Supabase alojado (lo comparten las invitaciones y el recuperar); el viaje real a Google (se simula la cuenta sin contraseña). Quedan en la lista de pendientes del panel (`despliegue-repuestos.md`, puntos 9 a 11).
+
+**Fuera de alcance, propuestos para después.** El aviso por correo de «tu contraseña cambió» (`[auth.email.notification.password_changed]`, con plantilla en español) y una fila en `audit_logs` por cada cambio (exige migración: valores nuevos de `log_action` y los seis tests de posición).
+
+**Verificado**
+
+- sobre `supabase stop && supabase start && supabase db reset` limpios con la CLI instalada (2.109.1; el `config.toml` cambió, y GoTrue sólo lee la plantilla `recovery` al reiniciar el stack): `pnpm typecheck`, `pnpm run lint` y `pnpm build` en 0 errores y 0 warnings, y **`pnpm test` con 8.403 verdes** (1 omitido). Sin migración, así que no hubo `gen:types` ni snapshot que regenerar (`snapshot-freshness` verde);
+- `e2e/auth-recuperar.spec.ts`: **10 casos × `chromium` y `movil` = 20 verdes** (recuperar y entrar, enlace usado y vencido, correo inexistente / invitación pendiente / revocada con 0 correos, pedidos repetidos, el invitado que cerró la pestaña, el bloqueado, el login fallido de quien no tiene contraseña, cambiar desde `/perfil` con dos sesiones y una de API, el enlace por correo desde `/perfil` y el recorrido de las pantallas nuevas a 390 px sin scroll horizontal). `e2e/auth-invitacion.spec.ts` (4a) sigue igual: 14 verdes y 2 omitidos;
+- **la suite completa `pnpm test:e2e`** (compilada en `.next-e2e`, sin reintentos), desde la base reseteada: **659 verdes, 42 omitidos y 1 rojo, en 30,9 min** (702 listados: los 682 de antes más los 20 de `auth-recuperar`). El rojo es `e2e/documentos-vencidos.spec.ts:99` (logística, «subir con "Vence el" en el pasado…»): agotó los 60 s esperando el botón «mes anterior» del selector de fecha del cajón de Documentos; el snapshot muestra el cajón abierto y el campo «Vence el (opcional)» sin calendario desplegado.
+  **No toca nada de esta tanda** (ni logística, ni el selector de fecha), y **repetido solo pasa** (6 verdes, el caso en 6,2 s). No se subió ningún tiempo de espera ni se marcó como inestable: la causa **no está establecida** y queda abierta. El servidor del 3210 no cayó (`servidor.log`: sin caída, sólo el `terminó: failed` de ese rojo);
+- el `Error: The destination stream closed early` del servidor aparece también en el caso 1 de `auth-invitacion` (4a): es el cierre de un contexto de Playwright a mitad de una respuesta con `redirect()`, no un fallo de la app.

@@ -180,7 +180,11 @@ cosa — nunca lo contrario, y nunca contra el barrel raíz de la otra:
   topbar, UpdateBanner). Si algo lo usa una sola feature, va dentro de esa
   feature.
 - **`src/lib/`** — infraestructura sin dominio: `supabase/` (clientes
-  server/client/admin/session), `dates.ts`, `utils.ts`, `filter-params.ts`
+  server/client/admin/session, y `ephemeral` —sin sesión ni cookies, sólo para
+  llamadas de Auth que no deben tocar la sesión de nadie: el correo de
+  recuperación y la comprobación de la contraseña actual), `request-origin.ts`
+  (el origen del pedido, para armar el `redirectTo` de los correos de Auth),
+  `dates.ts`, `utils.ts`, `filter-params.ts`
   (codificación de filtros en la URL, compartida servidor/cliente),
   `return-to.ts` (ver [Volver al contexto](#volver-al-contexto-anterior-returnto)),
   `layout/` (live, perspective, nav — con sus `*-actions.ts` `'use server'` y
