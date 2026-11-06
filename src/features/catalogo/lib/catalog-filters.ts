@@ -24,6 +24,7 @@ import {
   isCatalogCondition,
   type CatalogCondition,
 } from '@/features/cotizaciones/china/lib/catalog-vehicle-options'
+import { VEHICLE_TYPE_OPTIONS } from '@/features/cotizaciones/lib/vehicle-type'
 import {
   Constants,
   type CatalogCategory,
@@ -36,6 +37,8 @@ import type { FilterGroupDef } from '@/components/ui/filters/types'
 
 export const CATALOG_FILTER_PARAMS = {
   status: 'estado',
+  /** Dealer: el tipo de vehículo (`p_type` de la RPC). */
+  type: 'tipo',
   category: 'categoria',
   brand: 'marca',
   yearMin: 'anio_min',
@@ -71,10 +74,12 @@ export function buildOfficeFilterGroups(): FilterGroupDef[] {
 }
 
 /**
- * Dealer: sólo el estado (Activas · Archivadas · Todas), el `p_status` de la RPC.
- * Sin faceta de marca (la de China lee las últimas 2000 filas, un corte
- * silencioso: el buscador ya encuentra por marca) y sin filtro de tipo (la RPC
- * no lo tiene: filtrar una página ya paginada escondería fichas sin avisar).
+ * Dealer: el estado (Activas · Archivadas · Todas), el `p_status` de la RPC, y el
+ * tipo de vehículo (Moto · Auto Gasolina · USA → Chile · Híbrido / Eléctrico), el
+ * `p_type`: se resuelve en el servidor DENTRO de la consulta por cursor (filtrar en
+ * el navegador una página ya paginada escondería fichas sin avisar). Los dos son de
+ * selección única. Sin faceta de marca (la de China lee las últimas 2000 filas, un
+ * corte silencioso: el buscador ya encuentra por marca).
  */
 export function buildDealerFilterGroups(): FilterGroupDef[] {
   return [
@@ -92,6 +97,22 @@ export function buildDealerFilterGroups(): FilterGroupDef[] {
             { value: 'archived', label: 'Archivadas' },
             { value: 'all', label: 'Todas' },
           ],
+        },
+      ],
+    },
+    {
+      id: 'tipo',
+      label: 'Tipo',
+      defaultOpen: true,
+      fields: [
+        {
+          kind: 'single',
+          label: 'Tipo',
+          param: CATALOG_FILTER_PARAMS.type,
+          options: VEHICLE_TYPE_OPTIONS.map((o) => ({
+            value: o.key,
+            label: o.label,
+          })),
         },
       ],
     },

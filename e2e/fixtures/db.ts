@@ -7971,11 +7971,14 @@ export function seedDealerVehicles(o: {
   count: number
   firstAt: string
   stepSeconds?: number
+  /** Los tipos que se reparten en vuelta (`n % largo`); sin él, los cuatro. Uno solo = todas de ese tipo. */
+  types?: readonly NonNullable<SeedDealerVehicle['type']>[]
 }): void {
+  const types = o.types ?? ['moto', 'auto', 'usa_chile', 'hybrid']
   psql(`
     insert into dealer_vehicles (title, brand, model, year, vehicle_type, created_by, created_at)
     select ${sqlText(o.prefix)} || ' ' || lpad(n::text, 3, '0'), 'Marca ' || (n % 7), 'Modelo ' || (n % 11),
-           2010 + (n % 15), (array['moto','auto','usa_chile','hybrid'])[1 + (n % 4)], ${OWNER_ID_SQL},
+           2010 + (n % 15), (array[${types.map(sqlText).join(',')}])[1 + (n % ${types.length})], ${OWNER_ID_SQL},
            timestamptz ${sqlText(o.firstAt)} - make_interval(secs => n * ${o.stepSeconds ?? 60})
       from generate_series(1, ${o.count}) n
   `)

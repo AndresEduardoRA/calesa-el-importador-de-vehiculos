@@ -1,3 +1,5 @@
+import { isVehicleType } from '@/features/cotizaciones/lib/vehicle-type'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type {
   DealerVehicle,
   DealerVehicleImage,
@@ -95,6 +97,15 @@ export type DealerStatus = 'active' | 'archived' | 'all'
 
 export function asDealerStatus(value: string | undefined): DealerStatus {
   return value === 'archived' || value === 'all' ? value : 'active'
+}
+
+/**
+ * El filtro de tipo de la lista dealer: uno de los cuatro (el `p_type` de la RPC) o
+ * ninguno. Lo que llega de `?tipo=` se valida acá: un valor inventado o escrito a mano
+ * no llega a la RPC (que lo rechazaría con 22023) y la lista es la de siempre.
+ */
+export function asDealerType(value: string | undefined): VehicleType | null {
+  return isVehicleType(value) ? value : null
 }
 
 /**

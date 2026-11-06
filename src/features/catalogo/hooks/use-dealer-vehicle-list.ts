@@ -9,6 +9,7 @@ import {
   renderCapReached,
   type DealerSearchState,
 } from '@/features/catalogo/lib/dealer-list'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type { DealerStatus, DealerVehicleRow } from '@/features/catalogo/types'
 
 /** Lo que dejó el último pedido de la lista, con la consulta a la que pertenece. */
@@ -52,14 +53,19 @@ export interface DealerVehicleList {
 export function useDealerVehicleList({
   q,
   status,
+  type = null,
   enabled = true,
 }: {
   q: string
   status: DealerStatus
+  /** Sólo las fichas de este tipo (el filtro de la pestaña); sin él, todas. */
+  type?: VehicleType | null
   enabled?: boolean
 }): DealerVehicleList {
   const mode = dealerSearchState(q)
-  const query = JSON.stringify({ q: q.trim(), status })
+  // El tipo entra a la clave de la consulta: cambiarlo descarta lo cargado y la lista vuelve a la primera página
+  // (el cursor de otro tipo no vale para éste).
+  const query = JSON.stringify({ q: q.trim(), status, type })
 
   const [result, setResult] = useState<ListResult | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
@@ -74,7 +80,7 @@ export function useDealerVehicleList({
     generation.current += 1
     let active = true
     const limit = nextPageLimit(0)
-    fetchDealerVehiclesPage({ q, status, limit })
+    fetchDealerVehiclesPage({ q, status, type, limit })
       .then((fetched) => {
         if (active) {
           const page = appendDealerPage([], fetched, limit)
@@ -90,8 +96,8 @@ export function useDealerVehicleList({
     return () => {
       active = false
     }
-    // `query` es la forma serializada de `q` + `status`.
-  }, [enabled, mode, q, status, query, refreshToken])
+    // `query` es la forma serializada de `q` + `status` + `type`.
+  }, [enabled, mode, q, status, type, query, refreshToken])
 
   const current = result?.query === query ? result : null
   const rows = useMemo(() => current?.rows ?? [], [current])
@@ -109,6 +115,7 @@ export function useDealerVehicleList({
       const fetched = await fetchDealerVehiclesPage({
         q,
         status,
+        type,
         after: last,
         limit,
       })
@@ -128,7 +135,7 @@ export function useDealerVehicleList({
         setMore('error')
       }
     }
-  }, [rows, q, status, query])
+  }, [rows, q, status, type, query])
 
   const refresh = useCallback(() => setRefreshToken((t) => t + 1), [])
 

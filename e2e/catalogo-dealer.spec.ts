@@ -110,7 +110,13 @@ const photo = (name: string, r: number, g: number, b: number) => ({
 
 /** Cada pedido que la pantalla le hace a PostgREST (el navegador; el servidor no se ve desde acá). */
 function watchRest(page: Page) {
-  const calls: { url: string; bytes: number; status: number }[] = []
+  const calls: {
+    url: string
+    bytes: number
+    status: number
+    /** El cuerpo del pedido (la RPC va por POST con sus parámetros en JSON). */
+    body: string
+  }[] = []
   page.on('response', async (res) => {
     if (!res.url().includes('/rest/v1/')) {
       return
@@ -121,7 +127,12 @@ function watchRest(page: Page) {
     } catch {
       // una respuesta abortada no tiene cuerpo
     }
-    calls.push({ url: res.url(), bytes, status: res.status() })
+    calls.push({
+      url: res.url(),
+      bytes,
+      status: res.status(),
+      body: res.request().postData() ?? '',
+    })
   })
   return {
     /** Lo de este catálogo: la RPC de la lista y cualquier lectura de sus tablas (el resto es del chrome de la app). */
@@ -131,6 +142,31 @@ function watchRest(page: Page) {
       calls.filter((c) => c.url.includes('/rpc/search_dealer_vehicles')),
     all: () => calls,
   }
+}
+
+/**
+ * Elige un tipo en el panel de filtros: en escritorio, la pastilla de la barra lateral; en el móvil, la misma pastilla dentro
+ * del cajón «Filtros» (que se abre con el botón de los controles y se cierra con «Ver resultados»).
+ */
+async function pickType(
+  page: Page,
+  label: string,
+  isMobile: boolean,
+): Promise<void> {
+  if (isMobile) {
+    await page.locator('button:has(svg.lucide-sliders-horizontal)').click()
+    const sheet = drawerOf(page)
+    await sheet.getByRole('button', { name: label, exact: true }).click()
+    await sheet.getByRole('button', { name: 'Ver resultados' }).click()
+    await expect(sheet).toHaveCount(0)
+  } else {
+    await page.getByRole('button', { name: label, exact: true }).click()
+  }
+}
+
+/** Los títulos de las tarjetas dibujadas, en orden. */
+function titlesOf(page: Page): Promise<string[]> {
+  return cards(page).locator('p.truncate.font-semibold').allTextContents()
 }
 
 async function openNewModal(page: Page): Promise<Locator> {
@@ -520,6 +556,157 @@ test('«Cargar más» pagina por cursor hasta 120 sin repetir ni saltar, y despu
   await searchBox(page).fill(`${prefix} 125`)
   await expect(cards(page)).toHaveCount(1)
   await expect(cards(page).first()).toContainText(`${prefix} 125`)
+})
+
+// ── filtro por tipo ──────────────────────────────────────────────────────────────────────────────────────────
+
+test('el filtro de tipo se resuelve en el servidor: pagina sólo ese tipo, cambiar de tipo reinicia el cursor y se suma a estado y búsqueda', async ({
+  page,
+  isMobile,
+}) => {
+  test.setTimeout(120_000)
+  const P = `${DEALER_VEHICLE_PREFIX} tipo`
+  // 60 autos NUEVOS: ocupan las cinco primeras páginas de la lista sin filtro. Los 15 motos son más viejos: un filtro hecho en el
+  // navegador sobre la primera página no vería ni uno (justo el fallo que escondería fichas sin avisar).
+  seedDealerVehicles({
+    prefix: `${P} auto`,
+    count: 60,
+    firstAt: '2033-01-01T00:00:00Z',
+    types: ['auto'],
+  })
+  seedDealerVehicles({
+    prefix: `${P} moto`,
+    count: 15,
+    firstAt: '2032-06-01T00:00:00Z',
+    types: ['moto'],
+  })
+  seedDealerVehicle({
+    title: `${P} hibrido`,
+    type: 'hybrid',
+    createdAt: '2032-05-01T00:00:00Z',
+  })
+  seedDealerVehicle({
+    title: `${P} moto archivada`,
+    type: 'moto',
+    active: false,
+    createdAt: '2032-04-01T00:00:00Z',
+  })
+  const rest = watchRest(page)
+  const lastBody = (): string => rest.rpc().at(-1)?.body ?? ''
+
+  // Sin filtro: la primera página son autos, y la RPC no manda p_type (el código nuevo tolera una base sin la migración).
+  await page.goto(LIST)
+  await expect(cards(page)).toHaveCount(12)
+  expect((await titlesOf(page)).every((t) => t.includes(`${P} auto`))).toBe(
+    true,
+  )
+  expect(lastBody()).not.toContain('p_type')
+
+  // Elegir «Moto» desde el panel: la URL lo lleva, la RPC lo recibe y la lista es SÓLO de motos (los 12 primeros de 15).
+  await pickType(page, 'Moto', isMobile)
+  await expect(page).toHaveURL(/tipo=moto/)
+  await expect
+    .poll(async () => (await titlesOf(page)).join('|'))
+    .toBe(
+      Array.from(
+        { length: 12 },
+        (_, i) => `${P} moto ${String(i + 1).padStart(3, '0')}`,
+      ).join('|'),
+    )
+  expect(lastBody()).toContain('"p_type":"moto"')
+  await expect(page.getByText('12 fichas a la vista · hay más')).toBeVisible()
+
+  // «Cargar más» respeta el filtro y manda el cursor: las 3 que faltan, y se acabó (sin ningún auto).
+  await page.getByRole('button', { name: 'Cargar más' }).click()
+  await expect(cards(page)).toHaveCount(15)
+  await expect(page.getByRole('button', { name: 'Cargar más' })).toHaveCount(0)
+  expect(lastBody()).toContain('"p_type":"moto"')
+  expect(lastBody()).toContain('p_after_created_at')
+  expect((await titlesOf(page)).every((t) => t.includes(`${P} moto`))).toBe(
+    true,
+  )
+  await expect(page.getByText('15 fichas a la vista')).toBeVisible()
+
+  // Cambiar de tipo reinicia el cursor: Híbrido trae su única ficha (nada de las 15 de antes) y el pedido no lleva cursor.
+  await pickType(page, 'Híbrido / Eléctrico', isMobile)
+  await expect(page).toHaveURL(/tipo=hybrid/)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page).first()).toContainText(`${P} hibrido`)
+  expect(lastBody()).toContain('"p_type":"hybrid"')
+  expect(lastBody()).not.toContain('p_after_created_at')
+
+  // Y volver a «Moto» es la primera página otra vez (12, no los 15 que había cargados).
+  await pickType(page, 'Moto', isMobile)
+  await expect(cards(page)).toHaveCount(12)
+  expect(lastBody()).not.toContain('p_after_created_at')
+
+  // Con estado: «Todas» suma la archivada (16 = 15 + 1), «Archivadas» deja sólo esa.
+  await page.goto(`${LIST}&tipo=moto&estado=all`)
+  await expect(cards(page)).toHaveCount(12)
+  await page.getByRole('button', { name: 'Cargar más' }).click()
+  await expect(cards(page)).toHaveCount(16)
+  await expect(cardOf(page, `${P} moto archivada`)).toHaveCount(1)
+  await page.goto(`${LIST}&tipo=moto&estado=archived`)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page).first()).toContainText(`${P} moto archivada`)
+
+  // Con búsqueda: el término y el tipo se suman.
+  await page.goto(`${LIST}&tipo=moto&q=${encodeURIComponent(`${P} moto 007`)}`)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page).first()).toContainText(`${P} moto 007`)
+  await page.goto(
+    `${LIST}&tipo=hybrid&q=${encodeURIComponent(`${P} moto 007`)}`,
+  )
+  await expect(page.getByText('Sin resultados')).toBeVisible()
+})
+
+test('un tipo sin fichas dice que no hay de ese tipo y ofrece quitar el filtro; un tipo inventado en la URL se ignora', async ({
+  page,
+}) => {
+  seedDealerVehicle({ title: `${DEALER_VEHICLE_PREFIX} sólo auto` })
+  const rest = watchRest(page)
+
+  await page.goto(`${LIST}&tipo=hybrid`)
+  // No es «Todavía no hay fichas dealer» (las hay) ni «Sin resultados» (no hay búsqueda): es el filtro.
+  await expect(page.getByText(/No hay fichas de tipo/)).toContainText(
+    'Híbrido / Eléctrico',
+  )
+  await expect(page.getByText('Todavía no hay fichas dealer')).toHaveCount(0)
+  await expect(page.getByText('Sin resultados')).toHaveCount(0)
+  await expect(cards(page)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Quitar filtro', exact: true }).click()
+  await expect(page).not.toHaveURL(/tipo=/)
+  await expect(cardOf(page, 'sólo auto')).toHaveCount(1)
+
+  // Un `?tipo=` que no es uno de los cuatro no llega a la RPC: la lista es la de siempre.
+  await page.goto(`${LIST}&tipo=camion`)
+  await expect(cardOf(page, 'sólo auto')).toHaveCount(1)
+  expect(rest.rpc().at(-1)?.body ?? '').not.toContain('p_type')
+})
+
+test('el tipo se recuerda como los demás filtros: al volver a la pestaña sin query se restaura, y un enlace con filtros gana', async ({
+  page,
+}) => {
+  seedDealerVehicle({
+    title: `${DEALER_VEHICLE_PREFIX} recuerdo moto`,
+    type: 'moto',
+  })
+  seedDealerVehicle({ title: `${DEALER_VEHICLE_PREFIX} recuerdo auto` })
+
+  await page.goto(`${LIST}&tipo=moto`)
+  await expect(cards(page)).toHaveCount(1)
+  // Salir por otra pantalla y volver por el enlace del menú (sin query).
+  await page.goto('/')
+  await page.goto(LIST)
+  await expect(page).toHaveURL(/tipo=moto/)
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page).first()).toContainText('recuerdo moto')
+
+  // Un enlace con otro filtro propio gana sobre la memoria.
+  await page.goto(`${LIST}&estado=all`)
+  await expect(page).not.toHaveURL(/tipo=/)
+  await expect(cards(page)).toHaveCount(2)
 })
 
 test('la lista pide una sola vez a Supabase y la respuesta de 12 fichas pesa menos de 30 KB', async ({

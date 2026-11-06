@@ -8,6 +8,8 @@ import { EmptyState } from '@/components/ui/ui'
 import { useUrlState } from '@/hooks/use-url-state'
 import { useDealerVehicleList } from '@/features/catalogo/hooks/use-dealer-vehicle-list'
 import { DEALER_VEHICLES_MIN_SEARCH } from '@/features/catalogo/lib/dealer-vehicle-limits'
+import { VEHICLE_TYPE_OPTIONS } from '@/features/cotizaciones/lib/vehicle-type'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type {
   DealerStatus,
   DealerVehicleDetail,
@@ -35,6 +37,7 @@ import { DealerVehicleModal } from './dealer-vehicle-modal'
 export function DealerCatalogClient({
   q,
   status,
+  type,
   canManage,
   quoteReady,
   detail,
@@ -44,6 +47,8 @@ export function DealerCatalogClient({
 }: {
   q: string
   status: DealerStatus
+  /** El filtro de tipo de `?tipo=` (ya validado por la página); `null` = todos. */
+  type: VehicleType | null
   canManage: boolean
   quoteReady?: boolean | undefined
   /** La ficha de `?dvid=`, ya leída por la página. */
@@ -66,7 +71,30 @@ export function DealerCatalogClient({
     more,
     loadMore,
     refresh: refreshList,
-  } = useDealerVehicleList({ q, status })
+  } = useDealerVehicleList({ q, status, type })
+
+  // ── El filtro de tipo: «Quitar filtro» del vacío. Se escribe sin `shallow` porque el tipo llega por props de la página. ──
+  const [, setTipo] = useQueryState(
+    'tipo',
+    parseAsString.withOptions({
+      history: 'push',
+      shallow: false,
+      scroll: false,
+      clearOnDefault: true,
+    }),
+  )
+  const typeLabel = type
+    ? (VEHICLE_TYPE_OPTIONS.find((o) => o.key === type)?.label ?? type)
+    : null
+  const clearTypeButton = type ? (
+    <button
+      type="button"
+      onClick={() => void setTipo(null)}
+      className="btn btn-secondary btn-sm"
+    >
+      Quitar filtro
+    </button>
+  ) : undefined
 
   // ── El drawer: `?dvid=` ──
   const [dvid, setDvid] = useQueryState(
@@ -195,7 +223,26 @@ export function DealerCatalogClient({
           <EmptyState
             icon={<Search size={32} />}
             title="Sin resultados"
-            description={`Ninguna ficha dealer coincide con «${q.trim()}».`}
+            description={
+              typeLabel
+                ? `Ninguna ficha dealer de tipo «${typeLabel}» coincide con «${q.trim()}».`
+                : `Ninguna ficha dealer coincide con «${q.trim()}».`
+            }
+            action={clearTypeButton}
+          />
+        ) : typeLabel ? (
+          // Hay un filtro de tipo: no es «todavía no hay fichas» (puede haberlas de otros tipos) ni una búsqueda.
+          <EmptyState
+            icon={<Handshake size={32} />}
+            title={`No hay fichas de tipo «${typeLabel}»`}
+            description={
+              status === 'archived'
+                ? 'Ninguna ficha archivada es de ese tipo.'
+                : status === 'all'
+                  ? 'Ninguna ficha, activa o archivada, es de ese tipo.'
+                  : 'Ninguna ficha activa es de ese tipo.'
+            }
+            action={clearTypeButton}
           />
         ) : (
           <EmptyState

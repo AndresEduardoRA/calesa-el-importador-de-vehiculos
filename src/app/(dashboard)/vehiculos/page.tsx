@@ -37,6 +37,7 @@ import {
 import {
   asCatalogOrigin,
   asDealerStatus,
+  asDealerType,
   isOfficeStatus,
   type OfficeStatus,
 } from '@/features/catalogo/types'
@@ -129,6 +130,7 @@ export default async function VehiculosPage({
           <DealerCatalogClient
             q={q}
             status={asDealerStatus(sp.estado)}
+            type={asDealerType(sp.tipo)}
             canManage={canManage}
             quoteReady={quoteReady}
             detail={detail}

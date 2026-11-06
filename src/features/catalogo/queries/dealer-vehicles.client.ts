@@ -4,6 +4,7 @@ import {
   DEALER_VEHICLES_MAX_PAGE,
   DEALER_VEHICLES_PAGE_SIZE,
 } from '@/features/catalogo/lib/dealer-vehicle-limits'
+import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type {
   DealerStatus,
   DealerVehicleDetail,
@@ -20,17 +21,23 @@ import type {
  * cual lo devolvió la fila anterior: un `Date` pierde los microsegundos y la página
  * siguiente repetiría o saltaría filas.
  *
+ * `p_type` viaja **sólo cuando hay un tipo**: sin filtro el pedido es el de siempre y
+ * funciona contra una base sin la migración del tipo (`20261105135000`).
+ *
  * Un error **se lanza**: la pantalla lo muestra con «Reintentar» y no lo toma por
  * «no hay fichas».
  */
 export async function fetchDealerVehiclesPage({
   q,
   status = 'active',
+  type,
   after,
   limit = DEALER_VEHICLES_PAGE_SIZE,
 }: {
   q?: string | undefined
   status?: DealerStatus | undefined
+  /** Sólo las fichas de este tipo (`p_type`); sin él, todas. Se manda sólo si hay tipo. */
+  type?: VehicleType | null | undefined
   after?: Pick<DealerVehicleRow, 'created_at' | 'id'> | null | undefined
   /** Cuántas fichas se quieren (sin la de más). */
   limit?: number | undefined
@@ -42,6 +49,7 @@ export async function fetchDealerVehiclesPage({
   const { data, error } = await supabase.rpc('search_dealer_vehicles', {
     ...(term ? { p_q: term } : {}),
     p_status: status,
+    ...(type ? { p_type: type } : {}),
     ...(after
       ? { p_after_created_at: after.created_at, p_after_id: after.id }
       : {}),
