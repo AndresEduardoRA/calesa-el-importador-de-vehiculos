@@ -66,8 +66,9 @@ lectura de `profiles`. Diseño y porqués: [`DECISIONES.md`](DECISIONES.md#2026-
 - **Cambiar desde `/perfil`** pide la contraseña actual (cliente sin sesión, `createEphemeralClient`); quien nunca tuvo una pide un enlace por correo desde la misma tarjeta.
 - **Sesiones**: cambiar o restablecer cierra las demás (`signOut({ scope: 'others' })`); «Cerrar sesión» sigue siendo global.
 - **Verificado**: `pnpm lint` / `typecheck` / `build` en 0/0 y `pnpm test` con 8.403 verdes; `e2e/auth-recuperar.spec.ts` (10 casos × `chromium` y `movil`, 20 verdes); la suite
-  e2e completa: **659 verdes, 42 omitidos y 1 rojo** (`documentos-vencidos.spec.ts:99`, de logística: un tiempo agotado esperando el calendario del cajón de Documentos; ajeno a esta tanda,
-  verde al repetirlo solo, causa **sin establecer**; detalle en DECISIONES).
+  e2e completa: **659 verdes, 42 omitidos y 1 rojo** (`documentos-vencidos.spec.ts:99`, un tiempo agotado esperando el calendario del cajón de Documentos; ajeno a esta tanda y
+  **resuelto después en el producto**, `16fb0c45`: el `DateTimePicker` se cerraba con cualquier scroll; detalle en
+  [DECISIONES](DECISIONES.md#2026-11-06--el-calendario-del-datetimepicker-se-cerraba-con-cualquier-scroll-resuelto-en-el-producto)). Con el arreglo, la suite completa da 662 verdes y 0 rojos.
 - **Sin cubrir por automatización**: el SMTP de producción y el tope de correos por hora del Supabase alojado (lo comparten las invitaciones).
 - **Pendiente al desplegar**: [`despliegue-repuestos.md`](despliegue-repuestos.md), el blockquote «Alta sólo por invitación» (puntos 2, 9, 10 y 11: la _Redirect URL_
   de `/auth/restablecer`, la plantilla «Reset password» y la comprobación a mano). **Sin migraciones nuevas.**
