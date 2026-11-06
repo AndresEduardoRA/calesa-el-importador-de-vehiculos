@@ -1278,13 +1278,12 @@ monto.
 
 **Qué falta:** ver qué spec y qué pedido los disparan, y si alguno esconde una lectura que falla de verdad.
 
-## `e2e` / scripts — `pnpm test:e2e -- <specs>` no filtra y corre la suite entera
+## ~~`e2e` / scripts — `pnpm test:e2e -- <specs>` no filtra y corre la suite entera~~ — **resuelto el 2026-11-05** en [`491b604a`](https://github.com/AndresAlpiri/cli-ip/commit/491b604a7b93e4a8b623bf31d434f77782b93324)
 
-El script es `NEXT_DIST_DIR=.next-e2e next build && E2E_PROD=1 playwright test` (`package.json:20`), así que los argumentos caen al final,
-después del `playwright test`. La sospecha es que Playwright recibe el `--` literal y lo toma como el fin de sus opciones. **No medido.**
-Rodeo que se usa hoy: compilar con `NEXT_DIST_DIR=.next-e2e pnpm exec next build` y correr
-`E2E_PROD=1 pnpm exec playwright test e2e/<spec>.spec.ts` (con `--project=movil` o `--project=chromium` si hace falta). **Qué falta (S):**
-confirmar que es el `--` y dejar un script que filtre (o documentar el rodeo en `CLAUDE.md`).
+Causa confirmada: pnpm agrega los argumentos al final de la línea del script, así que Playwright recibía `playwright test -- <specs>`. Con el `--` literal
+ignora el filtro: `playwright test --list` contaba 596 tests; sin él, los dos specs de abajo dan 15. Arreglo: `scripts/test-e2e.mjs` compila en
+`.next-e2e` y corre Playwright con `E2E_PROD=1`, quitando sólo un `--` inicial. `pnpm test:e2e <specs>` y `pnpm test:e2e -- <specs>` corren sólo esos;
+sin argumentos corre la suite. Documentado en `CLAUDE.md`. **Pendiente aparte:** `pnpm test:e2e:dev` (`playwright test`) tiene el mismo problema con sus argumentos.
 
 ## `share` / `cotizaciones` — decisión abierta del dueño: ¿la imagen de Compartir lleva fotos del vehículo?
 
@@ -1292,14 +1291,12 @@ Hoy ninguna plantilla de tarjeta usa fotos, aunque D4 ya las lleva a la tarjeta 
 **si la respuesta es sí, es diseño de plantilla nuevo, no un ajuste** (variables de foto en las plantillas, su editor y la imagen que genera
 Compartir). Si es no, queda como está y se cierra esta entrada. **Qué falta:** la decisión del dueño; sin ella no hay tamaño que estimar.
 
-## `leads` / `vehiculos` — la prop `onClose` quedó opcional y sin uso en los cuerpos de los drawers rápidos
+## ~~`leads` / `vehiculos` — la prop `onClose` quedó opcional y sin uso en los cuerpos de los drawers rápidos~~ — **resuelto el 2026-11-05** en [`abb592c9`](https://github.com/AndresAlpiri/cli-ip/commit/abb592c9cf811a8bd14d54f3b543abdb341e3703)
 
-Tras quitar el `onClick={onClose}` de los enlaces (`d176ea67`), `LeadQuickDrawerBody` y `VehicleQuickDrawerBody` siguen declarando
-`onClose?: () => void` y sus padres se la pasan. Confirmado con una búsqueda: en ninguno de los dos cuerpos se lee. Rutas:
-`src/features/leads/components/lead-quick-drawer/lead-quick-drawer-body.tsx:33` (la prop) y `lead-quick-drawer.tsx:77` (quien la pasa);
-`src/features/vehiculos/components/vehicle-list/vehicle-quick-drawer/vehicle-quick-drawer-body.tsx:42` (la prop; los `onClose` de `:137` y `:143`
-son de otros componentes) y `vehicle-quick-drawer.tsx:74` (quien la pasa). **Qué falta (S):** quitar la prop de los dos cuerpos y de las dos
-llamadas; el `onClose` del drawer en sí no se toca.
+Se quitó la prop de `LeadQuickDrawerBody` y `VehicleQuickDrawerBody` y de sus dos llamadas en los drawers rápidos. El `onClose` del drawer en sí y los de
+`:137` y `:143` del cuerpo del vehículo no se tocaron. **Alcance mayor que el previsto:** los cuerpos tenían más llamadores que pasaban `onClose`
+(cotizador de cliente y de vehículo, `LogisticsLeadView`, `VehicleRelationsTab`), y sin quitarlos no tipaba. Con ellos cayó también la cadena
+`onCloseDrawer` de la sección Relaciones de logística (su NOOP en `vehicle-relations-section.tsx`) y la mención en `logistica/README.md`.
 
 ## `filtros` — `useFilterMemory` restaura `estado=all` al entrar a `?dvid=` y encola el clic detrás de esa navegación
 
