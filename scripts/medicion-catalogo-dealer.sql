@@ -25,6 +25,11 @@
 --   Ahí «filas leídas ≈ devueltas» NO se cumple por diseño y se reemplaza por «Bitmap sobre el GIN esperado,
 --   sin Seq Scan, `quitadas` explicadas, filas leídas ≈ coincidencias». Con un término raro (un VIN
 --   parcial) sí leen ≈ 1; con uno ausente, 0.
+--   TIPO (sección T y TR, p_type): un tipo raro (usa_chile, ~0,2 %) y uno común (auto, ~70 %) × lista y búsqueda (término común,
+--   medio, raro de ese tipo, ausente) × primera página y página profunda por cursor, a medida y genérico. Criterio: el de la lista
+--   y la búsqueda; la pregunta propia es si un tipo RARO se vuelve un recorrido de toda la tabla por el cursor (quitadas > 0).
+--   Se corre DOS veces: sobre la base SIN el índice de tipo y SIN el parámetro (antes: el SQL en línea con el filtro) y sobre la
+--   migración 20261105135000 (después: más la RPC real, sección TR). `tiene_idx_tipo` / `tiene_rpc_tipo` etiquetan la corrida.
 --   «ANTES»: la forma de China (`.or(ilike)` sin índice trigram, search_catalog_vehicles / catalog-vehicles
 --   .client.ts) sobre las mismas filas, para ver lo que el índice evita.
 -- =============================================================================
@@ -70,7 +75,9 @@ select b.brand || ' ' || m.model || ' ' || y.year,
        'Dealer ' || (i % 60) || ' de ' || (array['Miami', 'Houston', 'Orlando', 'Dallas'])[1 + i % 4],
        (array['Miami, FL', 'Houston, TX', 'Orlando, FL', 'Dallas, TX'])[1 + i % 4],
        'https://dealer' || (i % 60) || '.example.com/inventory/' || i,
-       (array['auto', 'auto', 'auto', 'moto', 'hybrid', 'usa_chile'])[1 + i % 6],
+       -- Tipo con la forma real de un catálogo (no uniforme): auto ~70 %, moto ~25 %, hybrid ~4,8 %, usa_chile ~0,2 %. Repartido por hash
+       -- (no por i % 6): así no queda atado a la marca (i % 20) ni al año.
+       case when th.h < 2 then 'usa_chile' when th.h < 50 then 'hybrid' when th.h < 300 then 'moto' else 'auto' end,
        3000 + (i * 37) % 60000, date '2026-11-01' - (i % 90),
        case when i % 7 = 0 then 'nota interna ' || i end,
        abs(hashtext(i::text)) % 10 <> 0, :'dueno'::uuid, s.ts, s.ts
@@ -79,6 +86,7 @@ select b.brand || ' ' || m.model || ' ' || y.year,
                                     'Subaru', 'Volkswagen', 'BMW', 'Audi', 'Lexus', 'Tesla', 'Yamaha', 'Suzuki', 'Ram', 'GMC'])[1 + i % 20] as brand) b
   cross join lateral (select (array['Corolla', 'Civic', 'Ranger', 'Silverado', 'Rogue', 'CX-5', 'Tucson', 'Sportage', 'Wrangler', 'Charger'])[1 + (i / 20) % 10] as model) m
   cross join lateral (select 2005 + i % 21 as year) y
+  cross join lateral (select abs(hashtext('tipo' || i::text)) % 1000 as h) th
   cross join lateral (select case when i % 3 = 0 then date_trunc('minute', t) else t end as ts
                         from (select timestamptz '2026-11-01 12:00+00' - random() * interval '730 days' as t) x) s;
 
@@ -141,6 +149,9 @@ select count(*) as fichas,
        min(char_length(vin)) as vin_min, max(char_length(vin)) as vin_max,
        pg_size_pretty(pg_total_relation_size('public.dealer_vehicles')) as tamano_con_indices
   from public.dealer_vehicles;
+select vehicle_type as tipo, count(*) filter (where is_active) as activas, count(*) filter (where not is_active) as archivadas,
+       round(100.0 * count(*) / sum(count(*)) over (), 2) as pct
+  from public.dealer_vehicles group by vehicle_type order by count(*) desc;
 select count(*) as fotos,
        round(count(*)::numeric / (select count(*) from public.dealer_vehicles), 2) as fotos_por_ficha,
        pg_size_pretty(pg_total_relation_size('public.dealer_vehicle_images')) as tamano_con_indices
@@ -176,14 +187,41 @@ select format('%L', id::text) as ficha_sin_cotizaciones
 select format('%L', substring(url from '/dealer/(.*)$')) as path_unico
   from public.dealer_vehicle_images where url not like '%compartida%' order by md5(id::text) limit 1 \gset
 select format('%L', 'med/compartida-' || 0 || '.webp') as path_compartido \gset
+-- El filtro de tipo: qué corrida es, y los insumos de cada tipo (cursores DENTRO del tipo, un VIN de una ficha de ese tipo).
+select to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)') is not null as tiene_rpc_tipo \gset
+select to_regclass('public.idx_dealer_vehicles_type_active_order') is not null as tiene_idx_tipo \gset
+select format('%L', created_at::text) as cur_raro_mitad_at, format('%L', id::text) as cur_raro_mitad_id
+  from (select created_at, id from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile'
+         order by created_at desc, id desc offset (select count(*) / 2 from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile') limit 1) x \gset
+select format('%L', created_at::text) as cur_raro_final_at, format('%L', id::text) as cur_raro_final_id
+  from (select created_at, id from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile'
+         order by created_at desc, id desc offset (select count(*) - 12 from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile') limit 1) x \gset
+select format('%L', created_at::text) as cur_comun_mitad_at, format('%L', id::text) as cur_comun_mitad_id
+  from (select created_at, id from public.dealer_vehicles where is_active and vehicle_type = 'auto'
+         order by created_at desc, id desc offset (select count(*) / 2 from public.dealer_vehicles where is_active and vehicle_type = 'auto') limit 1) x \gset
+select format('%L', created_at::text) as cur_moto_mitad_at, format('%L', id::text) as cur_moto_mitad_id
+  from (select created_at, id from public.dealer_vehicles where is_active and vehicle_type = 'moto'
+         order by created_at desc, id desc offset (select count(*) / 2 from public.dealer_vehicles where is_active and vehicle_type = 'moto') limit 1) x \gset
+select lower(substr(vin, 5, 9)) as vin_de_raro   from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile' order by md5(id::text) limit 1 \gset
+select lower(substr(vin, 5, 9)) as vin_de_comun  from public.dealer_vehicles where is_active and vehicle_type = 'auto' order by md5(id::text) limit 1 \gset
+select (jsonb_agg(jsonb_build_object('id', id, 'vin', vin)))::text as muestra_rara
+  from (select id, vin from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile' order by md5(id::text) limit 500) s \gset
 select set_config('med.vin', :'vin_raro', false) \gset
+select set_config('med.vin_raro_tipo', :'vin_de_raro', false) \gset
+select set_config('med.vin_comun_tipo', :'vin_de_comun', false) \gset
+select set_config('med.cur_raro_final_at', :cur_raro_final_at, false) \gset
+select set_config('med.cur_raro_final_id', :cur_raro_final_id, false) \gset
+select set_config('med.cur_raro_mitad_at', :cur_raro_mitad_at, false) \gset
+select set_config('med.cur_raro_mitad_id', :cur_raro_mitad_id, false) \gset
+\echo === corrida: índice de tipo presente = :tiene_idx_tipo · la RPC con p_type presente = :tiene_rpc_tipo ===
 select (jsonb_agg(jsonb_build_object('id', id, 'vin', vin)))::text as muestra
   from (select id, vin from public.dealer_vehicles where is_active order by md5(id::text) limit 500) s \gset
 
 -- ── 2. Las consultas, como la RPC las manda ────────────────────────────────
 -- Un constructor del SQL de UNA llamada con literales (el plan a medida): las dos ramas estáticas con v_act / v_arc
 -- como constantes, el cursor como comparación de fila con centinelas, la portada como subconsulta del outer.
-create function pg_temp.q_lista(p_act boolean, p_arc boolean, p_at text, p_id text, p_limit int, p_q text) returns text
+create function pg_temp.q_lista(p_act boolean, p_arc boolean, p_at text, p_id text, p_limit int, p_q text,
+                                p_type text default null, p_or boolean default false) returns text
 language sql as $f$
   select format($q$
     select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
@@ -191,17 +229,22 @@ language sql as $f$
            (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
       from (
         (select d.* from public.dealer_vehicles d
-          where %1$s and d.is_active %6$s and (d.created_at, d.id) < (%3$L::timestamptz, %4$L::uuid)
+          where %1$s and d.is_active %6$s %7$s and (d.created_at, d.id) < (%3$L::timestamptz, %4$L::uuid)
           order by d.created_at desc, d.id desc limit %5$s)
         union all
         (select d.* from public.dealer_vehicles d
-          where %2$s and not d.is_active %6$s and (d.created_at, d.id) < (%3$L::timestamptz, %4$L::uuid)
+          where %2$s and not d.is_active %6$s %7$s and (d.created_at, d.id) < (%3$L::timestamptz, %4$L::uuid)
           order by d.created_at desc, d.id desc limit %5$s)
       ) s
      order by s.created_at desc, s.id desc limit %5$s$q$,
     p_act::text, p_arc::text, coalesce(p_at, 'infinity'), coalesce(p_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'), p_limit,
     case when p_q is null then ''
-         else format('and d.search_text like %L escape %L', '%' || p_q || '%', '\') end);
+         else format('and d.search_text like %L escape %L', '%' || p_q || '%', '\') end,
+    -- El filtro de tipo. p_or = la forma EXACTA de la RPC, (v_type IS NULL OR d.vehicle_type = v_type) con el parámetro ya constante
+    -- (plan a medida): el planificador la pliega. Sin p_or, el literal «d.vehicle_type = '…'» (o nada con NULL: la consulta de hoy).
+    case when p_or then format('and (%1$L::text is null or d.vehicle_type = %1$L::text)', p_type)
+         when p_type is null then ''
+         else format('and d.vehicle_type = %L', p_type) end);
 $f$;
 
 -- El mismo SQL con parámetros: el plan que gobierna después de la quinta llamada. $1 act, $2 arc, $3 at, $4 id, $5 límite, $6 término.
@@ -235,6 +278,49 @@ prepare g_busca(boolean, boolean, timestamptz, uuid, integer, text) as
           order by d.created_at desc, d.id desc limit $5)
       ) s
      order by s.created_at desc, s.id desc limit $5;
+
+-- Los genéricos con tipo (la forma de la RPC: el OR con el parámetro). $6 término, $7 tipo. Sólo para mostrar por qué la RPC lleva
+-- plan_cache_mode = force_custom_plan: con un plan genérico el parámetro NO se pliega.
+prepare g_lista_t(boolean, boolean, timestamptz, uuid, integer, text) as
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+           s.is_active, s.created_at,
+           (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
+      from (
+        (select d.* from public.dealer_vehicles d
+          where $1 and d.is_active and ($6::text is null or d.vehicle_type = $6::text) and (d.created_at, d.id) < ($3, $4)
+          order by d.created_at desc, d.id desc limit $5)
+        union all
+        (select d.* from public.dealer_vehicles d
+          where $2 and not d.is_active and ($6::text is null or d.vehicle_type = $6::text) and (d.created_at, d.id) < ($3, $4)
+          order by d.created_at desc, d.id desc limit $5)
+      ) s
+     order by s.created_at desc, s.id desc limit $5;
+prepare g_busca_t(boolean, boolean, timestamptz, uuid, integer, text, text) as
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+           s.is_active, s.created_at,
+           (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
+      from (
+        (select d.* from public.dealer_vehicles d
+          where $1 and d.is_active and d.search_text like '%' || $6 || '%' escape '\'
+            and ($7::text is null or d.vehicle_type = $7::text) and (d.created_at, d.id) < ($3, $4)
+          order by d.created_at desc, d.id desc limit $5)
+        union all
+        (select d.* from public.dealer_vehicles d
+          where $2 and not d.is_active and d.search_text like '%' || $6 || '%' escape '\'
+            and ($7::text is null or d.vehicle_type = $7::text) and (d.created_at, d.id) < ($3, $4)
+          order by d.created_at desc, d.id desc limit $5)
+      ) s
+     order by s.created_at desc, s.id desc limit $5;
+
+-- Cuántas filas y cuántos bytes viajan (octet_length del JSON de cada fila, como lo manda PostgREST) por una consulta.
+create function pg_temp.bytes(consulta text) returns text
+language plpgsql as $f$
+declare n bigint; b bigint;
+begin
+  execute 'select count(*), coalesce(sum(octet_length(to_jsonb(r)::text)), 0) from (' || consulta || ') r' into n, b;
+  return format('filas=%s bytes=%s bytes/fila=%s', n, b, round(b::numeric / nullif(n, 0), 0));
+end
+$f$;
 
 -- Un renglón por consulta: nodos, índices, Seq Scan, filas quitadas por filtro y por recheck, filas leídas de
 -- dealer_vehicles (devueltas por sus nodos de heap + quitadas), devueltas por la consulta, buffers y milisegundos.
@@ -346,6 +432,59 @@ select pg_temp.resumen('D6 «toyota» · archivadas',     'execute g_busca(false
 reset plan_cache_mode;
 
 \echo
+\echo --- T. FILTRO POR TIPO · plan a medida · raro = usa_chile (~0,2 %), medio = moto (~25 %), común = auto (~70 %) · índice de tipo: :tiene_idx_tipo
+\echo ---    Lo que se busca: Index Scan sin Seq Scan, quitadas = 0 y filas leídas ≈ devueltas. Un tipo raro con la lista sin término es el caso
+\echo ---    de riesgo: con sólo (created_at, id) el cursor recorre las fichas de otros tipos y las descarta (quitadas >> 0).
+select pg_temp.resumen('T1 RARO · lista · p1',          pg_temp.q_lista(true,  false, null, null, 12, null, 'usa_chile'));
+select pg_temp.resumen('T2 RARO · lista · mitad',       pg_temp.q_lista(true,  false, :cur_raro_mitad_at, :cur_raro_mitad_id, 12, null, 'usa_chile'));
+select pg_temp.resumen('T3 RARO · lista · casi final',  pg_temp.q_lista(true,  false, :cur_raro_final_at, :cur_raro_final_id, 12, null, 'usa_chile'));
+select pg_temp.resumen('T4 RARO · archivadas · p1',     pg_temp.q_lista(false, true,  null, null, 12, null, 'usa_chile'));
+select pg_temp.resumen('T5 RARO · todas · p1',          pg_temp.q_lista(true,  true,  null, null, 12, null, 'usa_chile'));
+select pg_temp.resumen('T6 MEDIO moto · lista · p1',    pg_temp.q_lista(true,  false, null, null, 12, null, 'moto'));
+select pg_temp.resumen('T7 MEDIO moto · lista · mitad', pg_temp.q_lista(true,  false, :cur_moto_mitad_at, :cur_moto_mitad_id, 12, null, 'moto'));
+select pg_temp.resumen('T8 COMÚN · lista · p1',         pg_temp.q_lista(true,  false, null, null, 12, null, 'auto'));
+select pg_temp.resumen('T9 COMÚN · lista · mitad',      pg_temp.q_lista(true,  false, :cur_comun_mitad_at, :cur_comun_mitad_id, 12, null, 'auto'));
+select pg_temp.resumen('T10 COMÚN · archivadas · p1',   pg_temp.q_lista(false, true,  null, null, 12, null, 'auto'));
+\echo ---    con término (trigrama):
+select pg_temp.resumen('T11 RARO + «toyota» (común) p1',     pg_temp.q_lista(true, false, null, null, 12, 'toyota', 'usa_chile'));
+select pg_temp.resumen('T12 RARO + «toyota» · mitad',        pg_temp.q_lista(true, false, :cur_raro_mitad_at, :cur_raro_mitad_id, 12, 'toyota', 'usa_chile'));
+select pg_temp.resumen('T13 RARO + «toyota corolla» p1',     pg_temp.q_lista(true, false, null, null, 12, 'toyota corolla', 'usa_chile'));
+select pg_temp.resumen('T14 RARO + VIN parcial de uno',      pg_temp.q_lista(true, false, null, null, 12, :'vin_de_raro', 'usa_chile'));
+select pg_temp.resumen('T15 RARO + VIN de un auto (0)',      pg_temp.q_lista(true, false, null, null, 12, :'vin_de_comun', 'usa_chile'));
+select pg_temp.resumen('T16 RARO + ausente «zzzzzz»',        pg_temp.q_lista(true, false, null, null, 12, 'zzzzzz', 'usa_chile'));
+select pg_temp.resumen('T17 RARO + «toyota» · archivadas',   pg_temp.q_lista(false, true, null, null, 12, 'toyota', 'usa_chile'));
+select pg_temp.resumen('T18 COMÚN + «toyota» p1',            pg_temp.q_lista(true, false, null, null, 12, 'toyota', 'auto'));
+select pg_temp.resumen('T19 COMÚN + «toyota» · mitad',       pg_temp.q_lista(true, false, :cur_comun_mitad_at, :cur_comun_mitad_id, 12, 'toyota', 'auto'));
+select pg_temp.resumen('T20 COMÚN + VIN parcial de uno',     pg_temp.q_lista(true, false, null, null, 12, :'vin_de_comun', 'auto'));
+select pg_temp.resumen('T21 COMÚN + VIN de una usa_chile (0)', pg_temp.q_lista(true, false, null, null, 12, :'vin_de_raro', 'auto'));
+select pg_temp.resumen('T22 COMÚN + ausente «zzzzzz»',       pg_temp.q_lista(true, false, null, null, 12, 'zzzzzz', 'auto'));
+select pg_temp.resumen('T23 MEDIO moto + «toyota» p1',       pg_temp.q_lista(true, false, null, null, 12, 'toyota', 'moto'));
+
+\echo
+\echo --- N. La forma EXACTA de la RPC, (v_type IS NULL OR d.vehicle_type = v_type): con NULL tiene que dar el plan de A (sin filtro) y con un tipo el de T
+select pg_temp.resumen('N1 NULL · lista p1 (= A1)',        pg_temp.q_lista(true, false, null, null, 12, null, null, true));
+select pg_temp.resumen('N2 NULL · lista mitad (= A2)',     pg_temp.q_lista(true, false, :cur_mitad_at, :cur_mitad_id, 12, null, null, true));
+select pg_temp.resumen('N3 NULL + «toyota» p1 (= C2)',     pg_temp.q_lista(true, false, null, null, 12, 'toyota', null, true));
+select pg_temp.resumen('N4 usa_chile · lista p1 (= T1)',   pg_temp.q_lista(true, false, null, null, 12, null, 'usa_chile', true));
+select pg_temp.resumen('N5 usa_chile + «toyota» (= T11)',  pg_temp.q_lista(true, false, null, null, 12, 'toyota', 'usa_chile', true));
+
+\echo
+\echo --- TG. Plan GENÉRICO con tipo (por qué la RPC lleva force_custom_plan): el OR con el parámetro no se pliega
+set local plan_cache_mode = force_generic_plan;
+select pg_temp.resumen('TG1 RARO · lista p1 (genérico)',     'execute g_lista_t(true, false, ''infinity'', ''ffffffff-ffff-ffff-ffff-ffffffffffff'', 12, ''usa_chile'')');
+select pg_temp.resumen('TG2 NULL · lista p1 (genérico)',     'execute g_lista_t(true, false, ''infinity'', ''ffffffff-ffff-ffff-ffff-ffffffffffff'', 12, null)');
+select pg_temp.resumen('TG3 RARO + «toyota» (genérico)',     'execute g_busca_t(true, false, ''infinity'', ''ffffffff-ffff-ffff-ffff-ffffffffffff'', 12, ''toyota'', ''usa_chile'')');
+reset plan_cache_mode;
+
+\echo
+\echo --- TB. Bytes que viajan (octet_length del JSON de las filas)
+select 'TB1 RARO p1 (12)         ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 12, null, 'usa_chile'));
+select 'TB2 COMÚN p1 (12)        ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 12, null, 'auto'));
+select 'TB3 COMÚN p1 (50, tope)  ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 50, null, 'auto'));
+select 'TB4 RARO + «toyota» (12) ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 12, 'toyota', 'usa_chile'));
+select 'TB5 sin tipo p1 (12)     ' || pg_temp.bytes(pg_temp.q_lista(true, false, null, null, 12, null));
+
+\echo
 \echo --- M. LA RPC ENTERA, llamadas seguidas en la MISMA sesión (el caso real: PostgREST reusa la conexión).
 \echo ---    Una función plpgsql planifica a medida las primeras 5 veces y desde la 6.ª puede pasar al plan genérico.
 \echo ---    Cada renglón son los ms de 12 llamadas seguidas; si la 6.ª en adelante se dispara, el genérico es el malo.
@@ -445,6 +584,90 @@ select 'I2 activas de a 12:   ' || pg_temp.pagina_entera('active', 12);
 select 'I3 archivadas de a 50: ' || pg_temp.pagina_entera('archived', 50);
 select 'I4 todas de a 50:     ' || pg_temp.pagina_entera('all', 50);
 \t off
+
+\if :tiene_rpc_tipo
+\echo
+\echo --- TR. LA RPC ENTERA con p_type (sólo si la migración está aplicada): resultado, 12 llamadas seguidas, páginas completas y qué encuentra
+\t off
+do $$
+declare
+  i int; t0 timestamptz; n int; r text; v_raro text := current_setting('med.vin_raro_tipo'); v_comun text := current_setting('med.vin_comun_tipo');
+  v_fat timestamptz := current_setting('med.cur_raro_final_at')::timestamptz; v_fid uuid := current_setting('med.cur_raro_final_id')::uuid;
+begin
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(null, 'active', null, null, 12, 'usa_chile');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT1 RARO · lista p1                ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(null, 'active', v_fat, v_fid, 12, 'usa_chile');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT2 RARO · página profunda (cursor) ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles('toyota', 'active', null, null, 12, 'usa_chile');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT3 RARO + «toyota»                ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(v_raro, 'active', null, null, 12, 'usa_chile');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT4 RARO + VIN parcial de uno      ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(v_raro, 'active', null, null, 12, 'auto');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT5 COMÚN + VIN de una usa_chile   ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(null, 'active', null, null, 12, 'auto');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT6 COMÚN · lista p1               ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles('toyota', 'active', null, null, 12, 'auto');
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT7 COMÚN + «toyota»               ms por llamada: %', r;
+  r := ''; for i in 1..12 loop t0 := clock_timestamp(); select count(*) into n from public.search_dealer_vehicles(null, 'active', null, null, 12, null);
+    r := r || round(extract(epoch from clock_timestamp() - t0) * 1000, 1) || ' '; end loop;
+  raise notice 'MT8 NULL · lista p1 (= M4)         ms por llamada: %', r;
+end
+$$;
+\t on
+
+\echo
+\echo --- TR1. Bytes por la RPC
+select 'TR1a RARO p1 (12)   filas=' || count(*) || ' bytes=' || coalesce(sum(octet_length(to_jsonb(r)::text)), 0)
+  from public.search_dealer_vehicles(null, 'active', null, null, 12, 'usa_chile') r;
+select 'TR1b COMÚN p1 (50)  filas=' || count(*) || ' bytes=' || coalesce(sum(octet_length(to_jsonb(r)::text)), 0)
+  from public.search_dealer_vehicles(null, 'active', null, null, 50, 'auto') r;
+
+\echo
+\echo --- TR2. Las páginas completas de un tipo por cursor: filas = las de la tabla (el elemento 1001 de un tipo común aparece, nada se trunca)
+create function pg_temp.pagina_entera_t(p_status text, p_limit int, p_type text) returns text
+language plpgsql as $f$
+declare
+  v_at timestamptz; v_id uuid; v_ids uuid[] := '{}'; v_pages int := 0; v_n int; r record; v_t0 timestamptz := clock_timestamp();
+begin
+  loop
+    v_n := 0;
+    for r in select * from public.search_dealer_vehicles(null, p_status, v_at, v_id, p_limit, p_type) loop
+      v_n := v_n + 1; v_ids := v_ids || r.id; v_at := (r.created_at::text)::timestamptz; v_id := r.id;
+    end loop;
+    v_pages := v_pages + 1;
+    exit when v_n = 0 or v_pages > 100000;
+  end loop;
+  return format('filas=%s distintas=%s páginas=%s ms=%s', cardinality(v_ids), (select count(distinct x) from unnest(v_ids) x), v_pages,
+                round(extract(epoch from clock_timestamp() - v_t0) * 1000));
+end
+$f$;
+select 'TR2a usa_chile activas de a 12: ' || pg_temp.pagina_entera_t('active', 12, 'usa_chile')
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile');
+select 'TR2b auto activas de a 50:      ' || pg_temp.pagina_entera_t('active', 50, 'auto')
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where is_active and vehicle_type = 'auto');
+select 'TR2c moto todas de a 50:        ' || pg_temp.pagina_entera_t('all', 50, 'moto')
+       || ' · en la tabla: ' || (select count(*) from public.dealer_vehicles where vehicle_type = 'moto');
+
+\echo
+\echo --- TR3. Qué encuentra: de las fichas usa_chile activas que EXISTEN (hasta 500), cuántas aparecen por VIN parcial con su tipo, y con otro tipo (0 esperado)
+with muestra as (select (m ->> 'id')::uuid as id, m ->> 'vin' as vin from jsonb_array_elements(:'muestra_rara'::jsonb) m)
+select 'TR3a con p_type = usa_chile  encontradas ' ||
+       count(*) filter (where exists (select 1 from public.search_dealer_vehicles(substr(vin, 5, 9), 'active', null, null, 12, 'usa_chile') r where r.id = m.id))
+       || ' de ' || count(*)
+  from muestra m;
+with muestra as (select (m ->> 'id')::uuid as id, m ->> 'vin' as vin from jsonb_array_elements(:'muestra_rara'::jsonb) m)
+select 'TR3b con p_type = auto       encontradas ' ||
+       count(*) filter (where exists (select 1 from public.search_dealer_vehicles(substr(vin, 5, 9), 'active', null, null, 12, 'auto') r where r.id = m.id))
+       || ' de ' || count(*) || ' (0 esperado: no son autos)'
+  from muestra m;
+\endif
 
 -- ── 3. Planes completos de las consultas clave ──────────────────────────────
 \echo

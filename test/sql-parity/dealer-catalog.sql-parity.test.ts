@@ -33,6 +33,7 @@ import {
 
 const FILE = '20261105120000_catalogo_dealer.sql'
 const PAIR_FILE = '20261104120000_dealer_pareja.sql'
+const TYPE_FILE = '20261105135000_catalogo_dealer_tipo.sql'
 
 /** El predicado de rol que comparten China y dealer (P2: dueño y admin). */
 const ROLE_PREDICATE =
@@ -440,7 +441,7 @@ describe('la RPC search_dealer_vehicles', () => {
   const probe = dealerCatalogProbe()
   const fn = sqlFunction('search_dealer_vehicles')
 
-  it('es INVOKER (manda la RLS de quien llama), con search_path fijo, plan a medida siempre y cinco argumentos', () => {
+  it('es INVOKER (manda la RLS de quien llama), con search_path fijo, plan a medida siempre y seis argumentos (el sexto, p_type, opcional)', () => {
     expect(fn.securityDefiner).toBe(false)
     // force_custom_plan: con un plan genérico un término raro o ausente recorre todas las fichas (medido, DECISIONES.md 2026-11-04).
     expect(fn.config).toEqual([
@@ -448,7 +449,7 @@ describe('la RPC search_dealer_vehicles', () => {
       'plan_cache_mode=force_custom_plan',
     ])
     expect(fn.args).toBe(
-      'p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer',
+      'p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text',
     )
   })
 
@@ -558,6 +559,80 @@ describe('la RPC search_dealer_vehicles', () => {
     )
   })
 
+  it('p_type filtra en el servidor: cada tipo se pagina entero (sin repetir ni saltar) y trae sólo su tipo; con estado y con búsqueda se suma', () => {
+    const page = (key: string): Record<string, unknown> =>
+      probe.facts[key] as Record<string, unknown>
+    // Conteos conocidos de la siembra de la sonda (moto 15 activas + 5 archivadas, hybrid 10, usa_chile 3): no se leen de la propia consulta.
+    const expected: Record<string, { rows: number; type: string }> = {
+      'type/moto': { rows: 15, type: 'moto' },
+      'type/hybrid': { rows: 10, type: 'hybrid' },
+      'type/usaChile': { rows: 3, type: 'usa_chile' },
+      'type/motoArchived': { rows: 5, type: 'moto' },
+      'type/motoAll': { rows: 20, type: 'moto' },
+      'type/motoWithSearch': { rows: 5, type: 'moto' },
+    }
+    for (const [key, want] of Object.entries(expected)) {
+      expect(page(key)['error'], key).toBeUndefined()
+      expect(page(key), key).toMatchObject({
+        rows: want.rows,
+        distinct: want.rows,
+        strictlyOrdered: true,
+        includesLast: true,
+        types: [want.type],
+      })
+      expect(page(key)['equalsRowCount'], key).toBe(want.rows)
+    }
+    // 'auto' es el resto (más de una página de 50: el cursor lo recorre).
+    expect(page('type/auto')['error']).toBeUndefined()
+    expect(page('type/auto')['rows']).toBe(page('type/auto')['equalsRowCount'])
+    expect(page('type/auto')['rows'] as number).toBeGreaterThan(900)
+    expect(page('type/auto')['types']).toEqual(['auto'])
+    // Paginado de a 4 (moto, 15 activas): ceil(15 / 4) + la página vacía que corta el bucle.
+    expect(page('type/moto')['pages']).toBe(Math.ceil(15 / 4) + 1)
+  })
+
+  it('con p_type NULL (o en blanco) el resultado es el de siempre; un tipo fuera de los cuatro da 22023; los llamadores de cinco argumentos siguen andando', () => {
+    const all = probe.facts['cursor/all50'] as Record<string, unknown>
+    for (const key of ['type/nullSameAsAll', 'type/blankSameAsAll']) {
+      const page = probe.facts[key] as Record<string, unknown>
+      expect(page['error'], key).toBeUndefined()
+      expect(page, key).toMatchObject({
+        rows: all['rows'],
+        distinct: all['distinct'],
+        pages: all['pages'],
+        strictlyOrdered: true,
+        includesLast: true,
+      })
+      expect(page['rows'], key).toBe(page['equalsRowCount'])
+    }
+    expect(probe.cases['search/typeInvalid']?.sqlstate).toBe('22023')
+    expect(probe.cases['search/typeUppercaseIsInvalid']?.sqlstate).toBe('22023')
+    expect(probe.cases['search/omittedTypeStillWorks']?.rows).toBe(12)
+    // Por nombre (como lo manda PostgREST), sin el cursor ni el término.
+    expect(probe.cases['search/typeByName']?.rows).toBe(3)
+  })
+
+  it('una sola función con ese nombre (la de cinco argumentos se soltó), sin EXECUTE para PUBLIC ni anon, y anon no la ejecuta ni con tipo', () => {
+    const { catalog } = dealerCatalogProbe()
+    expect(catalog.searchFnOverloads).toBe(1)
+    expect(catalog.searchFnFiveArgsExists).toBe(false)
+    expect(catalog.searchFnPublicExecute).toBe(false)
+    expect(probe.cases['search/typeAsAnon']?.sqlstate).toBe('42501')
+  })
+
+  it('un bloqueado sigue leyendo el catálogo, también filtrado por tipo (a propósito: bloqueo-api, «Lo que quedó fuera»)', () => {
+    expect(probe.facts['type/asAdminBlockedReadsToo']).toBe(15)
+  })
+
+  it('el filtro de tipo en cada rama: (v_type IS NULL OR …) sólo es seguro con plan a medida, y la rama sigue implicando su índice parcial', () => {
+    expect(fn.src).toContain('(v_type IS NULL OR d.vehicle_type = v_type)')
+    // El OR de un parámetro opcional sólo se pliega (y deja el plan de hoy) con force_custom_plan: se mide con un NULL.
+    expect(fn.config).toContain('plan_cache_mode=force_custom_plan')
+    expect(fn.src).toMatch(/v_act AND d\.is_active\s+AND \(v_type IS NULL/)
+    expect(fn.src).toMatch(/v_arc AND NOT d\.is_active\s+AND \(v_type IS NULL/)
+    expect(fn.src).toContain("'moto', 'auto', 'usa_chile', 'hybrid'")
+  })
+
   it('los índices que sostienen cada consulta existen con la forma esperada (parciales, en el sentido del ORDER BY)', () => {
     const { indexes } = dealerCatalogProbe().catalog
     expect(indexes['idx_dealer_vehicles_active_order']).toContain(
@@ -660,5 +735,50 @@ describe('la migración cierra anon (la red estática lee este texto)', () => {
     expect(sql.match(/^BEGIN;$/gm)).toHaveLength(1)
     expect(sql.match(/^COMMIT;$/gm)).toHaveLength(1)
     expect(sql).not.toMatch(/UPDATE public\.quotes/i)
+  })
+})
+
+describe('la migración del tipo (20261105135000)', () => {
+  const sql = (): string => readMigration(TYPE_FILE)
+  const code = (): string =>
+    sql()
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n')
+  const NEW_SIG =
+    'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)'
+  const OLD_SIG =
+    'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)'
+
+  it('suelta la firma vieja y crea la nueva (no un CREATE OR REPLACE: sería una sobrecarga), en un solo BEGIN … COMMIT', () => {
+    expect(code()).toContain(`DROP FUNCTION ${OLD_SIG};`)
+    expect(code()).toMatch(/CREATE FUNCTION public\.search_dealer_vehicles\(/)
+    expect(code()).not.toMatch(
+      /CREATE OR REPLACE FUNCTION public\.search_dealer_vehicles/,
+    )
+    expect(sql().match(/^BEGIN;$/gm)).toHaveLength(1)
+    expect(sql().match(/^COMMIT;$/gm)).toHaveLength(1)
+    expect(code()).not.toMatch(/\bEXECUTE\s+format\b/i)
+  })
+
+  it('REVOKE ALL … FROM PUBLIC y FROM anon con la firma completa de seis argumentos, y GRANT sólo a authenticated', () => {
+    expect(sql()).toContain(`REVOKE ALL ON FUNCTION ${NEW_SIG} FROM PUBLIC;`)
+    expect(sql()).toContain(`REVOKE ALL ON FUNCTION ${NEW_SIG} FROM anon;`)
+    expect(sql()).toContain(
+      `GRANT EXECUTE ON FUNCTION ${NEW_SIG} TO authenticated;`,
+    )
+    expect(code()).not.toMatch(/TO public/i)
+    expect(code()).not.toMatch(/\bTO anon\b/i)
+    expect(code()).not.toMatch(/has_permission/i)
+  })
+
+  it('conserva INVOKER, el search_path y el plan a medida, y no toca ninguna tabla ni política', () => {
+    expect(code()).not.toMatch(/SECURITY DEFINER/i)
+    expect(code()).toContain("SET search_path TO 'public'")
+    expect(code()).toContain("SET plan_cache_mode TO 'force_custom_plan'")
+    expect(code()).toContain('LANGUAGE plpgsql STABLE')
+    expect(code()).not.toMatch(
+      /CREATE POLICY|ALTER POLICY|ALTER TABLE|CREATE TABLE/i,
+    )
   })
 })

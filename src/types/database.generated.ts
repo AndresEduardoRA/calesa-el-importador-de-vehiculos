@@ -11831,6 +11831,7 @@ export type Database = {
           p_limit?: number
           p_q?: string
           p_status?: string
+          p_type?: string
         }
         Returns: {
           brand: string

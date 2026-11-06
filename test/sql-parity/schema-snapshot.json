@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:99bdc782bdb2c6df883ac79960d73d756b4eec4a5853fd0f1bddca5044643d5f",
+  "migrationsDigest": "sha256:bf15fe89cda6f9d5e913e86862fff20a8e2c6a707e0d47e652c4acfde199878b",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -35,6 +35,7 @@
     "20261104140000_contenedor_en_pies.sql",
     "20261105120000_catalogo_dealer.sql",
     "20261105130000_catalogo_bloqueo.sql",
+    "20261105135000_catalogo_dealer_tipo.sql",
     "20261105140000_bloqueo_api.sql",
     "20261105150000_bloqueo_api_lecturas.sql"
   ],
@@ -1366,8 +1367,8 @@
       "securityDefiner": true
     },
     "search_dealer_vehicles": {
-      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
-      "args": "p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer",
+      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\n  v_type  constant text        := nullif(btrim(coalesce(p_type, '')), '');\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n  IF v_type IS NOT NULL AND v_type NOT IN ('moto', 'auto', 'usa_chile', 'hybrid') THEN\n    RAISE EXCEPTION 'p_type: moto, auto, usa_chile o hybrid' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
+      "args": "p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text",
       "config": ["search_path=public", "plan_cache_mode=force_custom_plan"],
       "securityDefiner": false
     },
@@ -34269,6 +34270,16 @@
         "message": null,
         "sqlstate": null
       },
+      "search/typeAsAnon": {
+        "rows": null,
+        "message": "permission denied for function search_dealer_vehicles",
+        "sqlstate": "42501"
+      },
+      "search/typeByName": {
+        "rows": 3,
+        "message": null,
+        "sqlstate": null
+      },
       "search/vinPartial": {
         "rows": 1,
         "message": null,
@@ -34298,6 +34309,11 @@
         "rows": 1,
         "message": null,
         "sqlstate": null
+      },
+      "search/typeInvalid": {
+        "rows": null,
+        "message": "p_type: moto, auto, usa_chile o hybrid",
+        "sqlstate": "22023"
       },
       "vehicle/blankTitle": {
         "rows": null,
@@ -34404,10 +34420,20 @@
         "message": null,
         "sqlstate": null
       },
+      "search/omittedTypeStillWorks": {
+        "rows": 12,
+        "message": null,
+        "sqlstate": null
+      },
       "search/archivedFoundWhenAsked": {
         "rows": 1,
         "message": null,
         "sqlstate": null
+      },
+      "search/typeUppercaseIsInvalid": {
+        "rows": null,
+        "message": "p_type: moto, auto, usa_chile o hybrid",
+        "sqlstate": "22023"
       },
       "delete/quoteDeletedByItsAuthor": {
         "rows": 1,
@@ -34426,6 +34452,33 @@
       }
     },
     "facts": {
+      "type/auto": {
+        "rows": 979,
+        "pages": 21,
+        "types": ["auto"],
+        "distinct": 979,
+        "includesLast": true,
+        "equalsRowCount": 979,
+        "strictlyOrdered": true
+      },
+      "type/moto": {
+        "rows": 15,
+        "pages": 5,
+        "types": ["moto"],
+        "distinct": 15,
+        "includesLast": true,
+        "equalsRowCount": 15,
+        "strictlyOrdered": true
+      },
+      "type/hybrid": {
+        "rows": 10,
+        "pages": 4,
+        "types": ["hybrid"],
+        "distinct": 10,
+        "includesLast": true,
+        "equalsRowCount": 10,
+        "strictlyOrdered": true
+      },
       "cursor/all12": {
         "rows": 1007,
         "pages": 85,
@@ -34439,6 +34492,24 @@
         "distinct": 1007,
         "includesLast": true,
         "equalsRowCount": 1007,
+        "strictlyOrdered": true
+      },
+      "type/motoAll": {
+        "rows": 20,
+        "pages": 4,
+        "types": ["moto"],
+        "distinct": 20,
+        "includesLast": true,
+        "equalsRowCount": 20,
+        "strictlyOrdered": true
+      },
+      "type/usaChile": {
+        "rows": 3,
+        "pages": 2,
+        "types": ["usa_chile"],
+        "distinct": 3,
+        "includesLast": true,
+        "equalsRowCount": 3,
         "strictlyOrdered": true
       },
       "cap/afterTwelve": 12,
@@ -34468,7 +34539,43 @@
         "returningWithoutSelectPolicy": 0,
         "plainDeleteWithoutSelectPolicy": 0
       },
+      "type/motoArchived": {
+        "rows": 5,
+        "pages": 4,
+        "types": ["moto"],
+        "distinct": 5,
+        "includesLast": true,
+        "equalsRowCount": 5,
+        "strictlyOrdered": true
+      },
+      "type/nullSameAsAll": {
+        "rows": 1007,
+        "pages": 22,
+        "types": ["auto", "hybrid", "moto", "usa_chile"],
+        "distinct": 1007,
+        "includesLast": true,
+        "equalsRowCount": 1007,
+        "strictlyOrdered": true
+      },
       "price/noPriceNoDate": true,
+      "type/blankSameAsAll": {
+        "rows": 1007,
+        "pages": 22,
+        "types": ["auto", "hybrid", "moto", "usa_chile"],
+        "distinct": 1007,
+        "includesLast": true,
+        "equalsRowCount": 1007,
+        "strictlyOrdered": true
+      },
+      "type/motoWithSearch": {
+        "rows": 5,
+        "pages": 3,
+        "types": ["moto"],
+        "distinct": 5,
+        "includesLast": true,
+        "equalsRowCount": 5,
+        "strictlyOrdered": true
+      },
       "refcount/sharedByTwo": 2,
       "refcount/unknownPath": 0,
       "cursor/searchSondavin": {
@@ -34487,6 +34594,7 @@
       "pair/sameFichaLinkedBoth": true,
       "price/dateOnlyChangeKept": true,
       "price/handCorrectedDateKept": true,
+      "type/asAdminBlockedReadsToo": 15,
       "price/insertWithPriceIsToday": true,
       "cursor/asAdminBlockedReadsToo": 1007,
       "search/coverIsNullWithoutPhotos": true,
@@ -34537,6 +34645,7 @@
           "withCheck": null
         }
       },
+      "searchFnOverloads": 1,
       "tableAnonPrivileges": {
         "dealer_vehicles/delete": false,
         "dealer_vehicles/insert": false,
@@ -34546,7 +34655,9 @@
         "dealer_vehicle_images/insert": false,
         "dealer_vehicle_images/select": false,
         "dealer_vehicle_images/update": false
-      }
+      },
+      "searchFnPublicExecute": false,
+      "searchFnFiveArgsExists": false
     },
     "storage": {
       "anon/delete": {

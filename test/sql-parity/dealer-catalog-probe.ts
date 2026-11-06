@@ -73,7 +73,14 @@ export interface DealerCatalogProbeSnapshot {
     }
     /** Las políticas de `storage.objects` cuyo nombre empieza con `dealer_`. */
     storagePolicies: Record<string, DealerCatalogPolicyRow>
-    searchFnExecute: { authenticated: boolean; anon: boolean }
+    /** Los privilegios sobre la firma de seis argumentos (`null` = esa firma no existe). */
+    searchFnExecute: { authenticated: boolean | null; anon: boolean | null }
+    /** Cuántas funciones `public.search_dealer_vehicles` hay (una sola). */
+    searchFnOverloads: number
+    /** ¿Sigue existiendo la firma vieja de cinco argumentos? (no debe) */
+    searchFnFiveArgsExists: boolean
+    /** ¿Puede ejecutarla `PUBLIC`? (una función nueva nace con EXECUTE para PUBLIC) */
+    searchFnPublicExecute: boolean | null
     tableAnonPrivileges: Record<string, boolean>
     rlsEnabled: Record<string, boolean>
     /** Cuántas políticas de las dos tablas nuevas son `TO public`. */
@@ -227,6 +234,59 @@ begin
     'pages', v_pages,
     'strictlyOrdered', v_sorted,
     'includesLast', p_must = any (v_ids));
+end
+$f$;
+
+-- Lo mismo que paginate, pero con p_type (el sexto argumento de la RPC). Un error de la llamada (la RPC todavía no tiene el
+-- parámetro, o un tipo inválido) NO aborta la sonda: vuelve como {error: sqlstate}, así sólo se pone en rojo lo que lo mide.
+create function pg_temp.paginate_type(p_uid uuid, p_q text, p_status text, p_limit int, p_must uuid, p_type text) returns jsonb
+language plpgsql as $f$
+declare
+  v_at     timestamptz;
+  v_id     uuid;
+  v_ids    uuid[] := '{}';
+  v_types  text[] := '{}';
+  v_pages  int := 0;
+  v_n      int;
+  v_sorted boolean := true;
+  v_prev_at timestamptz;
+  v_prev_id uuid;
+  r        record;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    loop
+      v_n := 0;
+      for r in select * from public.search_dealer_vehicles(p_q, p_status, v_at, v_id, p_limit, p_type) loop
+        v_n := v_n + 1;
+        v_ids := v_ids || r.id;
+        v_types := v_types || r.vehicle_type;
+        if v_prev_at is not null and not (r.created_at, r.id) < (v_prev_at, v_prev_id) then
+          v_sorted := false;
+        end if;
+        v_prev_at := r.created_at;
+        v_prev_id := r.id;
+        v_at := (r.created_at::text)::timestamptz;
+        v_id := r.id;
+      end loop;
+      v_pages := v_pages + 1;
+      exit when v_n = 0 or v_pages > 400;
+    end loop;
+  exception when others then
+    execute 'reset role';
+    perform set_config('request.jwt.claims', '', true);
+    return jsonb_build_object('error', sqlstate);
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return jsonb_build_object(
+    'rows', cardinality(v_ids),
+    'distinct', (select count(distinct x) from unnest(v_ids) x),
+    'pages', v_pages,
+    'strictlyOrdered', v_sorted,
+    'includesLast', p_must = any (v_ids),
+    'types', (select coalesce(jsonb_agg(distinct t), '[]'::jsonb) from unnest(v_types) t));
 end
 $f$;
 
@@ -472,11 +532,15 @@ begin
 
   -- ── La RPC de la lista y la búsqueda ────────────────────────────────────────
   -- 1005 fichas con empates de created_at (de a tres) para ejercitar el desempate por id; 5 archivadas (i múltiplo de 200).
-  insert into public.dealer_vehicles (id, title, brand, model, vin, dealer_name, is_active, created_by, created_at)
+  -- vehicle_type: 'moto' cada 50 (20 fichas: 15 activas y 5 archivadas), 'hybrid' en i % 100 = 7 (10, todas activas), 'usa_chile' cada
+  -- 331 (3) y el resto 'auto' (el DEFAULT). Los cuatro tipos con conteos conocidos y distintos; ninguno coincide con las archivadas de más.
+  insert into public.dealer_vehicles (id, title, brand, model, vin, dealer_name, vehicle_type, is_active, created_by, created_at)
   select case when i = 1 then v_oldest else gen_random_uuid() end,
          'Sonda ' || (array['Toyota', 'Honda', 'Mazda', 'Ford'])[1 + i % 4] || ' ' || i,
          (array['Toyota', 'Honda', 'Mazda', 'Ford'])[1 + i % 4], 'Modelo ' || i % 17,
-         'SONDAVIN' || lpad(i::text, 9, '0'), 'Dealer ' || i % 9, i % 200 <> 0, v_owner,
+         'SONDAVIN' || lpad(i::text, 9, '0'), 'Dealer ' || i % 9,
+         case when i % 50 = 0 then 'moto' when i % 100 = 7 then 'hybrid' when i % 331 = 0 then 'usa_chile' else 'auto' end,
+         i % 200 <> 0, v_owner,
          timestamptz '2020-01-01 00:00:00+00' + ((i / 3) || ' seconds')::interval + ((i / 3) || ' microseconds')::interval
     from generate_series(1, 1005) i;
   insert into public.dealer_vehicles (title, brand, model, dealer_name, created_by, created_at)
@@ -536,6 +600,49 @@ begin
   perform pg_temp.rec('facts', 'search/coverIsNullWithoutPhotos', to_jsonb((
     select cover_url is null from public.search_dealer_vehicles('Sonda precio', 'active', null, null, 12) where id = v_fp)));
 
+  -- ── El filtro por tipo (p_type, el sexto argumento) ──────────────────────────
+  -- Cada tipo se pagina ENTERO (de a 4: varias páginas) y se compara con el conteo de la tabla; un tipo trae sólo su tipo.
+  perform pg_temp.rec('facts', 'type/moto', pg_temp.paginate_type(v_adv, null, 'active', 4,
+      (select id from public.dealer_vehicles where vin = 'SONDAVIN000000050'), 'moto')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where is_active and vehicle_type = 'moto')));
+  perform pg_temp.rec('facts', 'type/hybrid', pg_temp.paginate_type(v_adv, null, 'active', 4,
+      (select id from public.dealer_vehicles where vin = 'SONDAVIN000000007'), 'hybrid')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where is_active and vehicle_type = 'hybrid')));
+  perform pg_temp.rec('facts', 'type/usaChile', pg_temp.paginate_type(v_adv, null, 'active', 50,
+      (select id from public.dealer_vehicles where vin = 'SONDAVIN000000331'), 'usa_chile')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where is_active and vehicle_type = 'usa_chile')));
+  perform pg_temp.rec('facts', 'type/auto', pg_temp.paginate_type(v_adv, null, 'active', 50, v_oldest, 'auto')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where is_active and vehicle_type = 'auto')));
+  perform pg_temp.rec('facts', 'type/motoArchived', pg_temp.paginate_type(v_adv, null, 'archived', 2,
+      (select id from public.dealer_vehicles where vin = 'SONDAVIN000000200'), 'moto')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where not is_active and vehicle_type = 'moto')));
+  perform pg_temp.rec('facts', 'type/motoAll', pg_temp.paginate_type(v_adv, null, 'all', 7,
+      (select id from public.dealer_vehicles where vin = 'SONDAVIN000000050'), 'moto')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where vehicle_type = 'moto')));
+  -- Con búsqueda: el término y el tipo se suman (los dos filtran), y el cursor sigue sin repetir ni saltar.
+  perform pg_temp.rec('facts', 'type/motoWithSearch', pg_temp.paginate_type(v_adv, 'sonda toyota', 'active', 3,
+      (select id from public.dealer_vehicles where vin = 'SONDAVIN000000100'), 'moto')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles
+         where is_active and vehicle_type = 'moto' and search_text like '%sonda toyota%')));
+  -- NULL no cambia nada: la misma lista entera que cursor/all50 (y «   » se toma por NULL, como el término en blanco).
+  perform pg_temp.rec('facts', 'type/nullSameAsAll', pg_temp.paginate_type(v_adv, null, 'active', 50, v_oldest, null)
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where is_active)));
+  perform pg_temp.rec('facts', 'type/blankSameAsAll', pg_temp.paginate_type(v_adv, null, 'active', 50, v_oldest, '   ')
+    || jsonb_build_object('equalsRowCount', (select count(*) from public.dealer_vehicles where is_active)));
+  -- Un bloqueado sigue leyendo el catálogo a propósito (también filtrado por tipo).
+  perform pg_temp.rec('facts', 'type/asAdminBlockedReadsToo', pg_temp.paginate_type(v_admin2, null, 'active', 50, v_oldest, 'moto') -> 'rows');
+  perform pg_temp.rec('cases', 'search/typeInvalid', pg_temp.run('authenticated', v_adv,
+    'select count(*) from public.search_dealer_vehicles(null, ''active'', null, null, 12, ''camion'')', false, true));
+  perform pg_temp.rec('cases', 'search/typeUppercaseIsInvalid', pg_temp.run('authenticated', v_adv,
+    'select count(*) from public.search_dealer_vehicles(null, ''active'', null, null, 12, ''MOTO'')', false, true));
+  perform pg_temp.rec('cases', 'search/typeByName', pg_temp.run('authenticated', v_adv,
+    'select count(*) from public.search_dealer_vehicles(p_status => ''all'', p_limit => 50, p_type => ''usa_chile'')', false, true));
+  perform pg_temp.rec('cases', 'search/typeAsAnon', pg_temp.run('anon', null,
+    'select count(*) from public.search_dealer_vehicles(null, ''active'', null, null, 12, ''moto'')', false, true));
+  -- Los llamadores de siempre (cinco argumentos, o sin p_type) siguen andando: el sexto tiene DEFAULT NULL.
+  perform pg_temp.rec('cases', 'search/omittedTypeStillWorks', pg_temp.run('authenticated', v_adv,
+    'select count(*) from public.search_dealer_vehicles(null, ''active'', null, null, 12)', false, true));
+
   insert into _sonda_dc (payload) values (jsonb_build_object(
     'rls', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _dc_r where kind = 'rls'),
     'storage', (select coalesce(jsonb_object_agg(key, val), '{}'::jsonb) from _dc_r where kind = 'storage'),
@@ -553,9 +660,15 @@ begin
       'storagePolicies', (select coalesce(jsonb_object_agg(policyname, jsonb_build_object(
                             'cmd', cmd, 'roles', to_jsonb(roles::text[]), 'using', qual, 'withCheck', with_check)), '{}'::jsonb)
                             from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'dealer\\_%'),
+      -- La firma de seis argumentos (p_type). to_regprocedure da NULL si no existe (en vez de abortar la sonda): has_function_privilege
+      -- con un oid NULL devuelve NULL y el test lo ve rojo.
       'searchFnExecute', jsonb_build_object(
-        'authenticated', has_function_privilege('authenticated', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)', 'execute'),
-        'anon', has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)', 'execute')),
+        'authenticated', has_function_privilege('authenticated', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)')::oid, 'execute'),
+        'anon', has_function_privilege('anon', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)')::oid, 'execute')),
+      -- Una sola función con ese nombre (dos sobrecargas confunden a PostgREST) y la de cinco argumentos ya no existe.
+      'searchFnOverloads', (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_dealer_vehicles'),
+      'searchFnFiveArgsExists', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)') is not null,
+      'searchFnPublicExecute', has_function_privilege('public', to_regprocedure('public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)')::oid, 'execute'),
       'tableAnonPrivileges', (select jsonb_object_agg(t || '/' || p, has_table_privilege('anon', 'public.' || t, p))
                                 from unnest(array['dealer_vehicles', 'dealer_vehicle_images']) t,
                                      unnest(array['select', 'insert', 'update', 'delete']) p),
