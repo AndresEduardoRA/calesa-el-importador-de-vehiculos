@@ -1,10 +1,4 @@
-import {
-  expect,
-  test,
-  type Browser,
-  type FullProject,
-  type Page,
-} from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   ageInvitation,
   authUserExists,
@@ -12,6 +6,7 @@ import {
   invitationFacts,
   profileRoleOf,
 } from './fixtures/db'
+import { inviteViaUi, inviteePage } from './fixtures/invitation-ui'
 import { loginAs } from './fixtures/login'
 import { clearMailTo, inviteMail } from './fixtures/mail'
 
@@ -38,28 +33,6 @@ const emailFor = (project: string, tag: string) =>
 
 test.beforeEach(() => cleanupInvitations(PREFIX))
 test.afterEach(() => cleanupInvitations(PREFIX))
-
-/** El admin invita desde Equipo, por la interfaz. Deja la ventana en «invitación enviada». */
-async function inviteViaUi(page: Page, email: string, roleName: string) {
-  await page.goto('/configuracion/equipo')
-  await page.getByTestId('invite-person').click()
-  await page.getByTestId('invite-email').fill(email)
-  await page.getByTestId('invite-role').selectOption({ label: roleName })
-  await page.getByTestId('invite-submit').click()
-}
-
-/** Un navegador aparte (sin la sesión del admin), con la misma forma de pantalla que el proyecto. */
-async function inviteePage(browser: Browser, project: FullProject) {
-  const use = project.use
-  const context = await browser.newContext({
-    ...(use.baseURL ? { baseURL: use.baseURL } : {}),
-    ...(use.viewport ? { viewport: use.viewport } : {}),
-    ...(use.isMobile != null ? { isMobile: use.isMobile } : {}),
-    ...(use.hasTouch != null ? { hasTouch: use.hasTouch } : {}),
-    storageState: { cookies: [], origins: [] },
-  })
-  return { context, page: await context.newPage() }
-}
 
 async function setPassword(page: Page, password: string, again = password) {
   await page.getByLabel('Elige tu contraseña').fill(password)

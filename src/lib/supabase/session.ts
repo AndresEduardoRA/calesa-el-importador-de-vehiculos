@@ -52,6 +52,10 @@ const PUBLIC_PATHS = [
   '/auth/callback',
   // El enlace del correo de invitación: lo abre quien todavía no tiene sesión (alta sólo por invitación).
   '/auth/invitacion',
+  // «¿Olvidaste tu contraseña?» (parte 4b de `auth`): pedir el enlace, y la pantalla de contraseña nueva a la que llega el
+  // enlace del correo. Quien las abre no tiene sesión (o no recuerda su contraseña).
+  '/auth/recuperar',
+  '/auth/restablecer',
   '/manifest.json',
   '/sw.js',
   '/api/push/webhook',

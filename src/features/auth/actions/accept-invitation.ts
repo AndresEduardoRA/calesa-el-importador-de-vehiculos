@@ -1,17 +1,17 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { getSessionUser } from '@/lib/supabase/claims'
-import { validateNewPassword } from '@/features/auth/lib/password-rules'
+import { INVITATION_LINK_DEAD_MESSAGE } from '@/features/auth/lib/invitation'
 import {
-  INVITATION_LINK_DEAD_MESSAGE,
-  passwordUpdateErrorMessage,
-} from '@/features/auth/lib/invitation'
+  setPasswordWithSession,
+  verifyLinkAndSetPassword,
+  type PasswordLinkFailure,
+} from '@/features/auth/lib/verify-link-and-set-password'
 
 /**
  * Aceptar una invitación: fijar la contraseña desde el enlace del correo (alta sólo por invitación, docs/DECISIONES.md,
- * 2026-11-06).
+ * 2026-11-06). El camino es el mismo que el de restablecer la contraseña (`verifyLinkAndSetPassword`): validar, verificar el
+ * enlace, guardar.
  *
  * `kind` le dice a la pantalla qué hacer:
  *   · `password`  — la contraseña no sirve (débil, o no coincide). El enlace SIGUE sin gastar: se validó antes de verificar.
@@ -22,44 +22,25 @@ import {
  *
  * Éxito: `redirect('/dashboard')` (lanza; no devuelve).
  */
-export interface AcceptInvitationResult {
-  error: string
-  kind: 'password' | 'link' | 'session'
-}
+export type AcceptInvitationResult = PasswordLinkFailure
 
 export async function acceptInvitation(
   tokenHash: string,
   password: string,
   confirmation: string,
 ): Promise<AcceptInvitationResult> {
-  // Antes de verificar: una contraseña débil no tiene que gastar el enlace (sirve una sola vez).
-  const problem = validateNewPassword(password, confirmation)
-  if (problem) {
-    return { error: problem, kind: 'password' }
-  }
-  if (!tokenHash) {
-    return { error: INVITATION_LINK_DEAD_MESSAGE, kind: 'link' }
-  }
-
-  const supabase = await createClient()
-  const { error: verifyError } = await supabase.auth.verifyOtp({
+  const failure = await verifyLinkAndSetPassword({
     type: 'invite',
-    token_hash: tokenHash,
+    tokenHash,
+    password,
+    confirmation,
+    linkDeadMessage: INVITATION_LINK_DEAD_MESSAGE,
+    // Una cuenta recién aceptada no tiene otras sesiones.
+    closeOtherSessions: false,
   })
-  if (verifyError) {
-    // `otp_expired`: vencido, ya usado o revocado (el trigger de aceptación levanta sin invitación pendiente). Cualquier
-    // otro error de verificación también deja el enlace inservible desde acá.
-    return { error: INVITATION_LINK_DEAD_MESSAGE, kind: 'link' }
+  if (failure) {
+    return failure
   }
-
-  const { error: updateError } = await supabase.auth.updateUser({ password })
-  if (updateError) {
-    return {
-      error: passwordUpdateErrorMessage(updateError.code),
-      kind: 'session',
-    }
-  }
-
   redirect('/dashboard')
 }
 
@@ -68,21 +49,14 @@ export async function finishInvitationPassword(
   password: string,
   confirmation: string,
 ): Promise<AcceptInvitationResult> {
-  const problem = validateNewPassword(password, confirmation)
-  if (problem) {
-    return { error: problem, kind: 'password' }
+  const failure = await setPasswordWithSession({
+    password,
+    confirmation,
+    linkDeadMessage: INVITATION_LINK_DEAD_MESSAGE,
+    closeOtherSessions: false,
+  })
+  if (failure) {
+    return failure
   }
-
-  const supabase = await createClient()
-  const user = await getSessionUser(supabase)
-  if (!user) {
-    return { error: INVITATION_LINK_DEAD_MESSAGE, kind: 'link' }
-  }
-
-  const { error } = await supabase.auth.updateUser({ password })
-  if (error) {
-    return { error: passwordUpdateErrorMessage(error.code), kind: 'session' }
-  }
-
   redirect('/dashboard')
 }

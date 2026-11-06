@@ -10,6 +10,7 @@ import {
 } from './profile-form'
 import { AccountCard } from './account-card'
 import { SessionCard } from './session-card'
+import { PasswordCard } from './password-card'
 import { AvailabilityCard } from './availability-card'
 
 type ActionFn = (fd: FormData) => Promise<{ ok?: boolean; error?: string }>
@@ -147,6 +148,7 @@ export function PerfilScreen({
             <AvailabilityCard isAvailable={isAvailable} />
           )}
           <AccountCard profile={profile} />
+          <PasswordCard email={profile.email} />
           <SessionCard />
         </div>
       </div>

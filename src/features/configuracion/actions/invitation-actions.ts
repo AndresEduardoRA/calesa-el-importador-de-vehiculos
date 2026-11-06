@@ -15,8 +15,8 @@ import {
   inviteRedirectUrl,
   isValidInviteEmail,
   normalizeInviteEmail,
-  resolveRequestOrigin,
 } from '@/features/configuracion/lib/invitations'
+import { resolveRequestOrigin } from '@/lib/request-origin'
 
 /**
  * Invitar, reenviar y revocar (alta sólo por invitación, docs/DECISIONES.md, 2026-11-06).

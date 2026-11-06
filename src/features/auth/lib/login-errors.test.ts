@@ -71,6 +71,23 @@ describe('signInErrorMessage', () => {
     )
   })
 
+  it('sugiere «¿Olvidaste tu contraseña?» y conserva la frase de siempre como prefijo', () => {
+    expect(INVALID_CREDENTIALS_MESSAGE).toMatch(
+      /^Correo o contraseña incorrectos\./,
+    )
+    expect(INVALID_CREDENTIALS_MESSAGE).toMatch(/¿Olvidaste tu contraseña\?/)
+    expect(INVALID_CREDENTIALS_MESSAGE).toMatch(/Google/)
+  })
+
+  it('el mismo texto para los tres códigos que no distinguen la cuenta (sin oráculo)', () => {
+    const texts = new Set(
+      ['invalid_credentials', 'user_not_found', 'email_not_confirmed'].map(
+        signInErrorMessage,
+      ),
+    )
+    expect(texts.size).toBe(1)
+  })
+
   it('el límite de intentos y lo desconocido tienen su texto, en español', () => {
     expect(signInErrorMessage('over_request_rate_limit')).toBe(
       RATE_LIMITED_MESSAGE,

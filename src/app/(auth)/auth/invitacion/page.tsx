@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
-import { Logo } from '@/components/ui/logo'
-import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { AcceptInvitationForm } from '@/features/auth/components/accept-invitation-form'
+import { AuthCardShell } from '@/features/auth/components/auth-card-shell'
 import { InvitationLinkDead } from '@/features/auth/components/invitation-link-dead'
 import { invitationPageState } from '@/features/auth/lib/invitation'
 
@@ -30,30 +29,12 @@ export default async function InvitationPage({
   const state = invitationPageState(await searchParams)
 
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 py-16">
-      <div className="absolute right-4 top-4 z-20">
-        <ThemeToggle />
-      </div>
-
-      <div className="relative z-10 w-full max-w-md">
-        <div className="mb-8 flex justify-center">
-          <Logo />
-        </div>
-
-        <div className="overflow-hidden rounded-3xl border border-(--color-line) bg-(--color-surface) shadow-2xl">
-          <div className="border-b border-(--color-line) bg-(--color-surface-2) px-8 py-5">
-            <p className="kicker">Invitación</p>
-            <h1 className="mt-1 text-xl font-bold">Bienvenido al panel</h1>
-          </div>
-          <div className="px-8 py-7">
-            {state.usable ? (
-              <AcceptInvitationForm tokenHash={state.tokenHash} />
-            ) : (
-              <InvitationLinkDead />
-            )}
-          </div>
-        </div>
-      </div>
-    </main>
+    <AuthCardShell kicker="Invitación" title="Bienvenido al panel">
+      {state.usable ? (
+        <AcceptInvitationForm tokenHash={state.tokenHash} />
+      ) : (
+        <InvitationLinkDead />
+      )}
+    </AuthCardShell>
   )
 }

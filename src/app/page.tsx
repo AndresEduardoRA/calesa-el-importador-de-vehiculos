@@ -2,17 +2,18 @@ import { ThemeToggle } from '@/components/layout/theme-toggle'
 import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { invitationRedirectFromRoot } from '@/features/auth/lib/invitation'
+import { authLinkRedirectFromRoot } from '@/features/auth/lib/invitation'
 
 export default async function HomePage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  // Si Auth no reconoce el `redirectTo` de una invitación cae a la Site URL: el enlace llega acá, con el token.
-  const toInvitation = invitationRedirectFromRoot(await searchParams)
-  if (toInvitation) {
-    redirect(toInvitation)
+  // Si Auth no reconoce el `redirectTo` de una invitación o de una recuperación de contraseña cae a la Site URL: el enlace llega
+  // acá, con el token, y se lo reenvía a su pantalla.
+  const toLinkPage = authLinkRedirectFromRoot(await searchParams)
+  if (toLinkPage) {
+    redirect(toLinkPage)
   }
 
   return (

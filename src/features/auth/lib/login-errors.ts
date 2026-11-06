@@ -12,7 +12,13 @@ export const NO_INVITADO_MESSAGE =
   'Ese correo no tiene acceso al panel. El acceso es sólo por invitación: pídele una al administrador.'
 export const AUTH_FAILED_MESSAGE =
   'No se pudo iniciar sesión. Intenta de nuevo.'
-export const INVALID_CREDENTIALS_MESSAGE = 'Correo o contraseña incorrectos.'
+/**
+ * Un `signInWithPassword` fallido: contraseña mala, correo inexistente o una cuenta que nunca tuvo contraseña (sólo Google, o un
+ * invitado que cerró la pestaña antes de guardarla) dan EL MISMO texto, así que no dice si la cuenta existe. La sugerencia de
+ * «¿Olvidaste tu contraseña?» es para todos (la 4b: recuperar crea una contraseña también a quien nunca la tuvo).
+ */
+export const INVALID_CREDENTIALS_MESSAGE =
+  'Correo o contraseña incorrectos. Si no recuerdas tu contraseña, o hasta ahora sólo entrabas con Google, usa «¿Olvidaste tu contraseña?».'
 export const RATE_LIMITED_MESSAGE =
   'Demasiados intentos. Espera unos minutos y vuelve a probar.'
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, Mail, Lock, AlertCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -9,6 +10,7 @@ import {
   loginErrorMessage,
   signInErrorMessage,
 } from '@/features/auth/lib/login-errors'
+import { RECOVERY_REQUEST_PATH } from '@/features/auth/lib/recovery'
 
 export function AdvisorLoginForm() {
   const router = useRouter()
@@ -72,6 +74,11 @@ export function AdvisorLoginForm() {
     router.refresh()
   }
 
+  // «¿Olvidaste tu contraseña?» lleva el correo que ya escribieron, para que no lo tengan que repetir.
+  const recoverHref = email.trim()
+    ? `${RECOVERY_REQUEST_PATH}?email=${encodeURIComponent(email.trim())}`
+    : RECOVERY_REQUEST_PATH
+
   async function loginWithGoogle() {
     setGoogleLoading(true)
     const supabase = createClient()
@@ -121,6 +128,15 @@ export function AdvisorLoginForm() {
               placeholder="••••••••"
               autoComplete="current-password"
             />
+          </div>
+          <div className="flex justify-end pt-0.5">
+            <Link
+              href={recoverHref}
+              data-testid="forgot-password-link"
+              className="text-xs font-semibold text-(--color-copper-ink) hover:underline"
+            >
+              ¿Olvidaste tu contraseña?
+            </Link>
           </div>
         </div>
 

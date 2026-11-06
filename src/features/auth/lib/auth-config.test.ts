@@ -61,6 +61,7 @@ function section(name: string): Record<string, string> {
 const auth = section('auth')
 const authEmail = section('auth.email')
 const invite = section('auth.email.template.invite')
+const recovery = section('auth.email.template.recovery')
 
 describe('el alta pública está cerrada', () => {
   it('[auth] enable_signup = false (cierra el alta pública y la de Google; la invitación del admin sigue andando)', () => {
@@ -92,7 +93,7 @@ describe('las URLs a las que Auth puede redirigir son exactas', () => {
   it.each(
     ['localhost', '127.0.0.1'].flatMap((host) =>
       [3000, 3210].flatMap((port) =>
-        ['/auth/invitacion', '/auth/callback'].map(
+        ['/auth/invitacion', '/auth/restablecer', '/auth/callback'].map(
           (p) => `http://${host}:${port}${p}`,
         ),
       ),
@@ -129,5 +130,33 @@ describe('la plantilla de la invitación', () => {
   it('dice cuánto dura el enlace y que, vencido, se le pide otro al administrador', () => {
     expect(html).toMatch(/vence en 1 hora/i)
     expect(html).toMatch(/administrador/i)
+  })
+})
+
+describe('la plantilla de recuperar la contraseña (parte 4b)', () => {
+  const contentPath = (recovery['content_path'] ?? '').replace(/"/g, '')
+  const html = readFileSync(path.join(ROOT, contentPath), 'utf8')
+
+  it('está cableada en config.toml, en español y con su asunto (sin ella GoTrue manda la suya, en inglés)', () => {
+    expect(contentPath).not.toBe('')
+    expect(recovery['subject']).toMatch(/contraseña/i)
+    expect(html).toContain('lang="es"')
+  })
+
+  it('enlaza a la pantalla de la app con el token_hash y type=recovery, y NO al /verify de Auth', () => {
+    expect(html).toContain(
+      '{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery',
+    )
+    expect(html).not.toContain('{{ .ConfirmationURL }}')
+  })
+
+  it('dice cuánto dura el enlace, que sirve una vez y qué hacer si no lo pidió', () => {
+    expect(html).toMatch(/vence en 1 hora/i)
+    expect(html).toMatch(/una sola vez/i)
+    expect(html).toMatch(/ignóralo/i)
+  })
+
+  it('usa el mismo vencimiento que la invitación: uno solo para todos los enlaces por correo', () => {
+    expect(Number(authEmail['otp_expiry'])).toBe(EMAIL_LINK_TTL_SECONDS)
   })
 })

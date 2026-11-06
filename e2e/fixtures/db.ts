@@ -8508,3 +8508,56 @@ export function ageInvitation(email: string, hours: number): void {
     update auth.one_time_tokens set created_at = created_at - interval '${hours} hours'
      where user_id in (select id from auth.users where email = '${email}');`)
 }
+
+// ── Recuperar y cambiar la contraseña (parte 4b de `auth`, docs/DECISIONES.md 2026-11-06) ─────────────────────────────
+
+/**
+ * Una cuenta con correo, contraseña y perfil, armada como el seed (`supabase/seed/01_base.sql`): `ip.alta_sin_invitacion`
+ * salta la segunda pared de `auth.users`, y `handle_new_user` crea el perfil (rol por defecto). Los specs de recuperar NO
+ * mutan la contraseña de ningún usuario del seed: crean los suyos (prefijo propio) y los borran con `cleanupInvitations`.
+ *
+ * `password: ''` = una cuenta que nunca tuvo contraseña (entra sólo con Google, o es un invitado que cerró la pestaña):
+ * `encrypted_password` vacío, como la deja GoTrue.
+ */
+export function createAccount(email: string, password: string): void {
+  const hash = password
+    ? `extensions.crypt('${password}', extensions.gen_salt('bf', 10))`
+    : `''`
+  psql(`
+    begin;
+    set local ip.alta_sin_invitacion = 'on';
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      phone_change, phone_change_token, email_change_token_current, reauthentication_token
+    ) values (
+      '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
+      '${email}', ${hash}, now(),
+      '', '', '', '',
+      '{"provider":"email","providers":["email"]}', '{"full_name":"E2E Recuperar"}', now(), now(),
+      '', '', '', ''
+    );
+    commit;`)
+}
+
+/**
+ * Envejece el enlace de recuperación `hours` horas: el momento en que GoTrue lo emitió (`recovery_sent_at`) y su fila en
+ * `one_time_tokens`. Con `hours` ≥ 2 el enlace está vencido (`otp_expiry` = 1 hora).
+ */
+export function ageRecovery(email: string, hours: number): void {
+  psql(`
+    update auth.users set recovery_sent_at = recovery_sent_at - interval '${hours} hours'
+     where email = '${email}';
+    update auth.one_time_tokens set created_at = created_at - interval '${hours} hours'
+     where user_id in (select id from auth.users where email = '${email}');`)
+}
+
+/** Cuántas sesiones de Auth tiene un correo (cada login es una; el cambio de contraseña deja sólo la que lo hizo). */
+export function authSessionCountByEmail(email: string): number {
+  return Number(
+    psql(`
+      select count(*) from auth.sessions
+       where user_id in (select id from auth.users where email = '${email}')`),
+  )
+}

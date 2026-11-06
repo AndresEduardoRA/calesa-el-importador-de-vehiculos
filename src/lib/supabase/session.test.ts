@@ -45,8 +45,14 @@ describe('updateSession — gate de sesión', () => {
     },
   )
 
-  it.each(['/auth/invitacion', '/auth/callback', '/auth/login'])(
-    'deja pasar %s sin sesión: lo abre quien todavía no tiene cuenta (alta sólo por invitación)',
+  it.each([
+    '/auth/invitacion',
+    '/auth/callback',
+    '/auth/login',
+    '/auth/recuperar',
+    '/auth/restablecer',
+  ])(
+    'deja pasar %s sin sesión: lo abre quien todavía no tiene cuenta o no recuerda su contraseña',
     async (pathname) => {
       const req = new NextRequest(
         `http://localhost${pathname}?token_hash=abc&type=invite`,
@@ -57,12 +63,19 @@ describe('updateSession — gate de sesión', () => {
     },
   )
 
-  it('no deja pasar sin sesión una ruta que sólo se parece a la de la invitación', async () => {
-    const req = new NextRequest('http://localhost/auth/invitaciones-x')
-    const res = await updateSession(req)
-    expect(res.status).toBe(307)
-    expect(res.headers.get('location')).toContain('/auth/login')
-  })
+  it.each([
+    '/auth/invitaciones-x',
+    '/auth/recuperar-x',
+    '/auth/restablecer-todo',
+  ])(
+    'no deja pasar sin sesión %s: sólo se parece a una ruta pública',
+    async (pathname) => {
+      const req = new NextRequest(`http://localhost${pathname}`)
+      const res = await updateSession(req)
+      expect(res.status).toBe(307)
+      expect(res.headers.get('location')).toContain('/auth/login')
+    },
+  )
 
   it('deja pasar POST /api/push/webhook sin sesión — tiene su propia auth', async () => {
     const req = new NextRequest('http://localhost/api/push/webhook', {

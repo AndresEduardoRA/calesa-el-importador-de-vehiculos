@@ -9,7 +9,6 @@ import {
   invitationLinkState,
   isValidInviteEmail,
   normalizeInviteEmail,
-  resolveRequestOrigin,
 } from './invitations'
 
 const role = (
@@ -95,7 +94,7 @@ describe('invitationLinkState', () => {
   })
 })
 
-describe('inviteRedirectUrl / resolveRequestOrigin', () => {
+describe('inviteRedirectUrl', () => {
   it('arma la URL de la página de aceptar, sin barras de más', () => {
     expect(inviteRedirectUrl('http://localhost:3210')).toBe(
       `http://localhost:3210${INVITATION_PATH}`,
@@ -103,32 +102,6 @@ describe('inviteRedirectUrl / resolveRequestOrigin', () => {
     expect(inviteRedirectUrl('https://panel.example.com//')).toBe(
       'https://panel.example.com/auth/invitacion',
     )
-  })
-
-  it('prefiere Origin; si falta usa el host reenviado y su protocolo', () => {
-    expect(
-      resolveRequestOrigin({ origin: 'https://panel.example.com', host: 'x' }),
-    ).toBe('https://panel.example.com')
-    expect(
-      resolveRequestOrigin({
-        forwardedHost: 'panel.example.com',
-        forwardedProto: 'https',
-        host: 'interno:3000',
-      }),
-    ).toBe('https://panel.example.com')
-  })
-
-  it('sin Origin ni protocolo, localhost va por http y lo demás por https', () => {
-    expect(resolveRequestOrigin({ host: 'localhost:3000' })).toBe(
-      'http://localhost:3000',
-    )
-    expect(resolveRequestOrigin({ host: 'panel.example.com' })).toBe(
-      'https://panel.example.com',
-    )
-  })
-
-  it('sin nada que mirar devuelve null', () => {
-    expect(resolveRequestOrigin({})).toBeNull()
   })
 })
 
