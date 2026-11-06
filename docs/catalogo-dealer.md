@@ -355,6 +355,10 @@ GRANT EXECUTE ON FUNCTION public.search_dealer_vehicles(text, text, timestamptz,
 COMMIT;
 ```
 
+> Este es el DDL de D1 tal como se escribió. **Desde `20261105135000_catalogo_dealer_tipo.sql` la RPC lleva un sexto argumento, `p_type text DEFAULT NULL`**
+> (se soltó la firma de cinco y se creó la de seis, con su `REVOKE … FROM PUBLIC` y `FROM anon`), y dos índices parciales por tipo.
+> El resto del cuerpo es el de arriba.
+
 Detalles del SQL que el código y los tests tienen que respetar:
 
 - Dentro de la función, **toda columna va calificada** (`d.`, `s.`, `i.`): `RETURNS TABLE` vuelve variables a `id`, `title`… y una
@@ -677,8 +681,10 @@ de C5 la anterior; si se escribiera sin comillas el test **no la vería y quedar
 - **`CatalogOrigin`** gana `'dealer'` (`catalogo/types.ts:67-77`, `asCatalogOrigin`), **`CatalogoTabs`** una pestaña «Dealer»
   (`catalogo-tabs.tsx:9-13`) y **`VEHICULOS_CHILDREN`** una entrada del menú (`lib/layout/nav.ts:84-86`).
 - Una rama `origen === 'dealer'` en `app/(dashboard)/vehiculos/page.tsx` (hoy `china` :84-117 y `oficina` :119-167): `FilterShell`
-  con `storageKey="catalogo-dealer"` y el `NewDealerVehicleButton` sólo para dueño y admin. Filtros: **tipo** (los cuatro) y **estado**
-  (Activas · Archivadas · Todas). **Sin faceta de marca**: la de China lee las últimas 2000 filas (`catalog-filter-options.ts`), un
+  con `storageKey="catalogo-dealer"` y el `NewDealerVehicleButton` sólo para dueño y admin. Filtros: **estado**
+  (Activas · Archivadas · Todas) y **tipo** (los cuatro, selección única; `?tipo=`, el `p_type` de la RPC desde `20261105135000`: se
+  resuelve en el servidor dentro de cada rama, nunca en el navegador sobre una página ya paginada). Un tipo sin fichas dice «No hay
+  fichas de tipo …» y ofrece «Quitar filtro». **Sin faceta de marca**: la de China lee las últimas 2000 filas (`catalog-filter-options.ts`), un
   corte silencioso; el buscador ya encuentra por marca (`search_text`).
 - **Sin enlace «Papelera»** en este origen (`vehiculos/page.tsx:75-81` lo muestra en los tres de hoy): una ficha no va a la papelera.
 - **La lista se lee desde el navegador**, como la de China (`china-catalog-client.tsx`), con la **misma función** que usa el drawer del
@@ -769,16 +775,17 @@ Todo cumple `.claude/rules/escala.md`. Cómo, y qué se mide.
 
 **Cada búsqueda tiene su índice** (la tabla del hecho de cada consulta):
 
-| Consulta                                                       | Índice que la sostiene                                                                                                                                              |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lista de activas, sin término (el drawer, `/vehiculos`)        | `idx_dealer_vehicles_active_order (created_at DESC, id DESC) WHERE is_active`                                                                                       |
-| Lista de archivadas                                            | `idx_dealer_vehicles_archived_order … WHERE NOT is_active`                                                                                                          |
-| Búsqueda en activas / en archivadas (3 letras o más)           | `idx_dealer_vehicles_search_active` / `_archived`: GIN `gin_trgm_ops` **parciales**, sobre `search_text`                                                            |
-| La portada de cada fila                                        | `idx_dealer_vehicle_images_vehicle (dealer_vehicle_id, sort_order)`, una vez por fila **que sale** (el outer del `UNION ALL`)                                       |
-| Una ficha por id (el drawer, `?dvid=`)                         | la clave primaria                                                                                                                                                   |
-| Las cotizaciones de una ficha y el chequeo de la FK `RESTRICT` | `quotes_dealer_vehicle_idx`, parcial; sirve a los dos                                                                                                               |
-| El refcount de un objeto                                       | `idx_dealer_vehicle_images_path`, la misma expresión que el `WHERE` de la rama (un índice de expresión sirve sólo si el `WHERE` la repite, `DECISIONES.md:200-207`) |
-| La portada en `/cotizaciones`                                  | la PK de `dealer_vehicles` e `idx_dealer_vehicle_images_vehicle` (el embed)                                                                                         |
+| Consulta                                                       | Índice que la sostiene                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Lista de activas, sin término (el drawer, `/vehiculos`)        | `idx_dealer_vehicles_active_order (created_at DESC, id DESC) WHERE is_active`                                                                                                                                                                                                                    |
+| Lista de archivadas                                            | `idx_dealer_vehicles_archived_order … WHERE NOT is_active`                                                                                                                                                                                                                                       |
+| Búsqueda en activas / en archivadas (3 letras o más)           | `idx_dealer_vehicles_search_active` / `_archived`: GIN `gin_trgm_ops` **parciales**, sobre `search_text`                                                                                                                                                                                         |
+| Lista con tipo, sin término (`p_type`)                         | `idx_dealer_vehicles_type_active_order` / `_archived_order (vehicle_type, created_at DESC, id DESC) WHERE is_active / NOT is_active`: sin ellos un tipo **raro** recorre por el cursor las fichas de los demás (medido a 50.000: 5.043 descartadas por 12 devueltas, `DECISIONES.md` 2026-11-06) |
+| La portada de cada fila                                        | `idx_dealer_vehicle_images_vehicle (dealer_vehicle_id, sort_order)`, una vez por fila **que sale** (el outer del `UNION ALL`)                                                                                                                                                                    |
+| Una ficha por id (el drawer, `?dvid=`)                         | la clave primaria                                                                                                                                                                                                                                                                                |
+| Las cotizaciones de una ficha y el chequeo de la FK `RESTRICT` | `quotes_dealer_vehicle_idx`, parcial; sirve a los dos                                                                                                                                                                                                                                            |
+| El refcount de un objeto                                       | `idx_dealer_vehicle_images_path`, la misma expresión que el `WHERE` de la rama (un índice de expresión sirve sólo si el `WHERE` la repite, `DECISIONES.md:200-207`)                                                                                                                              |
+| La portada en `/cotizaciones`                                  | la PK de `dealer_vehicles` e `idx_dealer_vehicle_images_vehicle` (el embed)                                                                                                                                                                                                                      |
 
 Ningún `.in()` de seguimiento es nuevo: las portadas viajan dentro de la RPC o del embed, no en una segunda consulta armada con
 ids.
@@ -852,7 +859,7 @@ matices en [`DECISIONES.md`](DECISIONES.md).
 fichas pueden compartir un objeto y por eso el refcount cuenta.
 
 **Ninguna RPC nueva sin su `REVOKE … FROM anon` con firma completa.** Hay **una** (`search_dealer_vehicles(text, text, timestamptz, uuid,
-integer)`) más las tres funciones de trigger (sin `EXECUTE` para `anon` y sin entrar a `verify:leaks` F10, que sólo marca las
+integer, text)`: desde `20261105135000` con `p_type`; la de cinco argumentos se soltó, con dos sobrecargas PostgREST no sabría cuál llamar) más las tres funciones de trigger (sin `EXECUTE` para `anon` y sin entrar a `verify:leaks` F10, que sólo marca las
 `SECURITY DEFINER`: las nuevas son `INVOKER`), y la entrada de la RPC en `MANIFEST_FUNCTIONS`. `anon-grants.test.ts` lo vigila sobre toda la
 carpeta de migraciones.
 
@@ -890,7 +897,7 @@ junta:
 
 Su **caja** en `despliegue-repuestos.md` (junto a las de la pareja, :26-70) lleva: la advertencia de orden, una consulta previa de sólo
 lectura (que la tabla `dealer_vehicles` y la columna no existan), las de verificación
-(`has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)',
+(`has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)',
 'execute')` en `false`; el bucket `dealer` público; **ninguna** política `TO public` sobre `storage.objects` para `dealer`; los cuatro
 índices) y el rollback al pie de la cabecera de la migración (soltar la FK, la columna, las tablas y las políticas; las dos funciones de la
 pareja vuelven al cuerpo de `20261104120000`).
@@ -974,8 +981,8 @@ ficha que no existe o con un id inválido, una foto que falla a mitad de camino 
 bloqueado por cotizaciones. La lista pide **una sola vez** a Supabase por página y la respuesta de 12 fichas con portada pesa **~6 KB** (el criterio era < 30 KB). Lo
 que se hizo distinto o se dejó fuera, y por qué (detalle en [`DECISIONES.md`](DECISIONES.md), 2026-11-04):
 
-- **Sin filtro por tipo** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`; filtrar en el navegador una lista paginada por cursor escondería fichas sin avisar.
-  Agregarlo es una migración (un parámetro más) y quedó en [`PLAN.md`](PLAN.md).
+- ~~**Sin filtro por tipo** (el §6.1 lo nombra)~~ — **hecho el 2026-11-06** con `20261105135000_catalogo_dealer_tipo.sql`: `p_type` y dos índices parciales por tipo
+  (`DECISIONES.md`, 2026-11-06). Filtrar en el navegador una lista paginada por cursor escondería fichas sin avisar, así que va dentro de cada rama de la RPC.
 - **Sin la pestaña «Cotizaciones» del drawer** (el §6.2 la nombra; este §11 la asigna a D4 con `keepPairsTogether`): llegó en D4.
 - **Las fotos se asientan antes de tocar la ficha** (no después, como Oficina) y con un diff; el alta es todo o nada (§5).
 - **La pestaña Fotos del drawer** lleva «Gestionar fotos» (abre el editor), como China y Oficina: el orden y el alta se hacen en el editor, no en la pestaña.

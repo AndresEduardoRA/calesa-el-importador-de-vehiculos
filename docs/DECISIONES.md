@@ -13602,3 +13602,70 @@ Sólo el candado de **leer de `profiles`** va con la llamada a secas, sin sublin
 **Verificación** (sobre `db reset` limpio, antes y después de los dos ajustes previos al push): `pnpm typecheck` y `pnpm run lint` en 0; `pnpm test` 8.141 verdes (sql-parity y `snapshot-freshness` incluidos; el snapshot sólo suma `definerAnonExecutable` en `invariants` y su autocontrol, la sección `bloqueoSesionesProbe`, el cuerpo de `set_user_blocked` y el digest de migraciones); `rbac-smoke --check` idéntico al baseline (sus dos filas de teléfono del asesor bloqueado, ya regeneradas); `pnpm verify:demo`, los siete `verify:*` OK (chain-scale sin 500); `pnpm test:e2e` 558 verdes, 38 omitidos (los `isMobile`), 0 fallos, 23,2 min, con `bloqueo-sesiones.spec.ts` (el refresh token) y `bloqueo-sesiones-aviso.spec.ts` (la pantalla de Equipo con y sin permiso sobre `auth.sessions`, con un `REVOKE` real que el `afterEach` devuelve). El build del e2e cazó un error que ni `typecheck`, ni `lint`, ni `pnpm test` ven: un archivo `'use server'` sólo puede exportar funciones async, así que el texto del aviso vive en `configuracion/lib/block-warning.ts`.
 
 **Lo que NO se cerró** (PLAN.md, con su motivo): los 22 oráculos booleanos y las funciones de rol; `get_vehicle_estimate` sin acotar a los activos; el DELETE de Realtime; `web-testimonials` público con lectura sólo de admin y dueño; `next_invoice_number` abierto a cualquier activo; los dos triggers que responden 23514 antes que la RLS; el costo por fila de `get_lead_phone` al proyectar todo el ámbito.
+
+## 2026-11-06 — El filtro por tipo del catálogo dealer: `p_type` en la RPC y dos índices que un tipo raro necesita
+
+**Problema.** `/vehiculos?origen=dealer` sólo filtraba por estado. El pendiente de D2 (`PLAN.md`, «Lo que D2 dejó fuera») era el filtro por tipo: filtrarlo en el navegador sobre una lista ya
+paginada por cursor escondería fichas sin avisar (la página 1 son 12 fichas; un tipo que sólo está en la página 5 no aparecería), y por eso el filtro tenía que ir en el servidor, dentro de cada rama
+de la consulta. La condición de escala (`.claude/rules/escala.md`): un tipo raro no puede volverse un recorrido de toda la tabla por el cursor.
+
+**Qué se decidió** (migración `20261105135000_catalogo_dealer_tipo.sql`, `feat(catalogo)` `08b4d2ae`; pantalla `603317a5`):
+
+- **`p_type text DEFAULT NULL` al final de la firma**, así los llamadores de cinco argumentos y los que mandan por nombre (el buscador global, el drawer del cotizador) no cambian. NULL o en blanco = sin
+  filtro; un valor fuera de `moto|auto|usa_chile|hybrid` levanta `22023`, como un `p_status` inválido. La condición de cada rama es `(v_type IS NULL OR d.vehicle_type = v_type)`: con
+  `force_custom_plan` el parámetro llega como constante y se pliega, y **con NULL el plan es exactamente el de antes** (sección N de la medición: mismos nodos, mismos índices, 0 filas descartadas,
+  63 buffers). Se midió porque ese `OR` con un plan genérico no se pliega (sección TG: con el plan genérico un tipo raro con término lee 44.934 filas); por eso `plan_cache_mode` se queda.
+- **`DROP FUNCTION` de la firma de cinco + `CREATE`**, no `CREATE OR REPLACE`: con un `OR REPLACE` quedarían dos sobrecargas y PostgREST no sabría cuál llamar. Una función creada nace con EXECUTE para
+  PUBLIC (le pasó a `set_user_blocked` en `20261105150000`), así que lleva `REVOKE ALL … FROM PUBLIC` y `FROM anon` con la firma de seis argumentos; INVOKER, STABLE, `search_path`, las guardas y la ACL,
+  tal cual. Un bloqueado sigue leyendo el catálogo a propósito (la sonda lo afirma también con tipo).
+- **Dos índices parciales, `(vehicle_type, created_at DESC, id DESC) WHERE is_active` y `WHERE NOT is_active`**, porque la medición los exigió (abajo). No se agregó nada para el término: el GIN trigrama
+  ya acota y, con tipo raro, el índice de tipo gana al GIN.
+- **El orden de las migraciones**: la guía aplica la tanda en una sola ventana por orden de versión y dice que `20261105140000` y `20261105150000` van al final. Una versión `20261106…` quedaba
+  después y obligaba a reescribir esas frases; `20261105135000` cae entre `130000` y `140000`, depende sólo de `120000` y no cambia el orden prometido. Producción no tiene nada de la tanda aplicado,
+  así que no pide `--include-all`. Seis tests de posición subieron 1 (`at(-N)`) y las dos listas explícitas suman el archivo.
+- **La pantalla** (`?tipo=`, grupo «Tipo» de selección única en el `FilterShell`, validado por `asDealerType`): `type` entra a la clave de la consulta del hook, así que cambiar de tipo vuelve a la primera
+  página sin cursor. `p_type` viaja **sólo cuando hay tipo**: el código nuevo sin filtro sigue andando contra una base sin la migración. Vacío con tipo: «No hay fichas de tipo …» + «Quitar filtro». No se
+  tocó `?dvid=` con `estado=all` (la pendiente 2).
+
+**La medición** (`scripts/medicion-catalogo-dealer.sql`, secciones T, N, TG, TB y TR; 50.000 fichas **con el tipo sesgado**: auto 69,5 %, moto 25,4 %, hybrid 4,9 %, usa_chile 0,23 % = 105 activas y 11
+archivadas; repartido por hash, no por `i % 6`, porque la siembra anterior ataba el tipo a la marca: «toyota» nunca era moto; como `authenticated`, tras `ANALYZE`). Dos corridas sobre la misma siembra,
+**sin** y **con** la migración (a medida; `quitadas` = _Rows Removed by Filter_):
+
+| Consulta (página de 12)                               | Antes: índice · quitadas · leídas · buffers · ms    | Después: índice · quitadas · leídas · buffers · ms  |
+| ----------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------- |
+| RARO (usa_chile) · lista · p1                         | `active_order` · **5.043** · 5.055 · 5.138 · 2,0    | `type_active_order` · 0 · 12 · **63** · 0,1         |
+| RARO · lista · página profunda por cursor (mitad)     | `active_order` · **7.077** · 7.089 · 7.182 · 2,7    | `type_active_order` · 0 · 12 · 64 · 0,1             |
+| RARO · lista · casi final                             | `active_order` · 3.155 · 3.166 · 3.227 · 1,4        | `type_active_order` · 0 · 11 · 58 · 0,1             |
+| RARO · archivadas · p1                                | `archived_order` · 5.050 · 5.061 · 1.961 · 2,1      | `type_archived_order` · 0 · 11 · 57 · 0,1           |
+| RARO · todas · p1                                     | las dos · **10.093** · 10.116 · 7.055 · 4,0         | las dos de tipo · 0 · 13 · 66 · 0,1                 |
+| RARO + «toyota» (término común) · p1                  | `search_active` · 2.232 · 2.237 · 2.147 · 2,5       | `type_active_order` · 100 · 105 · 129 · 0,1         |
+| RARO + término raro / ausente                         | `search_active` · 0-1 · 0-1 · 236-253 · 0,4-1,2     | `type_active_order` · 104-105 · 105 · 109-113 · 0,1 |
+| MEDIO (moto) · lista · p1 / mitad                     | `active_order` · 15 / 28 · 27 / 40 · 78 / 91 · 0,1  | `type_active_order` · 0 · 12 · 63 · 0,1             |
+| COMÚN (auto) · lista · p1 / mitad                     | `active_order` · 7 / 11 · 19 / 23 · 70 / 74 · 0,1   | `type_active_order` · 0 · 12 · 63 · 0,1             |
+| COMÚN + «toyota» · p1 / mitad                         | `search_active` · 671 / 1.482 · 2.237 · 2.175 · 3,1 | **idéntico** (el GIN; 2.175 buffers, 3,3 ms)        |
+| COMÚN + VIN parcial / ausente                         | `search_active` · 0-1 · 1 · 236-253 · 0,4-1,2       | **idéntico**                                        |
+| NULL (la forma de la RPC con `OR`) · lista p1 / mitad | `active_order` · 0 · 12 · 63 · 0,1                  | **idéntico** (sin cambio de plan)                   |
+
+- **El riesgo era real**: sin índice de tipo, un tipo raro con la lista sin término leía **5.043 fichas para devolver 12** (y 7.077 en una página profunda): la forma de «un recorrido de toda la tabla por
+  el cursor», aunque acotado por el tipo que no está en el índice. Con los dos índices lee 12 y 63 buffers, **igual que la lista sin filtro**, en la primera página y en cualquier posición del cursor.
+- **Tipo raro + término**: el planificador elige el índice de tipo y filtra por el término (105 fichas leídas, 100-105 «quitadas» del filtro de texto: es el costo de tener sólo 105 fichas de ese tipo,
+  129 buffers, 0,1 ms); con un tipo común + término sigue usando el GIN, como antes. **No hace falta** un GIN compuesto (`btree_gin`): el peor caso medido es 3,3 ms (término común en tipo común), el mismo de hoy.
+- **Escala de la lista entera por cursor** (sección TR2, la RPC real): `usa_chile` activas de a 12 = 105 de 105 en 10 páginas (3 ms); `auto` activas de a 50 = **31.225 de 31.225** en 626 páginas, ninguna repetida
+  (285 ms); `moto` todas = 12.691 de 12.691 (126 ms). Nada se trunca. Qué encuentra: de las 105 usa_chile activas, **105** por VIN parcial con su tipo y **0** con `auto` (TR3).
+- **Bytes**: una página de 12 pesa 5.368 B (raro), 5.281 B (común) y 5.282 B (sin tipo); la de 50, 22.016 B. El filtro no cambia lo que viaja.
+- **12 llamadas seguidas a la RPC real** (el caso de PostgREST): todas en 0,3-0,4 ms (tipo raro, común y NULL, lista y búsqueda) o las de siempre con término (1,3-1,6 ms VIN, 3,6-3,8 ms «toyota»); ninguna se
+  dispara desde la 6.ª, o sea no pasa al plan genérico.
+- **Costo de los índices**: `dealer_vehicles` con índices pasa de 37 MB a 44 MB a 50.000 fichas (los dos de tipo suman ~7 MB), y cada alta o cambio de `vehicle_type`/`created_at` escribe en dos índices más:
+  un catálogo de fichas cargadas a mano no lo nota.
+
+**Lo que se aprendió.** (1) La siembra con una distribución uniforme (`auto×3, moto, hybrid, usa_chile` por seis) no tenía ningún tipo raro y además correlacionaba el tipo con la marca por paridad:
+una medición de un filtro tiene que partir de la forma real de la columna, no de un ciclo. (2) La mitad de la tarea era demostrar que **con NULL no pasa nada**: no basta con que el resultado sea el mismo, el
+plan tiene que ser el mismo (sección N), y eso depende de `force_custom_plan`, que ya estaba por otra razón. (3) La sonda de la RPC sembraba las 1.005 fichas con el DEFAULT `'auto'`: sin tipos distintos
+sembrados, un test de `p_type` habría pasado también sobre una RPC que ignorara el parámetro.
+
+**Verificado** (sobre `supabase db reset` limpio): `pnpm typecheck` y `pnpm run lint` en 0 y `pnpm test` 8.153 verdes (`snapshot-freshness` en verde); `rbac-smoke --check` idéntico al baseline; `pnpm verify:demo`
+los 7 OK; el e2e de la pestaña, rojo antes de la pantalla y verde después, en `chromium` y `movil`. **e2e completo (`pnpm test:e2e`, compilado en `.next-e2e`, sin reintentos): 614 verdes, 40 omitidos, 0 fallos, 25,2 min**, contra el último completo (`b4670909`: 558 verdes, 38 omitidos, 0 fallos, 23,2 min).
+Los 654 tests listados = 596 de antes + 58 nuevos, y cada diferencia se explica: **+50 verdes y +2 omitidos de `drawers-rapidos-cierre`** (52 en los dos proyectos, de `8ec64229`; los dos omitidos son
+`[movil]` «un clic en el fondo cierra el selector…», el `test.skip` por `isMobile` que el spec lleva a propósito) y **+6 verdes del filtro por tipo** (los tres casos nuevos de `catalogo-dealer.spec.ts`
+en `chromium` y `movil`). 558 + 50 + 6 = 614 y 38 + 2 = 40. Los +2,0 min son esos 58 tests. El servidor del 3210 no cayó (`servidor.log`: `terminó: passed`); sus 10 líneas `[err]` son ruido ajeno a
+dealer (0 menciones): tres lecturas de China negadas a un usuario sin permiso y siete «The destination stream closed early» por navegaciones abortadas por el cliente.

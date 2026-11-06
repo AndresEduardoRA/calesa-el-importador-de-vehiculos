@@ -95,6 +95,7 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > select has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)', 'execute') as anon,
 >        has_function_privilege('authenticated', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer)', 'execute') as authenticated;
 > -- esperado: anon = f, authenticated = t
+> -- (esta firma de CINCO argumentos es la de esta migración sola. Con la de abajo ya aplicada, `20261105135000`, deja de existir: ahí la comprobación es la de seis, en su caja)
 > select public from storage.buckets where id = 'dealer';
 > -- esperado: t
 > select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'dealer\_%' and 'public' = any (roles);
@@ -110,6 +111,59 @@ authenticated`. Va después de `20261104120000_dealer_pareja.sql` (usa `dealer_p
 > Rollback: al pie de la cabecera de la migración (soltar el índice, el CHECK, la FK y la columna de `quotes`, las dos tablas, las tres funciones y las
 > políticas de storage; borrar el bucket **por la API**, no por SQL; las dos funciones de la pareja vuelven al cuerpo de `20261104120000` y el refcount al
 > de `20261004130000`). Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-04 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md).
+
+> **⚠ El filtro por tipo del catálogo dealer (2026-11-06): una migración nueva, ENTRE `20261105130000` y `20261105140000`; no toca ninguna tabla ni política.**
+> `20261105135000_catalogo_dealer_tipo.sql` — `search_dealer_vehicles` gana un sexto argumento, `p_type text DEFAULT NULL` (moto, auto, usa_chile o hybrid; NULL o en blanco = sin filtro, el
+> resultado y el plan de antes; otro valor, `22023`) y `dealer_vehicles` gana dos índices parciales, `idx_dealer_vehicles_type_active_order` e `idx_dealer_vehicles_type_archived_order`
+> `(vehicle_type, created_at DESC, id DESC) WHERE is_active / NOT is_active`. Cambia la firma, así que es `DROP FUNCTION` de la de cinco + `CREATE` de la de seis (con un `CREATE OR REPLACE`
+> quedarían dos sobrecargas y PostgREST no sabría cuál llamar), con `REVOKE ALL … FROM PUBLIC` y `FROM anon` con la firma completa y `GRANT EXECUTE … TO authenticated`: una función recién creada nace
+> con EXECUTE para PUBLIC. Se conservan `SECURITY INVOKER`, `STABLE`, `search_path`, `plan_cache_mode = force_custom_plan`, las guardas y el tope. Un solo `BEGIN … COMMIT`; **no se vuelve a correr**
+> (el `CREATE INDEX` falla la segunda vez; el `DROP FUNCTION` también).
+>
+> **Dónde va y por qué no después de `20261105150000`.** Va **antes** de `20261105140000`, en el orden de su nombre: esta guía aplica toda la tanda en una sola ventana por orden de versión (§3.7), y
+> `20261105140000` y `20261105150000` siguen siendo **las dos últimas** (la del bloqueo depende de 41 tablas que sólo existen al final de la tanda; la de las lecturas, de `caller_is_blocked()`). La nueva
+> depende **sólo** de `20261105120000` (la tabla y la función); ni el bloqueo ni las lecturas DEFINER la leen. Producción no tiene nada de la tanda aplicado, así que una versión intermedia no obliga a
+> `db push --include-all`; en una base local que ya aplicó `20261105150000` sí (o `supabase db reset`).
+>
+> **Migración y código viajan juntos.** Código viejo contra la base nueva: anda (llamadores de cinco argumentos, el sexto tiene DEFAULT). Código nuevo contra la base vieja: la lista sin filtro anda
+> (el pedido no lleva `p_type`); con `?tipo=` la RPC responde `PGRST202` y la pantalla muestra «No se pudieron cargar las fichas dealer».
+>
+> **Pre-vuelo (sólo lectura, ANTES; tiene que dar la firma vieja sola y ningún índice de tipo):**
+>
+> ```sql
+> select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_dealer_vehicles';
+> -- esperado: UNA fila, search_dealer_vehicles(text,text,timestamp with time zone,uuid,integer)
+> select count(*) from pg_indexes where schemaname = 'public' and indexname like 'idx\_dealer\_vehicles\_type%';
+> -- esperado: 0
+> select count(*) from public.dealer_vehicles;
+> -- informativo: con cuántas fichas se crean los dos índices (a 50.000 tardan fracciones de segundo; bloquean escrituras de la tabla mientras dura)
+> ```
+>
+> **Comprobación de sólo lectura, DESPUÉS de aplicarla:**
+>
+> ```sql
+> select oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_dealer_vehicles';
+> -- esperado: UNA fila, search_dealer_vehicles(text,text,timestamp with time zone,uuid,integer,text)
+> select has_function_privilege('anon', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)', 'execute') as anon,
+>        has_function_privilege('public', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)', 'execute') as public,
+>        has_function_privilege('authenticated', 'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)', 'execute') as authenticated;
+> -- esperado: anon = f, public = f, authenticated = t
+> select count(*) from pg_indexes where schemaname = 'public'
+>  and indexname in ('idx_dealer_vehicles_type_active_order', 'idx_dealer_vehicles_type_archived_order');
+> -- esperado: 2
+> ```
+>
+> **Rollback** (en una transacción; **el código nuevo deja de filtrar por tipo**, así que primero el código o el `?tipo=` de la gente da error):
+>
+> ```sql
+> BEGIN;
+> DROP INDEX public.idx_dealer_vehicles_type_active_order, public.idx_dealer_vehicles_type_archived_order;
+> DROP FUNCTION public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text);
+> -- y volver a crear la de cinco argumentos con el cuerpo de 20261105120000 (su CREATE OR REPLACE, el COMMENT, los dos REVOKE y el GRANT)
+> COMMIT;
+> ```
+>
+> Detalle y medición: [`DECISIONES.md`](DECISIONES.md), 2026-11-06 · diseño: [`catalogo-dealer.md`](catalogo-dealer.md) §6.1 y §8.
 
 > **⚠ El bloqueo en toda la API (2026-11-05): una migración nueva, que toca 125 tablas y va AL FINAL de toda la tanda; el arreglo de `update-failure.ts` va ANTES, pero no es obligatorio.**
 > `20261105140000_bloqueo_api.sql` — un usuario con `profiles.is_blocked` deja de escribir y de leer por PostgREST y por Storage, salvo su propia fila de

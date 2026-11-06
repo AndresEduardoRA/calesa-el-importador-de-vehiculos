@@ -43,9 +43,13 @@ en el §11 del documento.
 
 ### Lo que D2 dejó fuera o aparte (2026-11-04)
 
-- **Filtro por tipo en `/vehiculos?origen=dealer`** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`, y filtrar en el
+- ~~**Filtro por tipo en `/vehiculos?origen=dealer`** (el §6.1 lo nombra): `search_dealer_vehicles` no tiene `p_type`, y filtrar en el
   navegador una lista ya paginada por cursor escondería fichas sin avisar. Hacerlo bien es una migración chica (un parámetro más, una
-  línea por rama, medir de nuevo a 50.000). Hoy la pantalla filtra sólo por estado.
+  línea por rama, medir de nuevo a 50.000). Hoy la pantalla filtra sólo por estado.~~ — **hecho el 2026-11-06**: la migración
+  `20261105135000_catalogo_dealer_tipo.sql` (`p_type` + dos índices parciales por tipo; un tipo raro dejó de leer 5.043 fichas por 12
+  devueltas) en [`08b4d2ae`](https://github.com/AndresAlpiri/cli-ip/commit/08b4d2ae03f081c7c39088783844274479c8955d) y la pantalla (`?tipo=`
+  en el `FilterShell`) en [`603317a5`](https://github.com/AndresAlpiri/cli-ip/commit/603317a50c05ea71725e3518b3dedfdd83ddac0c). La medición está en [`DECISIONES.md`](DECISIONES.md), 2026-11-06. **Lo que no se tocó**: `?dvid=` con
+  `estado=all` (la pendiente de `useFilterMemory`, más abajo).
 - ~~**La pestaña «Cotizaciones» del drawer de la ficha**~~ — **hecha en D4** (2026-11-05), con `keepPairsTogether`: el mensaje del borrado
   bloqueado ya cuenta las cotizaciones y ahora hay dónde verlas.
 

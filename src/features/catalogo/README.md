@@ -344,9 +344,13 @@ owner)` en las políticas de tabla y de storage), más `NOT is_blocked` (China y
   «No hay fichas archivadas» en ese filtro) **y sin resultados** («Ninguna ficha dealer coincide con …»: distinto a
   propósito) · 1–2 letras («Escribí al menos 3 letras», sin consultar) · error de carga con «Reintentar» · «Cargar más»
   que falla (reintenta sin perder lo ya cargado).
-- **Filtros**: sólo el estado (Activas · Archivadas · Todas, el `p_status` de la RPC). **No hay filtro de tipo** (la RPC no
-  tiene `p_type`: filtrar en el cliente una lista ya paginada escondería fichas sin avisar; agregarlo es una migración) **ni
-  faceta de marca** (la de China lee las últimas 2000 filas, un corte silencioso; el buscador ya encuentra por marca).
+- **Filtros**: el estado (Activas · Archivadas · Todas, el `p_status` de la RPC) y el **tipo** (Moto · Auto Gasolina · USA →
+  Chile · Híbrido / Eléctrico, selección única, `?tipo=`, el `p_type` de la RPC desde `20261105135000`). El tipo se resuelve **en
+  el servidor**, dentro de cada rama de la consulta por cursor (filtrarlo en el cliente sobre una lista ya paginada escondería
+  fichas sin avisar) y lo sostienen dos índices parciales por tipo; `asDealerType` valida el valor de la URL, `type` entra a la clave de
+  consulta de `useDealerVehicleList` (cambiar de tipo vuelve a la primera página) y `p_type` viaja sólo cuando hay tipo. Un tipo sin
+  fichas muestra «No hay fichas de tipo …» con «Quitar filtro». **No hay faceta de marca** (la de China lee las últimas 2000
+  filas, un corte silencioso; el buscador ya encuentra por marca).
 - **La pestaña «Cotizaciones» del drawer (D4)** monta `CotizacionesTab` de `vehiculos` con `link = { column:
 'dealer_vehicle_id', id }` (`fetchQuotesByLink`): ordena como `/cotizaciones` (el orden que sostiene
   `quotes_dealer_vehicle_idx`) y **no parte una pareja 20/40 entre dos páginas** (`keepPairsTogether` sobre la ventana de
