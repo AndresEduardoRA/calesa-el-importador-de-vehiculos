@@ -32,7 +32,11 @@ export interface UseUrlStateOptions {
 export function useUrlState(
   key: string | null,
   { history = 'replace' }: UseUrlStateOptions = {},
-): [string | null, (value: string | null) => void] {
+): [
+  string | null,
+  /** `options.history` pisa, por esta escritura, el de la creación del hook (p. ej. `replace` para soltar el valor). */
+  (value: string | null, options?: UseUrlStateOptions) => void,
+] {
   const parser = useMemo(
     () =>
       parseAsString.withOptions({
@@ -49,9 +53,9 @@ export function useUrlState(
   const [localValue, setLocalValue] = useState<string | null>(null)
 
   const setValue = useCallback(
-    (value: string | null) => {
+    (value: string | null, options?: UseUrlStateOptions) => {
       if (key) {
-        void setUrlValue(value)
+        void setUrlValue(value, options ?? {})
       } else {
         setLocalValue(value)
       }

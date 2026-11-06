@@ -12,6 +12,7 @@ import {
 import { Drawer } from '@/components/ui/drawer'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import type { DrawerKey, DrawerTileSummary } from '../../lib/vehicle-drawers'
+import { DrawerOpenProvider } from './drawer-open-context'
 
 const TILE_META: Record<DrawerKey, { label: string; icon: LucideIcon }> = {
   documentos: { label: 'Documentos', icon: FileCheck2 },
@@ -138,7 +139,9 @@ export function VehicleDrawerGrid({
           size="xl"
           handle={!isDesktop}
         >
-          {bodies[key]}
+          <DrawerOpenProvider value={openKey === key}>
+            {bodies[key]}
+          </DrawerOpenProvider>
         </Drawer>
       ))}
     </>

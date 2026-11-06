@@ -95,6 +95,30 @@ async function openRelaciones(page: Page): Promise<{
   return { dialog, before }
 }
 
+/**
+ * Lo que queda después de cerrar el cajón con una sub-vista abierta, además de la URL: al reabrirlo se ve la lista, no
+ * la última sub-vista, y «Atrás» no suma una entrada que vuelva a ella con el cajón cerrado (`rel` se suelta con
+ * `replace`, no con `push`).
+ */
+async function expectSinRastro(
+  page: Page,
+  dialog: Locator,
+  before: string,
+  row: (dialog: Locator) => Locator,
+) {
+  await expect(page).toHaveURL(before)
+
+  await page.getByRole('button', { name: /^Relaciones/ }).click()
+  await expect(dialog).toBeVisible()
+  await expect(row(dialog)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Volver' })).toBeHidden()
+  await closeDrawer(page, dialog, 'escape')
+
+  await page.goBack()
+  await expect(page).toHaveURL(before)
+  await expect(dialog).toBeHidden()
+}
+
 test.describe('Cajón «Relaciones» de la página del vehículo', () => {
   for (const view of RELACIONES) {
     test.describe(view.name, () => {
@@ -118,7 +142,7 @@ test.describe('Cajón «Relaciones» de la página del vehículo', () => {
       })
 
       for (const how of ['x', 'escape'] as const) {
-        test(`${how === 'x' ? 'la X' : 'Escape'} cierra el cajón con el detalle abierto y la URL queda como estaba`, async ({
+        test(`${how === 'x' ? 'la X' : 'Escape'} cierra el cajón con el detalle abierto: la URL queda como estaba, al reabrir está la lista y Atrás no vuelve a la sub-vista`, async ({
           page,
         }) => {
           const { dialog, before } = await openRelaciones(page)
@@ -129,13 +153,13 @@ test.describe('Cajón «Relaciones» de la página del vehículo', () => {
           }
 
           await closeDrawer(page, dialog, how)
-          await expect(page).toHaveURL(before)
+          await expectSinRastro(page, dialog, before, view.row)
         })
       }
     })
   }
 
-  test('un clic en el fondo cierra el cajón con el detalle abierto y la URL queda como estaba', async ({
+  test('un clic en el fondo cierra el cajón con el detalle abierto: la URL queda como estaba, al reabrir está la lista y Atrás no vuelve a la sub-vista', async ({
     page,
   }) => {
     const { dialog, before } = await openRelaciones(page)
@@ -143,7 +167,7 @@ test.describe('Cajón «Relaciones» de la página del vehículo', () => {
     await expect(page).toHaveURL(/[?&]rel=lead/)
 
     await closeDrawer(page, dialog, 'fondo')
-    await expect(page).toHaveURL(before)
+    await expectSinRastro(page, dialog, before, RELACIONES[0].row)
   })
 
   test('el cajón se cierra con X, Escape y fondo también desde el maestro, sin tocar la URL', async ({

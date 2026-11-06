@@ -21,6 +21,7 @@ import {
 import { fmtUsd, relativeTime } from '@/lib/utils'
 import type { LeadSafe, Vehicle } from '@/types/database'
 import type { LogisticsDrawerContext } from '../../queries/logistics-drawer-context'
+import { useDrawerOpen } from './drawer-open-context'
 import { LogisticsLeadView } from './relations/lead-view'
 import { LogisticsQuoteView } from './relations/quote-view'
 
@@ -121,6 +122,16 @@ export function VehicleRelationsTab({
   quoteHistoryParam?: string | undefined
 }) {
   const [rel, setRel] = useUrlState(relParam ?? null, { history: 'push' })
+
+  // Cerrar el cajón (X, Escape o fondo) suelta la sub-vista: sin `?rel=` en la URL y, al reabrir, la lista. Con
+  // `replace`: la entrada de historial que abrió la sub-vista pasa a ser la de la ficha sola, y Atrás no vuelve a
+  // ella con el cajón cerrado. «Volver», en cambio, sigue siendo `push`.
+  const drawerOpen = useDrawerOpen()
+  useEffect(() => {
+    if (!drawerOpen && rel !== null) {
+      setRel(null, { history: 'replace' })
+    }
+  }, [drawerOpen, rel, setRel])
   const [vehicle, setVehicle] = useState<Vehicle | null>(null)
   const [lead, setLead] = useState<LeadSafe | null>(null)
   const [quotes, setQuotes] = useState<VehicleQuotesResult>(EMPTY_QUOTES)
