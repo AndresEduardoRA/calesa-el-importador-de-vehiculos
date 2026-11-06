@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import {
+  appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
@@ -25,6 +28,11 @@ import type {
  * mensajes y los `pageerror` de cada página. El log de Kong sólo se pide al fallar; sin `docker` o sin ese
  * contenedor (CI) se omite el archivo y nada falla. Una corrida en verde no hace nada.
  *
+ * También le da al servidor (`scripts/e2e-server.mjs`, que guarda su salida en `test-results/<corrida>/servidor.log`)
+ * lo que él no puede saber: cuál es el test en curso (`test-en-curso.json`, que él lee si `next` muere) y cuándo
+ * terminó la suite. Si la corrida tuvo fallos, copia ese log a `e2e-fallos/<corrida>/servidor.log`, entero o sus
+ * últimos `MAX_SERVER_LOG` bytes.
+ *
  * Se conservan las últimas `KEEP_RUNS` corridas con fallos (y los `test-results/` de las últimas `KEEP_RUNS`);
  * las anteriores se borran.
  */
@@ -32,6 +40,7 @@ const KEEP_RUNS = 10
 const ROOT = 'e2e-fallos'
 const KONG = process.env['E2E_KONG_CONTAINER'] ?? 'supabase_kong_ip'
 const RUN_DIR = /^\d{8}-\d{6}$/
+const MAX_SERVER_LOG = 256 * 1024
 
 interface TraceEvent {
   type?: string
@@ -112,11 +121,53 @@ function kongLog(from: Date, to: Date): string | null {
   }
 }
 
+function testLabel(test: TestCase): string {
+  return `${test.parent.project()?.name ?? ''} ${test.titlePath().slice(2).join(' › ')}`.trim()
+}
+
 class FailureArtifacts implements Reporter {
   private runId = process.env['E2E_RUN_ID'] ?? ''
   private wrote = false
+  private current: { title: string; startedAt: string } | null = null
+
+  private get stateFile(): string {
+    return path.join('test-results', this.runId, 'test-en-curso.json')
+  }
+
+  private get serverLog(): string {
+    return path.join('test-results', this.runId, 'servidor.log')
+  }
+
+  // El servidor, si cae, anota este test como el último (lo lee `scripts/e2e-server.mjs`). Es un extra: no puede
+  // hacer fallar nada.
+  private writeState(state: Record<string, string>) {
+    try {
+      mkdirSync(path.dirname(this.stateFile), { recursive: true })
+      writeFileSync(this.stateFile, JSON.stringify(state))
+    } catch {
+      // idem
+    }
+  }
+
+  onTestBegin(test: TestCase) {
+    if (!this.runId) {
+      return
+    }
+    this.current = {
+      title: testLabel(test),
+      startedAt: new Date().toISOString(),
+    }
+    this.writeState(this.current)
+  }
 
   onTestEnd(test: TestCase, result: TestResult) {
+    if (this.runId && this.current) {
+      this.writeState({
+        ...this.current,
+        endedAt: new Date().toISOString(),
+        status: result.status,
+      })
+    }
     if (result.status === 'passed' || result.status === 'skipped') {
       return
     }
@@ -159,7 +210,45 @@ class FailureArtifacts implements Reporter {
     }
   }
 
-  onEnd(_result: FullResult) {
+  // El log del servidor de esta corrida, o su final, junto a los rastros de los tests que fallaron.
+  private copyServerLog() {
+    try {
+      if (!existsSync(this.serverLog)) {
+        return
+      }
+      const dir = path.join(ROOT, this.runId)
+      mkdirSync(dir, { recursive: true })
+      const target = path.join(dir, 'servidor.log')
+      const size = statSync(this.serverLog).size
+      if (size <= MAX_SERVER_LOG) {
+        copyFileSync(this.serverLog, target)
+        return
+      }
+      const tail = readFileSync(this.serverLog).subarray(size - MAX_SERVER_LOG)
+      const fromLine = tail.indexOf(0x0a) + 1
+      writeFileSync(
+        target,
+        `(servidor.log tenía ${size} bytes; acá sólo el final, el entero está en ${this.serverLog})\n${tail.subarray(fromLine).toString('utf8')}`,
+      )
+    } catch (e) {
+      console.error('[failure-artifacts] no se pudo copiar servidor.log:', e)
+    }
+  }
+
+  onEnd(result: FullResult) {
+    if (this.runId && existsSync(this.serverLog)) {
+      try {
+        appendFileSync(
+          this.serverLog,
+          `[${new Date().toISOString()}] [suite] terminó: ${result.status}\n`,
+        )
+      } catch {
+        // idem
+      }
+      if (this.wrote || result.status !== 'passed') {
+        this.copyServerLog()
+      }
+    }
     // Sólo cuentan las carpetas con nombre de marca de tiempo (una por corrida).
     for (const root of [ROOT, 'test-results']) {
       try {

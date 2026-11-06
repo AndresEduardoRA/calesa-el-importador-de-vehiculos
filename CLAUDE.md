@@ -70,6 +70,14 @@ e2e/y.spec.ts` (con o sin `--` antes; `scripts/test-e2e.mjs` quita el `--`
     (`E2E_RUN_ID`). Si falta un rastro, el access log de Kong lo reconstruye: `docker logs
 supabase_kong_ip --since <ISO UTC> --until …` da hora, status, bytes y UA (`Mozilla…Android` =
     `movil`, `node` = servidor) de cada pedido (`docs/diagnostico-candado-auth.md`).
+    **La salida del servidor** (`next start`/`next dev` del 3210) queda, con la hora en cada línea, en
+    `test-results/<corrida>/servidor.log` (y copiada a `e2e-fallos/<corrida>/servidor.log` si la corrida tuvo
+    fallos; la escribe `scripts/e2e-server.mjs`). **Si el servidor cae** (`ERR_CONNECTION_REFUSED` en cadena), mirar
+    el final de ese log: dice cuándo terminó, con qué código o señal y cuál era el último test. Un código ≠ 0 con
+    el error unas líneas antes es un crash de Node; `SIGTERM/SIGINT/SIGHUP`, un kill; `SIGKILL` sin ninguna línea
+    previa, un kill externo o el OOM del kernel (`journalctl -k | grep -i oom`). Para simular una caída, matar el
+    `next-server` por el PID del que **escucha** (`ss -ltnp 'sport = :3210'`); `lsof -ti:3210` devuelve también
+    los Chromium clientes.
     Una espera de ~2–5 s en que no sale ningún pedido, a ningún host, y sin aviso del candado en la consola, es la espera
     de proxy de Chromium tras un cambio de red del host (otro stack de Docker): ver `docs/diagnostico-espera-5s.md`; la
     config ya pasa `--proxy-server=direct://`, y si vuelve, primero comprobar que el argumento sigue.

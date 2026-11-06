@@ -49,6 +49,7 @@ try {
 const PORT = Number(process.env['E2E_PORT'] ?? 3210)
 const DIST_DIR = '.next-e2e'
 const BASE_URL = `http://localhost:${PORT}`
+const SERVER = 'node scripts/e2e-server.mjs'
 
 // Una carpeta de salida por corrida, para que el `test-results/` de una no borre el de otra. La marca se fija
 // en `process.env` para que los workers (que recargan este archivo) usen la misma. Se puede fijar a mano con
@@ -98,11 +99,16 @@ export default defineConfig({
   webServer: {
     // `E2E_PROD=1` (lo pone `pnpm test:e2e`, que compila antes) o `CI`: la app compilada.
     // CI además compila acá mismo; en local `pnpm test:e2e` ya compiló en su propio paso.
+    //
+    // Los tres pasan por `scripts/e2e-server.mjs`, que lanza `next` y guarda su salida con hora en
+    // `test-results/<RUN_ID>/servidor.log` (y, si el servidor muere antes que la suite, cuándo, con qué señal o
+    // código y qué test corría). El reporter copia ese log a `e2e-fallos/` si algo falla. Lo vigila
+    // `test/playwright-config.test.ts`.
     command: process.env['CI']
-      ? `pnpm build && pnpm exec next start -p ${PORT}`
+      ? `pnpm build && ${SERVER} start -p ${PORT}`
       : process.env['E2E_PROD']
-        ? `pnpm exec next start -p ${PORT}`
-        : `pnpm exec next dev -p ${PORT}`,
+        ? `${SERVER} start -p ${PORT}`
+        : `${SERVER} dev -p ${PORT}`,
     url: BASE_URL,
     env: {
       NEXT_DIST_DIR: DIST_DIR,

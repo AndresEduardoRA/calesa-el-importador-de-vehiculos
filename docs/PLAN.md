@@ -1285,6 +1285,15 @@ ignora el filtro: `playwright test --list` contaba 596 tests; sin él, los dos s
 `.next-e2e` y corre Playwright con `E2E_PROD=1`, quitando sólo un `--` inicial. `pnpm test:e2e <specs>` y `pnpm test:e2e -- <specs>` corren sólo esos;
 sin argumentos corre la suite. Documentado en `CLAUDE.md`. **Pendiente aparte:** `pnpm test:e2e:dev` (`playwright test`) tiene el mismo problema con sus argumentos.
 
+## `e2e` — el `next start` del 3210 se cayó a mitad de una corrida y no quedó traza · **captura hecha 2026-11-06; causa abierta hasta que vuelva a pasar**
+
+El 2026-11-06 (`e2e-fallos/20261106-032109/`) una corrida de 20 specs perdió el servidor en el test 45: `ERR_CONNECTION_REFUSED` y 95 fallos. La repetición
+limpia dio 139 verdes y 1 omitido, sin tocar nada. Playwright descarta la salida estándar de su `webServer`, así que no hay forma de decir si fue un crash
+de Node, un kill o el OOM. **Hecho:** `scripts/e2e-server.mjs` lanza `next` y guarda su salida con hora en `test-results/<corrida>/servidor.log`; si el
+servidor muere antes que la suite anota cuándo, con qué código o señal y el último test, y el reporter copia el log a `e2e-fallos/<corrida>/`. Probado
+matando el `next-server` con SIGKILL en plena corrida. **Qué falta:** nada que hacer hasta que vuelva a caer; entonces se lee ese log. Si dice SIGKILL sin
+mensaje, el candidato es el OOM (`journalctl -k`).
+
 ## `share` / `cotizaciones` — decisión abierta del dueño: ¿la imagen de Compartir lleva fotos del vehículo?
 
 Hoy ninguna plantilla de tarjeta usa fotos, aunque D4 ya las lleva a la tarjeta del listado y al drawer (catálogo dealer). Hay que decidirlo:
