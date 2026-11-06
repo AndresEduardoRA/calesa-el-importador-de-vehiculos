@@ -1,6 +1,6 @@
 {
   "$comment": "AUTO-GENERADO por `pnpm gen:sql-snapshot` desde el catálogo de Postgres. No editar a mano. Qué entra acá lo decide test/sql-parity/manifest.ts.",
-  "migrationsDigest": "sha256:b1fc6e5fefeae0e7c1c387fd1d14bf1ca35a9928cb12ebaafe37e5a98b991374",
+  "migrationsDigest": "sha256:b81be017464478469b3d45e1364a3eaa18eb4a2d20caa4e9d09c3dcf154d1506",
   "migrationFiles": [
     "20261007120000_esquema.sql",
     "20261007120001_datos_de_referencia.sql",
@@ -36,6 +36,7 @@
     "20261105120000_catalogo_dealer.sql",
     "20261105130000_catalogo_bloqueo.sql",
     "20261105135000_catalogo_dealer_tipo.sql",
+    "20261105136000_dealer_precio_nuevo_usado.sql",
     "20261105140000_bloqueo_api.sql",
     "20261105150000_bloqueo_api_lecturas.sql",
     "20261106120000_total_dealer_sin_aprox.sql"
@@ -738,7 +739,7 @@
       "securityDefiner": false
     },
     "dealer_vehicles_price_date": {
-      "src": "\nBEGIN\n  IF NEW.dealer_price_usd IS NULL THEN\n    NEW.dealer_price_at := NULL;\n  ELSIF TG_OP = 'INSERT' THEN\n    NEW.dealer_price_at := coalesce(NEW.dealer_price_at, current_date);\n  ELSIF NEW.dealer_price_usd IS DISTINCT FROM OLD.dealer_price_usd\n        AND NEW.dealer_price_at IS NOT DISTINCT FROM OLD.dealer_price_at THEN\n    NEW.dealer_price_at := current_date;\n  ELSIF NEW.dealer_price_at IS NULL THEN\n    NEW.dealer_price_at := current_date;\n  END IF;\n  RETURN NEW;\nEND\n",
+      "src": "\nBEGIN\n  IF NEW.dealer_price_new_usd IS NULL AND NEW.dealer_price_used_usd IS NULL THEN\n    NEW.dealer_price_at := NULL;\n  ELSIF TG_OP = 'INSERT' THEN\n    NEW.dealer_price_at := coalesce(NEW.dealer_price_at, current_date);\n  ELSIF (NEW.dealer_price_new_usd IS DISTINCT FROM OLD.dealer_price_new_usd\n         OR NEW.dealer_price_used_usd IS DISTINCT FROM OLD.dealer_price_used_usd)\n        AND NEW.dealer_price_at IS NOT DISTINCT FROM OLD.dealer_price_at THEN\n    NEW.dealer_price_at := current_date;\n  ELSIF NEW.dealer_price_at IS NULL THEN\n    NEW.dealer_price_at := current_date;\n  END IF;\n  RETURN NEW;\nEND\n",
       "args": "",
       "config": ["search_path=\"\""],
       "securityDefiner": false
@@ -1368,7 +1369,7 @@
       "securityDefiner": true
     },
     "search_dealer_vehicles": {
-      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\n  v_type  constant text        := nullif(btrim(coalesce(p_type, '')), '');\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n  IF v_type IS NOT NULL AND v_type NOT IN ('moto', 'auto', 'usa_chile', 'hybrid') THEN\n    RAISE EXCEPTION 'p_type: moto, auto, usa_chile o hybrid' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
+      "src": "\nDECLARE\n  v_raw   constant text        := btrim(coalesce(p_q, ''));\n  v_q     constant text        := public.search_pattern(p_q);\n  v_limit constant integer     := greatest(1, least(coalesce(p_limit, 12), 50));\n  v_at    constant timestamptz := coalesce(p_after_created_at, 'infinity'::timestamptz);\n  v_id    constant uuid        := coalesce(p_after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);\n  v_act   constant boolean     := coalesce(p_status, 'active') IN ('active', 'all');\n  v_arc   constant boolean     := coalesce(p_status, 'active') IN ('archived', 'all');\n  v_type  constant text        := nullif(btrim(coalesce(p_type, '')), '');\nBEGIN\n  IF coalesce(p_status, 'active') NOT IN ('active', 'archived', 'all') THEN\n    RAISE EXCEPTION 'p_status: active, archived o all' USING ERRCODE = '22023';\n  END IF;\n  IF v_type IS NOT NULL AND v_type NOT IN ('moto', 'auto', 'usa_chile', 'hybrid') THEN\n    RAISE EXCEPTION 'p_type: moto, auto, usa_chile o hybrid' USING ERRCODE = '22023';\n  END IF;\n\n  IF v_raw = '' THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  ELSIF char_length(v_raw) >= 3 THEN\n    RETURN QUERY\n    SELECT s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at,\n           s.dealer_name, s.is_active, s.created_at,\n           (SELECT i.url FROM public.dealer_vehicle_images i\n             WHERE i.dealer_vehicle_id = s.id ORDER BY i.sort_order, i.id LIMIT 1)\n      FROM (\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_act AND d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n        UNION ALL\n        (SELECT d.* FROM public.dealer_vehicles d\n          WHERE v_arc AND NOT d.is_active\n            AND (v_type IS NULL OR d.vehicle_type = v_type)\n            AND d.search_text LIKE '%' || v_q || '%' ESCAPE '\\'\n            AND (d.created_at, d.id) < (v_at, v_id)\n          ORDER BY d.created_at DESC, d.id DESC LIMIT v_limit)\n      ) s\n     ORDER BY s.created_at DESC, s.id DESC LIMIT v_limit;\n  END IF;\nEND\n",
       "args": "p_q text, p_status text, p_after_created_at timestamp with time zone, p_after_id uuid, p_limit integer, p_type text",
       "config": ["search_path=public", "plan_cache_mode=force_custom_plan"],
       "securityDefiner": false
@@ -4104,6 +4105,18 @@
     "contact_categories_purpose_key_chk": {
       "table": "contact_categories",
       "definition": "CHECK (purpose_key IS NULL OR (purpose_key = ANY (ARRAY['naviera'::text, 'taller'::text, 'proveedor_repuestos'::text, 'bodega_eeuu'::text, 'courier'::text])))"
+    },
+    "dealer_vehicles_price_at_chk": {
+      "table": "dealer_vehicles",
+      "definition": "CHECK ((dealer_price_new_usd IS NULL AND dealer_price_used_usd IS NULL) = (dealer_price_at IS NULL))"
+    },
+    "dealer_vehicles_price_new_chk": {
+      "table": "dealer_vehicles",
+      "definition": "CHECK (dealer_price_new_usd IS NULL OR dealer_price_new_usd > 0::numeric)"
+    },
+    "dealer_vehicles_price_used_chk": {
+      "table": "dealer_vehicles",
+      "definition": "CHECK (dealer_price_used_usd IS NULL OR dealer_price_used_usd > 0::numeric)"
     },
     "dealer_vehicles_type_chk": {
       "table": "dealer_vehicles",
@@ -34213,7 +34226,7 @@
       },
       "price/zeroPrice": {
         "rows": null,
-        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_chk\"",
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_new_chk\"",
         "sqlstate": "23514"
       },
       "refcount/asAnon": {
@@ -34323,7 +34336,12 @@
       },
       "price/negativePrice": {
         "rows": null,
-        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_chk\"",
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_new_chk\"",
+        "sqlstate": "23514"
+      },
+      "price/zeroUsedPrice": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_used_chk\"",
         "sqlstate": "23514"
       },
       "search/archivedOnly": {
@@ -34375,6 +34393,11 @@
         "rows": 1,
         "message": null,
         "sqlstate": null
+      },
+      "price/negativeUsedPrice": {
+        "rows": null,
+        "message": "new row for relation \"dealer_vehicles\" violates check constraint \"dealer_vehicles_price_used_chk\"",
+        "sqlstate": "23514"
       },
       "search/percentIsLiteral": {
         "rows": 0,
@@ -34454,12 +34477,12 @@
     },
     "facts": {
       "type/auto": {
-        "rows": 979,
+        "rows": 980,
         "pages": 21,
         "types": ["auto"],
-        "distinct": 979,
+        "distinct": 980,
         "includesLast": true,
-        "equalsRowCount": 979,
+        "equalsRowCount": 980,
         "strictlyOrdered": true
       },
       "type/moto": {
@@ -34481,18 +34504,18 @@
         "strictlyOrdered": true
       },
       "cursor/all12": {
-        "rows": 1007,
+        "rows": 1008,
         "pages": 85,
-        "distinct": 1007,
+        "distinct": 1008,
         "includesLast": true,
         "strictlyOrdered": true
       },
       "cursor/all50": {
-        "rows": 1007,
+        "rows": 1008,
         "pages": 22,
-        "distinct": 1007,
+        "distinct": 1008,
         "includesLast": true,
-        "equalsRowCount": 1007,
+        "equalsRowCount": 1008,
         "strictlyOrdered": true
       },
       "type/motoAll": {
@@ -34526,11 +34549,11 @@
         "active": true
       },
       "cursor/everything": {
-        "rows": 1012,
+        "rows": 1013,
         "pages": 22,
-        "distinct": 1012,
+        "distinct": 1013,
         "includesLast": true,
-        "equalsRowCount": 1012,
+        "equalsRowCount": 1013,
         "strictlyOrdered": true
       },
       "refcount/oneImage": 1,
@@ -34550,22 +34573,22 @@
         "strictlyOrdered": true
       },
       "type/nullSameAsAll": {
-        "rows": 1007,
+        "rows": 1008,
         "pages": 22,
         "types": ["auto", "hybrid", "moto", "usa_chile"],
-        "distinct": 1007,
+        "distinct": 1008,
         "includesLast": true,
-        "equalsRowCount": 1007,
+        "equalsRowCount": 1008,
         "strictlyOrdered": true
       },
       "price/noPriceNoDate": true,
       "type/blankSameAsAll": {
-        "rows": 1007,
+        "rows": 1008,
         "pages": 22,
         "types": ["auto", "hybrid", "moto", "usa_chile"],
-        "distinct": 1007,
+        "distinct": 1008,
         "includesLast": true,
-        "equalsRowCount": 1007,
+        "equalsRowCount": 1008,
         "strictlyOrdered": true
       },
       "type/motoWithSearch": {
@@ -34588,16 +34611,21 @@
         "equalsActiveSondaRows": 1000
       },
       "rpc/advisorLinkedBoth": true,
+      "price/oneLeftKeepsDate": true,
       "delete/imagesFellWithIt": true,
       "price/newPriceSetsToday": true,
       "refcount/otherBucketUrl": 0,
       "rpc/advisorUnlinkedBoth": true,
       "pair/sameFichaLinkedBoth": true,
       "price/dateOnlyChangeKept": true,
+      "price/legacyColumnNoDate": true,
+      "price/usedPriceSetsToday": true,
+      "search/returnsBothPrices": true,
       "price/handCorrectedDateKept": true,
       "type/asAdminBlockedReadsToo": 15,
       "price/insertWithPriceIsToday": true,
-      "cursor/asAdminBlockedReadsToo": 1007,
+      "cursor/asAdminBlockedReadsToo": 1008,
+      "price/insertWithUsedOnlyIsToday": true,
       "search/coverIsNullWithoutPhotos": true,
       "price/nullDateWithPriceSetsToday": true,
       "search/coverIsTheLowestSortOrder": true

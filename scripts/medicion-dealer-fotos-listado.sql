@@ -56,7 +56,7 @@ set local session_replication_role = replica;
 
 insert into public.dealer_vehicles
   (title, brand, model, year, trim, mileage_mi, vin, color, dealer_name, dealer_location, listing_url,
-   vehicle_type, dealer_price_usd, dealer_price_at, note, is_active, created_by, created_at, updated_at)
+   vehicle_type, dealer_price_new_usd, dealer_price_used_usd, dealer_price_at, note, is_active, created_by, created_at, updated_at)
 select b.brand || ' ' || m.model || ' ' || y.year,
        b.brand, m.model, y.year, (array['LE', 'XLE', 'SE', 'Limited', 'Sport'])[1 + i % 5],
        (i * 37) % 120000, 'V' || upper(substr(md5(i::text), 1, 16)),
@@ -65,7 +65,7 @@ select b.brand || ' ' || m.model || ' ' || y.year,
        (array['Miami, FL', 'Houston, TX', 'Orlando, FL', 'Dallas, TX'])[1 + i % 4],
        'https://dealer' || (i % 60) || '.example.com/inventory/' || i,
        (array['auto', 'auto', 'auto', 'moto', 'hybrid', 'usa_chile'])[1 + i % 6],
-       3000 + (i * 37) % 60000, date '2026-11-01' - (i % 90),
+       3000 + (i * 37) % 60000, case when i % 4 = 0 then 2000 + (i * 29) % 40000 end, date '2026-11-01' - (i % 90),
        case when i % 7 = 0 then 'nota interna ' || i end,
        abs(hashtext(i::text)) % 10 <> 0, :'dueno'::uuid, s.ts, s.ts
   from generate_series(1, :fichas) i

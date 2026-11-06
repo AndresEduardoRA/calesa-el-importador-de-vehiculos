@@ -1508,6 +1508,11 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   // test/sql-parity/dealer-catalog.sql-parity.test.ts (D1): los cuatro tipos de la ficha y «sólo una dealer lleva ficha».
   'dealer_vehicles_type_chk',
   'quotes_dealer_vehicle_chk',
+  // test/sql-parity/dealer-catalog.sql-parity.test.ts (D5): los dos precios (NULL o > 0) y «fecha si y sólo si hay algún precio»,
+  // el espejo de invalidDealerPayload.
+  'dealer_vehicles_price_new_chk',
+  'dealer_vehicles_price_used_chk',
+  'dealer_vehicles_price_at_chk',
   // logistica/lib/documentos-renovacion.sql-parity.test.ts (paso 5): qué vence y con qué días.
   'document_types_expiry_mode_check',
   'document_types_default_validity_days_check',

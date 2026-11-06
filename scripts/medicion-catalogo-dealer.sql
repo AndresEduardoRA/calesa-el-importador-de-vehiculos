@@ -67,7 +67,7 @@ set local session_replication_role = replica;
 -- tres con created_at redondeado al minuto (empates: el desempate por id tiene que trabajar).
 insert into public.dealer_vehicles
   (title, brand, model, year, trim, mileage_mi, vin, color, dealer_name, dealer_location, listing_url,
-   vehicle_type, dealer_price_usd, dealer_price_at, note, is_active, created_by, created_at, updated_at)
+   vehicle_type, dealer_price_new_usd, dealer_price_used_usd, dealer_price_at, note, is_active, created_by, created_at, updated_at)
 select b.brand || ' ' || m.model || ' ' || y.year,
        b.brand, m.model, y.year, (array['LE', 'XLE', 'SE', 'Limited', 'Sport'])[1 + i % 5],
        (i * 37) % 120000, 'V' || upper(substr(md5(i::text), 1, 16)),
@@ -78,7 +78,7 @@ select b.brand || ' ' || m.model || ' ' || y.year,
        -- Tipo con la forma real de un catálogo (no uniforme): auto ~70 %, moto ~25 %, hybrid ~4,8 %, usa_chile ~0,2 %. Repartido por hash
        -- (no por i % 6): así no queda atado a la marca (i % 20) ni al año.
        case when th.h < 2 then 'usa_chile' when th.h < 50 then 'hybrid' when th.h < 300 then 'moto' else 'auto' end,
-       3000 + (i * 37) % 60000, date '2026-11-01' - (i % 90),
+       3000 + (i * 37) % 60000, case when i % 4 = 0 then 2000 + (i * 29) % 40000 end, date '2026-11-01' - (i % 90),
        case when i % 7 = 0 then 'nota interna ' || i end,
        abs(hashtext(i::text)) % 10 <> 0, :'dueno'::uuid, s.ts, s.ts
   from generate_series(1, :fichas) i
@@ -224,7 +224,7 @@ create function pg_temp.q_lista(p_act boolean, p_arc boolean, p_at text, p_id te
                                 p_type text default null, p_or boolean default false) returns text
 language sql as $f$
   select format($q$
-    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at, s.dealer_name,
            s.is_active, s.created_at,
            (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
       from (
@@ -249,7 +249,7 @@ $f$;
 
 -- El mismo SQL con parámetros: el plan que gobierna después de la quinta llamada. $1 act, $2 arc, $3 at, $4 id, $5 límite, $6 término.
 prepare g_lista(boolean, boolean, timestamptz, uuid, integer) as
-    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at, s.dealer_name,
            s.is_active, s.created_at,
            (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
       from (
@@ -263,7 +263,7 @@ prepare g_lista(boolean, boolean, timestamptz, uuid, integer) as
       ) s
      order by s.created_at desc, s.id desc limit $5;
 prepare g_busca(boolean, boolean, timestamptz, uuid, integer, text) as
-    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at, s.dealer_name,
            s.is_active, s.created_at,
            (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
       from (
@@ -282,7 +282,7 @@ prepare g_busca(boolean, boolean, timestamptz, uuid, integer, text) as
 -- Los genéricos con tipo (la forma de la RPC: el OR con el parámetro). $6 término, $7 tipo. Sólo para mostrar por qué la RPC lleva
 -- plan_cache_mode = force_custom_plan: con un plan genérico el parámetro NO se pliega.
 prepare g_lista_t(boolean, boolean, timestamptz, uuid, integer, text) as
-    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at, s.dealer_name,
            s.is_active, s.created_at,
            (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
       from (
@@ -296,7 +296,7 @@ prepare g_lista_t(boolean, boolean, timestamptz, uuid, integer, text) as
       ) s
      order by s.created_at desc, s.id desc limit $5;
 prepare g_busca_t(boolean, boolean, timestamptz, uuid, integer, text, text) as
-    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_usd, s.dealer_price_at, s.dealer_name,
+    select s.id, s.title, s.brand, s.model, s.year, s.vehicle_type, s.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at, s.dealer_name,
            s.is_active, s.created_at,
            (select i.url from public.dealer_vehicle_images i where i.dealer_vehicle_id = s.id order by i.sort_order, i.id limit 1) as cover_url
       from (

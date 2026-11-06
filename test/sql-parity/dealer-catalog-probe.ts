@@ -306,6 +306,7 @@ declare
   v_f4     uuid := gen_random_uuid();   -- sin cotización y con dos fotos: se borra y las fotos caen
   v_fcap   uuid := gen_random_uuid();
   v_fp     uuid := gen_random_uuid();   -- la del trigger de la fecha
+  v_fpu    uuid := gen_random_uuid();   -- la del trigger de la fecha, con sólo precio usado
   v_oldest uuid := gen_random_uuid();
   v_p1     constant uuid := gen_random_uuid();
   v_p2     constant uuid := gen_random_uuid();
@@ -419,30 +420,49 @@ begin
     'plainDeleteWithoutSelectPolicy', v_res -> 'rows',
     'objectStillThere', v_left = 1));
 
-  -- ── La fecha del precio ─────────────────────────────────────────────────────
+  -- ── La fecha de los precios: una para los dos (20261105136000) ──────────────
   perform pg_temp.must('authenticated', v_owner, format(
-    'insert into public.dealer_vehicles (id, title, created_by, dealer_price_usd) values (%L, ''Sonda precio'', %L, 1000)', v_fp, v_owner));
+    'insert into public.dealer_vehicles (id, title, created_by, dealer_price_new_usd) values (%L, ''Sonda precio'', %L, 1000)', v_fp, v_owner));
   perform pg_temp.rec('facts', 'price/insertWithPriceIsToday',
     to_jsonb((select dealer_price_at = current_date from public.dealer_vehicles where id = v_fp)));
+  perform pg_temp.must('authenticated', v_owner, format(
+    'insert into public.dealer_vehicles (id, title, created_by, dealer_price_used_usd) values (%L, ''Sonda precio usado'', %L, 900)', v_fpu, v_owner));
+  perform pg_temp.rec('facts', 'price/insertWithUsedOnlyIsToday',
+    to_jsonb((select dealer_price_at = current_date and dealer_price_new_usd is null from public.dealer_vehicles where id = v_fpu)));
   update public.dealer_vehicles set dealer_price_at = date '2020-01-01' where id = v_fp;
   perform pg_temp.rec('facts', 'price/dateOnlyChangeKept',
     to_jsonb((select dealer_price_at = date '2020-01-01' from public.dealer_vehicles where id = v_fp)));
-  update public.dealer_vehicles set dealer_price_usd = 2000 where id = v_fp;
+  update public.dealer_vehicles set dealer_price_new_usd = 2000 where id = v_fp;
   perform pg_temp.rec('facts', 'price/newPriceSetsToday',
     to_jsonb((select dealer_price_at = current_date from public.dealer_vehicles where id = v_fp)));
-  update public.dealer_vehicles set dealer_price_usd = 3000, dealer_price_at = date '2021-02-03' where id = v_fp;
+  update public.dealer_vehicles set dealer_price_at = date '2020-01-01' where id = v_fp;
+  update public.dealer_vehicles set dealer_price_used_usd = 1500 where id = v_fp;
+  perform pg_temp.rec('facts', 'price/usedPriceSetsToday',
+    to_jsonb((select dealer_price_at = current_date from public.dealer_vehicles where id = v_fp)));
+  update public.dealer_vehicles set dealer_price_new_usd = 3000, dealer_price_at = date '2021-02-03' where id = v_fp;
   perform pg_temp.rec('facts', 'price/handCorrectedDateKept',
     to_jsonb((select dealer_price_at = date '2021-02-03' from public.dealer_vehicles where id = v_fp)));
   update public.dealer_vehicles set dealer_price_at = null where id = v_fp;
   perform pg_temp.rec('facts', 'price/nullDateWithPriceSetsToday',
     to_jsonb((select dealer_price_at = current_date from public.dealer_vehicles where id = v_fp)));
-  update public.dealer_vehicles set dealer_price_usd = null where id = v_fp;
+  update public.dealer_vehicles set dealer_price_new_usd = null where id = v_fp;
+  perform pg_temp.rec('facts', 'price/oneLeftKeepsDate',
+    to_jsonb((select dealer_price_at is not null and dealer_price_used_usd = 1500 from public.dealer_vehicles where id = v_fp)));
+  update public.dealer_vehicles set dealer_price_used_usd = null where id = v_fp;
   perform pg_temp.rec('facts', 'price/noPriceNoDate',
     to_jsonb((select dealer_price_at is null from public.dealer_vehicles where id = v_fp)));
+  -- La columna vieja ya no da fecha: el trigger la mira por los dos precios nuevos.
+  update public.dealer_vehicles set dealer_price_usd = 1234, dealer_price_at = date '2021-02-03' where id = v_fp;
+  perform pg_temp.rec('facts', 'price/legacyColumnNoDate',
+    to_jsonb((select dealer_price_at is null from public.dealer_vehicles where id = v_fp)));
   perform pg_temp.rec('cases', 'price/zeroPrice',
-    pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_usd = 0 where id = %L', v_fp)));
+    pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_new_usd = 0 where id = %L', v_fp)));
   perform pg_temp.rec('cases', 'price/negativePrice',
-    pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_usd = -5 where id = %L', v_fp)));
+    pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_new_usd = -5 where id = %L', v_fp)));
+  perform pg_temp.rec('cases', 'price/zeroUsedPrice',
+    pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_used_usd = 0 where id = %L', v_fp)));
+  perform pg_temp.rec('cases', 'price/negativeUsedPrice',
+    pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set dealer_price_used_usd = -5 where id = %L', v_fp)));
   perform pg_temp.rec('cases', 'vehicle/badType',
     pg_temp.run('authenticated', v_owner, format('update public.dealer_vehicles set vehicle_type = ''camion'' where id = %L', v_fp)));
   perform pg_temp.rec('cases', 'vehicle/blankTitle',
@@ -599,6 +619,9 @@ begin
     select cover_url like '%/uno.webp' from public.search_dealer_vehicles('Sonda Toyota RAV4', 'active', null, null, 12) where id = v_dv)));
   perform pg_temp.rec('facts', 'search/coverIsNullWithoutPhotos', to_jsonb((
     select cover_url is null from public.search_dealer_vehicles('Sonda precio', 'active', null, null, 12) where id = v_fp)));
+  perform pg_temp.rec('facts', 'search/returnsBothPrices', to_jsonb((
+    select dealer_price_new_usd is null and dealer_price_used_usd = 900 and dealer_price_at = current_date
+      from public.search_dealer_vehicles('Sonda precio usado', 'active', null, null, 12) where id = v_fpu)));
 
   -- ── El filtro por tipo (p_type, el sexto argumento) ──────────────────────────
   -- Cada tipo se pagina ENTERO (de a 4: varias páginas) y se compara con el conteo de la tabla; un tipo trae sólo su tipo.

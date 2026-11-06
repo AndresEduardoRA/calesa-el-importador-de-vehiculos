@@ -34,6 +34,7 @@ import {
 const FILE = '20261105120000_catalogo_dealer.sql'
 const PAIR_FILE = '20261104120000_dealer_pareja.sql'
 const TYPE_FILE = '20261105135000_catalogo_dealer_tipo.sql'
+const PRICES_FILE = '20261105136000_dealer_precio_nuevo_usado.sql'
 
 /** El predicado de rol que comparten China y dealer (P2: dueño y admin). */
 const ROLE_PREDICATE =
@@ -265,23 +266,30 @@ describe('permisos: lo que mide la sonda con cada actor', () => {
 describe('la ficha', () => {
   const probe = dealerCatalogProbe()
 
-  it('la fecha del precio: precio nuevo pone hoy, una fecha corregida a mano se respeta, sin precio no hay fecha', () => {
+  it('la fecha de los dos precios: cambiar cualquiera pone hoy, una fecha corregida a mano se respeta, sin ningún precio no hay fecha', () => {
     for (const fact of [
       'price/insertWithPriceIsToday',
+      'price/insertWithUsedOnlyIsToday',
       'price/dateOnlyChangeKept',
       'price/newPriceSetsToday',
+      'price/usedPriceSetsToday',
       'price/handCorrectedDateKept',
       'price/nullDateWithPriceSetsToday',
+      'price/oneLeftKeepsDate',
       'price/noPriceNoDate',
+      // La columna vieja (obsoleta desde 20261105136000) ya no da fecha.
+      'price/legacyColumnNoDate',
     ]) {
       expect(probe.facts[fact], fact).toBe(true)
     }
   })
 
-  it('los CHECK: precio > 0, tipo de los cuatro, título no vacío, enlace http(s)', () => {
+  it('los CHECK: cada precio > 0, tipo de los cuatro, título no vacío, enlace http(s)', () => {
     for (const c of [
       'price/zeroPrice',
       'price/negativePrice',
+      'price/zeroUsedPrice',
+      'price/negativeUsedPrice',
       'vehicle/badType',
       'vehicle/blankTitle',
       'vehicle/badUrl',
@@ -291,6 +299,24 @@ describe('la ficha', () => {
     expect(probe.facts['vehicle/defaults']).toEqual({
       type: 'auto',
       active: true,
+    })
+  })
+
+  it('los CHECK de precio son el espejo de invalidDealerPayload: cada precio NULL o > 0, y fecha si y sólo si hay al menos un precio', () => {
+    expect(sqlCheckConstraint('dealer_vehicles_price_new_chk')).toEqual({
+      table: 'dealer_vehicles',
+      definition:
+        'CHECK (dealer_price_new_usd IS NULL OR dealer_price_new_usd > 0::numeric)',
+    })
+    expect(sqlCheckConstraint('dealer_vehicles_price_used_chk')).toEqual({
+      table: 'dealer_vehicles',
+      definition:
+        'CHECK (dealer_price_used_usd IS NULL OR dealer_price_used_usd > 0::numeric)',
+    })
+    expect(sqlCheckConstraint('dealer_vehicles_price_at_chk')).toEqual({
+      table: 'dealer_vehicles',
+      definition:
+        'CHECK ((dealer_price_new_usd IS NULL AND dealer_price_used_usd IS NULL) = (dealer_price_at IS NULL))',
     })
   })
 
@@ -552,6 +578,7 @@ describe('la RPC search_dealer_vehicles', () => {
   it('la portada es la foto de menor sort_order, o nada si no hay fotos; anon no ejecuta la RPC', () => {
     expect(probe.facts['search/coverIsTheLowestSortOrder']).toBe(true)
     expect(probe.facts['search/coverIsNullWithoutPhotos']).toBe(true)
+    expect(probe.facts['search/returnsBothPrices']).toBe(true)
     expect(probe.cases['search/asAnon']?.sqlstate).toBe('42501')
     // Un bloqueado también lee la lista: la RPC es de sólo lectura.
     expect(probe.facts['cursor/asAdminBlockedReadsToo']).toBe(
@@ -779,6 +806,102 @@ describe('la migración del tipo (20261105135000)', () => {
     expect(code()).toContain('LANGUAGE plpgsql STABLE')
     expect(code()).not.toMatch(
       /CREATE POLICY|ALTER POLICY|ALTER TABLE|CREATE TABLE/i,
+    )
+  })
+})
+
+describe('la migración de los dos precios (20261105136000)', () => {
+  const sql = (): string => readMigration(PRICES_FILE)
+  const code = (): string =>
+    sql()
+      .split('\n')
+      .filter((l) => !l.trim().startsWith('--'))
+      .join('\n')
+  const SIG =
+    'public.search_dealer_vehicles(text, text, timestamptz, uuid, integer, text)'
+
+  it('recrea la RPC con la MISMA firma (DROP + CREATE: el tipo de retorno no cambia con OR REPLACE), en un solo BEGIN … COMMIT', () => {
+    expect(code()).toContain(`DROP FUNCTION ${SIG};`)
+    expect(code()).toMatch(/CREATE FUNCTION public\.search_dealer_vehicles\(/)
+    expect(code()).not.toMatch(
+      /CREATE OR REPLACE FUNCTION public\.search_dealer_vehicles/,
+    )
+    expect(sql().match(/^BEGIN;$/gm)).toHaveLength(1)
+    expect(sql().match(/^COMMIT;$/gm)).toHaveLength(1)
+    expect(code()).not.toMatch(/\bEXECUTE\s+format\b/i)
+  })
+
+  it('REVOKE ALL … FROM PUBLIC y FROM anon con la firma completa, GRANT sólo a authenticated, y la función del trigger repite los suyos', () => {
+    expect(sql()).toContain(`REVOKE ALL ON FUNCTION ${SIG} FROM PUBLIC;`)
+    expect(sql()).toContain(`REVOKE ALL ON FUNCTION ${SIG} FROM anon;`)
+    expect(sql()).toContain(
+      `GRANT EXECUTE ON FUNCTION ${SIG} TO authenticated;`,
+    )
+    expect(sql()).toContain(
+      'REVOKE ALL ON FUNCTION public.dealer_vehicles_price_date() FROM PUBLIC;',
+    )
+    expect(sql()).toContain(
+      'REVOKE ALL ON FUNCTION public.dealer_vehicles_price_date() FROM anon;',
+    )
+    expect(code()).not.toMatch(/TO public/i)
+    expect(code()).not.toMatch(/\bTO anon\b/i)
+  })
+
+  it('es aditiva: no borra columnas ni toca cotizaciones ni políticas, y conserva INVOKER, el search_path y el plan a medida', () => {
+    expect(code()).not.toMatch(/DROP COLUMN/i)
+    expect(code()).not.toMatch(/public\.quotes/i)
+    expect(code()).not.toMatch(/CREATE POLICY|ALTER POLICY|DROP POLICY/i)
+    expect(code()).not.toMatch(/SECURITY DEFINER/i)
+    expect(code()).toContain("SET search_path TO 'public'")
+    expect(code()).toContain("SET plan_cache_mode TO 'force_custom_plan'")
+    expect(code()).toContain('LANGUAGE plpgsql STABLE')
+  })
+
+  it('el relleno copia el precio único al precio nuevo, sin pisar uno ya puesto, ANTES de redefinir el trigger de la fecha', () => {
+    const c = code()
+    const fill = c.indexOf('SET dealer_price_new_usd = dealer_price_usd')
+    expect(fill).toBeGreaterThan(0)
+    expect(c).toMatch(
+      /WHERE dealer_price_usd IS NOT NULL\s+AND dealer_price_new_usd IS NULL;/,
+    )
+    expect(fill).toBeLessThan(
+      c.indexOf('DROP TRIGGER trg_dealer_vehicles_price_date'),
+    )
+    expect(fill).toBeLessThan(
+      c.indexOf(
+        'CREATE OR REPLACE FUNCTION public.dealer_vehicles_price_date()',
+      ),
+    )
+    expect(c).toContain(
+      'ANALYZE public.dealer_vehicles (dealer_price_new_usd, dealer_price_used_usd);',
+    )
+  })
+
+  it('el cuerpo de la RPC es el de 20261105135000: sólo cambian las líneas del precio (ni la paginación ni la búsqueda)', () => {
+    const body = (text: string): string[] => {
+      const start = text.indexOf(
+        'CREATE FUNCTION public.search_dealer_vehicles(',
+      )
+      expect(start, 'la RPC no está').toBeGreaterThanOrEqual(0)
+      const end = text.indexOf('\n$$;', start)
+      return text
+        .slice(start, end)
+        .split('\n')
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter((l) => l !== '' && !l.startsWith('--'))
+    }
+    const was = body(readMigration(TYPE_FILE))
+    const now = body(sql())
+    const added = now.filter((l) => !was.includes(l))
+    const removed = was.filter((l) => !now.includes(l))
+    expect(removed.every((l) => l.includes('dealer_price_usd'))).toBe(true)
+    expect(added.every((l) => l.includes('dealer_price_new_usd'))).toBe(true)
+    expect(removed).toHaveLength(3)
+    expect(added).toHaveLength(3)
+    expect(now.length).toBe(was.length)
+    // Y lo vigente es lo de esta migración.
+    expect(sqlFunction('search_dealer_vehicles').src).toContain(
+      's.dealer_price_new_usd, s.dealer_price_used_usd, s.dealer_price_at',
     )
   })
 })

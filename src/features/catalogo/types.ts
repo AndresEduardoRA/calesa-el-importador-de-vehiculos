@@ -76,7 +76,8 @@ export interface DealerVehicleRow {
   model: string | null
   year: number | null
   vehicle_type: string
-  dealer_price_usd: number | null
+  /** Transitorio: la RPC ya no la devuelve (20261105136000, los dos precios); el commit de la interfaz la reemplaza. */
+  dealer_price_usd?: number | null
   dealer_price_at: string | null
   dealer_name: string | null
   is_active: boolean
