@@ -630,6 +630,56 @@ describe('«Cotizar de nuevo» y Editar', () => {
     ).toBeUndefined()
   })
 
+  it('la condición del precio (nuevo / usado, D5) viaja con el vínculo, en las dos direcciones; sin ficha o sin condición, no', () => {
+    const ficha = '5b0f4a52-9a53-4f6c-8f64-2d1f5b3a9c11'
+    const quote = {
+      ...quoteOf(golden20),
+      dealer_vehicle_id: ficha,
+      constants_snapshot: {
+        ...(quoteOf(golden20).constants_snapshot as Record<string, unknown>),
+        dealer_price_condition: 'used',
+      },
+    } as unknown as QuoteWithLinks
+    const params = buildDealerPrefillParams(quote, 'blue')
+    expect(params.get('dealer_price_condition')).toBe('used')
+    expect(
+      dealerPrefillFromParams((k) => params.get(k) ?? undefined)
+        .dealer_price_condition,
+    ).toBe('used')
+    // Editar muestra la guardada (no la recalcula de la ficha).
+    expect(buildDealerEditPrefill(quote, 'blue').dealer_price_condition).toBe(
+      'used',
+    )
+
+    // Una cotización anterior a los dos precios no trae condición: abre sin ella.
+    const old = {
+      ...quoteOf(golden20),
+      dealer_vehicle_id: ficha,
+    } as unknown as QuoteWithLinks
+    expect(
+      buildDealerPrefillParams(old, 'blue').has('dealer_price_condition'),
+    ).toBe(false)
+    expect(
+      buildDealerEditPrefill(old, 'blue').dealer_price_condition,
+    ).toBeUndefined()
+
+    // Sin ficha la condición no tiene sentido, y un valor raro se descarta.
+    expect(
+      dealerPrefillFromParams((k) =>
+        k === 'dealer_price_condition' ? 'used' : undefined,
+      ).dealer_price_condition,
+    ).toBeUndefined()
+    expect(
+      dealerPrefillFromParams((k) =>
+        k === 'dealer_vehicle_id'
+          ? ficha
+          : k === 'dealer_price_condition'
+            ? 'seminuevo'
+            : undefined,
+      ).dealer_price_condition,
+    ).toBeUndefined()
+  })
+
   it('un valor inválido en la URL se descarta, y el contenedor ya no se lee', () => {
     const prefill = dealerPrefillFromParams((k) =>
       k === 'container'

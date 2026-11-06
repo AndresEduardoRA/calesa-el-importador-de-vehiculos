@@ -1,9 +1,8 @@
 'use client'
 
 import { ImageOff } from 'lucide-react'
-import { fmtUsd } from '@/lib/utils'
 import { VEHICLE_TYPE_OPTIONS } from '@/features/cotizaciones/lib/vehicle-type'
-import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
+import { DealerPriceSummary } from '@/features/catalogo/components/dealer-price-summary'
 import type { DealerVehicleRow } from '@/features/catalogo/types'
 
 /** El rótulo de uno de los cuatro tipos de USA. */
@@ -11,7 +10,7 @@ export function dealerTypeLabel(type: string): string {
   return VEHICLE_TYPE_OPTIONS.find((o) => o.key === type)?.label ?? type
 }
 
-/** Card del grid del catálogo dealer: portada, título, modelo/año, tipo y el precio sugerido con su fecha. */
+/** Card del grid del catálogo dealer: portada, título, modelo/año, tipo y los precios sugeridos (nuevo y usado) con su fecha. */
 export function DealerVehicleCard({
   vehicle: v,
   onOpen,
@@ -63,20 +62,9 @@ export function DealerVehicleCard({
               {dealerTypeLabel(v.vehicle_type)}
             </span>
           </div>
-          {v.dealer_price_usd != null ? (
-            <p className="tabular pt-1 text-base font-bold text-(--color-copper)">
-              {fmtUsd(v.dealer_price_usd)}
-              {v.dealer_price_at && (
-                <span className="ml-1.5 text-[0.7rem] font-normal text-(--color-ink-faint)">
-                  al {fmtDealerPriceDate(v.dealer_price_at)}
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="pt-1 text-xs text-(--color-ink-faint)">
-              Sin precio sugerido
-            </p>
-          )}
+          <p className="pt-1">
+            <DealerPriceSummary vehicle={v} size="sm" />
+          </p>
         </div>
       </button>
     </div>

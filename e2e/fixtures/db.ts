@@ -7933,8 +7933,11 @@ export interface SeedDealerVehicle {
   year?: number
   vin?: string
   type?: 'moto' | 'auto' | 'usa_chile' | 'hybrid'
-  priceUsd?: number
-  /** `YYYY-MM-DD`; sin él, el trigger pone hoy. */
+  /** Precio nuevo sugerido (USD). */
+  priceNewUsd?: number
+  /** Precio usado sugerido (USD). */
+  priceUsedUsd?: number
+  /** `YYYY-MM-DD`, una para los dos precios; sin él (y con algún precio), el trigger pone hoy. */
   priceAt?: string
   active?: boolean
   dealerName?: string
@@ -7951,10 +7954,11 @@ export interface SeedDealerVehicle {
 export function seedDealerVehicle(o: SeedDealerVehicle): string {
   return psql(`
     insert into dealer_vehicles
-      (title, brand, model, year, vin, vehicle_type, dealer_price_usd, dealer_price_at, is_active,
-       dealer_name, dealer_location, listing_url, mileage_mi, note, created_by, created_at)
+      (title, brand, model, year, vin, vehicle_type, dealer_price_new_usd, dealer_price_used_usd, dealer_price_at,
+       is_active, dealer_name, dealer_location, listing_url, mileage_mi, note, created_by, created_at)
     values (${sqlText(o.title)}, ${sqlOrNull(o.brand)}, ${sqlOrNull(o.model)}, ${o.year ?? 'null'},
-            ${sqlOrNull(o.vin)}, '${o.type ?? 'auto'}', ${o.priceUsd ?? 'null'}, ${sqlOrNull(o.priceAt)},
+            ${sqlOrNull(o.vin)}, '${o.type ?? 'auto'}', ${o.priceNewUsd ?? 'null'}, ${o.priceUsedUsd ?? 'null'},
+            ${sqlOrNull(o.priceAt)},
             ${o.active === false ? 'false' : 'true'}, ${sqlOrNull(o.dealerName)}, ${sqlOrNull(o.dealerLocation)},
             ${sqlOrNull(o.listingUrl)}, ${o.mileage ?? 'null'}, ${sqlOrNull(o.note)}, ${OWNER_ID_SQL},
             ${o.createdAt ? sqlText(o.createdAt) : 'now()'})
@@ -8043,7 +8047,8 @@ export interface DealerVehicleDbRow {
   id: string
   title: string
   vehicle_type: string
-  dealer_price_usd: number | null
+  dealer_price_new_usd: number | null
+  dealer_price_used_usd: number | null
   dealer_price_at: string | null
   is_active: boolean
   note: string | null
@@ -8054,7 +8059,8 @@ export interface DealerVehicleDbRow {
 export function dealerVehicleByTitle(title: string): DealerVehicleDbRow | null {
   const out = psql(`
     select coalesce(json_agg(row_to_json(d)), '[]'::json)
-      from (select id, title, vehicle_type, dealer_price_usd::float8 as dealer_price_usd,
+      from (select id, title, vehicle_type, dealer_price_new_usd::float8 as dealer_price_new_usd,
+                   dealer_price_used_usd::float8 as dealer_price_used_usd,
                    dealer_price_at::text as dealer_price_at, is_active, note, updated_by
               from dealer_vehicles where title = ${sqlText(title)}) d
   `)
@@ -8152,12 +8158,13 @@ export function dealerVehicleLinks(title: string): (string | null)[] {
 /** Lo que otro usuario le hace a una ficha mientras se cotiza: otro título, otro precio (sin tocar la cotización). */
 export function editDealerVehicle(
   id: string,
-  o: { title?: string; priceUsd?: number },
+  o: { title?: string; priceNewUsd?: number; priceUsedUsd?: number },
 ): void {
   psql(`
     update dealer_vehicles
        set title = ${o.title ? sqlText(o.title) : 'title'},
-           dealer_price_usd = ${o.priceUsd ?? 'dealer_price_usd'}
+           dealer_price_new_usd = ${o.priceNewUsd ?? 'dealer_price_new_usd'},
+           dealer_price_used_usd = ${o.priceUsedUsd ?? 'dealer_price_used_usd'}
      where id = '${id}'
   `)
 }

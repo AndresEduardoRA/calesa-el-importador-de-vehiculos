@@ -1,4 +1,8 @@
 import { withReturnTo } from '@/lib/return-to'
+import {
+  dealerPriceFor,
+  type DealerPriceCondition,
+} from '@/features/catalogo/lib/dealer-prices'
 import type { CatalogVehicleCard } from '@/features/cotizaciones/types'
 import type {
   DealerVehicleRow,
@@ -46,13 +50,22 @@ export function officeQuoteHref(
  * título, el precio sugerido y el tipo en la URL (los nombres que ya lee
  * `dealerPrefillFromParams`) más el id de la ficha, que D3 vincula. Montar el
  * cotizador nunca aplica la ficha: sólo lee lo que trae la URL.
+ *
+ * El precio es el de `dealerPriceFor` (D5): con un solo precio entra ese; con los
+ * dos, el de `condition` (la ficha ofrece dos botones, uno por condición); sin
+ * precio, ninguno. Con precio viaja también su condición, que la cotización guarda.
  */
 export function dealerQuoteHref(
   v: Pick<
     DealerVehicleRow,
-    'id' | 'title' | 'vehicle_type' | 'dealer_price_usd'
+    | 'id'
+    | 'title'
+    | 'vehicle_type'
+    | 'dealer_price_new_usd'
+    | 'dealer_price_used_usd'
   >,
   returnTo?: string,
+  condition?: DealerPriceCondition,
 ): string {
   const params = new URLSearchParams({
     source: 'dealer',
@@ -60,8 +73,10 @@ export function dealerQuoteHref(
     title: v.title,
     vehicle_type: v.vehicle_type,
   })
-  if (v.dealer_price_usd != null) {
-    params.set('dealer_price', String(v.dealer_price_usd))
+  const price = dealerPriceFor(v, condition)
+  if (price) {
+    params.set('dealer_price', String(price.price))
+    params.set('dealer_price_condition', price.condition)
   }
   return withReturnTo(`/cotizaciones/nuevo?${params.toString()}`, returnTo)
 }

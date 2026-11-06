@@ -1,9 +1,9 @@
 'use client'
 
 import { ExternalLink, ImageOff } from 'lucide-react'
-import { fmtDate, fmtUsd } from '@/lib/utils'
+import { fmtDate } from '@/lib/utils'
 import { dealerTypeLabel } from '@/features/catalogo/components/dealer-vehicle-card'
-import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
+import { DealerPriceSummary } from '@/features/catalogo/components/dealer-price-summary'
 import type { DealerVehicleDetail } from '@/features/catalogo/types'
 
 /** Todo lo que la ficha sabe: los datos del auto, de dónde sale y quién la cargó. */
@@ -47,28 +47,7 @@ export function ResumenTab({ detail }: { detail: DealerVehicleDetail }) {
       </div>
 
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        {v.dealer_price_usd != null ? (
-          <>
-            <span
-              data-testid="dealer-price"
-              className="tabular text-2xl font-bold text-(--color-copper)"
-            >
-              {fmtUsd(v.dealer_price_usd)}
-            </span>
-            {v.dealer_price_at && (
-              <span
-                data-testid="dealer-price-at"
-                className="text-sm text-(--color-ink-soft)"
-              >
-                al {fmtDealerPriceDate(v.dealer_price_at)}
-              </span>
-            )}
-          </>
-        ) : (
-          <span className="text-sm text-(--color-ink-faint)">
-            Sin precio sugerido
-          </span>
-        )}
+        <DealerPriceSummary vehicle={v} size="lg" />
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-(--color-line) pt-4 text-sm">

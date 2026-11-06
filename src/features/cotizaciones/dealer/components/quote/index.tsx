@@ -12,7 +12,7 @@ import {
   Settings2,
   UserRound,
 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, fmtUsd } from '@/lib/utils'
 import { useLive } from '@/features/live/components/live-provider'
 import { Drawer } from '@/components/ui/drawer'
 import { Modal } from '@/components/ui/modal'
@@ -67,6 +67,12 @@ import { DealerTransportModal } from '@/features/cotizaciones/dealer/components/
 import { DealerCatalogTab } from '@/features/cotizaciones/dealer/components/quote/catalog-tab'
 import { DealerVehicleModal } from '@/features/catalogo/components/dealer-vehicle-modal'
 import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
+import {
+  DEALER_PRICE_CONDITION_LABEL,
+  dealerHasBothPrices,
+  dealerPriceOptions,
+  isDealerPriceCondition,
+} from '@/features/catalogo/lib/dealer-prices'
 import { fetchDealerVehicleDetail } from '@/features/catalogo/queries/dealer-vehicles.client'
 import type { DealerVehicleDetail } from '@/features/catalogo/types'
 import type { AppSettings } from '@/types/database'
@@ -174,6 +180,7 @@ export function DealerQuote({
     tableValueMissingFromChile,
     selectDealerVehicle,
     unlinkDealerVehicle,
+    setDealerPriceCondition,
     applyTypeOffer,
     dismissTypeOffer,
     setDealerPrice,
@@ -210,6 +217,10 @@ export function DealerQuote({
 
   const [clientOpen, setClientOpen] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(false)
+  // «nuevo» / «usado»: qué precio de la ficha se usó (D5), para los rótulos.
+  const conditionWord = state.dealer_price_condition
+    ? DEALER_PRICE_CONDITION_LABEL[state.dealer_price_condition].toLowerCase()
+    : null
   // El modal de alta y edición de fichas (dueño y admin), sobre el drawer.
   const [vehicleModal, setVehicleModal] = useState<{
     open: boolean
@@ -579,16 +590,47 @@ export function DealerQuote({
               suggested={priceSuggested}
               suggestedHint={
                 selectedVehicle?.dealer_price_at
-                  ? `Sugerido por la ficha vinculada, al ${fmtDealerPriceDate(selectedVehicle.dealer_price_at)} — se puede cambiar`
+                  ? `Sugerido por la ficha vinculada${conditionWord ? ` (precio ${conditionWord})` : ''}, al ${fmtDealerPriceDate(selectedVehicle.dealer_price_at)} — se puede cambiar`
                   : 'Sugerido por la ficha vinculada — se puede cambiar'
               }
             />
+            {/* Con los dos precios en la ficha vinculada, la condición se elige (y se ve)
+                acá: cambiarla pisa el precio con el de la ficha. Sin eso, sólo se dice
+                cuál se usó; una cotización anterior no dice nada (D5). */}
+            {selectedVehicle && dealerHasBothPrices(selectedVehicle) ? (
+              <div data-testid="dealer-price-condition" className="-mt-1">
+                <SegmentedControl
+                  ariaLabel="Precio de la ficha"
+                  size="sm"
+                  value={state.dealer_price_condition ?? ''}
+                  onChange={(c) => {
+                    if (isDealerPriceCondition(c)) {
+                      setDealerPriceCondition(c)
+                    }
+                  }}
+                  options={dealerPriceOptions(selectedVehicle).map((o) => ({
+                    value: o.condition,
+                    label: `${DEALER_PRICE_CONDITION_LABEL[o.condition]} · ${fmtUsd(o.price)}`,
+                  }))}
+                />
+              </div>
+            ) : (
+              state.dealer_price_condition && (
+                <p
+                  data-testid="dealer-price-condition"
+                  className="-mt-2 text-xs text-(--color-ink-soft)"
+                >
+                  Precio {conditionWord} de la ficha
+                </p>
+              )
+            )}
             {priceSuggested && selectedVehicle?.dealer_price_at && (
               <p
                 data-testid="dealer-price-suggested"
                 className="-mt-2 text-xs text-(--color-ink-faint)"
               >
-                Sugerido por la ficha · al{' '}
+                Sugerido por la ficha
+                {conditionWord ? ` (${conditionWord})` : ''} · al{' '}
                 {fmtDealerPriceDate(selectedVehicle.dealer_price_at)}
               </p>
             )}

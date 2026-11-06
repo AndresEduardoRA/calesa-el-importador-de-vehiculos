@@ -1,10 +1,9 @@
 'use client'
 
 import { ArrowRight, ImageOff, Pencil, X } from 'lucide-react'
-import { fmtUsd } from '@/lib/utils'
 import { QuotePickerRow } from '@/features/cotizaciones/components/quote-picker-row'
 import { dealerTypeLabel } from '@/features/catalogo/components/dealer-vehicle-card'
-import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
+import { DealerPriceSummary } from '@/features/catalogo/components/dealer-price-summary'
 import type { DealerVehicleRow } from '@/features/catalogo/types'
 
 /**
@@ -65,16 +64,7 @@ export function DealerCatalogCard({
             {!v.is_active && (
               <span className="badge text-[10px]">Archivada</span>
             )}
-            {v.dealer_price_usd != null && (
-              <span className="tabular font-medium text-(--color-copper)">
-                {fmtUsd(v.dealer_price_usd)}
-                {v.dealer_price_at && (
-                  <span className="ml-1 font-normal text-(--color-ink-faint)">
-                    al {fmtDealerPriceDate(v.dealer_price_at)}
-                  </span>
-                )}
-              </span>
-            )}
+            <DealerPriceSummary vehicle={v} size="xs" showEmpty={false} />
             <span>{dealerTypeLabel(v.vehicle_type)}</span>
             {modelYear && <span className="break-words">{modelYear}</span>}
           </div>

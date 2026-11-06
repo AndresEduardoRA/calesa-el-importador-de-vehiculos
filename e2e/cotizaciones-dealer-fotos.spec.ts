@@ -49,6 +49,10 @@ const SECRETS = [
   '47531',
   '47,531',
   '47.531',
+  // El precio usado de la ficha (D5): tampoco sale.
+  '39871',
+  '39,871',
+  '39.871',
 ]
 
 const TITLE_A = `${DEALER_PAIR_PREFIX} fotos con portada`
@@ -77,7 +81,8 @@ test.beforeAll(() => {
     model: 'Corolla',
     year: 2019,
     vin: 'VIN-NO-SALE-1HGBH41JXMN',
-    priceUsd: 47531,
+    priceNewUsd: 47531,
+    priceUsedUsd: 39871,
     dealerName: 'DEALER-NO-SALE Motors',
     dealerLocation: 'UBICACION-NO-SALE, FL',
     listingUrl: 'https://no-sale.example.com/anuncio',
@@ -102,7 +107,8 @@ test.beforeAll(() => {
     year: 2018,
     active: false,
     vin: 'VIN-NO-SALE-1HGBH41JXMN',
-    priceUsd: 47531,
+    priceNewUsd: 47531,
+    priceUsedUsd: 39871,
   })
   seedDealerImage(fichaC, ARCHIVED_COVER, 0)
   seedDealerImage(fichaC, PHOTO_2, 1)

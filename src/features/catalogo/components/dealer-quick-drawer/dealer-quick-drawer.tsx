@@ -14,6 +14,10 @@ import {
   setDealerVehicleActive,
 } from '@/features/catalogo/actions/dealer-vehicles'
 import { dealerQuoteHref } from '@/features/catalogo/lib/quote-links'
+import {
+  DEALER_PRICE_CONDITIONS,
+  dealerHasBothPrices,
+} from '@/features/catalogo/lib/dealer-prices'
 import type { DealerVehicleDetail } from '@/features/catalogo/types'
 import {
   DealerQuickDrawerBody,
@@ -124,18 +128,29 @@ export function DealerQuickDrawer({
           v && (
             <div className="space-y-1.5">
               {v.is_active ? (
-                <QuoteButton
-                  href={dealerQuoteHref(
-                    {
-                      id: v.id,
-                      title: v.title,
-                      vehicle_type: v.vehicle_type,
-                      dealer_price_usd: v.dealer_price_usd,
-                    },
-                    returnTo,
-                  )}
-                  ready={quoteReady ?? false}
-                />
+                // Con los dos precios el asesor elige desde acá cuál entra al cotizador (D5);
+                // con uno o ninguno, el «Cotizar» de siempre.
+                dealerHasBothPrices(v) ? (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {DEALER_PRICE_CONDITIONS.map((condition) => (
+                      <QuoteButton
+                        key={condition}
+                        href={dealerQuoteHref(v, returnTo, condition)}
+                        ready={quoteReady ?? false}
+                        label={
+                          condition === 'new'
+                            ? 'Cotizar a precio nuevo'
+                            : 'Cotizar a precio usado'
+                        }
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <QuoteButton
+                    href={dealerQuoteHref(v, returnTo)}
+                    ready={quoteReady ?? false}
+                  />
+                )
               ) : (
                 <p className="text-center text-xs text-(--color-ink-faint)">
                   Esta ficha está archivada: no se ofrece para cotizar.

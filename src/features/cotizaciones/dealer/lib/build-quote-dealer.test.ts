@@ -23,6 +23,7 @@ import {
   effectiveDealerInputs,
   normalizeDealerDestination,
   resolveDealerPairInputs,
+  storedDealerPriceCondition,
   type DealerInputs,
   type DealerPairInputs,
 } from './build-quote-dealer'
@@ -862,5 +863,83 @@ describe('la pareja 20/40 pies', () => {
     expect(normalizeDealerDestination('')).toBeNull()
     expect(normalizeDealerDestination(null)).toBeNull()
     expect(normalizeDealerDestination(undefined)).toBeNull()
+  })
+})
+
+describe('la condición del precio de la ficha (nuevo / usado, D5)', () => {
+  const FICHA = '22222222-2222-4222-8222-222222222222'
+  const PAIR_ID = '33333333-3333-4333-8333-333333333333'
+  const inputs = quote(20, { dealer_price: 38000 })
+  const snapOf = (links: Parameters<typeof dealerQuoteRow>[2]) =>
+    dealerQuoteRow(inputs, computeDealerQuote(inputs), links)
+      .constants_snapshot as Record<string, unknown>
+
+  it('con ficha, va al snapshot; lo demás del snapshot no cambia', () => {
+    const without = snapOf({ title: 'RAV4', dealer_vehicle_id: FICHA })
+    const withUsed = snapOf({
+      title: 'RAV4',
+      dealer_vehicle_id: FICHA,
+      dealer_price_condition: 'used',
+    })
+    expect(withUsed['dealer_price_condition']).toBe('used')
+    expect(without).not.toHaveProperty('dealer_price_condition')
+    const { dealer_price_condition: _c, ...rest } = withUsed
+    expect(rest).toEqual(without)
+  })
+
+  it('sin ficha no se guarda: dice qué precio de la ficha se usó, y no hay ficha', () => {
+    expect(
+      snapOf({ title: 'RAV4', dealer_price_condition: 'new' }),
+    ).not.toHaveProperty('dealer_price_condition')
+  })
+
+  it('la pareja la lleva igual en las dos filas, y viaja en el snapshot compartido del RPC', () => {
+    const rows = dealerPairRows(
+      defaultDealerPairInputs(V1, RATES),
+      {
+        title: 'RAV4',
+        dealer_vehicle_id: FICHA,
+        dealer_price_condition: 'used',
+      },
+      { pairId: PAIR_ID, destination: null },
+    )
+    expect(rows[20].constants_snapshot).toEqual(rows[40].constants_snapshot)
+    const args = dealerPairUpdateArgs(rows, { cardTemplateVersionId: null })
+    expect(
+      (args.shared['constants_snapshot'] as Record<string, unknown>)[
+        'dealer_price_condition'
+      ],
+    ).toBe('used')
+  })
+
+  it('storedDealerPriceCondition lee la guardada; una cotización vieja (o un valor raro) no tiene', () => {
+    expect(
+      storedDealerPriceCondition({
+        constants_snapshot: { dealer_price_condition: 'new' },
+      }),
+    ).toBe('new')
+    expect(
+      storedDealerPriceCondition({
+        constants_snapshot: { vehicle_type: 'auto' },
+      }),
+    ).toBeNull()
+    expect(storedDealerPriceCondition({ constants_snapshot: null })).toBeNull()
+    expect(
+      storedDealerPriceCondition({
+        constants_snapshot: { dealer_price_condition: 'Usado' },
+      }),
+    ).toBeNull()
+  })
+
+  it('dealerQuoteError rechaza una condición que no es nuevo ni usado; null pasa', () => {
+    expect(
+      dealerQuoteError(inputs, {
+        title: 'RAV4',
+        dealer_price_condition: 'casi nuevo' as never,
+      }),
+    ).toContain('nuevo o usado')
+    expect(
+      dealerQuoteError(inputs, { title: 'RAV4', dealer_price_condition: null }),
+    ).toBeNull()
   })
 })

@@ -169,6 +169,8 @@ describe('toShareLinkedVehicle · dealer', () => {
       vin: '1HGBH41JXMN109186',
       note: 'nota interna',
       dealer_price_usd: 12345,
+      dealer_price_new_usd: 23456,
+      dealer_price_used_usd: 34567,
     }
     const out = JSON.stringify(
       toShareLinkedVehicle({ source: 'dealer', row: noisy }),
@@ -180,6 +182,8 @@ describe('toShareLinkedVehicle · dealer', () => {
       '1HGBH41JXMN109186',
       'nota interna',
       '12345',
+      '23456',
+      '34567',
     ]) {
       expect(out).not.toContain(leak)
     }

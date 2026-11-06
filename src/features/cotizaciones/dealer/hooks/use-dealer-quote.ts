@@ -25,9 +25,11 @@ import {
 import { dealerVehicleTypeChange } from '@/features/cotizaciones/dealer/lib/dealer-vehicle-type'
 import {
   dealerArrivingTypePatch,
+  dealerPriceConditionChange,
   dealerVehicleSelection,
   dealerVehicleUnlink,
 } from '@/features/cotizaciones/dealer/lib/dealer-vehicle-selection'
+import type { DealerPriceCondition } from '@/features/catalogo/lib/dealer-prices'
 import { fetchDealerVehicleById } from '@/features/catalogo/queries/dealer-vehicles.client'
 import type { DealerVehicleRow } from '@/features/catalogo/types'
 import type { DepreciationTables } from '@/features/cotizaciones/depreciation'
@@ -127,6 +129,10 @@ export function useDealerQuote({
       ...arriving,
       title: prefill?.title ?? '',
       dealer_vehicle_id: prefill?.dealer_vehicle_id ?? null,
+      // La guardada (o la del «Cotizar» de la ficha): montar nunca la recalcula.
+      dealer_price_condition: prefill?.dealer_vehicle_id
+        ? (prefill.dealer_price_condition ?? null)
+        : null,
       destination: prefill?.destination ?? null,
       container: looseContainer,
     }
@@ -238,6 +244,7 @@ export function useDealerQuote({
     const {
       title: _title,
       dealer_vehicle_id: _dealerVehicleId,
+      dealer_price_condition: _priceCondition,
       destination: _destination,
       container: _container,
       ...engine
@@ -359,12 +366,17 @@ export function useDealerQuote({
     }
   }, [prefillVehicleId])
 
-  /** Elegir una ficha: `dealerVehicleSelection` decide qué pisa y qué sugiere. */
+  /**
+   * Elegir una ficha: `dealerVehicleSelection` decide qué pisa y qué sugiere. Con los
+   * dos precios, `condition` es la que eligió el asesor en el drawer (D5); con uno,
+   * no importa: entra ese.
+   */
   const selectDealerVehicle = useCallback(
-    (v: DealerVehicleRow) => {
+    (v: DealerVehicleRow, condition?: DealerPriceCondition) => {
       const picked = dealerVehicleSelection(state, v, {
         ...typeChangeContext,
         editing: editQuoteId != null,
+        condition,
       })
       setSelectedVehicle(v)
       setLinkedVehicleHidden(false)
@@ -378,7 +390,27 @@ export function useDealerQuote({
     [state, typeChangeContext, editQuoteId],
   )
 
-  /** Soltar la ficha: sólo el vínculo. Título, precio y tipo se quedan. */
+  /**
+   * Cambiar entre nuevo y usado con la ficha vinculada (el control bajo «Precio del
+   * dealer»): pisa el precio con el de la ficha y lo deja «sugerido», también al
+   * editar —es una elección del asesor, como volver a elegir—. Título y tipo, no.
+   */
+  const setDealerPriceCondition = useCallback(
+    (condition: DealerPriceCondition) => {
+      if (!selectedVehicle || condition === state.dealer_price_condition) {
+        return
+      }
+      const changed = dealerPriceConditionChange(selectedVehicle, condition)
+      if (!changed) {
+        return
+      }
+      setState((prev) => ({ ...prev, ...changed.patch }))
+      setPriceSuggested(true)
+    },
+    [selectedVehicle, state.dealer_price_condition],
+  )
+
+  /** Soltar la ficha: el vínculo y su condición. Título, precio y tipo se quedan. */
   const unlinkDealerVehicle = useCallback(() => {
     const unlinked = dealerVehicleUnlink()
     setSelectedVehicle(null)
@@ -399,7 +431,8 @@ export function useDealerQuote({
   /** «Ahora no» del aviso de tipo: la cotización queda con el tipo que tenía. */
   const dismissTypeOffer = useCallback(() => setTypeOffer(null), [])
 
-  /** Tocar la celda «Precio del dealer» apaga el punto «sugerido». */
+  /** Tocar la celda «Precio del dealer» apaga el punto «sugerido». La condición
+   * (nuevo / usado) se queda: es la que eligió el asesor. */
   const setDealerPrice = useCallback(
     (v: number) => {
       update({ dealer_price: v })
@@ -434,6 +467,7 @@ export function useDealerQuote({
     lead_id: selectedLead?.id ?? null,
     title: state.title.trim() || null,
     dealer_vehicle_id: state.dealer_vehicle_id,
+    dealer_price_condition: state.dealer_price_condition,
     exchange_mode: exchangeMode,
     show_bob: showBob,
     formula_version_id: formulaVersionId,
@@ -553,6 +587,7 @@ export function useDealerQuote({
     tableValueMissingFromChile,
     selectDealerVehicle,
     unlinkDealerVehicle,
+    setDealerPriceCondition,
     applyTypeOffer,
     dismissTypeOffer,
     setDealerPrice,

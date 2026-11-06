@@ -311,18 +311,31 @@ export function DealerVehicleModal({
             <div className="flex min-w-0 flex-col gap-6">
               <Section title="Precio sugerido">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Precio del dealer (USD)">
+                  <Field label="Precio nuevo (USD)">
                     <input
                       type="number"
-                      value={draft.dealer_price_usd}
-                      onChange={(e) => set('dealer_price_usd', e.target.value)}
+                      value={draft.dealer_price_new_usd}
+                      onChange={(e) =>
+                        set('dealer_price_new_usd', e.target.value)
+                      }
                       className="input tabular text-sm"
                       placeholder="31500"
                     />
                   </Field>
+                  <Field label="Precio usado (USD)">
+                    <input
+                      type="number"
+                      value={draft.dealer_price_used_usd}
+                      onChange={(e) =>
+                        set('dealer_price_used_usd', e.target.value)
+                      }
+                      className="input tabular text-sm"
+                      placeholder="24000"
+                    />
+                  </Field>
                   <Field
                     label="Visto el"
-                    hint="Se pone sola al cambiar el precio; podés corregirla."
+                    hint="Una fecha para los dos precios: se pone sola al cambiar cualquiera; podés corregirla."
                   >
                     <input
                       type="date"

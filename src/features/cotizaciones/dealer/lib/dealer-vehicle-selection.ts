@@ -9,14 +9,23 @@ import {
 import type { DealerState } from '@/features/cotizaciones/dealer/types'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import type { DealerVehicleRow } from '@/features/catalogo/types'
+import {
+  dealerPriceFor,
+  type DealerPriceCondition,
+  type DealerPrices,
+} from '@/features/catalogo/lib/dealer-prices'
 
 /**
  * Lo que el cotizador necesita saber de una ficha para vincularla: su id, el título,
- * el tipo y el precio sugerido. La portada y el resto sólo se dibujan.
+ * el tipo y los dos precios sugeridos. La portada y el resto sólo se dibujan.
  */
 export type DealerVehicleLink = Pick<
   DealerVehicleRow,
-  'id' | 'title' | 'vehicle_type' | 'dealer_price_usd'
+  | 'id'
+  | 'title'
+  | 'vehicle_type'
+  | 'dealer_price_new_usd'
+  | 'dealer_price_used_usd'
 >
 
 /** Lo que cambia en el cotizador al elegir (o soltar) una ficha. */
@@ -42,8 +51,12 @@ export interface DealerVehicleSelection {
  * Pura: la regla vive acá y se prueba sin React.
  *
  * - **Vínculo y título**: los de la ficha, siempre. Pisan lo escrito.
- * - **Precio del dealer**: el de la ficha si lo tiene (pisa lo escrito y queda
- *   «sugerido»); si no, no se toca.
+ * - **Precio del dealer** (D5): el de `dealerPriceFor(ficha, condition)` —con un
+ *   solo precio entra ese sin preguntar; con los dos, el de la condición que eligió
+ *   el asesor—. Pisa lo escrito, también al editar, y queda «sugerido». Sin precio
+ *   que aplicar, no se toca.
+ * - **Condición** (nuevo / usado): la del precio aplicado; `null` si no se aplicó
+ *   ninguno (el número que queda no salió de esta ficha).
  * - **Tipo, en una cotización nueva**: el de la ficha, por `dealerVehicleTypeChange`
  *   —la misma función que una pill—, que repone documentación y export y traslada
  *   el factor DP. Con el mismo tipo no toca nada.
@@ -54,14 +67,18 @@ export interface DealerVehicleSelection {
 export function dealerVehicleSelection(
   current: Pick<DealerState, 'vehicle_type' | 'gasoline_dp_factor'>,
   vehicle: DealerVehicleLink,
-  ctx: DealerTypeChangeContext & { editing: boolean },
+  ctx: DealerTypeChangeContext & {
+    editing: boolean
+    /** La que eligió el asesor; sólo importa si la ficha tiene los dos precios. */
+    condition?: DealerPriceCondition | null | undefined
+  },
 ): DealerVehicleSelection {
+  const price = dealerPriceFor(vehicle, ctx.condition)
   const patch: Partial<DealerState> = {
     dealer_vehicle_id: vehicle.id,
     title: vehicle.title,
-    ...(vehicle.dealer_price_usd != null
-      ? { dealer_price: vehicle.dealer_price_usd }
-      : {}),
+    dealer_price_condition: price?.condition ?? null,
+    ...(price ? { dealer_price: price.price } : {}),
   }
 
   const differs =
@@ -85,15 +102,39 @@ export function dealerVehicleSelection(
 
   return {
     patch,
-    priceSuggested: vehicle.dealer_price_usd != null ? true : null,
+    priceSuggested: price ? true : null,
     typeOffer,
   }
 }
 
-/** Soltar la ficha: sólo el vínculo. Título, precio y tipo se quedan (§4.3). */
+/**
+ * Cambiar entre nuevo y usado con la ficha ya vinculada (el control bajo «Precio del
+ * dealer», D5): pisa el precio con el de la otra condición y lo deja «sugerido», como
+ * elegir. No toca título ni tipo. `null` si la ficha no tiene precio para esa condición.
+ */
+export function dealerPriceConditionChange(
+  vehicle: DealerPrices,
+  condition: DealerPriceCondition,
+): DealerVehicleSelection | null {
+  const price = dealerPriceFor(vehicle, condition)
+  if (!price || price.condition !== condition) {
+    return null
+  }
+  return {
+    patch: { dealer_price: price.price, dealer_price_condition: condition },
+    priceSuggested: true,
+    typeOffer: null,
+  }
+}
+
+/**
+ * Soltar la ficha: el vínculo y, con él, la condición (decidido el 2026-11-06: dice
+ * qué precio de la ficha se usó, y sin ficha no hay cuál). Título, precio y tipo se
+ * quedan (§4.3).
+ */
 export function dealerVehicleUnlink(): DealerVehicleSelection {
   return {
-    patch: { dealer_vehicle_id: null },
+    patch: { dealer_vehicle_id: null, dealer_price_condition: null },
     priceSuggested: false,
     typeOffer: null,
   }

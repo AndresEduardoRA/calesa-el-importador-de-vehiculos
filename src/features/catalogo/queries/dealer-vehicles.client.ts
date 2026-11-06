@@ -78,7 +78,7 @@ export async function fetchDealerVehicleById(
   const { data, error } = await supabase
     .from('dealer_vehicles')
     .select(
-      'id, title, brand, model, year, vehicle_type, dealer_price_usd, dealer_price_at, dealer_name, is_active, created_at, images:dealer_vehicle_images(url, sort_order)',
+      'id, title, brand, model, year, vehicle_type, dealer_price_new_usd, dealer_price_used_usd, dealer_price_at, dealer_name, is_active, created_at, images:dealer_vehicle_images(url, sort_order)',
     )
     .eq('id', id)
     .order('sort_order', { referencedTable: 'dealer_vehicle_images' })

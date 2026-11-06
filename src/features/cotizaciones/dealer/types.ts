@@ -3,6 +3,7 @@ import type {
   DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
 import type { SelectedLead } from '@/features/cotizaciones/types'
+import type { DealerPriceCondition } from '@/features/catalogo/lib/dealer-prices'
 
 /**
  * Prefill del cotizador Compra dealer USA: el título, el cliente (una
@@ -21,6 +22,12 @@ export interface DealerPrefill {
    * precio y el tipo ya vienen en este mismo prefill (de la cotización o de la ficha).
    */
   dealer_vehicle_id?: string | undefined
+  /**
+   * Qué precio de la ficha entró a «Precio del dealer» (nuevo o usado, D5): el que se
+   * guardó en `constants_snapshot.dealer_price_condition`, o el que eligió el «Cotizar»
+   * de la ficha. Sólo viaja con `dealer_vehicle_id`.
+   */
+  dealer_price_condition?: DealerPriceCondition | undefined
   lead?: SelectedLead | undefined
   inputs?: Partial<DealerPairInputs> | undefined
   /** El destino de transporte guardado (§4); sólo viaja cuando la fuente es una pareja. */
@@ -48,6 +55,11 @@ export type DealerState = DealerPairInputs & {
   title: string
   /** La ficha del catálogo dealer vinculada, o `null` (el título libre de siempre). */
   dealer_vehicle_id: string | null
+  /**
+   * Qué precio de la ficha vinculada se usó (D5), o `null`: sin ficha, una ficha sin
+   * precio o una cotización anterior. Se guarda en el snapshot, compartido por la pareja.
+   */
+  dealer_price_condition: DealerPriceCondition | null
   /** El destino de transporte elegido en la tabla de tarifas; `null` si se tipeó a mano. */
   destination: string | null
   container: DealerContainer | null

@@ -16,6 +16,7 @@ import {
   seedDealerPairLead,
   seedDealerSingle,
   seedDealerVehicle,
+  seedLinkedDealerPair,
   setDealerVehicleActive,
   type SeedDealerVehicle,
 } from './fixtures/db'
@@ -116,6 +117,25 @@ function suggestedDot(page: Page): Locator {
 
 function suggestedCaption(page: Page): Locator {
   return page.getByTestId('dealer-price-suggested')
+}
+
+/** Bajo «Precio del dealer»: el control Nuevo / Usado (ficha con los dos precios) o el texto de la condición usada. */
+function priceCondition(page: Page): Locator {
+  return page.getByTestId('dealer-price-condition')
+}
+
+function conditionRadio(page: Page, name: 'Nuevo' | 'Usado'): Locator {
+  return priceCondition(page).getByRole('radio', {
+    name: new RegExp(`^${name}`),
+  })
+}
+
+/** La condición guardada en el snapshot de cada fila de la pareja (la de 20 pies primero). */
+function storedConditions(title: string): (string | null)[] {
+  return readDealerPairColumns(title).map(
+    (r) =>
+      (r.snapshot?.['dealer_price_condition'] as string | undefined) ?? null,
+  )
 }
 
 type TypeLabel =
@@ -256,14 +276,14 @@ test.describe('Elegir una ficha en el cotizador', () => {
     const fichaId = seedFicha({
       title,
       type: 'moto',
-      priceUsd: 8500,
+      priceNewUsd: 8500,
       priceAt: '2026-10-15',
       brand: 'Yamaha',
       model: 'MT-09',
       year: 2024,
       photos: 2,
     })
-    seedFicha({ title: titleOf('auto'), type: 'auto', priceUsd: 21000 })
+    seedFicha({ title: titleOf('auto'), type: 'auto', priceNewUsd: 21000 })
 
     await openNewDealer(page)
     // El botón ocupa el lugar del título y invita a elegir.
@@ -313,7 +333,7 @@ test.describe('Elegir una ficha en el cotizador', () => {
   }) => {
     const conPrecio = titleOf('con precio')
     const sinPrecio = titleOf('sin precio')
-    seedFicha({ title: conPrecio, priceUsd: 9000 })
+    seedFicha({ title: conPrecio, priceNewUsd: 9000 })
     seedFicha({ title: sinPrecio })
 
     await openNewDealer(page)
@@ -348,7 +368,7 @@ test.describe('Elegir una ficha en el cotizador', () => {
     page,
   }) => {
     const title = titleOf('punto')
-    seedFicha({ title, priceUsd: 9000, priceAt: '2026-10-15' })
+    seedFicha({ title, priceNewUsd: 9000, priceAt: '2026-10-15' })
     await openNewDealer(page)
     await chooseFicha(page, title)
     await expect(suggestedDot(page)).toBeVisible()
@@ -367,7 +387,7 @@ test.describe('Elegir una ficha en el cotizador', () => {
     const fichaId = seedFicha({
       title,
       type: 'hybrid',
-      priceUsd: 31500,
+      priceNewUsd: 31500,
       priceAt: '2026-09-30',
       dealerName: 'Miami Motors',
       vin: '1HGCM82633A004352',
@@ -432,7 +452,7 @@ test.describe('Elegir una ficha al editar una cotización guardada', () => {
     const fichaId = seedFicha({
       title: fichaTitle,
       type: 'moto',
-      priceUsd: 9000,
+      priceNewUsd: 9000,
     })
     const id20 = await createManualHybrid(page, manual)
     const before = readDealerPairColumns(manual)
@@ -483,8 +503,8 @@ test.describe('Elegir una ficha al editar una cotización guardada', () => {
     const manual = titleOf('manual dos')
     const moto = titleOf('moto')
     const hybrid = titleOf('hibrida')
-    seedFicha({ title: moto, type: 'moto', priceUsd: 9000 })
-    seedFicha({ title: hybrid, type: 'hybrid', priceUsd: 30000 })
+    seedFicha({ title: moto, type: 'moto', priceNewUsd: 9000 })
+    seedFicha({ title: hybrid, type: 'hybrid', priceNewUsd: 30000 })
     const id20 = await createManualHybrid(page, manual)
 
     await openEditor(page, id20)
@@ -509,12 +529,12 @@ test.describe('Elegir una ficha al editar una cotización guardada', () => {
     page,
   }) => {
     const title = titleOf('inmovil')
-    const fichaId = seedFicha({ title, priceUsd: 9000 })
+    const fichaId = seedFicha({ title, priceNewUsd: 9000 })
     const id20 = await createPairFrom(page, title)
 
     // Otro usuario edita la ficha: otro título y otro precio.
     const renamed = `${title} (renombrada)`
-    editDealerVehicle(fichaId, { title: renamed, priceUsd: 15000 })
+    editDealerVehicle(fichaId, { title: renamed, priceNewUsd: 15000 })
 
     expect(quoteTitleAndAuction(id20)).toEqual({ title, auction: 9000 })
     await openEditor(page, id20)
@@ -535,7 +555,7 @@ test.describe('Desvincular y los estados de una ficha vinculada', () => {
     page,
   }) => {
     const title = titleOf('desvincula')
-    seedFicha({ title, type: 'moto', priceUsd: 8500 })
+    seedFicha({ title, type: 'moto', priceNewUsd: 8500 })
     await openNewDealer(page)
     await chooseFicha(page, title)
 
@@ -566,8 +586,8 @@ test.describe('Desvincular y los estados de una ficha vinculada', () => {
   }) => {
     const title = titleOf('archivada')
     const otra = titleOf('activa')
-    const fichaId = seedFicha({ title, priceUsd: 9000, photos: 1 })
-    seedFicha({ title: otra, priceUsd: 12000 })
+    const fichaId = seedFicha({ title, priceNewUsd: 9000, photos: 1 })
+    seedFicha({ title: otra, priceNewUsd: 12000 })
     const id20 = await createPairFrom(page, title)
     setDealerVehicleActive(fichaId, false)
 
@@ -689,7 +709,7 @@ test.describe('Crear y editar fichas desde el drawer (dueño y admin)', () => {
     const created = titleOf('creada')
     seedFicha({
       title: existing,
-      priceUsd: 9000,
+      priceNewUsd: 9000,
       createdAt: '2026-01-01T00:00:00Z',
     })
 
@@ -739,7 +759,7 @@ test.describe('Crear y editar fichas desde el drawer (dueño y admin)', () => {
   }) => {
     test.setTimeout(120_000)
     const title = titleOf('asesor')
-    const fichaId = seedFicha({ title, priceUsd: 9000, photos: 1 })
+    const fichaId = seedFicha({ title, priceNewUsd: 9000, photos: 1 })
     await page.context().clearCookies()
     await loginAs(page, ASESOR)
 
@@ -818,7 +838,7 @@ test.describe('Una dealer suelta de hoy, «Cotizar» y «Cotizar de nuevo»', ()
     const original = titleOf('suelta')
     const renamed = `${original} (editada)`
     const fichaTitle = titleOf('para la suelta')
-    const fichaId = seedFicha({ title: fichaTitle, priceUsd: 36000 })
+    const fichaId = seedFicha({ title: fichaTitle, priceNewUsd: 36000 })
     const id = seedDealerSingle({
       title: original,
       container: 40,
@@ -860,7 +880,7 @@ test.describe('Una dealer suelta de hoy, «Cotizar» y «Cotizar de nuevo»', ()
     const fichaId = seedFicha({
       title,
       type: 'moto',
-      priceUsd: 8500,
+      priceNewUsd: 8500,
       priceAt: '2026-10-15',
       photos: 1,
     })
@@ -901,7 +921,7 @@ test.describe('Una dealer suelta de hoy, «Cotizar» y «Cotizar de nuevo»', ()
     const fichaId = seedFicha({
       title: fichaTitle,
       type: 'moto',
-      priceUsd: 8500,
+      priceNewUsd: 8500,
     })
     await page.goto(
       `/cotizaciones/nuevo?source=dealer&dealer_vehicle_id=${fichaId}&title=${encodeURIComponent('Título de la URL')}&dealer_price=7000&vehicle_type=auto`,
@@ -920,7 +940,7 @@ test.describe('Una dealer suelta de hoy, «Cotizar» y «Cotizar de nuevo»', ()
     page,
   }) => {
     const title = titleOf('de nuevo')
-    const fichaId = seedFicha({ title, priceUsd: 9000 })
+    const fichaId = seedFicha({ title, priceNewUsd: 9000 })
     await createPairFrom(page, title)
 
     // La tarjeta del listado: menú «Más acciones» → «Cotizar de nuevo».
@@ -983,8 +1003,8 @@ test('con dos pestañas, la segunda en guardar recibe el aviso de conflicto tamb
 }) => {
   const a = titleOf('pestana a')
   const b = titleOf('pestana b')
-  const aId = seedFicha({ title: a, priceUsd: 9000 })
-  const bId = seedFicha({ title: b, priceUsd: 11000 })
+  const aId = seedFicha({ title: a, priceNewUsd: 9000 })
+  const bId = seedFicha({ title: b, priceNewUsd: 11000 })
   const first = await context.newPage()
   const id20 = await createPairFrom(first, a)
   expect(dealerVehicleLinks(a)).toEqual([aId, aId])
@@ -1023,6 +1043,185 @@ test('con dos pestañas, la segunda en guardar recibe el aviso de conflicto tamb
   await expect(pinned(reloaded)).toContainText(b)
 })
 
+// ── Precio nuevo o usado (D5) ────────────────────────────────────────────────────────────────────────────────
+
+test.describe('Una ficha con precio nuevo y usado', () => {
+  test('la tarjeta abre el detalle; «Elegir usado» precarga el usado; guardar lo recuerda en las dos filas; /editar muestra Usado y cambiar a Nuevo pisa el precio', async ({
+    page,
+  }) => {
+    const title = titleOf('dos precios')
+    const fichaId = seedFicha({
+      title,
+      priceNewUsd: 45000,
+      priceUsedUsd: 38000,
+      priceAt: '2026-10-15',
+    })
+    await openNewDealer(page)
+    const drawer = await openDealerDrawer(page)
+    await expect(
+      pickerCards(drawer)
+        .filter({ hasText: title })
+        .getByTestId('dealer-price-used'),
+    ).toContainText('38,000')
+
+    // Un clic en la tarjeta NO elige: con dos precios el asesor elige la condición en el detalle.
+    await pickCard(drawer, title)
+    await expect(drawer.getByTestId('dealer-picker-detail')).toBeVisible()
+    await expect(pinned(drawer)).toHaveCount(0)
+    await expect(
+      drawer.getByRole('button', { name: /^Elegir nuevo/ }),
+    ).toContainText('45,000')
+    await expectNoHorizontalOverflow(page)
+    await shot(page, '20-detalle-dos-precios', false)
+    await drawer.getByRole('button', { name: /^Elegir usado/ }).click()
+    await expect(pinned(drawer)).toContainText(title)
+    await closeDealerDrawer(page)
+
+    await expect(priceCell(page)).toContainText('38,000')
+    await expect(suggestedDot(page)).toHaveAttribute('title', /precio usado/)
+    await expect(suggestedCaption(page)).toContainText('(usado)')
+    await expect(conditionRadio(page, 'Usado')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await expect(conditionRadio(page, 'Nuevo')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    await expectNoHorizontalOverflow(page)
+    await shot(page, '21-cotizador-usado')
+
+    await fillDollars(page)
+    const id = await savePair(page)
+    expect(readDealerPairColumns(title).map((r) => r.dealer_price)).toEqual([
+      38000, 38000,
+    ])
+    expect(storedConditions(title)).toEqual(['used', 'used'])
+    expect(dealerVehicleLinks(title)).toEqual([fichaId, fichaId])
+
+    // Reabrir: se ve Usado, con el precio guardado y sin el punto (montar no aplica la ficha).
+    await openEditor(page, id)
+    await expect(conditionRadio(page, 'Usado')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await expect(priceCell(page)).toContainText('38,000')
+    await expect(suggestedDot(page)).toHaveCount(0)
+
+    // Cambiar a Nuevo es una elección del asesor: pisa el precio también al editar.
+    await conditionRadio(page, 'Nuevo').click()
+    await expect(priceCell(page)).toContainText('45,000')
+    await expect(suggestedDot(page)).toBeVisible()
+    await saveEdit(page)
+    expect(readDealerPairColumns(title).map((r) => r.dealer_price)).toEqual([
+      45000, 45000,
+    ])
+    expect(storedConditions(title)).toEqual(['new', 'new'])
+  })
+
+  test('con un solo precio entra sin preguntar y guarda su condición; desvincular la borra y deja el precio', async ({
+    page,
+  }) => {
+    const title = titleOf('un precio')
+    seedFicha({ title, priceUsedUsd: 17000 })
+    await openNewDealer(page)
+    // Un clic en la tarjeta elige, como siempre.
+    await chooseFicha(page, title)
+    await expect(priceCell(page)).toContainText('17,000')
+    await expect(priceCondition(page)).toHaveText('Precio usado de la ficha')
+    await expect(priceCondition(page).getByRole('radio')).toHaveCount(0)
+    await fillDollars(page)
+    const id = await savePair(page)
+    expect(storedConditions(title)).toEqual(['used', 'used'])
+
+    await openEditor(page, id)
+    await expect(priceCondition(page)).toHaveText('Precio usado de la ficha')
+    const drawer = await openDealerDrawer(page)
+    await pinned(drawer)
+      .getByRole('button', { name: 'Desvincular de la ficha', exact: true })
+      .click()
+    await expect(pinned(drawer)).toHaveCount(0)
+    await closeDealerDrawer(page)
+    await expect(priceCondition(page)).toHaveCount(0)
+    await expect(priceCell(page)).toContainText('17,000')
+    await saveEdit(page)
+
+    expect(dealerVehicleLinks(title)).toEqual([null, null])
+    expect(storedConditions(title)).toEqual([null, null])
+    expect(readDealerPairColumns(title).map((r) => r.dealer_price)).toEqual([
+      17000, 17000,
+    ])
+  })
+
+  test('una cotización anterior a los dos precios abre sin condición y sin romperse, y se puede elegir una', async ({
+    page,
+  }) => {
+    const fichaId = seedFicha({
+      title: titleOf('vieja'),
+      priceNewUsd: 45000,
+      priceUsedUsd: 38000,
+    })
+    const pairTitle = `${DEALER_PAIR_PREFIX} sin condición ${Date.now()}`
+    const pair = seedLinkedDealerPair({
+      title: pairTitle,
+      createdAt: '2031-06-10T12:00:00Z',
+      vehicleId: fichaId,
+    })
+    const before = quoteTitleAndAuction(pair.id20)
+    expect(storedConditions(pairTitle)).toEqual([null, null])
+
+    await openEditor(page, pair.id20)
+    await expect(priceCondition(page)).toBeVisible()
+    await expect(conditionRadio(page, 'Nuevo')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    await expect(conditionRadio(page, 'Usado')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    await expect(suggestedDot(page)).toHaveCount(0)
+    // Nada se movió al abrirla.
+    expect(quoteTitleAndAuction(pair.id20)).toEqual(before)
+
+    await conditionRadio(page, 'Usado').click()
+    await expect(priceCell(page)).toContainText('38,000')
+    await saveEdit(page)
+    expect(storedConditions(pairTitle)).toEqual(['used', 'used'])
+  })
+
+  test('«Cotizar a precio usado» desde /vehiculos abre con el precio usado y su condición, y guardar la recuerda', async ({
+    page,
+  }) => {
+    const title = titleOf('cotizar usado')
+    const fichaId = seedFicha({
+      title,
+      priceNewUsd: 45000,
+      priceUsedUsd: 38000,
+    })
+    await page.goto(`/vehiculos?origen=dealer&dvid=${fichaId}`)
+    await page
+      .getByRole('dialog')
+      .getByRole('link', { name: 'Cotizar a precio usado' })
+      .click()
+    await page.waitForURL(/\/cotizaciones\/nuevo\?.*source=dealer/)
+    expect(new URL(page.url()).searchParams.get('dealer_price_condition')).toBe(
+      'used',
+    )
+
+    await expect(page.getByTestId('dealer-pair-heading')).toBeVisible()
+    await expect(priceCell(page)).toContainText('38,000')
+    await expect(conditionRadio(page, 'Usado')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await fillDollars(page)
+    await page.getByRole('button', { name: 'Guardar cotización' }).click()
+    await page.waitForURL(/\/vehiculos\?origen=dealer&dvid=/)
+    expect(storedConditions(title)).toEqual(['used', 'used'])
+  })
+})
+
 // ── Estados de la lista y escala ─────────────────────────────────────────────────────────────────────────────
 
 test.describe('Estados del drawer y escala', () => {
@@ -1056,7 +1255,7 @@ test.describe('Estados del drawer y escala', () => {
   test('un error de carga se dice con «Reintentar» y no se toma por «no hay fichas»', async ({
     page,
   }) => {
-    seedFicha({ title: titleOf('visible tras reintentar'), priceUsd: 9000 })
+    seedFicha({ title: titleOf('visible tras reintentar'), priceNewUsd: 9000 })
     await openNewDealer(page)
     await page.route('**/rest/v1/rpc/search_dealer_vehicles*', (route) =>
       route.abort(),
@@ -1077,7 +1276,7 @@ test.describe('Estados del drawer y escala', () => {
     page,
   }) => {
     const title = titleOf('lectura falla')
-    const fichaId = seedFicha({ title, priceUsd: 9000 })
+    const fichaId = seedFicha({ title, priceNewUsd: 9000 })
     await page.route(/\/rest\/v1\/dealer_vehicles\?/, (route) => route.abort())
     await page.goto(
       `/cotizaciones/nuevo?source=dealer&dealer_vehicle_id=${fichaId}&title=${encodeURIComponent(title)}&dealer_price=9000`,
@@ -1100,7 +1299,7 @@ test.describe('Estados del drawer y escala', () => {
     page,
   }) => {
     const title = titleOf('un pedido')
-    const fichaId = seedFicha({ title, priceUsd: 9000, photos: 3 })
+    const fichaId = seedFicha({ title, priceNewUsd: 9000, photos: 3 })
     const requests = watchDealerRequests(page)
     await page.goto(
       `/cotizaciones/nuevo?source=dealer&dealer_vehicle_id=${fichaId}&title=${encodeURIComponent(title)}&dealer_price=9000`,

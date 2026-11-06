@@ -41,6 +41,8 @@ const FORBIDDEN = [
   'vin',
   'note',
   'dealer_price_usd',
+  'dealer_price_new_usd',
+  'dealer_price_used_usd',
   'dealer_price_at',
   'mileage_mi',
   '*',

@@ -61,6 +61,14 @@ function toast(page: Page, text: string | RegExp): Locator {
   return page.locator('[data-sonner-toast]').filter({ hasText: text })
 }
 
+/** Los avisos tapan el pie del modal a 390 px (y el puntero encima los deja abiertos): se espera a que se vayan. */
+async function toastsGone(page: Page) {
+  await page.mouse.move(2, 2)
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, {
+    timeout: 20_000,
+  })
+}
+
 /** El `<input>` que sigue al `<label>` (el `Field` del repo no los asocia con `for`). */
 function field(modal: Locator, label: string): Locator {
   return modal.locator(
@@ -232,7 +240,7 @@ test('la pestaña Dealer está en las tabs y en el menú, y el origen dealer no 
 
 // ── crear ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('crear una ficha con dos fotos: sale primera en la lista y ?dvid= la reabre al recargar', async ({
+test('crear una ficha con dos fotos y los dos precios: sale primera en la lista y ?dvid= la reabre al recargar', async ({
   page,
 }, testInfo) => {
   const title = `${DEALER_VEHICLE_PREFIX} crear moto`
@@ -246,7 +254,8 @@ test('crear una ficha con dos fotos: sale primera en la lista y ?dvid= la reabre
   await field(modal, 'Año').fill('2023')
   await field(modal, 'VIN').fill('JH2PE0551PK000123')
   await modal.getByRole('button', { name: 'Moto', exact: true }).click()
-  await field(modal, 'Precio del dealer (USD)').fill('9800')
+  await field(modal, 'Precio nuevo (USD)').fill('9800')
+  await field(modal, 'Precio usado (USD)').fill('7400')
   await modal
     .getByTestId('dealer-photo-input')
     .setInputFiles([photo('a.png', 200, 30, 30), photo('b.png', 30, 30, 200)])
@@ -260,22 +269,24 @@ test('crear una ficha con dos fotos: sale primera en la lista y ?dvid= la reabre
   await expect(modal).toBeHidden()
   await expect(cards(page).first()).toContainText(title)
 
-  // Lo que guardó la base: la ficha, su tipo, la fecha de hoy y las dos fotos asentadas.
+  // Lo que guardó la base: la ficha, su tipo, los dos precios con UNA fecha (hoy) y las dos fotos asentadas.
   const row = dealerVehicleByTitle(title)
   expect(row).not.toBeNull()
   expect(row!.vehicle_type).toBe('moto')
-  expect(row!.dealer_price_usd).toBe(9800)
+  expect(row!.dealer_price_new_usd).toBe(9800)
+  expect(row!.dealer_price_used_usd).toBe(7400)
   expect(row!.dealer_price_at).toBe(dbToday())
   const urls = dealerImageUrls(row!.id)
   expect(urls).toHaveLength(2)
   expect(dealerStorageObjectCount()).toBe(2)
   expect(dealerStorageReferencedCount()).toBe(2)
 
-  // La tarjeta lleva la portada, el tipo y el precio con su fecha.
+  // La tarjeta lleva la portada, el tipo y los dos precios con su fecha.
   const card = cardOf(page, title)
   await expect(card.locator('img')).toHaveAttribute('src', urls[0]!)
   await expect(card).toContainText('Moto')
-  await expect(card).toContainText(/9[.,]800/)
+  await expect(card.getByTestId('dealer-price-new')).toContainText(/9[.,]800/)
+  await expect(card.getByTestId('dealer-price-used')).toContainText(/7[.,]400/)
   await expect(card).toContainText(
     new RegExp(`al ${dbToday().split('-').reverse().join('/')}`),
   )
@@ -284,11 +295,61 @@ test('crear una ficha con dos fotos: sale primera en la lista y ?dvid= la reabre
   await page.goto(`${LIST}&dvid=${row!.id}`)
   const drawer = drawerOf(page)
   await expect(drawer).toContainText(title)
+  await expect(drawer.getByTestId('dealer-price-new')).toContainText(
+    /Nuevo.*9[.,]800/,
+  )
+  await expect(drawer.getByTestId('dealer-price-used')).toContainText(
+    /Usado.*7[.,]400/,
+  )
   await drawer.getByTitle('Fotos', { exact: true }).click()
   await expect(drawer.locator('img[alt*="foto"]')).toHaveCount(2)
   await page.screenshot({
     path: `${SHOTS}/${testInfo.project.name}-drawer-fotos.png`,
   })
+})
+
+test('crear con sólo el precio usado; un precio en 0 o una fecha sin ningún precio no guardan nada', async ({
+  page,
+}) => {
+  const title = `${DEALER_VEHICLE_PREFIX} solo usado`
+  await page.goto(LIST)
+  const modal = await openNewModal(page)
+  await field(modal, 'Título *').fill(title)
+
+  // Un precio en 0: el formulario lo rechaza antes de tocar la base (el CHECK es la otra red).
+  await field(modal, 'Precio usado (USD)').fill('0')
+  await modal.getByRole('button', { name: 'Crear ficha' }).click()
+  await expect(
+    toast(page, 'El precio usado debe ser mayor a cero'),
+  ).toBeVisible()
+  await expect(modal).toBeVisible()
+  expect(dealerVehicleByTitle(title)).toBeNull()
+  await toastsGone(page)
+
+  // Una fecha sin ningún precio: tampoco.
+  await field(modal, 'Precio usado (USD)').fill('')
+  await field(modal, 'Visto el').fill('2026-10-01')
+  await modal.getByRole('button', { name: 'Crear ficha' }).click()
+  await expect(
+    toast(page, 'La fecha del precio necesita al menos un precio'),
+  ).toBeVisible()
+  expect(dealerVehicleByTitle(title)).toBeNull()
+  await toastsGone(page)
+
+  // Sólo el usado, con la fecha corregida a mano: se guarda así.
+  await field(modal, 'Precio usado (USD)').fill('12500')
+  await modal.getByRole('button', { name: 'Crear ficha' }).click()
+  await expect(toast(page, 'Ficha creada')).toBeVisible()
+  await expect(modal).toBeHidden()
+  expect(dealerVehicleByTitle(title)).toMatchObject({
+    dealer_price_new_usd: null,
+    dealer_price_used_usd: 12500,
+    dealer_price_at: '2026-10-01',
+  })
+  const card = cardOf(page, title)
+  await expect(card.getByTestId('dealer-price-used')).toContainText(/12[.,]500/)
+  await expect(card.getByTestId('dealer-price-new')).toHaveCount(0)
+  await expect(card).toContainText('al 01/10/2026')
 })
 
 // ── ?dvid= ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -337,14 +398,15 @@ test('?dvid= de una ficha que no existe avisa y no abre nada (ni se rompe con un
 
 // ── editar ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('editar el precio deja la fecha de hoy; corregir la fecha a mano se respeta; las cotizaciones guardadas no se mueven', async ({
+test('editar un precio (el usado) deja la fecha de hoy; corregir la fecha a mano se respeta; las cotizaciones guardadas no se mueven', async ({
   page,
 }) => {
   const title = `${DEALER_VEHICLE_PREFIX} editar`
   const id = seedDealerVehicle({
     title,
     brand: 'Toyota',
-    priceUsd: 20000,
+    priceNewUsd: 20000,
+    priceUsedUsd: 15000,
     priceAt: '2026-01-15',
   })
   const pair = seedDealerPair({
@@ -361,15 +423,18 @@ test('editar el precio deja la fecha de hoy; corregir la fecha a mano se respeta
     'al 15/01/2026',
   )
 
-  // Cambiar sólo el precio: la fecha pasa a hoy.
+  // Cambiar sólo el precio usado: la fecha (una para los dos) pasa a hoy y el nuevo no se mueve.
   await drawer.getByRole('button', { name: 'Editar', exact: true }).click()
   const modal1 = await editModal(page)
-  await field(modal1, 'Precio del dealer (USD)').fill('25000')
+  await expect(field(modal1, 'Precio nuevo (USD)')).toHaveValue('20000')
+  await expect(field(modal1, 'Precio usado (USD)')).toHaveValue('15000')
+  await field(modal1, 'Precio usado (USD)').fill('16000')
   await modal1.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(toast(page, 'Ficha actualizada')).toBeVisible()
   await expect(modal1).toBeHidden()
   expect(dealerVehicleByTitle(title)).toMatchObject({
-    dealer_price_usd: 25000,
+    dealer_price_new_usd: 20000,
+    dealer_price_used_usd: 16000,
     dealer_price_at: dbToday(),
   })
   expect(dealerVehicleByTitle(title)!.updated_by).not.toBeNull()
@@ -378,13 +443,14 @@ test('editar el precio deja la fecha de hoy; corregir la fecha a mano se respeta
   drawer = drawerOf(page)
   await drawer.getByRole('button', { name: 'Editar', exact: true }).click()
   const modal = await editModal(page)
-  await field(modal, 'Precio del dealer (USD)').fill('26000')
+  await field(modal, 'Precio nuevo (USD)').fill('26000')
   await field(modal, 'Visto el').fill('2026-03-01')
   await field(modal, 'Título *').fill(`${title} (nuevo título)`)
   await modal.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(modal).toBeHidden()
   expect(dealerVehicleByTitle(`${title} (nuevo título)`)).toMatchObject({
-    dealer_price_usd: 26000,
+    dealer_price_new_usd: 26000,
+    dealer_price_used_usd: 16000,
     dealer_price_at: '2026-03-01',
   })
   await expect(drawerOf(page).getByTestId('dealer-price-at')).toHaveText(
@@ -402,7 +468,7 @@ test('archivar la saca de «Activas» y la pone en «Archivadas»; desarchivar l
   page,
 }) => {
   const title = `${DEALER_VEHICLE_PREFIX} archivar`
-  const id = seedDealerVehicle({ title, priceUsd: 15000 })
+  const id = seedDealerVehicle({ title, priceNewUsd: 15000 })
 
   await page.goto(LIST)
   await expect(cardOf(page, title)).toHaveCount(1)
@@ -483,7 +549,7 @@ test('borrar con cotizaciones da el mensaje que cuenta cuántas y propone archiv
   page,
 }, testInfo) => {
   const title = `${DEALER_VEHICLE_PREFIX} bloqueada`
-  const id = seedDealerVehicle({ title, priceUsd: 30000 })
+  const id = seedDealerVehicle({ title, priceNewUsd: 30000 })
   const pair = seedDealerPair({
     title: `${DEALER_PAIR_PREFIX} de ${title}`,
     createdAt: '2031-07-10T12:00:00Z',
@@ -720,7 +786,7 @@ test('la lista pide una sola vez a Supabase y la respuesta de 12 fichas pesa men
       model: 'RAV4 Hybrid XLE Premium',
       year: 2024,
       type: 'hybrid',
-      priceUsd: 31500,
+      priceNewUsd: 31500,
       dealerName: 'Miami Motors Group',
       createdAt: `2033-02-${String(i).padStart(2, '0')}T12:00:00Z`,
     })
@@ -837,7 +903,7 @@ test('una foto que falla a mitad de camino no deja la ficha ni objetos huérfano
   await page.goto(LIST)
   const modal = await openNewModal(page)
   await field(modal, 'Título *').fill(title)
-  await field(modal, 'Precio del dealer (USD)').fill('12000')
+  await field(modal, 'Precio nuevo (USD)').fill('12000')
   await modal
     .getByTestId('dealer-photo-input')
     .setInputFiles([photo('uno.png', 90, 90, 10), photo('dos.png', 10, 90, 90)])
@@ -877,7 +943,7 @@ test('editar con una foto que falla no toca la ficha ni sus fotos', async ({
   page,
 }) => {
   const title = `${DEALER_VEHICLE_PREFIX} edicion foto`
-  const id = seedDealerVehicle({ title, priceUsd: 5000 })
+  const id = seedDealerVehicle({ title, priceNewUsd: 5000 })
   const drawer = await openDrawer(page, id)
   await drawer.getByRole('button', { name: 'Editar', exact: true }).click()
   const modal = await editModal(page)
@@ -907,7 +973,7 @@ test('«Cotizar» abre el cotizador dealer con la ficha, el título, el precio y
   const id = seedDealerVehicle({
     title,
     type: 'moto',
-    priceUsd: 9800,
+    priceNewUsd: 9800,
     priceAt: '2026-10-20',
   })
   const drawer = await openDrawer(page, id)
@@ -919,9 +985,49 @@ test('«Cotizar» abre el cotizador dealer con la ficha, el título, el precio y
   expect(url.searchParams.get('dealer_vehicle_id')).toBe(id)
   expect(url.searchParams.get('title')).toBe(title)
   expect(url.searchParams.get('dealer_price')).toBe('9800')
+  // Un solo precio: entra sin preguntar, con su condición.
+  expect(url.searchParams.get('dealer_price_condition')).toBe('new')
   expect(url.searchParams.get('vehicle_type')).toBe('moto')
   // Vuelve a donde salió.
   expect(url.searchParams.get('returnTo')).toContain(`dvid=${id}`)
+})
+
+test('«Cotizar» de una ficha con los dos precios ofrece uno por condición, y el usado lleva el precio usado', async ({
+  page,
+}) => {
+  const title = `${DEALER_VEHICLE_PREFIX} cotizar dos precios`
+  const id = seedDealerVehicle({
+    title,
+    priceNewUsd: 45000,
+    priceUsedUsd: 38000,
+  })
+  const drawer = await openDrawer(page, id)
+  await expect(
+    drawer.getByRole('link', { name: 'Cotizar a precio nuevo' }),
+  ).toBeVisible()
+  await expect(
+    drawer.getByRole('link', { name: 'Cotizar', exact: true }),
+  ).toHaveCount(0)
+  await drawer.getByRole('link', { name: 'Cotizar a precio usado' }).click()
+  await page.waitForURL(/\/cotizaciones\/nuevo/)
+
+  const url = new URL(page.url())
+  expect(url.searchParams.get('dealer_vehicle_id')).toBe(id)
+  expect(url.searchParams.get('dealer_price')).toBe('38000')
+  expect(url.searchParams.get('dealer_price_condition')).toBe('used')
+})
+
+test('una ficha sin precio «Cotiza» sin precio ni condición', async ({
+  page,
+}) => {
+  const id = seedDealerVehicle({ title: `${DEALER_VEHICLE_PREFIX} sin precio` })
+  const drawer = await openDrawer(page, id)
+  await expect(drawer).toContainText('Sin precio sugerido')
+  await drawer.getByRole('link', { name: 'Cotizar', exact: true }).click()
+  await page.waitForURL(/\/cotizaciones\/nuevo/)
+  const url = new URL(page.url())
+  expect(url.searchParams.has('dealer_price')).toBe(false)
+  expect(url.searchParams.has('dealer_price_condition')).toBe(false)
 })
 
 // ── roles ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -932,7 +1038,7 @@ test('dueño: ve «+», Editar, Archivar y Borrar', async ({ page }, testInfo) =
     brand: 'Mazda',
     model: 'CX-5',
     year: 2022,
-    priceUsd: 21000,
+    priceNewUsd: 21000,
     dealerName: 'Orlando Auto',
   })
   await page.goto(LIST)
@@ -966,7 +1072,7 @@ test.describe('un asesor', () => {
     const id = seedDealerVehicle({
       title,
       brand: 'Mazda',
-      priceUsd: 21000,
+      priceNewUsd: 21000,
       priceAt: '2026-10-20',
     })
     await loginAs(page, 'asesor1@importadora.bo')

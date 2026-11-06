@@ -44,7 +44,8 @@ test.beforeAll(() => {
       ...(i === 0
         ? {
             vin: 'VIN-NO-VIAJA-1HGBH41',
-            priceUsd: 47531,
+            priceNewUsd: 47531,
+            priceUsedUsd: 39871,
             dealerName: 'DEALER-NO-VIAJA Motors',
           }
         : {}),
@@ -238,7 +239,10 @@ test.describe('Catálogo dealer en el buscador', () => {
       'VIN-NO-VIAJA',
       'DEALER-NO-VIAJA',
       '47531',
+      '39871',
       'dealer_price_usd',
+      'dealer_price_new_usd',
+      'dealer_price_used_usd',
       'dealer_name',
     ]) {
       expect(all, `«${secret}» no puede viajar`).not.toContain(secret)

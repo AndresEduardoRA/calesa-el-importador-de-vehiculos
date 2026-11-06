@@ -39,7 +39,7 @@ test('un candado de auth retenido por otra pestaña se roba a los 5 s y la lista
   context,
 }) => {
   const title = `${DEALER_VEHICLE_PREFIX} candado`
-  seedDealerVehicle({ title, priceUsd: 15000 })
+  seedDealerVehicle({ title, priceNewUsd: 15000 })
 
   await context.route('**/__holder', (route) =>
     route.fulfill({

@@ -24,8 +24,9 @@ export interface DealerVehicleDraft {
   dealer_location: string
   listing_url: string
   vehicle_type: DealerVehicleType
-  dealer_price_usd: string
-  /** `YYYY-MM-DD` (un `<input type="date">`), o vacío. */
+  dealer_price_new_usd: string
+  dealer_price_used_usd: string
+  /** `YYYY-MM-DD` (un `<input type="date">`), o vacío. Una fecha para los dos precios. */
   dealer_price_at: string
   note: string
 }
@@ -44,7 +45,8 @@ export interface DealerVehiclePayload {
   dealer_location: string | null
   listing_url: string | null
   vehicle_type: DealerVehicleType
-  dealer_price_usd: number | null
+  dealer_price_new_usd: number | null
+  dealer_price_used_usd: number | null
   dealer_price_at: string | null
   note: string | null
 }
@@ -72,8 +74,10 @@ export function dealerDraftFromVehicle(
     vehicle_type: isDealerVehicleType(v?.vehicle_type)
       ? v.vehicle_type
       : 'auto',
-    dealer_price_usd:
-      v?.dealer_price_usd != null ? String(v.dealer_price_usd) : '',
+    dealer_price_new_usd:
+      v?.dealer_price_new_usd != null ? String(v.dealer_price_new_usd) : '',
+    dealer_price_used_usd:
+      v?.dealer_price_used_usd != null ? String(v.dealer_price_used_usd) : '',
     dealer_price_at: v?.dealer_price_at ?? '',
     note: v?.note ?? '',
   }
@@ -108,16 +112,18 @@ export function dealerDraftToPayload(
     dealer_location: textOrNull(draft.dealer_location),
     listing_url: textOrNull(draft.listing_url),
     vehicle_type: draft.vehicle_type,
-    dealer_price_usd: numOrNull(draft.dealer_price_usd),
+    dealer_price_new_usd: numOrNull(draft.dealer_price_new_usd),
+    dealer_price_used_usd: numOrNull(draft.dealer_price_used_usd),
     dealer_price_at: textOrNull(draft.dealer_price_at),
     note: textOrNull(draft.note),
   }
 }
 
 /**
- * Espeja los CHECK de `dealer_vehicles` (título, año, millas, enlace, tipo,
- * precio y «precio y fecha, los dos o ninguno»). Devuelve el motivo, o `null`.
- * Lo usan el modal (antes de subir nada) y la action (la que no se puede saltear).
+ * Espeja los CHECK de `dealer_vehicles` (título, año, millas, enlace, tipo, cada
+ * precio > 0 y «fecha sólo si hay algún precio»). Devuelve el motivo, o `null`.
+ * Un precio sin fecha pasa: la pone el trigger. Lo usan el modal (antes de subir
+ * nada) y la action (la que no se puede saltear).
  */
 export function invalidDealerPayload(p: DealerVehiclePayload): string | null {
   if (!p.title.trim()) {
@@ -141,12 +147,15 @@ export function invalidDealerPayload(p: DealerVehiclePayload): string | null {
   if (!isDealerVehicleType(p.vehicle_type)) {
     return 'Tipo de vehículo inválido'
   }
-  if (p.dealer_price_usd != null && !(p.dealer_price_usd > 0)) {
-    return 'El precio del dealer debe ser mayor a cero'
+  if (p.dealer_price_new_usd != null && !(p.dealer_price_new_usd > 0)) {
+    return 'El precio nuevo debe ser mayor a cero'
+  }
+  if (p.dealer_price_used_usd != null && !(p.dealer_price_used_usd > 0)) {
+    return 'El precio usado debe ser mayor a cero'
   }
   if (p.dealer_price_at != null) {
-    if (p.dealer_price_usd == null) {
-      return 'La fecha del precio necesita un precio'
+    if (p.dealer_price_new_usd == null && p.dealer_price_used_usd == null) {
+      return 'La fecha del precio necesita al menos un precio'
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.dealer_price_at)) {
       return 'La fecha del precio no es válida'

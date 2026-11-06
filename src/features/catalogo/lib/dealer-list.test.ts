@@ -24,7 +24,8 @@ function row(n: number): DealerVehicleRow {
     model: null,
     year: null,
     vehicle_type: 'auto',
-    dealer_price_usd: null,
+    dealer_price_new_usd: null,
+    dealer_price_used_usd: null,
     dealer_price_at: null,
     dealer_name: null,
     is_active: true,
@@ -93,7 +94,8 @@ describe('dealerRowOf', () => {
     const detail = {
       vehicle: {
         ...base,
-        dealer_price_usd: 21500,
+        dealer_price_new_usd: 21500,
+        dealer_price_used_usd: 17000,
         dealer_price_at: '2026-11-04',
         color: 'Rojo',
         vin: 'ABC',
@@ -106,7 +108,8 @@ describe('dealerRowOf', () => {
     } as unknown as DealerVehicleDetail
     expect(dealerRowOf(detail)).toEqual({
       ...base,
-      dealer_price_usd: 21500,
+      dealer_price_new_usd: 21500,
+      dealer_price_used_usd: 17000,
       dealer_price_at: '2026-11-04',
       cover_url: 'https://x/a.webp',
     })

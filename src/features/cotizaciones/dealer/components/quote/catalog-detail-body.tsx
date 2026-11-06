@@ -2,16 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { ImageOff, Loader2 } from 'lucide-react'
-import { fmtUsd } from '@/lib/utils'
 import { PhotoSwipeViewer } from '@/components/ui/photo-swipe-viewer'
 import { dealerTypeLabel } from '@/features/catalogo/components/dealer-vehicle-card'
-import { fmtDealerPriceDate } from '@/features/catalogo/lib/dealer-vehicle-draft'
+import { DealerPriceSummary } from '@/features/catalogo/components/dealer-price-summary'
 import { fetchDealerVehicleDetail } from '@/features/catalogo/queries/dealer-vehicles.client'
 import type { DealerVehicleDetail } from '@/features/catalogo/types'
 
 /**
  * Detalle de sólo lectura de una ficha del catálogo dealer, para el maestro-detalle
- * del drawer de elegir: todas las fotos, el tipo, el precio con su fecha, el dealer,
+ * del drawer de elegir: todas las fotos, el tipo, los precios (nuevo y usado) con su fecha, el dealer,
  * las millas, el VIN y la nota. Lee la ficha **por id** (`fetchDealerVehicleDetail`):
  * la fila de la lista sólo trae la portada.
  *
@@ -147,22 +146,7 @@ export function DealerCatalogDetailBody({
           {!v.is_active && <span className="badge text-[10px]">Archivada</span>}
         </div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          {v.dealer_price_usd != null ? (
-            <>
-              <span className="text-lg font-semibold text-(--color-copper)">
-                {fmtUsd(v.dealer_price_usd)}
-              </span>
-              {v.dealer_price_at && (
-                <span className="text-sm text-(--color-ink-soft)">
-                  al {fmtDealerPriceDate(v.dealer_price_at)}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="text-sm text-(--color-ink-faint)">
-              Sin precio sugerido
-            </span>
-          )}
+          <DealerPriceSummary vehicle={v} size="md" />
         </div>
       </div>
 

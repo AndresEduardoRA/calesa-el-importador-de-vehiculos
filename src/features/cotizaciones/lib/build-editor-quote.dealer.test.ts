@@ -78,6 +78,8 @@ describe('buildEditorQuote · dealer', () => {
         dealer_name: 'Dealer Secreto',
         vin: '1HGBH41JXMN109186',
         dealer_price_usd: 12345,
+        dealer_price_new_usd: 23456,
+        dealer_price_used_usd: 34567,
       }),
       { seesTrash: false },
     )
@@ -85,5 +87,7 @@ describe('buildEditorQuote · dealer', () => {
     expect(out).not.toContain('Dealer Secreto')
     expect(out).not.toContain('1HGBH41JXMN109186')
     expect(out).not.toContain('12345')
+    expect(out).not.toContain('23456')
+    expect(out).not.toContain('34567')
   })
 })

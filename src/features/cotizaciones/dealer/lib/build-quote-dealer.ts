@@ -20,6 +20,10 @@ import {
   vehicleTypeRules,
 } from '@/features/cotizaciones/lib/vehicle-type'
 import type { VehicleType } from '@/features/cotizaciones/usa/types'
+import {
+  isDealerPriceCondition,
+  type DealerPriceCondition,
+} from '@/features/catalogo/lib/dealer-prices'
 
 /**
  * Motor de la Compra dealer USA (`import_source = 'dealer'`): un vehículo que
@@ -430,6 +434,9 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
   }
 }
 
+/** La clave del snapshot con la condición del precio de la ficha (D5). */
+export const DEALER_PRICE_CONDITION_KEY = 'dealer_price_condition'
+
 /** Vínculos y presentación de la cotización. No hay `kind`: una compra dealer
  * es siempre preventa. Ni vehículo de inventario: no tiene ancla (sólo puede
  * vincular una ficha del catálogo dealer, `dealer_vehicle_id`, o ninguna: el
@@ -438,6 +445,12 @@ export interface DealerLinks {
   lead_id?: string | null
   title?: string | null
   dealer_vehicle_id?: string | null
+  /**
+   * Qué precio de la ficha vinculada se usó (nuevo / usado, D5). Va a
+   * `constants_snapshot.dealer_price_condition` —columna compartida de la pareja,
+   * así que las dos versiones la llevan igual— y sólo con `dealer_vehicle_id`.
+   */
+  dealer_price_condition?: DealerPriceCondition | null
   exchange_mode?: ExchangeMode | null
   show_bob?: boolean
   formula_version_id?: string | null
@@ -464,6 +477,13 @@ export function dealerQuoteRow(
   // Lo que el tipo deja entrar: lo mismo que ya midió `computeDealerQuote`.
   const i = effectiveDealerInputs(input)
   const fromFormula = !c.policy_manual
+  const dealerVehicleId = links.dealer_vehicle_id ?? null
+  // La condición dice qué precio de la ficha se usó: sin ficha no hay cuál (D5).
+  const priceCondition =
+    dealerVehicleId != null &&
+    isDealerPriceCondition(links.dealer_price_condition)
+      ? links.dealer_price_condition
+      : null
   return {
     import_source: 'dealer',
     kind: 'preliminary',
@@ -471,7 +491,7 @@ export function dealerQuoteRow(
     vehicle_id: null,
     catalog_vehicle_id: null,
     office_vehicle_id: null,
-    dealer_vehicle_id: links.dealer_vehicle_id ?? null,
+    dealer_vehicle_id: dealerVehicleId,
     lead_id: links.lead_id ?? null,
     title: links.title ?? null,
     exchange_mode: links.exchange_mode ?? null,
@@ -504,7 +524,12 @@ export function dealerQuoteRow(
     show_participation_guarantee: false,
     special_usa_account_enabled: false,
     special_usa_account: null,
-    constants_snapshot: c.constants_snapshot as unknown as Json,
+    constants_snapshot: (priceCondition
+      ? {
+          ...c.constants_snapshot,
+          [DEALER_PRICE_CONDITION_KEY]: priceCondition,
+        }
+      : c.constants_snapshot) as unknown as Json,
     china_snapshot: null,
     discount_usd: null,
     invoice_number: null,
@@ -528,6 +553,12 @@ export function dealerQuoteError(
 ): string | null {
   if ((links.title ?? '').trim() === '') {
     return 'Elegí un vehículo del catálogo o escribí un título.'
+  }
+  if (
+    links.dealer_price_condition != null &&
+    !isDealerPriceCondition(links.dealer_price_condition)
+  ) {
+    return 'La condición del precio tiene que ser nuevo o usado.'
   }
   if (!isDealerContainer(i.container)) {
     return 'El contenedor tiene que ser de 20 o de 40 pies.'
@@ -717,6 +748,19 @@ export function storedDealerHybridRemoved(row: {
 }): boolean {
   const snap = row.constants_snapshot as Record<string, unknown> | null
   return snap?.['hybrid_export_removed'] === true
+}
+
+/**
+ * Qué precio de la ficha se usó en una compra dealer ya guardada (nuevo / usado,
+ * D5), o `null`: una cotización sin ficha, con una ficha sin precio o anterior a
+ * los dos precios. Nunca se recalcula de la ficha: es lo que se guardó.
+ */
+export function storedDealerPriceCondition(row: {
+  constants_snapshot: unknown
+}): DealerPriceCondition | null {
+  const snap = row.constants_snapshot as Record<string, unknown> | null
+  const stored = snap?.[DEALER_PRICE_CONDITION_KEY]
+  return isDealerPriceCondition(stored) ? stored : null
 }
 
 /**

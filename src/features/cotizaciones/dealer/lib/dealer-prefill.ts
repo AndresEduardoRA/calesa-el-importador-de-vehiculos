@@ -6,6 +6,7 @@ import {
   DEALER_CONTAINERS,
   isDealerContainer,
   storedDealerPolicyManual,
+  storedDealerPriceCondition,
   storedDealerVehicleType,
   type DealerPairInputs,
 } from '@/features/cotizaciones/dealer/lib/build-quote-dealer'
@@ -17,6 +18,7 @@ import {
 } from '@/features/cotizaciones/lib/vehicle-type'
 import type { DealerPairForEdit } from '@/features/cotizaciones/dealer/lib/dealer-pair-edit'
 import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
+import { isDealerPriceCondition } from '@/features/catalogo/lib/dealer-prices'
 
 /**
  * «Cotizar de nuevo» y Editar de una Compra dealer USA, de punta a punta por
@@ -32,7 +34,9 @@ import type { DealerPrefill } from '@/features/cotizaciones/dealer/types'
  *
  * El vínculo con una ficha del catálogo dealer (`dealer_vehicle_id`) viaja en las dos
  * direcciones: recotizar y editar lo conservan, y el «Cotizar» de una ficha lo manda
- * con título, precio y tipo (montar nunca los aplica: los lee tal cual).
+ * con título, precio y tipo (montar nunca los aplica: los lee tal cual). Con el
+ * vínculo viaja la condición del precio (nuevo / usado, D5): la guardada en el
+ * snapshot, o la que eligió el «Cotizar» de la ficha. Nunca se recalcula de la ficha.
  *
  * El tipo de una dealer anterior a él se deduce de su export (`storedDealerVehicleType`).
  * Una USA → Chile guardó en 0 el valor tabla, el factor DP, GA/IVA/ICE y la póliza
@@ -212,6 +216,10 @@ export function buildDealerPrefillParams(
   // si desvincula (docs/catalogo-dealer.md §4.4).
   if (quote.dealer_vehicle_id) {
     params.set('dealer_vehicle_id', quote.dealer_vehicle_id)
+    const condition = storedDealerPriceCondition(quote)
+    if (condition) {
+      params.set('dealer_price_condition', condition)
+    }
   }
   if (quote.lead) {
     params.set('lead_id', quote.lead.id)
@@ -279,12 +287,17 @@ export function dealerPrefillFromParams(
   const leadId = get('lead_id')
   const leadName = get('lead_name')
   const dealerVehicleId = get('dealer_vehicle_id')
+  const linked =
+    dealerVehicleId != null && DEALER_VEHICLE_ID_RE.test(dealerVehicleId)
+  const priceCondition = get('dealer_price_condition')
   return {
     ...(get('title') ? { title: get('title') as string } : {}),
     // Sólo un uuid: cualquier otra cosa no puede ser una ficha (y mandarla a la
     // base daría `22P02`, no el «Vehículo no disponible» que el asesor entiende).
-    ...(dealerVehicleId && DEALER_VEHICLE_ID_RE.test(dealerVehicleId)
-      ? { dealer_vehicle_id: dealerVehicleId }
+    ...(linked ? { dealer_vehicle_id: dealerVehicleId } : {}),
+    // La condición sólo existe con una ficha: dice cuál de sus precios se usó.
+    ...(linked && isDealerPriceCondition(priceCondition)
+      ? { dealer_price_condition: priceCondition }
       : {}),
     lead: leadId && leadName ? { id: leadId, name: leadName } : null,
     ...(Object.keys(inputs).length ? { inputs } : {}),
