@@ -74,7 +74,6 @@ export function LeadQuickDrawer({
           creatorName={creatorName}
           isAdmin={isAdmin}
           currentProfileId={currentProfileId}
-          onClose={onClose}
           {...(tabParam ? { tabParam } : {})}
         />
       )}

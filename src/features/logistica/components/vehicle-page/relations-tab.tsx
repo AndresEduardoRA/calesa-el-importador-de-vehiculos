@@ -93,9 +93,8 @@ function RelationCard({
  *
  * Nació como la tab «Relaciones» del drawer operativo y se mudó acá en G11,
  * cuando ese drawer se retiró: su único consumidor es la sección Relaciones de
- * la página del vehículo (§B.4). `onCloseDrawer` sobrevive al drawer porque no
- * es de él —es el `onClose` que `VehicleQuickDrawerBody` y `LeadQuickDrawerBody`
- * exigen—, y en una página se le pasa un no-op.
+ * la página del vehículo (§B.4). Ya no recibe `onCloseDrawer`: los cuerpos de
+ * los drawers rápidos no tienen `onClose`.
  *
  * Un solo `fetchVehicleFull` alimenta tres cosas: la ficha (`Vehicle` completo),
  * el `current_lead_id` del que sale el cliente, y el parámetro que
@@ -104,7 +103,6 @@ function RelationCard({
 export function VehicleRelationsTab({
   vehicleId,
   context,
-  onCloseDrawer,
   relParam,
   vehicleTabParam,
   vehicleQuoteParam,
@@ -114,7 +112,6 @@ export function VehicleRelationsTab({
 }: {
   vehicleId: string
   context: LogisticsDrawerContext
-  onCloseDrawer: () => void
   /** Param de la URL con la sub-vista abierta; sin él, estado local. */
   relParam?: string | undefined
   vehicleTabParam?: string | undefined
@@ -303,7 +300,6 @@ export function VehicleRelationsTab({
         vehicle={vehicle}
         creatorName={undefined}
         exchangeMode={context.exchangeMode}
-        onClose={onCloseDrawer}
         onOpenPhotos={(images) => setPhotoSwipe(images)}
         currentUserId={context.currentUserId ?? undefined}
         currentUserRole={context.role}
@@ -319,7 +315,6 @@ export function VehicleRelationsTab({
         lead={lead}
         isAdmin={context.isAdmin}
         currentProfileId={context.currentUserId ?? ''}
-        onCloseDrawer={onCloseDrawer}
         {...(leadTabParam ? { tabParam: leadTabParam } : {})}
       />
     )

@@ -48,7 +48,6 @@ export function VehicleTab({
         vehicle={detailVehicle}
         creatorName={undefined}
         exchangeMode={exchangeMode}
-        onClose={closeDetail}
         onOpenPhotos={(images) => setPhotoSwipe({ images, index: 0 })}
       />
     ) : (

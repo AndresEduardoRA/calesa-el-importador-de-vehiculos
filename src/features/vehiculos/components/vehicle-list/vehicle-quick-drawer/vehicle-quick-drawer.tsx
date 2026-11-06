@@ -71,7 +71,6 @@ export function VehicleQuickDrawer({
           vehicle={vehicle}
           creatorName={creatorName}
           exchangeMode={exchangeMode}
-          onClose={onClose}
           onOpenPhotos={onOpenPhotos}
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}

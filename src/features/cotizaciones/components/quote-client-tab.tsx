@@ -133,7 +133,6 @@ export function QuoteClientTab({
         creatorName={undefined}
         isAdmin={isAdmin}
         currentProfileId={currentUserId ?? ''}
-        onClose={closeDetail}
       />
     ) : (
       <div className="flex justify-center py-10">

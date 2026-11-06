@@ -24,13 +24,11 @@ export function LogisticsLeadView({
   lead,
   isAdmin,
   currentProfileId,
-  onCloseDrawer,
   tabParam,
 }: {
   lead: LeadSafe
   isAdmin: boolean
   currentProfileId: string
-  onCloseDrawer: () => void
   tabParam?: string | undefined
 }) {
   const [tags, setTags] = useState<LeadTag[]>([])
@@ -54,7 +52,6 @@ export function LogisticsLeadView({
       creatorName={undefined}
       isAdmin={isAdmin}
       currentProfileId={currentProfileId}
-      onClose={onCloseDrawer}
       {...(tabParam ? { tabParam } : {})}
     />
   )

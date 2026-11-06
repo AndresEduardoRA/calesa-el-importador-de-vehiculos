@@ -564,8 +564,8 @@ Escape.
 
 Se montan los `*Body` de `VehicleQuickDrawer`, `LeadQuickDrawer` y
 `QuoteQuickDrawer` —que ya vienen separados de su cascarón justamente para
-esto— sin extenderlos. `onCloseDrawer` sobrevive al drawer porque no era suyo:
-es el `onClose` que esos tres `*Body` exigen, y en una página recibe un no-op.
+esto— sin extenderlos. Los `*Body` ya no reciben `onClose` (nada lo leía), así
+que `VehicleRelationsSection` no le pasa nada al `VehicleRelationsTab` que monta.
 
 ### Estado en la URL
 

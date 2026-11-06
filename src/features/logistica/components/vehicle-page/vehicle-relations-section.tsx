@@ -15,10 +15,6 @@ import { VehicleRelationsTab } from './relations-tab'
  * y se mudó a `vehicle-page/` en G11 al retirarse ese drawer. Resuelve su
  * master/detail in-place con `QuoteMasterDetail` y su botón "Volver", así que no
  * apila un segundo `Drawer` ni pelea con el foco.
- *
- * `onCloseDrawer` no tiene destinatario en una página: no hay drawer que
- * cerrar. Se pasa un no-op en vez de cambiarle el contrato a
- * `VehicleQuickDrawerBody`/`LeadQuickDrawerBody`, que sí lo exigen.
  */
 export function VehicleRelationsSection({
   vehicleId,
@@ -35,7 +31,6 @@ export function VehicleRelationsSection({
       <VehicleRelationsTab
         vehicleId={vehicleId}
         context={context}
-        onCloseDrawer={NOOP}
         relParam="rel"
         vehicleTabParam="ftab"
         vehicleQuoteParam="fcot"
@@ -46,5 +41,3 @@ export function VehicleRelationsSection({
     </div>
   )
 }
-
-function NOOP() {}

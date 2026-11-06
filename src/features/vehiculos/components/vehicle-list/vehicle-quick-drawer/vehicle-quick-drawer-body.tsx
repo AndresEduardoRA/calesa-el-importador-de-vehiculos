@@ -34,12 +34,6 @@ export function VehicleQuickDrawerBody({
   vehicle: Vehicle
   creatorName: string | undefined
   exchangeMode: ExchangeMode
-  /**
-   * Ningún enlace del cuerpo lo usa: un enlace que navega no cierra el drawer escribiendo la URL (ver
-   * `CotizacionesTab`). Se conserva en el tipo porque los llamadores (el listado, logística, el cotizador) lo pasan
-   * y quitarlo arrastra a cada uno.
-   */
-  onClose?: () => void
   onOpenPhotos: (images: string[]) => void
   /** Param de la URL donde guardar el tab activo; sin él, estado local. */
   tabParam?: string | undefined
