@@ -6,6 +6,7 @@ import {
   seedDealerVehicle,
   seedDealerVehicles,
 } from './fixtures/db'
+import { findLeaks } from './fixtures/leaks'
 
 /**
  * La sección «Catálogo dealer» del buscador global (docs/catalogo-dealer.md §6.3 y §11 D4): el primer e2e del buscador.
@@ -238,8 +239,6 @@ test.describe('Catálogo dealer en el buscador', () => {
     for (const secret of [
       'VIN-NO-VIAJA',
       'DEALER-NO-VIAJA',
-      '47531',
-      '39871',
       'dealer_price_usd',
       'dealer_price_new_usd',
       'dealer_price_used_usd',
@@ -247,6 +246,11 @@ test.describe('Catálogo dealer en el buscador', () => {
     ]) {
       expect(all, `«${secret}» no puede viajar`).not.toContain(secret)
     }
+    // Los precios, como valor: los dígitos de un UUID no cuentan.
+    expect(
+      findLeaks(all, { literals: [], amounts: [47531, 39871] }),
+      'los precios de la ficha no pueden viajar',
+    ).toEqual([])
   })
 
   test('una ficha archivada se encuentra desde /vehiculos, no desde el buscador', async ({

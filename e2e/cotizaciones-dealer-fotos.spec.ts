@@ -13,6 +13,7 @@ import {
   seedLinkedDealerSingle,
   type DealerPairFixture,
 } from './fixtures/db'
+import { findLeaks } from './fixtures/leaks'
 
 /**
  * Las fotos de la ficha del catálogo dealer en las cotizaciones (docs/catalogo-dealer.md §5 y §11 D4): la portada en la
@@ -40,20 +41,17 @@ const PHOTO_3 = '/img/hero.jpg?e2e=tres'
 const ARCHIVED_COVER = '/img/hero.jpg?e2e=archivada'
 
 /** Lo que de la ficha NO puede salir en una imagen o un texto que se manda a un cliente. */
-const SECRETS = [
-  'DEALER-NO-SALE',
-  'UBICACION-NO-SALE',
-  'no-sale.example.com',
-  'VIN-NO-SALE-1HGBH41JXMN',
-  'NOTA-NO-SALE',
-  '47531',
-  '47,531',
-  '47.531',
-  // El precio usado de la ficha (D5): tampoco sale.
-  '39871',
-  '39,871',
-  '39.871',
-]
+const SECRETS = {
+  literals: [
+    'DEALER-NO-SALE',
+    'UBICACION-NO-SALE',
+    'no-sale.example.com',
+    'VIN-NO-SALE-1HGBH41JXMN',
+    'NOTA-NO-SALE',
+  ],
+  // Los precios nuevo y usado de la ficha (D5): tampoco salen. Se buscan como valor, no como subcadena.
+  amounts: [47531, 39871],
+}
 
 const TITLE_A = `${DEALER_PAIR_PREFIX} fotos con portada`
 const TITLE_B = `${DEALER_PAIR_PREFIX} fotos sin fotos`
@@ -192,7 +190,7 @@ function selector(page: Page): Locator {
 
 /** Una cadena de cada secreto que aparezca en `text`. */
 function leaks(text: string): string[] {
-  return SECRETS.filter((secret) => text.includes(secret))
+  return findLeaks(text, SECRETS)
 }
 
 /**
