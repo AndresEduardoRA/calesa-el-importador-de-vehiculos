@@ -127,10 +127,11 @@ export type ExchangeMode = (typeof EXCHANGE_MODE_VALUES)[number]
  * póliza (el único tramo pagado al TC oficial): ver
  * `chinaNominalTotalUsd` en `china/lib/build-quote-china.ts`. `official` y
  * `both` pasaron de "no tienen nada que mostrar" a "se derivan en
- * presentación, sin tocar ninguna columna". Lo que ya decidía el modo en
- * China antes de esto sigue igual: con `unified` el wizard deshabilita el
- * dólar oficial (lo coacciona al paralelo, ver `use-china-quote.ts`) y
- * relabela el paralelo.
+ * presentación, sin tocar ninguna columna". Con `unified` el wizard
+ * deshabilita el dólar oficial y lo coacciona al paralelo antes del motor
+ * (`engineOfficialDollar`, abajo) y relabela el paralelo. Eso vale hoy para
+ * China, USA y Compra dealer; Oficina es un solo precio y sigue siendo sólo
+ * presentación.
  *
  * Es la fuente única de la que salen los segmentados del cotizador, los radios
  * del ⚙ y la vista previa de `/configuracion/cotizacion`, que antes armaban su
@@ -251,6 +252,9 @@ const EXCHANGE_MODE_BASIS = {
  * oficial y paralelo aparte, no tiene una etiqueta "primaria" única) y
  * `parallelFieldLabel` sigue siendo el nombre del campo "paralelo" del
  * formulario, no el de la tasa resuelta — sólo cambia bajo `'unified'`.
+ *
+ * Esto elige QUÉ MOSTRAR. El dólar oficial que entra al motor lo decide
+ * `engineOfficialDollar`, no esta tabla.
  */
 export function rateForMode<T = number>(
   mode: ExchangeMode,
@@ -264,6 +268,31 @@ export function rateForMode<T = number>(
     label: mode === 'both' ? null : labels[mode],
     parallelFieldLabel: mode === 'unified' ? labels.unified : labels.blue,
   }
+}
+
+/**
+ * El dólar oficial que ve el MOTOR de una cotización de USA, Compra dealer o
+ * China — el único punto donde `unified` deja de ser presentación.
+ *
+ * En `unified` hay UN solo dólar (el paralelo): el XCell «Dólar oficial» dice
+ * «No aplica en modo unificado», así que el motor tampoco puede verlo. Con
+ * oficial = paralelo, la nacionalización (impuestos + póliza) se convierte al
+ * mismo dólar que el resto: total USD = suma de las líneas de la tarjeta y
+ * total Bs = esa suma × paralelo.
+ *
+ * Se aplica ANTES del motor (los motores no cambian) y sobre lo que se ve Y lo
+ * que se guarda, así que `official_dollar` queda guardado ya coaccionado. No
+ * muta el estado del wizard: volver a Paralelo restaura el oficial tipeado.
+ *
+ * NO se resuelve con `rateForMode`: su base manda `blue` y `both` también al
+ * paralelo, y esos modos tienen que seguir entregándole al motor el oficial
+ * real (su Bs no se mueve). Las cotizaciones ya guardadas no se recalculan.
+ */
+export function engineOfficialDollar(
+  mode: ExchangeMode,
+  rates: { official_dollar: number; blue_dollar: number },
+): number {
+  return mode === 'unified' ? rates.blue_dollar : rates.official_dollar
 }
 
 /** De qué origen es cada clave `quote_exchange_mode_*` — para validar contra

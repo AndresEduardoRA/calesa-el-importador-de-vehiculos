@@ -95,19 +95,28 @@ export function FormulaExchangeLegend({
             en bolivianos es el mismo — {fmtBob(computed.computed_total_bob)}.{' '}
             <em>Unificado</em> es la excepción real, no sólo de presentación: en
             el cotizador de verdad coacciona el dólar oficial al paralelo antes
-            de que llegue al motor (ver use-china-quote.ts), así que ESE número
-            sí cambia frente a los otros tres para los mismos montos en dólares.
-            Este sandbox no recalcula al cambiar de botón (por eso el de acá
-            arriba no se mueve): es sólo una demostración de qué línea se
-            muestra, no una simulación de la coacción real.
+            de que llegue al motor (<code>engineOfficialDollar</code>), así que
+            ESE número sí cambia frente a los otros tres para los mismos montos
+            en dólares. Este sandbox no recalcula al cambiar de botón (por eso
+            el de acá arriba no se mueve): es sólo una demostración de qué línea
+            se muestra, no una simulación de la coacción real.
           </>
         ) : (
           <>
-            <span className="font-semibold">Lo que NO cambia:</span> el total en
-            bolivianos que se guarda en la cotización es el mismo en los cuatro
-            modos — {fmtBob(computed.computed_total_bob)}. El modo sólo decide
-            qué línea en dólares se muestra en pantalla; ningún motor lo mira, y
-            cambiar de modo no recalcula nada.
+            <span className="font-semibold">
+              Lo que NO cambia (con un OJO):
+            </span>{' '}
+            entre <em>Oficial</em>, <em>Paralelo</em> y <em>Ambos</em> el total
+            en bolivianos que se guarda en la cotización es el mismo —{' '}
+            {fmtBob(computed.computed_total_bob)}. El modo sólo decide qué línea
+            en dólares se muestra; ningún motor lo mira. <em>Unificado</em> es
+            la excepción: en el cotizador de verdad el dólar oficial se
+            coacciona al paralelo antes de que llegue al motor (
+            <code>engineOfficialDollar</code>), así que la nacionalización
+            también se convierte al paralelo, el total en dólares es la suma de
+            las líneas y el total en bolivianos es esa suma por el paralelo —
+            mayor que el de arriba cuando el oficial es menor que el paralelo.
+            Este sandbox no recalcula al cambiar de botón.
           </>
         )}
       </p>

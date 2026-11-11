@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
+import { engineOfficialDollar } from '@/features/configuracion/lib/quote-settings'
 import {
   computeDealerQuote,
   dealerContainerDefaults,
@@ -239,7 +240,12 @@ export function useDealerQuote({
   )
 
   /** Lo que edita el cotizador sin lo que es sólo de pantalla (título, destino,
-   * contenedor de la suelta): la entrada de las actions y del motor. */
+   * contenedor de la suelta): la entrada de las actions y del motor.
+   *
+   * En `unified` el motor ve el oficial = paralelo (`engineOfficialDollar`): de
+   * este objeto salen el motor, la tarjeta y los tres caminos de guardado, así
+   * que lo que se ve es lo que se guarda y las dos filas de la pareja 20/40
+   * comparten el mismo `official_dollar`. `state` no se muta. */
   const pairInputs: DealerPairInputs = useMemo(() => {
     const {
       title: _title,
@@ -249,8 +255,11 @@ export function useDealerQuote({
       container: _container,
       ...engine
     } = state
-    return engine
-  }, [state])
+    return {
+      ...engine,
+      official_dollar: engineOfficialDollar(exchangeMode, engine),
+    }
+  }, [state, exchangeMode])
 
   const computedByContainer = useMemo(
     () => ({

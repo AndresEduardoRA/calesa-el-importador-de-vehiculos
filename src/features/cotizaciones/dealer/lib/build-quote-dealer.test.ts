@@ -8,6 +8,12 @@ import {
   computeQuote,
   defaultInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
+import {
+  engineOfficialDollar,
+  EXCHANGE_MODE_VALUES,
+  type ExchangeMode,
+} from '@/features/configuracion/lib/quote-settings'
+import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
 
 import {
   computeDealerQuote,
@@ -941,5 +947,156 @@ describe('la condición del precio de la ficha (nuevo / usado, D5)', () => {
     expect(
       dealerQuoteError(inputs, { title: 'RAV4', dealer_price_condition: null }),
     ).toBeNull()
+  })
+})
+
+/**
+ * Unificado: el motor ve oficial = paralelo (`engineOfficialDollar`, que el
+ * cotizador aplica a `pairInputs` antes de calcular, de la tarjeta y de guardar),
+ * así que el total es la suma de las líneas de la «Vista previa» y el Bs es esa
+ * suma × paralelo. Oficial, Paralelo y Ambos siguen mandando el oficial real.
+ * Se prueba la composición helper + motor + tarjeta; el cableado del hook lo
+ * cubre `e2e/cotizacion-unificado-suma.spec.ts`.
+ */
+describe('Compra dealer USA — modo Unificado', () => {
+  function engineOf(
+    container: 20 | 40,
+    mode: ExchangeMode,
+    over: Partial<DealerInputs> = {},
+  ) {
+    const typed = quote(container, over)
+    const inputs = {
+      ...typed,
+      official_dollar: engineOfficialDollar(mode, typed),
+    }
+    return { inputs, computed: computeDealerQuote(inputs) }
+  }
+
+  /** La suma de las líneas que la tarjeta muestra. */
+  function sumOfCardLines(
+    inputs: DealerInputs,
+    computed: ReturnType<typeof computeDealerQuote>,
+    mode: ExchangeMode,
+  ) {
+    const ctx = buildDealerCardContext({
+      date: '',
+      title: 'RAV4',
+      asesor: 'Test',
+      container: inputs.container,
+      dealerPrice: inputs.dealer_price,
+      fees: computed.fees,
+      transferPercent: inputs.transfer_percent,
+      transferUsa: computed.transfer,
+      crane: inputs.crane,
+      transport: inputs.transport,
+      vehicleType: inputs.vehicle_type,
+      hybridExportCost: computed.hybrid_export,
+      commission: inputs.commission,
+      documentation: inputs.documentation,
+      nationalization: computed.nationalization_usd,
+      blueDollar: inputs.blue_dollar,
+      officialDollar: inputs.official_dollar,
+      totalUsdBlue: computed.total_usd_blue,
+      totalUsdNominal: computed.total_usd,
+      totalBob: computed.total_bob,
+      exchangeMode: mode,
+    })
+    return {
+      ctx,
+      sum:
+        ctx.dealer_price +
+        ctx.fees +
+        ctx.transfer_usa +
+        ctx.crane +
+        (ctx.show_hybrid_export ? ctx.hybrid_export_cost : 0) +
+        ctx.transport +
+        ctx.commission +
+        ctx.documentation +
+        ctx.nationalization,
+    }
+  }
+
+  it('20 pies, dealer 65.000, póliza 23.000: 110.460 en USD y 1.358.658 Bs (antes 109.600 y 1.348.078)', () => {
+    const before = engineOf(20, 'blue', {
+      dealer_price: 65000,
+      policy_manual_usd: 23000,
+    }).computed
+    expect(before.total_usd_blue).toBe(109600)
+    expect(before.total_bob).toBe(1348078)
+
+    const { inputs, computed } = engineOf(20, 'unified', {
+      dealer_price: 65000,
+      policy_manual_usd: 23000,
+    })
+    expect(inputs.official_dollar).toBe(12.3)
+    expect(computed.total_usd_blue).toBe(110460)
+    expect(computed.total_usd).toBe(110460)
+    expect(computed.total_bob).toBe(1358658)
+  })
+
+  it('40 pies, dealer 36.000, póliza 14.000: 63.984 en USD (antes 63.460)', () => {
+    const { computed } = engineOf(40, 'unified', {
+      dealer_price: 36000,
+      policy_manual_usd: 14000,
+    })
+    expect(computed.total_usd_blue).toBe(63984)
+    expect(computed.total_usd).toBe(63984)
+    expect(computed.total_bob).toBe(787003.2)
+  })
+
+  it.each([20, 40] as const)(
+    '%s pies: USD = suma de las líneas de la tarjeta y Bs = suma × paralelo',
+    (container) => {
+      // Montos que dan líneas enteras: la suma de lo mostrado no depende del
+      // redondeo de cada línea (decisión aparte, ver el plan).
+      const { inputs, computed } = engineOf(container, 'unified', {
+        dealer_price: 65000,
+        policy_manual_usd: 23000,
+      })
+      const { ctx, sum } = sumOfCardLines(inputs, computed, 'unified')
+      expect(ctx.total_usd_display).toBe(sum)
+      expect(computed.total_usd_blue).toBe(sum)
+      expect(computed.total_bob).toBeCloseTo(sum * 12.3, 2)
+    },
+  )
+
+  it('con la póliza por fórmula también suma', () => {
+    const { inputs, computed } = engineOf(20, 'unified', {
+      dealer_price: 30000,
+      table_value: 30000,
+    })
+    const { sum } = sumOfCardLines(inputs, computed, 'unified')
+    // Fees y transferencia con decimales: el total redondea la suma entera.
+    expect(Math.abs(computed.total_usd_blue - sum)).toBeLessThanOrEqual(1)
+    expect(computed.total_usd_blue).toBe(computed.total_usd)
+  })
+
+  it('Oficial, Paralelo y Ambos no se mueven: el oficial real llega al motor', () => {
+    for (const mode of EXCHANGE_MODE_VALUES.filter((m) => m !== 'unified')) {
+      const { inputs, computed } = engineOf(20, mode, {
+        dealer_price: 65000,
+        policy_manual_usd: 23000,
+      })
+      expect(inputs.official_dollar).toBe(11.84)
+      expect(computed.total_usd_blue).toBe(109600)
+      expect(computed.total_usd).toBe(110460)
+      expect(computed.total_bob).toBe(1348078)
+    }
+  })
+
+  it('la pareja 20/40 conserva un único official_dollar compartido', () => {
+    const pair = defaultDealerPairInputs(V1, RATES)
+    const unified = {
+      ...pair,
+      official_dollar: engineOfficialDollar('unified', pair),
+    }
+    const rows = dealerPairRows(
+      unified,
+      { title: 'RAV4', exchange_mode: 'unified' },
+      { pairId: 'pair-unificado', destination: null },
+    )
+    expect(rows[20].official_dollar).toBe(12.3)
+    expect(rows[40].official_dollar).toBe(12.3)
+    expect(rows[20].blue_dollar).toBe(12.3)
   })
 })

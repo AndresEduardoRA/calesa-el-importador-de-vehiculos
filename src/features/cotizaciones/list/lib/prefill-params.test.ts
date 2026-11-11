@@ -63,7 +63,7 @@ function quoteOf(type: VehicleType, fob = 45000): QuoteDetail {
     vehicleType: type,
     title: 'Toyota Corolla',
   }
-  const inputs = toQuoteInputs(state)
+  const inputs = toQuoteInputs(state, 'blue')
   // Como `useQuoteSave`: el valor tabla viaja en los vínculos con cualquier tipo, y
   // `quoteInsertRow` decide que sólo se guarda con USA → Chile.
   const links: QuoteLinks = {
@@ -89,7 +89,7 @@ function reopen(quote: QuoteDetail): WizardState {
 }
 
 function totalOf(state: WizardState): number {
-  return computeQuote(toQuoteInputs(state)).computed_total_usd_blue
+  return computeQuote(toQuoteInputs(state, 'blue')).computed_total_usd_blue
 }
 
 /** Lo que `selectVehicleType` hace al elegir una pill (sólo cambian estos tres). */
@@ -156,7 +156,9 @@ describe('USA → Chile: lo que viaja al reabrirla', () => {
   })
 
   it('mientras siga en USA → Chile, reabrirla y guardarla no mueve el total (25.504)', () => {
-    const original = computeQuote(toQuoteInputs(reopen(quoteOf('usa_chile'))))
+    const original = computeQuote(
+      toQuoteInputs(reopen(quoteOf('usa_chile')), 'blue'),
+    )
     expect(original.computed_total_usd_blue).toBe(
       quoteOf('usa_chile').computed_total_usd_blue,
     )

@@ -251,7 +251,7 @@ export function useQuoteSave(
       formula_version_id: quoteMeta.formulaVersionId,
     }
 
-    const inputs = toQuoteInputs(state)
+    const inputs = toQuoteInputs(state, quoteMeta.exchangeMode)
 
     // ── Editar ────────────────────────────────────────────────────────────
     // Sale por acá: los adjuntos de una cotización que ya existe se gestionan

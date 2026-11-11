@@ -105,10 +105,13 @@ function resolveOfficialTotalUsd(quote: QuoteDetail): number {
  * (`quote-appraisal.ts` → `resumen-tab.tsx`: `{appraisal.showBob && …}`) y
  * `lib/export-data.ts` (las tres tarjetas de exportación, vía
  * `showBob: quote.show_bob`): se muestra si `show_bob` es `true`, sin
- * condicionarlo al modo. `computed_total_bob` es EL MISMO NÚMERO en los
- * cuatro modos —"Lo que NO cambia" en `formula-exchange-legend.tsx`—, así que
- * no hay un "Bs oficial" distinto que resolver en modo `official`: es el
- * mismo total que en `blue`/`unified`/`both`. Antes acá `amountBob` sólo se
+ * condicionarlo al modo. Lo que se guardó en `computed_total_bob` ya está
+ * resuelto cuando se guardó la cotización —"Lo que NO cambia" en
+ * `formula-exchange-legend.tsx`—: es el mismo número en `official`/`blue`/
+ * `both`, y en `unified` es el de la suma de las líneas × paralelo
+ * (`engineOfficialDollar` coaccionó el oficial antes del motor). Acá no hay
+ * un "Bs oficial" distinto que resolver, sólo se lee la columna. Antes acá
+ * `amountBob` sólo se
  * mostraba en modo `both`, ignorando `show_bob` — eso dejaba a China (que
  * hasta 20260914130000 no tenía `'both'` como opción) sin Bs en la tarjeta
  * aunque `quote_show_bob_china` fuera `true`, mientras el drawer y el export

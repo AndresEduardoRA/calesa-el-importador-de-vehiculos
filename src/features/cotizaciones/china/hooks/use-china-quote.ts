@@ -25,6 +25,7 @@ import { fetchTaxReference } from '@/features/cotizaciones/queries/tax-reference
 import { fetchTransportRoute } from '@/features/cotizaciones/queries/transport-routes.client'
 import { useReturnTo } from '@/hooks/use-return-to'
 import type { AppSettings } from '@/types/database'
+import { engineOfficialDollar as engineOfficialDollarFor } from '@/features/configuracion/lib/quote-settings'
 import {
   quoteRates,
   type ChinaFormulaParams,
@@ -142,9 +143,9 @@ export function useChinaQuote({
   // En modo unificado el wizard declara un solo dólar (el paralelo): el motor
   // nunca ve el oficial que haya quedado tipeado en el XCell deshabilitado
   // (`china/components/quote/index.tsx`), para que su mensaje "no aplica en
-  // modo unificado" sea cierto y no solo cosmético.
-  const engineOfficialDollar =
-    exchangeMode === 'unified' ? state.blue_dollar : state.official_dollar
+  // modo unificado" sea cierto y no solo cosmético. La regla es la misma de
+  // USA y Compra dealer: `engineOfficialDollar`.
+  const engineOfficialDollar = engineOfficialDollarFor(exchangeMode, state)
 
   const computed = useMemo(
     () =>

@@ -13,10 +13,15 @@ import { setDealerTitle } from './fixtures/dealer-catalog-drawer'
  * USA → Chile es una exportación: guarda en 0 el valor tabla, el factor DP, GA/IVA/ICE y la póliza, y su total
  * (25.504 con los números de acá) no los lleva. Lo que no puede pasar es que, al reabrirla y pasarla a otro tipo,
  * la cotización salga sin impuestos: tiene que dar lo mismo que una Auto hecha desde cero con los mismos
- * números, que es lo que el asesor espera al cambiar el tipo (USA 43.980, dealer 104.036 / 100.336).
+ * números, que es lo que el asesor espera al cambiar el tipo (USA 44.129, dealer 104.036 / 100.336).
  *
  * Números (fórmulas del seed: GA 5 %, IVA 14,94 %, ICE 15 %, factor DP 1, póliza 780, documentación 700):
  * USA subasta 20.000 · transporte 1.500 · valor tabla 45.000; dealer precio 65.000 · valor tabla 45.000.
+ *
+ * El seed deja USA en tipo de cambio UNIFICADO (oficial 11,9 · paralelo 12,0): desde 2026-11-11 el total es la suma de
+ * las líneas (la nacionalización se convierte al paralelo, no al oficial), por eso la Auto da 44.129 y ya no 43.980,
+ * la Híbrida 44.629 (antes 44.480) y la Moto 110.328 (antes 109.621). USA → Chile no lleva nacionalización: sigue en
+ * 25.504. El dealer arranca en Paralelo y no se mueve (104.036 / 100.336).
  */
 
 const SHOTS = 'e2e/.screenshots/cotizacion-usa-chile-reabrir'
@@ -145,11 +150,11 @@ test.describe('USA', () => {
     expect(again.snapshot).toMatchObject({ table_value_input: 45000 })
   })
 
-  test('Editar: reabierta y pasada a Auto, da el total de una Auto hecha desde cero (43.980)', async ({
+  test('Editar: reabierta y pasada a Auto, da el total de una Auto hecha desde cero (44.129)', async ({
     page,
   }) => {
     await newUsa(page, 'Auto Gasolina')
-    await expect(usaTotal(page)).toHaveText('$43,980')
+    await expect(usaTotal(page)).toHaveText('$44,129')
     const fromScratch = await usaTaxes(page)
 
     await newUsa(page, 'USA → Chile')
@@ -163,7 +168,7 @@ test.describe('USA', () => {
       fullPage: true,
     })
     // El mismo total, sin cargar nada a mano...
-    await expect(usaTotal(page)).toHaveText('$43,980')
+    await expect(usaTotal(page)).toHaveText('$44,129')
     // ...con los impuestos y la póliza de la fórmula...
     expect(await usaTaxes(page)).toEqual(fromScratch)
     // ...sobre el mismo valor tabla.
@@ -175,7 +180,7 @@ test.describe('USA', () => {
     ).toContainText('$45,000')
   })
 
-  test('«Cotizar de nuevo»: la USA → Chile pasada a Auto también da 43.980', async ({
+  test('«Cotizar de nuevo»: la USA → Chile pasada a Auto también da 44.129', async ({
     page,
   }) => {
     await newUsa(page, 'USA → Chile')
@@ -184,7 +189,7 @@ test.describe('USA', () => {
     await openUsaAgain(page, id)
     await expect(usaTotal(page)).toHaveText('$25,504')
     await pill(page, 'Auto Gasolina')
-    await expect(usaTotal(page)).toHaveText('$43,980')
+    await expect(usaTotal(page)).toHaveText('$44,129')
   })
 
   test('una USA → Chile guardada SIN valor tabla avisa al pasarla a otro tipo, y el aviso se va al cargarlo', async ({
@@ -205,7 +210,7 @@ test.describe('USA', () => {
     await page.screenshot({ path: `${SHOTS}/usa-aviso.png`, fullPage: true })
     await setCell(page, 'VALOR TABLA (FOB o MSRP)', 45000)
     await expect(notice).toHaveCount(0)
-    await expect(usaTotal(page)).toHaveText('$43,980')
+    await expect(usaTotal(page)).toHaveText('$44,129')
     // Y de vuelta a USA → Chile no hay nada que avisar.
     await pill(page, 'USA → Chile')
     await expect(notice).toHaveCount(0)
@@ -228,18 +233,18 @@ test.describe('USA', () => {
     expect(readQuoteCells(id).snapshot).not.toHaveProperty('table_value_input')
 
     await openUsaEditor(page, id)
-    await expect(usaTotal(page)).toHaveText('$43,980')
+    await expect(usaTotal(page)).toHaveText('$44,129')
     await pill(page, 'USA → Chile')
     await expect(usaTotal(page)).toHaveText('$25,504')
     await pill(page, 'Auto Gasolina')
-    await expect(usaTotal(page)).toHaveText('$43,980')
+    await expect(usaTotal(page)).toHaveText('$44,129')
   })
 
   for (const [type, total] of [
-    ['Moto', '$109,621'],
-    ['Híbrido / Eléctrico', '$44,480'],
+    ['Moto', '$110,328'],
+    ['Híbrido / Eléctrico', '$44,629'],
   ] as const) {
-    test(`${type} reabierta: el mismo total, y pasada a Auto da 43.980`, async ({
+    test(`${type} reabierta: el mismo total, y pasada a Auto da 44.129`, async ({
       page,
     }) => {
       await newUsa(page, type)
@@ -252,7 +257,7 @@ test.describe('USA', () => {
       await openUsaEditor(page, id)
       await expect(usaTotal(page)).toHaveText(total)
       await pill(page, 'Auto Gasolina')
-      await expect(usaTotal(page)).toHaveText('$43,980')
+      await expect(usaTotal(page)).toHaveText('$44,129')
     })
   }
 })

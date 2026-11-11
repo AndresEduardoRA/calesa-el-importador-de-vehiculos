@@ -8280,6 +8280,38 @@ export function readQuoteCells(id: string): QuoteCells {
   ) as QuoteCells
 }
 
+export interface QuoteRatesAndTotals {
+  id: string
+  container: number | null
+  exchange_mode: string | null
+  official_dollar: number
+  blue_dollar: number
+  computed_total_usd: number
+  computed_total_usd_blue: number
+  computed_total_bob: number
+}
+
+/**
+ * Los dos dólares guardados, el modo y los totales de una cotización por id; con una dealer, la pareja entera
+ * (la de 20 pies primero). Es lo que fija «Unificado = oficial guardado igual al paralelo, total = suma de líneas».
+ */
+export function readQuoteRatesAndTotals(id: string): QuoteRatesAndTotals[] {
+  return JSON.parse(
+    psql(`
+      select coalesce(json_agg(row_to_json(q) order by q.container nulls last, q.id), '[]'::json) from (
+        select id, dealer_container as container, exchange_mode,
+               official_dollar::float8 as official_dollar, blue_dollar::float8 as blue_dollar,
+               computed_total_usd::float8 as computed_total_usd,
+               computed_total_usd_blue::float8 as computed_total_usd_blue,
+               computed_total_bob::float8 as computed_total_bob
+          from quotes
+         where id = '${id}'
+            or dealer_pair_id in (select dealer_pair_id from quotes where id = '${id}' and dealer_pair_id is not null)
+      ) q
+    `),
+  ) as QuoteRatesAndTotals[]
+}
+
 /** Borra cotizaciones por id (y la otra mitad de su pareja dealer, si la tienen) con su rastro de auditoría. */
 export function deleteQuotesById(ids: readonly string[]): void {
   if (ids.length === 0) {

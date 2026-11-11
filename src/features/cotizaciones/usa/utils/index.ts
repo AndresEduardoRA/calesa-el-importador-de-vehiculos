@@ -6,6 +6,10 @@ import type {
   QuoteRates,
   UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import {
+  engineOfficialDollar,
+  type ExchangeMode,
+} from '@/features/configuracion/lib/quote-settings'
 import { vehicleTypeRules } from '@/features/cotizaciones/lib/vehicle-type'
 import type { WizardDefaults, WizardState } from '../types'
 
@@ -92,7 +96,15 @@ export function initState(p: UsaFormulaParams, rates: QuoteRates): WizardState {
   }
 }
 
-export function toQuoteInputs(s: WizardState): QuoteInputs {
+/**
+ * La entrada del motor a partir del wizard. `exchangeMode` es obligatorio: en
+ * `unified` el motor ve el oficial = paralelo (`engineOfficialDollar`), y esta
+ * función alimenta tanto lo que se ve como lo que se guarda.
+ */
+export function toQuoteInputs(
+  s: WizardState,
+  exchangeMode: ExchangeMode,
+): QuoteInputs {
   const rules = vehicleTypeRules(s.vehicleType)
   const hasDoc = rules.hasDocumentation
   const hasHybrid = rules.hasHybridExport
@@ -109,7 +121,7 @@ export function toQuoteInputs(s: WizardState): QuoteInputs {
     special_usa_account_enabled: s.special_usa_account_enabled,
     special_usa_account: s.special_usa_account,
     blue_dollar: s.blue_dollar,
-    official_dollar: s.official_dollar,
+    official_dollar: engineOfficialDollar(exchangeMode, s),
     fees_percent: s.fees_percent,
     transfer_percent: s.transfer_percent,
     gasoline_dp_factor: isUsaChile ? 0 : s.gasoline_dp_factor,

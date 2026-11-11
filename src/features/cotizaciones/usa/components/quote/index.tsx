@@ -47,6 +47,7 @@ import {
   type UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
 import {
+  engineOfficialDollar,
   quoteExchangeLabels,
   rateForMode,
 } from '@/features/configuracion/lib/quote-settings'
@@ -118,7 +119,7 @@ function buildWizardPreviewParams(
     special_usa_account_enabled: state.special_usa_account_enabled,
     special_usa_account: state.special_usa_account,
     blue_dollar: state.blue_dollar,
-    official_dollar: state.official_dollar,
+    official_dollar: engineOfficialDollar(exchangeMode, state),
     computed_fees: computed.computed_fees,
     computed_transfer_usa: computed.computed_transfer_usa,
     computed_policy: computed.computed_policy,
@@ -240,7 +241,10 @@ export function UsaQuote({
     [],
   )
 
-  const computed = useMemo(() => computeQuote(toQuoteInputs(state)), [state])
+  const computed = useMemo(
+    () => computeQuote(toQuoteInputs(state, effExchangeMode)),
+    [state, effExchangeMode],
+  )
 
   // ── Flags derivados ────────────────────────────────────────────────────
   const rules = vehicleTypeRules(state.vehicleType)

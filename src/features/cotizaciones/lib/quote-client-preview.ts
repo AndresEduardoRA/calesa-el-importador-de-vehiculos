@@ -53,9 +53,14 @@ export interface ExchangeModeExplanation {
  * `computed` — no se recalcula nada acá, sólo se elige qué campo muestra cada
  * modo (la misma ruta que hace `QuoteTotalCard`).
  *
- * Lo que el lector se tiene que llevar: el modo es PRESENTACIÓN. Ningún motor
- * lo mira, y `computed_total_bob` —el total que se guarda en la cotización— es
- * el mismo en los cuatro.
+ * Lo que el lector se tiene que llevar: Oficial, Paralelo y Ambos son
+ * PRESENTACIÓN — ningún motor los mira, y `computed_total_bob` es el mismo en
+ * los tres. UNIFICADO es la excepción: el cotizador le pasa al motor el
+ * oficial = paralelo (`engineOfficialDollar`), así que su total es la suma de
+ * las líneas y su Bs es esa suma × paralelo. Este `computed` se calculó con los
+ * dos dólares distintos (es el de Oficial/Paralelo), por eso para Unificado se
+ * muestra `computed_total_usd`: con un solo dólar, el total paralelo ES la
+ * suma nominal.
  */
 export function describeExchangeModes(
   computed: QuoteComputed,
@@ -79,8 +84,8 @@ export function describeExchangeModes(
     {
       mode: 'unified',
       label: 'Unificado',
-      shows: `Una sola línea: ${blue} — el mismo número que Paralelo.`,
-      note: 'No es un tipo de cambio nuevo: reutiliza el paralelo (`blue_dollar` / `computed_total_usd_blue`). En este modo se declara que hay un solo dólar, así que la distinción entre oficial y paralelo deja de mostrarse y los dos coinciden en pantalla. Las columnas reservadas para una futura tasa unificada propia existen en la base, pero están marcadas como vestigiales y nadie las lee.',
+      shows: `Una sola línea: ${official} — la suma de las líneas, como Oficial.`,
+      note: 'Un solo dólar, el paralelo: el dólar oficial no se usa y todo se convierte al paralelo, la nacionalización (impuestos + póliza) incluida. Por eso el total en dólares es exactamente la suma de las líneas y el total en bolivianos es esa suma por el paralelo. A diferencia de Paralelo, que convierte la nacionalización al oficial, Unificado cambia el total en bolivianos. Las cotizaciones guardadas antes de este cambio no se recalculan.',
     },
     {
       mode: 'both',

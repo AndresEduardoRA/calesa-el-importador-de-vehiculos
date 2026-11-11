@@ -55,9 +55,9 @@ const DEALER_UNAVAILABLE =
 
 /**
  * Controles de nivel superior de la cotización (encabezado de la zona
- * central): modo USA/China/Oficina/Compra dealer USA, tipo de cambio (paralelo/oficial/ambos en
- * USA y Oficina; los cuatro modos también en China, vía
- * `exchangeModeOptions(source)`) y total en bolivianos. Las opciones del
+ * central): modo USA/China/Oficina/Compra dealer USA, tipo de cambio (los
+ * cuatro modos en todos los orígenes, vía `exchangeModeOptions(source)`;
+ * «unificado» es real en USA, Compra dealer y China) y total en bolivianos. Las opciones del
  * selector se filtran con la configuración de ese origen; los XCell de las
  * tasas siempre permanecen visibles. En modo live esos controles se ocultan
  * (la cotización va siempre en paralelo, sin bolivianos).
@@ -111,13 +111,14 @@ export function QuoteConfigHeader({
 
       {/* En Oficina el selector es SOLO de presentación: cambia el TC y el Bs
           que se imprimen, nunca la columna `computed_total_bob` — ver
-          `officeDisplayRate`. En China el selector ofrece los cuatro modos
-          (`EXCHANGE_MODES_BY_SOURCE.china`) — "oficial"/"ambos" muestran un
-          total derivado de `china_snapshot` (`chinaNominalTotalUsd`, no una
-          columna) — y "unificado" además es real: coacciona el dólar oficial
-          al paralelo antes de que llegue al motor, así que SÍ cambia
-          `computed_total_bob` frente a los otros tres — ver
-          `use-china-quote.ts`. */}
+          `officeDisplayRate`. En USA, Compra dealer y China "oficial",
+          "paralelo" y "ambos" son presentación (en China "oficial"/"ambos"
+          muestran un total derivado de `china_snapshot`,
+          `chinaNominalTotalUsd`, no una columna), pero "unificado" es real:
+          coacciona el dólar oficial al paralelo antes de que llegue al motor
+          (`engineOfficialDollar`), así que SÍ cambia `computed_total_bob`
+          frente a los otros tres y el total en dólares es la suma de las
+          líneas. */}
       {!live && (
         <div>
           <SegmentedControl

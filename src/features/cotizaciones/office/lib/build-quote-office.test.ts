@@ -72,6 +72,22 @@ describe('officeDisplayBob', () => {
 })
 
 describe('officeQuoteRow — exchange_mode', () => {
+  it('los cuatro modos persisten los mismos computed_*: Oficina es un solo precio y el modo sólo se presenta', () => {
+    const computed: OfficeComputed = computeOfficeQuote(BASE_INPUTS)
+    const { exchange_mode: _base, ...reference } = officeQuoteRow(
+      BASE_INPUTS,
+      computed,
+      { exchange_mode: 'blue' },
+    )
+    for (const mode of ['official', 'blue', 'unified', 'both'] as const) {
+      const { exchange_mode, ...rest } = officeQuoteRow(BASE_INPUTS, computed, {
+        exchange_mode: mode,
+      })
+      expect(exchange_mode).toBe(mode)
+      expect(rest).toEqual(reference)
+    }
+  })
+
   it('"unified" no cambia ningún computed_*: persiste igual que "blue", solo cambia exchange_mode', () => {
     const computed: OfficeComputed = computeOfficeQuote(BASE_INPUTS)
     const blueRow = officeQuoteRow(BASE_INPUTS, computed, {

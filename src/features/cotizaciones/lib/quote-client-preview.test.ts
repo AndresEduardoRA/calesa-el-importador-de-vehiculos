@@ -145,15 +145,34 @@ describe('describeExchangeModes', () => {
     ])
   })
 
-  it('unificado muestra el MISMO monto que paralelo (reutiliza blue_dollar)', () => {
+  // Antes decía «unificado muestra el MISMO monto que paralelo»: era cierto
+  // mientras Unificado sólo relabelaba. Ahora el motor ve oficial = paralelo, y
+  // el total es la suma de las líneas (`computed_total_usd`), distinto del
+  // total paralelo cuando los dos dólares difieren.
+  it('unificado muestra la SUMA de las líneas, no el total paralelo', () => {
     const computed = computeQuote(USA_INPUTS)
     const modes = describeExchangeModes(computed)
     const blue = modes.find((m) => m.mode === 'blue')
     const unified = modes.find((m) => m.mode === 'unified')
 
-    expect(unified?.shows).toContain(fmtUsd(computed.computed_total_usd_blue))
+    expect(unified?.shows).toContain(fmtUsd(computed.computed_total_usd))
+    expect(unified?.shows).not.toContain(
+      fmtUsd(computed.computed_total_usd_blue),
+    )
     expect(blue?.shows).toContain(fmtUsd(computed.computed_total_usd_blue))
-    expect(unified?.note).toContain('No es un tipo de cambio nuevo')
+    expect(unified?.note).toContain('suma de las líneas')
+    expect(unified?.note).not.toContain('No es un tipo de cambio nuevo')
+  })
+
+  it('el monto que muestra Unificado es el total paralelo del motor con oficial = paralelo', () => {
+    const coerced = computeQuote({
+      ...USA_INPUTS,
+      official_dollar: USA_INPUTS.blue_dollar,
+    })
+    const unified = describeExchangeModes(computeQuote(USA_INPUTS)).find(
+      (m) => m.mode === 'unified',
+    )
+    expect(unified?.shows).toContain(fmtUsd(coerced.computed_total_usd_blue))
   })
 
   it('oficial y paralelo son montos distintos (si no, no habría nada que explicar)', () => {
