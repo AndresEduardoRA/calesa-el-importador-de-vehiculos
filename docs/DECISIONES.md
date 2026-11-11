@@ -14011,3 +14011,77 @@ casos nuevos de `catalogo-dealer.spec.ts` son:
 Además se actualizó el del tipo vacío, que suma valores inválidos en la URL. La primera corrida tuvo 6 rojos, los tres casos que usan el
 panel en los dos proyectos: un helper del test buscaba el `<summary>` desde el panel y no desde el `<details>`. Se corrigió el helper, no el
 producto. No se corrió la suite e2e completa.
+
+## 2026-11-11 — Unificado = la suma de las líneas (USA, Compra dealer y China)
+
+En modo de tipo de cambio **Unificado** el total de una cotización es
+exactamente la suma de las líneas de la «Vista previa», sin distinguir oficial y
+paralelo: **total USD = suma de las líneas; total Bs = esa suma × dólar
+paralelo.**
+
+**El problema.** En USA y en Compra dealer el XCell «Dólar oficial» decía «No
+aplica en modo unificado», pero el motor seguía recibiendo `state.official_dollar`
+y convertía la nacionalización (impuestos + póliza) al oficial. El resultado:
+`computed_total_usd_blue` quedaba por debajo de la suma de las líneas, y el
+campo «no aplicaba» en la pantalla pero sí en el total. China tuvo el mismo bug
+y se arregló el 2026-09-14 (`unified` deja de mentir, más arriba); acá se
+cierra para los otros dos orígenes.
+
+**Qué se cambió.** `engineOfficialDollar(mode, rates)`
+(`configuracion/lib/quote-settings.ts`) devuelve el paralelo en `unified` y el
+oficial en cualquier otro modo. Se aplica **antes** del motor, sobre lo que se
+ve y lo que se guarda: `toQuoteInputs(state, exchangeMode)` en USA, el memo
+`pairInputs` de `use-dealer-quote.ts` y `use-china-quote.ts` (que dejó su
+ternario inline por el helper). Los motores (`build-quote-usa.ts`,
+`build-quote-dealer.ts`, `build-quote-china.ts`) y las actions no cambian: las
+actions recalculan con el `official_dollar` del payload, que ya llega
+coaccionado. **Se guarda el oficial coaccionado** (`official_dollar =
+blue_dollar`), como en China; en la pareja dealer el oficial es uno solo para
+las dos filas, que es lo que exige el trigger `quotes_check_dealer_pair`.
+
+**Por qué no `rateForMode`.** Esa tabla decide qué monto mostrar y manda `blue` y
+`both` también al paralelo: usarla para el motor le quitaría el oficial real a
+esos dos modos y movería su Bs. El helper es explícito sobre `unified`.
+
+**Lo que no cambia.** Oficial, Paralelo y Ambos no se mueven ni un centavo
+(`to-quote-inputs.test.ts` y el bloque «modo Unificado» de
+`build-quote-dealer.test.ts` lo fijan). Oficina es un solo precio:
+`officeQuoteRow` da lo mismo en los cuatro modos. China ya cumplía. **Las
+cotizaciones ya guardadas en Unificado no se recalculan ni cambian cómo se ven**:
+las vistas leen columnas. La regla aplica al crear, o al editar y guardar. La
+garantía de participación se sigue viendo aparte y no entra en la suma. Ninguna
+función SQL recalcula totales desde la fila (`get_vehicle_estimate` lee las
+columnas guardadas), así que no hay migración.
+
+**Esto deroga una afirmación del 2026-09-14**: esa entrada decía que en USA y
+Oficina «los cuatro modos son estrictamente de presentación». Ya no es cierto
+para USA (ni para Compra dealer): `unified` es real, igual que en China.
+
+**Con números** (antes → después, mismos montos en dólares):
+
+| Caso                                                                                               | Antes                                                | Después                                                                                             |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Dealer 20 pies, dealer 65.000, póliza manual 23.000 (oficial 11,84 · paralelo 12,30)               | `official_dollar` 11,84 · USD 109.600 · Bs 1.348.078 | `official_dollar` 12,30 · USD **110.460** (= suma de líneas) · Bs **1.358.658** (= 110.460 × 12,30) |
+| USA, subasta 10.000 · FOB 12.000 (oficial 12,26 · paralelo 12,60)                                  | USD 17.554,70 · Bs 221.189,17                        | USD **17.658,82** (= `computed_total_usd`) · Bs **222.501,17**                                      |
+| Auto USA del seed e2e (subasta 20.000, transporte 1.500, FOB 45.000; oficial 11,9 · paralelo 12,0) | $43.980                                              | $**44.129**                                                                                         |
+
+**Consecuencia en los e2e.** El seed deja USA en Unificado por defecto, así que
+`cotizacion-usa-chile-reabrir.spec.ts` movió sus montos de USA con
+nacionalización: Auto 43.980 → 44.129, Híbrida 44.480 → 44.629, Moto 109.621 →
+110.328. USA → Chile no lleva nacionalización y sigue en 25.504; el dealer
+arranca en Paralelo y no se mueve. No es una regresión: es el cambio pedido,
+medido sobre el modo con el que arranca ese seed.
+
+**Lo que NO se resolvió** (decisión pendiente, no un efecto de Unificado): la
+tarjeta redondea cada línea a dólar entero, el dealer redondea el total a
+entero (`Math.round`, y `total_bob` sale de la suma exacta) y USA lo deja a
+centavos, así que **en cualquier modo** la suma de lo mostrado puede diferir en
+$1 del total. Ejemplo dealer (fees 10 %, transferencia 4 %, precio 1.004): la
+tarjeta muestra 1.004 + 100 + 44 = 1.148 y el motor da 1.149. Las pruebas usan
+montos que dan líneas enteras.
+
+**Qué lo fija.** `usa/utils/to-quote-inputs.test.ts`,
+`dealer/lib/build-quote-dealer.test.ts` (bloque «modo Unificado»),
+`configuracion/lib/quote-settings.test.ts`, `lib/quote-client-preview.test.ts`
+(su expectativa «unificado = paralelo» cambió: ahora Unificado muestra la suma
+de las líneas) y `e2e/cotizacion-unificado-suma.spec.ts`.

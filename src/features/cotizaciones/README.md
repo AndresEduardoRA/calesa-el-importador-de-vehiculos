@@ -603,6 +603,47 @@ cotización emitida, pero volver a guardarla sí. Es el diseño de la etapa
 5 (`docs/plantillas-cotizacion.md`) y el editor lo dice en el modal de
 publicar; no se toca acá. Detalle en `docs/DECISIONES.md` (2026-09-19).
 
+## Unificado: el total es la suma de las líneas (USA, dealer y China)
+
+En modo de tipo de cambio **Unificado** hay UN solo dólar, el paralelo: el
+total de la cotización es exactamente la suma de las líneas de la «Vista
+previa» (total USD = suma; total Bs = suma × paralelo), sin distinguir oficial
+y paralelo. El XCell «Dólar oficial» dice «No aplica en modo unificado» y el
+motor tampoco lo ve.
+
+- **Dónde vive.** `engineOfficialDollar(mode, { official_dollar, blue_dollar })`
+  (`configuracion/lib/quote-settings.ts`) devuelve el paralelo en `unified` y el
+  oficial en cualquier otro modo. Se aplica **antes** del motor y sobre lo que
+  se ve **y** lo que se guarda: `toQuoteInputs(state, exchangeMode)` en USA (lo
+  usan la pantalla y `useQuoteSave`), el memo `pairInputs` en
+  `use-dealer-quote.ts` y `use-china-quote.ts`. `computeQuote`,
+  `computeDealerQuote`, `computeChinaQuote`, `build-quote-usa.ts` y
+  `build-quote-dealer.ts` no cambian, y las actions tampoco: recalculan con el
+  `official_dollar` del payload, que ya llega coaccionado.
+- **Se guarda el oficial coaccionado.** Una cotización Unificada queda con
+  `official_dollar = blue_dollar`, `computed_total_usd_blue =
+computed_total_usd` (la suma) y `computed_total_bob = suma × paralelo`. En la
+  pareja dealer el oficial es uno solo para las dos filas (el trigger
+  `quotes_check_dealer_pair` lo exige igual en las dos).
+- **No usar `rateForMode`.** Esa tabla decide qué monto mostrar; su base manda
+  `blue` y `both` también al paralelo, y esos modos tienen que seguir dándole al
+  motor el oficial real.
+- **`state` no se muta.** Volver a Paralelo restaura el oficial tipeado.
+- **Oficial, Paralelo y Ambos no se mueven**, y Oficina es un solo precio
+  (`officeQuoteRow` da lo mismo en los cuatro modos): lo fijan los tests.
+- **Las cotizaciones ya guardadas en Unificado no se recalculan** ni cambian
+  cómo se ven (las vistas leen columnas). La regla aplica al crear, o al editar
+  y guardar.
+- **Lo que queda fuera de la suma.** La garantía de participación se ve en el
+  pie de la tarjeta USA pero no entra en el total. Y la tarjeta redondea cada
+  línea a dólar entero mientras el total sale de la suma exacta (y, en dealer,
+  se redondea a entero): en cualquier modo la suma de lo mostrado puede diferir
+  en $1. Es una decisión pendiente, no un efecto de Unificado.
+- **Qué lo fija.** `usa/utils/to-quote-inputs.test.ts`,
+  `build-quote-dealer.test.ts` (bloque «modo Unificado»), `quote-settings.test.ts`,
+  `quote-client-preview.test.ts` y `e2e/cotizacion-unificado-suma.spec.ts`.
+  Detalle y números: `docs/DECISIONES.md` (2026-11-11).
+
 ## Oficina: el tipo de cambio de presentación
 
 La única parte de la feature donde **lo mostrado y lo guardado difieren a
@@ -741,7 +782,9 @@ Dorados (TCO 11,84 · TCP 12,30, póliza manual): 20 pies, dealer 65.000, póliz
 **Columnas.** Lee como USA: `computed_total_usd` es la suma nominal (la
 lectura «oficial»), `computed_total_usd_blue` el total en paralelo y
 `computed_total_bob` los bolivianos, así que la card, el drawer y los cuatro
-modos de cambio no necesitan un caso aparte (a diferencia de China). Reusa las
+modos de cambio no necesitan un caso aparte (a diferencia de China); el único
+que mueve el cálculo es `unified`, que le pasa al motor el oficial = paralelo
+(ver «Unificado: el total es la suma de las líneas»). Reusa las
 columnas de USA con el mismo concepto (`auction` = precio del dealer,
 `fob_or_msrp` = valor tabla, fees, transferencia, grúa, transporte, export
 híbrido, comisión, documentación); la garantía de participación queda en 0. Con
@@ -1311,14 +1354,12 @@ convierte a qué tipo de cambio.
 Al lado del selector de tipo de cambio de la vista previa,
 `FormulaExchangeLegend` explica los cuatro modos (`official`/`blue`/`unified`/
 `both`, los mismos cuatro en USA y en China desde `20260914130000`) con el
-monto real de cada uno, que «unificado» no es una tasa nueva —reutiliza
-`blue_dollar`/`computed_total_usd_blue`, por eso oficial y paralelo coinciden
-en pantalla—, y que el total en bolivianos guardado es el mismo en los cuatro
-**en USA**. En China esa invariancia sólo vale entre `official`/`blue`/`both`:
-`unified` coacciona el dólar oficial al paralelo antes de que llegue al motor
-(`use-china-quote.ts`), así que sí mueve `computed_total_bob` frente a los
-otros tres — la leyenda lo aclara en vez de afirmar la invariancia para los
-cuatro. En USA suma el efecto de la cuenta especial (entra a la base de la
+monto real de cada uno y que «unificado» no es una tasa nueva sino la suma de
+las líneas: el total en bolivianos guardado es el mismo entre `official`/
+`blue`/`both` (en USA, dealer y China), pero `unified` coacciona el dólar
+oficial al paralelo antes de que llegue al motor (`engineOfficialDollar`), así
+que sí mueve `computed_total_bob` frente a los otros tres — la leyenda lo aclara
+en vez de afirmar la invariancia para los cuatro. En USA suma el efecto de la cuenta especial (entra a la base de la
 comisión por giro y a los costos al paralelo, nunca al CIF); en China explica
 en cambio por qué el total oficial (`chinaNominalTotalUsd`, derivado de
 `china_snapshot`) es un número real y distinto del paralelo, y no el mismo
