@@ -635,14 +635,53 @@ computed_total_usd` (la suma) y `computed_total_bob = suma × paralelo`. En la
   cómo se ven (las vistas leen columnas). La regla aplica al crear, o al editar
   y guardar.
 - **Lo que queda fuera de la suma.** La garantía de participación se ve en el
-  pie de la tarjeta USA pero no entra en el total. Y la tarjeta redondea cada
-  línea a dólar entero mientras el total sale de la suma exacta (y, en dealer,
-  se redondea a entero): en cualquier modo la suma de lo mostrado puede diferir
-  en $1. Es una decisión pendiente, no un efecto de Unificado.
+  pie de la tarjeta USA pero no entra en el total. El redondeo de las líneas ya
+  no es una decisión pendiente: ver «El total es la suma de las líneas
+  redondeadas», justo abajo.
 - **Qué lo fija.** `usa/utils/to-quote-inputs.test.ts`,
   `build-quote-dealer.test.ts` (bloque «modo Unificado»), `quote-settings.test.ts`,
   `quote-client-preview.test.ts` y `e2e/cotizacion-unificado-suma.spec.ts`.
   Detalle y números: `docs/DECISIONES.md` (2026-11-11).
+
+## El total es la suma de las líneas redondeadas (USA, dealer y China)
+
+La tarjeta muestra cada línea a dólar entero y el total de una cotización
+**nueva** es exactamente la suma de esas líneas, en los cuatro modos de tipo de
+cambio. Antes los motores sumaban los valores exactos y redondeaban el total, y
+con precio 1.004, fees 10 % y transferencia 4 % la tarjeta mostraba
+1.004 + 100 + 44 = 1.148 contra un total de 1.149.
+
+- **Una sola regla.** `lib/card-lines.ts`: `roundCardLine` (`Math.round`),
+  `sumCardLines` y `usaNationalizationLine` (la fila «Nacionalización» de USA:
+  póliza + GA + ICE + IVA). La usan `formatInteger` (la tarjeta) y los tres
+  motores; no hay dos copias de la regla de redondeo.
+- **Cada línea se redondea sobre lo que recibe el card-context** (el `computed_*`
+  a centavos), así que motor y tarjeta redondean el mismo número. La
+  nacionalización es **una** fila y se redondea una vez.
+- **Bs.** En Unificado, total Bs = suma × paralelo. En Oficial, Paralelo y Ambos,
+  cada lado a su tasa (lado paralelo × TCP + nacionalización × TCO), sobre las
+  mismas líneas redondeadas. En Paralelo y Ambos la suma de lo mostrado sigue
+  siendo mayor que el total en paralelo: esa brecha no es redondeo, es la
+  nacionalización pagada al oficial.
+- **Dónde.** `computeQuote` (USA; expone `lines: { usa_side, nationalization }`,
+  que no se guarda), `computeDealerQuote` (`usa_side_usd` pasa a ser la suma
+  redondeada) y `computeChinaQuote` (expone `parallel_side` y guarda
+  `china_snapshot.nominal_total_usd`). `usaSideCosts` / `chinaSideCosts`
+  (`lib/quote-total-derivation.ts`) leen esas sumas.
+- **China: el total «oficial».** No tiene columna: las cotizaciones nuevas lo
+  llevan en `china_snapshot.nominal_total_usd` y `chinaNominalTotalUsd` lo usa si
+  está; las anteriores siguen con la suma llana de los diez componentes (no se
+  recalculan).
+- **Oficina no entra.** Un solo precio menos un descuento: con montos enteros ya
+  cuadra, y sólo se descuadra si se tipean centavos.
+- **Sin migración.** Ninguna función SQL recalcula totales: guardan o leen las
+  columnas que manda TypeScript. El precio público (`public-price-actions.ts`)
+  sigue al motor.
+- **Qué lo fija.** `usa/lib/build-quote-usa.test.ts` (caso 1.004 en los cuatro
+  modos), `dealer/lib/build-quote-dealer.test.ts` (bloque «el total es la suma de
+  las líneas redondeadas»), `china/lib/build-quote-china.test.ts`,
+  `usa/utils/to-quote-inputs.test.ts`. Detalle y números: `docs/DECISIONES.md`
+  (2026-11-11, «El total es la suma de las líneas redondeadas»).
 
 ## Oficina: el tipo de cambio de presentación
 
@@ -691,11 +730,12 @@ menos la nacionalización, que va al oficial:
 fee             = precio × fee%                       (10 %, depende del estado)
 transferencia   = (precio + fee) × transferencia%     (4 %)
 lado EE. UU.    = precio + fee + transferencia + grúa + transporte + export híbrido
-                  + comisión + documentación
+                  + comisión + documentación   (cada línea a dólar entero, como la tarjeta)
 nacionalización = póliza manual ?? impuestos + despacho   (computeQuote de USA sobre
                   el valor tabla; sin valor tabla, sobre el precio)
-total Bs        = lado EE. UU. × TCP + nacionalización × TCO
-total USD       = total Bs / TCP, redondeado a dólar entero (el Excel)
+total Bs        = lado EE. UU. × TCP + nacionalización × TCO   (nacionalización a dólar entero)
+total USD       = lado EE. UU. + nacionalización, ambos a dólar entero (la suma de lo que
+                  muestra la tarjeta); `total_usd_blue` = total Bs / TCP, a dólar entero
 ```
 
 **El tipo de vehículo** (`constants_snapshot.vehicle_type`: el mismo campo y los mismos cuatro valores

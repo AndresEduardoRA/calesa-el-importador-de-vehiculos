@@ -14085,3 +14085,127 @@ montos que dan líneas enteras.
 `configuracion/lib/quote-settings.test.ts`, `lib/quote-client-preview.test.ts`
 (su expectativa «unificado = paralelo» cambió: ahora Unificado muestra la suma
 de las líneas) y `e2e/cotizacion-unificado-suma.spec.ts`.
+
+## 2026-11-11 — El total es la suma de las líneas redondeadas (USA, Compra dealer y China)
+
+El total de una cotización nueva es exactamente la suma de las líneas **tal como
+las muestra la tarjeta** (cada una a dólar entero), en los cuatro modos de tipo de
+cambio. Cierra el «Lo que NO se resolvió» de la entrada de Unificado (arriba,
+misma fecha).
+
+**El problema.** La tarjeta redondea cada línea (`formatInteger` =
+`Math.round`), pero los motores sumaban los valores exactos y redondeaban el total
+al final: dealer a entero, USA a centavos. Con precio 1.004, fees 10 % y
+transferencia 4 % (100,40 y 44,18) la tarjeta muestra 1.004 + 100 + 44 = **1.148**
+y el motor daba 1.148,58 → **1.149**.
+
+**La regla.** `lib/card-lines.ts` es la única función de redondeo de una línea:
+`roundCardLine` (`Math.round`), `sumCardLines` y `usaNationalizationLine` (la fila
+«Nacionalización» de USA: póliza + GA + ICE + IVA). La usan `formatInteger` (la
+tarjeta) y los tres motores: no hay dos copias de la regla. Cada línea se redondea
+**sobre el valor que recibe el card-context** (el `computed_*` a centavos, no el
+exacto), así que motor y tarjeta redondean el mismo número. Los Bs salen de esas
+mismas líneas ya redondeadas:
+
+- **Unificado:** total Bs = suma × paralelo (el oficial que ve el motor ya es el
+  paralelo, `engineOfficialDollar`).
+- **Oficial, Paralelo y Ambos:** cada lado a su tasa, como siempre — lado
+  paralelo × TCP + nacionalización × TCO. Sólo cambia que ahora las líneas
+  entran redondeadas.
+
+**Qué es una «línea»** (las filas con monto de la plantilla semilla; lo que una
+fila oculta por tipo de vehículo ya llega en 0 al motor):
+
+| Origen        | Lado paralelo                                                                                                                                         | Lado oficial                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| USA           | subasta, cuenta especial (si está activa), fees, transferencia, grúa, export híbrido, transporte, comisión, documentación                             | la nacionalización, **una sola fila** (póliza + GA + ICE + IVA a centavos, redondeada una vez) |
+| Compra dealer | precio, fees, transferencia, grúa, export híbrido, transporte, comisión, documentación                                                                | la nacionalización (una fila: la manual, o impuestos + despacho)                               |
+| China         | compra, documentos de exportación, transferencia, grúa, transporte, desconsolidación, transporte terrestre, comisión logística, documentos de ingreso | `policy_usd`                                                                                   |
+
+**China entra.** Tiene el mismo desfase: la transferencia y la póliza llevan
+centavos. Con el seed (oficial 11,90 · paralelo 12,00) y MSRP = compra 20.015, la
+transferencia es 860,60 y la póliza 4.002,60: las líneas de la tarjeta suman
+30.579 y el total daba 30.578. El total «oficial» de China no está en ninguna
+columna (`chinaNominalTotalUsd` lo reconstruía al mostrarlo), así que las
+cotizaciones nuevas guardan **`china_snapshot.nominal_total_usd`** (la suma de las
+líneas redondeadas) y la función lo usa si existe; **las anteriores no lo traen y
+siguen con la cuenta de siempre, así que no cambian.**
+
+**Oficina queda fuera.** Es un solo precio menos un descuento: con montos enteros
+(el caso real) ya cuadra. Sólo se descuadra si alguien tipea centavos (10.000,40 −
+100,60 muestra $9.900, pero 10.000 − 101 = 9.899). Pendiente si algún día importa;
+no se toca `build-quote-office.ts`.
+
+**Lo que no cambia.** La garantía de participación sigue aparte y no entra en la
+suma. Las cotizaciones ya guardadas no se recalculan (las vistas leen columnas); la
+regla aplica al crear, o al editar y guardar. Dealer sigue guardando
+`computed_total_usd_blue` y `computed_total_usd` como enteros; USA guarda
+`computed_total_usd` entero (antes con centavos) y `computed_total_bob` /
+`computed_total_usd_blue` a centavos.
+
+**SQL: no hace falta migración.** Ninguna función SQL recalcula un total.
+`dealer-preventa.sql-parity` sólo mira CHECKs; `public-price-batch.sql-parity`
+fija que `apply_vehicle_public_prices` guarda lo que recibe («No recalcula
+nada»); `update_dealer_quote_pair` guarda los tres totales que manda TypeScript;
+`get_vehicle_estimate`, `get_vehicle_margin` y `notify_expense_over_budget` leen
+columnas. `verify:formulas` sólo fija el `total_usd_blue` del dealer (109.600 /
+63.460), con líneas enteras: no se mueve. El **precio público** lo calcula
+TypeScript (`public-price-actions.ts`: USA = `computed_total_usd_blue`, China =
+`total_usd`), así que sigue al motor; su base puede variar unos dólares (≤ ~$0,50
+por línea) cuando se vuelva a correr «recalcular», y los rangos van en pasos de
+100/500/1.000. Ningún test SQL lo mira.
+
+**Con números** (antes → después):
+
+| Origen                                                                             | Antes                                              | Después                                                     |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------- |
+| Dealer, precio 1.004, fees 10 %, transferencia 4 % (paralelo 12,30)                | USD **1.149** · Bs 14.127,48                       | USD **1.148** (= 1.004 + 100 + 44) · Bs 14.120,40           |
+| USA, subasta 10.000 · FOB 12.000 · Auto (oficial 12,26 · paralelo 12,60), Paralelo | USD 17.658,82 · Bs 221.189,17 · paralelo 17.554,70 | USD **17.659** · Bs **221.191,34** · paralelo **17.554,87** |
+| La misma USA en Unificado                                                          | USD 17.658,82 · Bs 222.501,17                      | USD **17.659** · Bs **222.503,40** (= 17.659 × 12,60)       |
+| China, MSRP 20.015 (oficial 11,90 · paralelo 12,00), Unificado                     | USD 30.578,20 · Bs 366.938,40                      | USD **30.579** · Bs **366.948**                             |
+| La misma China en Oficial                                                          | $30.578 (líneas: 30.579)                           | $**30.579**                                                 |
+| La misma China en Paralelo                                                         | USD 30.544,85 · Bs 366.538,14                      | USD **30.545,64** · Bs **366.547,70**                       |
+| Oficina                                                                            | sin cambio                                         | sin cambio                                                  |
+
+En Paralelo y Ambos sigue habiendo una brecha entre la suma de las líneas y el
+total en paralelo: no es redondeo, es que la nacionalización se paga al oficial y
+el total se expresa en paralelo (`nacionalización × (1 − TCO/TCP)`).
+
+**Tests que se movieron, y por qué** (no es una regresión: es la regla pedida):
+
+- `usa/lib/build-quote-usa.test.ts`: los literales 17.658,82 / 221.189,17 /
+  17.554,70 (y los de la cuenta especial y de `blue_dollar` en 0) pasan a la suma de
+  las líneas redondeadas: 17.659 / 221.191,34 / 17.554,87; con cuenta especial
+  18.709 / 234.421,34 / 18.604,87. La nacionalización (3.858,82) entra como 3.859.
+- `usa/utils/to-quote-inputs.test.ts`: `sumOfCardLines` redondea cada línea y la
+  tolerancia de ±0,02 / ±0,5 pasa a igualdad exacta.
+- `china/lib/build-quote-china.test.ts`: los totales se recomponen desde las
+  líneas redondeadas; el snapshot lleva `nominal_total_usd`; la «suma llana» ahora
+  se comprueba sobre un snapshot anterior (sin esa clave); la identidad nominal vs.
+  paralelo se fija a centavos con la póliza redondeada.
+- `lib/quote-total-derivation.ts` y su test: `usaSideCosts` devuelve
+  `computed.lines.usa_side`; `chinaSideCosts`, `parallel_side`. La resta
+  total − impuestos − póliza ya no sirve: absorbería el redondeo.
+- `lib/quote-appraisal-amounts.test.ts`: el residuo que absorbe el tramo mayor de
+  la tasación pasa de ≤ 0,05 a < $1 (era 0,34 USD y 4,14 Bs): la tasación reparte
+  las columnas a centavos contra un total que ahora es entero. No se rediseñó.
+- `e2e/cotizacion-usa-chile-reabrir.spec.ts`: `computed_total_usd` del Auto
+  guardado, `toBeCloseTo(44129.43)` → `44129`. Lo que se ve ($44.129) no cambia.
+
+**Lo que no se movió:** `card-template-golden.json` (los fixtures escriben sus
+totales a mano y no llaman al motor; el card-context da los mismos valores) y los
+literales dealer 109.600 / 110.460 / 63.460 de los e2e y de `verify:formulas`
+(líneas enteras). Los casos nuevos fijan la regla: dealer con precio 1.004
+(1.148) y USA equivalente en Oficial, Paralelo, Unificado y Ambos, China con MSRP
+20.015 (30.579) y el invariante «total = suma de lo que muestra el card-context».
+
+**Verificación.** `typecheck`, `lint` y `pnpm build` en 0 errores / 0 warnings;
+`pnpm test` completo (536 archivos, 8.508 tests, con los de `sql-parity`) y
+`verify:card-templates` en verde; `verify:demo` con los siete `verify:*` (incluido
+`verify:formulas` con los dorados dealer 109.600 / 63.460) y después reset al seed
+normal. Los seis e2e pedidos (`cotizacion-unificado-suma`,
+`cotizacion-compra-directa`, `cotizacion-dealer-pareja`,
+`cotizacion-dealer-catalogo`, `cotizacion-usa-chile-reabrir`,
+`compartir-dealer-pareja`, `--project=chromium`): 97 pasaron y 2 se omitieron (los
+dos de 390 px, `test.skip` por `isMobile` a propósito). No se corrió la suite e2e
+completa.
