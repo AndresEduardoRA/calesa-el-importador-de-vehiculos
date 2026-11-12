@@ -9,6 +9,11 @@ import type {
   QuoteRates,
   UsaFormulaParams,
 } from '@/features/configuracion/lib/quote-formula'
+import { engineOfficialDollar } from '@/features/configuracion/lib/quote-settings'
+import { buildUsaCardContext } from '@/features/cotizaciones/lib/card-context/usa'
+import { roundCardLine } from '@/features/cotizaciones/lib/card-lines'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
+import type { QuoteBuildParams } from './build-quote-usa-export-data'
 
 /**
  * Caracterización del comportamiento ACTUAL de `computeQuote` — números
@@ -53,9 +58,11 @@ describe('computeQuote — cuenta especial USA', () => {
 
     expect(c.computed_fees).toBe(1000) // 10000 * 0.10
     expect(c.computed_transfer_usa).toBe(550) // (10000 + 1000) * 0.05
-    expect(c.computed_total_usd).toBe(17658.82)
-    expect(c.computed_total_bob).toBe(221189.17)
-    expect(c.computed_total_usd_blue).toBe(17554.7)
+    // Lado EE. UU. 13.800 + nacionalización 3.858,82 → 3.859 (una fila, a dólar
+    // entero) = 17.659. Antes 17.658,82: el total sumaba los centavos.
+    expect(c.computed_total_usd).toBe(17659)
+    expect(c.computed_total_bob).toBe(221191.34) // 13.800 × 12,6 + 3.859 × 12,26
+    expect(c.computed_total_usd_blue).toBe(17554.87)
   })
 
   it('habilitada: la cuenta especial entra a la base de transfer_percent junto con auction y fees', () => {
@@ -68,9 +75,9 @@ describe('computeQuote — cuenta especial USA', () => {
     expect(c.computed_transfer_usa).toBe(600)
     // La cuenta especial sigue sumando una vez como costo, más los 50 extra
     // de comisión que generó al entrar a la base.
-    expect(c.computed_total_usd).toBe(18708.82) // 17658.82 + 1000 + 50
-    expect(c.computed_total_bob).toBe(234419.17)
-    expect(c.computed_total_usd_blue).toBe(18604.7)
+    expect(c.computed_total_usd).toBe(18709) // 17659 + 1000 + 50
+    expect(c.computed_total_bob).toBe(234421.34)
+    expect(c.computed_total_usd_blue).toBe(18604.87)
   })
 
   it('habilitada con monto 0 equivale a deshabilitada (usado por la vista previa de /configuracion/cotizacion)', () => {
@@ -145,21 +152,21 @@ describe('computeQuote — garantía de participación', () => {
   it('es auction * participation_guarantee_percent y queda fuera de los totales', () => {
     const c = computeQuote(BASE_INPUTS)
     expect(c.computed_participation_guarantee).toBe(1500) // 10000 * 0.15
-    // 17658.82 no incluye los 1500 de garantía de participación.
-    expect(c.computed_total_usd).toBe(17658.82)
+    // 17659 no incluye los 1500 de garantía de participación.
+    expect(c.computed_total_usd).toBe(17659)
   })
 })
 
 describe('computeQuote — tipo de cambio', () => {
   it('totalUsdBlue vuelve a expresar todo al tipo paralelo', () => {
     const c = computeQuote(BASE_INPUTS)
-    expect(c.computed_total_usd_blue).toBe(17554.7)
+    expect(c.computed_total_usd_blue).toBe(17554.87)
   })
 
   it('blue_dollar en 0 da totalUsdBlue en 0 en vez de dividir por cero', () => {
     const c = computeQuote({ ...BASE_INPUTS, blue_dollar: 0 })
     expect(c.computed_total_usd_blue).toBe(0)
-    expect(c.computed_total_bob).toBe(47309.17) // sólo la parte oficial (taxTotal + policy)
+    expect(c.computed_total_bob).toBe(47311.34) // sólo la parte oficial: 3.859 × 12,26
   })
 
   it('los dos tipos de cambio en 0 no producen ningún Infinity', () => {
@@ -268,5 +275,148 @@ describe('quoteInsertRow — exchange_mode', () => {
     const computed = computeQuote(BASE_INPUTS)
     const row = quoteInsertRow(BASE_INPUTS, computed, 'advisor-1')
     expect(row.exchange_mode).toBeNull()
+  })
+})
+
+describe('computeQuote — el total es la suma de las líneas de la tarjeta', () => {
+  const MODES = ['official', 'blue', 'unified', 'both'] as const
+
+  /** Calcula como la pantalla (el motor ve el oficial que le toca al modo) y
+   * arma el card-context con lo que devolvió. */
+  function render(input: QuoteInputs, mode: ExchangeMode, vehicleType: string) {
+    const c = computeQuote({
+      ...input,
+      official_dollar: engineOfficialDollar(mode, input),
+    })
+    const ctx = buildUsaCardContext({
+      quoteId: 'q',
+      date: '2026-11-11',
+      title: 't',
+      asesor: 'Ana Perez',
+      vehicleType,
+      kind: 'preliminary',
+      auction: input.auction,
+      transfer_percent: input.transfer_percent,
+      crane: input.crane,
+      hybrid_export_cost: input.hybrid_export_cost,
+      transport: input.transport,
+      commission: input.commission,
+      documentation: input.documentation,
+      special_usa_account_enabled: input.special_usa_account_enabled ?? false,
+      special_usa_account: input.special_usa_account ?? 0,
+      blue_dollar: input.blue_dollar,
+      official_dollar: engineOfficialDollar(mode, input),
+      computed_fees: c.computed_fees,
+      computed_transfer_usa: c.computed_transfer_usa,
+      computed_policy: c.computed_policy,
+      computed_tax_ga: c.computed_tax_ga,
+      computed_tax_ice: c.computed_tax_ice,
+      computed_tax_iva: c.computed_tax_iva,
+      computed_total_usd_blue: c.computed_total_usd_blue,
+      computed_total_bob: c.computed_total_bob,
+      computed_total_usd: c.computed_total_usd,
+      exchangeMode: mode,
+    } satisfies QuoteBuildParams)
+    // Las filas con monto que muestra la plantilla semilla de USA.
+    const rows = [
+      ctx.auction,
+      ...(ctx.special_usa_account_enabled ? [ctx.special_usa_account] : []),
+      ctx.fees,
+      ctx.transfer_usa,
+      ctx.crane,
+      ...(ctx.show_hybrid_export ? [ctx.hybrid_export_cost] : []),
+      ctx.transport,
+      ctx.commission,
+      ...(ctx.show_documentation ? [ctx.documentation] : []),
+      ...(ctx.show_policy ? [ctx.nationalization] : []),
+    ]
+    const sum = rows.reduce((acc, v) => acc + roundCardLine(v), 0)
+    return { c, ctx, sum }
+  }
+
+  // Subasta 1.004, fees 10 % (100,40), transferencia 4 % (44,18): la tarjeta
+  // muestra 1.004 + 100 + 44 = 1.148; el motor anterior daba 1.148,58 → 1.149.
+  // USA → Chile no nacionaliza: se aísla el redondeo de las líneas.
+  const CHILE: QuoteInputs = {
+    ...BASE_INPUTS,
+    auction: 1004,
+    crane: 0,
+    transport: 0,
+    hybrid_export_cost: 0,
+    commission: 0,
+    documentation: 0,
+    fees_percent: 0.1,
+    transfer_percent: 0.04,
+    special_usa_account_enabled: false,
+    fob_or_msrp: 0,
+    // Lo que `toQuoteInputs` pone en 0 con USA → Chile: sin nacionalización.
+    gasoline_dp_factor: 0,
+    ga_percent: 0,
+    iva_percent: 0,
+    ice_percent: 0,
+    policy_garage_invoice: 0,
+    policy_agencia: 0,
+    policy_gas_and_sao: 0,
+    policy_sales_invoice: 0,
+    policy_storage: 0,
+  }
+
+  it.each(MODES)('caso 1.004 (USA → Chile) en %s: total 1.148', (mode) => {
+    const { c, ctx, sum } = render(CHILE, mode, 'usa_chile')
+    expect(sum).toBe(1148)
+    expect(c.computed_total_usd).toBe(1148)
+    // Sin nacionalización los dos dólares no se mezclan: lo que muestra es la
+    // suma, y los Bs son esa suma × paralelo, en cualquier modo.
+    expect(ctx.total_usd_display).toBe(1148)
+    expect(c.computed_total_bob).toBe(Math.round(1148 * 12.6 * 100) / 100)
+  })
+
+  // Con nacionalización: Auto, subasta 1.004 y FOB 12.000, que deja centavos en
+  // los impuestos (la fila «Nacionalización» a centavos: 3.858,82 → 3.859).
+  const AUTO: QuoteInputs = {
+    ...BASE_INPUTS,
+    auction: 1004,
+    fob_or_msrp: 12000,
+    // Un Auto no lleva export híbrido (`toQuoteInputs` lo pone en 0).
+    hybrid_export_cost: 0,
+  }
+
+  it.each(MODES)(
+    'Auto con nacionalización en %s: el total es la suma de lo que muestra el card-context',
+    (mode) => {
+      const { c, ctx, sum } = render(AUTO, mode, 'auto')
+      // El total USD (nominal) es siempre la suma de las filas redondeadas.
+      expect(c.computed_total_usd).toBe(sum)
+      expect(Number.isInteger(c.computed_total_usd)).toBe(true)
+      const side = c.lines.usa_side
+      const nat = c.lines.nationalization
+      expect(side + nat).toBe(sum)
+      // Los Bs salen de las mismas líneas: cada lado a su tasa.
+      const official = engineOfficialDollar(mode, AUTO)
+      expect(c.computed_total_bob).toBe(
+        Math.round((side * 12.6 + nat * official) * 100) / 100,
+      )
+      if (mode === 'official') {
+        expect(ctx.total_usd_display).toBe(sum)
+      } else if (mode === 'unified') {
+        // Un solo dólar: USD = suma y Bs = suma × paralelo.
+        expect(ctx.total_usd_display).toBe(sum)
+        expect(c.computed_total_bob).toBe(Math.round(sum * 12.6 * 100) / 100)
+      } else {
+        // Paralelo y Ambos: la nacionalización va al oficial y el total se
+        // expresa en paralelo (Bs / paralelo), sobre las mismas líneas.
+        expect(ctx.total_usd_display).toBe(c.computed_total_usd_blue)
+        expect(c.computed_total_usd_blue).toBeCloseTo(
+          (side * 12.6 + nat * 12.26) / 12.6,
+          2,
+        )
+      }
+    },
+  )
+
+  it('la cuenta anterior (sumar exacto y redondear al final) daba $1 más que la tarjeta', () => {
+    const exact = 1004 + 1004 * 0.1 + (1004 + 1004 * 0.1) * 0.04
+    expect(Math.round(exact)).toBe(1149) // antes
+    expect(computeQuote(CHILE).computed_total_usd).toBe(1148) // ahora
   })
 })

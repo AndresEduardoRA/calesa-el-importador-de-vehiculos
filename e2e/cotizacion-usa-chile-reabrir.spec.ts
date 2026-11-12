@@ -229,7 +229,11 @@ test.describe('USA', () => {
   }) => {
     await newUsa(page, 'Auto Gasolina')
     const id = await saveUsa(page)
-    expect(readQuoteCells(id).computed_total_usd).toBeCloseTo(44129.43, 2)
+    // El total guardado es la suma de las líneas tal como las muestra la tarjeta
+    // (docs/DECISIONES.md, 2026-11-11): la nacionalización (17.925,43) entra como
+    // 17.925, así que ya no lleva los 0,43. Antes: 44.129,43. Lo que se ve
+    // ($44,129) no cambia.
+    expect(readQuoteCells(id).computed_total_usd).toBe(44129)
     expect(readQuoteCells(id).snapshot).not.toHaveProperty('table_value_input')
 
     await openUsaEditor(page, id)

@@ -8,6 +8,7 @@ import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   type QuoteExchangeLabels,
 } from '@/features/configuracion/lib/quote-settings'
+import { usaNationalizationLine } from '@/features/cotizaciones/lib/card-lines'
 import { formatAdvisorName } from '../../utils'
 
 export const QUOTE_CATEGORIES: Record<string, string> = {
@@ -160,11 +161,7 @@ export function buildQuoteExportData(p: QuoteBuildParams): QuoteExportData {
       ? [
           {
             label: 'Nacionalización',
-            value:
-              p.computed_policy +
-              p.computed_tax_ga +
-              p.computed_tax_ice +
-              p.computed_tax_iva,
+            value: usaNationalizationLine(p),
             description: 'Póliza y gastos aduaneros',
             valueAccent: 'orange' as const,
           },

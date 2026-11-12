@@ -10,6 +10,10 @@ import {
   type QuoteInputs,
 } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import {
+  roundCardLine,
+  sumCardLines,
+} from '@/features/cotizaciones/lib/card-lines'
+import {
   DEALER_PAIR_PER_CONTAINER_COLUMNS,
   DEALER_PAIR_WRITTEN_SHARED_COLUMNS,
 } from '@/features/cotizaciones/dealer/lib/dealer-pair-columns'
@@ -40,7 +44,11 @@ import {
  *   nacionalización = póliza manual ?? impuestos + despacho (motor USA sobre el
  *                     valor tabla)
  *   total Bs        = lado EE. UU. × TCP + nacionalización × TCO
- *   total USD       = total Bs / TCP, redondeado a dólar entero
+ *   total USD       = suma de las líneas tal como las muestra la tarjeta
+ *
+ * Cada línea se redondea a dólar entero con la regla única de `card-lines.ts`
+ * (la misma de la tarjeta) y el total las suma: lo que se ve suma lo que se
+ * muestra. Los Bs salen de esas mismas líneas redondeadas.
  *
  * El tipo de vehículo (`vehicle_type`) decide qué entra, con la misma regla que
  * USA (`toQuoteInputs`) pero aplicada ACÁ, en `effectiveDealerInputs`: la
@@ -130,7 +138,7 @@ export interface DealerComputed {
   transfer: number
   /** El export híbrido que entra a la suma: 0 si se quitó. */
   hybrid_export: number
-  /** Todo lo que se paga al paralelo, en USD. */
+  /** Todo lo que se paga al paralelo, en USD: la suma de sus líneas redondeadas. */
   usa_side_usd: number
   /** La póliza por fórmula (motor USA). Se calcula siempre, aunque la manual
    * mande: la celda la muestra al volver a la fórmula. */
@@ -139,9 +147,9 @@ export interface DealerComputed {
   nationalization_usd: number
   policy_manual: boolean
   total_bob: number
-  /** Total expresado en dólar paralelo, a dólar entero (el «redondeo del Excel»). */
+  /** Total expresado en dólar paralelo, a dólar entero. */
   total_usd_blue: number
-  /** Suma nominal (lado EE. UU. + nacionalización), a dólar entero. */
+  /** Suma nominal: las líneas redondeadas del lado EE. UU. + la nacionalización. */
   total_usd: number
   constants_snapshot: Record<string, number | boolean | string>
 }
@@ -372,15 +380,19 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
   const transfer = (i.dealer_price + fees) * i.transfer_percent
   const hybridExport = i.hybrid_export_cost ?? 0
 
-  const usaSide =
-    i.dealer_price +
-    fees +
-    transfer +
-    i.crane +
-    i.transport +
-    hybridExport +
-    i.commission +
-    i.documentation
+  // Lado EE. UU. = suma de las líneas tal como las muestra la tarjeta: cada una
+  // a dólar entero (`card-lines.ts`), sobre el valor a centavos que recibe el
+  // card-context (fees y transferencia a `round2`).
+  const usaSide = sumCardLines([
+    i.dealer_price,
+    round2(fees),
+    round2(transfer),
+    i.crane,
+    i.transport,
+    hybridExport,
+    i.commission,
+    i.documentation,
+  ])
 
   // La manual reemplaza a la fórmula tal cual. `?? null` también cubre a un
   // cliente que no mande el campo.
@@ -388,9 +400,11 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
   const policyManual = manual !== null
   const nationalization =
     manual ?? round2(poliza.computed_tax_total + poliza.computed_policy)
+  // La nacionalización es UNA fila de la tarjeta: se redondea una vez.
+  const nationalizationLine = roundCardLine(nationalization)
 
   const totalBobExact =
-    usaSide * i.blue_dollar + nationalization * i.official_dollar
+    usaSide * i.blue_dollar + nationalizationLine * i.official_dollar
   const totalUsdBlue =
     i.blue_dollar > 0 ? Math.round(totalBobExact / i.blue_dollar) : 0
 
@@ -414,13 +428,13 @@ export function computeDealerQuote(input: DealerInputs): DealerComputed {
     fees: round2(fees),
     transfer: round2(transfer),
     hybrid_export: hybridExport,
-    usa_side_usd: round2(usaSide),
+    usa_side_usd: usaSide,
     poliza,
     nationalization_usd: nationalization,
     policy_manual: policyManual,
     total_bob: round2(totalBobExact),
     total_usd_blue: totalUsdBlue,
-    total_usd: Math.round(usaSide + nationalization),
+    total_usd: usaSide + nationalizationLine,
     constants_snapshot: {
       ...polizaConstants,
       vehicle_type: i.vehicle_type,

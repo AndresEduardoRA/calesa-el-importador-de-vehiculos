@@ -7,6 +7,7 @@ import {
   computeChinaQuote,
   type ChinaInputs,
 } from '@/features/cotizaciones/china/lib/build-quote-china'
+import { roundCardLine, sumCardLines } from './card-lines'
 import { chinaSideCosts, usaSideCosts } from './quote-total-derivation'
 
 /**
@@ -74,22 +75,32 @@ const CHINA_INPUTS: ChinaInputs = {
 }
 
 describe('usaSideCosts', () => {
-  it('es el total menos impuestos y póliza', () => {
+  it('es la suma de las líneas del lado EE. UU.; con la nacionalización (una fila, a dólar entero) da el total', () => {
     const computed = computeQuote(USA_INPUTS)
+    expect(usaSideCosts(computed)).toBe(computed.lines.usa_side)
     expect(
       usaSideCosts(computed) +
-        computed.computed_tax_total +
-        computed.computed_policy,
-    ).toBeCloseTo(computed.computed_total_usd, 2)
+        roundCardLine(computed.computed_tax_total + computed.computed_policy),
+    ).toBe(computed.computed_total_usd)
   })
 })
 
 describe('chinaSideCosts', () => {
   it('incluye la compra además de los gastos del paralelo', () => {
     const computed = computeChinaQuote(CHINA_INPUTS)
-    expect(chinaSideCosts(computed)).toBeCloseTo(
-      computed.parallel_total + CHINA_INPUTS.fob_or_msrp,
-      2,
+    // Las líneas como las muestra la tarjeta: cada una a dólar entero.
+    expect(chinaSideCosts(computed)).toBe(
+      sumCardLines([
+        CHINA_INPUTS.fob_or_msrp,
+        CHINA_INPUTS.export_docs,
+        computed.transfer,
+        CHINA_INPUTS.crane,
+        CHINA_INPUTS.transport,
+        CHINA_INPUTS.deconsolidation,
+        CHINA_INPUTS.land_transport,
+        CHINA_INPUTS.logistics_commission,
+        CHINA_INPUTS.entry_docs,
+      ]),
     )
   })
 })

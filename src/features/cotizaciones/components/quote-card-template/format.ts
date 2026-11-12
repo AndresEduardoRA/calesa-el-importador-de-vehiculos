@@ -1,11 +1,13 @@
+import { roundCardLine } from '@/features/cotizaciones/lib/card-lines'
 import type {
   TextInterpolationFormat,
   ValueFormat,
 } from '@/features/share/quote-card-definition'
 
-/** `Math.round(v).toLocaleString('en-US')` — igual que las tres tarjetas legadas. */
+/** La línea redondeada con la regla única de `card-lines` (la misma que usan los
+ * motores para armar el total), en en-US — igual que las tres tarjetas legadas. */
 export function formatInteger(v: number): string {
-  return Math.round(v).toLocaleString('en-US')
+  return roundCardLine(v).toLocaleString('en-US')
 }
 
 /** 2 decimales fijos, en-US — igual que `fmtRate` de la tarjeta Oficina. */

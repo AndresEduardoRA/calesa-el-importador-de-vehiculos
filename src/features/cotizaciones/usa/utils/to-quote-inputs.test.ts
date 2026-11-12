@@ -8,6 +8,7 @@ import {
   type ExchangeMode,
 } from '@/features/configuracion/lib/quote-settings'
 import { buildUsaCardContext } from '@/features/cotizaciones/lib/card-context/usa'
+import { sumCardLines } from '@/features/cotizaciones/lib/card-lines'
 import { computeQuote } from '@/features/cotizaciones/usa/lib/build-quote-usa'
 import type { QuoteBuildParams } from '@/features/cotizaciones/usa/lib/build-quote-usa-export-data'
 import type {
@@ -108,21 +109,22 @@ function previewParams(
   }
 }
 
-/** La suma de las líneas que la tarjeta muestra (sin la garantía: va aparte). */
+/** La suma de las líneas que la tarjeta muestra (sin la garantía: va aparte),
+ * cada una a dólar entero: como las muestra `formatInteger`. */
 function sumOfCardLines(state: WizardState, mode: ExchangeMode): number {
   const ctx = buildUsaCardContext(previewParams(state, mode))
-  return (
-    ctx.auction +
-    (ctx.special_usa_account_enabled ? ctx.special_usa_account : 0) +
-    ctx.fees +
-    ctx.transfer_usa +
-    ctx.crane +
-    (ctx.show_hybrid_export ? ctx.hybrid_export_cost : 0) +
-    ctx.transport +
-    ctx.commission +
-    (ctx.show_documentation ? ctx.documentation : 0) +
-    (ctx.show_policy ? ctx.nationalization : 0)
-  )
+  return sumCardLines([
+    ctx.auction,
+    ctx.special_usa_account_enabled ? ctx.special_usa_account : 0,
+    ctx.fees,
+    ctx.transfer_usa,
+    ctx.crane,
+    ctx.show_hybrid_export ? ctx.hybrid_export_cost : 0,
+    ctx.transport,
+    ctx.commission,
+    ctx.show_documentation ? ctx.documentation : 0,
+    ctx.show_policy ? ctx.nationalization : 0,
+  ])
 }
 
 const TYPES: VehicleType[] = ['auto', 'hybrid', 'usa_chile']
@@ -184,9 +186,9 @@ describe('USA en Unificado — el total es la suma de las líneas de la tarjeta'
     const state = stateOf(type)
     const c = computeQuote(toQuoteInputs(state, 'unified'))
     const sum = sumOfCardLines(state, 'unified')
-    // Las columnas del motor se redondean a centavos; 0,02 cubre el acumulado.
-    expect(Math.abs(c.computed_total_usd_blue - sum)).toBeLessThanOrEqual(0.02)
-    expect(c.computed_total_usd_blue).toBeCloseTo(c.computed_total_usd, 1)
+    // Igualdad exacta: el motor suma las mismas líneas redondeadas que la tarjeta.
+    expect(c.computed_total_usd_blue).toBe(sum)
+    expect(c.computed_total_usd).toBe(sum)
     expect(
       buildUsaCardContext(previewParams(state, 'unified')).total_usd_display,
     ).toBe(c.computed_total_usd_blue)
@@ -196,9 +198,9 @@ describe('USA en Unificado — el total es la suma de las líneas de la tarjeta'
     const state = stateOf(type)
     const c = computeQuote(toQuoteInputs(state, 'unified'))
     const sum = sumOfCardLines(state, 'unified')
-    expect(
-      Math.abs(c.computed_total_bob - sum * RATES.blue_dollar),
-    ).toBeLessThanOrEqual(0.5)
+    expect(c.computed_total_bob).toBe(
+      Math.round(sum * RATES.blue_dollar * 100) / 100,
+    )
   })
 
   it('con la cuenta especial encendida también suma', () => {
@@ -207,9 +209,7 @@ describe('USA en Unificado — el total es la suma de las líneas de la tarjeta'
       special_usa_account: 1000,
     })
     const c = computeQuote(toQuoteInputs(state, 'unified'))
-    expect(
-      Math.abs(c.computed_total_usd_blue - sumOfCardLines(state, 'unified')),
-    ).toBeLessThanOrEqual(0.02)
+    expect(c.computed_total_usd_blue).toBe(sumOfCardLines(state, 'unified'))
   })
 
   it('USA → Chile: la nacionalización escondida vale 0 y no entra al total', () => {

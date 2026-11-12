@@ -4,6 +4,11 @@ import {
   TABLE_VALUE_INPUT_KEY,
   tableValueInputToStore,
 } from '@/features/cotizaciones/lib/vehicle-type'
+import {
+  roundCardLine,
+  sumCardLines,
+  usaNationalizationLine,
+} from '@/features/cotizaciones/lib/card-lines'
 import type {
   QuoteRates,
   UsaFormulaParams,
@@ -81,6 +86,13 @@ export interface QuoteComputed {
     insurance: number
     fixed_costs: number
   }
+  /**
+   * Las dos sumas de líneas con que se armó el total, tal como las muestra la
+   * tarjeta (cada línea a dólar entero, `card-lines.ts`): el lado EE. UU. (se
+   * paga al paralelo) y la fila «Nacionalización» (impuestos + póliza, al
+   * oficial). No se guardan en columnas.
+   */
+  lines: { usa_side: number; nationalization: number }
   constants_snapshot: Record<string, number | boolean>
 }
 
@@ -141,6 +153,8 @@ export function defaultInputs(
  * overridable per-quote). No settings object is read here directly.
  */
 export function computeQuote(input: QuoteInputs): QuoteComputed {
+  const round = (n: number) => Math.round(n * 100) / 100
+
   const fobRaw = input.fob_or_msrp > 0 ? input.fob_or_msrp : input.auction
   const fobBase = fobRaw * input.gasoline_dp_factor
 
@@ -175,32 +189,44 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
     input.policy_storage
 
   // --- Totals ----------------------------------------------------------
+  // El total es la suma de las LÍNEAS tal como las muestra la tarjeta: cada
+  // una a dólar entero (`card-lines.ts`, la misma regla que `formatInteger`),
+  // y cada una redondeada sobre el valor que recibe el card-context (el
+  // `computed_*` a centavos). La nacionalización es UNA fila: póliza + GA + ICE
+  // + IVA a centavos, redondeada una vez.
   // USA-side costs convert at blue/parallel rate.
   // Bolivian import taxes + policy fees convert at official rate.
   // hybrid_export_cost is paid on the USA side → blue rate.
-  const usdCosts =
-    input.auction +
-    fees +
-    transferUsa +
-    input.crane +
-    input.transport +
-    input.commission +
-    input.documentation +
-    input.hybrid_export_cost +
-    specialUsa
+  const usaSide = sumCardLines([
+    input.auction,
+    round(fees),
+    round(transferUsa),
+    input.crane,
+    input.transport,
+    input.commission,
+    input.documentation,
+    input.hybrid_export_cost,
+    specialUsa,
+  ])
+  const nationalization = roundCardLine(
+    usaNationalizationLine({
+      computed_policy: round(policy),
+      computed_tax_ga: round(taxGa),
+      computed_tax_ice: round(taxIce),
+      computed_tax_iva: round(taxIva),
+    }),
+  )
 
-  const totalUsd = usdCosts + taxTotal + policy
+  const totalUsd = usaSide + nationalization
 
   const totalBob =
-    usdCosts * input.blue_dollar + (taxTotal + policy) * input.official_dollar
+    usaSide * input.blue_dollar + nationalization * input.official_dollar
 
   const totalUsdBlue = input.blue_dollar > 0 ? totalBob / input.blue_dollar : 0
 
   // Separate charge; not included in totals.
   const participationGuarantee =
     input.auction * input.participation_guarantee_percent
-
-  const round = (n: number) => Math.round(n * 100) / 100
 
   return {
     computed_fees: round(fees),
@@ -221,6 +247,7 @@ export function computeQuote(input: QuoteInputs): QuoteComputed {
       insurance: round(insurance),
       fixed_costs: round(fixedCosts),
     },
+    lines: { usa_side: usaSide, nationalization },
     constants_snapshot: {
       gasoline_dp_factor: input.gasoline_dp_factor,
       sure_percent: input.sure_percent,

@@ -1,6 +1,10 @@
 import type { Json, QuoteKind, TablesInsert } from '@/types/database'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
+  roundCardLine,
+  sumCardLines,
+} from '@/features/cotizaciones/lib/card-lines'
+import {
   computeQuote,
   type QuoteComputed,
   type QuoteInputs,
@@ -143,6 +147,14 @@ export interface ChinaSnapshot {
   tc_oficial: number
   total_usd: number
   total_bob: number
+  /**
+   * El total «oficial» (nominal): la suma de las líneas tal como las muestra la
+   * tarjeta (cada una a dólar entero, `card-lines.ts`). Lo escribe el motor
+   * desde la regla «el total es la suma de las líneas redondeadas»; ausente en
+   * toda cotización anterior, y `chinaNominalTotalUsd` sigue con la cuenta
+   * vieja para esas (no se recalculan).
+   */
+  nominal_total_usd?: number
   constants_used: Record<string, number>
   /**
    * MSRP, la base de la póliza. Sólo existe cuando difiere de `purchase_china`;
@@ -163,6 +175,12 @@ export interface ChinaComputed {
   transfer: number
   poliza_usd: number
   parallel_total: number
+  /**
+   * Lo que se paga al paralelo, tal como lo muestra la tarjeta: compra + los
+   * ocho componentes, cada uno a dólar entero y sumados. NO es `parallel_total`
+   * (que no incluye la compra y va a centavos).
+   */
+  parallel_side: number
   total_usd: number
   total_bob: number
   total_usd_blue: number
@@ -305,10 +323,10 @@ export function resolveNewChinaComponents(
 }
 
 /**
- * Total "oficial" de una cotización China, DERIVADO en presentación —
- * `computeChinaQuote` no lo arma (calcula `total_bob` y de ahí `total_usd`
- * dividiendo por el paralelo, nunca sumando dólares), así que no existe una
- * columna que lo guarde ni la va a haber: es la suma de los diez componentes
+ * Total "oficial" de una cotización China. No hay columna que lo guarde: las
+ * nuevas lo llevan en `china_snapshot.nominal_total_usd` (la suma de las líneas
+ * redondeadas del motor) y las anteriores lo derivan en presentación como la
+ * suma de los diez componentes
  * en dólares que `china_snapshot` ya guarda para toda cotización escrita por
  * el motor (`purchase_china`, `export_docs`, `transfer`, `crane`,
  * `transport`, `deconsolidation`, `land_transport`, `logistics_commission`,
@@ -335,6 +353,13 @@ export function chinaNominalTotalUsd(
   const num = (key: string): number => {
     const v = snapshot[key]
     return typeof v === 'number' && !Number.isNaN(v) ? v : 0
+  }
+  // Las cotizaciones nuevas guardan el total nominal que armó el motor (suma de
+  // las líneas redondeadas): se usa tal cual. Las anteriores no lo traen y
+  // siguen con la cuenta de abajo, para que no cambien.
+  const stored = snapshot['nominal_total_usd']
+  if (typeof stored === 'number' && !Number.isNaN(stored)) {
+    return stored
   }
   return round(
     num('purchase_china') +
@@ -435,14 +460,28 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     i.logistics_commission +
     i.entry_docs
 
+  // El total es la suma de las LÍNEAS tal como las muestra la tarjeta: cada una
+  // a dólar entero (`card-lines.ts`), sobre el valor a centavos que recibe el
+  // card-context (transferencia y póliza a `round`). Los Bs salen de esas mismas
+  // líneas redondeadas.
+  const parallel_side = sumCardLines([
+    purchase,
+    i.export_docs,
+    transfer,
+    i.crane,
+    i.transport,
+    i.deconsolidation,
+    i.land_transport,
+    i.logistics_commission,
+    i.entry_docs,
+  ])
+  const policy_line = roundCardLine(poliza_usd)
+
   // Total en Bs:
-  // Compra -> paralelo
-  // Extras -> paralelo
+  // Compra + extras -> paralelo
   // Póliza -> oficial
   const total_bob = round(
-    purchase * i.blue_dollar +
-      parallel_total * i.blue_dollar +
-      poliza_usd * i.official_dollar,
+    parallel_side * i.blue_dollar + policy_line * i.official_dollar,
   )
 
   // Total expresado en USD paralelo
@@ -465,6 +504,7 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     tc_oficial: i.official_dollar,
     total_usd,
     total_bob,
+    nominal_total_usd: parallel_side + policy_line,
     // Derivado de CHINA_CONSTANT_KEYS, no de una lista aparte: así lo que se
     // congela y lo que "Cotizar de nuevo" recupera no pueden divergir.
     constants_used: Object.fromEntries(
@@ -482,6 +522,7 @@ export function computeChinaQuote(i: ChinaInputs): ChinaComputed {
     transfer,
     poliza_usd,
     parallel_total,
+    parallel_side,
     total_usd,
     total_bob,
     total_usd_blue,

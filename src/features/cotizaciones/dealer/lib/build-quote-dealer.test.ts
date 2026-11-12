@@ -14,6 +14,7 @@ import {
   type ExchangeMode,
 } from '@/features/configuracion/lib/quote-settings'
 import { buildDealerCardContext } from '@/features/cotizaciones/lib/card-context/dealer'
+import { sumCardLines } from '@/features/cotizaciones/lib/card-lines'
 
 import {
   computeDealerQuote,
@@ -972,7 +973,7 @@ describe('Compra dealer USA — modo Unificado', () => {
     return { inputs, computed: computeDealerQuote(inputs) }
   }
 
-  /** La suma de las líneas que la tarjeta muestra. */
+  /** La suma de las líneas que la tarjeta muestra, cada una a dólar entero. */
   function sumOfCardLines(
     inputs: DealerInputs,
     computed: ReturnType<typeof computeDealerQuote>,
@@ -1003,16 +1004,17 @@ describe('Compra dealer USA — modo Unificado', () => {
     })
     return {
       ctx,
-      sum:
-        ctx.dealer_price +
-        ctx.fees +
-        ctx.transfer_usa +
-        ctx.crane +
-        (ctx.show_hybrid_export ? ctx.hybrid_export_cost : 0) +
-        ctx.transport +
-        ctx.commission +
-        ctx.documentation +
+      sum: sumCardLines([
+        ctx.dealer_price,
+        ctx.fees,
+        ctx.transfer_usa,
+        ctx.crane,
+        ctx.show_hybrid_export ? ctx.hybrid_export_cost : 0,
+        ctx.transport,
+        ctx.commission,
+        ctx.documentation,
         ctx.nationalization,
+      ]),
     }
   }
 
@@ -1047,8 +1049,8 @@ describe('Compra dealer USA — modo Unificado', () => {
   it.each([20, 40] as const)(
     '%s pies: USD = suma de las líneas de la tarjeta y Bs = suma × paralelo',
     (container) => {
-      // Montos que dan líneas enteras: la suma de lo mostrado no depende del
-      // redondeo de cada línea (decisión aparte, ver el plan).
+      // Con montos de líneas enteras; el redondeo de líneas con centavos lo fija
+      // el bloque «el total es la suma de las líneas» de más abajo.
       const { inputs, computed } = engineOf(container, 'unified', {
         dealer_price: 65000,
         policy_manual_usd: 23000,
@@ -1066,9 +1068,10 @@ describe('Compra dealer USA — modo Unificado', () => {
       table_value: 30000,
     })
     const { sum } = sumOfCardLines(inputs, computed, 'unified')
-    // Fees y transferencia con decimales: el total redondea la suma entera.
-    expect(Math.abs(computed.total_usd_blue - sum)).toBeLessThanOrEqual(1)
-    expect(computed.total_usd_blue).toBe(computed.total_usd)
+    // Fees, transferencia y nacionalización con centavos: igualdad exacta, porque
+    // el total suma las mismas líneas redondeadas que la tarjeta.
+    expect(computed.total_usd_blue).toBe(sum)
+    expect(computed.total_usd).toBe(sum)
   })
 
   it('Oficial, Paralelo y Ambos no se mueven: el oficial real llega al motor', () => {
@@ -1099,4 +1102,132 @@ describe('Compra dealer USA — modo Unificado', () => {
     expect(rows[40].official_dollar).toBe(12.3)
     expect(rows[20].blue_dollar).toBe(12.3)
   })
+})
+
+/**
+ * El total es la suma de las líneas tal como las muestra la tarjeta (cada una a
+ * dólar entero, `card-lines.ts`), en los cuatro modos de tipo de cambio
+ * (docs/DECISIONES.md, 2026-11-11). Antes el motor sumaba los valores exactos y
+ * redondeaba el total: con precio 1.004, fees 10 % y transferencia 4 % la
+ * tarjeta mostraba 1.004 + 100 + 44 = 1.148 y el total salía 1.149.
+ */
+describe('Compra dealer USA — el total es la suma de las líneas redondeadas', () => {
+  const MODES = ['official', 'blue', 'unified', 'both'] as const
+
+  function render(mode: ExchangeMode, over: Partial<DealerInputs>) {
+    const typed = quote(20, over)
+    const inputs = {
+      ...typed,
+      official_dollar: engineOfficialDollar(mode, typed),
+    }
+    const c = computeDealerQuote(inputs)
+    const ctx = buildDealerCardContext({
+      date: '',
+      title: 'RAV4',
+      asesor: 'Test',
+      container: inputs.container,
+      dealerPrice: inputs.dealer_price,
+      fees: c.fees,
+      transferPercent: inputs.transfer_percent,
+      transferUsa: c.transfer,
+      crane: inputs.crane,
+      transport: inputs.transport,
+      vehicleType: inputs.vehicle_type,
+      hybridExportCost: c.hybrid_export,
+      commission: inputs.commission,
+      documentation: inputs.documentation,
+      nationalization: c.nationalization_usd,
+      blueDollar: inputs.blue_dollar,
+      officialDollar: inputs.official_dollar,
+      totalUsdBlue: c.total_usd_blue,
+      totalUsdNominal: c.total_usd,
+      totalBob: c.total_bob,
+      exchangeMode: mode,
+    })
+    const sum = sumCardLines([
+      ctx.dealer_price,
+      ctx.fees,
+      ctx.transfer_usa,
+      ctx.crane,
+      ctx.show_hybrid_export ? ctx.hybrid_export_cost : 0,
+      ctx.transport,
+      ctx.commission,
+      ctx.documentation,
+      ctx.nationalization,
+    ])
+    return { inputs, c, ctx, sum }
+  }
+
+  // Solo precio, fees y transferencia; nacionalización manual en 0.
+  const BARE: Partial<DealerInputs> = {
+    dealer_price: 1004,
+    fees_percent: 0.1,
+    transfer_percent: 0.04,
+    crane: 0,
+    transport: 0,
+    commission: 0,
+    documentation: 0,
+    hybrid_export_cost: null,
+    policy_manual_usd: 0,
+  }
+
+  it.each(MODES)(
+    'caso 1.004 en %s: 1.004 + 100 + 44 = 1.148 (antes 1.149)',
+    (mode) => {
+      const { c, ctx, sum } = render(mode, BARE)
+      expect(c.fees).toBe(100.4)
+      expect(c.transfer).toBe(44.18)
+      expect(sum).toBe(1148)
+      expect(c.total_usd).toBe(1148)
+      expect(c.total_usd_blue).toBe(1148)
+      expect(c.usa_side_usd).toBe(1148)
+      expect(ctx.total_usd_display).toBe(1148)
+      // Sin nacionalización el oficial no interviene: Bs = suma × paralelo.
+      expect(c.total_bob).toBe(Math.round(1148 * 12.3 * 100) / 100)
+      // La cuenta anterior (suma exacta y Math.round al final) daba 1.149.
+      expect(Math.round(1004 + 100.4 + 44.176)).toBe(1149)
+    },
+  )
+
+  // Póliza por fórmula sobre un valor tabla: la nacionalización lleva centavos.
+  const WITH_NAT: Partial<DealerInputs> = {
+    dealer_price: 1004,
+    table_value: 30000,
+    fees_percent: 0.1,
+    transfer_percent: 0.04,
+  }
+
+  it.each(MODES)(
+    'con nacionalización a centavos en %s: el total es la suma de lo que muestra la tarjeta',
+    (mode) => {
+      const { inputs, c, ctx, sum } = render(mode, WITH_NAT)
+      expect(Number.isInteger(c.nationalization_usd)).toBe(false)
+      // El total nominal es siempre la suma de las filas redondeadas.
+      expect(c.total_usd).toBe(sum)
+      const nat = Math.round(c.nationalization_usd)
+      expect(c.total_usd).toBe(c.usa_side_usd + nat)
+      // Los Bs salen de esas mismas líneas, cada lado a su tasa.
+      expect(c.total_bob).toBe(
+        Math.round(
+          (c.usa_side_usd * inputs.blue_dollar + nat * inputs.official_dollar) *
+            100,
+        ) / 100,
+      )
+      if (mode === 'official') {
+        expect(ctx.total_usd_display).toBe(sum)
+      } else if (mode === 'unified') {
+        // Un solo dólar: USD = suma y Bs = suma × paralelo.
+        expect(ctx.total_usd_display).toBe(sum)
+        expect(c.total_bob).toBe(
+          Math.round(sum * inputs.blue_dollar * 100) / 100,
+        )
+      } else {
+        // Paralelo y Ambos: la nacionalización va al oficial y el total se
+        // expresa en paralelo (Bs / paralelo, a dólar entero).
+        expect(ctx.total_usd_display).toBe(
+          Math.round(c.total_bob / inputs.blue_dollar),
+        )
+      }
+    },
+  )
 })

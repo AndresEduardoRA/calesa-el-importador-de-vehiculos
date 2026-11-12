@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ExchangeMode } from '@/features/cotizaciones/types'
 import {
   chinaInputsFromSnapshot,
   chinaNominalTotalUsd,
@@ -11,6 +12,8 @@ import {
   type ChinaInputs,
 } from './build-quote-china'
 import { buildChinaExportData } from './build-quote-china-export-data'
+import { buildChinaCardContext } from '@/features/cotizaciones/lib/card-context/china'
+import { roundCardLine } from '@/features/cotizaciones/lib/card-lines'
 
 /**
  * Acotado a `chinaQuoteRow` — no una caracterización completa de
@@ -78,16 +81,42 @@ describe('chinaNominalTotalUsd — el total "oficial" derivado', () => {
     const nominal = chinaNominalTotalUsd(
       computed.snapshot as unknown as Record<string, unknown>,
     )
+    // La póliza entra al total como la muestra la tarjeta: a dólar entero.
     const expectedGap =
-      computed.snapshot.policy_usd *
+      roundCardLine(computed.snapshot.policy_usd) *
       (1 - BASE_INPUTS.official_dollar / BASE_INPUTS.blue_dollar)
 
-    expect(nominal - computed.snapshot.total_usd).toBeCloseTo(expectedGap, 6)
+    // `total_usd` sale a centavos (Bs / paralelo): la identidad vale a 2 decimales.
+    expect(nominal - computed.snapshot.total_usd).toBeCloseTo(expectedGap, 2)
   })
 
-  it('es la suma llana de los diez componentes en dólares del snapshot', () => {
+  it('es la suma de las diez líneas del snapshot, cada una a dólar entero (la regla de la tarjeta)', () => {
     const computed = computeChinaQuote(BASE_INPUTS)
     const s = computed.snapshot
+    const expected = [
+      s.purchase_china,
+      s.export_docs,
+      s.transfer,
+      s.crane,
+      s.transport,
+      s.deconsolidation,
+      s.land_transport,
+      s.logistics_commission,
+      s.entry_docs,
+      s.policy_usd,
+    ].reduce((sum, v) => sum + roundCardLine(v), 0)
+
+    expect(s.nominal_total_usd).toBe(expected)
+    expect(chinaNominalTotalUsd(s as unknown as Record<string, unknown>)).toBe(
+      expected,
+    )
+  })
+
+  it('un snapshot anterior (sin nominal_total_usd) sigue con la suma llana de los diez componentes: no se recalcula', () => {
+    const computed = computeChinaQuote(BASE_INPUTS)
+    const { nominal_total_usd: _n, ...legacy } = computed.snapshot
+    void _n
+    const s = legacy
     const expected =
       s.purchase_china +
       s.export_docs +
@@ -102,7 +131,7 @@ describe('chinaNominalTotalUsd — el total "oficial" derivado', () => {
 
     expect(
       chinaNominalTotalUsd(s as unknown as Record<string, unknown>),
-    ).toBeCloseTo(expected, 6)
+    ).toBeCloseTo(expected, 2)
   })
 
   it('da 0 si al snapshot le faltan los campos (ej. filas sembradas a mano)', () => {
@@ -202,19 +231,21 @@ describe('computeChinaQuote — póliza manual', () => {
 
   it('total_bob = compra·paralelo + extras·paralelo + manual·oficial', () => {
     const c = computeChinaQuote(manualInputs)
-    const extras =
-      BASE_INPUTS.export_docs +
-      c.transfer +
-      BASE_INPUTS.crane +
-      BASE_INPUTS.transport +
-      BASE_INPUTS.deconsolidation +
-      BASE_INPUTS.land_transport +
-      BASE_INPUTS.logistics_commission +
-      BASE_INPUTS.entry_docs
+    // Las líneas como las muestra la tarjeta: cada una a dólar entero.
+    const parallelLines = [
+      BASE_INPUTS.fob_or_msrp,
+      BASE_INPUTS.export_docs,
+      c.transfer,
+      BASE_INPUTS.crane,
+      BASE_INPUTS.transport,
+      BASE_INPUTS.deconsolidation,
+      BASE_INPUTS.land_transport,
+      BASE_INPUTS.logistics_commission,
+      BASE_INPUTS.entry_docs,
+    ].reduce((sum, v) => sum + roundCardLine(v), 0)
     const expected =
-      BASE_INPUTS.fob_or_msrp * BASE_INPUTS.blue_dollar +
-      extras * BASE_INPUTS.blue_dollar +
-      MANUAL * BASE_INPUTS.official_dollar
+      parallelLines * BASE_INPUTS.blue_dollar +
+      roundCardLine(MANUAL) * BASE_INPUTS.official_dollar
 
     expect(c.poliza_usd).toBe(MANUAL)
     expect(c.snapshot.policy_usd).toBe(MANUAL)
@@ -228,16 +259,18 @@ describe('computeChinaQuote — póliza manual', () => {
       policy_usd: _pf,
       total_usd: _tf,
       total_bob: _bf,
+      nominal_total_usd: _nf,
       ...fRest
     } = formula.snapshot
     const {
       policy_usd: _pm,
       total_usd: _tm,
       total_bob: _bm,
+      nominal_total_usd: _nm,
       policy_manual: _mark,
       ...mRest
     } = manual.snapshot
-    void [_pf, _tf, _bf, _pm, _tm, _bm, _mark]
+    void [_pf, _tf, _bf, _nf, _pm, _tm, _bm, _nm, _mark]
 
     expect(mRest).toEqual(fRest)
     expect(manual.transfer).toBe(formula.transfer)
@@ -274,6 +307,7 @@ describe('computeChinaQuote — póliza manual', () => {
       'tc_oficial',
       'total_usd',
       'total_bob',
+      'nominal_total_usd',
       'constants_used',
     ])
     // Un cliente viejo que no manda el campo se comporta como null.
@@ -290,8 +324,9 @@ describe('computeChinaQuote — póliza manual', () => {
       c.snapshot as unknown as Record<string, unknown>,
     )
     const gap =
-      MANUAL * (1 - BASE_INPUTS.official_dollar / BASE_INPUTS.blue_dollar)
-    expect(nominal - c.snapshot.total_usd).toBeCloseTo(gap, 1)
+      roundCardLine(MANUAL) *
+      (1 - BASE_INPUTS.official_dollar / BASE_INPUTS.blue_dollar)
+    expect(nominal - c.snapshot.total_usd).toBeCloseTo(gap, 2)
   })
 
   it('una póliza manual de 0 es manual (no cae a la fórmula)', () => {
@@ -334,10 +369,11 @@ describe('computeChinaQuote — MSRP y compra por separado', () => {
         100,
     )
     expect(formula.poliza_usd).toBeCloseTo(policy / 100, 2)
+    // Las líneas como las muestra la tarjeta: la compra y los ocho componentes
+    // paralelos a dólar entero, y la póliza al oficial, también a dólar entero.
     const expectedBob =
-      BASE_INPUTS.fob_or_msrp * BASE_INPUTS.blue_dollar +
-      formula.parallel_total * BASE_INPUTS.blue_dollar +
-      formula.poliza_usd * BASE_INPUTS.official_dollar
+      formula.parallel_side * BASE_INPUTS.blue_dollar +
+      roundCardLine(formula.poliza_usd) * BASE_INPUTS.official_dollar
     expect(formula.total_bob).toBeCloseTo(expectedBob, 2)
     expect(formula.snapshot.purchase_china).toBe(BASE_INPUTS.fob_or_msrp)
     // Fijar la compra igual al MSRP no cambia nada, salvo que no hay clave `msrp`.
@@ -367,9 +403,8 @@ describe('computeChinaQuote — MSRP y compra por separado', () => {
       2,
     )
     expect(c.total_bob).toBeCloseTo(
-      bump(2000) * BASE_INPUTS.blue_dollar +
-        c.parallel_total * BASE_INPUTS.blue_dollar +
-        formula.poliza_usd * BASE_INPUTS.official_dollar,
+      c.parallel_side * BASE_INPUTS.blue_dollar +
+        roundCardLine(formula.poliza_usd) * BASE_INPUTS.official_dollar,
       2,
     )
     expect(c.total_bob).toBeGreaterThan(formula.total_bob)
@@ -389,7 +424,8 @@ describe('computeChinaQuote — MSRP y compra por separado', () => {
     expect(c.parallel_total).toBe(base.parallel_total)
     // La diferencia del total es sólo la póliza, al oficial.
     expect(c.total_bob - base.total_bob).toBeCloseTo(
-      (c.poliza_usd - base.poliza_usd) * BASE_INPUTS.official_dollar,
+      (roundCardLine(c.poliza_usd) - roundCardLine(base.poliza_usd)) *
+        BASE_INPUTS.official_dollar,
       1,
     )
   })
@@ -585,5 +621,95 @@ describe('buildChinaExportData — tarjeta del cliente, desagregada', () => {
       'COMISION',
       'DOCUMENTOS DE INGRESO',
     ])
+  })
+})
+
+describe('computeChinaQuote — el total es la suma de las líneas de la tarjeta', () => {
+  // MSRP = compra = 20.015, con los parámetros del seed (docs/DECISIONES.md,
+  // 2026-11-11): la transferencia (860,60) y la póliza (4.002,60) llevan
+  // centavos y las dos suben al redondear. Las líneas de la tarjeta suman
+  // 30.579; el motor anterior daba 30.578.
+  const SEED: ChinaInputs = {
+    fob_or_msrp: 20015,
+    blue_dollar: 12,
+    official_dollar: 11.9,
+    gasoline_dp_factor: 1,
+    export_docs: 1500,
+    transfer_percent: 0.04,
+    crane: 1000,
+    transport: 0,
+    deconsolidation: 900,
+    land_transport: 600,
+    logistics_commission: 1000,
+    entry_docs: 700,
+    sure_percent: 0.02,
+    flete: 900,
+    gto_pto: 35,
+    gto_garage: 200,
+    utility: 20,
+    ga_percent: 0,
+    iva_percent: 0.1494,
+    ice_percent: 0,
+    policy_garage_invoice: 100,
+    policy_agencia: 150,
+    policy_gas_and_sao: 70,
+    policy_sales_invoice: 300,
+    policy_storage: 160,
+    purchase_china: null,
+    policy_manual_usd: null,
+  }
+
+  function cardSum(
+    c: ReturnType<typeof computeChinaQuote>,
+    mode: ExchangeMode,
+  ) {
+    const ctx = buildChinaCardContext({
+      date: '2026-11-11',
+      title: 't',
+      asesor: 'Ana Perez',
+      snapshot: c.snapshot as unknown as Record<string, unknown>,
+      exchangeMode: mode,
+    })
+    const lines = [
+      ctx.purchase_china,
+      ctx.export_docs,
+      ctx.transfer,
+      ctx.crane,
+      ctx.transport,
+      ctx.deconsolidation,
+      ctx.land_transport,
+      ctx.logistics_commission,
+      ctx.entry_docs,
+      ctx.policy_usd,
+    ].reduce<number>((sum, v) => sum + roundCardLine(v ?? 0), 0)
+    return { ctx, lines }
+  }
+
+  it('Oficial y Unificado: total = suma de las líneas redondeadas (30.579, antes 30.578)', () => {
+    // Unificado: el oficial que ve el motor es el paralelo (engineOfficialDollar).
+    const unified = computeChinaQuote({ ...SEED, official_dollar: 12 })
+    const official = computeChinaQuote(SEED)
+
+    expect(cardSum(unified, 'unified').lines).toBe(30579)
+    expect(cardSum(unified, 'unified').ctx.total_usd_display).toBe(30579)
+    expect(unified.total_usd).toBe(30579)
+    expect(unified.total_bob).toBe(366948)
+
+    expect(cardSum(official, 'official').lines).toBe(30579)
+    expect(cardSum(official, 'official').ctx.total_usd_display).toBe(30579)
+  })
+
+  it('Paralelo y Ambos: la póliza va al oficial y el total es Bs / paralelo, sobre las mismas líneas', () => {
+    const c = computeChinaQuote(SEED)
+    expect(c.total_bob).toBeCloseTo(
+      c.parallel_side * 12 + roundCardLine(c.poliza_usd) * 11.9,
+      2,
+    )
+    for (const mode of ['blue', 'both'] as const) {
+      expect(cardSum(c, mode).ctx.total_usd_display).toBeCloseTo(
+        c.total_bob / 12,
+        2,
+      )
+    }
   })
 })

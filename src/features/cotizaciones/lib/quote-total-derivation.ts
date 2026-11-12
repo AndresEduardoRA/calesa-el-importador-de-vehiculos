@@ -9,15 +9,13 @@ import type { ChinaComputed } from '@/features/cotizaciones/china/lib/build-quot
  */
 
 /**
- * Lo que se paga del lado de Estados Unidos. El motor no lo expone: sale de
- * restarle al total en dólares los impuestos y la póliza.
+ * Lo que se paga del lado de Estados Unidos: la suma de sus líneas tal como las
+ * muestra la tarjeta (`computed.lines.usa_side`). Ya no sale de restarle al
+ * total los impuestos y la póliza: el total es la suma de líneas redondeadas y
+ * esa resta absorbería la diferencia de redondeo.
  */
 export function usaSideCosts(computed: QuoteComputed): number {
-  return (
-    computed.computed_total_usd -
-    computed.computed_tax_total -
-    computed.computed_policy
-  )
+  return computed.lines.usa_side
 }
 
 /**
@@ -26,5 +24,5 @@ export function usaSideCosts(computed: QuoteComputed): number {
  * `build-quote-china.ts`).
  */
 export function chinaSideCosts(computed: ChinaComputed): number {
-  return computed.parallel_total + computed.snapshot.purchase_china
+  return computed.parallel_side
 }

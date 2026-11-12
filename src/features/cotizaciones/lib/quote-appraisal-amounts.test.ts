@@ -245,12 +245,16 @@ describe('buildAppraisalAmounts — la suma de los tramos es el total', () => {
     expect(a.totalUsd).toBe(17500)
   })
 
-  it('el residuo absorbido es de centavos, no de dólares, en las dos monedas', () => {
+  it('el residuo absorbido es de menos de un dólar (el redondeo de las líneas de la tarjeta), no de dólares sueltos, en las dos monedas', () => {
     const a = buildAppraisalAmounts(usaQuote(), OPTS)
-    expect(Math.abs(a.residualUsd)).toBeLessThanOrEqual(0.05)
-    // El de Bs se reporta aparte: la conversión mixta lo produce por su cuenta,
-    // porque el motor arma `computed_total_bob` desde montos sin redondear.
-    expect(Math.abs(a.residualBob)).toBeLessThanOrEqual(0.05)
+    // El total guardado es la suma de las líneas redondeadas a dólar entero
+    // (docs/DECISIONES.md, 2026-11-11), y los tramos salen de las columnas a
+    // centavos: la diferencia es el redondeo de las líneas, a lo sumo medio
+    // dólar cada una. Antes de ese cambio el residuo era de centavos (≤ 0,05).
+    expect(Math.abs(a.residualUsd)).toBeLessThan(1)
+    // El de Bs se reporta aparte: es ese mismo redondeo convertido al dólar que
+    // le toca a cada tramo (hasta el paralelo por dólar).
+    expect(Math.abs(a.residualBob)).toBeLessThan(PROTOTYPE_INPUTS.blue_dollar)
   })
 })
 

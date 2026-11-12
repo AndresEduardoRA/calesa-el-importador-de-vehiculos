@@ -4,6 +4,7 @@ import {
   rateForMode,
 } from '@/features/configuracion/lib/quote-settings'
 import type { ExchangeMode } from '@/features/cotizaciones/types'
+import { usaNationalizationLine } from '@/features/cotizaciones/lib/card-lines'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
@@ -72,11 +73,7 @@ export function buildUsaCardContext(p: QuoteBuildParams): UsaCardContext {
     show_documentation: showDoc,
     documentation: p.documentation,
     show_policy: showPolicy,
-    nationalization:
-      p.computed_policy +
-      p.computed_tax_ga +
-      p.computed_tax_ice +
-      p.computed_tax_iva,
+    nationalization: usaNationalizationLine(p),
     blue_dollar: p.blue_dollar,
     official_dollar: p.official_dollar,
     total_usd_display: rateForMode(
