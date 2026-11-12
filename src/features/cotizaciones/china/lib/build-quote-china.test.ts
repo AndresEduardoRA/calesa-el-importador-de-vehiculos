@@ -289,7 +289,7 @@ describe('computeChinaQuote — póliza manual', () => {
     ).not.toHaveProperty('policy_manual_usd')
   })
 
-  it('con póliza por fórmula el snapshot no lleva la clave (idéntico al de antes)', () => {
+  it('con póliza por fórmula el snapshot no lleva policy_manual y sus claves incluyen nominal_total_usd', () => {
     const c = computeChinaQuote(BASE_INPUTS)
     expect('policy_manual' in c.snapshot).toBe(false)
     expect(Object.keys(c.snapshot)).toEqual([
