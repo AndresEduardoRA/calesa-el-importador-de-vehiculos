@@ -1,7 +1,9 @@
-// El mensaje de cada commit y el título de cada PR (que es el commit que queda en main): `tipo(scope): descripción`.
-// Tipos en inglés (los de commitlint/config-conventional); descripción en español, que empieza en minúscula. A diferencia del
-// kit, no se exige todo en minúscula: el historial de ip nombra USA, China o DUI (la regla de config-conventional alcanza).
-// Scopes: una carpeta de src/features o uno de los transversales que ya usaba el historial.
+// El mensaje de cada commit y el título de cada PR (que es el commit que queda en main): `tipo(scope): descripción`, con los tipos de
+// commitlint/config-conventional y los scopes de abajo (las carpetas de src/features y los transversales que fija la tarea I01).
+// Lo demás se ajusta a cómo escribe el historial de ip, no al kit: la descripción puede empezar con mayúscula (nombra USA, China,
+// DECISIONES, un id de plan como «H19») y ni el título ni las líneas del cuerpo tienen tope de largo (de los 300 commits anteriores a
+// esta regla, 246 títulos pasan de 72 caracteres, 103 de 100, y 30 cuerpos tienen líneas de más de 100). Un tope ahora rechazaría la
+// forma en que el repo ya escribe sin decir nada nuevo.
 import { readdirSync } from 'node:fs'
 
 const ERROR = 2 // severidad de commitlint: 0 apagada, 1 aviso, 2 error
@@ -30,7 +32,10 @@ const config = {
   rules: {
     'subject-empty': [ERROR, 'never'],
     'subject-full-stop': [ERROR, 'never', '.'],
-    'header-max-length': [ERROR, 'always', 72],
+    'header-max-length': [0],
+    'body-max-line-length': [0],
+    'footer-max-line-length': [0],
+    'subject-case': [0],
     'scope-enum': [ERROR, 'always', [...FEATURES, ...TRANSVERSALES]],
   },
 }
