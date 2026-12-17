@@ -217,24 +217,23 @@ test.describe('Catálogo dealer en el buscador', () => {
   test('lo que viaja al navegador es lo que la fila muestra: sin precio sugerido, dealer ni VIN', async ({
     page,
   }) => {
-    const bodies: string[] = []
+    // Cada cuerpo se espera entero: leerlo es otro viaje al navegador, y con la máquina cargada (el CI) no entraba en una espera
+    // fija. Un cuerpo que no se puede leer hace fallar la prueba con su motivo, en vez de pasar por «no viajó nada».
+    const bodies: Promise<string>[] = []
     page.on('response', (res) => {
       if (
         res.request().method() === 'POST' &&
         'next-action' in res.request().headers()
       ) {
-        void res
-          .text()
-          .then((b) => bodies.push(b))
-          .catch(() => undefined)
+        bodies.push(res.text())
       }
     })
     const input = await openSearch(page)
     await input.fill(TERM)
     await expect(dealerRows(page)).toHaveCount(5)
-    await page.waitForTimeout(300)
+    expect(bodies.length).toBeGreaterThan(0)
 
-    const all = bodies.join('\n')
+    const all = (await Promise.all(bodies)).join('\n')
     expect(all).toContain(TARGET)
     for (const secret of [
       'VIN-NO-VIAJA',
