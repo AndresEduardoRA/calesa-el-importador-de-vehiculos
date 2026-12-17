@@ -14209,3 +14209,58 @@ normal. Los seis e2e pedidos (`cotizacion-unificado-suma`,
 `compartir-dealer-pareja`, `--project=chromium`): 97 pasaron y 2 se omitieron (los
 dos de 390 px, `test.skip` por `isMobile` a propósito). No se corrió la suite e2e
 completa.
+
+## 2026-12-17 — CI con un solo check, carriles con base propia y nada remoto desde una sesión
+
+**El problema.** ip no tenía CI: lo que llegaba a `main` se había probado sólo
+en la máquina de quien lo escribió, contra la única base local (`supabase_db_ip`,
+54340–54349), que además es la de la persona. Una sesión que necesitaba una base
+limpia (`db reset`, el demo) la tenía que resetear, y un worktree compartía ese
+stack: no se podían correr dos cosas a la vez. Y la principal está enlazada a
+producción (`supabase/.temp/project-ref`), así que un `supabase db push` o un
+`--linked` escrito por error llega a la base remota.
+
+**Qué se cambió.**
+
+- **CI** (`.github/workflows/ci.yml`, de calesa-app por el kit): `main` sólo
+  integra por la cola, en squash, con el check **«Listo · todo en verde»**, que
+  espera a todos los jobs. El e2e corre sobre la build, con
+  `APIBARA_FIXTURE=1`, `workers: 1` y **sin reintentos** (`retries: 0` también
+  en CI): los dirigidos a lo tocado o la suite completa en 8 bloques. Ningún
+  secreto del repo: el `.env` del e2e es de prueba (`scripts/lib/env-de-prueba.mjs`)
+  y la clave anónima es la de demo de la CLI. La base (`gen:types`,
+  `gen:sql-snapshot` sin diff, `verify:leaks`, `rbac-smoke`) corre sólo si se
+  tocó, con `supabase start` sobre el runner: no hay `db:reset` en CI.
+- **Carriles** (`scripts/worktree/preparar.sh`): un worktree con su propio stack
+  (`cli-ip-crm-<a|b|c>`, puertos +100/+200/+300 sobre los heredados, también el
+  inspector, smtp, pop3 y el pooler que lee de `config.toml`). Todo lo que cambia
+  una base entera exige un carril (`exigir_carril`): `db:reset`,
+  `db:reset:demo` y `verify:demo` salen con 64 en la principal. Lo que antes
+  decía «no se resetea desde un worktree» se invirtió: ahora **sólo** se resetea
+  desde uno.
+- **El `.env` de un carril se escribe por lista blanca**, nunca copiando el de
+  la principal: puede apuntar a producción o traer claves de apibara, DeepSeek,
+  VAPID o WhatsApp. Lo prueba `preparar.test.ts` con una principal llena de
+  centinelas.
+- **Cada archivo que toca el stack lo lee de `stackLocal()`** (contenedor de la
+  base, de Kong, puertos), y `e2e/auth.setup.ts` aborta si la API del `.env` no
+  es la del stack: antes, un carril sin `DB_CONTAINER` habría sembrado en la base
+  de la persona mientras la app leía la suya.
+- **La CLI de Supabase queda fijada en `2.109.1`** como devDependency. La global
+  (3.x) y `dlx` resuelven otra versión, y otra versión ya dejó una vez la base en
+  un estado que las migraciones no producen (2026-10-02).
+- **Hook** (`.claude/hooks/bloquear-peligrosos.sh`): bloquea lo remoto entero, un
+  `supabase` directo fuera de un carril con el candado (un `supabase start` en un
+  worktree sin `.env.carril` usa `config.toml`, es decir, el stack de la
+  persona), y `docker` sobre `supabase_*_ip`.
+- **lefthook + commitlint** reemplazan a husky + lint-staged, con lo mismo que
+  hacían y en el mismo orden, más el formato del mensaje.
+
+**Por qué así y no de otra forma.** Un solo check obligatorio deja agregar o
+quitar jobs sin tocar la protección de `main`. Carriles con letra fija (y no un
+puerto libre cualquiera) porque las URLs de redirección de Auth son exactas en
+`config.toml` y `auth-config.test.ts` prohíbe comodines: seis puertos conocidos
+se pueden listar, uno al azar no. El manifiesto (`.proyecto/proyecto.yaml`)
+nombra el repo `cli-ip-crm`, que no es `<proyecto>-<rol>`: la copia de ip de
+`manifiesto.mjs` lo admite cuando coincide con el repo de GitHub; el validador
+del kit todavía no.

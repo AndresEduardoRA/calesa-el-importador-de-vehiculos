@@ -43,11 +43,15 @@ typecheck están en verde.
     formulas): resetea con `supabase/seed-demo/` (el seed viejo, fuera de
     `config.toml`), los corre y vuelve al seed de prod. Sobre el seed normal esos
     siete fallan «por falta de filas»; no es regresión. `appraisal-report`,
-    `card-templates` y `rbac-smoke` no lo necesitan.
+    `card-templates` y `rbac-smoke` no lo necesitan. **Sólo en un carril**
+    (ver abajo), igual que `pnpm db:reset` y `pnpm db:reset:demo`: en la
+    principal salen con 64.
   - `pnpm test:e2e` — Playwright contra el stack local (`supabase start`),
     **sobre la app compilada**: compila en `.next-e2e` (`NEXT_DIST_DIR`) y
     levanta **su propio `next start`** (`E2E_PROD=1`) en el puerto 3210
-    (`E2E_PORT`). El scrape de apibara (pago) corre ahí en **modo
+    (`E2E_PORT`; en un carril, el de su `.env.carril`). El stack, el contenedor de
+    la base y el de Kong salen de `stackLocal()` (`scripts/lib/stack-local.mjs`),
+    y `e2e/auth.setup.ts` aborta si la API del `.env` no es la de ese stack. El scrape de apibara (pago) corre ahí en **modo
     fixture**: respuestas grabadas, sólo con `APIBARA_FIXTURE=1` **y** `E2E_PROD=1`
     (`vehiculos/lib/vehicle-auction/fixture.ts`, README de `vehiculos`). No reaprovecha el `pnpm dev` del 3000: otra sesión lo
     reinicia cuando quiere y una corrida colgó por eso. Si el 3210 está
@@ -81,18 +85,53 @@ supabase_kong_ip --since <ISO UTC> --until …` da hora, status, bytes y UA (`Mo
     Una espera de ~2–5 s en que no sale ningún pedido, a ningún host, y sin aviso del candado en la consola, es la espera
     de proxy de Chromium tras un cambio de red del host (otro stack de Docker): ver `docs/diagnostico-espera-5s.md`; la
     config ya pasa `--proxy-server=direct://`, y si vuelve, primero comprobar que el argumento sigue.
-- **Supabase local: la CLI instalada (`supabase …`), nunca `pnpm dlx supabase`.**
+- **Supabase local: la CLI del repo (`pnpm exec supabase …`, fijada en
+  `2.109.1` como devDependency), nunca la global ni `pnpm dlx supabase`.**
+  `scripts/guardas/supabase-fijada.test.ts` vigila la versión exacta.
   `dlx` sin versión resuelve la última y su `db reset` deja a `anon` con
   privilegios de tabla que las migraciones no pretenden: `pnpm verify:leaks`
   da FAIL en `WEB` y `rbac-smoke` mueve cientos de filas sin que el repo haya
   cambiado (causa probada en `docs/DECISIONES.md`, 2026-10-02). Ambos scripts
   corren antes `scripts/env-guard.sql` y abortan con «entorno contaminado» si la
   base salió de un bootstrap así; se arregla con `supabase stop --no-backup &&
-supabase start && supabase db reset`. Y no se resetea desde un worktree: el
-  stack (`supabase_db_ip`) es uno solo.
-- **Pre-commit** (husky + lint-staged): `prettier --write` + `eslint --fix`
-  sobre lo staged, y `pnpm typecheck` global. Todo commit debe dejar
-  `typecheck` + `lint` + `build` en **0 errores / 0 warnings**.
+supabase start && supabase db reset`, **en un carril**.
+- **La base de la principal (`project_id "ip"`, 54340–54349) es de la persona:
+  no se resetea, no se para con `--no-backup` y no se escribe desde una
+  sesión.** Para trabajar con base propia se usa un **carril**: un worktree
+  preparado con `bash scripts/worktree/preparar.sh`, que toma la primera letra
+  libre (`a`, `b`, `c`), escribe `.env.carril` (stack `cli-ip-crm-<carril>`,
+  puertos +100/+200/+300: API 54441/54541/54641, app 3120/3220/3320, e2e
+  3330/3430/3530), levanta su stack, escribe su `.env` **por lista blanca** (lo
+  de Supabase sale de su `supabase status`, lo demás son valores de prueba;
+  el `.env` de la principal no se lee nunca) y resetea su base. `pnpm dev` y
+  `pnpm test:e2e` usan los puertos del carril solos.
+  `bash scripts/worktree/quitar.sh` baja el stack y borra `.env.carril` y `.env`
+  antes de `git worktree remove`. Todo lo que cambia una base entera
+  (`db:reset`, `db:reset:demo`, `verify:demo`) pasa por `exigir_carril`
+  (`scripts/lib/carril.sh`) y en la principal sale con 64.
+- **Hook de Claude Code** (`.claude/hooks/bloquear-peligrosos.sh`, casos en
+  `scripts/guardas/bloquear-peligrosos.casos.ts`): bloquea **todo lo remoto**
+  (la principal está enlazada a producción: `db push`, `link`, `--linked`,
+  `--project-ref`, un `--db-url` que no es local, `migration repair`,
+  `secrets`, `functions deploy`, Vercel), un `supabase` directo fuera de un
+  carril con el candado, `docker` sobre los contenedores `supabase_*_ip`,
+  `pkill`/`killall`, `git reset --hard` y `git clean`.
+- **Ganchos de git** (lefthook, `lefthook.yml`): `pre-commit` corre `prettier
+--write` + `eslint --fix --max-warnings 0` sobre lo staged y `pnpm typecheck`
+  global; `commit-msg` corre commitlint (`commitlint.config.mjs`: `tipo(scope):
+descripción`, scopes = las features + `ui db e2e rbac docs ci deps app
+flujo`). Todo commit debe dejar `typecheck` + `lint` + `build` en **0
+  errores / 0 warnings**. Node 24 (`.nvmrc`).
+- **CI** (`.github/workflows/ci.yml`): un PR a `main` se integra sólo con el
+  check **«Listo · todo en verde»**, por la cola de integración y en squash.
+  Corre el Nivel 1 (título del PR, lint, typecheck, `pnpm test` en 3 bloques),
+  la base si se tocó (`scripts/ci-cambios.sh`: `gen:types` y
+  `gen:sql-snapshot` sin diff, `verify:leaks`, `rbac-smoke --check`) y el e2e
+  sobre la build: los specs dirigidos a lo tocado (`scripts/e2e-dirigidos.mjs`)
+  o la suite completa en 8 bloques si se toca algo compartido
+  (`scripts/nivel.mjs`), siempre con `APIBARA_FIXTURE=1` y sin reintentos.
+  Sin secretos: el `.env` del e2e es el de prueba. Las reglas del workflow las
+  vigila `scripts/guardas/workflows.test.ts`.
 - **Nunca matar procesos con `pkill` por patrón amplio en esta máquina.**
   Hay más de un proyecto Supabase/Next corriendo en paralelo acá (`ip` y
   `coramo`, puertos separados — ver
