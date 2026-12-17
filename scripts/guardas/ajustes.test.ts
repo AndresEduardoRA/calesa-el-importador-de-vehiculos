@@ -83,15 +83,15 @@ describe('.claude/settings.json › hooks', () => {
     }
   })
 
-  it('conserva los avisos de la persona al terminar y al pedir atención', () => {
-    for (const evento of ['Stop', 'Notification']) {
-      const comandos = (ajustes.hooks[evento] ?? []).flatMap((g) =>
+  // El aviso al pedir atención es de la persona y se conserva; el de «Claude terminó la tarea» (Stop) la persona pidió quitarlo el 2026-12-17.
+  it('conserva el aviso de la persona al pedir atención, y ya no avisa al terminar', () => {
+    const comandos = (evento: string) =>
+      (ajustes.hooks[evento] ?? []).flatMap((g) =>
         g.hooks.map((h) => h.command),
       )
-      expect(
-        comandos.some((c) => c.includes('notify.sh')),
-        evento,
-      ).toBe(true)
-    }
+    expect(comandos('Notification').some((c) => c.includes('notify.sh'))).toBe(
+      true,
+    )
+    expect(comandos('Stop').some((c) => c.includes('notify.sh'))).toBe(false)
   })
 })
