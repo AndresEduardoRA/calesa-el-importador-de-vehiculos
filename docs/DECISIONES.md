@@ -14230,7 +14230,9 @@ producción (`supabase/.temp/project-ref`), así que un `supabase db push` o un
   secreto del repo: el `.env` del e2e es de prueba (`scripts/lib/env-de-prueba.mjs`)
   y la clave anónima es la de demo de la CLI. La base (`gen:types`,
   `gen:sql-snapshot` sin diff, `verify:leaks`, `rbac-smoke`) corre sólo si se
-  tocó, con `supabase start` sobre el runner: no hay `db:reset` en CI.
+  tocó, con `supabase start` sobre el runner: no hay `pnpm db:reset` en CI (exige
+  un carril). `verify:leaks` lee filas del seed demo, así que va al final, tras
+  un `supabase db reset` con el demo sobre la base desechable del runner.
 - **Carriles** (`scripts/worktree/preparar.sh`): un worktree con su propio stack
   (`cli-ip-crm-<a|b|c>`, puertos +100/+200/+300 sobre los heredados, también el
   inspector, smtp, pop3 y el pooler que lee de `config.toml`). Todo lo que cambia

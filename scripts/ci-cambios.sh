@@ -18,7 +18,7 @@
 set -uo pipefail
 
 PATRON_E2E='^(src/|supabase/|e2e/|scripts/|\.github/|public/|package\.json$|pnpm-lock\.yaml$|playwright\.config\.ts$|next\.config\.ts$|tsconfig\.json$|\.proyecto/)'
-PATRON_BASE='^(supabase/|src/types/|test/sql-parity/|scripts/(rbac-smoke|leak-guardrails-smoke|env-guard|gen-sql-snapshot|db-container|candado)\.|scripts/lib/|docs/rbac/|\.github/|package\.json$|pnpm-lock\.yaml$)'
+PATRON_BASE='^(supabase/|src/types/|test/sql-parity/|scripts/(rbac-smoke|leak-guardrails-smoke|env-guard|gen-sql-snapshot|db-container|candado|demo-seed-files)\.|scripts/lib/|docs/rbac/|\.github/|package\.json$|pnpm-lock\.yaml$)'
 PATRON_DOCUMENTO='\.md$'
 PATRON_LEIDO_AL_CORRER='^(scripts|\.github)/'
 CEROS=0000000000000000000000000000000000000000

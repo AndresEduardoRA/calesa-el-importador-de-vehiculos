@@ -125,7 +125,8 @@ jobs:
           fi
 
   # Una base limpia en el runner (`supabase start` aplica las migraciones y el seed de supabase/seed/): los tipos y la foto del
-  # catálogo tal como los generaría la CLI fijada, sin diff contra lo versionado, y las dos redes de permisos contra la base de verdad.
+  # catálogo tal como los generaría la CLI fijada, sin diff contra lo versionado, y las dos redes de permisos contra la base de verdad
+  # (rbac-smoke sobre el seed normal; verify:leaks sobre el demo, que necesita sus filas).
   base:
     name: Base · tipos, foto del catálogo, leaks y rbac
     needs: cambios
@@ -146,8 +147,14 @@ jobs:
         run: |
           pnpm gen:sql-snapshot
           git diff --exit-code -- test/sql-parity/schema-snapshot.json
-      - run: pnpm verify:leaks
       - run: bash scripts/rbac-smoke.sh --check
+      # verify:leaks lee filas del seed demo (leads, notas, asesores: es uno de los siete de `pnpm verify:demo`); sobre el seed normal
+      # cae «por falta de filas». La base del runner es desechable: se carga el demo como lo hace scripts/db-reset-demo.sh, al final.
+      - name: verify:leaks, sobre el seed demo
+        run: |
+          source scripts/demo-seed-files.sh
+          pnpm exec supabase db reset "${SQL_PATH_FLAGS[@]}"
+          pnpm verify:leaks
 
   # La app se compila una vez y los bloques bajan la misma, con el `.env` de prueba con el que se compiló (las NEXT_PUBLIC_* van
   # inlineadas). Un PR sin e2e que correr (`e2e_modo: ninguno`) no compila.

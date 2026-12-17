@@ -126,7 +126,8 @@ flujo`). Todo commit debe dejar `typecheck` + `lint` + `build` en **0
   check **«Listo · todo en verde»**, por la cola de integración y en squash.
   Corre el Nivel 1 (título del PR, lint, typecheck, `pnpm test` en 3 bloques),
   la base si se tocó (`scripts/ci-cambios.sh`: `gen:types` y
-  `gen:sql-snapshot` sin diff, `verify:leaks`, `rbac-smoke --check`) y el e2e
+  `gen:sql-snapshot` sin diff y `rbac-smoke --check` sobre el seed normal;
+  `verify:leaks` sobre el demo, que necesita sus filas) y el e2e
   sobre la build: los specs dirigidos a lo tocado (`scripts/e2e-dirigidos.mjs`)
   o la suite completa en 8 bloques si se toca algo compartido
   (`scripts/nivel.mjs`), siempre con `APIBARA_FIXTURE=1` y sin reintentos.
