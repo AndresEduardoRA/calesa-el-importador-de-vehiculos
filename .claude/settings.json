@@ -36,18 +36,44 @@
       "Read(.env.local)",
       "Read(.env.*.local)",
       "Read(.env.production)",
-      "Read(.env.development)"
+      "Read(.env.development)",
+      "Read(~/.config/orquestador/**)"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Monitor",
         "hooks": [
           {
             "type": "command",
             "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/bloquear-peligrosos.sh",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-archivo.sh",
+            "timeout": 30,
+            "statusMessage": "Linting el archivo…"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/verificar-al-terminar.sh",
+            "timeout": 120,
+            "statusMessage": "Verificando antes de terminar (mapa, typecheck y lo tocado)…"
           }
         ]
       }

@@ -37,6 +37,9 @@ CMD=$(printf '%s' "$ENTRADA" | jq -r '.tool_input.command // empty' 2>/dev/null)
 CWD=$(printf '%s' "$ENTRADA" | jq -r '.cwd // empty' 2>/dev/null)
 [ -z "$CMD" ] && exit 0
 [ -z "$CWD" ] && CWD="$PWD"
+# La herramienta (Bash o Monitor: el mismo hook, el mismo `command`) y si el Bash va en segundo plano (`bloquear-esperas.sh`).
+HERRAMIENTA=$(printf '%s' "$ENTRADA" | jq -r '.tool_name // empty' 2>/dev/null)
+SEGUNDO_PLANO=$(printf '%s' "$ENTRADA" | jq -r '.tool_input.run_in_background // false' 2>/dev/null)
 
 if [ "$(printf '%s' "$ENTRADA" | jq -r '.agent_type // empty' 2>/dev/null)" = revisor ]; then
   printf '%s' "$ENTRADA" | bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/solo-lectura.sh" || exit $?
@@ -46,6 +49,18 @@ bloquear() {
   printf '%s\n' "$1" >&2
   exit 2
 }
+
+# La clave de la app del orquestador y el token de GitHub (`bloquear-secretos.sh`), y las esperas que sondean (`bloquear-esperas.sh`;
+# por eso el hook corre sobre `Bash|Monitor`, settings.json). Vienen de calesa-app. Sin uno de los dos al lado, el hook no sabe qué
+# dejar pasar: bloquea todo.
+SECRETOS="$(dirname "${BASH_SOURCE[0]}")/bloquear-secretos.sh"
+# shellcheck source=bloquear-secretos.sh
+. "$SECRETOS" 2>/dev/null || bloquear "Falta $SECRETOS (las reglas de secretos del hook): sin él no corre nada."
+revisar_secretos
+ESPERAS="$(dirname "${BASH_SOURCE[0]}")/bloquear-esperas.sh"
+# shellcheck source=bloquear-esperas.sh
+. "$ESPERAS" 2>/dev/null || bloquear "Falta $ESPERAS (las reglas de esperas del hook): sin él no corre nada."
+revisar_esperas
 
 # --- Sobre el comando entero (lo de siempre) ---
 case "$CMD" in
@@ -376,6 +391,7 @@ revisar_segmento() {
     [[ "$t" =~ ^[0-9]*(\>\>?|\<). ]] && continue
     W+=("$t")
   done
+  revisar_secretos_del_segmento "${W[@]}"
   CON_CANDADO=0
   while :; do
     [ "${#W[@]}" -eq 0 ] && return 0
@@ -429,7 +445,7 @@ revisar_segmento() {
       bloquear "$cmd mata por nombre o patrón en TODOS los procesos de la máquina, no sólo los de este proyecto: aquí corren varios stacks Next.js/Supabase en paralelo y un pkill amplio ya mató el proceso equivocado (CLAUDE.md, «Stack y comandos»). Mata el PID exacto que capturaste al arrancarlo, o acota por puerto: lsof -ti:<PUERTO> | xargs kill, con el puerto de ESTE proyecto." ;;
     psql | pg_dump | pg_dumpall | pg_restore | curl | wget | http)
       case "$ARGS" in
-        *.supabase.co* | *.supabase.com* | *pooler.supabase*) bloquear "$cmd contra el proyecto remoto de Supabase: lo hace una persona." ;;
+        *.supabase.co* | *pooler.supabase*) bloquear "$cmd contra el proyecto remoto de Supabase: lo hace una persona." ;;
       esac ;;
     ncu)
       for t in "${A[@]}"; do

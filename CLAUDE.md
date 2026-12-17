@@ -6,9 +6,11 @@ propósito: los detalles de cada dominio están en el `README.md` de su feature
 
 ## Criterio de terminado
 
-Un trabajo no está terminado hasta que está **commiteado**. Dejarlo en el
-árbol de trabajo (aunque esté staged) no cuenta, sin importar si build/lint/
-typecheck están en verde.
+Un trabajo no está terminado hasta que su **PR quedó integrado en `main`**
+(por la cola de integración, con el CI en verde: `docs/FLUJO.md`). Dejarlo en
+el árbol de trabajo (aunque esté staged) no cuenta, y un commit en la rama sin
+PR integrado tampoco, sin importar si build/lint/typecheck están en verde.
+`main` no recibe commits directos.
 
 - Antes de reportar una tarea como hecha, correr `git status` y pegar o
   describir lo que devuelve. No alcanza con recordar que se corrió antes en
@@ -18,10 +20,15 @@ typecheck están en verde.
   comprobarlo. Fue precedente real: tres turnos seguidos se reportó como
   terminado un trabajo que seguía sin commitear.
 - Si el usuario no pidió explícitamente "no commitees" o "dejalo sin
-  commitear", el flujo por defecto termina en un commit siguiendo las
-  convenciones de este archivo (mensaje en español, formato
-  `tipo(scope): descripción`, atribución si corresponde) — no en dejarlo
-  como cambios sueltos para que el usuario lo comitee después.
+  commitear", el flujo por defecto termina en una rama con commits que siguen
+  las convenciones de este archivo (mensaje en español, formato
+  `tipo(scope): descripción`, atribución si corresponde) y su PR integrado
+  (skill `entregar`, `bash scripts/flujo/publicar.sh`) — no en dejarlo como
+  cambios sueltos para que el usuario lo comitee después.
+- **Producción (base, Vercel, secretos) es de la persona; una sesión no la lee
+  ni la escribe.** Una migración entra sólo si la spec la pide, y su PR lleva el
+  SQL para el SQL Editor, la consulta que confirma que se aplicó y cómo volver
+  atrás (`docs/FLUJO.md` › «Migraciones»).
 
 ## Stack y comandos
 

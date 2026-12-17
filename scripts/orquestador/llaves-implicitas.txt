@@ -1,0 +1,9 @@
+# Registros compartidos que ninguna llave por pantalla ve. Una línea por registro: <regex> <llave>.
+# La regex (grep -E, sin distinguir mayúsculas) se aplica al título, al objetivo y a las decisiones de la spec; la llave es la
+# última palabra de la línea (minúsculas, números y guiones). Si coincide, la tarea retiene esa llave como si la declarara en
+# `conflicto`. Una línea mal escrita se avisa y se salta.
+# ip: dos tareas que cambian la base no corren a la vez (el orden de las migraciones y el SQL que la persona pega en producción);
+# tampoco dos que cambian la semilla o los filtros que se recuerdan por página (useFilterMemory, sessionStorage).
+lleva migraci[oó]n|migraci[oó]n nueva base
+semilla|seed|sembrar semilla
+recuerda los filtros|useFilterMemory filtros-recordados

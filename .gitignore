@@ -60,3 +60,11 @@ e2e/.screenshots/
 
 # Los carriles: worktrees con su propio stack (scripts/worktree/preparar.sh)
 .claude/worktrees/
+
+# El orquestador de este proyecto (scripts/orquestador): su cola, su estado, sus worktrees y lo de esta máquina
+.orquestador/
+# Claude Code: el contador del hook Stop y su huella verde (verificar-al-terminar.sh, scripts/huella.sh)
+.claude/.intentos-stop
+.claude/.verificado-stop
+# El mapa lo genera scripts/mapa.sh: no se versiona (dos PR en paralelo lo cambiarían y chocarían)
+docs/MAPA.md
