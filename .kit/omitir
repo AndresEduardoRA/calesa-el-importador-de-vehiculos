@@ -1,0 +1,69 @@
+# Lo que cli-ip-crm no quiere del flujo del kit (scripts/kit/flujo.txt), con su motivo. Misma sintaxis que flujo.txt: una ruta o patrón
+# por línea. Lo que se lista aquí, `scripts/kit/actualizar.mjs` no lo trae ni lo mezcla. El flujo de ip sale del kit 004dc9f por
+# calesa-app (docs/FLUJO.md › «El flujo con el kit»).
+
+# Las reglas de calesa: describen src/modules (entities/infra/features), su capa de datos, sus migraciones con db:probar, su e2e y sus
+# contratos entre repos. ip se organiza en src/features (CLAUDE.md) y su única regla compartida con el kit es escala.md.
+.claude/rules/modulos.md
+.claude/rules/acciones.md
+.claude/rules/datos.md
+.claude/rules/ui.md
+.claude/rules/migraciones.md
+.claude/rules/e2e.md
+.claude/rules/contratos.md
+
+# Los contratos entre repos: ip es un solo repo y no publica ni consume contratos.
+scripts/contratos/**
+scripts/guardas/contratos-publicados.test.ts
+scripts/guardas/workflows-contratos.test.ts
+
+# El CI y sus acciones son de ip (I01): heredan los puertos, el demo de verify:leaks, la locale y los bloques del e2e de este repo. Lo
+# mismo las guardas que los vigilan y las piezas que eligen qué corre.
+.github/workflows/ci.yml
+.github/acciones/pila/action.yml
+.github/pull_request_template.md
+scripts/guardas/workflows.ts
+scripts/guardas/workflows.test.ts
+scripts/guardas/workflows-flujo.test.ts
+scripts/ci-cambios.sh
+scripts/ci-cambios.test.ts
+scripts/nivel.mjs
+scripts/nivel.test.ts
+scripts/e2e-dirigidos.mjs
+scripts/e2e-dirigidos.test.ts
+
+# lefthook de ip: commitlint con los scopes de src/features, sin mapa en el pre-commit ni db:probar en el pre-push. Por lo mismo, el
+# hook que revisa el mensaje antes del pre-commit no se trae: el commit-msg de lefthook ya lo juzga con las reglas de ip.
+lefthook.yml
+.claude/hooks/bloquear-mensaje.sh
+.claude/hooks/mensaje-del-commit.mjs
+scripts/guardas/bloquear-mensaje.casos.ts
+scripts/guardas/bloquear-mensaje.test.ts
+
+# El e2e de ip: specs dirigidos por scripts/e2e-dirigidos.mjs y sus rastros en e2e/reporters/failure-artifacts.ts; sin presupuestos,
+# reintentos anotados ni salida resumida de vitest.
+scripts/e2e-afectados.mjs
+scripts/e2e-afectados.test.ts
+scripts/e2e-afectados-piezas.test.ts
+scripts/e2e-afectados/*
+e2e/soporte/reporter-de-inestables.ts
+e2e/soporte/reporter-de-repeticiones.ts
+e2e/soporte/reporter-de-fallos.ts
+scripts/salida-de-test.ts
+scripts/salida-de-test.test.ts
+scripts/reporter-de-salida.ts
+vitest.config.mts
+
+# La guarda del orden de migraciones fija el sha de la base del kit; ip tiene tres aplastadas propias (docs/PENDIENTES.md).
+scripts/guardas/orden-de-migraciones.test.ts
+
+# Las piezas compartidas que ip ya adaptó: el manifiesto admite el nombre cli-ip-crm y el stack local sale de config.toml («ip»,
+# 54340–54349) con los carriles a/b/c.
+scripts/lib/stack-local.mjs
+scripts/lib/stack-local.test.mjs
+scripts/lib/temporal.mjs
+scripts/proyecto/manifiesto.mjs
+scripts/proyecto/manifiesto.test.mjs
+
+# La memoria mínima de ip es FLUJO, LECCIONES, PENDIENTES y MAPA (generado): sin el doc del kit.
+docs/KIT.md

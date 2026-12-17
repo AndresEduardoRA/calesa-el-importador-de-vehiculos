@@ -66,7 +66,7 @@ describe('.claude/settings.json › permisos', () => {
 describe('.claude/settings.json › hooks', () => {
   it('el PreToolUse de Bash es el hook del repo, que existe y se puede ejecutar', () => {
     const bash = (ajustes.hooks['PreToolUse'] ?? []).filter(
-      (g) => g.matcher === 'Bash',
+      (g) => g.matcher === 'Bash|Monitor',
     )
     const comandos = bash.flatMap((g) => g.hooks.map((h) => h.command))
     expect(comandos).toEqual([
@@ -84,13 +84,35 @@ describe('.claude/settings.json › hooks', () => {
   })
 
   // Sin avisos de escritorio (notify.sh): la persona pidió quitar el de «Claude terminó la tarea» (Stop) y el de «Claude necesita
-  // tu atención» (Notification) el 2026-12-17.
+  // tu atención» (Notification) el 2026-12-17. Al terminar sólo corre la verificación del orquestador (verificar-al-terminar.sh),
+  // que no avisa a nadie: le devuelve a la sesión lo que falta.
   it('no hay avisos de escritorio al terminar ni al pedir atención', () => {
-    for (const evento of ['Stop', 'Notification']) {
-      const comandos = (ajustes.hooks[evento] ?? []).flatMap((g) =>
+    const comandos = (evento: string) =>
+      (ajustes.hooks[evento] ?? []).flatMap((g) =>
         g.hooks.map((h) => h.command),
       )
-      expect(comandos, evento).toEqual([])
+    expect(comandos('Notification')).toEqual([])
+    expect(comandos('Stop')).toEqual([
+      '${CLAUDE_PROJECT_DIR}/.claude/hooks/verificar-al-terminar.sh',
+    ])
+    for (const evento of Object.keys(ajustes.hooks)) {
+      for (const c of comandos(evento)) {
+        expect(c, evento).not.toMatch(/notify|ntfy|notify-send/)
+      }
+    }
+  })
+
+  it('cada hook es un archivo del repo que se puede ejecutar', () => {
+    for (const evento of Object.keys(ajustes.hooks)) {
+      for (const c of (ajustes.hooks[evento] ?? []).flatMap((g) =>
+        g.hooks.map((h) => h.command),
+      )) {
+        const ruta = c.replace('${CLAUDE_PROJECT_DIR}/', '')
+        expect(
+          () => accessSync(join(RAIZ, ruta), constants.X_OK),
+          ruta,
+        ).not.toThrow()
+      }
     }
   })
 })
