@@ -217,23 +217,26 @@ test.describe('Catálogo dealer en el buscador', () => {
   test('lo que viaja al navegador es lo que la fila muestra: sin precio sugerido, dealer ni VIN', async ({
     page,
   }) => {
-    // Cada cuerpo se espera entero: leerlo es otro viaje al navegador, y con la máquina cargada (el CI) no entraba en una espera
-    // fija. Un cuerpo que no se puede leer hace fallar la prueba con su motivo, en vez de pasar por «no viajó nada».
-    const bodies: Promise<string>[] = []
-    page.on('response', (res) => {
-      if (
-        res.request().method() === 'POST' &&
-        'next-action' in res.request().headers()
-      ) {
-        bodies.push(res.text())
+    // El cuerpo de cada server action se lee del lado de Node (route.fetch) y se le entrega igual al navegador. Leerlo con
+    // response.text() pasa por el búfer de red de Chromium, que en el CI lo descarta («Network.getResponseBody: No data found»).
+    const bodies: string[] = []
+    await page.route('**/*', async (route) => {
+      const req = route.request()
+      if (req.method() !== 'POST' || !('next-action' in req.headers())) {
+        await route.fallback()
+        return
       }
+      const res = await route.fetch()
+      const body = await res.text()
+      bodies.push(body)
+      await route.fulfill({ response: res, body })
     })
     const input = await openSearch(page)
     await input.fill(TERM)
     await expect(dealerRows(page)).toHaveCount(5)
     expect(bodies.length).toBeGreaterThan(0)
 
-    const all = (await Promise.all(bodies)).join('\n')
+    const all = bodies.join('\n')
     expect(all).toContain(TARGET)
     for (const secret of [
       'VIN-NO-VIAJA',
