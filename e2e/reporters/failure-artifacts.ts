@@ -17,6 +17,7 @@ import type {
   TestCase,
   TestResult,
 } from '@playwright/test/reporter'
+import { CONTENEDOR_KONG } from '../fixtures/stack'
 
 /**
  * Deja los rastros de cada test que falla en `e2e-fallos/<corrida>/<test>/`, fuera de `test-results/`
@@ -38,7 +39,7 @@ import type {
  */
 const KEEP_RUNS = 10
 const ROOT = 'e2e-fallos'
-const KONG = process.env['E2E_KONG_CONTAINER'] ?? 'supabase_kong_ip'
+const KONG = CONTENEDOR_KONG
 const RUN_DIR = /^\d{8}-\d{6}$/
 const MAX_SERVER_LOG = 256 * 1024
 

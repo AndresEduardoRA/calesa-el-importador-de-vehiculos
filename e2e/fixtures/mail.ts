@@ -1,11 +1,13 @@
 import { expect, type APIRequestContext } from '@playwright/test'
 
+import { URL_MAILPIT } from './stack'
+
 /**
- * El correo de prueba del stack local (Mailpit, el contenedor `supabase_inbucket_ip`). Los puertos de este repo llevan
- * offset +20 (`supabase/config.toml`, `[local_smtp] port = 54344`): `http://127.0.0.1:54344`. Su API:
- * `/api/v1/search?query=to:<correo>` (más reciente primero) y `/api/v1/message/<id>`.
+ * El correo de prueba del stack local (Mailpit, el contenedor `supabase_inbucket_<proyecto>`): el de este árbol
+ * (`stackLocal()`), así que en la principal es `http://127.0.0.1:54344` (`supabase/config.toml`, `[local_smtp] port`)
+ * y en un carril, el suyo. Su API: `/api/v1/search?query=to:<correo>` (más reciente primero) y `/api/v1/message/<id>`.
  */
-const MAIL_URL = process.env['MAILPIT_URL'] ?? 'http://127.0.0.1:54344'
+const MAIL_URL = process.env['MAILPIT_URL'] ?? URL_MAILPIT
 
 interface MailSummary {
   ID: string

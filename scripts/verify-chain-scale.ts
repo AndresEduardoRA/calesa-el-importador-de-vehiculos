@@ -58,8 +58,9 @@
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { stackLocal } from './lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 /** Vehículos a fabricar. La fase más cargada del seed tiene 26 y el techo son
  *  208: hace falta pasarlo con holgura para que el control sea concluyente. */

@@ -8,26 +8,26 @@
   },
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "bash scripts/worktree/con-carril.sh next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "prepare": "husky",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && pnpm -s test:kit",
+    "test:kit": "node --test scripts/lib/*.test.mjs scripts/proyecto/*.test.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",
     "test:e2e:dev": "playwright test",
     "preinstall": "only-allow pnpm",
-    "gen:types": "supabase gen types typescript --db-url \"postgresql://postgres:postgres@127.0.0.1:54342/postgres\" --schema public > src/types/database.generated.ts.tmp && (echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.'; cat src/types/database.generated.ts.tmp) > src/types/database.generated.ts && rm -f src/types/database.generated.ts.tmp && prettier --write src/types/database.generated.ts",
+    "gen:types": "bash scripts/candado.sh gen:types -- sh -c 'supabase gen types typescript --db-url \"postgresql://postgres:postgres@127.0.0.1:${SUPABASE_DB_PORT:-54342}/postgres\" --schema public > src/types/database.generated.ts.tmp' && (echo '// AUTO-GENERADO por `pnpm gen:types` (supabase gen types). No editar a mano.'; cat src/types/database.generated.ts.tmp) > src/types/database.generated.ts && rm -f src/types/database.generated.ts.tmp && prettier --write src/types/database.generated.ts",
     "gen:sql-snapshot": "node_modules/.bin/jiti scripts/gen-sql-snapshot.ts && prettier --write test/sql-parity/schema-snapshot.json",
     "gen:map-geometry": "node_modules/.bin/jiti scripts/gen-map-geometry.ts",
     "gen:card-template-golden": "GEN_CARD_TEMPLATE_GOLDEN=1 vitest run src/features/cotizaciones/components/quote-card-template/card-template-golden.regen.test.ts && prettier --write src/features/cotizaciones/components/quote-card-template/card-template-golden.json",
     "verify:formulas": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-formula-parity.ts",
     "verify:card-templates": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-card-templates.ts",
-    "verify:demo": "./scripts/verify-demo.sh",
-    "db:reset:demo": "./scripts/db-reset-demo.sh",
+    "verify:demo": "bash scripts/worktree/solo-carril.sh verify:demo -- bash scripts/candado.sh verify:demo -- ./scripts/verify-demo.sh",
+    "db:reset:demo": "bash scripts/worktree/solo-carril.sh db:reset:demo -- bash scripts/candado.sh db:reset:demo -- ./scripts/db-reset-demo.sh",
     "verify:leaks": "./scripts/leak-guardrails-smoke.sh",
     "verify:chat-visibility": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-chat-event-visibility-parity.ts",
     "verify:appraisal-report": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-appraisal-report.ts",
@@ -35,16 +35,8 @@
     "verify:inbox": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-inbox-partition.ts",
     "verify:customs-tax": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-customs-tax.ts",
     "importar:precios-dealer": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/importar-precios-dealer.ts",
-    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts"
-  },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
-      "prettier --write",
-      "eslint --fix"
-    ],
-    "*.{json,css,md}": [
-      "prettier --write"
-    ]
+    "verify:document-tasks": "JITI_ALIAS='{\"@\":\"'$PWD'/src\"}' node_modules/.bin/jiti scripts/verify-document-tasks.ts",
+    "db:reset": "bash scripts/worktree/solo-carril.sh db:reset -- bash scripts/candado.sh db:reset -- supabase db reset"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",
@@ -80,6 +72,8 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@playwright/test": "1.62.1",
     "@tailwindcss/postcss": "^4.3.0",
     "@types/geojson": "^7946.0.16",
@@ -95,14 +89,14 @@
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
-    "husky": "^9.1.7",
     "jiti": "2.7.0",
     "jsdom": "^30.0.1",
-    "lint-staged": "^17.0.8",
+    "lefthook": "^2.3.3",
     "only-allow": "^1.2.2",
     "playwright": "^1.62.1",
     "postcss": "^8.5.15",
     "prettier": "^3.9.5",
+    "supabase": "2.109.1",
     "tailwindcss": "^4.3.0",
     "topojson-client": "^3.1.0",
     "topojson-server": "^3.0.1",
@@ -110,6 +104,7 @@
     "typescript": "^5",
     "us-atlas": "3.0.1",
     "vitest": "^4.1.11",
-    "world-atlas": "2.0.2"
+    "world-atlas": "2.0.2",
+    "yaml": "^2.9.1"
   }
 }

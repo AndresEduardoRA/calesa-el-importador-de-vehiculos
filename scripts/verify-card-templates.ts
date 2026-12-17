@@ -24,8 +24,9 @@ import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variable
 import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/dealer'
 import type { QuoteCardDefinition } from '@/features/share/quote-card-definition'
 import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
+import { stackLocal } from './lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 const CARD_VARIABLES_BY_SOURCE: Record<CardTemplateSource, readonly string[]> =
   {

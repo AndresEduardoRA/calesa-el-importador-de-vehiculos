@@ -241,8 +241,9 @@ import {
   chinaDocumentsProbeSql,
   parseChinaDocumentsProbe,
 } from './china-documents-probe'
+import { stackLocal } from '../../scripts/lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 // Regex de Postgres para la Red 2 de la papelera. `String.raw` porque en un
 // template literal común `\m` se come la barra.

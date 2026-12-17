@@ -23,22 +23,25 @@
 # supabase/seed-demo/ y sólo lo carga este script; `supabase db reset` a secas no
 # lo toca (no está en [db.seed].sql_paths de config.toml).
 #
-# Guardas: usa la CLI instalada (`supabase`), nunca `pnpm dlx supabase`
-# (CLAUDE.md, «Supabase local»), y no corre desde un worktree: el stack
-# `supabase_db_ip` es uno solo.
+# Guardas: usa la CLI fijada del repo, nunca `pnpm dlx supabase` (CLAUDE.md,
+# «Supabase local»), y corre sólo en un carril: la base de la principal es
+# de la persona y no se resetea.
 # =====================================================================
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-if [[ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ]]; then
-  echo "ERROR: verify:demo resetea la base local y el stack es uno solo; no se corre desde un worktree." >&2
-  exit 2
-fi
+# Sólo en un carril (su stack, su base): la base de la principal es de la persona y no se resetea (docs/DECISIONES.md, 2026-12-17).
+# shellcheck source=lib/carril.sh
+source "$REPO_ROOT/scripts/lib/carril.sh"
+exigir_carril "verify:demo"
 
-if ! command -v supabase >/dev/null 2>&1; then
-  echo "ERROR: falta la CLI de Supabase instalada (no usar 'pnpm dlx supabase')." >&2
+# La CLI fijada en package.json (2.109.1), nunca la global ni `pnpm dlx supabase`: otra versión deja a `anon` con privilegios que
+# las migraciones no pretenden (CLAUDE.md, «Supabase local»).
+supabase() { "$REPO_ROOT/node_modules/.bin/supabase" "$@"; }
+if [[ ! -x "$REPO_ROOT/node_modules/.bin/supabase" ]]; then
+  echo "ERROR: falta la CLI de Supabase del repo (node_modules/.bin/supabase): correr pnpm install." >&2
   exit 2
 fi
 
@@ -51,13 +54,13 @@ CHECKS=(leaks customs-tax chat-visibility document-tasks inbox chain-scale formu
 restore_prod_seed() {
   if [[ "${KEEP_DEMO:-}" == "1" ]]; then
     echo
-    echo "KEEP_DEMO=1: la base queda con el seed DEMO. Volver al de prod: supabase db reset"
+    echo "KEEP_DEMO=1: la base queda con el seed DEMO. Volver al de prod: pnpm db:reset"
     return
   fi
   echo
   echo "== volviendo al seed de prod (supabase db reset) =="
   if ! supabase db reset >/dev/null 2>&1; then
-    echo "ERROR: el reset final falló; la base puede seguir con el demo. Correr: supabase db reset" >&2
+    echo "ERROR: el reset final falló; la base puede seguir con el demo. Correr: pnpm db:reset" >&2
   fi
 }
 trap restore_prod_seed EXIT

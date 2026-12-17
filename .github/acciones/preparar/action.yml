@@ -1,0 +1,30 @@
+# Lo que todo job de ci.yml hace antes de trabajar: la locale es_ES.UTF-8, Node 24 (el de .nvmrc), pnpm (la versión de `packageManager`), el store de pnpm en
+# caché y `pnpm install`. Va después de `actions/checkout`, que es el que trae este archivo. Viene de calesa-app.
+name: preparar
+description: Node, pnpm con su caché y las dependencias
+runs:
+  using: composite
+  steps:
+    # ci.yml pide LANG=es_ES.UTF-8 (la máquina donde la suite pasa) y el runner no trae esa locale: glibc cae a ASCII y Chromium, al
+    # no poder escribir «·» en el nombre de una descarga, la llama «download» (compartir-dealer-pareja, «Las dos · 20 y 40 pies.png»).
+    - name: la locale es_ES.UTF-8
+      shell: bash
+      run: |
+        sudo locale-gen es_ES.UTF-8 >/dev/null
+        LC_ALL=es_ES.UTF-8 locale charmap | grep -qx UTF-8 || { echo "::error::la locale es_ES.UTF-8 no quedó disponible"; exit 1; }
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+    - name: pnpm (la versión de packageManager)
+      shell: bash
+      run: |
+        npm install -g "$(node -p 'require("./package.json").packageManager')"
+        echo "store=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.store }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+    - name: dependencias
+      shell: bash
+      run: pnpm install --frozen-lockfile

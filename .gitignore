@@ -31,7 +31,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files (can opt-in for committing if needed). Cubre también `.env.carril`, que escribe scripts/worktree/preparar.sh.
 .env*
 
 # vercel
@@ -57,3 +57,6 @@ e2e/.screenshots/
 # ensayo de despliegue (docs/despliegue-repuestos.md §2A): volcados de producción, con datos de clientes
 /ensayo-ip/
 /volcado/
+
+# Los carriles: worktrees con su propio stack (scripts/worktree/preparar.sh)
+.claude/worktrees/

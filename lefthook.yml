@@ -1,0 +1,21 @@
+# Los ganchos de git (reemplaza a husky y lint-staged; docs/DECISIONES.md, 2026-12-17). Lo mismo que hacían, en el mismo orden, más
+# commitlint en el mensaje. Secuencial a propósito: prettier y eslint escriben los mismos archivos y en paralelo se pisarían.
+pre-commit:
+  piped: true
+  jobs:
+    - name: format
+      glob: '*.{js,jsx,ts,tsx,mjs,mts,json,css,md}'
+      run: pnpm exec prettier --write {staged_files}
+      stage_fixed: true
+    - name: lint
+      glob: '*.{js,jsx,ts,tsx,mjs,mts}'
+      # --no-warn-ignored: en stage puede haber archivos que eslint ignora a propósito (los tipos generados).
+      run: pnpm exec eslint --fix --max-warnings 0 --no-warn-ignored {staged_files}
+      stage_fixed: true
+    - name: typecheck
+      run: pnpm typecheck
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}

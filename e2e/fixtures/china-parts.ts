@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { CONTENEDOR_DB } from './stack'
 
 /**
  * Fixtures de C6 (`docs/flujos-por-origen.md` §3, §12): China y Repuestos. Archivo propio —no
@@ -7,7 +8,7 @@ import { execFileSync } from 'node:child_process'
  *
  * Todo lo que crea lleva el prefijo `E2E C6` (o `E2E-C6-` en el contenedor) y se borra por él.
  */
-const CONTAINER = process.env['DB_CONTAINER'] ?? 'supabase_db_ip'
+const CONTAINER = CONTENEDOR_DB
 
 function psql(sql: string): string {
   return execFileSync(

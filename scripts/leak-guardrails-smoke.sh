@@ -32,7 +32,10 @@ SQL_FILE="$REPO_ROOT/scripts/leak-guardrails-smoke.sql"
 # offset +20 (supabase/config.toml, project_id = "ip") porque la maquina
 # comparte con otro stack local. Con 54322 apuntaba al proyecto vecino; solo
 # no se notaba porque sin `psql` en el PATH cae al `docker exec` de abajo.
-DB_URL="${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:54342/postgres}"
+# En un carril, el puerto de SU base (`.env.carril`, que exporta scripts/lib/carril.sh); en la principal, el 54342 de config.toml.
+# shellcheck source=lib/carril.sh
+source "$REPO_ROOT/scripts/lib/carril.sh"
+DB_URL="${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:${SUPABASE_DB_PORT:-54342}/postgres}"
 
 case "$DB_URL" in
   *@127.0.0.1:*|*@localhost:*|*@0.0.0.0:*) ;;

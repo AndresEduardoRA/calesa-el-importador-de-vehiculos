@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Page } from '@playwright/test'
 import { loginAs } from './fixtures/login'
+import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
  * Regresión del 2026-10-12 (`docs/DECISIONES.md`): un admin con 628 leads y «solo los míos»
@@ -39,7 +40,7 @@ function psql(sql: string): string {
     [
       'exec',
       '-i',
-      process.env['DB_CONTAINER'] ?? 'supabase_db_ip',
+      CONTENEDOR_DB,
       'psql',
       '-U',
       'postgres',
