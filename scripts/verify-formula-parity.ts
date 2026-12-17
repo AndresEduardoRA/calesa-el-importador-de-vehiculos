@@ -46,8 +46,9 @@ import {
   type QuoteRates,
 } from '@/features/configuracion/lib/quote-formula'
 import type { QuoteSettingKey } from '@/features/configuracion/lib/quote-settings'
+import { stackLocal } from './lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 type Row = Record<string, unknown>
 

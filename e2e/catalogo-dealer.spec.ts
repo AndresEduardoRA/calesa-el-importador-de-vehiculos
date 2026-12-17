@@ -18,6 +18,7 @@ import {
   seedDealerVehicles,
 } from './fixtures/db'
 import { loginAs } from './fixtures/login'
+import { URL_API } from './fixtures/stack'
 
 /**
  * El catálogo dealer en `/vehiculos?origen=dealer` (docs/catalogo-dealer.md §6, §7, §8 y §11 D2).
@@ -1058,7 +1059,7 @@ test('la lista pide una sola vez a Supabase y la respuesta de 12 fichas pesa men
     })
     seedDealerImage(
       id,
-      `http://127.0.0.1:54341/storage/v1/object/public/dealer/${'ab'.repeat(32)}${i}.webp`,
+      `${URL_API}/storage/v1/object/public/dealer/${'ab'.repeat(32)}${i}.webp`,
     )
   }
 

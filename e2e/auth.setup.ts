@@ -1,6 +1,7 @@
 import { test as setup, expect } from '@playwright/test'
 
 import { stashSeedConfig } from './fixtures/db'
+import { CONTENEDOR_DB, URL_API } from './fixtures/stack'
 
 /**
  * Login real (vía UI, no por API) como owner del seed local, una sola vez,
@@ -22,6 +23,17 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(SUPABASE_URL)) {
   throw new Error(
     `NEXT_PUBLIC_SUPABASE_URL ("${SUPABASE_URL}") no apunta al stack local (127.0.0.1/localhost). ` +
       'Este setup usa la password fija del seed local y nunca debe correr contra otra cosa.',
+  )
+}
+// Y es el stack de ESTE árbol: las fixtures escriben por `psql` en el contenedor de `stackLocal()`
+// (e2e/fixtures/stack.ts). Una app sobre la API de un stack y unas fixtures sobre la base de otro
+// (un carril con el `.env` de la principal, o al revés) escribirían en una base que no es la que
+// se prueba: la de la persona, en el peor caso.
+const puertoDeLaApp = new URL(SUPABASE_URL).port
+if (puertoDeLaApp !== new URL(URL_API).port) {
+  throw new Error(
+    `NEXT_PUBLIC_SUPABASE_URL ("${SUPABASE_URL}") no es la API del stack de este árbol (${URL_API}, ` +
+      `contenedor ${CONTENEDOR_DB}). En un carril, el .env lo escribe scripts/worktree/preparar.sh.`,
   )
 }
 

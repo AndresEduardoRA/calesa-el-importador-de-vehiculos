@@ -9,7 +9,15 @@ export default defineConfig({
     // fixtures que no entiende.
     // `scripts/diagnosticos/` guarda specs de Playwright de un diagnóstico
     // (se copian a `e2e/` para correrlos): por lo mismo, vitest no los toca.
-    exclude: [...configDefaults.exclude, 'e2e/**', 'scripts/diagnosticos/**'],
+    // `*.test.mjs` son del kit y corren con `node --test` (`pnpm test:kit`); `.claude/worktrees/` son los carriles: cada uno
+    // corre sus propias pruebas.
+    exclude: [
+      ...configDefaults.exclude,
+      'e2e/**',
+      'scripts/diagnosticos/**',
+      '**/*.test.mjs',
+      '.claude/worktrees/**',
+    ],
   },
   resolve: {
     alias: {

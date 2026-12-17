@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // `pnpm test:e2e [specs…]`: compila la app en `.next-e2e` y corre Playwright
-// sobre su propio `next start` (`E2E_PROD=1`, ver `playwright.config.ts`).
+// sobre su propio `next start` (`E2E_PROD=1`, ver `playwright.config.ts`), con el
+// candado de la base (`scripts/candado.sh`).
 //
 // Por qué existe: pnpm agrega los argumentos al final de la línea del script,
 // así que `pnpm test:e2e -- e2e/x.spec.ts` llega a Playwright como
@@ -38,4 +39,19 @@ if (buildStatus !== 0) {
   process.exit(buildStatus)
 }
 
-process.exit(run(bin('playwright'), ['test', ...playwrightArgs], { E2E_PROD: '1' }))
+// Playwright corre con el candado de la base de ESTE stack (scripts/candado.sh): en un carril exporta su `.env.carril` (puertos y
+// project_id) y dos sesiones no corren el e2e sobre la misma base a la vez.
+process.exit(
+  run(
+    'bash',
+    [
+      path.join(root, 'scripts', 'candado.sh'),
+      'test:e2e',
+      '--',
+      bin('playwright'),
+      'test',
+      ...playwrightArgs,
+    ],
+    { E2E_PROD: '1' },
+  ),
+)

@@ -50,6 +50,7 @@ describe('playwright.config.ts', () => {
       { CI: undefined, E2E_PROD: '1' },
       { CI: undefined, E2E_PROD: undefined },
       { CI: '1', E2E_PROD: undefined },
+      { CI: '1', E2E_PROD: '1' },
     ]
     for (const mode of modes) {
       vi.resetModules()
@@ -69,6 +70,12 @@ describe('playwright.config.ts', () => {
         /node scripts\/e2e-server\.mjs (start|dev) -p \d+$/,
       )
       expect(webServer?.command).not.toMatch(/pnpm exec next/)
+      // En el CI la build viene del job e2e-build: con E2E_PROD no se vuelve a compilar.
+      if (mode.E2E_PROD) {
+        expect(webServer?.command).not.toMatch(/pnpm build/)
+      }
+      // Sin reintentos en ningún modo: un test que pasa al segundo intento esconde lo que lo hizo caer.
+      expect(config.retries).toBe(0)
       // Sigue sin adoptar un servidor ajeno: con el puerto ocupado, Playwright aborta.
       expect(webServer?.reuseExistingServer).toBe(false)
 

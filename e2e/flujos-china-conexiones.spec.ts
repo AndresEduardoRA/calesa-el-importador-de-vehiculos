@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Page } from '@playwright/test'
 import { restoreUsaWaitsOnParts, setAsideUsaWaitsOnParts } from './fixtures/db'
+import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
  * Verificación en vivo de C6 en `/configuracion/flujos` (`docs/flujos-por-origen.md` §3.2, §3.5,
@@ -22,7 +23,7 @@ import { restoreUsaWaitsOnParts, setAsideUsaWaitsOnParts } from './fixtures/db'
  * `storageState` por defecto.
  */
 
-const CONTAINER = process.env['DB_CONTAINER'] ?? 'supabase_db_ip'
+const CONTAINER = CONTENEDOR_DB
 const PREFIX = 'E2E C6 Con'
 
 function psql(sql: string): string {

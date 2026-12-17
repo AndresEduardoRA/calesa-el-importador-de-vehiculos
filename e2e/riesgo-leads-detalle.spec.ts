@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { loginAs } from './fixtures/login'
+import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
  * Regresión del commit perdido tras una action (vercel/next.js#98303, `docs/DECISIONES.md`
@@ -26,7 +27,7 @@ function psql(sql: string): string {
     [
       'exec',
       '-i',
-      process.env['DB_CONTAINER'] ?? 'supabase_db_ip',
+      CONTENEDOR_DB,
       'psql',
       '-U',
       'postgres',

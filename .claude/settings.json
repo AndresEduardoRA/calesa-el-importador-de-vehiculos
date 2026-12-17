@@ -1,4 +1,44 @@
 {
+  "permissions": {
+    "deny": [
+      "Bash(git commit --no-verify*)",
+      "Bash(git commit -n *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .*)",
+      "Bash(git branch -D*)",
+      "Bash(gh workflow run*)",
+      "Bash(vercel*)",
+      "Bash(npx vercel*)",
+      "Bash(pnpm dlx vercel*)",
+      "Bash(supabase db push*)",
+      "Bash(npx supabase db push*)",
+      "Bash(pnpm exec supabase db push*)",
+      "Bash(supabase link*)",
+      "Bash(npx supabase link*)",
+      "Bash(pnpm exec supabase link*)",
+      "Bash(supabase secrets*)",
+      "Bash(npx supabase secrets*)",
+      "Bash(pnpm exec supabase secrets*)",
+      "Bash(supabase migration repair*)",
+      "Bash(npx supabase migration repair*)",
+      "Bash(pnpm exec supabase migration repair*)",
+      "Bash(pkill*)",
+      "Bash(killall*)",
+      "Bash(pnpm add*)",
+      "Bash(npx next upgrade*)",
+      "Bash(pnpm next upgrade*)",
+      "Bash(pnpm exec next upgrade*)",
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.*.local)",
+      "Read(.env.production)",
+      "Read(.env.development)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -6,11 +46,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.command // empty' | { read -r cmd; if printf '%s' \"$cmd\" | grep -Eq '(^|[[:space:];&|])(pkill|killall)([[:space:]]|$)'; then jq -n '{hookSpecificOutput:{hookEventName:\"PreToolUse\",permissionDecision:\"deny\",permissionDecisionReason:\"pkill/killall matan por nombre o patron en TODOS los procesos de la maquina, no solo los de este proyecto -- esta maquina corre varios stacks Next.js/Supabase en paralelo (este repo ip y el proyecto coramo) y un pkill amplio ya mato el proceso equivocado una vez (ver CLAUDE.md, seccion Stack y comandos). Mata el PID exacto que capturaste al arrancar el proceso (por ejemplo: next dev & echo $! -- despues kill <pid>), o acota por puerto: lsof -ti:<PUERTO> | xargs kill, con el puerto de ESTE proyecto.\"}}'; fi; }"
-          },
-          {
-            "type": "command",
-            "command": "jq -r '.tool_input.command // empty' | { read -r cmd; if printf '%s' \"$cmd\" | grep -Eq '(^|[[:space:];&|])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+clean([[:space:]]|$)'; then jq -n '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"git clean borra sin pasar por el historial todo lo no trackeado del alcance que le des -- ya paso en esta sesion: un git clean -fd se llevo docs/rediseno/uploads/ (13 capturas referenciadas en plantillas-tarjeta-plan.md) y no es recuperable, ni corriendo -n (dry run) primero, porque el siguiente comando puede ser el real sin ese flag. Para guardar lo no trackeado antes de inspeccionar algo, usa git stash -u; para mirar otro commit sin tocar el working tree no trackeado, usa git checkout <sha>.\"}}'; elif printf '%s' \"$cmd\" | grep -Eq '(^|[[:space:];&|])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+reset([[:space:]]+[^[:space:]]+)*[[:space:]]+--hard([[:space:]]|$)'; then jq -n '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"git reset --hard descarta sin posibilidad de deshacer cualquier cambio trackeado no commiteado (staged o no). Para guardar antes de un checkout exploratorio, usa git stash -u; para pasar a otro commit sin descartar nada, usa git checkout <sha>.\"}}'; fi; }"
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/bloquear-peligrosos.sh",
+            "timeout": 5
           }
         ]
       }

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
  * Verificación en vivo de D1 (`docs/flujos-por-origen.md` §12): la demora en China.
@@ -21,7 +22,7 @@ import { expect, test } from '@playwright/test'
  * (`test/sql-parity/china-stale-probe.ts`) con actores reales; acá se ve de punta a punta con el dueño.
  */
 
-const CONTAINER = process.env['DB_CONTAINER'] ?? 'supabase_db_ip'
+const CONTAINER = CONTENEDOR_DB
 const PREFIX = 'E2E D1'
 
 function psql(sql: string): string {

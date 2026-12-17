@@ -15,6 +15,8 @@ export default defineConfig([
     'coverage/**',
     'dist/**',
     'docs/**',
+    // Los carriles (worktrees de .claude/worktrees): cada uno se revisa en el suyo.
+    '.claude/worktrees/**',
   ]),
 
   {

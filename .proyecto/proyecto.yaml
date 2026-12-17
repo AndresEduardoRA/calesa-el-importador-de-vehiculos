@@ -1,0 +1,24 @@
+# Copia del manifiesto del proyecto ip (esquema proyecto/v1): el repo sólo lee ésta, nunca la carpeta de un hermano. La lee
+# scripts/proyecto/manifiesto.mjs (y, por ella, scripts/lib/stack-local.mjs: el nombre de los carriles y sus puertos).
+# Reglas: _herramientas/kit/docs/semillas/proyecto.plantilla.yaml. El nombre del repo es el de GitHub (cli-ip-crm) y no ip-crm: el repo
+# no se renombra, y la copia de ip de manifiesto.mjs lo admite. El validador del kit (validar_semilla.py --manifiesto) aún lo rechaza.
+esquema: proyecto/v1
+proyecto: ip
+nombre: El Importador de Vehículos
+semilla: null # nació antes de las semillas
+
+repos:
+  - rol: crm
+    nombre: cli-ip-crm
+    github: imandresalpiri/cli-ip-crm
+    etapa: mantenimiento
+    semilla: null # nació antes de las semillas
+    puertos:
+      # Los de supabase/config.toml (project_id «ip»: la base local de la persona, 54340 a 54349), que no se mueven. La app va en
+      # 3020 y no en 3000 sólo para los carriles: con 3000, los de ip y los de calesa pedirían los mismos (3100, 3200, 3300). La
+      # principal sigue en 3000 (pnpm dev) y 3210 (e2e). El inspector de edge (8093) y los de smtp, pop3 y pooler salen de config.toml.
+      heredado: { api: 54341, base: 54342, app: 3020 }
+    provee: []
+    consume: []
+
+contratos: [] # un solo repo: no comparte nada en ejecución con otro

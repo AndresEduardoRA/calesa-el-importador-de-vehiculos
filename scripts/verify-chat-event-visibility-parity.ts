@@ -71,8 +71,9 @@
 
 import { execFileSync } from 'node:child_process'
 import { resolveChatEventVisibility } from '@/features/chat/lib/event-visibility'
+import { stackLocal } from './lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 // Ids fijos de supabase/seed/09_chat.sql — el sujeto bajo prueba, no
 // membresía (esa se deriva de la base, ver el script más abajo).

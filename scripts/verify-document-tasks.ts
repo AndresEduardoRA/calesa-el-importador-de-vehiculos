@@ -45,8 +45,9 @@ import {
   emptyDocumentTaskCounts,
   type DocumentTaskBucket,
 } from '@/features/logistica/lib/document-task-buckets'
+import { stackLocal } from './lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 /** Vehículos a fabricar para el control de escala. El techo son ~208 uuids. */
 const N_IN_ONE_PHASE = 1500

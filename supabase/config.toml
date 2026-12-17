@@ -37,7 +37,9 @@ enable_signup = false
 site_url = "http://localhost:3000"
 # URLs EXACTAS a las que GoTrue puede redirigir. Si `redirectTo` de una invitación o de una recuperación no está acá, GoTrue cae
 # a `site_url` y el enlace llega a `/?token_hash=…` (`src/app/page.tsx` lo reenvía a /auth/invitacion o /auth/restablecer).
-# 3000 = `pnpm dev`; 3210 = la suite e2e.
+# 3000 = `pnpm dev`; 3210 = la suite e2e. Después, los carriles a, b y c (scripts/worktree/preparar.sh): su app (3120, 3220,
+# 3320) y su e2e (3330, 3430, 3530); el site_url de cada carril lo pone SUPABASE_AUTH_SITE_URL. Sólo para el stack local: este
+# archivo no se aplica en producción. Lo vigila scripts/guardas/redirecciones-de-carriles.test.ts.
 additional_redirect_urls = [
   "http://localhost:3000/auth/invitacion",
   "http://127.0.0.1:3000/auth/invitacion",
@@ -51,6 +53,42 @@ additional_redirect_urls = [
   "http://127.0.0.1:3000/auth/callback",
   "http://localhost:3210/auth/callback",
   "http://127.0.0.1:3210/auth/callback",
+  "http://localhost:3120/auth/invitacion",
+  "http://127.0.0.1:3120/auth/invitacion",
+  "http://localhost:3120/auth/restablecer",
+  "http://127.0.0.1:3120/auth/restablecer",
+  "http://localhost:3120/auth/callback",
+  "http://127.0.0.1:3120/auth/callback",
+  "http://localhost:3330/auth/invitacion",
+  "http://127.0.0.1:3330/auth/invitacion",
+  "http://localhost:3330/auth/restablecer",
+  "http://127.0.0.1:3330/auth/restablecer",
+  "http://localhost:3330/auth/callback",
+  "http://127.0.0.1:3330/auth/callback",
+  "http://localhost:3220/auth/invitacion",
+  "http://127.0.0.1:3220/auth/invitacion",
+  "http://localhost:3220/auth/restablecer",
+  "http://127.0.0.1:3220/auth/restablecer",
+  "http://localhost:3220/auth/callback",
+  "http://127.0.0.1:3220/auth/callback",
+  "http://localhost:3430/auth/invitacion",
+  "http://127.0.0.1:3430/auth/invitacion",
+  "http://localhost:3430/auth/restablecer",
+  "http://127.0.0.1:3430/auth/restablecer",
+  "http://localhost:3430/auth/callback",
+  "http://127.0.0.1:3430/auth/callback",
+  "http://localhost:3320/auth/invitacion",
+  "http://127.0.0.1:3320/auth/invitacion",
+  "http://localhost:3320/auth/restablecer",
+  "http://127.0.0.1:3320/auth/restablecer",
+  "http://localhost:3320/auth/callback",
+  "http://127.0.0.1:3320/auth/callback",
+  "http://localhost:3530/auth/invitacion",
+  "http://127.0.0.1:3530/auth/invitacion",
+  "http://localhost:3530/auth/restablecer",
+  "http://127.0.0.1:3530/auth/restablecer",
+  "http://localhost:3530/auth/callback",
+  "http://127.0.0.1:3530/auth/callback",
 ]
 # Reglas de contraseña al fijarla: las espeja `features/auth/lib/password-rules.ts` (y el test de configuración).
 minimum_password_length = 8

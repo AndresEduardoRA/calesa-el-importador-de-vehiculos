@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildSnapshot } from './build-snapshot'
 import { loadSnapshot, snapshotFreshnessProblem } from './catalog'
+import { stackLocal } from '../../scripts/lib/stack-local.mjs'
 
 /**
  * El guard del snapshot que leen los cuatro… cinco tests de `sql-parity`.
@@ -21,7 +22,7 @@ import { loadSnapshot, snapshotFreshnessProblem } from './catalog'
  *      SKIPPED y se ve en la salida; lo que nunca se skipea es la capa 1.
  */
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 
 function dbReachable(): boolean {
   try {

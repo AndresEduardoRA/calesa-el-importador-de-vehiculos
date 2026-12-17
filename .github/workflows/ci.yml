@@ -1,0 +1,261 @@
+name: ci
+
+# El CI de ip-crm (docs/DECISIONES.md, 2026-12-17). Viene de calesa-app (por el kit), recortado a lo que ip usa. Las reglas de este
+# archivo las prueba scripts/guardas/workflows.test.ts. Un PR corre el Nivel 1 (lint, tipos, título, pruebas en tres partes), la base
+# si toca supabase/, src/types o test/sql-parity, y el e2e: los specs dirigidos a lo tocado o la suite completa en 8 bloques si toca algo
+# compartido (scripts/e2e-dirigidos.mjs). El job `listo` resume a todos: es el único check que main exige, y con él en verde el PR entra
+# a la cola de integración, que corre esto otra vez sobre el commit combinado con main (`merge_group`, con `HEAD^1` como base) y lo
+# integra con squash.
+#
+# Sin secretos del repo: nada de `secrets.*`. La base es la pila local del runner (la CLI fijada, `pnpm exec supabase`), y el `.env`
+# lo escribe scripts/lib/env-de-prueba.mjs por lista blanca, con valores de prueba. El scrape de apibara corre siempre con respuestas
+# grabadas (APIBARA_FIXTURE=1 y E2E_PROD=1).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # La cola de integración: el grupo es main, los PR de delante y este, cada uno en un commit (squash).
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un push nuevo a la misma rama (o al mismo PR) cancela la corrida anterior. Un dispatch tiene su propio grupo, con run_id, y nunca se
+# cancela. Un grupo de la cola de integración tiene su propia ref (`gh-readonly-queue/main/pr-<n>-<sha>`): su grupo es único.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && format('ci-manual-{0}-{1}', github.ref, github.run_id) || format('ci-{0}', github.head_ref || github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
+
+# Acciones de terceros admitidas, una por línea con su motivo (`# accion-de-terceros: <dueño/repo> — <motivo>`).
+# Hoy ninguna: sólo acciones de GitHub (`actions/*`), fijadas por SHA, y las locales de `./.github/acciones/`.
+
+env:
+  # La API de la pila local (supabase/config.toml, [api] port) y su clave anon: la fija de la CLI local (pública por diseño; no es
+  # la de un proyecto). La build del e2e la inlinea y cada bloque comprueba que su `supabase status` da la misma
+  # (env-de-prueba.mjs --misma-build): si la CLI la cambia, el bloque falla diciéndolo.
+  URL_API_LOCAL: http://127.0.0.1:54341
+  CLAVE_ANON_LOCAL: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+  NEXT_TELEMETRY_DISABLED: '1'
+  # Como la máquina donde la suite pasa: la hora de La Paz y el español (las fechas y los formatos que miran los specs).
+  TZ: America/La_Paz
+  LANG: es_ES.UTF-8
+
+jobs:
+  nivel-1:
+    name: Nivel 1 · título, lint, tipos y test:kit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: ./.github/acciones/preparar
+      # El PR se integra con squash: su título es el mensaje del commit que queda en main.
+      - name: el título del PR es un commit convencional
+        if: github.event_name == 'pull_request'
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITULO" | pnpm exec commitlint
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # Las pruebas de `node --test` (`pnpm test` las corre después de vitest; vitest va en «pruebas», en 3 partes).
+      - run: pnpm test:kit
+
+  # vitest en 3 partes (`--shard`), cada una en su runner. Va con `pnpm exec vitest run` y no con `pnpm test --shard`, que le pasaría
+  # la bandera también a `test:kit`.
+  pruebas:
+    name: Nivel 1 · tests, parte ${{ matrix.parte }} de 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/acciones/preparar
+      - run: pnpm exec vitest run --shard=${{ matrix.parte }}/3
+
+  # Decide si corren la base y el e2e (scripts/ci-cambios.sh) y qué e2e corre un PR: el completo en 8 bloques, los dirigidos en 1 a 4,
+  # o ninguno (scripts/e2e-dirigidos.mjs). Fuera de un PR o de la cola, el completo.
+  cambios:
+    name: Cambios · ¿base y e2e?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.filtro.outputs.base }}
+      e2e: ${{ steps.filtro.outputs.e2e }}
+      e2e_modo: ${{ steps.e2e.outputs.e2e_modo }}
+      e2e_specs: ${{ steps.e2e.outputs.e2e_specs }}
+      e2e_bloques: ${{ steps.e2e.outputs.e2e_bloques }}
+      e2e_de: ${{ steps.e2e.outputs.e2e_de }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # El diff necesita `before` (push) y la base del PR: con un clon superficial no están y todo corre.
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - id: filtro
+        env:
+          EVENTO: ${{ github.event_name }}
+          ANTES: ${{ github.event.before }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci-cambios.sh >> "$GITHUB_OUTPUT"
+      - id: e2e
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENTO" = pull_request ] || [ "$EVENTO" = merge_group ]; then
+            # En la cola de integración, lo que trae el PR es HEAD^1...HEAD (el grupo integra con squash): lo mismo que pidió el PR.
+            desde=$BASE_PR
+            if [ "$EVENTO" = merge_group ] && ! desde=$(git rev-parse -q --verify 'HEAD^1'); then
+              echo "::error::el commit del grupo no tiene padre: ¿la cola integra con squash?"
+              git log --oneline -3
+              exit 1
+            fi
+            node scripts/e2e-dirigidos.mjs --rango "$desde...HEAD" --github >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' e2e_modo=completo e2e_specs= 'e2e_bloques=[1,2,3,4,5,6,7,8]' e2e_de=8 >> "$GITHUB_OUTPUT"
+          fi
+
+  # Una base limpia en el runner (`supabase start` aplica las migraciones y el seed de supabase/seed/): los tipos y la foto del
+  # catálogo tal como los generaría la CLI fijada, sin diff contra lo versionado, y las dos redes de permisos contra la base de verdad.
+  base:
+    name: Base · tipos, foto del catálogo, leaks y rbac
+    needs: cambios
+    if: needs.cambios.outputs.base == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/acciones/preparar
+      - uses: ./.github/acciones/pila
+        with:
+          sin: studio,imgproxy,edge-runtime,logflare,vector
+      - name: gen:types sin diff
+        run: |
+          pnpm gen:types
+          git diff --exit-code -- src/types/database.generated.ts
+      - name: gen:sql-snapshot sin diff
+        run: |
+          pnpm gen:sql-snapshot
+          git diff --exit-code -- test/sql-parity/schema-snapshot.json
+      - run: pnpm verify:leaks
+      - run: bash scripts/rbac-smoke.sh --check
+
+  # La app se compila una vez y los bloques bajan la misma, con el `.env` de prueba con el que se compiló (las NEXT_PUBLIC_* van
+  # inlineadas). Un PR sin e2e que correr (`e2e_modo: ninguno`) no compila.
+  e2e-build:
+    name: e2e · compilar la app
+    needs: cambios
+    if: needs.cambios.outputs.e2e == 'true' && needs.cambios.outputs.e2e_modo != 'ninguno'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/acciones/preparar
+      - name: el .env de prueba, sin pila todavía (la URL y la clave anon fijas de la pila local)
+        run: node scripts/lib/env-de-prueba.mjs --sin-estado
+      - name: next build en .next-e2e
+        env:
+          NEXT_DIST_DIR: .next-e2e
+        run: pnpm exec next build
+      - name: empaquetar la build (sin su caché) y su .env
+        run: tar --exclude=.next-e2e/cache -czf "$RUNNER_TEMP/next-e2e.tgz" .next-e2e .env
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-e2e
+          path: ${{ runner.temp }}/next-e2e.tgz
+          retention-days: 1
+          if-no-files-found: error
+
+  # Cada bloque tiene su runner y su pila de Supabase: una base por bloque, `workers: 1` (playwright.config.ts) y sin reintentos. La
+  # causa de un fallo va a los artefactos (e2e-fallos/, test-results/ y el reporte).
+  e2e:
+    name: e2e · bloque ${{ matrix.bloque }} de ${{ needs.cambios.outputs.e2e_de }}
+    needs: [cambios, e2e-build]
+    if: needs.cambios.outputs.e2e == 'true' && needs.cambios.outputs.e2e_modo != 'ninguno'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8 bloques para el completo; los dirigidos de un PR, uno cada 20 specs y hasta 4 (scripts/e2e-dirigidos.mjs).
+        bloque: ${{ fromJSON(needs.cambios.outputs.e2e_bloques || '[1,2,3,4,5,6,7,8]') }}
+    env:
+      # Vacío: el completo. Si no, los specs dirigidos, separados por espacios.
+      ESPECS: ${{ needs.cambios.outputs.e2e_specs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/acciones/preparar
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # `--with-deps` llama a apt; si el espejo no responde, el navegador solo (la imagen ya trae las bibliotecas).
+      - name: chromium y lo que pide del sistema
+        run: |
+          timeout --kill-after=10 240 pnpm exec playwright install --with-deps chromium \
+            || { echo "::warning::apt no respondió: chromium sin --with-deps"; pnpm exec playwright install chromium; }
+      - uses: ./.github/acciones/pila
+        with:
+          sin: studio,imgproxy,edge-runtime,logflare,vector
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: next-e2e
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/next-e2e.tgz"
+      # Lo de Supabase sale de la pila del bloque; los valores de prueba, de la build. Falla si las NEXT_PUBLIC_* no son las de la build.
+      - name: el .env del bloque, desde supabase status
+        run: pnpm exec supabase status -o env | node scripts/lib/env-de-prueba.mjs --estado - --misma-build
+      - name: e2e (${{ needs.cambios.outputs.e2e_modo }}), bloque ${{ matrix.bloque }} de ${{ needs.cambios.outputs.e2e_de }}
+        env:
+          E2E_PROD: '1'
+          APIBARA_FIXTURE: '1'
+          DE: ${{ needs.cambios.outputs.e2e_de || '8' }}
+        run: |
+          read -ra especs <<< "$ESPECS"
+          pnpm exec playwright test --shard=${{ matrix.bloque }}/"$DE" "${especs[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          # Con el intento en el nombre: al volver a correr lo que cayó, el artefacto del primer intento ya existía.
+          name: e2e-bloque-${{ matrix.bloque }}-intento-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            e2e-fallos/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # El veredicto del CI en un solo check: verde si ningún job cayó ni se canceló (uno que no tocaba correr cuenta como verde). Es el
+  # único que la protección de main exige: los demás cambian de nombre con la matriz o no corren en todo PR, y GitHub no puede esperar
+  # a un check que nunca aparece.
+  listo:
+    name: Listo · todo en verde
+    if: always()
+    needs:
+      - nivel-1
+      - pruebas
+      - cambios
+      - base
+      - e2e-build
+      - e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "resultados: $RESULTADOS"
+          case " $RESULTADOS " in
+            *" failure "* | *" cancelled "*) echo "::error::Algún job cayó o se canceló."; exit 1 ;;
+          esac

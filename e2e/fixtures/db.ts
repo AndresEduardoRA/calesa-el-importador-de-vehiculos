@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { CONTENEDOR_DB } from './stack'
 
 /**
  * Fixtures de A6 por `psql` dentro del contenedor de la base local — mismo
@@ -11,7 +12,7 @@ import { execFileSync, spawn } from 'node:child_process'
  * Nunca contra algo que no sea el stack local — mismo criterio que
  * `scripts/rbac-smoke.sh`/`auth.setup.ts`.
  */
-const CONTAINER = process.env['DB_CONTAINER'] ?? 'supabase_db_ip'
+const CONTAINER = CONTENEDOR_DB
 
 function psql(sql: string): string {
   return execFileSync(

@@ -5,11 +5,17 @@ import { defineConfig, devices } from '@playwright/test'
 // para su guardia de "nunca contra algo que no sea el stack local" (mismo
 // problema que ya documentó `../elimportador-web/playwright.config.ts` para
 // `.env.local`). Los workers heredan el `process.env` de este proceso.
-try {
-  process.loadEnvFile('.env')
-} catch {
-  // Sin .env en el disco: los tests que necesiten una env var van a fallar
-  // con su propio mensaje, no acá.
+//
+// Antes que `.env`, el `.env.carril` de un carril (scripts/worktree/preparar.sh): su `E2E_PORT` y su stack. `loadEnvFile`
+// no pisa lo que ya está en el entorno, así que una variable que se pasa a mano sigue mandando. En la principal y en el CI
+// no hay `.env.carril` y todo queda como antes (3210 y el stack de config.toml).
+for (const archivo of ['.env.carril', '.env']) {
+  try {
+    process.loadEnvFile(archivo)
+  } catch {
+    // Sin el archivo en el disco: los tests que necesiten una env var van a fallar
+    // con su propio mensaje, no acá.
+  }
 }
 
 /**
@@ -38,7 +44,8 @@ try {
  * `next dev` toma un candado en `<distDir>/lock`, así que sin un directorio
  * propio no puede convivir con el otro— y **sin `reuseExistingServer`**: si el
  * puerto ya está ocupado, Playwright aborta en vez de adoptar un servidor
- * ajeno. El stack de Supabase sí es el mismo (uno solo por máquina).
+ * ajeno. El stack de Supabase es el de este árbol: en la principal, el de config.toml; en un carril, el suyo
+ * (`.env.carril`), con su propio `E2E_PORT`.
  *
  * **Sobre la app compilada, no sobre dev.** `pnpm test:e2e` compila en `.next-e2e` y corre con
  * `E2E_PROD=1`, que levanta `next start`. Sobre `next dev` la suite tardaba 25-30 min y caía
@@ -66,7 +73,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env['CI'],
-  retries: process.env['CI'] ? 1 : 0,
+  // Sin reintentos, tampoco en CI: un test que pasa al segundo intento esconde el defecto que lo hizo caer (CLAUDE.md).
+  retries: 0,
   reporter: process.env['CI']
     ? [['github'], ['html'], ['./e2e/reporters/failure-artifacts.ts']]
     : [['list'], ['./e2e/reporters/failure-artifacts.ts']],
@@ -97,17 +105,17 @@ export default defineConfig({
     },
   },
   webServer: {
-    // `E2E_PROD=1` (lo pone `pnpm test:e2e`, que compila antes) o `CI`: la app compilada.
-    // CI además compila acá mismo; en local `pnpm test:e2e` ya compiló en su propio paso.
+    // `E2E_PROD=1` (lo pone `pnpm test:e2e`, que compila antes, y el CI, que baja la build de su job `e2e-build`) o `CI`
+    // sin él: la app compilada. Sólo CI sin `E2E_PROD` compila acá mismo.
     //
     // Los tres pasan por `scripts/e2e-server.mjs`, que lanza `next` y guarda su salida con hora en
     // `test-results/<RUN_ID>/servidor.log` (y, si el servidor muere antes que la suite, cuándo, con qué señal o
     // código y qué test corría). El reporter copia ese log a `e2e-fallos/` si algo falla. Lo vigila
     // `test/playwright-config.test.ts`.
-    command: process.env['CI']
-      ? `pnpm build && ${SERVER} start -p ${PORT}`
-      : process.env['E2E_PROD']
-        ? `${SERVER} start -p ${PORT}`
+    command: process.env['E2E_PROD']
+      ? `${SERVER} start -p ${PORT}`
+      : process.env['CI']
+        ? `pnpm build && ${SERVER} start -p ${PORT}`
         : `${SERVER} dev -p ${PORT}`,
     url: BASE_URL,
     env: {

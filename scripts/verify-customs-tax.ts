@@ -39,8 +39,9 @@
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { stackLocal } from './lib/stack-local.mjs'
 
-const CONTAINER = process.env.DB_CONTAINER ?? 'supabase_db_ip'
+const CONTAINER = process.env.DB_CONTAINER ?? stackLocal().contenedorDb
 const MARK = 'ZZTRIB'
 const TRIBUTOS = 'e2000000-0000-0000-0000-000000000011'
 const RECEIPT_TYPE = 'e1000000-0000-0000-0000-000000000010'
