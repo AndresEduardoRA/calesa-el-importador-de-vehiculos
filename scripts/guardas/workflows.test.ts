@@ -47,6 +47,16 @@ describe('los workflows de verdad', () => {
     ])
   })
 
+  // Sin la locale en el sistema, glibc cae a ASCII aunque LANG la nombre, y Chromium descarta el nombre de una descarga con «·»
+  // (la llama «download»): compartir-dealer-pareja cayó así en el primer CI.
+  it('la locale de LANG existe en el runner: la acción preparar la genera', () => {
+    const lang = /^ {2}LANG: (\S+)$/m.exec(CI)?.[1]
+    expect(lang).toBeDefined()
+    expect(leer('.github/acciones/preparar/action.yml')).toContain(
+      `sudo locale-gen ${lang ?? ''}`,
+    )
+  })
+
   it('Node: el de .nvmrc en las acciones', () => {
     expect(leer('.github/acciones/preparar/action.yml')).toContain(
       'node-version-file: .nvmrc',
