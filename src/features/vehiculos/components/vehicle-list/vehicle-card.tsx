@@ -13,7 +13,7 @@ import {
   type WebVisibility,
 } from '@/components/ui/publish-to-web'
 import { fmtUsd, fmtBob } from '@/lib/utils'
-import { auctionZoneTimes, DEFAULT_YARD_TZ } from '@/lib/dates'
+import { auctionBoliviaTime } from '@/lib/dates'
 import {
   FALLBACK_QUOTE_EXCHANGE_LABELS,
   rateForMode,
@@ -63,12 +63,7 @@ export function VehicleCard({
   const visited = visitedAt != null
   const auctionLive =
     v.auction_end_at != null && new Date(v.auction_end_at) > new Date()
-  const yardTz = v.yard_time_zone || DEFAULT_YARD_TZ
-  const auctionTimes = auctionZoneTimes(
-    v.auction_end_at,
-    v.yard_time_zone,
-    'short',
-  )
+  const auctionBolivia = auctionBoliviaTime(v.auction_end_at, 'short')
 
   const mode = firstQuote?.exchange_mode ?? exchangeMode
   const resolved = firstQuote
@@ -193,22 +188,14 @@ export function VehicleCard({
               )}
             </div>
 
-            {auctionLive && auctionTimes && (
+            {auctionLive && auctionBolivia && (
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <span
-                  className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-0.5 text-[0.65rem] font-medium text-(--color-rust)"
-                  title={`Hora del yard (${yardTz})`}
-                >
-                  <Clock size={11} />
-                  {auctionTimes.yard}
-                  <span className="font-normal opacity-70">(yard)</span>
-                </span>
                 <span
                   className="flex items-center gap-1 rounded-full bg-(--color-rust)/10 px-2 py-0.5 text-[0.65rem] font-medium text-(--color-rust)"
                   title="Hora de Bolivia (UTC-4)"
                 >
                   <Clock size={11} />
-                  {auctionTimes.bolivia}
+                  {auctionBolivia}
                   <span className="font-normal opacity-70">(Bolivia)</span>
                 </span>
               </div>

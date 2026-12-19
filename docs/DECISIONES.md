@@ -273,3 +273,4 @@ El historial completo está en el tag `docs-hasta-2026-12` (`git show docs-hasta
 - **2026-09-16, 2026-08-30 · Estado en la URL.** La ficha maestro-detalle vive en `?empresa=` y sobrevive a que el filtro la saque de la lista. Quitar filtros se hace con nuqs: un `Link` sin query deja que `useFilterMemory` los restaure. El `kind` de `MarkVisited` es el mismo que lee su listado, o falla en silencio.
 - **2026-10-02, 2026-10-04, 2026-09-05 · Componentes compartidos.** `ui/x-cell` no importa `features/*` y vacío es «—», no 0. Los textos genéricos de flujos usan `nounForms(kind)`. En Konva, el paneo del `Stage` sale si `e.target` no es el `Stage`.
 - **2026-10-10 · Mocks de sesión.** Todo mock del cliente de Supabase expone `auth.getClaims`.
+- **2026-12-19 · Una sola hora de subasta.** El fin de subasta se muestra sólo en hora de Bolivia, en la tarjeta y en las fichas. La del yard se quita de la interfaz; `yard_time_zone` sigue sirviendo para calcular el instante.

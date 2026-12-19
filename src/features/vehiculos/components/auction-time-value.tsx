@@ -1,35 +1,28 @@
 import {
-  auctionZoneTimes,
+  auctionBoliviaTime,
   formatAuctionInstant,
-  DEFAULT_YARD_TZ,
+  BOLIVIA_TZ,
 } from '@/lib/dates'
 
 /**
  * Valor "Fin subasta" para las celdas de detalle: el instante en hora de Bolivia
- * (línea principal) y la hora del yard (línea secundaria), con zona explícita.
- * `iso` es el instante UTC (`auction_end_at`); devuelve "—" si no hay fecha y la
- * fecha sola si el valor es date-only.
+ * con su rótulo. `iso` es el instante UTC (`auction_end_at`); devuelve "—" si no
+ * hay fecha y la fecha sola si el valor es date-only.
  */
-export function AuctionTimeValue({
-  iso,
-  yardTz,
-}: {
-  iso: string | null | undefined
-  yardTz: string | null | undefined
-}) {
+export function AuctionTimeValue({ iso }: { iso: string | null | undefined }) {
   if (!iso) {
     return <>—</>
   }
-  const t = auctionZoneTimes(iso, yardTz)
-  if (!t) {
-    return <>{formatAuctionInstant(iso, yardTz || DEFAULT_YARD_TZ)}</>
+  const bolivia = auctionBoliviaTime(iso)
+  if (!bolivia) {
+    return <>{formatAuctionInstant(iso, BOLIVIA_TZ)}</>
   }
   return (
-    <span className="flex flex-col leading-tight">
-      <span>{t.bolivia}</span>
+    <>
+      {bolivia}{' '}
       <span className="text-xs font-normal text-(--color-ink-faint)">
-        {t.yard} · yard
+        (Bolivia)
       </span>
-    </span>
+    </>
   )
 }
