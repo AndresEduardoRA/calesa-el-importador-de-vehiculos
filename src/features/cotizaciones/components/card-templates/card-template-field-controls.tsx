@@ -119,7 +119,7 @@ export function ColumnSelect({
 }
 
 /** `span: [desde, hasta] | 'all'` — el punto del esquema donde nunca hay un
- *  colSpan numérico a mano (docs/plantillas-cotizacion.md §3.1). */
+ *  colSpan numérico a mano. */
 export function SpanEditor({
   columns,
   value,
@@ -238,7 +238,7 @@ export function StyleSelect({
   )
 }
 
-/** Muestras de color (§4.c, §9.b): una ficha «auto»/«sin banda» — vacía el
+/** Muestras de color: una ficha «auto»/«sin banda» — vacía el
  *  valor, hereda lo que corresponda — más un cuadrado de 26px por color de
  *  la paleta, con anillo copper en el activo. Reemplaza al par
  *  checkbox+`<select>` de antes (`OverrideEditor`) con el aspecto del
@@ -301,9 +301,9 @@ const CONTENT_KIND_OPTIONS = [
 ]
 
 /** `{ kind: 'text' | 'value' | 'logo' | 'blank' }` — el vocabulario cerrado de
- *  §3.1, nada de expresiones. Segmentado en fichas (§4.c, §11: mismo control
+ *  nada de expresiones. Segmentado en fichas (mismo control
  *  que el resto del editor para «pocas opciones»), no un `<select>`. Con
- *  texto, además las fichas `{{token}}` del mockup (`:151-155`) para insertar
+ *  texto, además las fichas `{{token}}` para insertar
  *  un lookup o una variable de encabezado sin tipear las llaves a mano. */
 export function ContentEditor({
   content,

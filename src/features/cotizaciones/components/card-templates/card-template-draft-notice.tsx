@@ -6,8 +6,8 @@ import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-tem
  * Aviso "lo que ves acá no es lo que se está exportando ahora mismo", cuando
  * el borrador difiere de la publicada — espejo de `FormulaDraftNotice`, pero
  * con un conteo de diferencias en vez de la lista de params (acá lo que
- * importa es la tarjeta renderizada, no una tabla de números — §11). Desde
- * la decisión 5 (§7.b) deja de ser sólo ese conteo: dice también qué protege
+ * importa es la tarjeta renderizada, no una tabla de números). Desde
+ * la decisión 5 deja de ser sólo ese conteo: dice también qué protege
  * publicar — cuántas cotizaciones se emitieron con la vigente.
  */
 export function CardTemplateDraftNotice({

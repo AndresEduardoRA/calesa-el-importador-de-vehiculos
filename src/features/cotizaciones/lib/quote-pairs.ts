@@ -1,5 +1,5 @@
 /**
- * La pareja 20/40 pies de una Compra dealer USA, vista desde los listados (docs/dealer-pareja.md §6.2, §6.3).
+ * La pareja 20/40 pies de una Compra dealer USA, vista desde los listados.
  *
  * Los listados ordenan por `created_at desc, dealer_pair_id desc nulls last, dealer_container asc, id desc`
  * (`queries/quote-list-order.ts`): las dos filas de una pareja comparten `created_at` y `dealer_pair_id`, así que

@@ -11,7 +11,7 @@ import type { Database } from '@/types/database'
  *     asesor que no es el autor) → falta de permiso.
  *   - La fila ya no se ve: la borraron, o se fue a la papelera con su vehículo
  *     mientras el editor estaba abierto (la RESTRICTIVE «quotes: fuera de la
- *     papelera» la esconde, docs/papelera-vehiculos.md §1.4 punto 6).
+ *     papelera» la esconde, `docs/DECISIONES.md` › «Vehículos, catálogo y papelera»).
  *
  * La lectura sólo corre en el camino de error: el guardado normal no paga
  * nada.

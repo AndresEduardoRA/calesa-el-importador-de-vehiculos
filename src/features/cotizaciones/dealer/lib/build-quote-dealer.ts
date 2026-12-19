@@ -116,9 +116,9 @@ export interface DealerInputs {
 }
 
 /**
- * Los inputs de la PAREJA 20/40 pies (docs/dealer-pareja.md §3.1): todo lo de
+ * Los inputs de la PAREJA 20/40 pies: todo lo de
  * `DealerInputs` menos lo que cambia con el contenedor, que lleva una celda por
- * contenedor. El export híbrido es un solo switch para la pareja (§5): los dos
+ * contenedor. El export híbrido es un solo switch para la pareja: los dos
  * `null` = apagado en las dos; los dos con valor = prendido, cada celda
  * editable por separado. `dealerInputsOf` baja la pareja al motor de un
  * contenedor.
@@ -624,7 +624,7 @@ export function dealerQuoteError(
   return null
 }
 
-/** Largo máximo del nombre del destino guardado (`dealer_destination`, §4). */
+/** Largo máximo del nombre del destino guardado (`dealer_destination`). */
 export const DEALER_DESTINATION_MAX_LENGTH = 120
 
 /** El destino tal como se guarda: sin espacios sobrantes, y `null` si queda vacío. */
@@ -672,8 +672,7 @@ export type DealerPairRow = Omit<TablesInsert<'quotes'>, 'created_by'>
  * Las dos filas de `public.quotes` de una pareja: cada una es `dealerQuoteRow`
  * de su contenedor (con su transporte, su export y los totales que salen de
  * ellos) más `dealer_pair_id` y `dealer_destination`, iguales en las dos. Lo
- * compartido sale igual en las dos porque el motor no lee el contenedor (§0,
- * hecho 3); lo prueba el test. `pairId` lo genera la action una vez.
+ * compartido sale igual en las dos porque el motor no lee el contenedor (hecho 3); lo prueba el test. `pairId` lo genera la action una vez.
  */
 export function dealerPairRows(
   pair: DealerPairInputs,
@@ -691,7 +690,7 @@ export function dealerPairRows(
   return { 20: rowOf(20), 40: rowOf(40) }
 }
 
-/** Los argumentos jsonb de `update_dealer_quote_pair` (§3.3). */
+/** Los argumentos jsonb de `update_dealer_quote_pair`. */
 export interface DealerPairUpdateArgs {
   /** Las columnas compartidas, iguales en las dos filas. */
   shared: Record<string, Json>

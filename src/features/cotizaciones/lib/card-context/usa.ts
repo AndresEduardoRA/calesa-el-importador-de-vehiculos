@@ -8,11 +8,10 @@ import { usaNationalizationLine } from '@/features/cotizaciones/lib/card-lines'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
- * Contexto de presentación de la tarjeta USA (docs/plantillas-cotizacion.md
- * §4.1). A diferencia de `QuoteExportData`/`QuoteBuildParams`, no arma
+ * Contexto de presentación de la tarjeta USA. A diferencia de `QuoteExportData`/`QuoteBuildParams`, no arma
  * `category`/`precioLabel`/`precioDesc`/`transporteDesc`/`totalNote`: esos
  * cuatro textos derivados de `vehicle_type`/`kind` pasan a ser `lookups` de
- * la plantilla (§3.4), así que el contexto sólo expone las variables crudas
+ * la plantilla, así que el contexto sólo expone las variables crudas
  * (`vehicle_type`, `kind`) de las que dependen.
  */
 export interface UsaCardContext {

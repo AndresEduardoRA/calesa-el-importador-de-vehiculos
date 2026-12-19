@@ -12,10 +12,10 @@ import {
 import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/queries/card-template-version-history'
 
 /**
- * Resumen › Versiones (§4.c): publicada, borrador y archivadas, con «Ver»,
+ * Resumen › Versiones: publicada, borrador y archivadas, con «Ver»,
  * «Cargar en el borrador» y «Descartar borrador» — las tres acciones de
  * siempre, mudadas del historial que vivía debajo de los ocho paneles
- * (`card-template-history-list.tsx`, commit 6 de §14). El «qué cambió» de
+ * (`card-template-history-list.tsx`). El «qué cambió» de
  * cada fila se calcula contra su predecesora CRONOLÓGICA (versión N-1 de
  * este origen), no contra `sourceVersion` (que sólo etiqueta un revert) —
  * mismo criterio que la fórmula.

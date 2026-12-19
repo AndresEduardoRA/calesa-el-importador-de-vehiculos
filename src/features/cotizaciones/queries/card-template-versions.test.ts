@@ -98,7 +98,7 @@ describe('resolveCardTemplate', () => {
 
   it('card_template_version_id nulo resuelve a la v1 del origen, no a la publicada', async () => {
     // Publicada hoy es v2 — si el fallback cayera ahí, una cotización vieja
-    // cambiaría de aspecto el día que se publica una v2 (§6.3, el punto
+    // cambiaría de aspecto el día que se publica una v2 (el punto
     // entero de "fallback en lectura, no la publicada de hoy"). La v1 vive
     // ARCHIVADA (así queda tras publicar v2) y el fallback la tiene que
     // encontrar igual: no filtra por status, filtra por `version = 1`.

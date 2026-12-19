@@ -4,14 +4,13 @@ import type { EditCardDefinition } from '@/features/cotizaciones/hooks/use-card-
 import { Section } from './content-section'
 import { NodeActions } from './node-actions'
 
-/** §4.c, "Nodo desconocido": qué es, por qué no se edita, y el JSON crudo —
+/** "Nodo desconocido": qué es, por qué no se edita, y el JSON crudo —
  *  lo escribió una versión más nueva del editor, o un borrador tocado por
  *  fuera. `edit-ops.ts` conserva estas claves byte a byte en cada
- *  operación (probado); acá sólo se muestran. «Quitar» (§10 caso 3, §13,
- *  commit 13 de §14): vacía la celda (`{ kind: 'blank' }`, como «Vaciar» en
+ *  operación (probado); acá sólo se muestran. «Quitar»: vacía la celda (`{ kind: 'blank' }`, como «Vaciar» en
  *  cualquier otra celda) — un camino nuevo, no algo que hubiera que migrar
  *  de los ocho paneles (que ni siquiera preservaban estas claves). Sin
- *  `edit`/`address` (viendo una versión que no es el borrador, §10 caso 6):
+ *  `edit`/`address` (viendo una versión que no es el borrador):
  *  no hay «Quitar», sólo lectura. */
 export function UnknownNodeInspector({
   kind,

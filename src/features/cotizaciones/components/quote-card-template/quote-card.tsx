@@ -16,13 +16,12 @@ import { interpolateText } from './interpolate'
 import { resolveCellStyle, type StyleShape } from './style'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Renderer único de la tarjeta de cotización (docs/plantillas-cotizacion.md
-// §5). Reemplaza las tres `client-quote-result-image.tsx`: TODA la geometría,
+// Renderer único de la tarjeta de cotización. Reemplaza las tres `client-quote-result-image.tsx`: TODA la geometría,
 // paleta y textos vienen de `definition`; el único código que sigue en
 // TypeScript es la resolución de spans/hideWhen/formatos, que es lo mismo
 // para los tres orígenes.
 //
-// Defensivo (§9.3): nunca lanza, nunca pinta `NaN`. Una variable ausente
+// Defensivo: nunca lanza, nunca pinta `NaN`. Una variable ausente
 // muestra «—» si la celda no tiene `hideWhen` que la oculte; un `StyleId`/
 // `ColorToken` desconocido degrada a un valor neutro (ver `style.ts`).
 // ─────────────────────────────────────────────────────────────────────────
@@ -129,7 +128,7 @@ function FixedCell({
    * (verificado empíricamente), y las tres tarjetas legadas no son
    * consistentes entre sí: el aside de un grupo siempre escribe `rowSpan`
    * antes que `colSpan`; el aside del bloque de totales lo hace igual en USA
-   * pero al revés en China/Oficina. El test de paridad (§7.2) exige
+   * pero al revés en China/Oficina. El test de paridad exige
    * reproducirlo exacto.
    */
   colSpanFirst?: boolean
@@ -320,7 +319,7 @@ export interface QuoteCardProps {
 }
 
 /** Renderer único de la tarjeta de cotización — `QuoteCard(definition, context)`
- *  de docs/plantillas-cotizacion.md §5.1. */
+ *  de `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta». */
 export function QuoteCard({ definition, context, logoUrl }: QuoteCardProps) {
   const hideCurrency = context.hide_currency === true
 

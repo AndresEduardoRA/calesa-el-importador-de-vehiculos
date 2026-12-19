@@ -2,7 +2,7 @@ import type { DealerContainer } from '@/features/cotizaciones/dealer/lib/build-q
 
 /**
  * La pareja 20/40 de una Compra dealer USA tal como la necesita el editor
- * (`/cotizaciones/[id]/editar`, docs/dealer-pareja.md §3.3 y §3.4): lo que cambia
+ * (`/cotizaciones/[id]/editar`): lo que cambia
  * con el contenedor, el destino y el token de versión del RPC.
  */
 export interface DealerPairEditRow {

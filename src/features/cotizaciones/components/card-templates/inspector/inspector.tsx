@@ -47,10 +47,10 @@ export interface InspectorVersionsProps {
 }
 
 /**
- * El inspector (docs/rediseno/plantillas-tarjeta-plan.md §4.c): elige por
+ * El inspector: elige por
  * tipo de nodo, y compone los mismos controles chicos que componían los ocho
- * paneles (commit 6 de §14, §11). Sin `edit` — viendo una versión que no es
- * el borrador, §10 caso 6 — todo el inspector es de solo lectura: los mismos
+ * paneles. Sin `edit` — viendo una versión que no es
+ * el borrador — todo el inspector es de solo lectura: los mismos
  * valores, sin controles.
  */
 export function Inspector({
@@ -69,7 +69,7 @@ export function Inspector({
   context: CardContext
   selection: NodeAddress
   onSelect: (address: NodeAddress) => void
-  /** «Escribir» (§4.c, commit 8 de §14): abre el mismo editor en el lugar
+  /** «Escribir»: abre el mismo editor en el lugar
    *  que el doble clic sobre la tarjeta — un atajo del inspector, no una
    *  mutación propia. */
   onWrite?: (address: NodeAddress) => void
@@ -77,7 +77,7 @@ export function Inspector({
   variables: Record<string, CardVariableMeta>
   edit?: EditCardDefinition
   versions: InspectorVersionsProps
-  /** §10 caso 5: `addressKey → px` de cada celda que desborda su `<td>`
+  /** `addressKey → px` de cada celda que desborda su `<td>`
    *  (`CardCanvas`, medido después de dibujar). */
   overflow?: Map<string, number>
 }) {

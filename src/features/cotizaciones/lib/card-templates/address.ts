@@ -11,8 +11,7 @@ import type {
 } from '@/features/share/quote-card-definition'
 
 /**
- * Direcciones del editor de plantillas (docs/rediseno/plantillas-tarjeta-plan.md
- * §4.b) — por id, nunca por índice: después de reordenar o deshacer, una
+ * Direcciones del editor de plantillas — por id, nunca por índice: después de reordenar o deshacer, una
  * dirección con índice apuntaría a otro elemento. Las celdas de una
  * `FixedRow`/las laterales no tienen id en el esquema, así que ahí la
  * dirección lleva el índice dentro de SU fila (no un índice global), que es
@@ -56,8 +55,8 @@ export type ResolvedNode =
 
 // ── Armar / leer ─────────────────────────────────────────────────────────
 
-/** La forma canónica de §4.b, ej. `fixed-row:header/meta`. Sirve de clave de
- *  mapa y es lo que viaja serializado con cada paso del historial (§5). */
+/** La forma canónica, ej. `fixed-row:header/meta`. Sirve de clave de
+ *  mapa y es lo que viaja serializado con cada paso del historial. */
 export function addressKey(address: NodeAddress): string {
   switch (address.kind) {
     case 'card':
@@ -189,7 +188,7 @@ export function addressesEqual(
 
 // ── Padre ────────────────────────────────────────────────────────────────
 
-/** El ancestro directo, según la tabla de §4.b. `undefined` sólo para
+/** El ancestro directo. `undefined` sólo para
  *  `card`, la raíz. */
 export function parentAddress(address: NodeAddress): NodeAddress | undefined {
   switch (address.kind) {
@@ -326,7 +325,7 @@ const SECTION_LABEL: Record<FixedSection, string> = {
 
 /** `'segundo-pago'` → `'Segundo pago'`. `undefined` si no queda nada
  *  legible (id vacío o hecho sólo de separadores) — el llamador cae a un
- *  rótulo posicional («Grupo 3»), como describe §4.b. */
+ *  rótulo posicional («Grupo 3»). */
 function humanizeId(id: string): string | undefined {
   const words = id.split(/[-_]+/).filter(Boolean)
   if (words.length === 0) {
@@ -351,15 +350,14 @@ function contentLabel(content: Content): string {
 }
 
 /** El texto de la primera celda con contenido de texto, o `undefined` si
- *  ninguna celda de la fila es texto plano (§4.b: «el texto de su celda
+ *  ninguna celda de la fila es texto plano («el texto de su celda
  *  `label` si es texto, si no el id»). */
 function firstTextContent(contents: Content[]): string | undefined {
   const textCell = contents.find((c) => c.kind === 'text')
   return textCell?.kind === 'text' ? textCell.text : undefined
 }
 
-/** El nombre visible de una dirección para migas, listas y anuncios
- *  (§4.c). Siempre devuelve algo mostrable, nunca undefined: cuando no hay
+/** El nombre visible de una dirección para migas, listas y anuncios. Siempre devuelve algo mostrable, nunca undefined: cuando no hay
  *  nada derivable cae al id crudo. */
 export function labelOf(
   definition: QuoteCardDefinition,

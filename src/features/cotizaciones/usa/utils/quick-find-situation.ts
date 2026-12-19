@@ -372,7 +372,7 @@ export function resolveQuickFindSituation(
   }
 
   // 10b. No está vivo, pero está en la papelera: importarlo lo duplicaría y el de la
-  //      papelera ya no se podría restaurar (papelera-vehiculos.md §8.1). Ni «Importar
+  //      papelera ya no se podría restaurar. Ni «Importar
   //      datos» ni «Crear manualmente»: o se restaura, o se pide a quien puede.
   if (input.trashed) {
     return resolveTrashedSituation(input.trashed)

@@ -2,14 +2,13 @@
  * El rango de precio público: piso y techo sobre una base + una holgura,
  * redondeados a una grilla que crece con la magnitud. Puro — sin I/O, sin
  * motor de cotización adentro — porque es exactamente lo que
- * `docs/precio-publico.md` §4 pide que sea testeable en el borde sin levantar
+ * `docs/DECISIONES.md` › «Sitio público y portal» pide que sea testeable en el borde sin levantar
  * la base ni el motor.
  *
  * El ancla es el piso, no el centro: `defaultInputs`/`defaultChinaInputs`
  * arrancan `crane`/`transport`/`hybrid_export_cost` en 0, así que la base es
  * un MÍNIMO, nunca un promedio. Centrar el rango prometería un precio que el
- * negocio no va a cobrar. Ver el docblock del §4 para la justificación
- * completa.
+ * negocio no va a cobrar.
  */
 
 const GRID_STEP_SMALL = 100
@@ -51,10 +50,9 @@ export interface PublicPriceRange {
  * `desde = piso_a_la_grilla(base)`, `hasta = techo_a_la_grilla(base × (1 +
  * holgura))` — cada extremo redondeado con SU PROPIA magnitud, no con la de
  * `base`: es lo que rompe la razón fija `hasta / desde = 1 + holgura` que de
- * otro modo despejaría la holgura de una sola fila (doc §4, "Regla que
- * acompaña al redondeo").
+ * otro modo despejaría la holgura de una sola fila.
  *
- * Holgura 0 es «precio único» (docs/precio-publico.md §4): `hasta = desde`,
+ * Holgura 0 es «precio único»: `hasta = desde`,
  * el piso redondeado a la grilla — no la base exacta, así que el redondeo
  * sigue siendo parte de la defensa. Sin este caso, `techo(base)` quedaba un
  * escalón por encima de `piso(base)` y el «0» publicaba un rango de un

@@ -3,12 +3,11 @@ import { diffCardDefinition } from './diff'
 import { addressesEqual, type NodeAddress } from './address'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Deshacer/rehacer del editor de plantillas (docs/rediseno/
-// plantillas-tarjeta-plan.md §5). Sigue el precedente de
+// Deshacer/rehacer del editor de plantillas
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»). Sigue el precedente de
 // `share/editor/hooks/use-editor-doc.ts` (pasado/presente/futuro, "no gastar
 // paso si no cambió nada" por `===`, "toda acción nueva vacía el futuro"),
-// con tres diferencias que pide el plan: la selección VIAJA con cada paso
-// (§4.g), hay coalescencia explícita por `coalesceKey` (§5) y esto es un
+// con tres diferencias que pide el plan: la selección VIAJA con cada paso, hay coalescencia explícita por `coalesceKey` y esto es un
 // reducer PURO en `lib/` — sin `useReducer`, sin React —, porque una
 // mutación de definición no es sólo "reemplazar el documento": necesita
 // saber qué había seleccionado antes y después para poder restaurarlo. El
@@ -16,7 +15,7 @@ import { addressesEqual, type NodeAddress } from './address'
 // nace en el commit 6.
 // ─────────────────────────────────────────────────────────────────────────
 
-/** Tope de pasos por origen (§5 del plan): las mutaciones son inmutables y
+/** Tope de pasos por origen: las mutaciones son inmutables y
  *  comparten las ramas que no tocan, así que el costo es proporcional a lo
  *  cambiado, no al tamaño de la definición. */
 export const HISTORY_LIMIT = 100
@@ -38,7 +37,7 @@ export interface CardHistoryState {
   future: CardHistoryEntry[]
   selection: NodeAddress
   /** La última definición confirmada por el servidor (guardada, publicada o
-   *  cargada) — contra la que se mide "hay cambios sin guardar" (§5, §7.a). */
+   *  cargada) — contra la que se mide "hay cambios sin guardar". */
   saved: QuoteCardDefinition
 }
 
@@ -84,7 +83,7 @@ function definitionBeforeLast(state: CardHistoryState): QuoteCardDefinition {
 }
 
 /** Agrega un paso — o, si `coalesceKey` coincide con el del último paso, lo
- *  funde en él (§5: "una sesión de escritura es un solo paso"). No hace
+ *  funde en él ("una sesión de escritura es un solo paso"). No hace
  *  nada si `definition` es referencialmente igual al presente. */
 function pushEntry(
   state: CardHistoryState,
@@ -222,7 +221,7 @@ export function redoLabel(state: CardHistoryState): string | undefined {
   return state.future[0]?.label
 }
 
-/** «Hay cambios sin guardar» (§5, §7.a): el mismo cálculo de
+/** «Hay cambios sin guardar»: el mismo cálculo de
  *  `card-templates-admin.tsx:93-96`, contra `diffCardDefinition`. Deshacer
  *  hasta lo guardado deja la pantalla limpia porque compara por VALOR, no
  *  por referencia. */

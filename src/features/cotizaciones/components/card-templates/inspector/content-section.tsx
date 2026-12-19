@@ -11,11 +11,11 @@ import type { CardVariableMeta } from '@/features/cotizaciones/lib/card-variable
 const KNOWN_KINDS = new Set(['text', 'value', 'logo', 'blank'])
 
 /**
- * Contenido de una celda (§4.c): el mismo `ContentEditor` que componían los
+ * Contenido de una celda: el mismo `ContentEditor` que componían los
  * paneles (Texto/Variable/Logo/Vacío), más «En la tarjeta» — con la
  * referencia actual, qué imprime. La resolución (`interpolateText`,
  * `formatCellValue`) se REUSA del renderer, nunca se reimplementa. Sin
- * `onChange` (viendo una versión que no es el borrador, §10 caso 6): sólo
+ * `onChange` (viendo una versión que no es el borrador): sólo
  * lectura.
  */
 export function ContentSection({
@@ -111,7 +111,7 @@ export function ContentSection({
   )
 }
 
-/** «En la tarjeta» (§4.c, `:170-173`): caja punteada con el texto ya
+/** «En la tarjeta»: caja punteada con el texto ya
  *  resuelto contra la cotización de referencia — la misma interpolación del
  *  renderer, nunca reimplementada. */
 function OnTheCard({ value }: { value: string }) {

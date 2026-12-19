@@ -36,8 +36,7 @@ const SHORTCUTS: { keys: string; does: string }[] = [
   { keys: '?', does: 'Esta lista' },
 ]
 
-/** `?` (§6, commit 8 de §14): reemplaza la línea de ayuda del mockup
- *  (`:116`) con la lista completa de atajos. */
+/** `?`: la lista completa de atajos. */
 export function ShortcutsHelp({
   open,
   onClose,

@@ -28,11 +28,10 @@ function resolveLookup(lookup: Lookup, context: CardContext): string {
 }
 
 /**
- * Interpola `{{token}}` / `{{token|formato}}` dentro de un texto de plantilla
- * (docs/plantillas-cotizacion.md §3.1/§3.4). `token` se busca primero en
+ * Interpola `{{token}}` / `{{token|formato}}` dentro de un texto de plantilla. `token` se busca primero en
  * `definition.lookups` (gramática `{{lookupName}}`); si no coincide con
  * ningún lookup, se resuelve como variable del contexto. Una variable
- * ausente interpola cadena vacía — nunca lanza, nunca pinta `NaN` (§9.3).
+ * ausente interpola cadena vacía — nunca lanza, nunca pinta `NaN`.
  */
 export function interpolateText(
   text: string,

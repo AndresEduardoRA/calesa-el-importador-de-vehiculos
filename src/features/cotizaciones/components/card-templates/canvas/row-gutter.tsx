@@ -122,9 +122,9 @@ interface GroupDragState {
 }
 
 /**
- * A la izquierda de la tarjeta (§4.a): una barra por bloque (encabezado,
+ * A la izquierda de la tarjeta: una barra por bloque (encabezado,
  * cada grupo, totales, pie) y un marcador por fila dentro de ese bloque.
- * Arrastrar (§4.f, commit 9 de §14): una fila de ítem sólo se mueve DENTRO
+ * Arrastrar: una fila de ítem sólo se mueve DENTRO
  * de su grupo, una fila fija dentro de su bloque (el hit-test nunca sale
  * de los `refs` de su propio segmento); la barra de grupo reordena grupos
  * entre sí. Mismo `usePointerGesture` que el resto del repo, con hit-test
@@ -133,7 +133,7 @@ interface GroupDragState {
  * posición cambia, así que el próximo cruce ya compara contra el nuevo
  * orden. Soltar despacha una sola definición final (`onCommitDefinition`);
  * si no hubo ningún cruce, no despacha nada — "un arrastre es un paso" y
- * "soltar en el lugar no gasta paso" (§5).
+ * "soltar en el lugar no gasta paso".
  */
 export function RowGutter({
   definition,
@@ -168,7 +168,7 @@ export function RowGutter({
       // `usePointerGesture` hace `preventDefault()` en el pointerdown (para
       // bloquear el scroll táctil) — eso también suprime el foco por click
       // que el navegador daría de otro modo, y sin foco en un descendiente
-      // del lienzo `Alt+↑/↓` (§6) no tiene a quién burbujear. Se restaura a
+      // del lienzo `Alt+↑/↓` no tiene a quién burbujear. Se restaura a
       // mano.
       target.focus()
       const address = JSON.parse(target.dataset.rowAddress!) as NodeAddress

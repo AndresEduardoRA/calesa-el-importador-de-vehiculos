@@ -190,8 +190,8 @@ export function useChinaQuote({
   // El vinculado que llegó con la cotización (o por `?catalog_vehicle_id=`) y
   // no se pudo leer: la FK está y la RLS esconde la fila, o sea, está en la
   // papelera. Una China con unidad de Oficina se queda viva anclada a la
-  // unidad cuando su modelo se va (docs/papelera-vehiculos.md §2.1, §1.4
-  // punto 4). Es un estado aparte de "cargando" para no rotular antes de que
+  // unidad cuando su modelo se va.
+  // Es un estado aparte de "cargando" para no rotular antes de que
   // responda la lectura.
   const [linkedVehicleHidden, setLinkedVehicleHidden] = useState(false)
 

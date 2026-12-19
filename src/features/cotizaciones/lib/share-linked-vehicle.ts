@@ -62,8 +62,7 @@ export interface ShareOfficeRow {
 /**
  * Columna de `dealer_vehicles` que Compartir lee: **sólo las fotos**. El texto de una Compra dealer USA sigue siendo
  * su resumen (`dealerShareSummaryOf`), así que la ficha no aporta ni una característica, y eso cierra de raíz la fuga
- * de lo que no sale a un cliente: el dealer, la ubicación, el enlace, el VIN, la nota y el precio sugerido
- * (docs/catalogo-dealer.md §5). El nombre lo pone quien llama, no esta lectura.
+ * de lo que no sale a un cliente: el dealer, la ubicación, el enlace, el VIN, la nota y el precio sugerido. El nombre lo pone quien llama, no esta lectura.
  */
 export interface ShareDealerRow {
   images: PhotoRow[] | null

@@ -113,7 +113,7 @@ export function dealerCardParamsFromQuote(
 }
 
 type Line = Pick<QuoteLineItem, 'label' | 'value' | 'description'> & {
-  /** Del contenedor, no de la pareja: Transporte y Export híbrido (docs/dealer-pareja.md §3.1). */
+  /** Del contenedor, no de la pareja: Transporte y Export híbrido. */
   perContainer?: true
 }
 
@@ -288,7 +288,7 @@ export function buildDealerShareSummary(p: DealerCardParams): ShareSummary {
 const isPlainLine = (l: Line) => l.perContainer !== true
 
 /**
- * El resumen de Compartir de la pareja 20/40 pies (docs/dealer-pareja.md §7), hermana de
+ * El resumen de Compartir de la pareja 20/40 pies, hermana de
  * `buildDealerShareSummary`: lo que las dos versiones comparten sale **una vez** (`lines`) y cada
  * contenedor lleva su bloque (encabezado, lo suyo —transporte y export, si lo hay— y su total).
  *

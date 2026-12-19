@@ -25,7 +25,7 @@ type ServerClient = Awaited<ReturnType<typeof createClient>>
  * de Copart (fuera del bucket) se ignoran.
  *
  * El conteo NO se hace acá: lo hace `storage_object_refcount(bucket, path)`
- * (docs/papelera-vehiculos.md §4.1, capa 3), la única definición de «quién
+ * (capa 3), la única definición de «quién
  * referencia un objeto», compartida con la purga de la papelera. Contarlo con
  * un `.eq('url', …)` desde el cliente de sesión —como se hacía— ataba el
  * refcount a que la policy de lectura de `catalog_vehicle_images` siguiera
@@ -259,11 +259,11 @@ export async function updateVehicle(
   return { ok: true }
 }
 
-// Borrado duro: muerto (docs/papelera-vehiculos.md §11 etapa 5). «Eliminar»
+// Borrado duro: muerto (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»). «Eliminar»
 // ahora es `sendToTrash([{ origin: 'china', id }])`
 // (`@/features/vehiculos/actions/trash-actions`), que llama a la RPC
 // `trash_vehicles` — el mismo mecanismo que USA y Oficina. Storage no se
-// toca al mandar a la papelera (§4): `cleanupOrphanCatalogObjects` de acá
+// toca al mandar a la papelera: `cleanupOrphanCatalogObjects` de acá
 // abajo sigue viva porque la usan `deleteCatalogImage`/`syncCatalogImages`
 // (reemplazo de foto), no el borrado del vehículo.
 
@@ -328,7 +328,7 @@ export async function syncCatalogImages(
 
   // `catalog_vehicle_images` NO lleva la política de la papelera, a propósito:
   // el refcount de `cleanupOrphanCatalogObjects` tiene que contar las fotos
-  // de un vehículo en la papelera (docs/papelera-vehiculos.md §4). Por eso el
+  // de un vehículo en la papelera. Por eso el
   // borrar-y-reinsertar de abajo sí funcionaría sobre un padre escondido: se
   // pregunta por el padre primero, que sí lleva la política.
   const { data: parent } = await supabase

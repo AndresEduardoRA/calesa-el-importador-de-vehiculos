@@ -42,7 +42,7 @@ export async function fetchQuoteDetailById(
 }
 
 /**
- * La otra versión de una pareja dealer 20/40 (docs/dealer-pareja.md §6.3), para las superficies que abren una
+ * La otra versión de una pareja dealer 20/40, para las superficies que abren una
  * cotización por id (la ficha del chat). A lo sumo una: el índice único `(dealer_pair_id, dealer_container)` deja dos
  * filas por pareja, así que la respuesta está acotada por diseño.
  */

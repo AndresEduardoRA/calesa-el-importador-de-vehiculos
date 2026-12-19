@@ -74,7 +74,7 @@ export function countExplicitStyleUsage(
   return explicitStyleAddresses(definition, styleId).length
 }
 
-/** Todas las direcciones que usan un rol (§4.c: "lo usan N celdas"):
+/** Todas las direcciones que usan un rol ("lo usan N celdas"):
  *  explícitas + implícitas (si el id coincide con el de alguna columna). */
 export function roleUsageAddresses(
   definition: QuoteCardDefinition,

@@ -96,7 +96,7 @@ export function moveGroup(
 }
 
 /** La versión "arrastrar" de `moveGroup` — mismo criterio que
- *  `moveItemRowToIndex` (§4.f, commit 9 de §14): una posición arbitraria,
+ *  `moveItemRowToIndex`: una posición arbitraria,
  *  un solo paso. */
 export function moveGroupToIndex(
   definition: QuoteCardDefinition,
@@ -113,7 +113,7 @@ export function moveGroupToIndex(
     return definition
   }
   const clamped = Math.max(0, Math.min(targetIndex, groups.length))
-  // Soltar en el lugar (§4.f, §5: "no gasta paso"): la MISMA referencia,
+  // Soltar en el lugar ("no gasta paso"): la MISMA referencia,
   // para que `history.ts` (que decide por `===`) no empuje nada.
   if (clamped === i) {
     return definition
@@ -196,9 +196,9 @@ export function moveItemRow(
   }
 }
 
-/** Arrastrar ⠿ (§4.f, commit 9 de §14): a diferencia de `moveItemRow` (un
+/** Arrastrar ⠿: a diferencia de `moveItemRow` (un
  *  paso), reordena a una posición arbitraria de una sola vez — lo que hace
- *  falta para que soltar el mouse sea UN solo paso de historial (§5), no
+ *  falta para que soltar el mouse sea UN solo paso de historial, no
  *  tantos como filas cruzó el puntero. `targetIndex` es la posición en el
  *  arreglo YA SIN la fila movida (mismo criterio de `Array.splice` que
  *  `useFlowDragGroup`, el precedente de arrastre del repo); se recorta a

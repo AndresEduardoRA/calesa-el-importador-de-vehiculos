@@ -3,11 +3,11 @@ import type { QuoteCardDefinition } from '@/features/share/quote-card-definition
 /**
  * v1 de la plantilla USA. Traducción literal de
  * `usa/components/quote/client-quote-result-image.tsx` —
- * docs/plantillas-cotizacion.md §7.1.
+ * `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta».
  *
  * `category`/`precioLabel`/`precioDesc`/`transporteDesc`/`totalNote` (antes
  * literales de `QUOTE_CATEGORIES`/ternarios en el builder) pasan a ser
- * `lookups` (§3.4) sobre `vehicle_type`/`kind`.
+ * `lookups` sobre `vehicle_type`/`kind`.
  */
 export const USA_CARD_TEMPLATE_V1: QuoteCardDefinition = {
   schema: 1,

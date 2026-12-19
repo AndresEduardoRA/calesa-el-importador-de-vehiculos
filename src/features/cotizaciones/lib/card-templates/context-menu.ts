@@ -5,18 +5,17 @@ import type {
 } from '@/features/share/quote-card-definition'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Menú contextual (docs/rediseno/plantillas-tarjeta-plan.md §4.d, commit 8 de
-// §14): pura, sin React — decide QUÉ ofrece el menú para una dirección, con
-// las mismas etiquetas que la columna «Acciones» de §4.c (`node-actions.tsx`)
+// Menú contextual: pura, sin React — decide QUÉ ofrece el menú para una dirección, con
+// las mismas etiquetas que las acciones del inspector (`node-actions.tsx`)
 // para que sea de verdad "un atajo": todo lo que ofrece existe también en el
 // inspector. Quien llama (`card-templates-admin.tsx`) resuelve cada `id` a
 // la misma función de `edit-ops.ts`/`groups.ts` que ya usa el botón
 // equivalente del inspector — nunca una mutación paralela. Cada acción trae
 // su PROPIA `address`: en una celda de ítem, «Subir fila» actúa sobre la
-// FILA agrupada bajo «Fila «GRUA»» (§4.d), no sobre la celda que abrió el
+// FILA agrupada bajo «Fila «GRUA»», no sobre la celda que abrió el
 // menú.
 //
-// Alcance a propósito acotado (§4.d no pide paridad total): reordenar,
+// Alcance a propósito acotado (sin paridad total): reordenar,
 // duplicar, eliminar/vaciar y escribir — lo que un clic derecho ahorra más
 // seguido. Agregar una fila/columna o quitar una celda lateral siguen
 // viviendo sólo en el inspector, porque piden un formulario (una etiqueta,
@@ -64,8 +63,8 @@ function rowActionEntries(
   ]
 }
 
-/** «Vaciar» siempre; «Escribir» sólo si hay algo que escribir (§4.e abre el
- *  editor en el lugar sólo sobre contenido de texto). */
+/** «Vaciar» siempre; «Escribir» sólo si hay algo que escribir (el editor en el
+ *  lugar se abre sólo sobre contenido de texto). */
 function cellActionEntries(
   address: NodeAddress,
   cell: { content: Content } | undefined,
@@ -79,7 +78,7 @@ function cellActionEntries(
 }
 
 /** Las filas y celdas de una `fixed-row`/`item-row` — o de la fila que
- *  contiene una `fixed-cell`/`item-cell` (§4.d: "en una celda de ítem, las
+ *  contiene una `fixed-cell`/`item-cell` ("en una celda de ítem, las
  *  acciones de fila se ofrecen agrupadas bajo «Fila «GRUA»»"). */
 export function contextMenuEntriesFor(
   definition: QuoteCardDefinition,

@@ -18,7 +18,7 @@ export function formatRateNumber(v: number): string {
   })
 }
 
-/** Los 5 formatos de una celda `{ kind: 'value' }` (docs/plantillas-cotizacion.md §3.1). */
+/** Los 5 formatos de una celda `{ kind: 'value' }`. */
 export function formatCellValue(
   value: number,
   format: ValueFormat,

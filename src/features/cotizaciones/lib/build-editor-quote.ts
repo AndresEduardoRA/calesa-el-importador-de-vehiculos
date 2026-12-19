@@ -72,8 +72,7 @@ export function buildEditorQuote(
           : (vehicle?.name ?? null)
 
   // Una cotización viva cuyo vehículo enlazado está en la papelera: la FK
-  // sigue puesta y el embed volvió null (docs/papelera-vehiculos.md §1.4,
-  // punto 4). Se rotula, para que nadie mande la imagen sin darse cuenta. En
+  // sigue puesta y el embed volvió null. Se rotula, para que nadie mande la imagen sin darse cuenta. En
   // USA no aplica: la cotización viaja con su única ancla. El título no toma
   // el rótulo: sigue cayendo en «Cotización».
   const vehicleName =

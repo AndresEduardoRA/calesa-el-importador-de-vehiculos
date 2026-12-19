@@ -6,7 +6,7 @@ import type {
   StyleOverride,
 } from '@/features/share/quote-card-definition'
 
-/** Estilo neutro para un `StyleId` que la definición no declara (§9.3: el
+/** Estilo neutro para un `StyleId` que la definición no declara (el
  *  renderer nunca lanza por una referencia rota). */
 const FALLBACK_STYLE: CellStyle = {
   bg: '__fallback_bg__',
@@ -45,10 +45,10 @@ const TEXT_ALIGN: Record<CellStyle['align'], CSSProperties['textAlign']> = {
  * (ítems, totales, pie) escribe `color`, `fontSize`, `fontWeight` en ese
  * orden. Como `renderToStaticMarkup` serializa el atributo `style` respetando
  * el orden de inserción del objeto (verificado empíricamente — no lo ordena),
- * el test de paridad (§7.2) exige reproducir esto exactamente: de ahí los
+ * el test de paridad exige reproducir esto exactamente: de ahí los
  * tres "shapes". Es un detalle de fidelidad histórica de tres componentes
  * escritos a mano de forma independiente, no una propiedad del esquema —
- * desaparece con las tres tarjetas legadas en la etapa 6 (§7.3).
+ * desaparece con las tres tarjetas legadas en la etapa 6.
  */
 export type StyleShape = 'header-meta' | 'header-title' | 'body'
 

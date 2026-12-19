@@ -5,8 +5,7 @@ import type { ShareableQuote } from '@/features/share/quote-share'
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 /**
- * Cuándo Compartir ofrece «Las dos» y cuándo abre con la cotización sola, sin selector
- * (docs/dealer-pareja.md §7). Los números del texto los prueba `dealer-share-prefill.test.ts`.
+ * Cuándo Compartir ofrece «Las dos» y cuándo abre con la cotización sola, sin selector. Los números del texto los prueba `dealer-share-prefill.test.ts`.
  */
 
 const PAIR = 'pair-1'

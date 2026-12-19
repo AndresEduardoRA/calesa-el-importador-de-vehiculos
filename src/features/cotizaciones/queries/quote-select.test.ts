@@ -7,7 +7,7 @@ import {
 } from '@/features/cotizaciones/queries/quote-select'
 
 /**
- * La ficha del catálogo dealer en los selects de cotizaciones (docs/catalogo-dealer.md §5): una lista blanca de
+ * La ficha del catálogo dealer en los selects de cotizaciones: una lista blanca de
  * título, año y fotos. La tabla guarda el dealer, la ubicación, el enlace, el VIN, la nota y el precio que le
  * pagamos al dealer, y ninguna de esas columnas puede viajar en un listado ni en lo que se manda a un cliente.
  */

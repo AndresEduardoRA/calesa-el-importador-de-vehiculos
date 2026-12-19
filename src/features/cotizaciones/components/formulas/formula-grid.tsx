@@ -295,7 +295,7 @@ export function FormulaGrid({
           breakdown={breakdown}
         />
         {/* Compra dealer USA no tiene todavía la vista «como la ve el
-            cliente»: es la Parte B (docs/PLAN.md). */}
+            cliente»: es la Parte B (docs/PENDIENTES.md). */}
         {previewComputed && source !== 'dealer' && (
           <FormulaClientPreview
             source={source}

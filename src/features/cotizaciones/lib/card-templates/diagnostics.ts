@@ -6,7 +6,7 @@ import type {
 /**
  * Variables que la definición nombra y que NO están presentes en el contexto
  * de la cotización de referencia — se muestran en la vista previa del editor,
- * nunca al cliente (docs/plantillas-cotizacion.md §4.3, §9.3: el renderer ya
+ * nunca al cliente (el renderer ya
  * degrada solo a "—"/fila oculta; esto es sólo el diagnóstico para el admin).
  * Recorre el documento entero con la misma técnica de "juntar toda clave
  * `variable`" que usa el validador SQL con `jsonpath` — acá, recorrido JS.

@@ -4,17 +4,17 @@ import { createClient } from '@/lib/supabase/server'
 import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 /**
- * Cuántas cotizaciones «vivas» protege publicar (docs/rediseno/
- * plantillas-tarjeta-plan.md, decisión 5 y §7.b): para que un borrador sobre
+ * Cuántas cotizaciones «vivas» protege publicar
+ * (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta», decisión 5): para que un borrador sobre
  * una plantilla con cotizaciones emitidas no asuste ni engañe, el editor
  * necesita decir cuántas hay y cuántas de ésas van a seguir viéndose con la
  * publicada vigente si se emiten hoy.
  *
  * Dos `count: 'exact'` + `limit(0)` por origen, acotados por construcción (no
  * traen filas: es la forma recomendada, no la lista de ids de un `.in()` sin
- * cota — CLAUDE.md, «Acotar una query de seguimiento»). Con el cliente que
+ * cota — .claude/rules/datos.md, «Acotar una query de seguimiento»). Con el cliente que
  * respeta RLS (`createClient`, nunca `createAdminClient`): lo que cuenta es
- * lo que el admin puede leer, o sea sin la papelera (CLAUDE.md, «capa de
+ * lo que el admin puede leer, o sea sin la papelera (.claude/rules/datos.md, «capa de
  * datos»).
  */
 

@@ -79,7 +79,7 @@ function buildQuotesQuery(
   { vehicleIdFilter, currentUserId, userFavIds }: QuoteQueryScope,
 ) {
   // `.is('deleted_at', null)` explícito, además de la política RESTRICTIVE de la papelera: implica el predicado del
-  // índice parcial `quotes_list_order_idx` sin depender de cómo se inyecta la política (dealer-pareja.md §6.5).
+  // índice parcial `quotes_list_order_idx` sin depender de cómo se inyecta la política.
   let query = applyQuoteListOrder(
     supabase
       .from('quotes')
@@ -237,7 +237,7 @@ const NO_SIBLINGS: QuoteDetail[] = []
 const PAIR_SIBLINGS_CHUNK = 100
 
 /**
- * Hidrata la hermana de las parejas dealer que quedaron con una sola fila en `rows` (docs/dealer-pareja.md §6.3).
+ * Hidrata la hermana de las parejas dealer que quedaron con una sola fila en `rows`.
  *
  * Consulta de seguimiento **acotada a la página**: sólo los `dealer_pair_id` de `rows` que no tienen sus dos filas
  * ahí (≤ 21 en una página paginada; en la búsqueda libre, ≤ 250 sobre sus 500 filas, de ahí el troceo). Cada
@@ -416,7 +416,7 @@ export async function getQuotesList({
   if (collapse) {
     // Paso 1: solo `id, vehicle_id, created_at` (y la pareja) — ordenado, así que la
     // primera aparición de cada vehículo es su cotización más reciente.
-    // OJO, deuda anotada (dealer-pareja.md §6.7, DECISIONES.md 2026-11-04): el `.limit` es 2000 pero PostgREST
+    // OJO, deuda anotada (DECISIONES.md 2026-11-04): el `.limit` es 2000 pero PostgREST
     // corta en `max_rows` = 1000, así que con más de 1000 cotizaciones el colapsado trunca en silencio.
     const { data: lightData, error: lightError } = await buildQuotesQuery(
       supabase,

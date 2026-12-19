@@ -16,7 +16,7 @@ export interface OverlayRect {
   height: number
 }
 
-/** Un rectángulo por celda apareada (decisión 1 del plan): la capa nunca
+/** Un rectángulo por celda apareada: la capa nunca
  *  toca la `<table>`, sólo dibuja encima con las medidas que le pasó
  *  `matchLayoutToTable`. */
 export function rectsFromMatchedRows(matched: MatchedRow[]): OverlayRect[] {
@@ -36,16 +36,16 @@ export function rectsFromMatchedRows(matched: MatchedRow[]): OverlayRect[] {
 }
 
 /**
- * Hermana de la `<table>`, `position: absolute` (§4.a) — nunca le agrega un
+ * Hermana de la `<table>`, `position: absolute` — nunca le agrega un
  * atributo o una clase a un `<td>`. Cada rectángulo es un botón invisible
  * salvo cuando está seleccionado o en hover; el anillo de selección usa
  * `--color-copper`/`--color-white` a propósito (tiene que verse sobre
  * cualquier color de la paleta de la tarjeta, que es dato).
  *
- * `data-address-key` (commit 8 de §14): el menú contextual, al abrirse por
+ * `data-address-key`: el menú contextual, al abrirse por
  * teclado, necesita el rectángulo de la selección actual para posicionarse
  * — lo busca por acá con `getBoundingClientRect()`, que ya resuelve sola el
- * `transform: scale()` de la escala y el scroll (§4.a), sin repetir esa
+ * `transform: scale()` de la escala y el scroll, sin repetir esa
  * cuenta a mano.
  */
 export function CanvasOverlay({
@@ -59,7 +59,7 @@ export function CanvasOverlay({
   rects: OverlayRect[]
   selection: NodeAddress
   onSelect: (address: NodeAddress) => void
-  /** §10 caso 2(a)(c): direcciones marcadas con un contorno rojo — ver
+  /** Direcciones marcadas con un contorno rojo — ver
    *  `CardCanvas`. */
   invalidAddresses?: Set<string>
   onDoubleClick?: (address: NodeAddress) => void

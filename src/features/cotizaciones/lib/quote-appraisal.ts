@@ -447,7 +447,7 @@ export function dealerAppraisalSections(
         },
         { label: 'Grúa', value: quote.crane },
         {
-          // El destino elegido en la tabla de tarifas (§4): sólo acá, no en la tarjeta ni en Compartir.
+          // El destino elegido en la tabla de tarifas: sólo acá, no en la tarjeta ni en Compartir.
           label: quote.dealer_destination
             ? `Transporte · ${quote.dealer_destination}`
             : 'Transporte',

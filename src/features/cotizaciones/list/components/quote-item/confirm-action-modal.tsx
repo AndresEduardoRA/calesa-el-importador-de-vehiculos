@@ -17,7 +17,7 @@ export function ConfirmActionModal({
   saving: boolean
   /**
    * La cotización es una mitad de la pareja dealer 20/40: borrar, invalidar y reactivar actúan siempre sobre las
-   * dos versiones (docs/dealer-pareja.md §8), y el texto lo dice.
+   * dos versiones, y el texto lo dice.
    */
   pair?: boolean
 }) {

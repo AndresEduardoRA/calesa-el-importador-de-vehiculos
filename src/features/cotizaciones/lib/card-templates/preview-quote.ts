@@ -9,7 +9,7 @@ import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 /**
  * La cotización REAL más reciente de un origen, para la vista previa en vivo
- * del editor de plantillas (docs/plantillas-cotizacion.md §11, guardarraíl
+ * del editor de plantillas (guardarraíl
  * 2: "publicar exige haber visto el resultado"). Una sola fila —no hace
  * falta paginar ni acotar por ids, es un `.limit(1)`—, así que la regla del
  * `.in()` acotado a una página no aplica acá.

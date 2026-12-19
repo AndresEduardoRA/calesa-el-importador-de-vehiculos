@@ -11,7 +11,7 @@ import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templa
 
 /**
  * `resolveCardTemplate` desde un componente cliente que ya tiene su
- * `QuoteDetail`/`QuoteWithLinks` (docs/plantillas-cotizacion.md §10).
+ * `QuoteDetail`/`QuoteWithLinks`.
  *
  * `undefined` = todavía no se resolvió (recién montado, o `quote` es `null`);
  * `null` = se resolvió y no se pudo (`resolveCardTemplate` ya lo logueó); un

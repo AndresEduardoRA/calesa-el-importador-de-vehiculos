@@ -22,7 +22,7 @@ import { buildWizardPrefillFromParams } from '@/features/cotizaciones/usa/utils/
  * «Cotizar de nuevo» y Editar de una cotización USA, de punta a punta: la
  * cotización que el cotizador guarda → los parámetros de la URL → el estado con
  * el que el cotizador vuelve a abrir. Los números son los del diagnóstico de
- * `docs/PLAN.md` (USA → Chile reabierta y pasada a Auto: 26.204 contra 43.980).
+ * `docs/PENDIENTES.md` (USA → Chile reabierta y pasada a Auto: 26.204 contra 43.980).
  */
 
 const FORMULA = Object.fromEntries(

@@ -39,9 +39,9 @@ function Swatch({ hex }: { hex: string }) {
   )
 }
 
-/** La caja de Resumen › Validación (§9.b, mockup `:292`, `:924-926`): verde
+/** La caja de Resumen › Validación: verde
  *  sin errores ni avisos, ámbar si hay algo que mirar (avisos o errores de
- *  `validateCardDefinition` + diagnósticos propios del editor, §1). El
+ *  `validateCardDefinition` + diagnósticos propios del editor). El
  *  detalle de cada uno sigue debajo, como antes — esto es sólo el resumen. */
 function ValidationSummaryBox({
   errorCount,
@@ -174,10 +174,10 @@ function AddColumnForm({
 }
 
 /**
- * El resumen (§4.c, fila `card`): columnas, paleta, roles, validación y
+ * El resumen (fila `card`): columnas, paleta, roles, validación y
  * versiones — todo lo que hoy vive repartido entre los ocho paneles y las
  * dos listas de arriba (`card-template-editor.tsx:34-64`). Sin `edit`
- * (viendo una versión que no es el borrador, §10 caso 6): sólo lectura.
+ * (viendo una versión que no es el borrador): sólo lectura.
  */
 export function OverviewInspector({
   definition,

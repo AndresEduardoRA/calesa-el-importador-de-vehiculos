@@ -22,7 +22,7 @@ export interface QuoteReferenceResult {
   lead_name: string | null
   /**
    * 20 | 40 en una Compra dealer USA: la pareja tiene dos cotizaciones con el mismo título y cliente, y sin el
-   * contenedor el picker mostraría dos entradas idénticas (docs/dealer-pareja.md §6.6).
+   * contenedor el picker mostraría dos entradas idénticas.
    */
   dealer_container: number | null
   /** Sólo una dealer en pareja lleva el contenedor en su rótulo (`quoteReferenceLabel`). */

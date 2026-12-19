@@ -12,8 +12,7 @@ import { OFFICE_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variable
 import { DEALER_CARD_VARIABLES } from '@/features/cotizaciones/lib/card-variables/dealer'
 
 /**
- * Resuelve y escribe `card_template_version_id` (docs/plantillas-cotizacion.md
- * §6.3, §10).
+ * Resuelve y escribe `card_template_version_id`.
  *
  * A diferencia del resto de `queries/` (marcado `import 'server-only'`), este
  * archivo NO lo está: la definición hace falta tanto en páginas servidor
@@ -44,10 +43,10 @@ interface CardTemplateRow {
  * catálogo de su origen. Nunca lanza: cualquier fallo (tabla inalcanzable,
  * fila ausente, otro origen, definición que no valida) se loguea con
  * `console.error` — ruidoso a propósito, para que un problema real no pase
- * desapercibido — y devuelve `null`. Desde la etapa 6 (docs/
- * plantillas-cotizacion.md §10) no hay componente legado al que caer: `null`
+ * desapercibido — y devuelve `null`. Desde la etapa 6
+ * (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta») no hay componente legado al que caer: `null`
  * significa "no se pudo mostrar la tarjeta", visible como tal en quien llama
- * (§9.4 lo separa de "cambió el motor").
+ * (es distinto de "cambió el motor").
  */
 async function fetchAndValidate(
   supabase: SupabaseClient<Database>,
@@ -100,7 +99,7 @@ async function fetchAndValidate(
  * publicada de hoy — o `null` si no se pudo resolver (tabla inalcanzable,
  * definición corrupta): ver `fetchAndValidate`.
  *
- * Fallback en lectura (§6.3): `card_template_version_id` nulo resuelve a la
+ * Fallback en lectura: `card_template_version_id` nulo resuelve a la
  * v1 semilla del origen (nunca a la publicada vigente: así una cotización
  * vieja no cambia de aspecto el día que se publique una v2). Un id no nulo se
  * busca por `id` sin filtrar `status`, a propósito — la versión con la que se
@@ -163,7 +162,7 @@ export async function resolvePublishedCardTemplate(
 
 /**
  * El id de la versión PUBLICADA de un origen, para que las seis actions de
- * guardado (§10 etapa 5) lo escriban en `quotes.card_template_version_id` al
+ * guardado lo escriban en `quotes.card_template_version_id` al
  * crear o editar. `null` si no hay una (tabla vacía/inalcanzable): guardar la
  * plantilla nunca puede tumbar el guardado de la cotización, así que esto no
  * lanza — una cotización con `card_template_version_id: null` la sigue

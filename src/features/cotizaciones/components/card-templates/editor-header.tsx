@@ -8,13 +8,12 @@ import type { CardTemplateVersionHistoryRow } from '@/features/cotizaciones/quer
 import type { CardTemplateUsage } from '@/features/cotizaciones/queries/card-template-usage'
 
 /**
- * Encabezado del editor (docs/rediseno/plantillas-tarjeta-plan.md §7.a,
- * commit 6 de §14): ←, kicker/título, ↶ ↷, chips de estado, Descartar
+ * Encabezado del editor: ←, kicker/título, ↶ ↷, chips de estado, Descartar
  * (local, se deshace) · Guardar borrador · Publicar. Reemplaza la barra de
  * estado y botones que vivían arriba de la vista previa en
  * `card-templates-admin.tsx` (`:231-312` antes de este commit).
  *
- * Responsive (§8, commit 12 de §14): por debajo de `sm`, "Descartar" y
+ * Responsive: por debajo de `sm`, "Descartar" y
  * "Publicar" se esconden detrás de un «⋯» propio (Descartar/Publicar no son
  * lo que se toca seguido; Guardar sí) — el mismo patrón de dos filas por
  * `flex-wrap` + `basis-full sm:hidden` de `guias/article-editor/
@@ -41,7 +40,7 @@ export function EditorHeader({
   editor: CardTemplateOriginEditor
   changedCount: number
   errorCount: number
-  /** §10 caso 1: "sin filas" bloquea SÓLO Publicar, nunca Guardar borrador
+  /** "sin filas" bloquea SÓLO Publicar, nunca Guardar borrador
    *  — por eso es un motivo aparte de `errorCount`, no lo mismo. */
   publishBlockedReason?: string
   busy: boolean

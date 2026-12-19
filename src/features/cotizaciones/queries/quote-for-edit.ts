@@ -33,8 +33,7 @@ export async function getQuoteForEdit(id: string): Promise<QuoteDetail | null> {
 }
 
 /**
- * Las dos filas de la pareja dealer 20/40 de la cotización que se abre
- * (docs/dealer-pareja.md §3.4): lo que cambia con el contenedor, el destino y el
+ * Las dos filas de la pareja dealer 20/40 de la cotización que se abre: lo que cambia con el contenedor, el destino y el
  * `updated_at` que el RPC `update_dealer_quote_pair` espera. Es la ÚNICA lectura
  * que `/editar` suma a lo de siempre, y siempre son **dos filas**: acotado por
  * diseño (el índice único `quotes_dealer_pair_container_key` admite un 20 y un

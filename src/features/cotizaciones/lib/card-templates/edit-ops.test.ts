@@ -564,7 +564,7 @@ describe('paleta, líneas y roles', () => {
   })
 })
 
-// ── setCellContentAt / setCellOverrideAt / removeCellAt (inspector, commit 6) ──
+// ── setCellContentAt / setCellOverrideAt / removeCellAt (inspector) ────────────
 
 describe('setCellContentAt/setCellOverrideAt/removeCellAt: despacho por dirección', () => {
   it('setCellContentAt cambia el content de una item-cell, una fixed-cell, un aside de grupo y uno de totales', () => {
@@ -697,7 +697,7 @@ function defaultAsideCellFor(): Cell {
   return defaultAsideCell(minimalCardDefinition())
 }
 
-// ── setCellSpanAt / setStyleWrap (§10 caso 2(a) y caso 5, commit 13) ───────
+// ── setCellSpanAt / setStyleWrap ───────────────────────────────────────────
 
 describe('setCellSpanAt', () => {
   it('cambia el span de fixed-cell/totals-aside/group-aside', () => {

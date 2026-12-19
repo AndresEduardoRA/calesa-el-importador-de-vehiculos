@@ -19,13 +19,13 @@ import type { QuoteRates } from '@/features/configuracion/lib/quote-formula'
 import type { ImportSource } from '@/types/database'
 
 /**
- * El recálculo del precio público (docs/precio-publico.md §5): corre el motor
+ * El recálculo del precio público: corre el motor
  * REAL de TypeScript (`computeQuote`/`computeChinaQuote`, los mismos que
  * `pnpm verify:formulas` vigila) y escribe el par ya redondeado en las
  * columnas materializadas. Ninguna fórmula se reimplementa acá — esto sólo
  * decide QUÉ base entra al motor y qué se hace con el resultado.
  *
- * Se llama desde los momentos exactos del §5.2, y de ninguno más:
+ * Se llama desde estos momentos, y de ninguno más:
  * publicar una versión de fórmula (`recalculatePublicPricesAfterFormulaPublish`),
  * mover un tipo de cambio (`recalculatePublicPricesAfterRateChange`), cambiar
  * la holgura de un origen o prender `show_price_ranges`
@@ -34,7 +34,7 @@ import type { ImportSource } from '@/types/database'
  *
  * NINGUNA de estas funciones lanza: un fallo de cálculo o de escritura deja la
  * fila en «sin precio» (nunca en un precio viejo) y lo deja dicho con
- * `console.error` — visible y ruidoso a propósito (§5.3: "un precio equivocado
+ * `console.error` — visible y ruidoso a propósito ("un precio equivocado
  * es peor que ningún precio"), pero sin tumbar la acción principal (guardar el
  * vehículo, publicar la fórmula, mover el dólar) que disparó el recálculo.
  *
@@ -185,7 +185,7 @@ function recalcFailure(
  * escritura): seguir dejaría un patrón de huecos que el mensaje no podría
  * describir; cortar deja un prefijo por id y un mensaje exacto. Una fila que
  * pasó a la papelera entre la lectura y la escritura no se escribe y no es un
- * fallo (la restauración la recalcula; papelera §1.4): se anota en consola.
+ * fallo (la restauración la recalcula): se anota en consola.
  *
  * Nunca lanza.
  */
@@ -379,12 +379,12 @@ interface UsaBaseRow {
 }
 
 /**
- * `public_price_usd` es override de la BASE (doc §3): si tiene valor, la
+ * `public_price_usd` es override de la BASE: si tiene valor, la
  * fórmula no corre para esta fila y la versión queda `null` a propósito — es
  * el mismo criterio que Oficina, "la ausencia significa algo".
  *
  * Sin `buy_now_price` no hay base: un lote en subasta abierta no tiene precio
- * de compra comprometible, y no se estima el martillo (doc §3).
+ * de compra comprometible, y no se estima el martillo.
  */
 function usaBase(
   row: UsaBaseRow,
@@ -583,8 +583,7 @@ export async function recalculateAllChinaPublicPrices(): Promise<
     origin: 'china',
     // Fuera de la papelera, mismo criterio que USA. La RLS ya esconde esas
     // filas; el filtro explícito es para no depender de ella (y restaurar
-    // un lote recalcula a los suyos: su sello quedó viejo mientras tanto —
-    // docs/papelera-vehiculos.md §1.4, punto 2).
+    // un lote recalcula a los suyos: su sello quedó viejo mientras tanto).
     count: () =>
       supabase
         .from('catalog_vehicles')
@@ -610,7 +609,7 @@ export async function recalculateAllChinaPublicPrices(): Promise<
 /**
  * Oficina no corre ninguna fórmula (`OFFICE_FORMULA_KEYS` vacío): la base es
  * `price_usd` tal cual, y `public_price_version_id` queda `NULL` a propósito
- * (doc §3, §5.1) — nunca cae "sin precio" por falta de versión publicada.
+ * — nunca cae "sin precio" por falta de versión publicada.
  */
 function officeWrite(
   row: { price_usd: number | null },
@@ -700,7 +699,7 @@ export async function recalculateAllOfficePublicPrices(): Promise<
   )
 }
 
-// ── Disparadores por momento (doc §5.2) ─────────────────────────────────────
+// ── Disparadores por momento ────────────────────────────────────────────────
 
 /**
  * Momento 1: se publicó una versión de fórmula → recalcula TODO ese origen.

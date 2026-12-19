@@ -56,9 +56,9 @@ export async function saveChinaQuote(
   // explícitos en `inputs`, así que no se resuelve ningún default acá: el
   // `formula_version_id` dice con cuál calculó el cliente y se persiste.
   const c = computeChinaQuote(inputs)
-  // La versión publicada de la plantilla al momento de guardar (§10 etapa 5).
+  // La versión publicada de la plantilla al momento de guardar.
   // No puede tumbar el guardado: si no se resuelve, viaja NULL y el fallback
-  // de lectura (`resolveCardTemplate`, §6.3) la cubre igual con la v1.
+  // de lectura (`resolveCardTemplate`) la cubre igual con la v1.
   const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
     supabase,
     'china',

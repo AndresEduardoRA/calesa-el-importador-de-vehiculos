@@ -26,7 +26,7 @@ export type UpdateDealerQuoteResult =
 
 /**
  * Edita una Compra dealer USA SUELTA (anterior a la pareja 20/40, que se edita
- * con `updateDealerQuotePair`: docs/dealer-pareja.md §3.5). Comparte
+ * con `updateDealerQuotePair`). Comparte
  * `dealerQuoteRow` con la pareja: es la lista exacta de columnas que escribe
  * este origen. Sobre una fila emparejada no sirve: cambiar una columna
  * compartida en una sola fila muere en el commit (`23514`).
@@ -93,8 +93,7 @@ export type SaveDealerQuotePairResult =
   { id: string; error?: undefined } | { id?: undefined; error: string }
 
 /**
- * Crea la PAREJA 20/40 pies de una Compra dealer USA: las dos o ninguna
- * (docs/dealer-pareja.md §2). Mismo orden que el alta suelta —sesión →
+ * Crea la PAREJA 20/40 pies de una Compra dealer USA: las dos o ninguna. Mismo orden que el alta suelta —sesión →
  * validación → versión de fórmula → recálculo en el servidor (no confía en los
  * totales del cliente)— pero la versión de fórmula y la plantilla publicada se
  * resuelven UNA vez para las dos filas, que salen iguales en todo lo compartido.
@@ -169,7 +168,7 @@ export type UpdateDealerQuotePairResult =
   | { ok?: undefined; error: string; conflict?: true }
 
 /**
- * Edita la pareja entera con control de concurrencia (§3.3). `expectedUpdatedAt`
+ * Edita la pareja entera con control de concurrencia. `expectedUpdatedAt`
  * es el `updated_at` que el editor leyó, **como string**: un `Date` de
  * JavaScript pierde los microsegundos y cada guardado volvería con 409.
  *

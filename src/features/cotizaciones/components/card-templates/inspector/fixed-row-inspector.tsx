@@ -24,7 +24,7 @@ import { Section } from './content-section'
 import { HideRulesSection } from './hide-rules-section'
 import { NodeActions } from './node-actions'
 
-/** §4.c: cuándo se muestra + la lista de celdas de la fila. Sin `edit`
+/** Cuándo se muestra + la lista de celdas de la fila. Sin `edit`
  *  (viendo una versión que no es el borrador): sólo lectura, como antes. */
 export function FixedRowInspector({
   definition,

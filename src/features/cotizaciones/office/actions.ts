@@ -44,9 +44,9 @@ export async function saveOfficeQuote(
 
   // Recalcula en el servidor (no confía en el cliente).
   const c = computeOfficeQuote(inputs)
-  // La versión publicada de la plantilla al momento de guardar (§10 etapa 5).
+  // La versión publicada de la plantilla al momento de guardar.
   // No puede tumbar el guardado: si no se resuelve, viaja NULL y el fallback
-  // de lectura (`resolveCardTemplate`, §6.3) la cubre igual con la v1.
+  // de lectura (`resolveCardTemplate`) la cubre igual con la v1.
   const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
     supabase,
     'office',

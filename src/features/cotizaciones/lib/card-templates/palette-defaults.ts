@@ -1,10 +1,9 @@
 /**
- * Los hex de DATO que hoy están sueltos en los componentes del editor
- * (docs/rediseno/plantillas-tarjeta-plan.md §9.c) — no son tokens de tema:
+ * Los hex de DATO que hoy están sueltos en los componentes del editor — no son tokens de tema:
  * son valores de partida de la PLANTILLA (`definition.palette`), que es hex
  * por diseño y sin modo oscuro. Centralizarlos acá es lo que permite
  * verificar con un `grep` sin excepciones que ningún componente del editor
- * escribe un hex a mano (§9.d).
+ * escribe un hex a mano.
  */
 
 /** Color de un token de paleta recién creado — el admin lo ajusta después

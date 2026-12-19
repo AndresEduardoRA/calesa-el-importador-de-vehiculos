@@ -73,7 +73,7 @@ export interface OfficeInputs {
  * una venta en plaza no importa nada, así
  * que su fila de `quote_formula_versions` existe con `params = {}` sólo para
  * que el modelo sea simétrico. Lo único que necesita son los dos tipos de
- * cambio, que NO se versionan y siguen viniendo de `app_settings` (§1.2) —
+ * cambio, que NO se versionan y siguen viniendo de `app_settings` —
  * exactamente el mismo hecho que ya explica por qué este motor no tiene
  * snapshot.
  */

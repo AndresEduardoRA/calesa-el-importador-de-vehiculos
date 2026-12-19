@@ -12,7 +12,7 @@ import { getCardTemplateUsage } from './card-template-usage'
  * cliente falso mínimo alcanza: sin RLS ni docker, el candado real de la
  * papelera es la RESTRICTIVE policy de Postgres (`quotes: fuera de la
  * papelera`), que este archivo no reimplementa (usa `createClient`, nunca
- * `createAdminClient` — CLAUDE.md, "capa de datos").
+ * `createAdminClient` — .claude/rules/datos.md, "capa de datos").
  */
 
 interface Row {

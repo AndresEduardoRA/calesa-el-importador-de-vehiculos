@@ -20,8 +20,8 @@ interface DragState {
 }
 
 /**
- * Nombres y anchos de columna, alineados al `<colgroup>` (§4.a). El borde
- * entre A y B (§4.f, commit 9 de §14) se arrastra con el mismo
+ * Nombres y anchos de columna, alineados al `<colgroup>`. El borde
+ * entre A y B se arrastra con el mismo
  * `usePointerGesture` que el resto del repo: en vivo, `onPreview` redibuja
  * la tarjeta con `resizeColumn` (la misma función de `+`/`−`) sin gastar un
  * paso de historial; al soltar, `onCommit` despacha ese único delta. La

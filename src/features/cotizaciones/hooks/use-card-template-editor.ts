@@ -19,13 +19,13 @@ import {
 } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Estado del editor de plantillas POR ORIGEN (docs/rediseno/
-// plantillas-tarjeta-plan.md §5, §7.a, commit 6 de §14): envuelve el reducer
+// Estado del editor de plantillas POR ORIGEN
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»): envuelve el reducer
 // puro de `lib/card-templates/history.ts` en un `Map` — cambiar de pestaña
-// de origen nunca pierde el historial de la otra (decisión 3 del plan).
+// de origen nunca pierde el historial de la otra.
 //
 // A propósito NO se resincroniza solo cuando cambian las props del servidor:
-// eso pisaría el historial después de "Guardar borrador" (§5: "deshacer
+// eso pisaría el historial después de "Guardar borrador" ("deshacer
 // después de guardar vuelve a dejar cambios sin guardar", el historial se
 // CONSERVA). En vez de inferir la intención comparando JSON, quien llama
 // (`card-templates-admin.tsx`) ya sabe qué pasó en cada operación del
@@ -144,7 +144,7 @@ export interface CardTemplateOriginEditor {
    *  confirma el borrado. */
   discardChanges: () => void
   /** Después de un «Guardar borrador» exitoso: mueve el puntero de guardado
-   *  al presente sin tocar pasado/futuro (§5). */
+   *  al presente sin tocar pasado/futuro. */
   markSaved: () => void
   edit: (
     mutate: (definition: QuoteCardDefinition) => QuoteCardDefinition,

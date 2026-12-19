@@ -5,7 +5,7 @@ import {
 } from '@/features/cotizaciones/office/lib/build-quote-office'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
-/** Contexto de presentación de la tarjeta OFICINA (docs/plantillas-cotizacion.md §4.1). */
+/** Contexto de presentación de la tarjeta OFICINA. */
 export interface OfficeCardContext {
   date: string
   title: string

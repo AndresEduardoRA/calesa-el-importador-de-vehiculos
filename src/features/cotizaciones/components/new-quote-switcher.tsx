@@ -156,7 +156,7 @@ export function NewQuoteSwitcher({
 
   // Con qué fórmula calcula el wizard, y qué id se persiste.
   //
-  // Editando manda la versión de LA COTIZACIÓN, aunque esté archivada (§4.2):
+  // Editando manda la versión de LA COTIZACIÓN, aunque esté archivada:
   // corregir un título no puede mover un total. Si esa cotización es anterior
   // al versionado (`editFormula === null`) se cae en la publicada —idénticos
   // números a los de `app_settings`— pero el id persistido sigue siendo `null`.

@@ -1,13 +1,13 @@
 import { isEditableTarget } from '@/features/share/editor/lib/keyboard'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Resolución pura de los atajos del lienzo (docs/rediseno/
-// plantillas-tarjeta-plan.md §6) — sin React ni DOM real, mismo criterio que
+// Resolución pura de los atajos del lienzo
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta») — sin React ni DOM real, mismo criterio que
 // `share/editor/lib/keyboard.ts`. `isEditableTarget` se REUSA de ahí (no se
 // reimplementa): `cotizaciones` puede depender de `share`, nunca al revés,
 // y se importa por submódulo, no por el barrel de la feature.
 //
-// El "nivel" de la selección (§6: Celda/Fila/Grupo/Columna/Resumen) importa
+// El "nivel" de la selección (Celda/Fila/Grupo/Columna/Resumen) importa
 // para DOS teclas, no para todas: `Enter`/`F2` significan "escribir" sólo
 // sobre una celda y "bajar un nivel" en cualquier otro; `Escape` sube un
 // nivel salvo en el Resumen, que no tiene padre. El resto de los atajos son
@@ -61,7 +61,7 @@ const RESIZE_STEP_SHIFT = 10
 /**
  * `null` = ninguna acción para esta combinación en este nivel (el llamador
  * no hace `preventDefault`). `modalOpen` corta todo — un modal abierto tiene
- * sus propios atajos (§6, "Guardas y conflictos").
+ * sus propios atajos ("Guardas y conflictos").
  */
 export function resolveCardEditorKey(
   input: CardKeydownInput,
@@ -76,7 +76,7 @@ export function resolveCardEditorKey(
   const key = input.key.toLowerCase()
   const editable = isEditableTarget(input.target)
 
-  // Ctrl/⌘+S y Escape corren aunque el foco esté en un campo (§6).
+  // Ctrl/⌘+S y Escape corren aunque el foco esté en un campo.
   if (mod && key === 's') {
     return { type: 'save' }
   }
@@ -107,7 +107,7 @@ export function resolveCardEditorKey(
   }
 
   // Alt+←/→ no se resuelve a propósito: en Chrome de Windows/Linux es
-  // "atrás/adelante" del navegador (decisión del plan, §6).
+  // "atrás/adelante" del navegador.
   if (
     input.altKey &&
     (level === 'cell' || level === 'row' || level === 'group')

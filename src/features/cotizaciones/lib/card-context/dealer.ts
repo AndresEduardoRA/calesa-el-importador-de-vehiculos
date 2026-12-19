@@ -9,8 +9,7 @@ import type { VehicleType } from '@/features/cotizaciones/usa/types'
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
- * Contexto de presentación de la tarjeta COMPRA DEALER USA
- * (docs/plantillas-cotizacion.md §4.1). El título del contenedor («1 VEHÍCULO
+ * Contexto de presentación de la tarjeta COMPRA DEALER USA. El título del contenedor («1 VEHÍCULO
  * CONTENEDOR DE 20 PIES») no se arma acá: es un `lookup` de la plantilla sobre
  * `container`, así que el contexto sólo expone el número.
  */

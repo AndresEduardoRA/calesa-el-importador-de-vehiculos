@@ -34,7 +34,7 @@ const ACTIVE_COL = 'bg-(--color-copper)/10'
 /**
  * Qué hace un clic en la tabla. En la PAREJA (el cotizador de alta y su edición)
  * la fila entera es el botón: aplica el precio de 20 pies y el de 40 pies y guarda
- * el destino (docs/dealer-pareja.md §4). En una dealer SUELTA se conserva el
+ * el destino. En una dealer SUELTA se conserva el
  * comportamiento de siempre: un clic en el precio del contenedor que se cotiza.
  */
 export type DealerRateSelection =

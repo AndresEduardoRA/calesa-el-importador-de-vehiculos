@@ -16,7 +16,7 @@ import type { WizardDefaults, WizardState } from '../types'
 /**
  * Los defaults contra los que el `XCell` pinta el anillo «modificado». Salen de
  * la versión de fórmula con la que se está cotizando: la publicada al crear, o
- * la propia de la cotización al editar una vieja (§4.2).
+ * la propia de la cotización al editar una vieja.
  */
 export function makeDefaults(
   p: UsaFormulaParams,
