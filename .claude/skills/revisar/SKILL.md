@@ -15,7 +15,7 @@ reporta. Para cada hallazgo: archivo y línea, qué está mal, por qué importa,
 Busca en este orden:
 
 1. **Datos**: una migración que la spec no pide; tabla o función sin el `REVOKE … FROM anon` de
-   `CLAUDE.md`; policy sin `TO` explícito; `security definer` sin `search_path`; búsqueda sin índice o
+   `.claude/rules/migraciones.md`; policy sin `TO` explícito; `security definer` sin `search_path`; búsqueda sin índice o
    respuesta truncada en silencio (`.claude/rules/escala.md`); un conflicto con `40001` en vez de
    `PT409`; schema cambiado sin `pnpm gen:types` ni `pnpm gen:sql-snapshot`; `createAdminClient()`
    leyendo una tabla de la papelera.

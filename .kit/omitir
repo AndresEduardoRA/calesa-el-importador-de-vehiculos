@@ -3,13 +3,15 @@
 # calesa-app (docs/FLUJO.md › «El flujo con el kit»).
 
 # Las reglas de calesa: describen src/modules (entities/infra/features), su capa de datos, sus migraciones con db:probar, su e2e y sus
-# contratos entre repos. ip se organiza en src/features (CLAUDE.md) y su única regla compartida con el kit es escala.md.
+# contratos entre repos. ip se organiza en src/features (CLAUDE.md): sus reglas por capa son propias y la única compartida con el kit
+# es escala.md (con los `paths` de ip).
 .claude/rules/modulos.md
 .claude/rules/acciones.md
 .claude/rules/datos.md
 .claude/rules/ui.md
 .claude/rules/migraciones.md
 .claude/rules/e2e.md
+.claude/rules/imagenes.md
 .claude/rules/contratos.md
 
 # Los contratos entre repos: ip es un solo repo y no publica ni consume contratos.

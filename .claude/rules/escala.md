@@ -1,3 +1,15 @@
+---
+paths:
+  - 'src/features/**/queries/**'
+  - 'src/features/**/actions/**'
+  - 'src/features/**/actions.ts'
+  - 'src/features/**/hooks/**'
+  - 'src/app/**/page.tsx'
+  - 'src/lib/supabase/**'
+  - 'supabase/migrations/**'
+  - 'scripts/medicion-*.sql'
+---
+
 # Escala: toda búsqueda tiene un índice y ninguna respuesta se trunca en silencio
 
 Vale para cualquier `query`, `action`, RPC o migración que busque o liste filas de una tabla que
