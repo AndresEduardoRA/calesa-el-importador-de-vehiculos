@@ -34,7 +34,7 @@ const NEUTRAL = '#64748b'
  *    confirmación dice con qué queda la persona después, porque la versión
  *    ingenua de esto —acumular— dejaba a un admin degradado a asesor
  *    conservando sus permisos.
- * ③ **Solo se ofrecen los roles que uno domina** (§4.5). Los demás aparecen
+ * ③ **Solo se ofrecen los roles que uno domina**. Los demás aparecen
  *    deshabilitados con el motivo, no ocultos.
  */
 export function RoleEditor({
@@ -141,7 +141,7 @@ export function RoleEditor({
   }
 
   async function remove(role: AssignableRole) {
-    // El invariante anti-bloqueo (§9.1) valida el RESULTADO al COMMIT, así que
+    // El invariante anti-bloqueo valida el RESULTADO al COMMIT, así que
     // acá solo se puede anticipar la forma de la operación que lo dispara.
     const lockout =
       permissionAdminCount <= 1

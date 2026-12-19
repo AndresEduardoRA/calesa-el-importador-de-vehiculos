@@ -13,7 +13,7 @@ import {
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
- * «Ajustes del flujo» → Reglas (F1 de docs/flujos-por-origen.md §4.3), integrado
+ * «Ajustes del flujo» → Reglas (F1 de `docs/DECISIONES.md` › «Flujos por origen»), integrado
  * en `FlujosScreen`: encender y apagar una regla llama a `onSetFlowRule` con el
  * `updated_at` leído, la demora pide confirmar, una regla de marca con fases
  * marcadas no se apaga desde acá, y con la regla apagada la sección del inspector

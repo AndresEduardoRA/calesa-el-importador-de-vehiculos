@@ -17,8 +17,7 @@ interface SitePageHeaderProps {
  * Cabecera de la pestaña «Sitio»: el mismo orden que `CabeceraGuia` del
  * sitio público (categoría → `h1` → resumen → autor · fecha · minutos,
  * `elimportador-web/src/secciones/guias/cabecera-guia.tsx`), no el del
- * mockup, que pone la portada primero y el autor al pie (`guias-plan.md`
- * §4.a, tabla «Qué tan lejos queda del sitio real»).
+ * mockup, que pone la portada primero y el autor al pie.
  */
 export function SitePageHeader({
   categoryLabel,

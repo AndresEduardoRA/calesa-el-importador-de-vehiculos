@@ -14,10 +14,10 @@ interface NearestPortCardProps {
 
 /**
  * "Tocá un punto del mapa" hasta que haya uno; después, el puerto disponible
- * más cercano en TODA la base (decisión 3 — no acotado al país activo), en
+ * más cercano en TODA la base (no acotado al país activo), en
  * línea recta y en km enteros, dicho como tal (nunca tiempo de viaje). Si es
- * de otro país, lo dice explícito y ofrece cambiar de pestaña (§4.c/§4 del
- * prompt). Sin ningún puerto disponible con el que comparar, ofrece "Crear
+ * de otro país, lo dice explícito y ofrece cambiar de pestaña.
+ * Sin ningún puerto disponible con el que comparar, ofrece "Crear
  * puerto acá" igual — el pin ya tiene el punto.
  */
 export function NearestPortCard({

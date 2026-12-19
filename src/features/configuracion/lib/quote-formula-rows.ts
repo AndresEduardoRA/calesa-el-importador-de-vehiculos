@@ -26,7 +26,7 @@ import type { ImportSource } from '@/types/database'
  * Fuera de alcance a propósito:
  * - **Tipo de cambio**: `tco`/`tcp` son filas de SÓLO LECTURA. `RATE_KEYS` no se
  *   versiona y ya se edita en otro lado con guardado inmediato. La tercera
- *   columna vestigial de tipo de cambio (docs/PLAN.md) no tiene fila: no entra
+ *   columna vestigial de tipo de cambio (docs/PENDIENTES.md) no tiene fila: no entra
  *   a ningún cálculo de estas bandas ni está en `RATE_KEYS`.
  * - **Depreciación por año**: ya tiene su `DepreciationModal` en el wizard, con
  *   una dimensión `scope` que el prototipo no contempla.

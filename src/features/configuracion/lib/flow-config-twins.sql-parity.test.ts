@@ -6,7 +6,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * B2a de `docs/repuestos-y-flujos.md` (§1.1, §11.4): las RPC de configuración
+ * B2a de `docs/DECISIONES.md` › «Repuestos»: las RPC de configuración
  * de repuestos son GEMELAS de las de vehículos — «la misma firma y los mismos
  * códigos (`PT409`, `23505`, `23514`, `42501`)». Esta red recorre cada par:
  *

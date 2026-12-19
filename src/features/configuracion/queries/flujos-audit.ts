@@ -59,7 +59,7 @@ export type FlujosAuditRow = AuditLog & {
 }
 
 /**
- * Historial de cambios de configuración del flujo (§B.9, tercera vista), de UN
+ * Historial de cambios de configuración del flujo (tercera vista), de UN
  * flujo: `flow` acota por `target_table` (ver `FLUJOS_AUDIT_TABLES`).
  *
  * **No relee la fila para "traducirla"**: el jsonb de cada acción ya trae los

@@ -34,7 +34,7 @@ interface EditorHeaderProps {
   onTabChange: (tab: EditorTab) => void
 
   /** Abre la hoja inferior de Ajustes — no se monta por encima de `lg`, el
-   * `<aside>` de escritorio ya está siempre a la vista (`guias-plan.md` §7). */
+   * `<aside>` de escritorio ya está siempre a la vista. */
   onOpenSettings: () => void
 
   primaryLabel: string
@@ -44,10 +44,9 @@ interface EditorHeaderProps {
  * Encabezado del editor a pantalla completa: ←, kicker/título/chip,
  * indicador de guardado, pestañas Escribir/Sitio, "Ajustes" (solo por debajo
  * de `lg`), «⋯» y el botón primario, que alterna «Guardar borrador» (alta) /
- * «Publicar» (borrador o despublicada) / «Guardar cambios» (publicada)
- * (decisión 1, `guias-plan.md` §0 y §4.g).
+ * «Publicar» (borrador o despublicada) / «Guardar cambios» (publicada).
  *
- * Dos filas por debajo de `sm`, una desde ahí (`guias-plan.md` §7): el
+ * Dos filas por debajo de `sm`, una desde ahí: el
  * separador `basis-full sm:hidden` es el punto de corte — a `sm` y para
  * arriba colapsa (`display: none`) y todo vuelve a una sola fila por
  * `flex-wrap` normal.

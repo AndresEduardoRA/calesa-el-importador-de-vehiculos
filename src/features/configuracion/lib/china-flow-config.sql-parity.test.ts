@@ -19,11 +19,11 @@ import {
 import { PROTECTED_PERMISSION_KEYS } from './role-guards'
 
 /**
- * C1 de `docs/flujos-por-origen.md` (§1.1, §3.2, §6.3, §6.6, §10.5): la base del flujo
+ * C1 de `docs/DECISIONES.md` › «Flujos por origen»: la base del flujo
  * China — cuatro tablas, once RPC de configuración gemelas de las de Repuestos y de USA, la
  * espera, el catálogo de campos (nació vacío; C2 lo llenó con las claves `unit.*`) y la clave `flows.china.write`. **Es la mitad
  * china de `flow-config-twins.sql-parity.test.ts`**: ese archivo cierra el par USA ↔ Repuestos
- * y éste lo extiende a **tríos** (§10.5) sin tocarlo: cada RPC de China tiene la misma firma
+ * y éste lo extiende a **tríos** sin tocarlo: cada RPC de China tiene la misma firma
  * que sus dos gemelas, y el mismo SQLSTATE que la de Repuestos (que a su vez es el de USA).
  *
  * Fija contra el catálogo congelado lo que un refactor podría aflojar sin que nada falle a la

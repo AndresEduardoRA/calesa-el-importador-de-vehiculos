@@ -22,13 +22,13 @@ export interface RoleGuardInput {
   key: string
   name: string
   isSystem: boolean
-  /** `permisos(rol) ⊆ permisos(yo)` — §4.5, calculada en SQL. */
+  /** `permisos(rol) ⊆ permisos(yo)`, calculada en SQL. */
   isDominated: boolean
   userCount: number
 }
 
 /**
- * Las tres claves que el rol de sistema `owner` no puede perder (§9.1). El
+ * Las tres claves que el rol de sistema `owner` no puede perder. El
  * refuerzo vive en un `CONSTRAINT TRIGGER` y además lo anticipa
  * `rbac_set_role_permissions()`; acá se anticipa una vez más, en el toggle.
  */
@@ -40,11 +40,11 @@ export const OWNER_LOCKED_KEYS: readonly string[] = [
 
 /**
  * Las claves que ningún rol puede dejar de tener: si el último rol que las
- * otorga las pierde, nadie podría volver a darlas, porque la dominancia de §4.5
+ * otorga las pierde, nadie podría volver a darlas, porque la dominancia
  * exige tener una clave para otorgarla. Es el arreglo `v_protected_keys` del
  * guardián (`rbac_guard_permission_admin_exists` y `rbac_set_role_permissions`);
  * `role-guards.sql-parity.test.ts` lo fija contra el catálogo. Una clave nueva
- * entra en los dos lugares de la base y acá (docs/flujos-por-origen.md §6.6).
+ * entra en los dos lugares de la base y acá.
  */
 export const PROTECTED_PERMISSION_KEYS: readonly string[] = [
   'logistics.state_config.write',
@@ -111,14 +111,14 @@ export function permissionDisabledReason({
     return NO_WRITE
   }
 
-  // Dominancia "antes" (§4.5): si el rol ya contiene claves que no tengo, no
+  // Dominancia "antes": si el rol ya contiene claves que no tengo, no
   // puedo tocarlo en absoluto. Sin esta condición, un admin podría vaciar el
   // rol `owner` — no escala, pero destruye el sistema.
   if (role && !role.isDominated) {
     return `No podés modificar "${role.name}": incluye permisos que vos no tenés. Solo se pueden administrar roles cuyo conjunto de permisos esté contenido en el propio (regla de dominancia).`
   }
 
-  // El refuerzo de §9.1 sobre el rol `owner`. La comparación es contra el rol
+  // El refuerzo anti-bloqueo sobre el rol `owner`. La comparación es contra el rol
   // que se está EDITANDO, no contra el rol de quien mira: es el mismo literal
   // que usa el CONSTRAINT TRIGGER (`r.key = 'owner' and r.is_system`), no una
   // decisión de permisos tomada por nombre de rol.
@@ -139,7 +139,7 @@ export function permissionDisabledReason({
     return `Es el último rol con «${lastHolderName}»: nadie podría volver a otorgarla. Dásela primero a otro rol y después quitásela a este.`
   }
 
-  // Dominancia "después" (§4.5): no se otorga lo que no se tiene.
+  // Dominancia "después": no se otorga lo que no se tiene.
   if (!myPermissionKeys.has(permissionKey)) {
     return 'No podés otorgar un permiso que vos no tenés.'
   }
@@ -189,7 +189,7 @@ export const ROLE_KEY_IMMUTABLE_REASON =
   'La clave es inmutable: es lo que empareja la cookie de perspectiva con el rol. Cambiarla dejaría esas cookies apuntando a un rol inexistente. La etiqueta visible es el nombre, que sí se edita.'
 
 /**
- * Advertencia anticipada del invariante anti-bloqueo (§9.1) al guardar la
+ * Advertencia anticipada del invariante anti-bloqueo al guardar la
  * matriz: quitar una clave `rbac.*` cuando queda poca gente capaz de
  * administrar permisos puede abortar la transacción entera.
  *

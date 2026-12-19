@@ -19,10 +19,9 @@ type FakeSupabase = Awaited<ReturnType<typeof createClient>>
 
 /**
  * `saveCardTemplateDraft`/`loadCardTemplateVersionIntoDraft`/
- * `discardCardTemplateDraft` (docs/rediseno/plantillas-tarjeta-plan.md,
- * decisión 4 y §7.c, commit 11 de §14): el chequeo de `expectedDraft` es la
+ * `discardCardTemplateDraft`: el chequeo de `expectedDraft` es la
  * capa TS que evita que la segunda pestaña pise en silencio a la primera —
- * la RPC no compara nada (§10 caso 4). Mismo mock de Supabase que
+ * la RPC no compara nada. Mismo mock de Supabase que
  * `web-articles-actions.test.ts`: `profiles` resuelve `checkAdminOrOwner()`
  * (siempre admin acá, no es lo que se está probando) y
  * `quote_card_template_versions` sirve las distintas formas de `select`

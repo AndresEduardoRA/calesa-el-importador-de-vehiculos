@@ -11,7 +11,7 @@ import type {
 } from '@/features/configuracion/lib/role-flows'
 
 /**
- * El bloque «Flujos» del detalle de un rol (docs/flujos-por-origen.md §6.4):
+ * El bloque «Flujos» del detalle de un rol:
  * por flujo, si el rol puede **ver**, **configurar** y **mover**, y de dónde
  * sale cada respuesta —la clave (con salto a su fila de la matriz), el rol de
  * sistema o las concesiones de la fase—. Debajo, la tabla «Logística» (H11):

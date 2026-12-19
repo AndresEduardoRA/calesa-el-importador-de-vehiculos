@@ -12,7 +12,7 @@ const LABEL: Record<FlowKind, string> = {
 }
 
 /**
- * El selector de flujo de `/configuracion/flujos` (§1.1): una pestaña por cada
+ * El selector de flujo de `/configuracion/flujos`: una pestaña por cada
  * flujo que la persona puede ver, que lleva a `?flujo=`.
  *
  * Son **enlaces**, no un estado de cliente: la pestaña vive en la URL, así que

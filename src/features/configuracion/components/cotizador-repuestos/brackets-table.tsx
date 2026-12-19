@@ -33,7 +33,7 @@ function isLowest(
 }
 
 /**
- * La logística por tramo de costo (`part_logistics_brackets`, §9.1). Cada tramo es
+ * La logística por tramo de costo (`part_logistics_brackets`). Cada tramo es
  * «más de X y hasta Y» → un monto: el límite superior PERTENECE al tramo (100 → el
  * primero; 100,01 → el siguiente). Dos tramos activos de la misma moneda no se
  * solapan: la base lo rechaza y dice con cuál choca.

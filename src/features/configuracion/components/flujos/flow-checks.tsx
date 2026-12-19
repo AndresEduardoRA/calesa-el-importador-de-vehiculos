@@ -34,7 +34,7 @@ const ICON: Record<string, typeof Ban> = {
  * La franja «Revisar»: lo que está mal o pendiente en la configuración, contado
  * sobre los mismos arrays que dibuja el resto de la pantalla.
  *
- * Los tonos son las tres clases de badge del tema (`CLAUDE.md`), no colores
+ * Los tonos son las tres clases de badge del tema (`.claude/rules/ui.md`), no colores
  * escritos a mano: resuelven el modo oscuro y el contraste de texto por su
  * cuenta.
  */

@@ -98,7 +98,7 @@ export const DEALER_FORMULA_KEYS = [
  * (20260920100000): nunca tuvo una lectura real — el modo `unified` reutiliza
  * el paralelo (`quoteRates()` más abajo sólo tiene `blue_dollar`/
  * `official_dollar`) — así que no es "tipo de cambio editable", es la columna
- * vestigial que documenta `docs/PLAN.md`. Sigue viva en la base, sin dropear;
+ * vestigial que documenta `docs/PENDIENTES.md`. Sigue viva en la base, sin dropear;
  * sólo salió de la allowlist (`QUOTE_SETTING_TYPES`) y del `coalesce` de
  * `update_quote_constants`.
  */
@@ -225,8 +225,7 @@ export function validateFormulaParams(
  * `UsaFormulaParams` le faltan las siete `quote_china_*` y a
  * `ChinaFormulaParams` las nueve de USA, así que el compilador rechaza pasarle
  * los params de un origen al `default*Inputs` del otro. Esa es la mitad de la
- * defensa contra el error que ningún test detectaría: las 12 claves compartidas
- * (§1.4) nacen con el MISMO número en la v1 de USA y en la de China, así que
+ * defensa contra el error que ningún test detectaría: las 12 claves compartidas nacen con el MISMO número en la v1 de USA y en la de China, así que
  * confundirlas hoy no movería ni un total — y el día que diverjan la separación
  * sería falsa.
  */
@@ -257,7 +256,7 @@ export interface FormulaParamsBySource {
 
 /**
  * Los dos tipos de cambio, que **no** se versionan y siguen viviendo en
- * `app_settings` bajo `update_quote_constants` (§1.2): se mueven varias veces
+ * `app_settings` bajo `update_quote_constants`: se mueven varias veces
  * por semana desde el widget del topbar y ya están congelados por cotización en
  * columnas planas. Por eso los motores los reciben aparte de los `params`.
  */
@@ -312,7 +311,7 @@ export type UnversionedQuoteSettingKey =
  * Devuelve `null` si le falta una clave o si alguna no es un número finito: una
  * versión incompleta tiene que ser un error visible, no un `undefined` que se
  * propague hasta un total en `NaN`. **No** se completa desde `app_settings` —
- * eso sería el mirror que §5.5 descarta, y volvería a atar los dos orígenes a
+ * eso sería un mirror, y volvería a atar los dos orígenes a
  * la misma columna.
  */
 export function readFormulaParams<S extends ImportSource>(

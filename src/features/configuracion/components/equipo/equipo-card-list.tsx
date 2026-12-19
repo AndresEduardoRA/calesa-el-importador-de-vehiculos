@@ -8,7 +8,7 @@ import type { Profile } from '@/types/database'
 
 /**
  * Tarjetas mobile. El prototipo solo mostraba leads + "último acceso" en el
- * pie de cada tarjeta; como "último acceso" no tiene fuente real (§ver
+ * pie de cada tarjeta; como "último acceso" no tiene fuente real (ver
  * queries/equipo.ts), se rellena ese espacio con el mismo resumen "Puede"
  * corto que ya muestra la columna homónima del desktop.
  */

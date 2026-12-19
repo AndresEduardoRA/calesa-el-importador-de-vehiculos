@@ -78,7 +78,7 @@ export interface AddRequirementInput {
  * bloqueante es una segunda acción explícita (`setRequirementBlocking`), porque
  * un `is_blocking = true` de más hace que `change_vehicle_state()` **rechace
  * transiciones en producción** a todo vehículo sin ese documento aprobado. Es
- * el riesgo alto que §D/G2 marca, y la forma de no correrlo por accidente es
+ * un riesgo alto, y la forma de no correrlo por accidente es
  * que agregar y bloquear sean dos gestos distintos.
  */
 export async function addRequirement(
@@ -92,7 +92,7 @@ export async function addRequirement(
 
   // Las claves que se omiten caen en el DEFAULT NULL de la RPC — mismo
   // resultado que mandar `null` explícito, sin chocar con
-  // `exactOptionalPropertyTypes` (CLAUDE.md: spreads condicionales).
+  // `exactOptionalPropertyTypes` (.claude/rules/ui.md: spreads condicionales).
   const supabase = await createClient()
   const { error } = await supabase.rpc('add_state_requirement', {
     p_state_id: stateId,
@@ -121,10 +121,9 @@ export async function addRequirement(
 }
 
 /**
- * Agrega a una fase de USA una **espera** a una fase del flujo de Repuestos (E3,
- * docs/flujos-por-origen.md §3.2): un requisito `kind = 'wait'` que se cumple cuando
+ * Agrega a una fase de USA una **espera** a una fase del flujo de Repuestos (E3): un requisito `kind = 'wait'` que se cumple cuando
  * los repuestos del vehículo llegaron a esa fase. Es una RPC aparte y no un `kind`
- * más de `addRequirement` (§3.2: la firma de `add_state_requirement` está en
+ * más de `addRequirement` (la firma de `add_state_requirement` está en
  * producción).
  *
  * **Nace en «solo avisa»**, como todo requisito: hacerla bloquear es el segundo gesto
@@ -179,8 +178,8 @@ export async function setRequirementShape(
   }
 
   // Omitir max_files/allowed_mime_types cuando son null da el mismo resultado
-  // que mandarlos: la RPC los declara DEFAULT NULL (reemplazo completo, §1.2
-  // de la migración — NULL es un valor real, "sin tope"/"lo que acepte el
+  // que mandarlos: la RPC los declara DEFAULT NULL (reemplazo completo:
+  // NULL es un valor real, "sin tope"/"lo que acepte el
   // bucket", no "no tocar").
   const supabase = await createClient()
   const { error } = await supabase.rpc('set_state_requirement_shape', {

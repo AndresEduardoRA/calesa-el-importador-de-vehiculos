@@ -16,7 +16,7 @@ import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
- * «Fuera de regla» en `/configuracion/flujos` (H3 de docs/auditoria-coherencia.md): el inspector de
+ * «Fuera de regla» en `/configuracion/flujos` (H3 de `docs/DECISIONES.md` › «Flujos por origen»): el inspector de
  * la fase lista quiénes están en ella sin cumplir lo que pide (con un enlace a cada ficha), y el
  * aviso de volver bloqueante un requisito —o de agregarlo, o de cambiarle la forma— dice cuántos
  * quedarían fuera de regla. Lo que se cuenta lo calcula la base: acá se prueba que la pantalla lo

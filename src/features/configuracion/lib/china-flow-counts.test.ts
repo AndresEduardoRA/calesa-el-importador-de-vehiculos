@@ -7,7 +7,7 @@ import {
 import { buildFlowModel, stateDeletionBlockers } from './flow-model'
 
 /**
- * C3 (docs/flujos-por-origen.md §12): la pestaña China cuenta las unidades por fase —`china_flow_counts()`
+ * C3: la pestaña China cuenta las unidades por fase —`china_flow_counts()`
  * alimenta `vehicleCounts` y `historyCounts`, los nombres del contrato compartido con USA y Repuestos— y
  * el diálogo de borrar una fase con unidades lo anticipa, con el sustantivo de China.
  */

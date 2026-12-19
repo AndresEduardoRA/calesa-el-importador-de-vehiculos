@@ -26,7 +26,7 @@ import {
 } from './part-role-rules'
 
 /**
- * C1 (docs/flujos-por-origen.md §1.1, §6.3): el flujo China entra al motor de la pantalla
+ * C1: el flujo China entra al motor de la pantalla
  * adaptando sus filas a la forma de las de vehículos, igual que Repuestos (`part-flow-data`).
  */
 

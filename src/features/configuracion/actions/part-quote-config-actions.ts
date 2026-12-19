@@ -20,7 +20,7 @@ import {
 
 /**
  * Escrituras de la sección **Repuestos** de `/configuracion/cotizacion` (B9 de
- * docs/repuestos-y-flujos.md §9.1). Son escrituras directas por RLS —no hay RPC—:
+ * `docs/DECISIONES.md` › «Repuestos»). Son escrituras directas por RLS —no hay RPC—:
  * el candado de afuera es `parts.quote_config.write` (`denyUnlessCanConfigPartQuote`,
  * para fallar rápido y en castellano) y el de adentro son las políticas de las tres
  * tablas, que piden la misma clave y se aplican igual si alguien llama a la API.

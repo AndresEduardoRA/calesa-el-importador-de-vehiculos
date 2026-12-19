@@ -1,7 +1,7 @@
 import type { FlowKind } from './flow-model'
 
 /**
- * La oferta de transporte de un flujo (docs/flujos-por-origen.md §5): qué puertos
+ * La oferta de transporte de un flujo: qué puertos
  * de origen, qué puertos de destino y qué navieras ofrecen sus selectores, propia
  * o compartida con otro flujo. Puro: sin I/O ni React.
  *
@@ -71,7 +71,7 @@ export const FLOW_NAME: Record<FlowKind, string> = {
 
 /**
  * Con qué flujos puede compartir su oferta cada uno **hoy**. China ni comparte ni se comparte con
- * ella: el documento no lo pide (§5.2 nombra «Repuestos usa la oferta de USA»), así que no se
+ * ella: sólo se pidió «Repuestos usa la oferta de USA», así que no se
  * muestra ni se simula; su bloque «Transporte» (C3) edita la oferta propia.
  */
 export const SHARE_CANDIDATES: Record<FlowKind, readonly FlowKind[]> = {
@@ -185,8 +185,7 @@ export function effectiveLists(
 /**
  * Los flujos en cuya oferta efectiva aparece algo (un puerto, una naviera) que la
  * tiene en la lista propia de `direct`: ésos, más los que comparten con alguno de
- * ellos. Es lo que dice «se ofrece en N flujos» al borrar un puerto o una empresa
- * (docs/flujos-por-origen.md §5.2): borrarlos los saca de la oferta, y si era el
+ * ellos. Es lo que dice «se ofrece en N flujos» al borrar un puerto o una empresa: borrarlos los saca de la oferta, y si era el
  * único de una lista, ese selector vuelve a ofrecer todo.
  */
 export function flowsThatOffer(

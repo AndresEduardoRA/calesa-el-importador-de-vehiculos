@@ -15,8 +15,7 @@ interface SlugSectionProps {
 
 /**
  * Bloqueado con la regla real —«se publicó alguna vez», no «está
- * publicada» (`slugLocked` llega calculado desde `article.published_at`,
- * `guias-plan.md` §4.c)—, no la del mockup. Libre: el campo guarda lo que se
+ * publicada» (`slugLocked` llega calculado desde `article.published_at`)—, no la del mockup. Libre: el campo guarda lo que se
  * tipea, crudo (a diferencia del mockup, que pasa `slugify` a cada tecla y
  * por eso no deja tipear un guion); el formato se avisa acá, al salir del
  * campo, con la misma función pura que usa la action — el servidor sigue
@@ -47,8 +46,7 @@ export function SlugSection({
       <div className="flex h-12 items-stretch overflow-hidden rounded-lg border border-(--color-line) bg-(--color-paper-soft) focus-within:border-(--color-copper) lg:h-auto">
         {/* `h-12` y no `h-11`: el borde de 1px arriba y abajo le come 2px al
             alto de contenido, y el `<input>` que se mide es el hijo
-            estirado, no este `<div>` — medido, no estimado
-            (`guias-plan.md` §7). */}
+            estirado, no este `<div>` — medido, no estimado. */}
         <span className="flex flex-none items-center pl-2.5 font-mono text-xs text-(--color-ink-faint)">
           /guias/
         </span>

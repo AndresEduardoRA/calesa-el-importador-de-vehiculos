@@ -71,7 +71,7 @@ export function ArticleBodyEditor({
   placeholder?: string
   ariaLabel?: string
   /** `false` en la pestaña Sitio: mismo documento de Tiptap, sin barra de
-   * formato ni edición (`guias-plan.md` §4.a). */
+   * formato ni edición. */
   editable?: boolean
 }) {
   const [imageError, setImageError] = useState<string | null>(null)
@@ -170,7 +170,7 @@ export function ArticleBodyEditor({
 
   // `editable` en la config de `useEditor` solo aplica en la creación: pasar
   // de Escribir a Sitio y volver no recrea el editor (mismo documento, sin
-  // remontar — `guias-plan.md` §4.a), así que alternar de verdad requiere
+  // remontar — `docs/DECISIONES.md` › «Sitio público y portal»), así que alternar de verdad requiere
   // `setEditable`. El segundo argumento (`emitUpdate = false`) es
   // obligatorio: por defecto emite `update` → `onChange` → `touch()`, y
   // cambiar de pestaña prendería "Cambios sin guardar" sin que nadie haya

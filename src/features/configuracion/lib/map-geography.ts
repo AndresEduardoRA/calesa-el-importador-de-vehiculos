@@ -81,8 +81,7 @@ export const COUNTRY_GEOGRAPHY: readonly CountryGeography[] = [
   {
     cc: 'US',
     label: 'Estados Unidos',
-    // Los 48 contiguos, no el país entero: MapLibre no proyecta Albers
-    // (§1.d), y los tres puertos de EE. UU. de la base (Long Beach,
+    // Los 48 contiguos, no el país entero: MapLibre no proyecta Albers, y los tres puertos de EE. UU. de la base (Long Beach,
     // Savannah, Houston) están todos acá adentro.
     bbox: [
       [-125, 24],

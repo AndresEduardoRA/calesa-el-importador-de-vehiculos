@@ -35,7 +35,7 @@ function groupByPhase(rows: readonly Row[]): OutOfRuleByPhase {
 }
 
 /**
- * Quiénes están «fuera de regla» en cada fase de un flujo (H3, docs/auditoria-coherencia.md), para el
+ * Quiénes están «fuera de regla» en cada fase de un flujo (H3), para el
  * inspector de `/configuracion/flujos`: una sola llamada, con `OUT_OF_RULE_PHASE_LIMIT` nombres por fase
  * y el total de la fase entera.
  *

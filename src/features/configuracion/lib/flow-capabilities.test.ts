@@ -14,7 +14,7 @@ import {
 import { FLOW_SUPPORT, resolveFlowRules } from './flow-rules'
 
 /**
- * El cableado de cada flujo (`FLOW_STRUCTURE`, §4.4 de docs/flujos-por-origen.md)
+ * El cableado de cada flujo (`FLOW_STRUCTURE`)
  * y las reglas que decide qué secciones del inspector y qué chequeos aplican a
  * USA y a repuestos. Los tests de `flow-model.test.ts` no cambian: sin `kind`
  * todo es USA, y sin `rules` valen las de hoy.

@@ -65,7 +65,7 @@ function valueText(v: unknown, key?: string): string {
 }
 
 /**
- * Vista «Historial de cambios» (§B.9).
+ * Vista «Historial de cambios».
  *
  * **Se lee sin ningún join.** Cada acción guarda en su jsonb los nombres además
  * de los uuids —lo hacen a propósito las RPC de G1 y G2—, así que una fila de

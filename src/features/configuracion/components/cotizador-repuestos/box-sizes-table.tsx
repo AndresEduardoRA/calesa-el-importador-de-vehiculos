@@ -22,7 +22,7 @@ const TH =
   'px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)'
 
 /**
- * Los tamaños de caja estándar (`part_box_sizes`, §9.1): la lista de la planilla (20,
+ * Los tamaños de caja estándar (`part_box_sizes`): la lista de la planilla (20,
  * 40, 50, 60, 100, 150, 200…) de donde sale la caja de una línea cuyo tipo de pieza no
  * tiene monto propio. Cada tamaño lleva su moneda; se cargan a mano, ninguna migración
  * los trae.

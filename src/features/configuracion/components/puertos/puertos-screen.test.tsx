@@ -161,7 +161,7 @@ describe('PuertosScreen — alta del primer puerto con la tabla vacía', () => {
   it('con 0 puertos, el mapa igual se monta con un país activo de la lista cerrada', () => {
     renderScreen([])
 
-    // Es la causa raíz del prompt: antes de este fix, con `groups.length ===
+    // Es la causa raíz: antes de este fix, con `groups.length ===
     // 0` el mapa no se montaba en absoluto (rama `else` inalcanzable).
     expect(lastMapProps).not.toBeNull()
     expect(lastMapProps?.countryGeo).not.toBeNull()
@@ -282,7 +282,7 @@ describe('PuertosScreen — alta del primer puerto con la tabla vacía', () => {
 })
 
 /**
- * Objetivo de este prompt: el país deja de ser una lista cerrada — sale del
+ * El país no es una lista cerrada — sale del
  * punto clicado (point-in-polygon contra `world.topo.json`, resuelto por
  * `PoliticalMap`) y hay un selector para llegar a un país sin puertos
  * todavía. `PoliticalMap` está mockeado (ver arriba): expone

@@ -18,7 +18,7 @@ import {
 } from './part-quote-config'
 
 /**
- * B9 de `docs/repuestos-y-flujos.md` (§5.1, §5.3, §9.1, §12, §14 #4 y #9): la
+ * B9 de `docs/DECISIONES.md` › «Repuestos»: la
  * configuración del cotizador de repuestos — `part_quote_settings`,
  * `part_logistics_brackets`, `part_type_box_rates` y la clave
  * `parts.quote_config.write`. Todo lo que se puede probar por comportamiento sale

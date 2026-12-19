@@ -43,8 +43,7 @@ interface SettingsPanelProps {
   onAuthorChange: (value: string) => void
 
   /** Enlaces del panel a otras pantallas (Equipo, Categorías) — pasan por el
-   * mismo confirm de cambios sin guardar que "Volver"/"Cancelar"
-   * (`guias-plan.md` §6 caso 2). */
+   * mismo confirm de cambios sin guardar que "Volver"/"Cancelar". */
   onNavigateAway: (href: string) => void
 
   title: string
@@ -61,12 +60,12 @@ interface SettingsPanelProps {
 }
 
 /**
- * Las cinco secciones del mockup, en su orden: Publicación, Portada,
- * Dirección, SEO, Estado del archivo (`guias-plan.md` §3.a, §3.c). Sin
+ * Las cinco secciones, en su orden: Publicación, Portada,
+ * Dirección, SEO, Estado del archivo. Sin
  * chrome propio — quien lo usa decide el contenedor: `article-form.tsx` lo
  * monta dos veces, igual que `FilterShell` con su `panel` (`filter-shell.tsx`
  * `:128`, `:178`, `:306`), una vez dentro de un `<aside>` (`hidden lg:flex`)
- * y otra dentro de la hoja inferior del teléfono (commit 8, §7) — las dos
+ * y otra dentro de la hoja inferior del teléfono — las dos
  * atadas al mismo estado por props, nunca montadas visibles a la vez.
  */
 export function SettingsPanel({

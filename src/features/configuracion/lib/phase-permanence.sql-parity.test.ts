@@ -9,7 +9,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * H2 de `docs/auditoria-coherencia.md` (migración `20261004180000`): lo que la fase ACTUAL pide de
+ * H2 de `docs/DECISIONES.md` › «Flujos por origen» (migración `20261004180000`): lo que la fase ACTUAL pide de
  * forma BLOQUEANTE no se puede vaciar desde la propia entidad, en los tres flujos. Un dato
  * (`kind = 'field'`) no se deja vacío y un documento (`kind = 'document'`) no baja de `min_files`;
  * cambiar el valor sigue permitido y lo que «sólo avisa» no frena.

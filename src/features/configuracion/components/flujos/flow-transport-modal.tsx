@@ -100,7 +100,7 @@ function PortColumn({
 }
 
 /**
- * El modal de «Editar la oferta» (docs/flujos-por-origen.md §5.3): los puertos
+ * El modal de «Editar la oferta»: los puertos
  * agrupados por país en dos columnas, origen y destino, y las navieras de la
  * categoría marcada. Reemplaza la oferta ENTERA (`set_flow_transport_offer`).
  *

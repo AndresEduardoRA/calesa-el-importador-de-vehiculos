@@ -8,7 +8,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * E1 de `docs/flujos-por-origen.md` (§3.2, §9, §12): las esperas existen y los
+ * E1 de `docs/DECISIONES.md` › «Flujos por origen»: las esperas existen y los
  * lectores las toleran. Una espera es una fila más de la tabla de requisitos
  * (`kind = 'wait'`) que nombra una fase del OTRO flujo; hasta E2 nadie la evalúa (E2 la evalúa: logistica/lib/flow-waits-evaluation.sql-parity.test.ts).
  *
@@ -52,7 +52,7 @@ describe('E1 — la forma', () => {
       sqlCheckConstraint('vehicle_state_requirements_wait_check').definition,
     ).toBe("CHECK ((kind = 'wait'::text) = (wait_part_state_id IS NOT NULL))")
     // E1 dejó una sola columna (wait_vehicle_state_id) y anunció que con C6 el CHECK pasa a
-    // «exactamente una» (§3.2): una espera a una fase de China tiene wait_china_state_id y no
+    // «exactamente una»: una espera a una fase de China tiene wait_china_state_id y no
     // la otra. Mismo nombre: un rechazo sigue diciendo «part_state_requirements_wait_check».
     expect(
       sqlCheckConstraint('part_state_requirements_wait_check').definition,

@@ -16,7 +16,7 @@ import type { GeoPoint } from '@/features/configuracion/lib/geo-distance'
 import type { CountryGeography } from '@/features/configuracion/lib/map-geography'
 import type { Port } from '@/types/database'
 
-/** Override opcional para un fondo satelital (decisión 6 del plan) — el
+/** Override opcional para un fondo satelital — el
  * default es el estilo político local, sin red. */
 export const SATELLITE_STYLE_URL = process.env.NEXT_PUBLIC_MAP_STYLE_URL || null
 
@@ -33,7 +33,7 @@ const AREAS_FILL = 'ports-areas-fill'
 const AREAS_LINE = 'ports-areas-line'
 
 const TINT_COUNT = 6
-/** `> 900` en el sistema de coordenadas de pantalla del mockup (`Puertos.html:1949`).
+/** `> 900` en el sistema de coordenadas de pantalla del mockup.
  * Acá el filtro es sobre el área en grados² del polígono ya simplificado a
  * 1e4 — mismo criterio (no rotular divisiones minúsculas), umbral reescalado
  * a mano contra los archivos generados. */
@@ -113,7 +113,7 @@ export interface UsePoliticalMapDressingOptions {
   dark: boolean
   /** Puntos que además tienen que quedar visibles en el encuadre — el punto
    * clicado y el puerto más cercano, cuando difiere de la pestaña activa
-   * (§4.c del plan: "el encuadre es la unión de bbox del país + punto +
+   * ("el encuadre es la unión de bbox del país + punto +
    * puerto más cercano"). */
   extraFitPoints?: readonly GeoPoint[]
 }
@@ -124,7 +124,7 @@ export interface UsePoliticalMapDressingOptions {
  * marcadores de puerto, áreas dibujadas, tokens de tema y encuadre. Un solo
  * lugar para esto porque lo usan dos mapas — el de la pantalla
  * (`political-map.tsx`) y el de "Ampliar mapa" (`area-editor.tsx`, que
- * además dibuja áreas) — y "el mismo mapa en grande" (§6.f del plan) no se
+ * además dibuja áreas) — y "el mismo mapa en grande" no se
  * sostiene si cada uno pinta las capas a su manera.
  *
  * NO incluye nada del editor de terra-draw: eso vive exclusivamente en

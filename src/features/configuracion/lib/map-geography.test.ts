@@ -24,7 +24,7 @@ describe('resolveCountryGeography', () => {
 
   it('resuelve genéricamente cualquier país de world.topo.json, sin entrada curada', () => {
     // Ya no es una lista cerrada de dos: China entró a `world.topo.json`
-    // (§ objetivo de este prompt) y resuelve igual que Chile/EE. UU., sólo
+    // y resuelve igual que Chile/EE. UU., sólo
     // que sin bbox/adm1/ciudades curados a mano.
     expect(resolveCountryGeography('China')).toEqual({
       cc: 'CN',

@@ -19,7 +19,7 @@ import type { FlowTransportData } from '@/features/configuracion/queries/flow-tr
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
- * «Ajustes del flujo» → Transporte (T1 de docs/flujos-por-origen.md §5.3),
+ * «Ajustes del flujo» → Transporte (T1 de `docs/DECISIONES.md` › «Flujos por origen»),
  * integrado en `FlujosScreen`: las tres listas —o «Sin restricción»—, «Compartida
  * con USA» si corresponde, qué clave la edita, y el modal que reemplaza la oferta
  * entera con el `updated_at` leído. Sin `transport` no hay bloque (los tests de

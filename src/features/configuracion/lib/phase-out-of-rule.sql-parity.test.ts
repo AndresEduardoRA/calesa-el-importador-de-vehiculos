@@ -8,7 +8,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * H3 de `docs/auditoria-coherencia.md` (migración `20261005100000`): quiénes están «fuera de regla».
+ * H3 de `docs/DECISIONES.md` › «Flujos por origen» (migración `20261005100000`): quiénes están «fuera de regla».
  * Una entidad parada en una fase que no cumple lo que ésta pide de forma bloqueante (un dato o un
  * documento), evaluado con el MISMO evaluador que la RPC de cambio de fase: quien figura fuera de
  * regla en P es exactamente quien esa RPC no dejaría entrar a P por requisitos (con las cuatro

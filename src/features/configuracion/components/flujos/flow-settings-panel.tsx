@@ -24,7 +24,7 @@ import { FlowConnectionsBlock } from './flow-connections-block'
 import { FlowTransportBlock } from './flow-transport-block'
 
 /**
- * «Ajustes del flujo» → **Reglas** (docs/flujos-por-origen.md §4.3): las cuatro
+ * «Ajustes del flujo» → **Reglas**: las cuatro
  * reglas de un flujo, encendidas o apagadas. Siempre a la vista, no plegado.
  *
  * Presentacional: el padre (`FlujosScreen`) dueño del estado confirma, llama a
@@ -41,8 +41,8 @@ import { FlowTransportBlock } from './flow-transport-block'
  * cliente, el vehículo llegó al entrar a: [fase]». No es un interruptor sino una fase: el portal dice
  * «Llegó a destino el…» con la primera entrada del vehículo a ella. Sin `clientArrival` no se muestra.
  *
- * Debajo de **Reglas** va **Transporte** (§5.3): la oferta de puertos y navieras
- * del flujo; y después **Conexiones** (§3.7): las esperas con otros flujos. Sin
+ * Debajo de **Reglas** va **Transporte**: la oferta de puertos y navieras
+ * del flujo; y después **Conexiones**: las esperas con otros flujos. Sin
  * `transport` ni `connections` el panel es sólo las reglas (los tests de F1).
  */
 export function FlowSettingsPanel({
@@ -70,7 +70,7 @@ export function FlowSettingsPanel({
     onEdit: () => void
   }
   /**
-   * Las conexiones del flujo (E3, §3.7): esperas en los dos sentidos y fase de llegada.
+   * Las conexiones del flujo (E3): esperas en los dos sentidos y fase de llegada.
    * Sin esto el panel no muestra el bloque.
    */
   connections?: {

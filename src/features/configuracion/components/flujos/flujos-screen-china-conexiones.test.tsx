@@ -16,7 +16,7 @@ import { resolveFlowRules } from '@/features/configuracion/lib/flow-rules'
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
- * La pantalla de las conexiones de China (C6 de docs/flujos-por-origen.md §3.2, §3.5, §3.7):
+ * La pantalla de las conexiones de China (C6 de `docs/DECISIONES.md` › «Flujos por origen»):
  * la fase de llegada de la unidad, las esperas de China a Repuestos y de Repuestos a China (con
  * Repuestos mirando a USA **y** a China), «Esperan a este flujo…», «Revisar» y el borrado de una
  * fase de China esperada, integrados en `FlujosScreen`.

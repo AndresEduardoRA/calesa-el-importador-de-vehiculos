@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { sqlFunction } from '../../../../test/sql-parity/catalog'
 
 /**
- * A6 de `docs/repuestos-y-flujos.md` (§2.1, §2.4, §2.5, §12):
+ * A6 de `docs/DECISIONES.md` › «Repuestos»:
  * `add_state_requirement` gana `kind`/`field_key`/`min_files`/`max_files`/
  * `allowed_mime_types` (DROP + CREATE, nunca una segunda sobrecarga), y nace
  * `set_state_requirement_shape` para editar cantidad/formato de un requisito

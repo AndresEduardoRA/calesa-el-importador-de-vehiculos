@@ -11,13 +11,13 @@ import type { UserRole } from '@/types/database'
 
 /**
  * Los roles adicionales concedidos en el flujo de vehículos (las dos tablas
- * puente de A7, docs/repuestos-y-flujos.md §4.2) y los roles que el inspector
+ * puente de A7) y los roles que el inspector
  * puede ofrecer, con su dominancia respecto de quien mira.
  *
  * Se leen enteros, como el resto de `getFlujosData`: son configuración (a lo
  * sumo fases × roles), no filas por vehículo. Cada lectura va por
  * `readWithRetry`: un error no se pinta como «sin roles» ni «sin concesiones»
- * (deuda 3c de `docs/PLAN.md`). Las tablas puente, `roles`,
+ * (deuda 3c de `docs/PENDIENTES.md`). Las tablas puente, `roles`,
  * `role_permissions` y `permissions` las abre la RLS a cualquier autenticado.
  *
  * **Sólo los roles no-sistema**: los de sistema no se ofrecen como adicionales

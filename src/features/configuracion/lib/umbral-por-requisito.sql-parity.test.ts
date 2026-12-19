@@ -15,8 +15,7 @@ import { buildFlowModel } from './flow-model'
 import { candidateOf } from './phase-out-of-rule'
 
 /**
- * Paso 3a de «chapería, llegadas y vencimientos» (docs/diseno-chaperia-llegadas-vencimientos.md §12;
- * docs/DECISIONES.md, 2026-10-08): el UMBRAL POR REQUISITO, sólo la plomería. El dueño decidió que el
+ * Paso 3a de «chapería, llegadas y vencimientos» (docs/DECISIONES.md, 2026-10-08): el UMBRAL POR REQUISITO, sólo la plomería. El dueño decidió que el
  * umbral de «chapería pagada» sea por fase, así que vive en la fila del requisito
  * (`vehicle_state_requirements.threshold_pct`) y viaja al evaluador como un tercer argumento.
  *

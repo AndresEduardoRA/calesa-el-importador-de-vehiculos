@@ -11,8 +11,7 @@ interface FileStatusSectionProps {
 
 /**
  * «Último cambio» y no «Última edición»: `updated_at` también se mueve al
- * reordenar el listado y al publicar, no solo al editar contenido
- * (`guias-plan.md` §4.g). `fmtDateTime`, no relativo: la hora relativa sale
+ * reordenar el listado y al publicar, no solo al editar contenido. `fmtDateTime`, no relativo: la hora relativa sale
  * distinta en el render del servidor y en el del cliente.
  */
 export function FileStatusSection({

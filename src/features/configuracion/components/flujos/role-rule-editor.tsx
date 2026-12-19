@@ -16,7 +16,7 @@ import {
  * recalculan con cada cambio, ANTES de guardar.
  *
  * **Quién se ofrece**: en vehículos, sólo roles no-sistema (dueño y admin ya
- * pueden siempre; el asesor es su casilla). En repuestos (§4.3) no hay enum ni
+ * pueden siempre; el asesor es su casilla). En repuestos no hay enum ni
  * exención: `includeSystemRoles` los ofrece a todos y `advisorLabel` se omite
  * (sin casilla de asesor). Un rol que quien edita no domina aparece
  * deshabilitado, con el motivo — si ya estaba concedido sigue marcado: no se
@@ -43,7 +43,7 @@ export function RoleRuleEditor({
   busy: boolean
   /** Sin etiqueta no hay casilla de asesor (repuestos no tiene enum). */
   advisorLabel?: string
-  /** Ofrece también dueño, admin y asesor (repuestos: cualquier rol sirve, §4.3). */
+  /** Ofrece también dueño, admin y asesor (repuestos: cualquier rol sirve). */
   includeSystemRoles?: boolean
   legend?: string
   hint?: string

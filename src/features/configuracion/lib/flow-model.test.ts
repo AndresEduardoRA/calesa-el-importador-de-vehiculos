@@ -99,7 +99,7 @@ function makeRequirement(
     notes: null,
     created_at: '2026-01-01T00:00:00Z',
     created_by: null,
-    // A5a (docs/repuestos-y-flujos.md §2.1): valores que reproducen el
+    // A5a: valores que reproducen el
     // comportamiento de siempre para un requisito de documento.
     kind: 'document',
     field_key: null,
@@ -224,7 +224,7 @@ describe('buildFlowModel: requisitos', () => {
 })
 
 describe('buildFlowModel: las esperas entre flujos (E3)', () => {
-  // docs/flujos-por-origen.md §3.2 y §3.7: una espera es el tercer tipo de requisito. La
+  // `docs/DECISIONES.md` › «Flujos por origen»: una espera es el tercer tipo de requisito. La
   // pantalla la muestra con el nombre de la fase esperada, la cuenta como requisito y
   // arma las conexiones en los dos sentidos.
   function makeWait(

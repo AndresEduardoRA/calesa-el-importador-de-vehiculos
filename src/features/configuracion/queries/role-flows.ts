@@ -6,7 +6,7 @@ import { groupIds } from './flujos-roles'
 
 /**
  * Lo que hace falta para decir qué puede un rol en cada flujo (el bloque
- * «Flujos» de `/configuracion/roles`, docs/flujos-por-origen.md §6.4): las fases
+ * «Flujos» de `/configuracion/roles`): las fases
  * y transiciones de USA, las fases de China y de Repuestos y las concesiones de
  * sus tablas puente (`vehicle_state_allowed_roles`,
  * `vehicle_state_transition_allowed_roles`, `china_unit_state_allowed_roles`,
@@ -16,7 +16,7 @@ import { groupIds } from './flujos-roles'
  * de lectura abierta a `authenticated`, así que se leen enteros. **Cada lectura
  * va por `readWithRetry`**: con un `?? []` un 502 se pintaría como «este rol no
  * puede mover nada», que es una afirmación falsa y sin rastro en los logs (deuda
- * 3c de `docs/PLAN.md`). Si sigue fallando, lanza y lo muestra el error boundary.
+ * 3c de `docs/PENDIENTES.md`). Si sigue fallando, lanza y lo muestra el error boundary.
  */
 export async function getRoleFlowsData(): Promise<RoleFlowsData> {
   const supabase = await createClient()

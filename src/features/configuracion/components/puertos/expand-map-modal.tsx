@@ -27,7 +27,7 @@ interface ExpandMapModalProps {
 }
 
 /**
- * "Ampliar mapa" (§2.f/§6.f del plan): el mismo mapa político en grande, con
+ * "Ampliar mapa": el mismo mapa político en grande, con
  * el editor de áreas — desde este tramo, el ÚNICO lugar donde se edita una.
  * El panel derecho es la lista de puertos del país activo; al seleccionar
  * uno, se reemplaza por el editor de su área.

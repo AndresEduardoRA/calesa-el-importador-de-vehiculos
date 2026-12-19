@@ -14,16 +14,16 @@ import { num, s } from './form-helpers'
 
 /**
  * Escrituras de la pestaña **Repuestos** de `/configuracion/flujos` (B2b de
- * docs/repuestos-y-flujos.md). Son las gemelas de `vehicle-state-actions.ts` y
+ * `docs/DECISIONES.md` › «Repuestos»). Son las gemelas de `vehicle-state-actions.ts` y
  * `state-requirement-actions.ts` —**la misma firma, argumento por argumento**,
  * para que `FlujosScreen` reciba las de un flujo o las del otro sin adaptar
- * nada (§1.1)— y llaman a las once RPC `*_part_state*` de B2a.
+ * nada— y llaman a las once RPC `*_part_state*` de B2a.
  *
  * El candado de afuera es `flows.parts.write` (`denyUnlessCanConfigPartStates`);
  * el de adentro son las RPC, que reafirman la clave y se aplican igual si
  * alguien las llama por PostgREST. Acá no se replica ninguna regla.
  *
- * Qué NO hay, a propósito (§4.3, §2.3):
+ * Qué NO hay, a propósito:
  *  · Roles por transición: las transiciones de repuestos no tienen lista propia.
  *  · Catálogo de tipos de documento: vive en `/repuestos/catalogos`, con
  *    `parts.catalog.write` (otra clave).
@@ -202,7 +202,7 @@ export async function deletePartState(
 }
 
 /**
- * La regla de roles de una FASE de repuestos (§4.3): el conjunto completo de
+ * La regla de roles de una FASE de repuestos: el conjunto completo de
  * roles que pueden mover un ítem hasta ella (`set_part_state_allowed_roles`,
  * reemplazo completo, con dominancia sobre cada rol que se agrega o se quita).
  * Vacío = cualquiera con `parts.item.advance`.

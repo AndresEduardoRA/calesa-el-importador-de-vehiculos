@@ -13,8 +13,7 @@ interface CoverSectionProps {
 }
 
 /**
- * Portada con arrastrar y soltar además del selector de archivo de siempre
- * (`guias-plan.md` §3.a). `onFile` es el mismo camino para los dos: valida y
+ * Portada con arrastrar y soltar además del selector de archivo de siempre. `onFile` es el mismo camino para los dos: valida y
  * arma la vista previa `blob:` en `article-form.tsx` (commit diferido, no
  * toca Storage hasta guardar).
  */

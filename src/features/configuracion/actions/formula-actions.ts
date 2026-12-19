@@ -118,7 +118,7 @@ export async function publishFormulaDraft(
 
   // La RPC devuelve la fila completa ya publicada: `import_source` dice qué
   // origen recalcular, sin una segunda consulta. Ver
-  // `public-price-actions.ts` — momento 1 de docs/precio-publico.md §5.2.
+  // `public-price-actions.ts` — momento 1 de `docs/DECISIONES.md` › «Sitio público y portal».
   await recalculatePublicPricesAfterFormulaPublish(
     data.import_source as ImportSource,
   )

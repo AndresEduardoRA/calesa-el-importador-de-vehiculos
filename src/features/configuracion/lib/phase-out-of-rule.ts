@@ -1,6 +1,5 @@
 /**
- * El «¿cuántos quedarían fuera de regla?» del inspector de `/configuracion/flujos` (H3,
- * docs/auditoria-coherencia.md) y los links de cada fuera de regla. Puro: sin I/O ni React.
+ * El «¿cuántos quedarían fuera de regla?» del inspector de `/configuracion/flujos` (H3) y los links de cada fuera de regla. Puro: sin I/O ni React.
  *
  * El número lo calcula la base (`vehicle_requirement_impact` y sus dos gemelas, con el MISMO evaluador
  * que la RPC de cambio de fase); acá sólo se arma el candidato que se le pregunta y se redacta la

@@ -6,7 +6,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * E1 (docs/flujos-por-origen.md §3.2, §9, §10.3): ocho funciones que ya existen se
+ * E1: ocho funciones que ya existen se
  * redefinen **desde su cuerpo vigente en `main`** y reciben **sólo inserciones**.
  * Tres de ellas ya corren en producción (`delete_vehicle_state`,
  * `set_state_requirement_blocking`, `remove_state_requirement`) y las otras cinco

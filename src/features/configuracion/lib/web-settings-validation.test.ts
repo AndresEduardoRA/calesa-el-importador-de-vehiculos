@@ -22,7 +22,7 @@ function makeInput(
     show_china: true,
     show_office: true,
     show_prices_bob: true,
-    // Mismo default que la base: `NOT NULL DEFAULT false` (docs/precio-publico.md §7).
+    // Mismo default que la base: `NOT NULL DEFAULT false`.
     show_price_ranges: false,
     // Mismo default que la base: `NOT NULL DEFAULT 0.15` en las 3 columnas.
     price_range_slack_usa: 0.15,

@@ -151,7 +151,7 @@ export function validateWebSettingsInput(
   }
 
   // Espeja el CHECK `web_settings_price_range_slack_{usa,china,office}_chk`
-  // (0 a 1): docs/precio-publico.md §4, una holgura por origen.
+  // (0 a 1): `docs/DECISIONES.md` › «Sitio público y portal», una holgura por origen.
   const slackFields: [key: keyof WebSettingsInput, label: string][] = [
     ['price_range_slack_usa', 'La holgura de USA'],
     ['price_range_slack_china', 'La holgura de China'],

@@ -21,7 +21,7 @@ type Incoming = FlowStateVM['incoming'][number]
 
 /**
  * «Quién puede mover un vehículo hasta acá» — la regla efectiva de cada
- * entrada a la fase, y su edición (A7, docs/repuestos-y-flujos.md §4.2).
+ * entrada a la fase, y su edición (A7).
  *
  * Es de lectura, no de reimplementación: la regla la decide
  * `change_vehicle_state()`. Acá se muestra cuál manda en cada transición (su

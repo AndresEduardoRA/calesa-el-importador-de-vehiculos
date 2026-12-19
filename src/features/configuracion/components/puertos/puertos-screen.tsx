@@ -427,7 +427,7 @@ export function PuertosScreen({
   }
 
   // Clic en el mapa (modo "view"): calcula el más cercano — global, no
-  // acotado al país activo (decisión 3). No cambia de pestaña sola: el
+  // acotado al país activo. No cambia de pestaña sola: el
   // panel ofrece el botón para eso (a diferencia de la búsqueda, que sí
   // salta sola — ver `handleSearchResult`).
   function handleMapClick(lat: number, lng: number) {

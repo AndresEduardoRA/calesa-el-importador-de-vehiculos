@@ -13,7 +13,7 @@ import {
 } from './role-flows'
 
 /**
- * R1 de `docs/flujos-por-origen.md` (§6.4, §12): el detalle de «Mover» de USA
+ * R1 de `docs/DECISIONES.md` › «Flujos por origen»: el detalle de «Mover» de USA
  * que muestra `/configuracion/roles` tiene que coincidir, caso por caso, con lo
  * que `change_vehicle_state()` decidió en la matriz de `state_transition` de
  * rbac-smoke, para los tres roles de sistema.

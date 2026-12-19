@@ -4,7 +4,7 @@ import { sqlStorageBucket } from '../../../../test/sql-parity/catalog'
 import { MIME_GROUPS } from './document-mime-groups'
 
 /**
- * A6 de `docs/repuestos-y-flujos.md` §2.4: «no se puede ofrecer un formato
+ * A6 de `docs/DECISIONES.md` › «Repuestos»: «no se puede ofrecer un formato
  * que el bucket `vehicle-files` rechace». `MIME_GROUPS` es lo que la UI de
  * requisitos ofrece agrupado («PDF», «Imágenes») — esta red lo fija contra
  * `storage.buckets('vehicle-files').allowed_mime_types` del catálogo real,

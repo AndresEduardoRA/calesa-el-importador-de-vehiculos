@@ -7,7 +7,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * D1 (docs/flujos-por-origen.md §9, §10.2, §12): **qué conserva y qué cambia cada objeto que D1
+ * D1: **qué conserva y qué cambia cada objeto que D1
  * redefine** (`supabase/migrations/20261004160000_china_stalled_units.sql`). Es lo que garantiza que
  * la edición de una fase de China sigue siendo la de C6 y que la regla «soportada» de USA no se
  * movió: cada línea de código vigente sobrevive entera y en orden salvo las que se QUITAN, y las que
@@ -174,7 +174,7 @@ describe('lo que D1 NO borra de lo que ya funcionaba', () => {
       "p_rule in ('logistics', 'stale_alert', 'public_showcase', 'client_portal')",
     )
     expect(src).toContain("p_flow = 'china' and p_rule = 'stale_alert'")
-    // Repuestos no aparece: no soporta ninguna (el dueño decidió no avisar su demora, §13).
+    // Repuestos no aparece: no soporta ninguna (el dueño decidió no avisar su demora).
     expect(src).not.toContain("'parts'")
   })
 

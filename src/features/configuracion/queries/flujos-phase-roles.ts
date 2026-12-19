@@ -18,8 +18,7 @@ const ADVANCE_KEY: Record<PhaseGrantSource, string> = {
 }
 
 /**
- * Los roles que se pueden conceder en una fase de los flujos «por fase» —Repuestos
- * (§4.3) y China (§6.3)— y quién los tiene. A diferencia de `getFlowRoleGrants`
+ * Los roles que se pueden conceder en una fase de los flujos «por fase» —Repuestos y China— y quién los tiene. A diferencia de `getFlowRoleGrants`
  * (vehículos):
  *
  *  · **Se ofrecen todos los roles, también los de sistema**: no hay enum que los

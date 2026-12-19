@@ -17,10 +17,10 @@ import {
 import type { VehicleState } from '@/types/database'
 
 /**
- * «Ajustes del flujo» → **Conexiones** (docs/flujos-por-origen.md §3.7): a qué fases de
+ * «Ajustes del flujo» → **Conexiones**: a qué fases de
  * otros flujos espera este flujo, qué fases de otros flujos lo esperan, y —en los flujos
  * de vehículos, USA y China— cuál es su **fase de llegada** (la que «Llegó el vehículo» de
- * repuestos mira, §3.5; los textos nombran lo que recorre el flujo: «el vehículo», «la
+ * repuestos mira; los textos nombran lo que recorre el flujo: «el vehículo», «la
  * unidad»). Siempre a la vista. Presentacional: el padre guarda la fase de llegada.
  *
  * Repuestos mira a **dos** flujos (USA y China, C6): los textos que nombran «el otro flujo» los

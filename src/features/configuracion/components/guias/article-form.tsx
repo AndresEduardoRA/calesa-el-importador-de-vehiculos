@@ -60,8 +60,8 @@ export type CoverItem =
   | { kind: 'existing'; url: string }
   | { kind: 'new'; file: File; preview: string }
 
-/** Escribir/Sitio (`guias-plan.md` §4.a) — en `useState`, no en la URL: acá
- * nadie vuelve a un editor "en Sitio" (§9.6). */
+/** Escribir/Sitio — en `useState`, no en la URL: acá
+ * nadie vuelve a un editor "en Sitio". */
 export type EditorTab = 'escribir' | 'sitio'
 
 interface ArticleFormProps {
@@ -132,7 +132,7 @@ function ArticleFormFields({
   // `updateWebArticle`), con su propio busy para no pisarse con `saving`.
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<EditorTab>('escribir')
-  // Hoja inferior de Ajustes, solo por debajo de `lg` (`guias-plan.md` §7):
+  // Hoja inferior de Ajustes, solo por debajo de `lg`:
   // el `<aside>` de escritorio es `hidden lg:flex`, sin este estado.
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -197,7 +197,7 @@ function ArticleFormFields({
     return categoryOptions
   }, [article, categoryOptions, categoriesById])
 
-  // Aviso inline antes de guardar (`guias-plan.md` §6 caso 2b): el autor
+  // Aviso inline antes de guardar (`docs/DECISIONES.md` › «Sitio público y portal»): el autor
   // elegido ya no es un perfil público. `authorsById` trae también a los que
   // no son elegibles hoy (`getWebArticleFormOptions`), así que alcanza con
   // mirar si el id elegido sigue en `authorOptions` (los elegibles de hoy) —
@@ -207,7 +207,7 @@ function ArticleFormFields({
       ? (authorsById[authorId] ?? null)
       : null
 
-  // Hint bajo el select (§6 caso 3): la categoría elegida ya se jubiló.
+  // Hint bajo el select: la categoría elegida ya se jubiló.
   const categoryIsRetired =
     categoryId !== '' && !categoryOptions.some((c) => c.id === categoryId)
 
@@ -221,9 +221,9 @@ function ArticleFormFields({
 
   // Pestaña Sitio: espeja lo que el sitio público de verdad uniría, no lo
   // que ve quien edita — la etiqueta limpia de `categoriesById` (todas,
-  // activas y jubiladas, `guias-plan.md` §6 caso 3) y el autor solo si sigue
+  // activas y jubiladas) y el autor solo si sigue
   // en `authorOptions` (los perfiles públicos de hoy, no `effectiveAuthorOptions`,
-  // que además incluye el que dejó de serlo — §4.a, fila "Autor").
+  // que además incluye el que dejó de serlo).
   const siteCategoryLabel = categoriesById[categoryId]?.label ?? ''
   const siteAuthor = authorOptions.find((a) => a.id === authorId) ?? null
 
@@ -231,7 +231,7 @@ function ArticleFormFields({
   // `guias-screen.tsx#handleTogglePublished` solo protege PUBLICAR, no
   // bajarla). La respuesta de la action y no navegar: el formulario no está sucio
   // en este momento, así que re-renderizar con props nuevas sin remontar es
-  // seguro (`guias-plan.md` §4.g).
+  // seguro.
   async function handleUnpublish() {
     if (!article) {
       return
@@ -282,9 +282,9 @@ function ArticleFormFields({
     }
   }
 
-  // Regla de colapso del «⋯» (decisión 4, `guias-plan.md` §0): solo entran
+  // Regla de colapso del «⋯»: solo entran
   // acciones que ya existen en otro lado de la app. Copiar/abrir necesitan
-  // la guía publicada Y la URL del sitio configurada (decisión 3); con menos
+  // la guía publicada Y la URL del sitio configurada; con menos
   // de dos ítems, `EditorMoreMenu` los muestra sueltos en vez de esconderlos.
   const menuItems: EditorMenuItem[] = []
   if (article) {
@@ -312,10 +312,9 @@ function ArticleFormFields({
     })
   }
 
-  // El primario es SIEMPRE el `onSubmit` de siempre (decisión 1,
-  // `guias-plan.md` §0): nunca deja de poder guardar. En el alta la
+  // El primario es SIEMPRE el `onSubmit` de siempre: nunca deja de poder guardar. En el alta la
   // etiqueta dice lo que de verdad pasa al confirmar: no hay id todavía
-  // (`createWebArticle` no lo devuelve, §0 decisión 4), así que ahí guardar
+  // (`createWebArticle` no lo devuelve), así que ahí guardar
   // SIEMPRE crea un borrador — «Guardar borrador», nunca «Publicar» (eso
   // mentiría). Una vez que la guía existe, guardar ADEMÁS publica cuando
   // todavía no está publicada (con el mismo confirm que el listado): ahí sí
@@ -327,7 +326,7 @@ function ArticleFormFields({
         ? 'Guardar cambios'
         : 'Publicar'
 
-  // `href` opcional (`guias-plan.md` §6 caso 2): generaliza "Volver"/
+  // `href` opcional: generaliza "Volver"/
   // "Cancelar" para que los enlaces del panel a Equipo y a Categorías pasen
   // por el mismo confirm de cambios sin guardar en vez de navegar directo.
   async function handleLeave(href?: string) {
@@ -436,7 +435,7 @@ function ArticleFormFields({
     // `createWebArticle`/`updateWebArticle` viajan como server action: si la
     // red se cae justo acá, la promesa rechaza en vez de devolver `{error}` —
     // sin este `catch`, `saving` se quedaba en `true` para siempre y el
-    // formulario no avisaba nada (`guias-plan.md` §6 caso 6).
+    // formulario no avisaba nada.
     let res: { error?: string }
     try {
       res = article
@@ -486,7 +485,7 @@ function ArticleFormFields({
     router.push(destination)
   }
 
-  // Un solo elemento, montado dos veces (`guias-plan.md` §7): en el
+  // Un solo elemento, montado dos veces: en el
   // `<aside>` de escritorio y en la hoja inferior del teléfono — nunca las
   // dos visibles a la vez, las dos atadas al mismo estado por props, igual
   // que `panel` en `filter-shell.tsx` (`:128`, `:178`, `:306`).

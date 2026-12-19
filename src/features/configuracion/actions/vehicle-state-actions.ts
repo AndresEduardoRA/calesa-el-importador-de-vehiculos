@@ -285,7 +285,7 @@ export async function deleteState(
 }
 
 /**
- * La regla de roles de UNA transición (A7, docs/repuestos-y-flujos.md §4.2):
+ * La regla de roles de UNA transición (A7):
  * su lista propia del enum (`allowedRoles`, `null` = «usar la regla de la
  * fase») más los roles adicionales concedidos (`roleIds`, reemplazo completo).
  *

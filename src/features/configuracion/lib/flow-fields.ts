@@ -7,12 +7,12 @@
  * `part-flow-config.sql-parity.test.ts` fijan que cada lista coincida
  * exactamente con su función.
  *
- * Las claves llevan prefijo de origen (§2.3) y los dos vocabularios no se
+ * Las claves llevan prefijo de origen y los dos vocabularios no se
  * pisan: `transport.*`, `vehicle.*`, `customs.*` y `bodywork.*` son de vehículos; `item.*` es de repuestos
  * (y `project.*` desde B5/B7). Por eso `flowFieldLabel` puede resolver las de los dos
  * flujos con un solo lookup, y el test de paridad exige que no se solapen.
  *
- * docs/repuestos-y-flujos.md §2.3.
+ * `docs/DECISIONES.md` › «Repuestos».
  */
 export interface FlowField {
   fieldKey: string
@@ -78,7 +78,7 @@ export function formatThresholdPct(pct: number): string {
 }
 
 /**
- * Datos evaluables del flujo de repuestos: las 14 claves `item.*` de §2.3 y
+ * Datos evaluables del flujo de repuestos: las 14 claves `item.*` y
  * `project.vehicle_arrived` (B5) y `project.client_paid` (B7), cada una con su rama en
  * `_part_item_field_is_set()`. Nació vacío en B2a, a propósito
  * (docs/DECISIONES.md, B2a: con la función de catálogo vacía el trigger de la

@@ -1,8 +1,7 @@
 import { joinNames, type FlowRoleGrants } from './flow-role-rules'
 
 /**
- * La regla de roles de los flujos «por fase»: el de repuestos (docs/repuestos-y-flujos.md
- * §4.3) y el de China (docs/flujos-por-origen.md §6.3), que es su gemelo.
+ * La regla de roles de los flujos «por fase»: el de repuestos y el de China, que es su gemelo.
  * Es mucho más chica que la de vehículos, y a propósito:
  *
  *  · **Sólo por fase.** Las transiciones de repuestos no tienen lista propia.

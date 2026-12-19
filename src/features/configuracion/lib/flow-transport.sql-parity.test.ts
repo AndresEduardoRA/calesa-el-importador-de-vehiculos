@@ -11,7 +11,7 @@ import { FLOW_WRITE_KEY } from './flow-access'
 import { SHARE_CANDIDATES, shareBlockedReason } from './flow-transport'
 
 /**
- * T1 de docs/flujos-por-origen.md (§5): la oferta de transporte de un flujo. Lo que
+ * T1 de `docs/DECISIONES.md` › «Flujos por origen»: la oferta de transporte de un flujo. Lo que
  * ofrecen los selectores (`flow_transport_options`), entre quiénes se elige al
  * configurarla (`flow_transport_carrier_candidates`) y la única puerta de
  * escritura (`set_flow_transport_offer`) son SQL; la pantalla sólo los muestra.

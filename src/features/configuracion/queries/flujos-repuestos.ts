@@ -23,7 +23,7 @@ import { getPhaseFlowRoleGrants } from './flujos-phase-roles'
  * Lo que repuestos todavía **no** tiene, y por lo tanto va vacío (no es un
  * `null` que esconda un error):
  *  · `autoAssignCounts`: no hay autoclasificación de fases en repuestos.
- *  · Duraciones y umbral de demora: fuera de alcance (§13).
+ *  · Duraciones y umbral de demora: fuera de alcance.
  *  · Documentos cargados por tipo: el catálogo de tipos de documento de repuestos es una
  *    página aparte (`/repuestos/catalogos`, `documentCatalog: 'page'`), que cuenta las
  *    referencias por valor (`get_parts_catalog_reference_counts`, ya incluye

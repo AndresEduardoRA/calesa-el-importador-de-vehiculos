@@ -27,14 +27,14 @@ interface PublicationSectionProps {
 
   categoryId: string
   categoryOptions: CategoryOption[]
-  /** La categoría elegida ya se jubiló (`guias-plan.md` §6 caso 3). */
+  /** La categoría elegida ya se jubiló. */
   categoryIsRetired: boolean
   onCategoryChange: (value: string) => void
 
   authorId: string
   authorOptions: AuthorOption[]
   hasAnyAuthorOption: boolean
-  /** El autor elegido dejó de ser perfil público (§6 caso 2b) — `null` si el
+  /** El autor elegido dejó de ser perfil público — `null` si el
    * elegido sigue siendo válido. */
   authorStale: AuthorOption | null
   onAuthorChange: (value: string) => void
@@ -45,7 +45,7 @@ interface PublicationSectionProps {
 }
 
 /**
- * No hay segmentado Borrador/Publicada acá (decisión 1, `guias-plan.md` §0):
+ * No hay segmentado Borrador/Publicada acá:
  * el estado es un chip de solo lectura + «Despublicar» debajo. Publicar de
  * verdad es el botón primario del encabezado (`article-form.tsx`), que ya
  * tiene el id de la guía — este link solo cubre la dirección opuesta, igual

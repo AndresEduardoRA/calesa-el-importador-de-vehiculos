@@ -64,8 +64,8 @@ function coordinatesHint(
 }
 
 /**
- * Resuelve lo que el usuario escribió en el buscador, en el orden de §5.a
- * del plan (va de lo inequívoco a lo ambiguo): coordenadas → puerto conocido
+ * Resuelve lo que el usuario escribió en el buscador, en este orden
+ * (va de lo inequívoco a lo ambiguo): coordenadas → puerto conocido
  * → lugar conocido (ciudad o país) → texto libre. Las coordenadas van
  * primero porque no son el nombre de ningún puerto ni ciudad — probarlas
  * primero no le quita nada a nadie. Los puertos van antes que los lugares
@@ -73,7 +73,7 @@ function coordinatesHint(
  * lo que se quiere al escribir el nombre de un puerto es el puerto.
  *
  * `ports` es la base completa (no la de la pestaña activa): el más cercano
- * es global (decisión 3), y el nombre de un puerto puede coincidir aunque
+ * es global, y el nombre de un puerto puede coincidir aunque
  * esté en otro país.
  */
 export function resolveSearch(

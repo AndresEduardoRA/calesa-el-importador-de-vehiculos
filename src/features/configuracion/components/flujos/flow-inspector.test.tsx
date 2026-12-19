@@ -118,7 +118,7 @@ describe('FlowInspector — edición completa de una fase', () => {
   })
 
   it('E3: la fase de llegada del vehículo ya no es una sección del inspector (vive en «Conexiones»)', () => {
-    // B5 la tenía acá, como una casilla por fase. docs/flujos-por-origen.md §3.7 la mueve
+    // B5 la tenía acá, como una casilla por fase. `docs/DECISIONES.md` › «Flujos por origen» la mueve
     // al bloque «Conexiones» de los ajustes del flujo, donde se elige entre todas las
     // fases; su comportamiento se prueba en `flujos-screen-esperas.test.tsx`.
     renderInspector({ counts_as_parts_arrival: true })

@@ -125,7 +125,7 @@ export interface FlujosActions {
    * La regla de roles de una transición (`set_vehicle_transition_roles`, A7):
    * su lista propia (`null` = usar la regla de la fase) y los roles
    * adicionales (reemplazo completo). **Sólo vehículos**: las transiciones de
-   * repuestos no tienen lista propia (§4.3) y el inspector no la ofrece.
+   * repuestos no tienen lista propia y el inspector no la ofrece.
    */
   onSetTransitionRoles?: (
     id: string,
@@ -206,7 +206,7 @@ export interface FlujosActions {
   onSwapDocumentTypeOrder?: (idA: string, idB: string) => Promise<ActionResult>
   onDeleteDocumentType?: (id: string) => Promise<ActionResult>
   /**
-   * Encender o apagar una regla del flujo (`set_flow_rule`, §4.3). El tercer
+   * Encender o apagar una regla del flujo (`set_flow_rule`). El tercer
    * argumento es el `updated_at` de `flow_settings` que la pantalla leyó (`null`
    * = el flujo todavía no tiene fila), para el conflicto de edición concurrente.
    */
@@ -216,8 +216,7 @@ export interface FlujosActions {
     expectedUpdatedAt: string | null,
   ) => Promise<ActionResult>
   /**
-   * Reemplazar la oferta de transporte del flujo (`set_flow_transport_offer`,
-   * §5.2). El segundo argumento es el `updated_at` de `flow_settings` que la
+   * Reemplazar la oferta de transporte del flujo (`set_flow_transport_offer`). El segundo argumento es el `updated_at` de `flow_settings` que la
    * pantalla leyó (`null` = el flujo todavía no tiene fila).
    */
   onSetFlowTransportOffer?: (
@@ -312,7 +311,7 @@ export function FlujosScreen({
   actions,
 }: {
   /**
-   * El flujo que muestra (`?flujo=`, §1.1). Decide el cableado
+   * El flujo que muestra (`?flujo=`). Decide el cableado
    * (`FLOW_STRUCTURE`) y cómo se llama lo que recorre el flujo; qué secciones del
    * inspector existen lo deciden las reglas (`settings`). La
    * página lo monta con `key={kind}`: cambiar de pestaña no arrastra la
@@ -320,7 +319,7 @@ export function FlujosScreen({
    */
   kind?: FlowKind
   /**
-   * Las reglas del flujo, de `flow_settings` (§4): vigentes —soportadas y
+   * Las reglas del flujo, de `flow_settings`: vigentes —soportadas y
    * encendidas— y el `updated_at` para el bloqueo optimista. Sin esto la pantalla
    * usa las de hoy (`resolveFlowRules`) y no muestra el panel «Ajustes del flujo».
    */
@@ -334,7 +333,7 @@ export function FlujosScreen({
     clientArrivalStateId?: string | null
   }
   /**
-   * La oferta de transporte (T1, §5): las listas, con quién comparte cada flujo y
+   * La oferta de transporte (T1): las listas, con quién comparte cada flujo y
    * entre qué se elige. Sin esto el panel no muestra el bloque «Transporte».
    */
   transport?: FlowTransportData
@@ -932,7 +931,7 @@ export function FlujosScreen({
   }
 
   /**
-   * La regla de una fase de repuestos o de China (§4.3, §6.3): sólo roles, sin enum ni
+   * La regla de una fase de repuestos o de China: sólo roles, sin enum ni
    * exención. Si la fase queda restringida a roles que nadie con
    * la clave de mover (`parts.item.advance`, `china.unit.advance`) tiene, se avisa ANTES de escribir —el editor ya lo
    * muestra en vivo— porque guardarla así deja la fase sin nadie que pueda

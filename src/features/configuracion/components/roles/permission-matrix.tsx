@@ -30,7 +30,7 @@ const FILTER_OPTIONS = [
  *    nada. El catálogo llega por migración, junto con la política que lo mira.
  *
  * ② **Los permisos que uno no tiene aparecen deshabilitados, con el motivo.**
- *    La regla de dominancia (§4.5) se aplica igual en la base; descubrirla
+ *    La regla de dominancia se aplica igual en la base; descubrirla
  *    recién al recibir el error es mala experiencia. Mismo patrón
  *    `disabledReason` que `XCell` y `StateChanger`.
  *

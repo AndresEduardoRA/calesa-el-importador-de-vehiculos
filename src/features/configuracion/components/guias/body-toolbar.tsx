@@ -24,7 +24,7 @@ import { InlinePrompt } from './inline-prompt'
 /**
  * Barra de formato de `article-body-editor.tsx`: sticky (no burbuja) y
  * alineada 1:1 con el allowlist de `web-articles-html.server.ts` — un
- * formato sin botón acá tampoco sobrevive al guardado (`guias-plan.md` §4.d).
+ * formato sin botón acá tampoco sobrevive al guardado.
  * `top-0` queda justo debajo del encabezado porque este vive fuera del
  * contenedor que scrollea (`article-form.tsx`).
  */
@@ -62,7 +62,7 @@ export function BodyToolbar({
     <div className="sticky top-0 z-10 mb-5 flex flex-col overflow-hidden rounded-xl border border-(--color-line) bg-(--color-paper-soft)/92 backdrop-blur-sm">
       {/* Una sola fila con scroll horizontal, no varias filas envueltas: a
           44 px por botón, tres filas se comerían un tercio de la pantalla
-          con el teclado en pantalla abierto (`guias-plan.md` §7). */}
+          con el teclado en pantalla abierto. */}
       <div className="flex items-center gap-0.5 overflow-x-auto p-1.5">
         <ToolbarButton
           label="Título H2"

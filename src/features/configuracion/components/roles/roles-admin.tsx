@@ -152,7 +152,7 @@ export function RolesAdmin({
       return
     }
 
-    // §9.3: fricción de dos pasos al quitar una clave de administración. No es
+    // Fricción de dos pasos al quitar una clave de administración. No es
     // seguridad —el invariante de la base lo es— pero es la operación que deja
     // a alguien afuera del sistema, y no debería salir de un clic distraído.
     const removesAdminKey = removed.some(
