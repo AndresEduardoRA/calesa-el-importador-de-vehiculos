@@ -46,6 +46,13 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 - Ver el teléfono completo de un lead como admin u owner requeriría una clave nueva (decide la persona)
 - `web-testimonials` es bucket público con lectura por API sólo admin (decide la persona)
 
+## Finanzas, dashboard y oportunidades
+
+- Nada en la app escribe `sales` (sólo el seed): ganancia, cerrados y por cobrar salen vacíos (decide la persona)
+- Finanzas pide 5000 y 2000 filas y llegan 1000: `truncated` nunca se marca y la cobranza puede cortarse sin aviso
+- `vehicleHref` del dashboard enlaza a `?vtab=logistica`, pestaña que no existe (`lib/admin-alert-display.ts`)
+- Vincular vehículo y agregar seguimiento en oportunidades son actions sin pantalla
+
 ## Cotizaciones y compartir
 
 - El ⚙ del cotizador (`updateQuoteSetting`) pisa y publica un borrador de fórmula abierto; sin reproducir
@@ -127,6 +134,10 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 - El realtime del chat sólo escucha mensajes; las referencias de vehículo son sólo USA
 - Borrar una tarea no retira su ficha en las otras sesiones abiertas
 - Vista semana: eventos a la misma hora se superponen
+- `setEventStatus` y `setTaskStatus` dan éxito con cero filas
+- `createEvent` guarda los destinatarios en una segunda escritura no atómica
+- `NewEventForm` y `EventCard` de agenda no tienen quien los use
+- El chat no carga mensajes anteriores y «Equipo completo» no sigue altas ni bajas de la nómina
 - Destinatarios de evento se listan sin su rol
 - `parseLocalInput`/`toLocalInputValue` duplicados en agenda; `parseDateOnly`, en `filter-params.ts`
 - El dashboard no muestra intentos de lead duplicado (decide la persona)
@@ -176,7 +187,7 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 - `p_eta_warn_days` y `app_settings.logistics_eta_warn_days` quedaron sin uso
 - El aviso de flujos dice «no piden ningún documento» aunque cuenta cualquier requisito (`flow-model.ts`)
 - Comentarios que afirman algo que el código no hace: restaurar «recalcula el precio» (`public-price-actions.ts`), el aviso de demora
-  «agendado» y `FLOW_CAPABILITIES` (no existe)
+  «agendado», el barrido de huérfanos del bucket `dealer` y `FLOW_CAPABILITIES` (no existen)
 - El título de un caso de `trash-purge.sql-parity.test.ts` dice que `authenticated` no puede llamar `trash_purge_due`; puede
 - El comentario de `lib/supabase/session.ts` dice cinco rutas públicas y son ocho
 - `scripts/rbac-smoke.sh` escribe en la cabecera de `baseline-policies.sql` un diseño de RBAC que ya no está
