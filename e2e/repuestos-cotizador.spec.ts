@@ -18,7 +18,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B10b (`docs/repuestos-y-flujos.md` §9.2, §9.3, §12): el
+ * Verificación en vivo de B10b: el
  * cotizador de repuestos, `/cotizaciones-repuestos/nuevo` y `/[id]`, que tiene que verse
  * y usarse como la planilla «REPUESTO <vehículo>.xlsx».
  *

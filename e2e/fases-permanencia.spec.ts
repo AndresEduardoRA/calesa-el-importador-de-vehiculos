@@ -23,7 +23,7 @@ import {
 import { gotoItemDrawer } from './fixtures/drawer'
 
 /**
- * Verificación en vivo de H2 (`docs/auditoria-coherencia.md`): lo que la fase ACTUAL pide de forma
+ * Verificación en vivo de H2: lo que la fase ACTUAL pide de forma
  * bloqueante no se puede vaciar desde la propia entidad. El rechazo lo decide la base (los casos
  * a5, ea5, ra5 y x2 los mide `pnpm verify:leaks`, F35); lo que se prueba acá es lo que ve la
  * persona, en las cuatro pantallas donde se vacía:

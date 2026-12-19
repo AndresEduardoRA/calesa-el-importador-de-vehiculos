@@ -8,7 +8,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Paso de Nacionalización (H8 de `docs/auditoria-coherencia.md`), como owner: se pide «Tributos
+ * Paso de Nacionalización (H8 de `docs/DECISIONES.md` › «Flujos por origen»), como owner: se pide «Tributos
  * pagados» (bloqueante) en una fase desde `/configuracion/flujos`, y la ficha logística de un
  * vehículo cuya DUI todavía no está pagada lo frena con ese motivo. Pagada la DUI entera, el
  * mismo destino se libera. La clave la evalúa el mismo motor que la RPC de cambio de fase

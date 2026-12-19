@@ -39,7 +39,7 @@ import { loginAs } from './fixtures/login'
  *    previa) y, restaurado, el lote se busca solo y aparece como «Ya existe»; un asesor sin
  *    acceso (y el creador del vehículo cuando lo borró el dueño) ve sólo «Pedile a un admin que
  *    lo restaure», sin datos del vehículo ni botones de alta; y con un vivo de la misma
- *    plataforma y lote (§8.1 de la papelera) el modal lo dice y no escribe nada;
+ *    plataforma y lote el modal lo dice y no escribe nada;
  *  - perfil bloqueado: el lápiz desaparece al reabrir el drawer; con el modal abierto, guardar
  *    da el motivo `blocked`;
  *  - H2: el mensaje de la base nombra la fase y el dato, y NO hay salidas (en una edición manual
@@ -175,7 +175,7 @@ test.beforeAll(() => {
     platform: 'copart',
   })
   trashMotivosVehicle(trashedLocked.id)
-  // §8.1: el de la papelera tiene el enlace; después se cargó a mano un vivo de la misma
+  // El de la papelera tiene el enlace; después se cargó a mano un vivo de la misma
   // plataforma y lote, sin enlace (la URL pegada no lo encuentra).
   trashedConflict = createMotivosVehicle({
     label: 'en la papelera con un vivo',

@@ -17,7 +17,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de C1 (`docs/flujos-por-origen.md` §1.3, §6.3, §6.6, §12): el flujo
+ * Verificación en vivo de C1: el flujo
  * China se arma desde `/configuracion/flujos`, y sólo con su clave.
  *
  *  - OWNER (el `storageState` por defecto): ve la pestaña China entre USA y Repuestos, arma

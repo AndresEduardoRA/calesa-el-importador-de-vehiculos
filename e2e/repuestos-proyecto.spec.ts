@@ -31,7 +31,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B4b (`docs/repuestos-y-flujos.md` §10.2, §12):
+ * Verificación en vivo de B4b:
  * `/repuestos/proyectos/[id]`, el detalle del vehículo-proyecto, con la hoja
  * editable, el drawer de un repuesto (`?item=`) y su línea de tiempo.
  *

@@ -14,7 +14,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de B3b (`docs/repuestos-y-flujos.md` §2.2, §6.8, §12): el
+ * Verificación en vivo de B3b: el
  * cambio de fase de un repuesto con CONEXIONES REALES. Una sonda de
  * `test/sql-parity` es una sola transacción: no puede probar «dos movimientos
  * simultáneos del mismo ítem», que es el criterio de terminado de B3 que no se

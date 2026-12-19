@@ -8,7 +8,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de A7 (`docs/repuestos-y-flujos.md` §12): «un rol
+ * Verificación en vivo de A7: «un rol
  * adicional concedido en una transición mueve un vehículo desde
  * `/vehiculos/usa/[id]` y sin concesión no». Como un ASESOR (no el owner del
  * `storageState` por defecto): el asesor tiene el rol aditivo, la transición

@@ -11,7 +11,7 @@ import {
 import { openItemDrawer } from './fixtures/drawer'
 
 /**
- * Verificación en vivo de T1 (`docs/flujos-por-origen.md` §5, §12): la oferta de
+ * Verificación en vivo de T1: la oferta de
  * transporte de un flujo.
  *
  *  · sin oferta, los selectores ofrecen lo de hoy menos los puertos no

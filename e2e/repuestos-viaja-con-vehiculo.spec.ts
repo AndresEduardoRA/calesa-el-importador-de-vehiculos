@@ -10,7 +10,7 @@ import {
 import { openItemDrawer } from './fixtures/drawer'
 
 /**
- * Verificación en vivo de T2 (`docs/flujos-por-origen.md` §5.4, §12): un repuesto viaja
+ * Verificación en vivo de T2: un repuesto viaja
  * con su vehículo.
  *
  *  · un repuesto que viaja con su vehículo aparece en el contenedor del vehículo y

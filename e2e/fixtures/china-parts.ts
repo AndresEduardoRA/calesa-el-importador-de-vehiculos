@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { CONTENEDOR_DB } from './stack'
 
 /**
- * Fixtures de C6 (`docs/flujos-por-origen.md` §3, §12): China y Repuestos. Archivo propio —no
+ * Fixtures de C6: China y Repuestos. Archivo propio —no
  * `db.ts`— con su `psql` por el contenedor de la base local (mismo patrón y misma guardia: nunca
  * contra algo que no sea el stack local).
  *

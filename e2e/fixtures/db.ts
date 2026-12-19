@@ -599,7 +599,7 @@ export interface RoleGrantFixture {
 }
 
 /**
- * A7 (`docs/repuestos-y-flujos.md` §4.2, §12): un rol aditivo asignado a un
+ * A7: un rol aditivo asignado a un
  * asesor del seed, dos fases propias con una sola transición entre ellas
  * —con lista propia `{owner,admin}`, como todas las sembradas— y un vehículo
  * parado en el origen. Aislado de la cadena real: ninguna fase ni vehículo
@@ -685,7 +685,7 @@ export function grantRoleOnTransition(fixture: RoleGrantFixture): void {
 }
 
 /**
- * R2 (`docs/flujos-por-origen.md` §6.2): le da al rol de la fixture la clave
+ * R2: le da al rol de la fixture la clave
  * `logistics.state.transition.any` con la RPC real, como el dueño (gate y
  * dominancia incluidos), no con un INSERT.
  */
@@ -737,7 +737,7 @@ export interface PartsReadRoleFixture {
 }
 
 /**
- * B1 (`docs/repuestos-y-flujos.md` §5.3, §12): un rol aditivo —no de
+ * B1: un rol aditivo —no de
  * sistema— que contiene SOLO `parts.project.read`, asignado a `asesor1`. Las
  * claves se le ponen con la RPC real (`rbac_set_role_permissions`, como el
  * dueño: gate y dominancia incluidos), no con un INSERT: la fixture prueba
@@ -3277,7 +3277,7 @@ export interface B11Fixture {
   ownerWarned: B11Vehicle & { items: string[] }
   /** USA del owner con todos sus repuestos en la fase final: sin aviso. */
   ownerFree: B11Vehicle
-  /** Tres candidatos del lote automático (cumplen U1..U8 de la papelera §9.1). */
+  /** Tres candidatos del lote automático (cumplen los criterios U1..U8 de USA). */
   bulk: { free: B11Vehicle; late: B11Vehicle; parts: B11Vehicle }
 }
 
@@ -3647,7 +3647,7 @@ export function usaStaleAlertInDb(): boolean | null {
 }
 
 /**
- * R1 de `docs/flujos-por-origen.md`: deja al rol `owner` como único portador de
+ * R1 de `docs/DECISIONES.md` › «Flujos por origen»: deja al rol `owner` como único portador de
  * una clave protegida (se la quita a `admin`), para ver que la pantalla de roles
  * deshabilita ese interruptor. Devuelve si `admin` la tenía, para restituirla
  * exacta: `rbac-smoke` se mide sobre una base sin residuo.
@@ -3995,7 +3995,7 @@ export function setVehicleTransportEta(vehicleId: string, eta: string): void {
 }
 
 /**
- * E1 de `docs/flujos-por-origen.md` (§3.2): una espera insertada A MANO —sin la RPC—
+ * E1 de `docs/DECISIONES.md` › «Flujos por origen»: una espera insertada A MANO —sin la RPC—
  * en todas las fases que se ven en pantalla, bloqueante, para que ningún lector
  * pueda ignorarla por no estar cargada:
  *
@@ -4042,7 +4042,7 @@ export function waitCounts(): { vehicleSide: number; partSide: number } {
   return { vehicleSide: vehicleSide ?? 0, partSide: partSide ?? 0 }
 }
 
-// ── E2: las esperas se evalúan (docs/flujos-por-origen.md §3.2–§3.6) ──────────
+// ── E2: las esperas se evalúan ──────────
 
 export interface EsperasFixture {
   ownerId: string
@@ -4296,7 +4296,7 @@ export function tryMoveEsperasVehicle(
     select pg_temp.try_move_vehicle('${fx.ownerId}', '${fx.vehicleId}', '${toStateId}')`)
 }
 
-// ── E3: la pantalla de las esperas (docs/flujos-por-origen.md §3.7) ───────────
+// ── E3: la pantalla de las esperas ───────────
 
 export interface PantallaFixture {
   ownerId: string
@@ -5209,7 +5209,7 @@ export function chinaDocumentTypeNames(): string[] {
   return JSON.parse(out) as string[]
 }
 
-/** Lo que dice la base de cuántos objetos referencia `storage_object_refcount` (la capa 3 de CLAUDE.md). */
+/** Lo que dice la base de cuántos objetos referencia `storage_object_refcount` (la capa 3 de .claude/rules/imagenes.md). */
 export function chinaObjectRefcount(path: string): number {
   return Number(
     psql(
@@ -7288,7 +7288,7 @@ export function readCompraDirecta(
 
 // ── La pareja 20/40 de Compra dealer USA, sembrada (e2e/cotizaciones-dealer-pareja-listado.spec.ts) ───────
 //
-// La pantalla no crea parejas hasta P4 (docs/dealer-pareja.md §11): el listado, el drawer, la ficha del lead y el
+// La pantalla no crea parejas hasta P4: el listado, el drawer, la ficha del lead y el
 // chat se prueban con parejas sembradas por SQL. Una pareja son DOS filas con el mismo `dealer_pair_id`,
 // `created_at`, título, lead y estado, insertadas en UNA sentencia (el trigger diferido las valida al commit).
 // Cada pareja vive en su propia ventana de fechas (años 2031-2032, lejos de lo real) para que los filtros del
@@ -8125,7 +8125,7 @@ export function quoteTitleAndAuction(quoteId: string): {
 /**
  * Limpia todo lo de esta sección: las cotizaciones que nombran las fichas (la FK `RESTRICT` no deja borrar la ficha
  * antes), las fichas con sus fotos y los objetos del bucket. Los objetos se borran por SQL porque son de una base
- * local descartable (en producción se borran por la API: `CLAUDE.md`, «Las cuatro capas»).
+ * local descartable (en producción se borran por la API: `.claude/rules/imagenes.md`, «Las cuatro capas»).
  */
 export function cleanupDealerVehicles(): void {
   psql(`

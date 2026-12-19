@@ -12,8 +12,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo del paso 4 de «chapería, llegadas y vencimientos»
- * (`docs/diseno-chaperia-llegadas-vencimientos.md` §4 y §13): UN DOCUMENTO VENCIDO NO CUENTA. La
+ * Verificación en vivo del paso 4 de «chapería, llegadas y vencimientos»: UN DOCUMENTO VENCIDO NO CUENTA. La
  * regla la decide la base (la línea en cada copia de la cuenta, con su sonda en `test/sql-parity`);
  * lo que se prueba acá es lo que ve y hace la persona:
  *

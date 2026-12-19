@@ -13,7 +13,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de E3 (`docs/flujos-por-origen.md` §3.7, §12): la pantalla de las
+ * Verificación en vivo de E3: la pantalla de las
  * esperas entre flujos en `/configuracion/flujos`.
  *
  *  - Como OWNER (el `storageState` por defecto): crear una espera, hacer que bloquee,

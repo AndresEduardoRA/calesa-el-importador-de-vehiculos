@@ -12,8 +12,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo del paso 1 de «chapería, llegadas y vencimientos»
- * (`docs/diseno-chaperia-llegadas-vencimientos.md` §3): las dos fechas REALES de `vehicle_transport`,
+ * Verificación en vivo del paso 1 de «chapería, llegadas y vencimientos»: las dos fechas REALES de `vehicle_transport`,
  * «Llegada a Chile» y «Llegada al chapista». El rechazo lo decide la base (el trigger
  * `vehicle_transport_real_dates_guard`, con su sonda en `test/sql-parity`); lo que se prueba acá es lo
  * que ve la persona:

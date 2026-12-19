@@ -10,7 +10,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * R2 de `docs/flujos-por-origen.md` (§6.2, §12), en vivo: un rol aditivo sobre
+ * R2 de `docs/DECISIONES.md` › «Flujos por origen», en vivo: un rol aditivo sobre
  * asesor con la clave `logistics.state.transition.any` mueve un vehículo desde
  * `/vehiculos/usa/[id]` a una fase «sólo dueño y admin» —la transición también
  * trae lista propia `{owner,admin}`—, y sin ella no; con la clave, un requisito
@@ -78,7 +78,7 @@ test.describe('como asesor', () => {
     const target = page.getByRole('button', {
       name: new RegExp(fixture.toStateName),
     })
-    // E2 (docs/flujos-por-origen.md §12): el asesor trae la clave pero NO registró este vehículo
+    // E2: el asesor trae la clave pero NO registró este vehículo
     // ni tiene un lead suyo, así que la pantalla no puede leer su transporte. Antes el destino
     // aparecía HABILITADO y la base lo rechazaba recién al confirmar («Faltan datos
     // obligatorios… Naviera»). Ahora el selector dice lo que la base diría, sin mover nada.

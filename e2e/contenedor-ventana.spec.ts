@@ -20,7 +20,7 @@ import {
 import { gotoItemDrawer } from './fixtures/drawer'
 
 /**
- * Verificación en vivo de H9 (`docs/auditoria-coherencia.md`): un interruptor por fase dice en qué fases
+ * Verificación en vivo de H9: un interruptor por fase dice en qué fases
  * se puede asignar un contenedor (y en USA la referencia de embarque), en los tres flujos. El rechazo lo
  * decide la base (poner, cambiar y vaciar fuera de la ventana, en los tres flujos, por la API, y que
  * dentro pase: `pnpm verify:leaks`, F38); lo que se prueba acá es lo que ve la persona:

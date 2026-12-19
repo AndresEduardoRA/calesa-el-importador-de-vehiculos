@@ -11,8 +11,8 @@ import {
  *
  * Causa de que antes no se robara nunca: supabase-js 2.106.1 le pasa a auth-js `lockAcquireTimeout: undefined`
  * y eso pisa el 5000 por defecto; sin temporizador, `initialize()` esperaba el candado para siempre y toda
- * lectura del navegador (la lista, la campanita) esperaba detrás. Diagnóstico completo, con versión y línea:
- * `docs/diagnostico-candado-auth.md`.
+ * lectura del navegador (la lista, la campanita) esperaba detrás. Ver `.claude/rules/e2e.md` ›
+ * «Dos esperas conocidas».
  *
  * El retenedor es un documento del mismo origen **sin la app** (`/__holder`, servido por la ruta de
  * Playwright): pide el candado y no lo suelta. No se usa `/auth/login`: con sesión redirige a `/dashboard`,

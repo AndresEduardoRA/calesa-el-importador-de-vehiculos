@@ -4,8 +4,7 @@ import { restoreUsaWaitsOnParts, setAsideUsaWaitsOnParts } from './fixtures/db'
 import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
- * Verificación en vivo de C6 en `/configuracion/flujos` (`docs/flujos-por-origen.md` §3.2, §3.5,
- * §3.7): China entra a las conexiones.
+ * Verificación en vivo de C6 en `/configuracion/flujos`: China entra a las conexiones.
  *
  *  - La **fase de llegada de la unidad**: el bloque «Conexiones» de la pestaña China la elige;
  *    marcar una desmarca la anterior (lo hace `update_china_unit_state`, en una transacción) y

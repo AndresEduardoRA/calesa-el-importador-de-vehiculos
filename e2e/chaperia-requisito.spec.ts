@@ -11,8 +11,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo del paso 3b de «chapería, llegadas y vencimientos»
- * (`docs/diseno-chaperia-llegadas-vencimientos.md` §2.2, §12.7): «Chapería pagada (umbral)» como
+ * Verificación en vivo del paso 3b de «chapería, llegadas y vencimientos»: «Chapería pagada (umbral)» como
  * requisito de una fase, con el umbral POR FASE. Quien decide es la base (`_vehicle_bodywork_fact`,
  * con su sonda en `test/sql-parity`); acá se prueba lo que ve y hace la persona:
  *

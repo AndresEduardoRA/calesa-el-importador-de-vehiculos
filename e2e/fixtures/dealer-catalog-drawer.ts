@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * El título de una Compra dealer USA ya no es un `textbox` de la pantalla sino un botón que abre el drawer
- * «Catálogo dealer» (docs/catalogo-dealer.md §4.1); el rótulo «Vehículo (título)» se conserva adentro. Estos helpers
+ * «Catálogo dealer»; el rótulo «Vehículo (título)» se conserva adentro. Estos helpers
  * son lo único que los specs necesitan para seguir comprobando lo mismo:
  *
  * - `setDealerTitle` abre el drawer, escribe el título en su campo y lo cierra (lo que antes era un `fill`);

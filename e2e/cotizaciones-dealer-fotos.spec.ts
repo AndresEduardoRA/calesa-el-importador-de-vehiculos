@@ -16,7 +16,7 @@ import {
 import { findLeaks } from './fixtures/leaks'
 
 /**
- * Las fotos de la ficha del catálogo dealer en las cotizaciones (docs/catalogo-dealer.md §5 y §11 D4): la portada en la
+ * Las fotos de la ficha del catálogo dealer en las cotizaciones (`docs/DECISIONES.md` › «Compra dealer USA» D4): la portada en la
  * tarjeta y en el drawer de las DOS versiones de una pareja, el placeholder cuando no hay fotos, una ficha archivada
  * que conserva su portada, Compartir (una versión, «Las dos» y `/compartir/[id]`) con TODAS las fotos y **nunca** el
  * dealer, la ubicación, el enlace, el VIN, la nota ni el precio sugerido, y la pestaña Cotizaciones de la ficha con las

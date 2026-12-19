@@ -14,7 +14,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de B5 (`docs/repuestos-y-flujos.md` §8, §12): la llegada
+ * Verificación en vivo de B5: la llegada
  * del vehículo. Marcar la fase desde el inspector, ver la fecha en el proyecto y
  * en la hoja, la fecha manual de un externo, el requisito `project.vehicle_arrived`
  * y los proyectos cerrados, que `/repuestos` oculta por defecto.
@@ -54,7 +54,7 @@ function boliviaToday(): string {
 test('elegir una segunda fase de llegada desmarca la primera, y «Ninguna» las desmarca todas', async ({
   page,
 }) => {
-  // E3 (docs/flujos-por-origen.md §3.7): la fase de llegada ya no es una casilla del
+  // E3: la fase de llegada ya no es una casilla del
   // inspector de cada fase sino un selector del bloque «Conexiones» de los ajustes del
   // flujo. La regla es la de B5: sólo una cuenta.
   await page.goto('/configuracion/flujos')

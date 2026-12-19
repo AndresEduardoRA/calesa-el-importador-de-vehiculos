@@ -12,7 +12,7 @@ import {
 
 /**
  * La pareja 20/40 pies de Compra dealer USA en el listado, el drawer y la ficha del lead
- * (docs/dealer-pareja.md §6, §8 y §11 P2).
+ * (P2).
  *
  * La pantalla no crea parejas hasta P4: todo se prueba con parejas sembradas por SQL, cada una en
  * su propia ventana de fechas (2031-2032) y aislada con `fuente=dealer&creado_desde/hasta`, así

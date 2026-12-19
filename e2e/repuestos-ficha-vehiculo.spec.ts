@@ -10,7 +10,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B12 (`docs/repuestos-y-flujos.md` §12): la tarjeta
+ * Verificación en vivo de B12: la tarjeta
  * «Repuestos» de la ficha del vehículo. Las dos fichas (`/vehiculos/usa/[id]` y
  * `/logistica/vehiculo/[id]`), en escritorio y en teléfono.
  */

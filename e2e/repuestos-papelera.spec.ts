@@ -9,8 +9,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B11 (`docs/repuestos-y-flujos.md` §12; decisión #8 de §14;
- * `docs/papelera-vehiculos.md` §7): el aviso «repuestos en curso» al mandar un
+ * Verificación en vivo de B11: el aviso «repuestos en curso» al mandar un
  * vehículo a la papelera. Por la UI y con las RPC reales:
  *
  *   · el asesor, bloqueado en la propia vista previa —el modal lo muestra como bloqueo y no
@@ -165,7 +164,7 @@ test.describe('borrado por lotes', () => {
     await page.getByRole('button', { name: 'Ver candidatos' }).click()
 
     // La lista: los dos que cumplen los criterios y NO tienen repuestos en curso. El que
-    // ya los tenía no aparece (la lista se filtra con la vista previa de §7).
+    // ya los tenía no aparece (la lista se filtra con la vista previa de la papelera).
     await expect(page.getByText(free.name)).toBeVisible()
     await expect(page.getByText(late.name)).toBeVisible()
     await expect(page.getByText(parts.name)).toHaveCount(0)

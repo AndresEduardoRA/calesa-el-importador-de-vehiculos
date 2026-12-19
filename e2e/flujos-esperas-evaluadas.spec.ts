@@ -16,7 +16,7 @@ import { waitForItemDrawer } from './fixtures/drawer'
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de E2 (`docs/flujos-por-origen.md` §3.2–§3.6, §12): las esperas se
+ * Verificación en vivo de E2: las esperas se
  * EVALÚAN, y los lectores las muestran ANTES de confirmar.
  *
  * Una sola historia, con una espera en cada sentido (ver `createEsperasFixture`): un vehículo

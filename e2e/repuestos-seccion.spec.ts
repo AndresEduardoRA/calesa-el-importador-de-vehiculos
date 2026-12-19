@@ -11,7 +11,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B1 (`docs/repuestos-y-flujos.md` §12): la sección
+ * Verificación en vivo de B1: la sección
  * Repuestos entra por CLAVE (`parts.project.read`), no por rol.
  *
  * Tres actores, uno por describe:

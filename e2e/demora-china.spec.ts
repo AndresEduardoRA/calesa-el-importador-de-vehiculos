@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
- * Verificación en vivo de D1 (`docs/flujos-por-origen.md` §12): la demora en China.
+ * Verificación en vivo de D1: la demora en China.
  *
  *  - **La regla**, en la pestaña China de `/configuracion/flujos`: nace apagada, se enciende con la
  *    confirmación que cuenta a quién avisa, y recién entonces el inspector de la fase muestra

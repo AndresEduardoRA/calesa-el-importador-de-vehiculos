@@ -21,7 +21,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de C5 (`docs/flujos-por-origen.md` §2.6, §6.3, §12): los documentos de la unidad
+ * Verificación en vivo de C5: los documentos de la unidad
  * China. Cada bloque es un punto del «terminado» de C5:
  *
  *  - OWNER, el catálogo propio de tipos de documento (`/china/tipos-de-documento`): crear, renombrar,

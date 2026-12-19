@@ -33,7 +33,7 @@ import {
  * Y lo que habilitó la Parte B: la tarjeta (en Compartir y en el editor), el texto con los
  * rubros y el total, la tasación, Editar recalculando y «Cotizar de nuevo» precargado.
  *
- * Desde P4 el alta sólo crea PAREJAS 20/40 pies (docs/dealer-pareja.md §3): no hay selector de
+ * Desde P4 el alta sólo crea PAREJAS 20/40 pies: no hay selector de
  * contenedor y cada cotización son dos filas con el mismo título. Por eso los dos dorados de la hoja
  * salen de entradas distintas y cada uno es su propia pareja (65.000/23.000 → el 20 pies da 109.600;
  * 36.000/14.000 → el 40 pies da 63.460), y los helpers distinguen la tarjeta y el total POR CONTENEDOR.

@@ -17,7 +17,7 @@ import { gotoItemDrawer, waitForItemDrawer } from './fixtures/drawer'
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B6 (`docs/repuestos-y-flujos.md` §6.4, §12): los
+ * Verificación en vivo de B6: los
  * documentos de un repuesto. El caso del criterio de terminado: **subir un PDF a
  * un repuesto y que eso destrabe la fase que lo pedía**, con el archivo de verdad
  * en Storage (bucket `vehicle-files`, bajo `parts/`).

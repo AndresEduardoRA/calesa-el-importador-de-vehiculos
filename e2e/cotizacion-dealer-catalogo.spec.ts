@@ -29,7 +29,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * El cotizador de Compra dealer USA con el catálogo dealer (docs/catalogo-dealer.md §3, §4 y §7; D3).
+ * El cotizador de Compra dealer USA con el catálogo dealer (D3).
  *
  * El botón ocupa el lugar de «Vehículo (título)» y abre el drawer «Catálogo dealer»: elegir una ficha pisa el título y
  * «Precio del dealer» (con el punto «sugerido»), propone el tipo y vincula la ficha; al guardar, las DOS filas de la pareja

@@ -7,7 +7,7 @@ import {
 import { waitForItemDrawer } from './fixtures/drawer'
 
 /**
- * Verificación en vivo de H3 (`docs/auditoria-coherencia.md`): quiénes están «fuera de regla» —parados
+ * Verificación en vivo de H3: quiénes están «fuera de regla» —parados
  * en una fase sin cumplir lo que ésta pide de forma bloqueante—, en los dos lugares donde se ve: el
  * inspector de la fase en `/configuracion/flujos` (cuántos y quiénes, con enlace a cada ficha) y la
  * ficha de la entidad (qué le falta para cumplir su fase). Lo evalúa la base con el mismo evaluador que
@@ -30,7 +30,7 @@ const fichaNotice = (page: Page): Locator =>
 
 /**
  * Abre «Editar» de la tarjeta «Transporte» de la ficha USA. La tarjeta nace plegada cuando el vehículo
- * no tiene ningún dato de transporte (§5.3): hay que desplegarla antes.
+ * no tiene ningún dato de transporte: hay que desplegarla antes.
  */
 async function openTransportCard(page: Page): Promise<void> {
   const card = page.locator('details', {
