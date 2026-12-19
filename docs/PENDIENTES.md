@@ -48,6 +48,9 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 
 ## Cotizaciones y compartir
 
+- El ⚙ del cotizador (`updateQuoteSetting`) pisa y publica un borrador de fórmula abierto; sin reproducir
+- Comprobantes: `next_invoice_number()` y el `insert` van aparte; si el segundo falla queda un hueco en la numeración
+- La tarjeta «Flujos de estado» del hub de configuración sólo sale al dueño, aunque el admin administra ese flujo
 - `quote_gasoline_dp_factor` está en 0,8 en `app_settings` y en 1 en las fórmulas v2 USA y China (decide la persona)
 - `QUOTES_COLLAPSE_SCAN_CAP=2000`, pero PostgREST corta en 1000 sin avisar (`quotes-list.ts`)
 - Monto de la tarjeta del lead: `.in('lead_id', ids)` sin cota ni aviso (`leads-list.ts`)
