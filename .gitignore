@@ -45,7 +45,7 @@ next-env.d.ts
 src/types/database.generated.ts.tmp
 supabase/.temp/
 
-# playwright (e2e, A6 — docs/repuestos-y-flujos.md §12)
+# playwright (e2e)
 playwright-report/
 test-results/
 # rastros de los tests que fallan, por corrida (e2e/reporters/failure-artifacts.ts)

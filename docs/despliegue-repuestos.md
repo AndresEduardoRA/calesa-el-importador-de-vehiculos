@@ -1,5 +1,8 @@
 # Despliegue de repuestos y flujos — guía para el dueño
 
+> Esta guía no se poda: se deja como está hasta que el despliegue termine. Los diseños y las entradas de `DECISIONES` que enlaza se
+> leen en el tag `docs-hasta-2026-12` (`git show docs-hasta-2026-12:docs/repuestos-y-flujos.md`).
+
 > Escrita para quien la ejecuta **a mano**: el dueño. Cada paso dice qué correr, qué resultado se espera y qué hacer si da otra
 > cosa. **Si un resultado no es el esperado, no sigas:** la migración que viene después supone que ése lo era.
 >

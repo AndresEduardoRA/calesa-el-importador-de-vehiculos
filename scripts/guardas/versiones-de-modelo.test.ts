@@ -12,10 +12,7 @@ const VERSION_DE_MODELO =
 const armar = (partes: string[], sep: string) => partes.join(sep)
 
 // ip: lo que ya estaba versionado antes del orquestador y no es flujo, con su motivo. No se agregan entradas para un archivo nuevo.
-// - Un diseño de una tanda ya hecha (sus pasos nombran el modelo con que corrieron): es historia, y la poda de docs es I03.
-const ANTERIORES_AL_ORQUESTADOR = [
-  'docs/diseno-chaperia-llegadas-vencimientos.md',
-]
+const ANTERIORES_AL_ORQUESTADOR: string[] = []
 // - La carpeta temporal de Claude Code de la máquina (`/tmp/claude-<uid>/…`) no es un modelo, aunque el patrón la tome por uno.
 const CARPETA_TEMPORAL = /\/tmp\/claude-\d+\//g
 
