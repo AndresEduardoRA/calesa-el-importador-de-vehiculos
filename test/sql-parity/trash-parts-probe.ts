@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del aviso «repuestos en curso» en la papelera (B11 de
- * docs/repuestos-y-flujos.md §7, §12; docs/papelera-vehiculos.md §7). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»; `docs/DECISIONES.md` › «Vehículos, catálogo y papelera»). Hermana de
  * `trash-children-probe.ts`: corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot` y al snapshot sólo llegan códigos, SQLSTATE, mensajes,
  * nombres y cuentas (fixtures de nombre fijo; nunca uuids ni `now()`).

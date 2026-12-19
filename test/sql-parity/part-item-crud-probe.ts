@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del borrado de un repuesto y de la autoría de sus
- * notas (B4b de docs/repuestos-y-flujos.md §6.2, §6.3, §12). Hermana de
+ * notas (B4b de `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-lead-link-probe.ts`: corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot` y al snapshot llegan SQLSTATE y mensajes (fixtures de
  * nombre fijo, nunca uuids ni marcas de tiempo).

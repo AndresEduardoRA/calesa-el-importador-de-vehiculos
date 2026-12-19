@@ -175,7 +175,7 @@ async function genAdm1US(): Promise<void> {
 
   // Sólo los 50 estados + DC — us-atlas también trae 5 territorios
   // (Puerto Rico, Guam, Samoa Americana, Islas Marianas del Norte, Islas
-  // Vírgenes) que el mapa político no necesita: el encuadre de §1.d es
+  // Vírgenes) que el mapa político no necesita: el encuadre es
   // fitBounds a los 48 contiguos, y ninguno de los tres puertos de EE. UU.
   // está fuera de los 50 + DC.
   const TERRITORIES = new Set([

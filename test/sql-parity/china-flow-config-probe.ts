@@ -1,11 +1,10 @@
 /**
- * Sonda de COMPORTAMIENTO del flujo China (C1 de docs/flujos-por-origen.md §1.1, §3.2,
- * §6.3, §6.6, §10.5, §12). Hermana de `part-flow-config-probe.ts` (B2a): corre dentro de un
+ * Sonda de COMPORTAMIENTO del flujo China (C1 de `docs/DECISIONES.md` › «Flujos por origen»). Hermana de `part-flow-config-probe.ts` (B2a): corre dentro de un
  * `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE y
  * mensajes (nombres fijos de fixture, nunca uuids), así que `snapshot-freshness` la puede
  * regenerar y comparar byte a byte.
  *
- * QUÉ MIDE. §10.5 pasa `flow-config-twins` de pares a **tríos**: las RPC de configuración de
+ * QUÉ MIDE. `flow-config-twins` compara **tríos**: las RPC de configuración de
  * China tienen la misma firma y los mismos códigos que las de Repuestos (que la sonda de B2a
  * ya compara contra las de vehículos). Esa promesa es sobre COMPORTAMIENTO: cada caso se corre
  * contra la RPC de Repuestos y contra su gemela de China, con el mismo actor y fixtures
@@ -98,7 +97,7 @@ export interface ChinaFlowConfigProbeSnapshot {
       triggerOnLastHolder: ProbeOutcome
       /** Quién conserva la clave después de todo eso. */
       holdersAfter: string[]
-      /** Quiénes la tienen de entrada: dueño y admin, el asesor ninguna (§14 #5). */
+      /** Quiénes la tienen de entrada: dueño y admin, el asesor ninguna. */
       holdersAtStart: string[]
     }
   }

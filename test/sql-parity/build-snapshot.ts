@@ -748,7 +748,7 @@ export function buildSnapshot(): SchemaSnapshot {
     trashBulkCandidatesProbe: parseTrashBulkCandidatesProbe(
       psql(trashBulkCandidatesProbeSql()),
     ),
-    // A7 (docs/repuestos-y-flujos.md §4.2): la matriz de change_vehicle_state
+    // A7: la matriz de change_vehicle_state
     // con mensaje completo —lo que NO tiene que cambiar— y los roles
     // adicionales —lo nuevo—. Cada una en su propia transacción.
     stateTransitionMatrixProbe: parseStateTransitionMatrixProbe(
@@ -757,7 +757,7 @@ export function buildSnapshot(): SchemaSnapshot {
     vehicleTransitionRolesProbe: parseVehicleTransitionRolesProbe(
       psql(vehicleTransitionRolesProbeSql()),
     ),
-    // B2a (docs/repuestos-y-flujos.md §1.1, §11.4): cada RPC de configuración
+    // B2a: cada RPC de configuración
     // de repuestos contra su gemela de vehículos, y el guardián de la clave.
     partFlowConfigProbe: parsePartFlowConfigProbe(
       psql(partFlowConfigProbeSql()),
@@ -765,44 +765,44 @@ export function buildSnapshot(): SchemaSnapshot {
     chinaFlowConfigProbe: parseChinaFlowConfigProbe(
       psql(chinaFlowConfigProbeSql()),
     ),
-    // C2 (docs/flujos-por-origen.md §2, §3.4, §6.3): las unidades China, por comportamiento.
+    // C2: las unidades China, por comportamiento.
     chinaUnitsProbe: parseChinaUnitsProbe(psql(chinaUnitsProbeSql())),
-    // C3 (docs/flujos-por-origen.md §2.2, §2.4): el cliente de una venta sin lead y los conteos por fase.
+    // C3: el cliente de una venta sin lead y los conteos por fase.
     chinaScreensProbe: parseChinaScreensProbe(psql(chinaScreensProbeSql())),
-    // C4 (docs/flujos-por-origen.md §2.3): los contenedores de China, su edición por lote y «Marcar llegó».
+    // C4: los contenedores de China, su edición por lote y «Marcar llegó».
     chinaContainersProbe: parseChinaContainersProbe(
       psql(chinaContainersProbeSql()),
     ),
-    // C6 (docs/flujos-por-origen.md §2.3, §3, §5.4): China y Repuestos — el vínculo, la llegada, las esperas y viajar juntos.
+    // C6: China y Repuestos — el vínculo, la llegada, las esperas y viajar juntos.
     chinaPartsProbe: parseChinaPartsProbe(psql(chinaPartsProbeSql())),
-    // H3 (docs/auditoria-coherencia.md): «fuera de regla» contra lo que rechaza la RPC de cambio de fase, en los tres flujos.
+    // H3: «fuera de regla» contra lo que rechaza la RPC de cambio de fase, en los tres flujos.
     phaseOutOfRuleProbe: parsePhaseOutOfRuleProbe(
       psql(phaseOutOfRuleProbeSql()),
     ),
-    // H10 (docs/auditoria-coherencia.md): una espera que se apaga desde el otro flujo — la bitácora, la vista previa y el panel de la ficha.
+    // H10: una espera que se apaga desde el otro flujo — la bitácora, la vista previa y el panel de la ficha.
     partsWaitLiftProbe: parsePartsWaitLiftProbe(psql(partsWaitLiftProbeSql())),
-    // D1 (docs/flujos-por-origen.md §12): la demora en China — a quién avisa el cron, la ventana de 72 h, el umbral y el parche.
+    // D1: la demora en China — a quién avisa el cron, la ventana de 72 h, el umbral y el parche.
     chinaStaleProbe: parseChinaStaleProbe(psql(chinaStaleProbeSql())),
     // Revocación de la política del 2026-09-23: el aviso de plazo de tributos (sin las DUI pagadas, programado) y lo retirado.
     customsTaxNoticeProbe: parseCustomsTaxNoticeProbe(
       psql(customsTaxNoticeProbeSql()),
     ),
-    // H19 (docs/auditoria-coherencia.md): el bloque «Embarque» del portal, antes y después, y la regla de llegada.
+    // H19: el bloque «Embarque» del portal, antes y después, y la regla de llegada.
     portalEmbarqueProbe: parsePortalEmbarqueProbe(
       psql(portalEmbarqueProbeSql()),
     ),
-    // B3a (docs/repuestos-y-flujos.md §3.4, §6.7, §7): proyectos, ítems,
+    // B3a: proyectos, ítems,
     // historial y notas — qué lee y qué escribe cada actor, y qué pasa con el
     // vehículo en la papelera.
     partProjectsProbe: parsePartProjectsProbe(psql(partProjectsProbeSql())),
-    // B3b (docs/repuestos-y-flujos.md §2.2, §4.3, §6.8): el cambio de fase de un
+    // B3b: el cambio de fase de un
     // ítem contra su gemela de vehículos, los roles de la fase, los requisitos,
     // el lote y la papelera.
     partItemStateProbe: parsePartItemStateProbe(psql(partItemStateProbeSql())),
-    // B4a (docs/repuestos-y-flujos.md §12): un proyecto sólo vincula un lead que
+    // B4a: un proyecto sólo vincula un lead que
     // quien escribe puede ver, y la base no confirma si el uuid existe.
     partLeadLinkProbe: parsePartLeadLinkProbe(psql(partLeadLinkProbeSql())),
-    // B4b (docs/repuestos-y-flujos.md §6.2, §6.3): borrar un repuesto sólo si no
+    // B4b: borrar un repuesto sólo si no
     // dejó historial, y una nota sólo la modifica quien la escribió.
     partItemCrudProbe: parsePartItemCrudProbe(psql(partItemCrudProbeSql())),
     // S1 (docs/DECISIONES.md, 2026-10-08): el bloc de notas de un vehículo USA — la
@@ -876,38 +876,38 @@ export function buildSnapshot(): SchemaSnapshot {
     webRevalidateProfilesProbe: parseWebRevalidateProfilesProbe(
       psql(webRevalidateProfilesProbeSql()),
     ),
-    // B5 (docs/repuestos-y-flujos.md §8): la llegada del vehículo — la marca en
+    // B5: la llegada del vehículo — la marca en
     // vehicle_states, la regla de la fecha, el requisito project.vehicle_arrived y
     // la política aditiva de lectura de vehicle_transport.
     partVehicleArrivalProbe: parsePartVehicleArrivalProbe(
       psql(partVehicleArrivalProbeSql()),
     ),
-    // B6 (docs/repuestos-y-flujos.md §6.4): los documentos de un repuesto — la
+    // B6: los documentos de un repuesto — la
     // tabla, el borrado suave, el refcount y el evaluador de documentos con los
     // mismos casos que el de vehículos — y las políticas de storage por prefijo.
     partItemDocumentsProbe: parsePartItemDocumentsProbe(
       psql(partItemDocumentsProbeSql()),
     ),
     partStorageProbe: parsePartStorageProbe(psql(partStorageProbeSql())),
-    // C5 (docs/flujos-por-origen.md §2.6, §6.3): las políticas de storage con los TRES prefijos
+    // C5: las políticas de storage con los TRES prefijos
     // — logística, repuestos y China —, medidas con cada actor real. Es la red de «subir, bajar
     // y borrar un documento de USA da lo mismo que antes de C5».
     chinaStorageProbe: parseChinaStorageProbe(psql(chinaStorageProbeSql())),
-    // C5 (docs/flujos-por-origen.md §2.6, §6.3, §7.3): los documentos de la unidad China — la
+    // C5: los documentos de la unidad China — la
     // tabla, el borrado suave, el refcount, el catálogo propio de tipos y el evaluador de documentos
     // con los mismos casos que el de Repuestos.
     chinaDocumentsProbe: parseChinaDocumentsProbe(
       psql(chinaDocumentsProbeSql()),
     ),
-    // B7 (docs/repuestos-y-flujos.md §6.5, §6.7): los costos de repuestos — sin
+    // B7: los costos de repuestos — sin
     // parts.cost.read ninguna lectura devuelve un costo (barrido del catálogo,
     // funciones, joins), el margen por moneda y el requisito project.client_paid.
     partCostProbe: parsePartCostProbe(psql(partCostProbeSql())),
-    // B8 (docs/repuestos-y-flujos.md §6.2, §10.2, decisión #6 de §14): el stock, las
+    // B8: el stock, las
     // dos salidas (reasignar o vender suelto) con el margen antes y después, los
     // contenedores y el borrado de un proveedor de compras.
     partStockProbe: parsePartStockProbe(psql(partStockProbeSql())),
-    // B9 (docs/repuestos-y-flujos.md §9.1): la configuración del cotizador — los
+    // B9: la configuración del cotizador — los
     // bordes del tramo, el solape dicho en castellano, la moneda por fila, la red
     // del EXCLUDE, sólo-se-agrega y quién lee y escribe.
     partQuoteConfigProbe: parsePartQuoteConfigProbe(
@@ -942,49 +942,49 @@ export function buildSnapshot(): SchemaSnapshot {
     vehicleTrashLookupProbe: parseVehicleTrashLookupProbe(
       psql(vehicleTrashLookupProbeSql()),
     ),
-    // R2 (docs/flujos-por-origen.md §6.2): `logistics.state.transition.any` — quién la
+    // R2: `logistics.state.transition.any` — quién la
     // trae, que salta la lista de la fase y la de la transición y NO el grafo ni los
     // requisitos, que dueño y admin siguen exentos por rol y que A7 sigue igual.
     vehicleTransitionAnyProbe: parseVehicleTransitionAnyProbe(
       psql(vehicleTransitionAnyProbeSql()),
     ),
-    // B10 (docs/repuestos-y-flujos.md §9.2): las cotizaciones — la foto de la
+    // B10: las cotizaciones — la foto de la
     // configuración y que no se mueve, aceptar sin duplicar, lo que no se escribe
     // directo y quién lee.
     partQuotesProbe: parsePartQuotesProbe(psql(partQuotesProbeSql())),
-    // B11 (docs/repuestos-y-flujos.md §7, docs/papelera-vehiculos.md §7): el aviso
+    // B11: el aviso
     // «repuestos en curso» — cuándo hay, qué nombra, a quién bloquea, qué dice el lote
     // — y todo lo que _trash_preview y trash_vehicles hacían antes y no tiene que cambiar.
     trashPartsProbe: parseTrashPartsProbe(psql(trashPartsProbeSql())),
-    // F1 (docs/flujos-por-origen.md §4): las reglas de un flujo — qué soporta
+    // F1: las reglas de un flujo — qué soporta
     // cada uno, el umbral de demora efectivo, que el cron no cambió de conducta y
     // calla con la demora apagada, set_flow_rule y el trigger de vehicle_states.
     flowRulesProbe: parseFlowRulesProbe(psql(flowRulesProbeSql())),
-    // E1 (docs/flujos-por-origen.md §3.2): las esperas entre flujos — que ningún lector
+    // E1: las esperas entre flujos — que ningún lector
     // de requisitos las cuente, qué rechazan el trigger y los CHECK, las dos RPC de alta,
     // la auditoría con nombre y el borrado de una fase que otro flujo espera.
     flowWaitsProbe: parseFlowWaitsProbe(psql(flowWaitsProbeSql())),
-    // E2 (docs/flujos-por-origen.md §3.2–§3.6): las esperas se EVALÚAN — la regla común de
+    // E2: las esperas se EVALÚAN — la regla común de
     // «llegó» en USA y Repuestos, el cambio de fase de cada flujo, el mensaje con y sin
     // esperas, la cadena y la bandeja, y los lectores que muestran sólo números.
     flowWaitsEvaluationProbe: parseFlowWaitsEvaluationProbe(
       psql(flowWaitsEvaluationProbeSql()),
     ),
-    // T1 (docs/flujos-por-origen.md §5): la oferta de transporte de un flujo — qué
+    // T1: la oferta de transporte de un flujo — qué
     // ofrecen los selectores sin oferta y con ella, la oferta compartida, el límite de
     // un solo nivel, la puerta de escritura, el cascade y el ACL.
     flowTransportProbe: parseFlowTransportProbe(psql(flowTransportProbeSql())),
-    // T2 (docs/flujos-por-origen.md §5.4): un repuesto que viaja con su vehículo — el
+    // T2: un repuesto que viaja con su vehículo — el
     // transporte efectivo, el evaluador, la hoja de contenedores, separarlo, cambiar de
     // proyecto, la papelera y el ACL.
     partItemTransportProbe: parsePartItemTransportProbe(
       psql(partItemTransportProbeSql()),
     ),
-    // La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md, P1): el alta en bloque, el
+    // La pareja 20/40 de Compra dealer USA (P1): el alta en bloque, el
     // chequeo diferido al commit, la RPC con PT409, borrar e invalidar las dos, y que USA, China y
     // Oficina no cambian (salvo que favorito y reporte ya no mueven updated_at).
     dealerPairProbe: parseDealerPairProbe(psql(dealerPairProbeSql())),
-    // El catálogo de vehículos dealer (docs/catalogo-dealer.md, D1): RLS por rol (dueño y admin escriben; asesor, bloqueados
+    // El catálogo de vehículos dealer (D1): RLS por rol (dueño y admin escriben; asesor, bloqueados
     // y anon no), storage, la fecha del precio, el tope de fotos, la ficha en la pareja, la RPC con cursor y el refcount.
     dealerCatalogProbe: parseDealerCatalogProbe(psql(dealerCatalogProbeSql())),
     // El bloqueo en el catálogo China y Oficina (DECISIONES 2026-11-05): un admin o dueño bloqueado no escribe las seis tablas

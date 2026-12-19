@@ -194,7 +194,7 @@ export interface SqlTablePolicy {
 
 /**
  * Una función de `public`/`web` cuyo cuerpo nombra una tabla de la papelera
- * (Red 2, docs/papelera-vehiculos.md §1.6). Son hechos derivados del cuerpo,
+ * (Red 2). Son hechos derivados del cuerpo,
  * no el cuerpo: la clasificación humana vive en `trash-readers.ts`.
  */
 export interface TrashReaderSnapshot {
@@ -395,7 +395,7 @@ export interface SchemaSnapshot {
   invitacionesProbe: InvitacionesProbeSnapshot
   /** B11: el aviso «repuestos en curso» en la papelera — la vista previa, el asesor, el lote y lo que no cambió. */
   trashPartsProbe: TrashPartsProbeSnapshot
-  /** §4.2: columnas de `public` que guardan un path o una URL de storage. */
+  /** Columnas de `public` que guardan un path o una URL de storage. */
   storageColumns: string[]
   /** Por bucket de `MANIFEST_STORAGE_BUCKETS`, sus formatos/tope admitidos. */
   storageBuckets: Record<string, SqlStorageBucketSnapshot>
@@ -920,7 +920,7 @@ export function webRevalidateProfilesProbe(): WebRevalidateProfilesProbeSnapshot
 }
 
 /**
- * §4.2: toda columna de `public` que guarda un path o una URL de storage,
+ * Toda columna de `public` que guarda un path o una URL de storage,
  * enumerada del catálogo (`tabla.columna`). Es la población que
  * `STORAGE_REFERENCE_COLUMNS` tiene que clasificar: una columna nueva sin
  * decidir es rojo, no un objeto huérfano en seis meses.

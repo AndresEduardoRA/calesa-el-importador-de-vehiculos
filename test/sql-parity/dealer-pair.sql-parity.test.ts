@@ -16,8 +16,7 @@ import {
 } from './catalog'
 
 /**
- * La pareja 20/40 pies de la Compra dealer USA, parte P1 (docs/dealer-pareja.md
- * §1, §1.2, §3.3, §8 y §11). Dos capas, como `trash-triggers`:
+ * La pareja 20/40 pies de la Compra dealer USA, parte P1. Dos capas, como `trash-triggers`:
  *
  *  1. El TEXTO: las listas de columnas del trigger y de la RPC son las de
  *     TypeScript (`DEALER_PAIR_*_COLUMNS`) — un `CREATE OR REPLACE` en plpgsql

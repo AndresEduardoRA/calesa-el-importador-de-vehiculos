@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de las políticas de `storage.objects` del bucket
- * `vehicle-files` (B6 de docs/repuestos-y-flujos.md §5.1, §6.4, §12). Corre
+ * `vehicle-files` (B6 de `docs/DECISIONES.md` › «Repuestos»). Corre
  * dentro de un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, y al snapshot
  * llegan sólo `allow`/`deny` y SQLSTATE de nombres fijos (nunca uuids ni `now()`),
  * así que `snapshot-freshness` la puede regenerar y comparar byte a byte.

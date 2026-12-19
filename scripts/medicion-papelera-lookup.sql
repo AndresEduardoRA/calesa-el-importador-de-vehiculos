@@ -7,7 +7,7 @@
 --   Siembra :filas vehículos (50.000 por defecto, mitad Copart y mitad IAAI, con
 --   las formas de URL que la gente pega), manda el 5 % a la papelera (la mitad en
 --   lotes de un vehículo, la otra en lotes masivos de 25) y a 1 de cada 10 de esos
---   le crea un gemelo vivo del mismo listado (el caso §8.1 de la papelera). ANALYZE
+--   le crea un gemelo vivo del mismo listado (ese gemelo bloquea restaurar). ANALYZE
 --   y mide. Todo dentro de BEGIN … ROLLBACK: no deja nada (sí avanzan secuencias).
 --
 -- QUÉ MIDE (dos variantes; la elige solo, según exista vehicle_trash_lookup)
@@ -118,7 +118,7 @@ update public.vehicles v
   join zz_batch1 b on b.k = case when z.i % 40 = 0 then 's' || z.i else 'b' || (z.i / 1000) end
  where v.id = z.id and z.i % 40 in (0, 11);
 
--- 1 de cada 10 en la papelera tiene un gemelo vivo del mismo listado (§8.1).
+-- 1 de cada 10 en la papelera tiene un gemelo vivo del mismo listado.
 insert into public.vehicles (lot, name, created_by, source_url, platform)
 select v.lot, 'ZZ PAPELERA GEMELO ' || z.i, :'asesor_id'::uuid, v.source_url, v.platform
   from zz_ids z join public.vehicles v on v.id = z.id

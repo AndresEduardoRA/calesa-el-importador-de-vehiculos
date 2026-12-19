@@ -4,8 +4,7 @@ import {
 } from '../../src/features/cotizaciones/dealer/lib/dealer-pair-columns'
 
 /**
- * La pareja 20/40 pies de la Compra dealer USA (docs/dealer-pareja.md §1, §1.2,
- * §3.3 y §8; parte P1), medida por COMPORTAMIENTO. El texto de las funciones lo
+ * La pareja 20/40 pies de la Compra dealer USA (parte P1), medida por COMPORTAMIENTO. El texto de las funciones lo
  * fija `dealer-pair.sql-parity.test.ts`; esto prueba lo que hacen.
  *
  * Todo corre en `BEGIN … ROLLBACK` con `SET CONSTRAINTS ALL IMMEDIATE`: sin eso

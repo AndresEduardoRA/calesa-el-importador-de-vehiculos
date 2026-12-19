@@ -1,5 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de «fuera de regla» (H3 de docs/auditoria-coherencia.md; migración
+ * Sonda de COMPORTAMIENTO de «fuera de regla» (H3 de `docs/DECISIONES.md` › «Flujos por origen»; migración
  * 20261005100000). Hermana de `china-documents-probe.ts` (C5: los mismos casos en los dos flujos) y
  * de `part-item-documents-probe.ts` (B6). Corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot`; al snapshot llegan SQLSTATE, mensajes, etiquetas y conteos de fixtures

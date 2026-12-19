@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Con el proxy «automático» del sistema, Chromium frena todos los pedidos ~2 s tras cada cambio de IP del host
 // y un `expect` corto de la suite cae sin que la app tenga nada. `--proxy-server=direct://` lo evita, y como es
-// un argumento suelto de una config, es fácil que se pierda en un refactor. Causa, medición y por qué no sirve
-// `--no-proxy-server`: docs/diagnostico-espera-5s.md.
+// un argumento suelto de una config, es fácil que se pierda en un refactor. Causa en .claude/rules/e2e.md ›
+// «Dos esperas conocidas»; por qué no sirve `--no-proxy-server`, en `playwright.config.ts`.
 //
 // `playwright.config.ts` tiene efectos al importarlo: `process.loadEnvFile('.env')` vuelca el `.env` en
 // `process.env` y `process.env.E2E_RUN_ID ??=` lo fija. Por eso se importa dentro del test y se restaura el

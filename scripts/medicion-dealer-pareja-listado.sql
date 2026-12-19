@@ -1,6 +1,6 @@
 -- =============================================================================
 -- MEDICIÓN: el listado de /cotizaciones con la pareja dealer 20/40 pies, con volumen.
--- docs/dealer-pareja.md §6.1 y §6.5 (P2), docs/DECISIONES.md 2026-11-04; regla de método en
+-- `docs/DECISIONES.md` › «Compra dealer USA» (P2), docs/DECISIONES.md 2026-11-04; regla de método en
 -- .claude/rules/escala.md.
 --
 -- QUÉ ES
@@ -17,17 +17,17 @@
 --        VIEJA  order by created_at desc                                       (sin desempate)
 --        NUEVA  where deleted_at is null
 --               order by created_at desc, dealer_pair_id desc nulls last,
---                        dealer_container asc, id desc                          (§6.1 + §6.5)
+--                        dealer_container asc, id desc
 --      página 1 (offset 0) y una profunda (offset 10.000).
 --   B. Paso 1 del colapsado por vehículo (`id, vehicle_id, created_at … limit 2000`): PostgREST corta
---      en max_rows = 1000, así que la aplicación pide 2000 y recibe 1000 (deuda §6.7: se anota, no se
+--      en max_rows = 1000, así que la aplicación pide 2000 y recibe 1000 (deuda conocida: se anota, no se
 --      arregla acá). Se mide pidiendo 1000 y se imprime cuántas cotizaciones hay.
 --   C. La hidratación de la hermana: `where dealer_pair_id = any(<20 pares de una página>)`.
 --   D. El monto del lead: `where lead_id = any(<40 leads>) order by …`, vieja y nueva.
 --   E. Que el orden nuevo deja a cada pareja contigua y con la de 20 primero (sobre las 50.000 filas).
 --   F. (P4) La lectura que `/cotizaciones/[id]/editar` suma al abrir una pareja: `getDealerPairForEdit`,
 --      `where dealer_pair_id = <uno>` (dos filas: el índice único parcial `quotes_dealer_pair_container_key`
---      la sostiene). Es la ÚNICA lectura nueva de esa página (docs/dealer-pareja.md §3.4).
+--      la sostiene). Es la ÚNICA lectura nueva de esa página.
 --   Por consulta: nodos, índice, si hubo Seq Scan, `Rows Removed by Filter`, filas leídas de `quotes`
 --   (hijos incluidos), buffers, milisegundos y bytes del JSON de una página.
 --
@@ -41,7 +41,7 @@
 -- CÓMO SE LEE
 --   Esperado CON el índice: «Index Scan using quotes_list_order_idx» en A (VIEJA incluida: el
 --   prefijo created_at desc la sostiene), sin Seq Scan, `Rows Removed by Filter` = 0, filas leídas ≈
---   offset + 20 (el desplazamiento recorre lo que salta, por diseño: §6.2 pagina por OFFSET) y
+--   offset + 20 (el desplazamiento recorre lo que salta, por diseño: el listado pagina por OFFSET) y
 --   buffers de una decena en la página 1. El conteo exacto (A·count) es un `count(*)` de toda la
 --   tabla: sin mapa de visibilidad (filas recién sembradas) el planificador elige Seq Scan aunque
 --   exista el índice parcial; se imprime también con enable_seqscan = off para ver el piso.

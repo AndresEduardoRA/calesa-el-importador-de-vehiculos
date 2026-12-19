@@ -29,7 +29,7 @@
  *      un `finally`.
  *   6. Escala — la forma vieja (`.in()` con todos los ids del alcance en la
  *      URL) tiene que dar 414 con volumen, y el RPC tiene que seguir exacto y
- *      de tamaño constante. Es el techo de §E.5.
+ *      de tamaño constante. Es el techo de la línea de request (~8 KiB).
  *
  * Todo lo que inserta lleva `lot LIKE 'ZZI9-%'` y se borra en el `finally`. Si
  * el proceso muere en el peor momento, la limpieza a mano es una línea:
@@ -522,7 +522,7 @@ async function main() {
     const idCount = allIds.split(',').length
     console.log(`     Alcance fabricado: ${idCount} vehículos en la cadena.`)
 
-    // Control: la forma que §E.5 prohíbe.
+    // Control: la forma prohibida (`.in()` con todo el alcance en la URL).
     const oldUrl = `${BASE}/rest/v1/vehicle_documents?select=vehicle_id,document_type_id,status&vehicle_id=in.(${allIds})`
     const oldRes = await fetch(oldUrl, {
       method: 'GET',

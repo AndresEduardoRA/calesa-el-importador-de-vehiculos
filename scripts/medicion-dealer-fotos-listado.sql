@@ -1,6 +1,6 @@
 -- =============================================================================
 -- MEDICIÓN D4: el embed `dealerCover` en /cotizaciones, la pestaña Cotizaciones de una ficha y las dos
--- lecturas de fotos de Compartir (docs/catalogo-dealer.md §5, §8 y §11 D4; .claude/rules/escala.md §3).
+-- lecturas de fotos de Compartir (.claude/rules/escala.md §3).
 --
 -- QUÉ MIDE
 --   Con el volumen de D1 (50.000 fichas dealer, ~150.000 fotos, 5.000 parejas = 10.000 cotizaciones que las

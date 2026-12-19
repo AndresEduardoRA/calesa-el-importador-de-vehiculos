@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del cambio de fase de un repuesto (B3b de
- * docs/repuestos-y-flujos.md §2.2, §2.3, §4.3, §6.8, §12). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-projects-probe.ts` (B3a) y de `part-flow-config-probe.ts` (B2a): corre
  * dentro de un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, y al snapshot
  * llegan SQLSTATE, mensajes, nombres y conteos (fixtures de nombre fijo, nunca

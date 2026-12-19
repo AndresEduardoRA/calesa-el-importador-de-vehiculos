@@ -1,12 +1,12 @@
 /**
  * Sonda de COMPORTAMIENTO del flujo de repuestos (B2a de
- * docs/repuestos-y-flujos.md §1.1, §4.3, §5.4, §11.4, §12). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `vehicle-transition-roles-probe.ts` (A7): corre dentro de un
  * `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, y al snapshot llegan
  * SQLSTATE y mensajes (nombres fijos de fixture, nunca uuids), así que
  * `snapshot-freshness` la puede regenerar y comparar byte a byte.
  *
- * QUÉ MIDE. §1.1 promete que las RPC de configuración de repuestos tienen «la
+ * QUÉ MIDE. Las RPC de configuración de repuestos prometen «la
  * misma firma y los mismos códigos (`PT409`, `23505`, `23514`, `42501`)» que las
  * de vehículos. Esa promesa es sobre COMPORTAMIENTO, no sobre texto: un
  * cuerpo puede decir `errcode = '23505'` y no llegar nunca a esa rama. Por eso
@@ -21,7 +21,7 @@
  * resultado —qué queda, qué dice la auditoría— está en `cascade`:
  *
  *   systemRoleAsGrant       vehículos sólo admite roles no-sistema (trigger);
- *                           repuestos admite cualquier rol (§4.3).
+ *                           repuestos admite cualquier rol.
  *   allowedRolesInPatch     vehículos edita el enum allowed_roles de la fase;
  *                           repuestos no tiene esa columna (22023).
  *   fieldRequirement        vehículos acepta un requisito de dato de su

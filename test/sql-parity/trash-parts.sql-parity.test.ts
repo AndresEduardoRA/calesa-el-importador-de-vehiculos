@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { readMigration, trashPartsProbe } from './catalog'
 
 /**
- * B11 de docs/repuestos-y-flujos.md (§7, §12; decisión #8 de §14) y
- * docs/papelera-vehiculos.md §7: el aviso «repuestos en curso» en la papelera.
+ * B11 de `docs/DECISIONES.md` › «Repuestos» y
+ * `docs/DECISIONES.md` › «Vehículos, catálogo y papelera»: el aviso «repuestos en curso» en la papelera.
  *
  * Lee la sonda congelada en `schema-snapshot.json` (`trash-parts-probe.ts`): no
  * necesita la base levantada. Dos mitades, a propósito:

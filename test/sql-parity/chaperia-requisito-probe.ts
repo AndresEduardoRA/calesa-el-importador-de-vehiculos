@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de la chapería como requisito (paso 3b de «chapería, llegadas y
- * vencimientos», docs/diseno-chaperia-llegadas-vencimientos.md §2.2, §12.7; docs/DECISIONES.md,
+ * vencimientos», `docs/DECISIONES.md` › «Logística y documentos»; docs/DECISIONES.md,
  * 2026-10-08). Hermana de `chaperia-probe.ts` y `umbral-por-requisito-probe.ts`: corre dentro de un
  * `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, llamando como cada actor con `set local role`
  * (lo que hace PostgREST). Al snapshot llegan SQLSTATE, mensajes, etiquetas, nombres de fase y

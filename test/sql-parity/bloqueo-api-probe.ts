@@ -154,7 +154,7 @@ export const BLOQUEO_RPCS = [
 ] as const
 
 /**
- * Las trece funciones DEFINER de LECTURA que `20261105140000` dejó fuera (docs/PLAN.md, «Lo que quedó fuera») y que
+ * Las trece funciones DEFINER de LECTURA que `20261105140000` dejó fuera (docs/PENDIENTES.md, «Lo que quedó fuera») y que
  * `20261105150000` cierra con una guarda que no levanta nada: devuelven NULL, `false` o cero filas. `leads_safe` llama a
  * `get_lead_phone` por fila, y las demás las llaman funciones INVOKER que no pueden perder el EXECUTE de `authenticated`.
  */

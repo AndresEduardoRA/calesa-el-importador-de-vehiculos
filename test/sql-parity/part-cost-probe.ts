@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de los costos de repuestos (B7 de
- * docs/repuestos-y-flujos.md §2.3, §5.1, §6.5, §6.7, §12, §14 #2 y #9). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-item-documents-probe.ts` (B6): corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes, nombres y
  * cuentas (fixtures de nombre fijo, nunca uuids ni `now()`), así que

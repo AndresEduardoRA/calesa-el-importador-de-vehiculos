@@ -1,5 +1,5 @@
 -- =====================================================================
--- rbac-smoke.sql — Fase 0 del plan RBAC (docs/rbac/00-diseno-rbac.md §7)
+-- rbac-smoke.sql — Fase 0 del plan RBAC
 -- =====================================================================
 --
 -- QUÉ HACE
@@ -427,12 +427,12 @@ $storage$;
 -- Claves agregadas por la Fase 1/2 y que también se miden:
 --   · logistics.read.all   → owner y admin. Reemplaza el atajo inline
 --     `get_my_role() in ('admin','owner')` de "shipments: leer",
---     "customs_declarations: leer" y can_access_vehicle_logistics()
---     (las fugas de §2.3). Antes de la Fase 2 daba false para todos.
+--     "customs_declarations: leer" y can_access_vehicle_logistics().
+--     Antes de la Fase 2 daba false para todos.
 --   · logistics.section.read → owner y admin (H11, 20261005200000): la clave
 --     que abre la sección Logística. El asesor, ninguna.
---   · rbac.role.read / rbac.role.write → solo owner (§4.7).
---   · rbac.user_role.write → owner y admin (§11 P6): es la capacidad que
+--   · rbac.role.read / rbac.role.write → solo owner.
+--   · rbac.user_role.write → owner y admin (P6): es la capacidad que
 --     tenia set_user_role() para un admin sobre un no-owner. Esa RPC se
 --     retiro en 20260806280000 y esta clave es lo unico que la reemplaza.
 --
@@ -618,7 +618,7 @@ begin
       (19,'my_effective_permissions',    'select public.my_effective_permissions(''owner'')::text',                                            'expect_no_grant'),
       (20,'my_role_context',             'select count(*) from public.my_role_context()',                                                      'expect_no_grant'),
       -- Las 8 funciones ejecutables que agrega 20260806220001: las 6 RPC de
-      -- escritura del RBAC (§4.5) y los 2 helpers de lectura que consume la
+      -- escritura del RBAC y los 2 helpers de lectura que consume la
       -- UI. Son LA puerta de escritura del sistema de permisos: si alguna
       -- naciera con el EXECUTE de PUBLIC —el default de PostgreSQL, la lección
       -- medida de 20260803180000—, cualquiera con la clave anon del bundle
@@ -637,18 +637,17 @@ begin
       (26,'rbac_set_role_permissions',   format('select public.rbac_set_role_permissions(%L::uuid, array[]::text[])::text', v_role),           'expect_no_grant'),
       (27,'rbac_grant_role',             format('select public.rbac_grant_role(%L::uuid, %L::uuid)::text', v_adv, v_role),                     'expect_no_grant'),
       (28,'rbac_revoke_role',            format('select public.rbac_revoke_role(%L::uuid, %L::uuid)::text', v_own, v_role),                    'expect_no_grant'),
-      -- Las dos RPC de A4 (docs/repuestos-y-flujos.md §3.4/§12): mismo motivo
+      -- Las dos RPC de A4: mismo motivo
       -- que can_access_vehicle_logistics (ord 18) — sin esta sonda nadie
       -- notaría si alguna naciera sin su REVOKE a anon.
       (29,'vehicle_transport_contact_name',   format('select public.vehicle_transport_contact_name(%L::uuid)::text', v_vehicle),                'expect_no_grant'),
       (30,'vehicle_transport_contact_options',format('select public.vehicle_transport_contact_options(''naviera'')::text'),                     'expect_no_grant'),
-      -- Las dos RPC de concesión de A7 (docs/repuestos-y-flujos.md §4.2):
+      -- Las dos RPC de concesión de A7:
       -- escriben las tablas puente del flujo de vehículos, que no tienen otra
       -- puerta de escritura. Mismo motivo que las de A4.
       (31,'set_vehicle_state_allowed_roles',  format('select public.set_vehicle_state_allowed_roles(%L::uuid, array[]::uuid[])::text', v_state), 'expect_no_grant'),
       (32,'set_vehicle_transition_roles',     format('select public.set_vehicle_transition_roles(%L::uuid, null, array[]::uuid[])::text', v_state), 'expect_no_grant'),
-      -- Las seis RPC de los catálogos de repuestos de B1
-      -- (docs/repuestos-y-flujos.md §6.6): son la puerta bonita de cinco tablas
+      -- Las seis RPC de los catálogos de repuestos de B1: son la puerta bonita de cinco tablas
       -- cuya RLS de escritura ya exige parts.catalog.write. Mismo motivo que las
       -- de A4/A7: sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
       (33,'create_parts_catalog_entry',       format('select public.create_parts_catalog_entry(%L, %L)::text', 'conditions', 'smoke'),          'expect_no_grant'),
@@ -657,8 +656,7 @@ begin
       (36,'swap_parts_catalog_sort_order',    format('select public.swap_parts_catalog_sort_order(%L, %L::uuid, %L::uuid)::text', 'conditions', v_role, v_state), 'expect_no_grant'),
       (37,'get_parts_catalog_reference_counts', format('select count(*) from public.get_parts_catalog_reference_counts(%L)', 'conditions'),      'expect_no_grant'),
       (38,'delete_parts_catalog_entry',       format('select public.delete_parts_catalog_entry(%L, %L::uuid)::text', 'conditions', v_role),     'expect_no_grant'),
-      -- Las once RPC de configuración del flujo de repuestos de B2a
-      -- (docs/repuestos-y-flujos.md §1.1, §5.1): gemelas de las de vehículos, y
+      -- Las once RPC de configuración del flujo de repuestos de B2a: gemelas de las de vehículos, y
       -- la única puerta de escritura de part_state_allowed_roles. Mismo motivo que
       -- las de A4/A7/B1: sin sonda nadie notaría si alguna naciera sin su REVOKE
       -- a anon.
@@ -716,16 +714,14 @@ begin
       (79,'is_chat_member',                   format('select public.is_chat_member(%L::uuid)::text', v_conv),                                   'expect_no_grant'),
       (80,'is_standalone_task',               format('select public.is_standalone_task(%L::uuid)::text', v_task),                               'expect_no_grant'),
       (81,'reply_target_in_conversation',     format('select public.reply_target_in_conversation(%L::uuid, %L::uuid)::text', v_chatmsg, v_conv),    'expect_no_grant'),
-      -- Las tres RPC de proyectos de repuestos de B3a
-      -- (docs/repuestos-y-flujos.md §3.4, §5.1): la única puerta para borrar un
+      -- Las tres RPC de proyectos de repuestos de B3a: la única puerta para borrar un
       -- proyecto y las dos de contactos (id y nombre de empresas que la RLS de
       -- admin/owner no deja leer directo). Mismo motivo que las de A4/A7/B1/B2a:
       -- sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
       (82,'delete_part_project',              format('select public.delete_part_project(%L::uuid)::text', v_state),                            'expect_no_grant'),
       (83,'parts_contact_options',            format('select public.parts_contact_options(%L)::text', 'naviera'),                               'expect_no_grant'),
       (84,'parts_contact_names',              format('select count(*) from public.parts_contact_names(array[%L::uuid])', v_state),              'expect_no_grant'),
-      -- Las dos RPC de cambio de fase de repuestos de B3b
-      -- (docs/repuestos-y-flujos.md §2.2, §6.8) y su evaluador de datos: son LA
+      -- Las dos RPC de cambio de fase de repuestos de B3b y su evaluador de datos: son LA
       -- puerta de escritura de part_items.current_state_id (authenticated no
       -- tiene GRANT UPDATE sobre esa columna) y del historial de fases. Mismo
       -- motivo que las de B3a: sin sonda nadie notaría si alguna naciera sin su
@@ -733,25 +729,21 @@ begin
       (85,'change_part_item_state',           format('select public.change_part_item_state(%L::uuid, %L::uuid)::text', v_state, v_state),     'expect_no_grant'),
       (86,'change_part_items_state',          format('select count(*) from public.change_part_items_state(array[%L::uuid], %L::uuid)', v_state, v_state), 'expect_no_grant'),
       (87,'_part_item_field_is_set',          format('select public._part_item_field_is_set(%L::uuid, %L)::text', v_state, 'item.price'),     'expect_no_grant'),
-      -- La única puerta para borrar un repuesto (B4b, docs/repuestos-y-flujos.md
-      -- §6.2): sólo sin historial, con parts.project.write. Mismo motivo: sin
+      -- La única puerta para borrar un repuesto (B4b): sólo sin historial, con parts.project.write. Mismo motivo: sin
       -- sonda nadie notaría si naciera sin su REVOKE a anon.
       (88,'delete_part_item',                 format('select public.delete_part_item(%L::uuid)::text', v_state),                              'expect_no_grant'),
-      -- La regla de la llegada del vehículo de un proyecto (B5,
-      -- docs/repuestos-y-flujos.md §8). SECURITY INVOKER (la RLS de quien llama
+      -- La regla de la llegada del vehículo de un proyecto (B5). SECURITY INVOKER (la RLS de quien llama
       -- manda), pero `anon` no tiene por qué ejecutarla: sin sonda nadie notaría
       -- si naciera sin su REVOKE.
       (89,'part_projects_vehicle_status',     format('select count(*) from public.part_projects_vehicle_status(array[%L::uuid])', v_state),    'expect_no_grant'),
-      -- La única puerta del borrado suave de un documento de repuesto (B6,
-      -- docs/repuestos-y-flujos.md §6.4). SECURITY DEFINER: sin sonda nadie notaría
+      -- La única puerta del borrado suave de un documento de repuesto (B6). SECURITY DEFINER: sin sonda nadie notaría
       -- si naciera sin su REVOKE a anon.
       (90,'delete_part_item_document',        format('select public.delete_part_item_document(%L::uuid)::text', v_state),                      'expect_no_grant'),
-      -- El margen de un proyecto de repuestos por moneda (B7,
-      -- docs/repuestos-y-flujos.md §6.5): cruza precios con compras y pagos, así que
+      -- El margen de un proyecto de repuestos por moneda (B7): cruza precios con compras y pagos, así que
       -- es la RPC que más daño haría a anon. SECURITY INVOKER con su propio gate
       -- (parts.cost.read): sin sonda nadie notaría si naciera sin su REVOKE a anon.
       (91,'part_projects_margin',             format('select count(*) from public.part_projects_margin(array[%L::uuid])', v_state),        'expect_no_grant'),
-      -- El stock de repuestos (B8, docs/repuestos-y-flujos.md §6.2, decisión #6): las
+      -- El stock de repuestos (B8, `docs/DECISIONES.md` › «Repuestos», decisión #6): las
       -- dos RPC que lo escriben (SECURITY DEFINER; la única puerta de surplus_at y de
       -- project_id), los contenedores de la hoja de llegada y la cuenta de compras de
       -- un proveedor. Sin sonda nadie notaría si alguna naciera sin su REVOKE a anon.
@@ -759,7 +751,7 @@ begin
       (93,'move_part_item_to_project',        format('select public.move_part_item_to_project(%L::uuid, %L::uuid, %L::uuid)::text', v_state, v_state, v_state), 'expect_no_grant'),
       (94,'part_container_groups',            format('select count(*) from public.part_container_groups(array[%L::uuid], null, 25, 0)', v_state), 'expect_no_grant'),
       (95,'part_company_purchase_count',      format('select public.part_company_purchase_count(%L::uuid)::text', v_state),                'expect_no_grant'),
-      -- Los documentos de una unidad China (C5, docs/flujos-por-origen.md §2.6, §6.3): la única
+      -- Los documentos de una unidad China (C5): la única
       -- puerta del borrado suave de un archivo y las dos RPC del catálogo de tipos que más
       -- daño harían a anon (alta y baja). SECURITY DEFINER: sin sonda nadie notaría si alguna
       -- naciera sin su REVOKE a anon.
@@ -887,28 +879,28 @@ begin
       ('notify_customs_tax_due',            'trabajo de pg_cron'),
       -- 20261005190000: notify_shipment_eta_due se borró (el aviso de llegada estimada de embarque se retiró).
       ('notify_stalled_logistics_vehicles', 'trabajo de pg_cron'),
-      -- B1 (docs/repuestos-y-flujos.md §6.6): los dos helpers de las RPC de
+      -- B1: los dos helpers de las RPC de
       -- catálogos de repuestos. Sólo los llaman ellas; si un autenticado pudiera
       -- invocarlos, `_parts_catalog_reference_sql` le devolvería el SELECT que
       -- cuenta referencias (sin filas, pero con los nombres de tablas y columnas).
       ('_parts_catalog_meta',               'ayudante de las RPC de catalogos de repuestos'),
       ('_parts_catalog_reference_sql',      'ayudante de las RPC de catalogos de repuestos'),
-      -- B2a (docs/repuestos-y-flujos.md §2.4, §11.2): el catálogo de campos del
+      -- B2a: el catálogo de campos del
       -- flujo de repuestos y el trigger de forma de sus requisitos. Sólo los
       -- llaman el trigger y las RPC de requisitos, todos SECURITY DEFINER.
       ('_part_state_requirement_fields',    'catalogo de campos del flujo de repuestos; sólo lo llaman el trigger de forma y las RPC'),
-      -- B3b (docs/repuestos-y-flujos.md §2.2, §11.2): el evaluador de cada clave
+      -- B3b: el evaluador de cada clave
       -- del catálogo. Sólo lo llaman change_part_item_state y change_part_items_state
       -- (DEFINER): sin EXECUTE para authenticated no es un oráculo de datos de
       -- repuestos ajenos.
       ('_part_item_field_is_set',            'evaluador de datos de repuestos; sólo lo llaman las RPC de cambio de fase'),
       ('enforce_part_state_requirement_shape', 'trigger de forma de part_state_requirements; no es una RPC'),
-      -- C1 (docs/flujos-por-origen.md §3.2, §12): el catálogo de campos del flujo China
+      -- C1: el catálogo de campos del flujo China
       -- (vacío hasta C2) y el trigger de forma de sus requisitos. Sólo los llaman las RPC
       -- de requisitos y el trigger, todos SECURITY DEFINER.
       ('_china_unit_state_requirement_fields', 'catalogo de campos del flujo China; sólo lo llaman el trigger de forma y las RPC'),
       ('enforce_china_unit_state_requirement_shape', 'trigger de forma de china_unit_state_requirements; no es una RPC'),
-      -- C2 (docs/flujos-por-origen.md §2.2, §2.3, §3.4): el evaluador de los datos unit.*, la cuenta de
+      -- C2: el evaluador de los datos unit.*, la cuenta de
       -- una espera a los repuestos de una unidad, la condición de «venta China final» y los tres
       -- triggers de las unidades (la cota, su piso y el lead visible). Sólo los llaman las RPC y los
       -- triggers; sin EXECUTE para authenticated ninguno es un oráculo de unidades ajenas.
@@ -918,17 +910,17 @@ begin
       ('enforce_china_unit_quote_cap', 'trigger de china_units (una venta no tiene más unidades que las que cubre); no es una RPC'),
       ('enforce_quote_units_floor', 'trigger de china_quote_units (N no baja de las unidades creadas); no es una RPC'),
       ('enforce_china_unit_lead_visible', 'trigger de china_units (el lead vinculado tiene que ser visible para quien escribe); no es una RPC'),
-      -- C5 (docs/flujos-por-origen.md §2.6): quién subió y quién revisó un documento de una unidad
+      -- C5: quién subió y quién revisó un documento de una unidad
       -- lo sella un trigger INVOKER con auth.uid(); no es una RPC.
       ('stamp_china_unit_document', 'trigger de china_unit_documents (uploaded_by y reviewed_by con auth.uid()); no es una RPC'),
-      -- B3a (docs/repuestos-y-flujos.md §6.1): la guarda del segundo proyecto de
+      -- B3a: la guarda del segundo proyecto de
       -- un vehículo. Es un trigger SECURITY DEFINER; no es una RPC.
       ('enforce_part_project_vehicle_unique', 'guarda de part_projects (un proyecto por vehículo); no es una RPC'),
-      -- B8 (docs/repuestos-y-flujos.md §6.1, §6.5): el tipo de un proyecto no cambia,
+      -- B8: el tipo de un proyecto no cambia,
       -- y una empresa que es proveedor de compras no se borra. Dos triggers.
       ('enforce_part_project_kind_immutable', 'guarda de part_projects (el tipo no cambia); no es una RPC'),
       ('enforce_contact_company_no_part_purchases', 'guarda de contact_companies (proveedor de compras); no es una RPC'),
-      -- B9 (docs/repuestos-y-flujos.md §9.1): quién cargó un tramo o una caja, y el
+      -- B9: quién cargó un tramo o una caja, y el
       -- solape de tramos dicho en castellano. Dos triggers INVOKER; no son RPC.
       ('stamp_part_quote_config_row', 'trigger de part_logistics_brackets y part_type_box_rates (created_by/updated_by); no es una RPC'),
       ('enforce_part_logistics_bracket_overlap', 'trigger de part_logistics_brackets (el solape de tramos con el tramo nombrado); no es una RPC'),
@@ -982,7 +974,7 @@ end
 $intrpc$;
 
 -- ---------------------------------------------------------------------
--- ASSERT 1c — el invariante anti-bloqueo de §9.1, medido.
+-- ASSERT 1c — el invariante anti-bloqueo, medido.
 --
 -- Dos renglones:
 --
@@ -995,7 +987,7 @@ $intrpc$;
 --                                     una migración con el trigger deshabilitado,
 --                                     una restauración parcial.
 --
---   rbac_owner_role_keeps_rbac_keys   el refuerzo de §9.1: el rol de sistema
+--   rbac_owner_role_keeps_rbac_keys   su refuerzo: el rol de sistema
 --                                     `owner` conserva las 3 claves rbac.*, o
 --                                     sea que siempre hay un rol capaz de
 --                                     reparar el sistema.
@@ -1325,7 +1317,7 @@ $persp2$;
 -- ---------------------------------------------------------------------
 -- ASSERT 3 — enmascarado de teléfonos. EL MÁS IMPORTANTE.
 --
--- Regla que hay que preservar palabra por palabra (§2.4 y §7 Fase 7):
+-- Regla que hay que preservar palabra por palabra:
 -- get_lead_phone()/get_lead_phones() NO consultan el rol. Dan el número
 -- completo si y solo si el caller está en lead_advisors con revoked_at
 -- IS NULL. Un owner que no está ve `****NN` y full_access:false.
@@ -1335,8 +1327,8 @@ $persp2$;
 --
 -- OJO con la forma del enmascarado: mask_phone() reemplaza SOLO los
 -- dígitos por `*` y conserva los separadores, así que el resultado real
--- es del estilo `+*** ********12`, no `****12` como dice el documento de
--- diseño. Por eso el criterio de "enmascarado" NO es `like '****%'` sino
+-- es del estilo `+*** ********12`, no
+-- `****12`. Por eso el criterio de "enmascarado" NO es `like '****%'` sino
 -- la comparación exacta contra mask_phone(primary_phone) — que es
 -- inmune a cambios de formato del enmascarado.
 --
@@ -1444,7 +1436,7 @@ $phones$;
 -- si el destino está activo. Sin eso, el espejo de TypeScript
 -- (`vehiculos/lib/state-targets.ts`) no se puede comparar contra la matriz:
 -- el test `state-targets.baseline.test.ts` (A7 de
--- docs/repuestos-y-flujos.md §4.2) arma el catálogo con estas filas y
+-- `docs/DECISIONES.md` › «Repuestos») arma el catálogo con estas filas y
 -- exige que `resolveStateTargets` reproduzca ASSERT 4 caso por caso.
 --
 -- Son hechos de configuración, no sondas: `outcome` es siempre `ok`.
@@ -1521,8 +1513,7 @@ $catalog$;
 -- los requisitos documentales. Por eso:
 --   allowed              → el rol pasó y la transición se completó
 --   allowed_missing_docs → el rol PASÓ; falló por documentos faltantes
---   allowed_missing_data → el rol PASÓ; falló por datos faltantes (A5b,
---                          docs/repuestos-y-flujos.md §2.2) — hoy nunca sale
+--   allowed_missing_data → el rol PASÓ; falló por datos faltantes (A5b) — hoy nunca sale
 --                          porque ningún vehicle_state_requirements sembrado
 --                          es kind = 'field'; el bucket existe para que el
 --                          día que exista uno no cuente como
@@ -1534,7 +1525,7 @@ $catalog$;
 -- Corresponde a la Fase 6, que quedó diferida (ver README §Alcance).
 -- Se documenta igual porque el conjunto es chico y cerrado.
 --
--- A7 (docs/repuestos-y-flujos.md §4.2) le sumó a change_vehicle_state()
+-- A7 le sumó a change_vehicle_state()
 -- una rama aditiva por roles no-sistema concedidos en las tablas puente
 -- (vehicle_state_allowed_roles / vehicle_state_transition_allowed_roles).
 -- Los actores de esta sección sólo tienen su rol de sistema, así que con
@@ -1710,7 +1701,7 @@ $states$;
 --   · Fase 5 sesión B migra `profiles`. Traducir mecánicamente el
 --     `get_my_role() = 'admin'` del USING y dejar el WITH CHECK como
 --     está conserva el agujero.
---   · El invariante anti-bloqueo de §9.1 se define sobre `is_active` e
+--   · El invariante anti-bloqueo se define sobre `is_active` e
 --     `is_blocked`; si son auto-escribibles, no se puede apoyar en ellos.
 -- ---------------------------------------------------------------------
 do $selfwrite$
@@ -1786,7 +1777,7 @@ $selfwrite$;
 
 -- ---------------------------------------------------------------------
 -- Cobertura: qué quedó fuera del barrido, y por qué. Nada se omite en
--- silencio (requisito §4.2 del encargo).
+-- silencio.
 -- ---------------------------------------------------------------------
 do $coverage$
 declare

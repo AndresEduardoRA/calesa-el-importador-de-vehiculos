@@ -1,6 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de lo que C3 le pide a la base (docs/flujos-por-origen.md §2.2, §2.4,
- * §12): el cliente de una venta SIN LEAD y los conteos por fase de la pestaña China. Hermana de
+ * Sonda de COMPORTAMIENTO de lo que C3 le pide a la base: el cliente de una venta SIN LEAD y los conteos por fase de la pestaña China. Hermana de
  * `china-units-probe.ts` (C2), que **no se toca**: corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot` y al snapshot llegan SQLSTATE, mensajes, nombres y conteos (nunca uuids
  * ni marcas de tiempo), así que `snapshot-freshness` la puede regenerar y comparar byte a byte.

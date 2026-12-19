@@ -1,5 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de la demora en China (D1 de docs/flujos-por-origen.md §12, migración
+ * Sonda de COMPORTAMIENTO de la demora en China (D1 de `docs/DECISIONES.md` › «Flujos por origen», migración
  * 20261004160000): `china_unit_states.stale_after_days`, `update_china_unit_state` con la clave
  * nueva, `_flow_supports('china', 'stale_alert')`, `flow_stale_threshold('china', …)` y el cron
  * `notify_stalled_china_units`. Hermana de `flow-rules-probe.ts` (F1, la de USA, que NO cambia):

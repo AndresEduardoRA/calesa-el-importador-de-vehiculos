@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de «un repuesto viaja con su vehículo» (T2 de
- * docs/flujos-por-origen.md, migración 20261003170000): `part_items.transport_follows`
+ * `docs/DECISIONES.md` › «Flujos por origen», migración 20261003170000): `part_items.transport_follows`
  * y sus dos CHECK, el trigger `enforce_part_item_transport_follows`, la vista
  * `part_item_transport` (y su relación computada), y las tres funciones que la leen
  * —el evaluador `_part_item_field_is_set`, `part_container_groups` y

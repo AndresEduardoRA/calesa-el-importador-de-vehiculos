@@ -1,5 +1,5 @@
 -- =============================================================================
--- Medición del catálogo de vehículos dealer a escala (docs/catalogo-dealer.md §8 puntos 1 a 6;
+-- Medición del catálogo de vehículos dealer a escala (`docs/DECISIONES.md` › «Compra dealer USA»;
 -- .claude/rules/escala.md §3). Parte D1: sólo la capa de datos; sin el embed de /cotizaciones (D4).
 --
 -- QUÉ MIDE

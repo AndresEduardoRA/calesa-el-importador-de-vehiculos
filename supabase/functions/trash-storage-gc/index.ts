@@ -7,8 +7,7 @@ import {
 } from './gc.ts'
 
 /**
- * `trash-storage-gc` — fase B de la purga de la papelera
- * (docs/papelera-vehiculos.md §6.1). Hermana de `avatar-gc`: la verdad está
+ * `trash-storage-gc` — fase B de la purga de la papelera. Hermana de `avatar-gc`: la verdad está
  * en las filas (la fase A ya las borró y dejó las rutas en
  * `storage_gc_queue`), y el barrido de objetos es posterior, idempotente y
  * tolerante.

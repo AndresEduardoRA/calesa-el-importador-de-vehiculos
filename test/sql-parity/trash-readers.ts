@@ -1,5 +1,5 @@
 /**
- * Red 2 de la papelera (docs/papelera-vehiculos.md §1.6): toda función
+ * Red 2 de la papelera: toda función
  * `SECURITY DEFINER` de `public`/`web` que nombra una tabla de la papelera,
  * clasificada a mano.
  *
@@ -30,7 +30,7 @@
  *   ve-la-papelera — tiene que ver las filas de la papelera, a propósito.
  *   no-lee-filas   — trigger sobre su propia fila, contadores, o la tabla
  *                    aparece sólo como texto (una etiqueta, un comentario).
- *   pendiente      — hueco conocido con etapa asignada en §11. Es deuda
+ *   pendiente      — hueco conocido con etapa asignada. Es deuda
  *                    escrita, no un olvido: la etapa que la cierra la pasa a
  *                    `'filtra'`. Una pendiente de una etapa ya cerrada es
  *                    deuda olvidada, y el test la reclama (hoy la categoría
@@ -52,7 +52,7 @@ export type TrashReaderDecision =
   | (Decision & { kind: 'pendiente'; etapa: '5' | '6' | '7' | '8' })
 
 export const TRASH_READERS: Record<string, TrashReaderDecision> = {
-  // ── Cotizaciones (§1.2, primera tabla) ────────────────────────────────────
+  // ── Cotizaciones (primera tabla) ────────────────────────────────────
   'public.can_see_quote_directly': {
     kind: 'filtra',
     tables: ['quotes'],
@@ -159,7 +159,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Sólo mantiene reports_count y los campos legacy de moderación de su propia cotización.',
   },
 
-  // ── Web (§1.1) ────────────────────────────────────────────────────────────
+  // ── Web ────────────────────────────────────────────────────────────
   'web.solicitar_asesor': {
     kind: 'filtra-via',
     via: 'web.vehiculos',
@@ -192,7 +192,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Trigger por sentencia: sólo traduce tg_table_name a etiquetas de caché. Tiene que seguir disparándose al mandar a la papelera: es lo que hace que el sitio vuelva a consultar y reciba la ausencia.',
   },
 
-  // ── USA: RPC que aceptaban un vehículo borrado (§1.2, segunda tabla) ─────
+  // ── USA: RPC que aceptaban un vehículo borrado (segunda tabla) ─────
   'public.create_reservation': {
     kind: 'filtra',
     tables: ['vehicle_reservations', 'vehicles'],
@@ -492,10 +492,10 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Trigger BEFORE INSERT/UPDATE de quotes (§11 etapa 5): rechaza anclar una cotización nueva a un vehículo/modelo/unidad con deleted_at IS NOT NULL — el lado de los escritores del hallazgo de la 3a (un link viejo ?catalog_vehicle_id= todavía podía crear una cotización).',
   },
 
-  // ── Unidades China (C2 de docs/flujos-por-origen.md §2.2, §2.5) ──────────
+  // ── Unidades China (C2 de `docs/DECISIONES.md` › «Flujos por origen») ──────────
   // Las cuatro leen `quotes` siendo DEFINER (create_china_units_from_quote, además,
   // `catalog_vehicles`): la RLS de la papelera no las toca, así que cada una decide qué hacer con
-  // una fila en la papelera. Las unidades mismas no son raíz ni hija de la papelera (§2.5).
+  // una fila en la papelera. Las unidades mismas no son raíz ni hija de la papelera.
   'public.set_china_quote_units': {
     kind: 'filtra',
     tables: ['quotes'],
@@ -517,7 +517,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     why: 'Tiene que ver la cotización AUNQUE esté en la papelera: el piso protege las unidades creadas de una cotización viva o escondida, y sólo se aparta cuando la cotización ya no existe —la purga se lleva la fila por CASCADE—. Filtrar deleted_at dejaría bajar N en una cotización de la papelera. §2.2 las ponía a las cuatro en `filtra`; ésta no puede.',
   },
 
-  // ── La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md §1.1) ─────────
+  // ── La pareja 20/40 de Compra dealer USA ─────────
   'public.quotes_check_dealer_pair': {
     kind: 've-la-papelera',
     tables: ['quotes'],
@@ -544,7 +544,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     ],
     why: 'Los criterios de §9 necesitan ver las raíces VIVAS (no las esconde ningún filtro: son justamente lo que se evalúa para proponerlas) y llama a _trash_preview sobre lo que matcheó para descartar cualquier bloqueo o advertencia de §7, sin opción de forzarlo.',
   },
-  // ── H2 (docs/auditoria-coherencia.md): lo que la fase de un vehículo pide no se vacía ─────────────
+  // ── H2: lo que la fase de un vehículo pide no se vacía ─────────────
   'public._vehicle_phase_kept': {
     kind: 'filtra',
     tables: ['vehicles'],
@@ -570,7 +570,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicles'],
     why: 'H3: cuenta cuántos vehículos quedarían fuera de regla. Sólo cuenta vehículos fuera de la papelera (v.deleted_at is null): la DEFINER no confía en que la RLS esconda uno borrado.',
   },
-  // ── H9 (docs/auditoria-coherencia.md): en qué fases se puede asignar un contenedor ───────────────
+  // ── H9: en qué fases se puede asignar un contenedor ───────────────
   'public.vehicle_container_window': {
     kind: 'filtra',
     tables: ['vehicle_transport', 'vehicles'],
@@ -586,7 +586,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['vehicle_transport', 'vehicles'],
     why: 'Es el JOIN de la vista part_item_transport: el transporte de un vehículo en la papelera (v.deleted_at is not null) no cuenta, igual que en la vista. Sólo devuelve el número de contenedor al trigger, nunca a la API.',
   },
-  // ── H8 (docs/auditoria-coherencia.md): la declaración atada a las fases ───────────────────────────
+  // ── H8: la declaración atada a las fases ───────────────────────────
   'public._customs_keep_check': {
     kind: 'filtra',
     tables: ['vehicles'],
@@ -597,7 +597,7 @@ export const TRASH_READERS: Record<string, TrashReaderDecision> = {
     tables: ['customs_declaration_vehicles', 'vehicles'],
     why: 'Borrar una declaración: sólo mira la fase de sus vehículos activos y VIVOS (v.deleted_at is null) para decidir y nombrar el rechazo. Uno en la papelera no tiene fase que gobierne.',
   },
-  // ── H10 (docs/auditoria-coherencia.md): una espera que se apaga desde el otro flujo ──────────────
+  // ── H10: una espera que se apaga desde el otro flujo ──────────────
   'public._parts_wait_lift_rows': {
     kind: 'filtra',
     tables: ['vehicles'],

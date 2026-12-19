@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de 20261008210000 (docs/DECISIONES.md, 2026-10-09): la auditoría de la purga
- * (`vehicle_purged`, docs/papelera-vehiculos.md §6.5) cuenta también las notas del bloc
+ * (`vehicle_purged`) cuenta también las notas del bloc
  * (`vehicle_notes`, TODAS: vivas y borradas) y la chapería (`vehicle_bodywork`, 0 o 1) de cada vehículo
  * USA. Hermana de `trash-purge-probe.ts`, con el mismo mecanismo: corre dentro de un `BEGIN … ROLLBACK`
  * desde `pnpm gen:sql-snapshot`, ejercita la purga REAL —`trash_purge_batch` (el dueño) y

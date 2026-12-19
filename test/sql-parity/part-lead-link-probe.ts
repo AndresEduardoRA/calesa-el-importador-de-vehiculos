@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del vínculo proyecto de repuestos → lead (B4a de
- * docs/repuestos-y-flujos.md §12, el cierre de lo que dejó B3a). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos», el cierre de lo que dejó B3a). Hermana de
  * `part-projects-probe.ts`: corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot` y al snapshot llegan SQLSTATE y mensajes (fixtures de
  * nombre fijo, nunca uuids ni marcas de tiempo).

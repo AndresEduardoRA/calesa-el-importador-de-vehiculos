@@ -8,8 +8,8 @@
 -- Lo que NO trunca, a propósito: public.permissions, public.roles y
 -- public.role_permissions. Son catálogo de código, los siembra la migración
 -- 20260824040743_rbac_catalog_seed.sql y se dejaron SIN FK hacia profiles
--- justamente para que el CASCADE de acá no se los lleve (docs/rbac/README.md
--- §4.1). Si se truncaran, el primer INSERT en auth.users abortaría: el trigger
+-- justamente para que el CASCADE de acá no se los lleve.
+-- Si se truncaran, el primer INSERT en auth.users abortaría: el trigger
 -- rbac_sync_user_primary_role() busca el rol por `key` y no lo encontraría.
 --
 -- Todo lo demás SÍ se trunca, incluido lo que siembran otras migraciones
@@ -242,20 +242,20 @@ WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_sourc
 --      (usa/china/office). GENERADO por `pnpm gen:card-seed`
 --      (scripts/gen-card-seed.ts) desde la fuente de verdad ÚNICA:
 --      src/features/cotizaciones/lib/card-templates/seed/{usa,china,office}.ts
---      — docs/plantillas-cotizacion.md §7.1. NO EDITAR A MANO el bloque entre
+--      — `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta». NO EDITAR A MANO el bloque entre
 --      los marcadores GEN:CARD-SEED: `card-seed-freshness.test.ts` compara el
 --      sha256 grabado en el marcador contra el de esos tres archivos TS y
 --      falla en rojo si no coincide (misma mecánica que
 --      `snapshot-freshness.test.ts` con el catálogo SQL).
 --
 --      La migración 20260917190000_quote_card_template_versions.sql tiene su
---      propio literal, escrito a mano — es historia, no se regenera (§7.1).
+--      propio literal, escrito a mano — es historia, no se regenera.
 --      Los dos NO coinciden en contenido — esto era falso y quedó sin
 --      detectar porque el WHERE NOT EXISTS de más abajo hace que el literal
 --      de ESTE archivo nunca entre en una base que ya corrió esa migración
 --      (todas, hoy): en diez roles (usa ×4, china ×3, office ×3) las
 --      semillas TS fijan "wrap":false y el literal de la migración no.
---      docs/rediseno/plantillas-tarjeta-plan.md §0 decisión 11 (2026-09-19):
+--      `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta» decisión 11 (2026-09-19):
 --      el golden (61 fixtures) fija el HTML de ESTE literal TS, no el de la
 --      v1 real que sembró la migración — en esos diez roles la v1 real no
 --      emite `white-space: nowrap`. No se corrige achicando la diferencia acá
@@ -278,7 +278,7 @@ WHERE NOT EXISTS (SELECT 1 FROM public.quote_formula_versions WHERE import_sourc
 -- literal (db reset corre las migraciones antes que el seed — ver esa
 -- sección para el motivo completo). Las tres nacen 'published' versión 1
 -- directamente (no 'draft'): son la definición con la que el fallback de
--- lectura de docs/plantillas-cotizacion.md §6.3 resuelve toda cotización sin
+-- lectura de `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta» resuelve toda cotización sin
 -- card_template_version_id, así que tienen que existir publicadas desde el
 -- primer momento, no esperar a que un admin las publique a mano.
 

@@ -1,6 +1,5 @@
 /**
- * La sonda de los HIJOS de la papelera (docs/papelera-vehiculos.md §2.2,
- * etapa 3b): una sonda de comportamiento, hermana de la de la Red 1
+ * La sonda de los HIJOS de la papelera (etapa 3b): una sonda de comportamiento, hermana de la de la Red 1
  * (`trash-probe.ts`), que no se toca.
  *
  * POR QUÉ COMPORTAMIENTO. Un hijo está en la papelera porque su padre lo

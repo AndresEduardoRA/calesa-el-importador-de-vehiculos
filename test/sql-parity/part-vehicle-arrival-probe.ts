@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de la llegada del vehículo (B5 de
- * docs/repuestos-y-flujos.md §2.3, §7, §8, §12). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-item-state-probe.ts` (B3b): corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes, nombres y
  * fechas fijas (fixtures de nombre fijo y marcas de tiempo escritas a mano,
@@ -19,7 +19,7 @@
  *              no se puede (42501); el índice único es el respaldo; el resto del
  *              patch de update_vehicle_state sigue igual (otros campos, clave
  *              desconocida 22023, nombre vacío 23514, PT409).
- *   status     part_projects_vehicle_status en cada caso de §8: la fecha es la
+ *   status     part_projects_vehicle_status en cada caso: la fecha es la
  *              PRIMERA entrada a esa fase exacta (en el día de Bolivia, no el de
  *              UTC), «pasó, sin fecha», pendiente con la estimada, la fecha
  *              manual de un externo y la de un vehículo en la papelera (que

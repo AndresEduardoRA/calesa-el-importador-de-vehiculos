@@ -8,7 +8,7 @@ import {
 } from '../../supabase/functions/trash-storage-gc/gc'
 
 /**
- * Fase B de la purga (docs/papelera-vehiculos.md §6.1), en sus casos NO
+ * Fase B de la purga, en sus casos NO
  * felices. La fase A (SQL) la prueba `test/sql-parity/trash-purge.sql-parity.test.ts`
  * contra la base; acá se prueba lo que sólo se ve desde el barrido:
  *
@@ -81,7 +81,7 @@ function portsFor(w: FakeWorld): StorageGcPorts {
   }
 }
 
-/** Hace una hora y media: pasa la gracia de una hora del §4.2. */
+/** Hace una hora y media: pasa la gracia de una hora. */
 const VIEJA = Date.now() - STORAGE_GC_GRACE_MS - 30 * 60 * 1000
 const AHORA = Date.now()
 

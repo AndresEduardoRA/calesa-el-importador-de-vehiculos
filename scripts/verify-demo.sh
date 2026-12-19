@@ -23,7 +23,7 @@
 # supabase/seed-demo/ y sólo lo carga este script; `supabase db reset` a secas no
 # lo toca (no está en [db.seed].sql_paths de config.toml).
 #
-# Guardas: usa la CLI fijada del repo, nunca `pnpm dlx supabase` (CLAUDE.md,
+# Guardas: usa la CLI fijada del repo, nunca `pnpm dlx supabase` (.claude/rules/migraciones.md,
 # «Supabase local»), y corre sólo en un carril: la base de la principal es
 # de la persona y no se resetea.
 # =====================================================================
@@ -38,7 +38,7 @@ source "$REPO_ROOT/scripts/lib/carril.sh"
 exigir_carril "verify:demo"
 
 # La CLI fijada en package.json (2.109.1), nunca la global ni `pnpm dlx supabase`: otra versión deja a `anon` con privilegios que
-# las migraciones no pretenden (CLAUDE.md, «Supabase local»).
+# las migraciones no pretenden (.claude/rules/migraciones.md, «Supabase local»).
 supabase() { "$REPO_ROOT/node_modules/.bin/supabase" "$@"; }
 if [[ ! -x "$REPO_ROOT/node_modules/.bin/supabase" ]]; then
   echo "ERROR: falta la CLI de Supabase del repo (node_modules/.bin/supabase): correr pnpm install." >&2

@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de la configuración del cotizador de repuestos (B9 de
- * docs/repuestos-y-flujos.md §9.1, §12): part_quote_settings,
+ * `docs/DECISIONES.md` › «Repuestos»): part_quote_settings,
  * part_logistics_brackets y part_type_box_rates. Corre dentro de un
  * `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`; al snapshot llegan SQLSTATE y
  * mensajes (fixtures de nombre fijo, nunca uuids ni marcas de tiempo).

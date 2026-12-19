@@ -10,7 +10,7 @@ import {
 } from './catalog'
 
 /**
- * H19 (docs/auditoria-coherencia.md; migración 20261005210000): el bloque «Embarque» del portal del
+ * H19 (migración 20261005210000): el bloque «Embarque» del portal del
  * cliente sale del transporte del vehículo y de la fase de llegada para el cliente, no del embarque
  * congelado; y el Dashboard dejó de leerlo. Lo fija la sonda `portal-embarque-probe.ts` (antes y
  * después en los tres casos de la auditoría) y el catálogo.

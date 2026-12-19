@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del stock y los contenedores de repuestos (B8 de
- * docs/repuestos-y-flujos.md §6.2, §10.2, §12, decisión #6 de §14). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-item-crud-probe.ts` (B4b): corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot` y al snapshot llegan SQLSTATE, mensajes, nombres,
  * cuentas y montos (fixtures de nombre fijo, nunca uuids ni `now()`).

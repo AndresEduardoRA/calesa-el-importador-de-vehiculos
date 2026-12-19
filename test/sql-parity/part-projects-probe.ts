@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de proyectos e ítems de repuestos (B3a de
- * docs/repuestos-y-flujos.md §3.4, §5.1, §6.1–§6.3, §6.7, §7, §12). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-flow-config-probe.ts` (B2a): corre dentro de un `BEGIN … ROLLBACK`
  * desde `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes y
  * conteos (fixtures de nombre fijo, nunca uuids ni marcas de tiempo), así que

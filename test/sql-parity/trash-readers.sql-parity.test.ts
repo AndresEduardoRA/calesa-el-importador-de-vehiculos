@@ -5,7 +5,7 @@ import { TRASH_READERS, type TrashReaderDecision } from './trash-readers'
 import { VEHICLE_ORIGINS } from './trash-probe'
 
 /**
- * Red 2 de la papelera (docs/papelera-vehiculos.md §1.6): toda función
+ * Red 2 de la papelera: toda función
  * `SECURITY DEFINER` que nombra una tabla de la papelera tiene una decisión
  * escrita en `trash-readers.ts`. Corren como `postgres`, así que la RLS de la
  * papelera no las toca: si no filtran ellas, nadie filtra.
@@ -21,7 +21,7 @@ const definers = Object.entries(readers).filter(([, r]) => r.securityDefiner)
 const decisions = Object.entries(TRASH_READERS)
 
 /**
- * Las etapas de §11 ya cerradas. Una `'pendiente'` de una de éstas es deuda
+ * Las etapas de la papelera ya cerradas. Una `'pendiente'` de una de éstas es deuda
  * que la etapa se olvidó de cerrar. Al terminar una etapa, se suma acá.
  */
 const CLOSED_STAGES: readonly string[] = [

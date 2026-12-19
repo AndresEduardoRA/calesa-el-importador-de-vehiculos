@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de la evaluación de las esperas (E2 de
- * docs/flujos-por-origen.md §3.2–§3.6, §9, §12; migración 20261003200000). Hermana de
+ * `docs/DECISIONES.md` › «Flujos por origen»; migración 20261003200000). Hermana de
  * `flow-waits-probe.ts` (E1) y de `part-vehicle-arrival-probe.ts` (B5). Corre dentro de un
  * `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`; al snapshot llegan SQLSTATE, mensajes,
  * estados, fechas fijas y conteos de fixtures de nombre fijo, nunca uuids ni `now()`.
@@ -13,7 +13,7 @@
  *
  * QUÉ MIDE
  *
- *   reached.*        la tabla de casos de «llegó» (§3.3) corrida sobre las DOS funciones
+ *   reached.*        la tabla de casos de «llegó» corrida sobre las DOS funciones
  *                    —`_vehicle_reached_state` y `_part_item_reached_state`— con los mismos
  *                    casos: la fecha es la PRIMERA entrada en el día de Bolivia, «llegó y
  *                    después terminó», «pasó sin historial», terminó en una final de antes y

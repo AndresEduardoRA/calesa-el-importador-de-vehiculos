@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { cerrarPurgaDirectaProbe, historyFiles, readMigration } from './catalog'
 
 /**
- * 20261008220000 (docs/papelera-vehiculos.md §6, §10; docs/DECISIONES.md, 2026-10-09): `authenticated` ya no
+ * 20261008220000 (docs/DECISIONES.md, 2026-10-09): `authenticated` ya no
  * ejecuta `_trash_purge_one` ni los dos ayudantes internos de la papelera (`_trash_preview`,
  * `_trash_traveling_quote_ids`). Hasta entonces cualquier usuario autenticado —el bloqueado también—
  * purgaba un lote por /rest/v1/rpc/_trash_purge_one al instante: sin esperar los 30 días, sin ser el dueño
