@@ -1,10 +1,10 @@
 ---
 paths:
-  - 'src/components/**'
-  - 'src/features/**/components/**'
-  - 'src/app/**/*.tsx'
-  - 'src/app/globals.css'
-  - 'src/hooks/**'
+  - src/components/**
+  - src/features/**/components/**
+  - src/app/**/*.tsx
+  - src/app/globals.css
+  - src/hooks/**
 ---
 
 # Interfaz

@@ -1,10 +1,10 @@
 ---
 paths:
-  - 'src/lib/images/**'
-  - 'src/features/**/*.client.ts'
-  - 'src/features/**/*image*'
-  - 'src/features/**/*document*'
-  - 'supabase/functions/**'
+  - src/lib/images/**
+  - src/features/**/*.client.ts
+  - src/features/**/*image*
+  - src/features/**/*document*
+  - supabase/functions/**
 ---
 
 # Imágenes y archivos subidos por el usuario

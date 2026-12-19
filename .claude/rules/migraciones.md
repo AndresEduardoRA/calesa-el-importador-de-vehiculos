@@ -1,10 +1,10 @@
 ---
 paths:
-  - 'supabase/**'
-  - 'test/sql-parity/**'
-  - 'src/types/**'
-  - 'scripts/*.sql'
-  - 'scripts/gen-sql-snapshot.ts'
+  - supabase/**
+  - test/sql-parity/**
+  - src/types/**
+  - scripts/*.sql
+  - scripts/gen-sql-snapshot.ts
 ---
 
 # Base de datos: migraciones, tipos y Supabase local

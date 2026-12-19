@@ -1,9 +1,9 @@
 ---
 paths:
-  - 'e2e/**'
-  - 'playwright.config.ts'
-  - 'scripts/test-e2e.mjs'
-  - 'scripts/e2e-server.mjs'
+  - e2e/**
+  - playwright.config.ts
+  - scripts/test-e2e.mjs
+  - scripts/e2e-server.mjs
 ---
 
 # E2E (Playwright)

@@ -1,13 +1,13 @@
 ---
 paths:
-  - 'src/features/**/queries/**'
-  - 'src/features/**/actions/**'
-  - 'src/features/**/actions.ts'
-  - 'src/features/**/hooks/**'
-  - 'src/app/**/page.tsx'
-  - 'src/lib/supabase/**'
-  - 'supabase/migrations/**'
-  - 'scripts/medicion-*.sql'
+  - src/features/**/queries/**
+  - src/features/**/actions/**
+  - src/features/**/actions.ts
+  - src/features/**/hooks/**
+  - src/app/**/page.tsx
+  - src/lib/supabase/**
+  - supabase/migrations/**
+  - scripts/medicion-*.sql
 ---
 
 # Escala: toda búsqueda tiene un índice y ninguna respuesta se trunca en silencio

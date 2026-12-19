@@ -1,11 +1,11 @@
 ---
 paths:
-  - 'src/features/**/queries/**'
-  - 'src/features/**/actions/**'
-  - 'src/features/**/actions.ts'
-  - 'src/features/**/hooks/**'
-  - 'src/app/**/page.tsx'
-  - 'src/lib/supabase/**'
+  - src/features/**/queries/**
+  - src/features/**/actions/**
+  - src/features/**/actions.ts
+  - src/features/**/hooks/**
+  - src/app/**/page.tsx
+  - src/lib/supabase/**
 ---
 
 # Capa de datos
