@@ -25,7 +25,7 @@ source "$REPO_ROOT/scripts/lib/carril.sh"
 exigir_carril "db:reset:demo"
 
 # La CLI fijada en package.json (2.109.1), nunca la global ni `pnpm dlx supabase`: otra versión deja a `anon` con privilegios que
-# las migraciones no pretenden (.claude/rules/migraciones.md, «Supabase local»).
+# las migraciones no pretenden (CLAUDE.md, «Supabase local»).
 supabase() { "$REPO_ROOT/node_modules/.bin/supabase" "$@"; }
 if [[ ! -x "$REPO_ROOT/node_modules/.bin/supabase" ]]; then
   echo "ERROR: falta la CLI de Supabase del repo (node_modules/.bin/supabase): correr pnpm install." >&2

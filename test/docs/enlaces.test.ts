@@ -242,7 +242,8 @@ const code = files.filter((f) =>
   /\.(ts|tsx|mts|js|mjs|css|sql|sh|ya?ml|toml)$/.test(f),
 )
 
-describe('los docs no citan lo que no existe', () => {
+// Lee todos los archivos del repo: con la suite entera en paralelo pasa de los 5 s por defecto.
+describe('los docs no citan lo que no existe', { timeout: 60_000 }, () => {
   it('ningún enlace relativo está roto, ni su ancla', () => {
     const broken: string[] = []
     for (const rel of markdown) {
