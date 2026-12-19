@@ -10,3 +10,7 @@ Una trampa por línea: la regla que la evita, sin la historia. Si es un defecto 
 - Una sesión no aplica migraciones ni lee producción: una migración la pide la spec y el PR lleva el SQL, la consulta de comprobación
   y la vuelta atrás para la persona.
 - Las capturas de un PR van en la rama `capturas/<ID>` con datos sembrados por los e2e: el repo es público.
+- El hook de comandos peligrosos lee el cuerpo de un heredoc como comandos: un texto que nombre la CLI de Supabase se escribe con
+  Write o Edit (kit)
+- Una comprobación hecha a ojo sobre miles de comentarios no sirve: que sólo cambiaron comentarios se demuestra comparando los
+  tokens del árbol sintáctico contra la base.
