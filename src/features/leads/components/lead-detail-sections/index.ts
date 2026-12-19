@@ -1,6 +1,4 @@
-export { LeadContactCard } from './lead-contact-card'
-export { LeadPersonalData } from './lead-personal-data'
-export { LeadNotes } from './lead-notes'
+export { LeadInfoSection } from './lead-info-section'
 export { LeadMeta } from './lead-meta'
 export { FollowUpsCard } from './follow-ups-card'
 export { LinkedVehiclesCard } from './linked-vehicles-card'

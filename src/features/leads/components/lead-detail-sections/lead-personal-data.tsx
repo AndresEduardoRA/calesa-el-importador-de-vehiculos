@@ -1,34 +1,30 @@
+import { Fragment } from 'react'
 import { GENDER_LABEL } from '@/features/leads/lib/gender-label'
 import type { LeadDetail } from '@/features/leads/queries/lead-detail'
 
-/** Fragmento para el acordeón "Datos personales" — sin wrapper propio. */
+function personalRows(lead: LeadDetail['lead']): [string, string][] {
+  const rows: [string, string | null][] = [
+    ['Edad', lead.age ? String(lead.age) : null],
+    ['Género', lead.gender ? (GENDER_LABEL[lead.gender] ?? lead.gender) : null],
+    ['Ubicación', [lead.city, lead.country].filter(Boolean).join(', ')],
+    ['Dirección', lead.address],
+  ]
+  return rows.filter((row): row is [string, string] => !!row[1])
+}
+
+export function hasPersonalData(lead: LeadDetail['lead']): boolean {
+  return personalRows(lead).length > 0
+}
+
 export function LeadPersonalData({ lead }: { lead: LeadDetail['lead'] }) {
   return (
-    <div className="space-y-2">
-      {lead.age && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-(--color-ink-soft)">Edad</span>
-          <span>{lead.age}</span>
-        </div>
-      )}
-      {lead.gender && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-(--color-ink-soft)">Género</span>
-          <span>{GENDER_LABEL[lead.gender] ?? lead.gender}</span>
-        </div>
-      )}
-      {(lead.city || lead.country) && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-(--color-ink-soft)">Ubicación</span>
-          <span>{[lead.city, lead.country].filter(Boolean).join(', ')}</span>
-        </div>
-      )}
-      {lead.address && (
-        <div className="flex items-start justify-between gap-4 text-sm">
-          <span className="text-(--color-ink-soft) shrink-0">Dirección</span>
-          <span className="text-right">{lead.address}</span>
-        </div>
-      )}
-    </div>
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+      {personalRows(lead).map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-(--color-ink-soft)">{label}</dt>
+          <dd className="text-right break-words">{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
   )
 }

@@ -1,8 +1,7 @@
 import { Phone } from 'lucide-react'
-import { Card } from '@/components/ui/ui'
 import type { LeadDetail } from '@/features/leads/queries/lead-detail'
 
-export function LeadContactCard({
+export function LeadContact({
   leadPhones,
   fallbackPhone,
   hasAccess,
@@ -12,12 +11,7 @@ export function LeadContactCard({
   hasAccess: boolean
 }) {
   return (
-    <Card className="p-5">
-      <h2 className="mb-3 flex items-center gap-2 font-semibold">
-        <Phone size={16} className="text-(--color-copper)" />
-        Contacto
-      </h2>
-
+    <>
       {leadPhones?.full_access ? (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-sm">
@@ -61,6 +55,6 @@ export function LeadContactCard({
           No tienes acceso a este lead.
         </div>
       )}
-    </Card>
+    </>
   )
 }

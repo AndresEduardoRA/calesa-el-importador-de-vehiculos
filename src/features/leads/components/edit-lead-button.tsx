@@ -16,6 +16,7 @@ export function EditLeadButton({
   isCreator,
   canManageOrigins,
   className = 'btn btn-ghost',
+  children,
 }: {
   leadId: string
   canManageOrigins?: boolean
@@ -35,13 +36,19 @@ export function EditLeadButton({
   initialPrimaryPhone: string | null
   isCreator: boolean
   className?: string
+  /** Rótulo del botón que abre el editor; por defecto, «Editar». */
+  children?: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={className}>
-        <Pencil size={14} /> Editar
+        {children ?? (
+          <>
+            <Pencil size={14} /> Editar
+          </>
+        )}
       </button>
 
       <Modal

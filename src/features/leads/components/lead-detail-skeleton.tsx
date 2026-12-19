@@ -60,22 +60,19 @@ export function LeadDetailSkeleton() {
           </Card>
         </div>
 
-        {/* Columna lateral: contacto, tags, acordeones */}
+        {/* Columna lateral: información abierta, acciones y registro cerrados */}
         <div className="space-y-4">
-          <Card className="space-y-2 p-5">
-            <div className="h-4 w-24 rounded bg-(--color-surface-2)" />
+          <Card className="space-y-4 p-5">
             <div className="h-4 w-40 rounded bg-(--color-surface-2)" />
-          </Card>
-
-          <Card className="space-y-2 p-5">
-            <div className="h-4 w-16 rounded bg-(--color-surface-2)" />
+            <div className="h-4 w-32 rounded bg-(--color-surface-2)" />
+            <div className="h-4 w-full rounded bg-(--color-surface-2)" />
             <div className="flex flex-wrap gap-1.5">
               <div className="h-6 w-16 rounded-full bg-(--color-surface-2)" />
               <div className="h-6 w-20 rounded-full bg-(--color-surface-2)" />
             </div>
           </Card>
 
-          {Array.from({ length: 3 }, (_, i) => (
+          {Array.from({ length: 2 }, (_, i) => (
             <div key={i} className="card overflow-hidden p-0">
               <div className="flex items-center gap-2 px-5 py-4">
                 <div className="h-4 w-4 rounded bg-(--color-surface-2)" />
