@@ -5,7 +5,7 @@ import { boliviaDateKey } from '@/lib/dates'
 const TZ = 'America/La_Paz'
 
 /**
- * Etiqueta del separador de día del hilo (`chat.dc.html`, "Miércoles 26 de
+ * Etiqueta del separador de día del hilo ("Miércoles 26 de
  * agosto"/"Hoy"/"Ayer") — puro, sin I/O: recibe el `created_at` de un
  * mensaje y hoy se calcula en el momento de renderizar (no viene de la
  * base). Distinto de `fmtDate`/`fmtDayMonth` (`@/lib/dates`, formato corto

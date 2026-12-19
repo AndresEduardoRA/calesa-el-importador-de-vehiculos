@@ -22,7 +22,7 @@ const ORIGIN_OPTIONS: SegmentedOption[] = [
   { value: 'oficina', label: 'Oficina' },
 ]
 
-/** Nombres de columna de `margins` (docs/papelera-vehiculos.md §9) a texto. */
+/** Nombres de columna de `margins` a texto. */
 const MARGIN_LABEL: Record<string, string> = {
   auction_days: 'subasta terminada hace más de',
   created_days: 'cargado hace más de',
@@ -42,14 +42,14 @@ function marginsText(margins: TrashBulkCandidates['margins']): string {
 }
 
 /**
- * Borrado por lotes (docs/papelera-vehiculos.md §9, etapa 8): un admin pide
+ * Borrado por lotes (etapa 8): un admin pide
  * candidatos por origen, ve la lista con el motivo de cada uno (y los
  * márgenes vigentes, para que "¿por qué no me propone éste?" se conteste
  * mirando), destilda lo que quiera y confirma — todo en UN solo lote
  * (`sendToTrash(roots, { kind: 'bulk' })`, la misma RPC de la etapa 5).
  *
  * `trash_bulk_candidates` ya excluyó todo lo que tiene un bloqueo o
- * advertencia de §7 (los repuestos en curso incluidos): no hay opción de
+ * advertencia (los repuestos en curso incluidos): no hay opción de
  * "forzar" nada acá, sólo destildar. Si entre que se armó la lista y se
  * confirmó un vehículo ganó repuestos en curso, `trash_vehicles` lo deja afuera
  * y lo dice en `excluded`: se muestra, no se traga.

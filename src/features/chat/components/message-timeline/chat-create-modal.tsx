@@ -28,8 +28,8 @@ const SOLO_YO = '__solo_yo__'
  * render; un `checked` de radio/checkbox controlado NO se resincroniza así
  * — el reset nativo lo revierte en silencio a como estaba al montar, y el
  * resaltado visual no lo delata porque lo pinta el estado de React, no el
- * `checked` nativo (ya pasó dos veces en agenda, documentado en
- * ESTADO.md). Mismo arreglo que `event-form-fields.tsx`: los
+ * `checked` nativo (ya pasó dos veces en agenda).
+ * Mismo arreglo que `event-form-fields.tsx`: los
  * radios/checkboxes visibles quedan sin el `name` que lee el servidor, y un
  * `<input type="text">` puente — controlado, `onChange={() => {}}` — es
  * quien realmente alimenta el `FormData`.

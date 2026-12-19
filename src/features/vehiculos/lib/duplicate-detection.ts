@@ -16,7 +16,7 @@
  * Las queries a Supabase (`vehicle-crud.ts`) son envoltorios finos sobre
  * estas funciones — la parte con lógica de negocio real vive acá para
  * poder testearla sin mockear Supabase (no hay precedente de eso en el
- * repo; ver docs/ESTADO.md).
+ * repo).
  */
 import { listingIdOf } from '@/features/vehiculos/lib/source-key'
 

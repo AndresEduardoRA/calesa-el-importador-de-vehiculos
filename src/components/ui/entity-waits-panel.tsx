@@ -24,7 +24,7 @@ const KIND_ICON: Record<
 
 /**
  * El panel de esperas de la ficha de una entidad (vehículo USA o unidad China) a sus repuestos
- * (H10, docs/auditoria-coherencia.md): lo que **frena**, por qué una espera bloqueante **no aplica**
+ * (H10): lo que **frena**, por qué una espera bloqueante **no aplica**
  * (el proyecto de repuestos se cerró o sus repuestos pasaron a stock, y quién y cuándo) y, aparte, las
  * esperas de una fase que la entidad ya pisó y hoy tienen repuestos pendientes: no frenan —la espera se
  * evalúa sólo al entrar— pero la ficha lo dice. Lo cumplido, lo que sólo avisa y lo que nunca tuvo qué

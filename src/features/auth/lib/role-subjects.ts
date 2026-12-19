@@ -22,8 +22,7 @@ export interface RoleSubject {
    *  pueden coincidir con una concesión de las tablas puente. */
   roleKeys: readonly string[]
   /**
-   * Tiene la clave `logistics.state.transition.any` (R2, docs/flujos-por-origen.md
-   * §6.2): `change_vehicle_state()` no le aplica la lista de la fase ni la de la
+   * Tiene la clave `logistics.state.transition.any` (R2): `change_vehicle_state()` no le aplica la lista de la fase ni la de la
    * transición. Ausente = no la tiene.
    */
   canTransitionAny?: boolean
@@ -37,8 +36,7 @@ export interface RoleSubjects {
    * La perspectiva simulada, como una persona que sólo tuviera ese rol; `null`
    * sin simular. Quien la consuma la INTERSECTA con `real`: la perspectiva
    * sólo puede restringir lo que ve la UI, nunca ampliarlo (el mismo
-   * invariante que `my_effective_permissions()`, docs/rbac/00-diseno-rbac.md
-   * §6.3).
+   * invariante que `my_effective_permissions()`, `docs/DECISIONES.md` › «Base, RLS y permisos»).
    */
   perspective: RoleSubject | null
 }
@@ -47,7 +45,7 @@ export interface RoleSubjects {
  * «Qué roles tengo», de la misma fuente que `getEffectivePermissions()`:
  * `getPerspective()` (la cookie clampeada por dominancia, y la distinción
  * simular / no simular) + `my_role_context()` (`isAssigned`). A7 de
- * docs/repuestos-y-flujos.md §4.2: el espejo de `change_vehicle_state()`
+ * `docs/DECISIONES.md` › «Repuestos»: el espejo de `change_vehicle_state()`
  * (`vehiculos/lib/state-targets.ts`) necesita los roles aditivos de la
  * persona, no sólo la clave de la perspectiva.
  *

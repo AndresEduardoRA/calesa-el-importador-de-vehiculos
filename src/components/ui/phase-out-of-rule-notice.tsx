@@ -10,7 +10,7 @@ import {
 
 /**
  * El aviso de la ficha de una entidad (vehículo USA, unidad China, repuesto) que está **fuera de
- * regla** (H3, docs/auditoria-coherencia.md): parada en una fase sin cumplir lo que ésta pide de forma
+ * regla** (H3): parada en una fase sin cumplir lo que ésta pide de forma
  * bloqueante. Dice qué le falta en el mismo lenguaje que «Para pasar a…» («Para cumplir «X» falta A y B»)
  * y cómo se arregla cada cosa.
  *

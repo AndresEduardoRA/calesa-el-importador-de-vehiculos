@@ -106,7 +106,7 @@ export interface GlobalSearchCatalogDealer {
  *
  * ⚠️ Nunca renderizarlo como «hay resultados que no podés ver». Una sección
  * vacía porque el ámbito recortó y una vacía porque no hay nada tienen que ser
- * indistinguibles (§8.1), y `failed` no distingue entre esas dos: es un tercer
+ * indistinguibles, y `failed` no distingue entre esas dos: es un tercer
  * caso, el de «no se pudo consultar».
  */
 export interface GlobalSearchSection<T> {

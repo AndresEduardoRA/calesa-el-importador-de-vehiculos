@@ -69,7 +69,6 @@ export function validateTitleCode(titleCode?: string): string | null {
 // Copart, 1 IAAI, vía `GET /vehicles/urltodetails` — el mismo endpoint que
 // usa `fetch.ts`), no contra el OpenAPI spec publicado (desactualizado: no
 // documenta `vehicle_specs`/`condition`/`odometer.{mi,km}` correctamente).
-// Detalle campo por campo en docs/ESTADO.md.
 //
 // Sin mapear a propósito, por falta de evidencia real suficiente (no por
 // pereza):

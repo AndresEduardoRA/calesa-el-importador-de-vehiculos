@@ -2,7 +2,7 @@
  * Los cuatro tonos de la pantalla, resueltos a clases de token.
  *
  * **Texto y relleno salen de tokens distintos a propósito**, que es la regla
- * de CLAUDE.md: un hue del tema como color de TEXTO va con su `-ink` (los
+ * de .claude/rules/ui.md: un hue del tema como color de TEXTO va con su `-ink` (los
  * `-ink` conmutan con el tema; los hues base, como texto sobre fondo oscuro,
  * se caen por debajo de 4.5:1), y el hue base manda en rellenos, puntos de
  * color y bordes decorativos. Por eso `TONE_TEXT` y `TONE_FILL` no son el

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 
 /**
- * Aprobados/esperados de documentación (§2.4.5), en texto + barra fina.
+ * Aprobados/esperados de documentación, en texto + barra fina.
  *
  * **Medidor único** del dato: lo comparten la columna de la lista de
  * logística, el tab Resumen del drawer y el header de

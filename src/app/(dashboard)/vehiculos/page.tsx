@@ -81,8 +81,7 @@ export default async function VehiculosPage({
   // Mismo conmutador de tabs en los cuatro orígenes, con el enlace a la
   // papelera al lado: visible para todos los roles (la RLS de
   // `trash_batches` ya acota qué ve un asesor vs. admin/owner). El origen dealer
-  // no lo lleva: una ficha dealer no va a la papelera, se archiva
-  // (docs/catalogo-dealer.md §1.2).
+  // no lo lleva: una ficha dealer no va a la papelera, se archiva.
   const toolbarTop = (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <CatalogoTabs key="catalogo-tabs" active={origen} />

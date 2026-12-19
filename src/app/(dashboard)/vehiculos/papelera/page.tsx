@@ -10,13 +10,13 @@ import { BulkCandidatesSection } from '@/features/vehiculos/components/trash/bul
 export const dynamic = 'force-dynamic'
 
 /**
- * Lotes de la papelera (docs/papelera-vehiculos.md §11 etapa 5): qué
+ * Lotes de la papelera (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»): qué
  * contiene cada uno, quién y cuándo lo borró, cuánto falta para la purga
- * (etapa 7) y restaurar. La RLS de `trash_batches` ya acota lo que cada rol
+ * y restaurar. La RLS de `trash_batches` ya acota lo que cada rol
  * ve (admin/owner todo, un asesor sólo lo suyo) — `listTrashBatches` no
  * repite ese filtro.
  *
- * El borrado por lotes (etapa 8, §9) es sólo admin/owner (§10): asesores no
+ * El borrado por lotes (etapa 8) es sólo admin/owner: asesores no
  * ven la sección.
  */
 export default async function PapeleraPage() {

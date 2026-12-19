@@ -27,12 +27,12 @@ export default async function PuertosPage({
     searchParams,
   ])
 
-  // Precedencia de §3.c del plan: ?pais= → cookie personal → app_settings →
+  // Precedencia: ?pais= → cookie personal → app_settings →
   // primer país con puertos. Se resuelve acá, en el Server Component, para
   // que el primer render del cliente ya arranque en el país correcto — sin
   // esto habría un salto visible apenas la cookie se lee del lado del
   // cliente. Y siempre validado contra los países que HOY tienen puertos: un
-  // país que se quedó sin ninguno no es una pestaña alcanzable (§2.d/§3.c).
+  // país que se quedó sin ninguno no es una pestaña alcanzable.
   const groups = groupPortsByCountry(ports)
   const countriesWithPorts = new Set(groups.map((g) => g.country))
   const validOrNull = (country: string | null | undefined) =>

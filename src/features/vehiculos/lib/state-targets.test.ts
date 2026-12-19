@@ -11,7 +11,7 @@ import {
 } from './state-targets'
 
 /**
- * La rama aditiva de A7 (docs/repuestos-y-flujos.md §4.2) y la perspectiva.
+ * La rama aditiva de A7 y la perspectiva.
  * La regla base (enum + exención de owner/admin) la fija
  * `state-targets.baseline.test.ts` contra la matriz de rbac-smoke; acá van los
  * casos que el seed no tiene: roles adicionales concedidos, una transición sin

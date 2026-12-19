@@ -76,7 +76,7 @@ export interface DealerVehicleRow {
   model: string | null
   year: number | null
   vehicle_type: string
-  /** Los dos precios sugeridos (cualquiera puede faltar) con UNA fecha (docs/catalogo-dealer.md, D5). */
+  /** Los dos precios sugeridos (cualquiera puede faltar) con UNA fecha (D5). */
   dealer_price_new_usd: number | null
   dealer_price_used_usd: number | null
   dealer_price_at: string | null
@@ -116,7 +116,7 @@ export function asDealerType(value: string | undefined): VehicleType | null {
  * default); `china` son vehículos POR IMPORTAR (tabla `catalog_vehicles`);
  * `oficina` son vehículos que YA están en plaza y se venden (tabla
  * `office_vehicles`); `dealer` son las fichas de la Compra dealer USA (tabla
- * `dealer_vehicles`, docs/catalogo-dealer.md).
+ * `dealer_vehicles`).
  */
 export type CatalogOrigin = 'usa' | 'china' | 'oficina' | 'dealer'
 

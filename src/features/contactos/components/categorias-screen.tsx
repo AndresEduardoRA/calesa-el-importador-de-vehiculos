@@ -108,7 +108,7 @@ function CategoriaCreateRow({
   )
 }
 
-/** «Se usa como» (§3.3): el propósito cableado por código que alimenta un
+/** «Se usa como»: el propósito cableado por código que alimenta un
  * selector (naviera, taller…). `canEdit = false` lo deja de solo lectura —
  * hoy siempre es `true` (ver docs/DECISIONES.md, 2026-10-01): la pantalla
  * entera ya está detrás de `requireRole('admin','owner')` con la misma RLS

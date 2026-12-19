@@ -20,11 +20,11 @@ import type { PermissionKey } from '@/types/database'
  * construcción y no por disciplina de este archivo: una cookie manipulada con
  * un rol que el usuario no domina devuelve como mucho sus propios permisos, y
  * una con un rol inexistente devuelve el conjunto vacío (el peor caso es
- * auto-restringirse). Ver docs/rbac/00-diseno-rbac.md §6.3.
+ * auto-restringirse). Ver `docs/DECISIONES.md` › «Base, RLS y permisos».
  *
  * **Una sola llamada, no una por clave.** Antes de la Fase 3 esto eran 7 RPC
  * `has_permission` en paralelo más el mapa `ROLE_GATE` duplicando el `CASE` de
- * SQL en TypeScript. §5.2 del diseño suponía que preguntar 7 claves costaba lo
+ * SQL en TypeScript. El diseño suponía que preguntar 7 claves costaba lo
  * mismo que preguntar una; la Fase 2 midió que es falso (`SECURITY DEFINER`
  * impide el inlining, así que 7 claves son 7 resoluciones). Por eso acá se pide
  * el arreglo completo de una vez.
@@ -34,7 +34,7 @@ import type { PermissionKey } from '@/types/database'
  *
  * ⚠ **No es un límite de seguridad.** La perspectiva es simulación de UI: RLS
  * evalúa siempre el rol real, así que un owner en perspectiva "asesor" puede
- * escribir llamando la RPC directa. Es deliberado (§6.4). El candado real son
+ * escribir llamando la RPC directa. Es deliberado. El candado real son
  * las políticas RLS y los gates de las funciones `SECURITY DEFINER`.
  */
 export const getEffectivePermissions = cache(
@@ -54,7 +54,7 @@ export const getEffectivePermissions = cache(
     // desaparecían de la UI sin ninguna señal de por qué.
     //
     // `my_effective_permissions(NULL)` devuelve `my_permissions()` tal cual, y
-    // es exactamente lo que §8.2 ④ del diseño llama "Sin simular".
+    // es exactamente "Sin simular".
     const args: { p_perspective_role?: string } = simulating
       ? { p_perspective_role: role }
       : {}
@@ -80,7 +80,7 @@ export const getEffectivePermissions = cache(
  *
  * Sin simular, es exactamente `getEffectivePermissions()` (la misma llamada,
  * cacheada una vez); simulando, `my_effective_permissions(NULL)` devuelve
- * `my_permissions()` tal cual, que es «sin simular» (§8.2 ④ del diseño).
+ * `my_permissions()` tal cual, que es «sin simular».
  */
 export const getRealPermissions = cache(
   async (): Promise<ReadonlySet<PermissionKey>> => {

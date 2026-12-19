@@ -6,8 +6,7 @@ import type { EmpresaWithCategories } from '@/features/contactos/queries/empresa
 
 /**
  * `color` lo decide el grupo que la está renderizando, no la empresa: la
- * misma empresa con dos rubros se tiñe distinto en cada uno de sus dos grupos
- * (§2.b de `contactos-rediseno.md`).
+ * misma empresa con dos rubros se tiñe distinto en cada uno de sus dos grupos.
  */
 export function EmpresaRow({
   empresa,

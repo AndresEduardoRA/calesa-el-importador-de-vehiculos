@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { visibleNav } from './nav'
 
 /**
- * El ítem «China» de la nav principal (docs/flujos-por-origen.md §2.7) va por CLAVE, no por rol:
+ * El ítem «China» de la nav principal va por CLAVE, no por rol:
  * `china.unit.read`. Con la perspectiva en «asesor» `my_effective_permissions()` ya no trae la
  * clave, así que el ítem desaparece sin lógica propia.
  */

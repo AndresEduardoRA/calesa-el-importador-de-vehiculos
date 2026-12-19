@@ -1,6 +1,6 @@
 /**
  * La marca de fase «Se puede asignar contenedor» (`allows_container_assignment`, H9 de
- * docs/auditoria-coherencia.md) tal como la leen las pantallas. Quien la hace cumplir es la base
+ * `docs/DECISIONES.md` › «Flujos por origen») tal como la leen las pantallas. Quien la hace cumplir es la base
  * (los triggers de `vehicle_transport`, `china_unit_transport` y `part_items`, y
  * `set_china_container_transport`): esto sólo ADELANTA el rechazo para que la persona no escriba
  * algo que no se va a guardar. Se calcula con la fila de la fase, que es la configuración, no con

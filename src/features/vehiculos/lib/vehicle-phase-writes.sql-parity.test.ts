@@ -9,7 +9,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * H1 de `docs/auditoria-coherencia.md` (migración `20261004170000`): la fase de un
+ * H1 de `docs/DECISIONES.md` › «Flujos por origen» (migración `20261004170000`): la fase de un
  * vehículo USA sólo cambia por `change_vehicle_state`, como la de una unidad China y
  * la de un repuesto.
  *

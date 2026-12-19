@@ -193,8 +193,7 @@ function toRow(input: OfficeVehiclePayload) {
  * El refcount no es opcional: los objetos se nombran por hash de contenido, así
  * que dos vehículos que subieron la misma foto COMPARTEN el objeto. Borrar al
  * quitar una imagen sin contar antes rompería la ficha del otro. Quién cuenta
- * es `storage_object_refcount(bucket, path)` (docs/papelera-vehiculos.md §4.1,
- * capa 3) y no un `.eq('url', …)` local — ver el porqué en
+ * es `storage_object_refcount(bucket, path)` (capa 3) y no un `.eq('url', …)` local — ver el porqué en
  * `cleanupOrphanCatalogObjects` (src/features/cotizaciones/catalog-actions.ts),
  * del que éste sigue siendo calco.
  */
@@ -345,10 +344,10 @@ export async function updateOfficeVehiclePrice(
   return { ok: true }
 }
 
-// Borrado duro: muerto (docs/papelera-vehiculos.md §11 etapa 5). «Eliminar»
+// Borrado duro: muerto (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera» etapa 5). «Eliminar»
 // ahora es `sendToTrash([{ origin: 'oficina', id }])`
 // (`@/features/vehiculos/actions/trash-actions`), que llama a la RPC
-// `trash_vehicles`. Storage no se toca al mandar a la papelera (§4):
+// `trash_vehicles`. Storage no se toca al mandar a la papelera:
 // `cleanupOrphanOfficeObjects` de acá abajo sigue viva porque la usa
 // `syncOfficeImages` (reemplazo de foto), no el borrado del vehículo.
 
@@ -374,7 +373,7 @@ export async function syncOfficeImages(
 
   // `office_vehicle_images` NO lleva la política de la papelera, a propósito:
   // el refcount de `cleanupOrphanOfficeObjects` tiene que contar las fotos de
-  // un vehículo en la papelera (docs/papelera-vehiculos.md §4). Por eso el
+  // un vehículo en la papelera. Por eso el
   // borrar-y-reinsertar de abajo sí funcionaría sobre un padre escondido: se
   // pregunta por el padre primero, que sí lleva la política.
   const { data: parent } = await supabase

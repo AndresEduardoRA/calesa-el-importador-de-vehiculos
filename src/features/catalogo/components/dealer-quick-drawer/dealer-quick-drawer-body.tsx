@@ -21,8 +21,7 @@ export interface DealerQuotesContext {
 
 /**
  * Cuerpo del detalle de una ficha dealer: Resumen · Fotos · Cotizaciones. Sin «Vitrina» (las
- * fichas dealer no salen al sitio público) y sin «Ficha técnica». La pestaña Cotizaciones
- * (docs/catalogo-dealer.md §6.2) reutiliza la de `vehiculos` y deja juntas las dos de una pareja 20/40 pies.
+ * fichas dealer no salen al sitio público) y sin «Ficha técnica». La pestaña Cotizaciones reutiliza la de `vehiculos` y deja juntas las dos de una pareja 20/40 pies.
  */
 export function DealerQuickDrawerBody({
   detail,

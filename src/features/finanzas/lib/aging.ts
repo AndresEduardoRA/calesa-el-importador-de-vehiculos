@@ -29,7 +29,7 @@ export interface AgingBucket {
   fromDays: number
   /** Días desde la venta, inclusive. `null` = sin tope. */
   toDays: number | null
-  /** Cómo se pinta el monto y la barra. Ver la regla `-ink` de CLAUDE.md. */
+  /** Cómo se pinta el monto y la barra. Ver la regla `-ink` de .claude/rules/ui.md. */
   tone: 'neutral' | 'copper' | 'amber' | 'rust'
 }
 

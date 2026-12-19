@@ -57,7 +57,7 @@ export const VARIANCE_CARD_ROWS = 8
  * Recibe por parámetro el desglose por vehículo de `getOwnerCommittedMoney()`
  * —los vehículos **sin fila en `sales`**, con su gasto vivo ya sumado— y le
  * agrega el cotizado con **una** lectura acotada a esos ids (la regla de
- * CLAUDE.md: la query de seguimiento se acota con los ids de la página, nunca
+ * .claude/rules/datos.md: la query de seguimiento se acota con los ids de la página, nunca
  * con un filtro sin cota).
  *
  * Dos exclusiones deliberadas, las dos contadas y dichas en la UI:

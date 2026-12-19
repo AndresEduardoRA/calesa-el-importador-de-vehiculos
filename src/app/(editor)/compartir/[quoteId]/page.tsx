@@ -40,7 +40,7 @@ export default async function CompartirPage({
   // La definición de plantilla de ESTA cotización, resuelta server-side — la
   // única pieza async de `buildAccordionExportData`. Si falla o no valida,
   // `resolveCardTemplate` ya logueó por qué y devuelve `null`; el editor
-  // muestra `CardTemplateUnavailable` (docs/plantillas-cotizacion.md §9.4).
+  // muestra `CardTemplateUnavailable`.
   const supabase = await createClient()
   const cardDefinition = await resolveCardTemplate(supabase, quote)
 

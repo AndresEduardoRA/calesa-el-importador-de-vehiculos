@@ -8,7 +8,7 @@ import type { AdminOperationsData } from '../queries/admin-operations'
 
 /**
  * Los tres drawers de detalle de "cola de trabajo", "esperando a un tercero" y
- * "alertas". Antes del rediseño del mockup (`docs/rediseno/dashboard.dc.html`)
+ * "alertas". Antes del rediseño del panel
  * este componente también renderizaba las tres tarjetas *inline* en el panel;
  * ese lugar ahora lo ocupan la fila de KPI y las tarjetas de insight
  * (`OperationsOverview`), así que acá solo quedan los drawers — de ahí el

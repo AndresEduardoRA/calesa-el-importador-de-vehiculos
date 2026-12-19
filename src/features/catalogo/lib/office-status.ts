@@ -13,7 +13,7 @@ export const OFFICE_STATUS_LABEL: Record<OfficeStatus, string> = {
  * — mismo motivo que `onImage` en `components/ui/visited.tsx`. Antes usaba
  * colores de Tailwind literales (`emerald-500`, `amber-500`); acá van los
  * pares `-soft`/`-ink` del tema para que conmuten con `.dark` como exige la
- * regla `-ink` de `CLAUDE.md`.
+ * regla `-ink` de `.claude/rules/ui.md`.
  */
 export const OFFICE_STATUS_OVERLAY_CLASS: Record<OfficeStatus, string> = {
   available: 'bg-(--color-ink-faint)/15 text-(--color-ink-faint)',

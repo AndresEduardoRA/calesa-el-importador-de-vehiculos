@@ -29,13 +29,13 @@ const VEHICLE_GONE =
 type Result = { ok: true } | { error: string; blocked?: boolean }
 
 // El gating por rol de acá es de UX (`requireRole`); la seguridad real la aplica
-// la RLS (dueño y admin, sin bloqueo): `docs/catalogo-dealer.md` §7.
+// la RLS (dueño y admin, sin bloqueo): `docs/DECISIONES.md` › «Compra dealer USA».
 
 /**
  * Borra del bucket `dealer` SÓLO los objetos que ya no referencia NINGUNA fila.
  * Los objetos se nombran por hash de contenido: dos fichas con la misma foto
  * comparten el objeto, así que borrar sin contar rompería la otra. Quién cuenta
- * es `storage_object_refcount` (capa 3 de `CLAUDE.md`). Desconocido no es cero:
+ * es `storage_object_refcount` (capa 3 de `.claude/rules/imagenes.md`). Desconocido no es cero:
  * ante la duda, el objeto se queda.
  */
 async function cleanupOrphanDealerObjects(
@@ -249,7 +249,7 @@ export async function setDealerVehicleActive(
  * Borrar, sólo sin cotizaciones: la FK `RESTRICT` falla con `23503` y el mensaje
  * dice cuántas y propone archivar. Las URL se leen **antes** del `DELETE` (las
  * imágenes caen por `CASCADE`) y cada objeto pasa por el refcount después
- * (capa 4 de `CLAUDE.md`; la ficha no es raíz de la papelera).
+ * (capa 4 de `.claude/rules/imagenes.md`; la ficha no es raíz de la papelera).
  */
 export async function deleteDealerVehicle(id: string): Promise<Result> {
   await requireRole('admin', 'owner')

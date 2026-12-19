@@ -18,7 +18,7 @@ import type { ContactCategory } from '@/types/database'
  * ver `globals.css`): el fondo sale de la escala de Tailwind que el proyecto
  * ya usa para esto mismo (`.input-yellow`, `bg-amber-50`/`dark:bg-amber-900`)
  * y el texto de `--color-amber-ink`, el único tono ámbar que sí mide 4.5:1+
- * sobre superficie clara (`docs/DECISIONES.md#2026-09-08`) y que ya es el
+ * sobre superficie clara (`docs/DECISIONES.md, 2026-09-08`) y que ya es el
  * texto "ámbar" del resto de la app (`kpi-tile-button.tsx`, `finanzas/lib/tone.ts`).
  */
 function VisibilidadChip({

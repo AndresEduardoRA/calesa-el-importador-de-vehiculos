@@ -7,7 +7,7 @@ import { useTrashConfirm } from '@/features/vehiculos/components/trash/use-trash
 /**
  * Eliminar en el sidebar (`AccordionSection "Acciones"`) de la ficha
  * completa de USA: manda a la papelera vía `useTrashConfirm`
- * (docs/papelera-vehiculos.md §11 etapa 5), el mismo flujo de bloqueos y
+ * (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»), el mismo flujo de bloqueos y
  * advertencias en vivo que China y Oficina. Ya no pasa por
  * `deleteVehicle`/`delete_vehicle` — esa acción y esa RPC siguen vivas para
  * sus otros llamadores (ver `@/features/vehiculos/actions/actions`), solo

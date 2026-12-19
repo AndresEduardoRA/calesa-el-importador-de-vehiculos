@@ -26,7 +26,7 @@ function rootsToJson(roots: TrashRootRef[]): Json {
 }
 
 /**
- * Las cuatro RPC de la papelera (docs/papelera-vehiculos.md §11 etapa 5),
+ * Las cuatro RPC de la papelera (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»),
  * como server actions delgadas: la autorización y los cálculos de negocio
  * viven enteros en SQL (`trash_preview`/`trash_vehicles` recalculan adentro,
  * la UI nunca es la fuente de verdad de los permisos). Acá sólo se traduce
@@ -39,11 +39,10 @@ function rootsToJson(roots: TrashRootRef[]): Json {
 const VEHICULOS_PATH = '/vehiculos'
 
 /**
- * Candidatos automáticos de borrado por lotes (docs/papelera-vehiculos.md
- * §9, etapa 8). Sólo lectura: `trash_bulk_candidates` en SQL ya aplica los
- * márgenes de §9, excluye lo restaurado en los últimos 90 días y filtra de
- * nuevo con `_trash_preview` para que nada con un bloqueo o advertencia de
- * §7 pueda colarse. El borrado real sigue yendo por `sendToTrash` con
+ * Candidatos automáticos de borrado por lotes. Sólo lectura: `trash_bulk_candidates` en SQL ya aplica los
+ * márgenes, excluye lo restaurado en los últimos 90 días y filtra de
+ * nuevo con `_trash_preview` para que nada con un bloqueo o advertencia
+ * pueda colarse. El borrado real sigue yendo por `sendToTrash` con
  * `kind: 'bulk'`.
  */
 export async function previewBulkCandidates(

@@ -2,7 +2,7 @@ import type { QuoteExportData } from '../../quote-export'
 
 /**
  * Las tarjetas de exportación que entran en la imagen, una debajo de la otra (la primera arriba): una sola
- * cotización, o las dos de una pareja (docs/dealer-pareja.md §7). Es lo que se rasteriza —el nodo visible para
+ * cotización, o las dos de una pareja. Es lo que se rasteriza —el nodo visible para
  * descargar y el de fuera de pantalla para copiar—, así que los dos caminos llevan siempre lo mismo.
  *
  * Con una sola tarjeta el árbol es el de siempre (sin separación ni fondo propio). Con varias, el fondo blanco y

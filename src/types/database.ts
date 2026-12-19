@@ -30,8 +30,7 @@ export type SaleStatus = Enums<'sale_status'>
 export type AuctionPlatform = Enums<'auction_platform'>
 
 // ── RBAC dinámico ─────────────────────────────────────────────────────────────
-// Convención de nombres: prefijo `Rbac` para las 4 tablas del modelo dinámico
-// (docs/rbac/00-diseno-rbac.md §4.1). NO se usan `Role`/`Permission` a secas
+// Convención de nombres: prefijo `Rbac` para las 4 tablas del modelo dinámico. NO se usan `Role`/`Permission` a secas
 // porque `UserRole` ya está tomado por el alias del ENUM `public.user_role`
 // —el modelo VIEJO, que sigue vivo en `profiles.role` como espejo del rol
 // primario hasta la Fase 9— y dos tipos con nombres parecidos para dos modelos
@@ -47,7 +46,7 @@ export type RbacUserRole = Tables<'user_roles'>
  * propósito: `getEffectivePermissions()` devuelve un `ReadonlySet<PermissionKey>`,
  * así que un `.has('logistcs.expense.write')` no compila.
  *
- * El catálogo es FIJO POR CÓDIGO (§4.6): una clave nueva llega por migración
+ * El catálogo es FIJO POR CÓDIGO: una clave nueva llega por migración
  * junto con la política que la consulta. Al agregarla allá, agregala acá.
  */
 export type PermissionKey =
@@ -205,15 +204,15 @@ export type VehiclePaymentPurpose = 'vehicle' | 'bodywork'
 export type VehicleExpense = Tables<'vehicle_expenses'>
 export type VehicleStateRequirement = Tables<'vehicle_state_requirements'>
 // `kind` es `text` + CHECK en la base (no un enum nativo), así que
-// `pnpm gen:types` no la deriva sola. A5a de docs/repuestos-y-flujos.md §2.1; `wait`
-// (una espera a una fase de otro flujo) desde E1 de docs/flujos-por-origen.md §3.2.
+// `pnpm gen:types` no la deriva sola. A5a de `docs/DECISIONES.md` › «Repuestos»; `wait`
+// (una espera a una fase de otro flujo) desde E1 de `docs/DECISIONES.md` › «Flujos por origen».
 export type VehicleStateRequirementKind = 'document' | 'field' | 'wait'
 export type CustomsDeclaration = Tables<'customs_declarations'>
 export type CustomsDeclarationVehicle = Tables<'customs_declaration_vehicles'>
 export type VehicleTransport = Tables<'vehicle_transport'>
 
-// ── Repuestos: el flujo (B2a de docs/repuestos-y-flujos.md) ─────────────────
-// Cuatro tablas propias, no columnas de las de vehículos (§1.2). `kind` es
+// ── Repuestos: el flujo (B2a de `docs/DECISIONES.md` › «Repuestos») ─────────────────
+// Cuatro tablas propias, no columnas de las de vehículos. `kind` es
 // `text` + CHECK, igual que en `vehicle_state_requirements`.
 export type PartState = Tables<'part_states'>
 export type PartStateTransition = Tables<'part_state_transitions'>
@@ -221,7 +220,7 @@ export type PartStateRequirement = Tables<'part_state_requirements'>
 export type PartStateAllowedRole = Tables<'part_state_allowed_roles'>
 export type PartDocumentType = Tables<'part_document_types'>
 
-// ── China: el flujo (C1) y sus unidades (C2) de docs/flujos-por-origen.md ────
+// ── China: el flujo (C1) y sus unidades (C2) de `docs/DECISIONES.md` › «Flujos por origen» ────
 // Cuatro tablas propias del flujo, gemelas de las de Repuestos. `kind` es `text` +
 // CHECK (`document | field | wait`; el documento llegó con C5).
 export type ChinaUnitState = Tables<'china_unit_states'>
@@ -235,7 +234,7 @@ export type ChinaUnit = Tables<'china_units'>
 export type ChinaUnitTransport = Tables<'china_unit_transport'>
 export type ChinaUnitStateHistory = Tables<'china_unit_state_history'>
 export type ChinaQuoteUnits = Tables<'china_quote_units'>
-// Documentos de la unidad (C5): su catálogo propio de tipos (decisión #6 de §14) y los archivos,
+// Documentos de la unidad (C5): su catálogo propio de tipos y los archivos,
 // gemelos de `part_document_types` y `part_item_documents`.
 export type ChinaDocumentType = Tables<'china_document_types'>
 export type ChinaUnitDocument = Tables<'china_unit_documents'>
@@ -245,15 +244,15 @@ export type PartItemDocument = Tables<'part_item_documents'>
 export type PartItemStateHistory = Tables<'part_item_state_history'>
 export type PartItemNote = Tables<'part_item_notes'>
 // B7: lo que se pagó y lo que cobró el cliente. Son COSTOS: se leen sólo con
-// `parts.cost.read` (docs/repuestos-y-flujos.md §6.5, §6.7).
+// `parts.cost.read`.
 export type PartPurchase = Tables<'part_purchases'>
 export type PartProjectPayment = Tables<'part_project_payments'>
 // B10: las cotizaciones de repuestos y los tamaños de caja de su configuración. Las cotizaciones
-// LLEVAN costos: se leen con `parts.quote.write` o `parts.cost.read` (§5.1, §6.7).
+// LLEVAN costos: se leen con `parts.quote.write` o `parts.cost.read`.
 export type PartQuote = Tables<'part_quotes'>
 export type PartQuoteLine = Tables<'part_quote_lines'>
 export type PartBoxSize = Tables<'part_box_sizes'>
-/** La moneda de un monto de repuestos (decisión #9, §14): cada monto lleva la suya. */
+/** La moneda de un monto de repuestos (decisión #9): cada monto lleva la suya. */
 export type PartCurrency = 'USD' | 'BOB'
 export type PartStateRequirementKind = 'document' | 'field'
 
@@ -332,8 +331,7 @@ export type QuoteCardTemplateStatus = 'draft' | 'published' | 'archived'
 /**
  * Una versión de la plantilla de tarjeta de cotización
  * (`quote_card_template_versions`), una serie por `import_source`,
- * independiente de `QuoteFormulaVersion` (docs/plantillas-cotizacion.md
- * §2.1: fórmula versiona parámetros de cálculo, plantilla versiona
+ * independiente de `QuoteFormulaVersion` (fórmula versiona parámetros de cálculo, plantilla versiona
  * presentación). `definition` es `QuoteCardDefinition`
  * (`share/quote-card-definition.ts`) recién desde la etapa 3 de ese
  * documento — hasta entonces, `Record<string, unknown>`.

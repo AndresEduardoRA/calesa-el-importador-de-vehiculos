@@ -2,7 +2,7 @@
  * A qué fases deja ir el grafo de un flujo (`*_state_transitions`) desde un conjunto de
  * entidades. Lo usan las dos hojas de contenedores —`/china/contenedores` y
  * `/repuestos/contenedores`— para que «Marcar llegó» ofrezca sólo destinos a los que alguien del
- * contenedor puede ir, y no todas las fases activas (docs/auditoria-coherencia.md, §1.b).
+ * contenedor puede ir, y no todas las fases activas.
  *
  * El filtro es del **grafo**, no de los roles ni de los requisitos: esos los sigue decidiendo la
  * RPC de cambio de fase unidad por unidad, y devuelve el motivo de cada rechazo.

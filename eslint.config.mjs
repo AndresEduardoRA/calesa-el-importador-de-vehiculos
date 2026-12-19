@@ -61,7 +61,7 @@ export default defineConfig([
     },
   },
 
-  // RBAC — una sola puerta (docs/rbac/00-diseno-rbac.md §6.4).
+  // RBAC — una sola puerta.
   //
   // La Fase 3 borró ROLE_GATE, la copia en TypeScript del CASE de SQL. Esta
   // regla es lo que impide que la duplicación vuelva por la ventana: resolver

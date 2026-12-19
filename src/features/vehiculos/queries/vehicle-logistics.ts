@@ -249,7 +249,7 @@ export async function getVehicleLogisticsData(
   const missingRequirementsByState: Record<string, string[]> = {}
   for (const req of requirements ?? []) {
     // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    // angosta el tipo (A5a).
     if (
       req.document_type_id == null ||
       !req.is_blocking ||
@@ -271,7 +271,7 @@ export async function getVehicleLogisticsData(
 
   // A5b: un requisito de dato bloqueante no satisfecho frena igual que uno
   // documental — mismo lugar (missingRequirementsByState alimenta los mismos
-  // blockedReasons), docs/repuestos-y-flujos.md §2.2.
+  // blockedReasons), `docs/DECISIONES.md` › «Repuestos».
   const missingNonDocumentByState: Record<string, string[]> = {}
   const missingContainerStateIds = new Set<string>()
   const isFieldSet = fieldFactsByVehicle.get(vehicleId)
@@ -322,7 +322,7 @@ export async function getVehicleLogisticsData(
   const requirementsByState: Record<string, VehicleDocumentRequirement[]> = {}
   for (const req of requirements ?? []) {
     // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    // angosta el tipo (A5a).
     if (req.document_type_id == null) {
       continue
     }

@@ -42,7 +42,7 @@ export interface Perspective {
   realRole: string
   /**
    * **Hay una simulación activa**: el usuario eligió una perspectiva distinta
-   * de su rol base. `false` es el "Sin simular" de §8.2 ④ del diseño.
+   * de su rol base. `false` es el "Sin simular".
    *
    * Existe porque `role === realRole` **no** significa lo mismo que "sin
    * simular" en cuanto alguien tiene roles aditivos: simular el rol base

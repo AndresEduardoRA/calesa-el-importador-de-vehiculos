@@ -140,7 +140,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
   ] = await Promise.all([
     getStalePolicy(),
     // Acotado a las 12 fases de tablero (~12 uuids): no es el `.in()` que
-    // reventaba §E.5, ese era el de 200 ids de vehículo que absorbió el RPC.
+    // reventaba la línea de request, ese era el de 200 ids de vehículo que absorbió el RPC.
     supabase
       .from('vehicle_state_transitions')
       .select('from_state_id, to_state_id')
@@ -168,7 +168,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
   // 20261005210000 (H19) no trae embarque ni declaración: leían el embarque
   // congelado o no tenían lector. Ver el COMMENT de la función para el porqué:
   // reemplaza cinco `.in('vehicle_id', <200 uuids>)` que sobrevivían por poco
-  // y por casualidad contra el techo de línea de request de §E.5.
+  // y por casualidad contra el techo de línea de request.
   const { data: factsRaw } = await supabase.rpc(
     'logistics_admin_operations_facts',
     { p_scan_limit: VEHICLE_SCAN_LIMIT },
@@ -207,7 +207,7 @@ export async function getAdminOperations(): Promise<AdminOperationsData> {
   const requirementsByState = new Map<string, DocumentRequirementCheck[]>()
   for (const req of requirements ?? []) {
     // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    // angosta el tipo (A5a).
     if (req.document_type_id == null) {
       continue
     }

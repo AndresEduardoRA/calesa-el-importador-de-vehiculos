@@ -29,7 +29,7 @@ export const NO_ACCESS_TEXT = 'Ya no tenés acceso a este contenido.'
 
 /**
  * La ficha quedó HUÉRFANA: el registro se purgó y el FK puso la referencia en
- * `NULL` (docs/papelera-vehiculos.md §6.4 — `chat_messages.{vehicle_id,
+ * `NULL` (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera» — `chat_messages.{vehicle_id,
  * quote_id}` pasaron a `ON DELETE SET NULL` en la etapa 7). Es un estado
  * distinto de "no tenés acceso": ahí el registro existe y es la regla de
  * acceso funcionando; acá ya no existe para nadie, y decir «no tenés acceso»

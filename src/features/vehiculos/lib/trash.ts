@@ -1,5 +1,5 @@
 /**
- * Tipos y helpers puros de la papelera (docs/papelera-vehiculos.md), sin I/O.
+ * Tipos y helpers puros de la papelera, sin I/O.
  * Compartidos por los tres orígenes: `vehiculos` (USA) los usa directo,
  * `catalogo` (Oficina) y `cotizaciones` (China) los importan desde acá — es
  * el mismo sentido que ya usa `cotizaciones` para el resto de `vehiculos`
@@ -42,9 +42,8 @@ export interface TrashPreviewLink {
 }
 
 /**
- * H10 (docs/auditoria-coherencia.md): una espera de un repuesto a una fase de su
- * vehículo USA «no aplica» si el vehículo está en la papelera (docs/flujos-por-origen.md
- * §3.3), así que mandarlo allá le apaga esas esperas a sus repuestos. Una fila por
+ * H10: una espera de un repuesto a una fase de su
+ * vehículo USA «no aplica» si el vehículo está en la papelera, así que mandarlo allá le apaga esas esperas a sus repuestos. Una fila por
  * (fase de Repuestos que lleva la espera, fase del vehículo esperada), con cuántos
  * repuestos en curso dejan de esperar. Es lo que devuelve `vehicle_trash_wait_preview`.
  */
@@ -82,8 +81,8 @@ export interface TrashPreview {
 
 /**
  * Un vehículo que un lote dejó afuera, y por qué. Hoy sólo se informa el caso de
- * los repuestos en curso (docs/papelera-vehiculos.md §7); el resto de las
- * exclusiones de un lote siguen en silencio (§9).
+ * los repuestos en curso; el resto de las
+ * exclusiones de un lote siguen en silencio.
  */
 export interface TrashExcludedRoot {
   origin: TrashOrigin
@@ -205,7 +204,7 @@ export function daysUntil(iso: string): number {
 }
 
 /**
- * Borrado por lotes (docs/papelera-vehiculos.md §9, etapa 8): candidatos
+ * Borrado por lotes (etapa 8): candidatos
  * automáticos por origen. Sólo lectura — `trash_bulk_candidates` nunca marca
  * nada; la confirmación humana sigue yendo por `sendToTrash(roots, { kind:
  * 'bulk' })`, la misma RPC `trash_vehicles` de la etapa 5.
@@ -218,7 +217,7 @@ export interface TrashBulkCandidate {
   reason: string
 }
 
-/** Los márgenes vigentes de §9, tal cual los define la función SQL — la UI
+/** Los márgenes vigentes, tal cual los define la función SQL — la UI
  * los muestra sin duplicarlos: "¿por qué no me propone éste?" se contesta
  * mirando la pantalla, no leyendo código. */
 export interface TrashBulkMargins {

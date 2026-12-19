@@ -8,13 +8,13 @@ import { GET } from './route'
 /**
  * El service worker existe en DOS fuentes: `public/sw.js` (desarrollo) y la ruta `/api/sw`
  * (producción, por el rewrite de `next.config.ts`). El clic en un aviso tiene que abrir el mismo
- * destino en las dos: es lo que D1 (docs/flujos-por-origen.md §12) pide para la demora de China,
+ * destino en las dos: es lo que D1 pide para la demora de China,
  * `/china/unidades/[id]`, también desde el service worker.
  *
  * Se EJECUTAN los dos scripts con un `self` falso y se dispara `notificationclick`, en vez de leer
  * el texto: así se mide a qué URL abre cada uno y no que contenga una cadena. Los avisos de `vehicles`
  * abren `/vehiculos/usa/{id}` en los dos —el mismo destino que `refHref`—: `public/sw.js` abría
- * `/vehiculos/{id}`, una ruta que no existe (cerrado el 2026-10-05, docs/PLAN.md).
+ * `/vehiculos/{id}`, una ruta que no existe (cerrado el 2026-10-05, docs/PENDIENTES.md).
  */
 
 type Listener = (event: unknown) => void

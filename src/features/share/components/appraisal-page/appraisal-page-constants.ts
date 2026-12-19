@@ -35,7 +35,7 @@ export const MIN_LABEL_FONT_PX = 9
  * documento es siempre de apariencia clara (artefacto de exportación tipo
  * papel, no participa del tema de la app).
  *
- * Regla dura de CLAUDE.md: un hue del tema como color de TEXTO va con su
+ * Regla dura de .claude/rules/ui.md: un hue del tema como color de TEXTO va con su
  * token `-ink`, nunca con el hue base — acá aplica igual aunque sean
  * literales: `copper`/`pine`/`rust` (los hues base) son SOLO para relleno
  * (swatches, segmentos de la barra), nunca para texto.

@@ -91,11 +91,11 @@ import { getWebShowcaseSwitches } from '@/features/configuracion/queries/web-sho
 export const dynamic = 'force-dynamic'
 
 /**
- * Un motor, una pantalla, un flujo por pestaña (docs/flujos-por-origen.md §1.3):
+ * Un motor, una pantalla, un flujo por pestaña:
  * `?flujo=usa` (el de siempre; `?flujo=vehiculos` sigue funcionando como alias) o
  * `?flujo=china` o `?flujo=repuestos`. `?fase=<id>` abre la pestaña con esa fase seleccionada (E3: es el enlace de las esperas entre flujos).
  *
- * **El gate es por clave** (§5.3), no sólo por rol: `flowTabAccess` decide quién
+ * **El gate es por clave**, no sólo por rol: `flowTabAccess` decide quién
  * ve y quién edita cada pestaña —`logistics.state_config.write` la de USA,
  * `flows.china.write` la de China, `flows.parts.write` la de repuestos; dueño y admin
  * ven las tres aunque no escriban—. Sin eso, un rol aditivo sobre asesor que sólo tiene

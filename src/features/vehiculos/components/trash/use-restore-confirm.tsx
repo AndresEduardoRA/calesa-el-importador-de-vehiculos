@@ -14,7 +14,7 @@ import {
 } from '@/features/vehiculos/lib/trash'
 
 /**
- * Restaurar un lote (docs/papelera-vehiculos.md §8): pide
+ * Restaurar un lote: pide
  * `trash_restore_preview` para mostrar los conflictos reales (placa/VIN/lote
  * reusado — bloqueante sólo para esa raíz, el resto del lote se restaura
  * igual) antes de llamar `trash_restore`.

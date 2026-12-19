@@ -10,7 +10,7 @@ interface PreviewRow {
 
 /**
  * Lo que la base DIRÍA si se intentara mover el vehículo a cada fase de `toStateIds`, sin
- * moverlo (E2, docs/flujos-por-origen.md §3.6, §12): `stateId → mensaje del rechazo`, sólo de
+ * moverlo (E2): `stateId → mensaje del rechazo`, sólo de
  * los destinos que la base rechazaría. Un destino que pasa no está en el mapa.
  *
  * **Es el mismo cálculo que `change_vehicle_state`, no un espejo**: la función

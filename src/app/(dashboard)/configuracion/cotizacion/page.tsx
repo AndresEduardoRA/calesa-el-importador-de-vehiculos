@@ -39,7 +39,7 @@ export const dynamic = 'force-dynamic'
  * cotización" con celdas amarillas y no encontrar ninguna.
  */
 export default async function CotizacionConfigPage() {
-  // El gate (docs/repuestos-y-flujos.md §5.3): entra admin/owner (vehículos, como
+  // El gate: entra admin/owner (vehículos, como
   // siempre) **o** quien tiene `parts.quote_config.write` (la sección de repuestos).
   // Quien sólo tiene la clave no ve nada de vehículos; quien no tiene ninguna de las
   // dos vuelve al panel, como antes con `requireRole`.

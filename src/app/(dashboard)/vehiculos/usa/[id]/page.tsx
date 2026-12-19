@@ -372,7 +372,7 @@ export default async function VehicleDetailPage({
           {/* Transporte: igual que Logística, visible para todos los roles —
               can_access_vehicle_logistics() decide fila a fila, y sin fila de
               transporte el cuerpo ya muestra su propio estado vacío. Abre
-              desplegada cuando hay datos (§5.3): es lo que se consulta, no un
+              desplegada cuando hay datos: es lo que se consulta, no un
               detalle secundario. */}
           <AccordionSection
             title="Transporte"

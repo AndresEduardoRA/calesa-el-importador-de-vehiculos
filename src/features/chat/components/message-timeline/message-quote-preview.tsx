@@ -46,7 +46,7 @@ function quoteFichaTitle(target: ChatMessageWithRefs): string | null {
  * remitente original. `wasDeleted` (mensaje citado borrado en soft-delete),
  * "ficha sin acceso" (mensaje vivo, pero su evento/tarea/vehículo/lead/
  * cotización no resolvió para este lector) y "ficha huérfana" (el vehículo o
- * la cotización se purgaron, §6.4) son tres estados distintos, pero los dos
+ * la cotización se purgaron) son tres estados distintos, pero los dos
  * últimos reusan literalmente el texto de `MessageCard` —`NO_ACCESS_TEXT` y
  * `fichaPurgedText`— en vez de redactar el suyo: la misma regla de "omitido,
  * nunca inventado" que ya protege la ficha original.

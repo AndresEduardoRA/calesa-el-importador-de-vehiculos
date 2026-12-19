@@ -8,7 +8,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * R2 (docs/flujos-por-origen.md §6.2, §10.3, §12): `change_vehicle_state` es la
+ * R2: `change_vehicle_state` es la
  * función que mueve TODOS los vehículos y ya corre en producción. R2 le suma una
  * rama —quien tiene `logistics.state.transition.any` salta la lista de la fase y
  * la de la transición— y **nada más**.
@@ -112,7 +112,7 @@ describe('change_vehicle_state en R2: una rama nueva y nada más', () => {
     const at = definers.indexOf(CURRENT)
     expect(at).toBeGreaterThan(0)
     expect(definers[at - 1]).toBe(PREVIOUS)
-    // E2 (docs/flujos-por-origen.md §3.2) la redefine después, desde ESTE cuerpo y con sólo
+    // E2 la redefine después, desde ESTE cuerpo y con sólo
     // inserciones: flow-waits-evaluation-bodies.test.ts lo fija línea por línea. Y S1 (el bloc de
     // notas, docs/DECISIONES.md 2026-10-08) la redefine desde el de E2: vehicle-notes.sql-parity.test.ts
     // fija qué le agrega. Y el umbral por requisito (paso 3a de chapería) desde el de S1, con una línea:

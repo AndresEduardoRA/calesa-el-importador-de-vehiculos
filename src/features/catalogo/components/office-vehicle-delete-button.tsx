@@ -7,7 +7,7 @@ import { useTrashConfirm } from '@/features/vehiculos/components/trash/use-trash
 /**
  * Eliminar en el sidebar (`AccordionSection "Acciones"`) de la ficha
  * completa de Oficina: manda a la papelera vía `useTrashConfirm`
- * (docs/papelera-vehiculos.md §11 etapa 5), que pide `trash_preview` al
+ * (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera» etapa 5), que pide `trash_preview` al
  * hacer click y muestra bloqueos/advertencias reales antes de confirmar.
  * Redirige al listado de Oficina (no `/vehiculos` a secas) porque es el
  * origen correcto al que volver.

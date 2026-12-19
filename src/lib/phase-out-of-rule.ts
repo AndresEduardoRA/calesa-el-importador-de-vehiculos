@@ -1,5 +1,5 @@
 /**
- * «Fuera de regla» (H3, docs/auditoria-coherencia.md): una entidad parada en una fase que no cumple
+ * «Fuera de regla» (H3): una entidad parada en una fase que no cumple
  * lo que ésta pide de forma bloqueante —un dato o un documento—, evaluado por la base con el MISMO
  * evaluador que la RPC de cambio de fase (`vehicle_out_of_rule`, `china_unit_out_of_rule`,
  * `part_item_out_of_rule`). Acá no se evalúa nada: se dice. Las etiquetas llegan redactadas por la

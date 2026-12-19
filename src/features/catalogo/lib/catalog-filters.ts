@@ -119,7 +119,7 @@ export function buildOfficeFilterGroups(): FilterGroupDef[] {
 
 /**
  * Dealer: el estado (Activas · Archivadas · Todas, el `p_status` de la RPC), el tipo
- * (`p_type`) y los filtros de ficha de D6 (docs/catalogo-dealer.md): marca, modelo,
+ * (`p_type`) y los filtros de ficha de D6: marca, modelo,
  * año, millas, precio, «con precio nuevo / usado», dealer, ubicación y color. **Todos
  * se resuelven en el servidor DENTRO de la consulta por cursor** (`search_dealer_vehicles`):
  * filtrar en el navegador una página ya paginada escondería fichas sin avisar.

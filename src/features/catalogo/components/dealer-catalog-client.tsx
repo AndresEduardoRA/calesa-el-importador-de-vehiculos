@@ -33,7 +33,7 @@ import { DealerVehicleModal } from './dealer-vehicle-modal'
  * «Cargar más» por cursor y, pasadas `DEALER_VEHICLES_RENDER_CAP` tarjetas, «afiná
  * la búsqueda» (nada se trunca en silencio ni se dibujan miles). Una lectura de
  * cliente no la alcanza ninguna revalidación, así que tras mutar se vuelve a pedir
- * con `refreshToken` (el caso (a)/(d) de `CLAUDE.md`).
+ * con `refreshToken` (el caso (a)/(d) de `.claude/rules/datos.md`).
  *
  * **El drawer lo lee el servidor** (la página, por `?dvid=`): así abre aunque la
  * ficha esté fuera de la primera página. Por eso `dvid` se escribe sin `shallow`.

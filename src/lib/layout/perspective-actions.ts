@@ -14,7 +14,7 @@ const ONE_YEAR = 60 * 60 * 24 * 365
  *
  * Esta validación es la primera línea, no la garantía: aunque se escribiera un
  * rol arbitrario, `my_effective_permissions()` intersecta en SQL y el peor caso
- * es quedarse sin permisos (§6.3). Sigue haciendo falta porque el resto de la
+ * es quedarse sin permisos. Sigue haciendo falta porque el resto de la
  * app compara este valor contra 'admin'/'owner' hasta las Fases 4–7.
  */
 export async function setPerspective(roleKey: string): Promise<void> {
