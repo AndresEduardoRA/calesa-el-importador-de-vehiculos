@@ -18,6 +18,7 @@ import { NotificationsBell } from '@/features/notificaciones/components/notifica
 import { GlobalSearchLauncher } from '@/features/buscador/components'
 import { useClickOutside } from '@/hooks/use-click-outside'
 import { visibleNav, liveNav, isNavItemActive } from '@/lib/layout/nav'
+import { HistoryButtons } from '@/components/layout/history-buttons'
 import { NavAccordion } from '@/components/layout/nav-accordion'
 import { navLinkClass } from '@/components/layout/nav-link-class'
 import { PerspectiveSwitcher } from '@/components/layout/perspective-switcher'
@@ -88,8 +89,8 @@ export function TopbarApp({
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-2 border-b sm:gap-3 border-(--color-line) bg-(--color-surface) px-4 backdrop-blur sm:px-6">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-2 border-b sm:gap-3 border-(--color-line) bg-(--color-surface) px-3 backdrop-blur sm:px-6">
+        <div className="flex min-w-0 items-center sm:gap-3">
           <button
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-(--color-ink-soft) transition-colors hover:bg-(--color-surface-2) hover:text-foreground lg:hidden"
             onClick={() => setMobileOpen(true)}
@@ -97,6 +98,8 @@ export function TopbarApp({
           >
             <Menu size={18} />
           </button>
+
+          <HistoryButtons />
 
           {/* En la PWA no hay botón de recargar del navegador. Los filtros, la
               pestaña y el drawer viven en la URL: recargar vuelve a la misma pantalla. */}
@@ -138,7 +141,7 @@ export function TopbarApp({
           <ExchangeRateWidget rates={exchangeRates} canEdit={canEditRates} />
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <GlobalSearchLauncher
             perspective={perspective}
             allowed={allowed}
@@ -150,7 +153,7 @@ export function TopbarApp({
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setMenuOpen((o) => !o)}
-              className="flex items-center gap-2 h-11 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1 pl-2 pr-3.5"
+              className="flex items-center gap-2 h-11 rounded-full border border-(--color-line-strong) bg-(--color-surface) py-1 pl-2 pr-2 sm:pr-3.5"
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-copper-soft text-xs font-bold text-(--color-copper-dark)">
                 {profile.full_name.slice(0, 1).toUpperCase()}

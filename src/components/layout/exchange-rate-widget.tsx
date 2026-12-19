@@ -139,7 +139,7 @@ export function ExchangeRateWidget({
           type="button"
           onClick={() => setOpen(true)}
           title={canEdit ? 'Editar tipo de cambio' : 'Compartir tipo de cambio'}
-          className={`${shared} btn btn-secondary min-h-11 rounded-lg px-2 py-1 transition-colors hover:bg-(--color-surface-2) sm:min-h-0`}
+          className={`${shared} btn btn-secondary min-h-11 rounded-lg px-1.5 py-1 sm:px-2 transition-colors hover:bg-(--color-surface-2) sm:min-h-0`}
         >
           {values}
         </button>
