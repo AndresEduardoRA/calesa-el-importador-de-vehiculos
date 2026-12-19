@@ -64,12 +64,7 @@ export function VehicleOverviewCard({
         <Spec label="Año" value={vehicle.year ?? '—'} />
         <Spec
           label="Fin subasta"
-          value={
-            <AuctionTimeValue
-              iso={vehicle.auction_end_at}
-              yardTz={vehicle.yard_time_zone}
-            />
-          }
+          value={<AuctionTimeValue iso={vehicle.auction_end_at} />}
         />
         <Spec label="VIN" value={vehicle.vin ?? '—'} />
       </div>

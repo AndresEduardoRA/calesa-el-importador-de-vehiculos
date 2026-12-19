@@ -50,10 +50,7 @@ export function VehicleAuctionSummaryCard({
       <div>
         <p className="kicker mb-1">Fin de subasta</p>
         <p className="text-sm font-medium">
-          <AuctionTimeValue
-            iso={vehicle.auction_end_at}
-            yardTz={vehicle.yard_time_zone}
-          />
+          <AuctionTimeValue iso={vehicle.auction_end_at} />
         </p>
       </div>
     </Card>
