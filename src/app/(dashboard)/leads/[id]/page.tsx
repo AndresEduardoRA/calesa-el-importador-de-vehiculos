@@ -5,9 +5,8 @@ import {
   FileText,
   Target,
   Star,
-  UserRound,
-  StickyNote,
-  Info,
+  History,
+  Plus,
   Settings2,
 } from 'lucide-react'
 import { requireProfile } from '@/features/auth/lib/auth'
@@ -29,9 +28,7 @@ import {
   LeadPortalAccessPanel,
 } from '@/features/leads/components/lead-detail'
 import {
-  LeadContactCard,
-  LeadPersonalData,
-  LeadNotes,
+  LeadInfoSection,
   LeadMeta,
   FollowUpsCard,
   LinkedVehiclesCard,
@@ -128,7 +125,7 @@ export default async function LeadDetailPage({
     transitions,
     advisors,
     sharedWith,
-    profileNamesById,
+    creatorName,
     transferAdvisors,
     vehicles,
     leadPhones,
@@ -179,6 +176,16 @@ export default async function LeadDetailPage({
   )
   const buildUpdateFollowUpAction = (followUpId: string) =>
     updateFollowUp.bind(null, id, followUpId)
+
+  // El mismo editor para «Editar» (cabecera) y «Agregar notas» (columna).
+  const editLeadProps = {
+    leadId: id,
+    initial: lead,
+    initialPhones: leadPhones?.aux ?? [],
+    initialPrimaryPhone: leadPhones?.primary ?? null,
+    isCreator: profile.id === lead.created_by,
+    canManageOrigins: isAdmin,
+  }
 
   const tabs: DetailTabItem[] = [
     {
@@ -351,16 +358,7 @@ export default async function LeadDetailPage({
                 <Phone size={14} /> Contactar
               </a>
             )}
-            {canWriteLead && (
-              <EditLeadButton
-                leadId={id}
-                initial={lead}
-                initialPhones={leadPhones?.aux ?? []}
-                initialPrimaryPhone={leadPhones?.primary ?? null}
-                isCreator={profile.id === lead.created_by}
-                canManageOrigins={isAdmin}
-              />
-            )}
+            {canWriteLead && <EditLeadButton {...editLeadProps} />}
           </div>
         </div>
       </div>
@@ -371,57 +369,32 @@ export default async function LeadDetailPage({
           <DetailTabs tabs={tabs} ariaLabel="Detalle del lead" urlParam="tab" />
         </div>
 
-        {/* Columna lateral: ficha resumida */}
-        <div className="space-y-4">
-          <LeadContactCard
+        {/* Columna lateral: lo que más se mira abierto, lo administrativo cerrado */}
+        <div className="min-w-0 space-y-4">
+          <LeadInfoSection
+            lead={lead}
             leadPhones={leadPhones}
-            fallbackPhone={lead.primary_phone}
             hasAccess={hasAccess}
+            addNotes={
+              canWriteLead && (
+                <EditLeadButton
+                  {...editLeadProps}
+                  className="btn btn-ghost btn-sm text-xs"
+                >
+                  <Plus size={12} /> Agregar notas
+                </EditLeadButton>
+              )
+            }
+            tags={
+              canWriteLead && (
+                <LeadTagsPanel
+                  leadId={id}
+                  myTags={myTags}
+                  assignedTagIds={assignedTagIds}
+                />
+              )
+            }
           />
-
-          {canWriteLead && (
-            <Card className="p-5">
-              <LeadTagsPanel
-                leadId={id}
-                myTags={myTags}
-                assignedTagIds={assignedTagIds}
-              />
-            </Card>
-          )}
-
-          {(lead.age ||
-            lead.gender ||
-            lead.city ||
-            lead.country ||
-            lead.address) && (
-            <AccordionSection
-              title="Datos personales"
-              icon={<UserRound size={16} className="text-(--color-copper)" />}
-            >
-              <LeadPersonalData lead={lead} />
-            </AccordionSection>
-          )}
-
-          {lead.notes && (
-            <AccordionSection
-              title="Notas"
-              icon={<StickyNote size={16} className="text-(--color-copper)" />}
-            >
-              <LeadNotes lead={lead} />
-            </AccordionSection>
-          )}
-
-          <AccordionSection
-            title="Metadatos"
-            icon={<Info size={16} className="text-(--color-copper)" />}
-          >
-            <LeadMeta
-              lead={lead}
-              isAdmin={isAdmin}
-              profileId={profile.id}
-              profileNamesById={profileNamesById}
-            />
-          </AccordionSection>
 
           {canManageActions && (
             <AccordionSection
@@ -453,6 +426,18 @@ export default async function LeadDetailPage({
               </div>
             </AccordionSection>
           )}
+
+          <AccordionSection
+            title="Registro"
+            icon={<History size={16} className="text-(--color-copper)" />}
+          >
+            <LeadMeta
+              lead={lead}
+              isAdmin={isAdmin}
+              profileId={profile.id}
+              creatorName={creatorName}
+            />
+          </AccordionSection>
         </div>
       </div>
     </div>

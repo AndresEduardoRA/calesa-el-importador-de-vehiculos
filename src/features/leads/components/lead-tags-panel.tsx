@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, Loader2, X, Tag, Check } from 'lucide-react'
+import { Plus, Loader2, X, Check } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { Field } from '@/components/ui/ui'
 import { ColorPicker, TAG_PRESET_COLORS } from '@/components/ui/color-picker'
@@ -78,14 +78,7 @@ export function LeadTagsPanel({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Tag size={14} className="text-(--color-copper)" />
-        <p className="text-xs font-medium text-(--color-ink-soft) uppercase tracking-wide">
-          Mis etiquetas
-        </p>
-      </div>
-
-      {assignedTags.length > 0 ? (
+      {assignedTags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {assignedTags.map((tag) => (
             <TagPill
@@ -109,10 +102,6 @@ export function LeadTagsPanel({
             </TagPill>
           ))}
         </div>
-      ) : (
-        <p className="text-xs text-(--color-ink-faint)">
-          Sin etiquetas asignadas.
-        </p>
       )}
 
       <button

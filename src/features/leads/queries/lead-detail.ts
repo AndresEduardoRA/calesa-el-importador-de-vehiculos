@@ -144,7 +144,6 @@ export async function getLeadDetail({
 
   let advisors: Pick<Profile, 'id' | 'full_name'>[] = []
   let sharedWith: { advisor_id: string; name: string }[] = []
-  let profileNamesById: Map<string, string> = new Map()
   let transferAdvisors: Pick<Profile, 'id' | 'full_name'>[] = []
   if (canManageSharing) {
     const [{ data: profs }, { data: la }] = await Promise.all([
@@ -163,7 +162,9 @@ export async function getLeadDetail({
         .returns<LeadAdvisor[]>(),
     ])
     const allActive = la ?? []
-    profileNamesById = new Map((profs ?? []).map((p) => [p.id, p.full_name]))
+    const profileNamesById = new Map(
+      (profs ?? []).map((p) => [p.id, p.full_name]),
+    )
     sharedWith = allActive
       .filter((row) => row.access_type === 'shared')
       .map((row) => ({
@@ -186,6 +187,7 @@ export async function getLeadDetail({
     myTags,
     assignedTagIds,
     portalAccess,
+    { data: creator },
   ] = await Promise.all([
     supabase
       .from('vehicles')
@@ -204,6 +206,15 @@ export async function getLeadDetail({
     getMyLeadTags(),
     getLeadTagAssignments(id),
     getLeadPortalStatus(id),
+    // «Creado por» (sólo admin/owner, lead ajeno). Por id: la lista de activos
+    // de arriba no se carga para un admin ni trae bajas ni bloqueados.
+    advisorScopeId == null && lead.created_by !== profileId
+      ? supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', lead.created_by)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ])
 
   return {
@@ -215,7 +226,7 @@ export async function getLeadDetail({
     transitions: transitions ?? [],
     advisors,
     sharedWith,
-    profileNamesById,
+    creatorName: creator?.full_name ?? null,
     transferAdvisors,
     vehicles: vehicles ?? [],
     leadPhones,
