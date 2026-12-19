@@ -53,6 +53,11 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 - `vehicleHref` del dashboard enlaza a `?vtab=logistica`, pestaña que no existe (`lib/admin-alert-display.ts`)
 - Vincular vehículo y agregar seguimiento en oportunidades son actions sin pantalla
 
+## China
+
+- `readOrdinals` corta en 1000 y el historial de la unidad en 500, sin aviso
+- La búsqueda de `/china` usa `ILIKE '%x%'` sin índice trigram
+
 ## Cotizaciones y compartir
 
 - El ⚙ del cotizador (`updateQuoteSetting`) pisa y publica un borrador de fórmula abierto; sin reproducir
@@ -144,6 +149,8 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 - `contact_person_categories` sin escritor: nadie asigna categorías a personas
 - Un rubro de contactos nuevo sale gris: el color está fijo por nombre (decide la persona)
 - Filtro por etiquetas en leads y tablero: `.in()` de ids sin cota
+- `createLead` y `syncAuxPhones` ignoran errores de `lead_phones`; `vehicle_follow_ups` sigue en texto plano
+- Favorito, tachado y etapa revalidan `/leads/{id}` y podrían reiniciar la carga progresiva de `/leads`; sin verificar
 - El tablero de oportunidades no pagina (corte de 1000 sin aviso); `leads` sin índice por `created_at`
 - El portal manda el `filename` de los documentos visibles, que puede nombrar proveedores (decide la persona)
 
