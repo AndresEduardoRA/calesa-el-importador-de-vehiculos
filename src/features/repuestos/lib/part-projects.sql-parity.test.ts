@@ -12,7 +12,7 @@ import {
 import { TRASH_FOREIGN_KEYS } from '../../../../test/sql-parity/manifest'
 
 /**
- * B3a de `docs/repuestos-y-flujos.md` (§3.4, §5.1, §6.1–§6.3, §6.7, §7, §12):
+ * B3a de `docs/DECISIONES.md` › «Repuestos»:
  * proyectos, ítems, historial y notas de repuestos. Cada caso del pedido sale
  * de la sonda de comportamiento (`test/sql-parity/part-projects-probe.ts`:
  * actores reales, RPC reales, dentro de un `BEGIN … ROLLBACK`); lo que una

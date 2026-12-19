@@ -13,7 +13,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
 /**
  * La llegada del vehículo de **los proyectos que se le pasan** (`project_id` →
  * llegada), por `part_projects_vehicle_status`: una consulta, acotada a los ids
- * de la página (CLAUDE.md, «Acotar una query de seguimiento…»). La regla (fecha
+ * de la página (.claude/rules/datos.md, «Acotar una query de seguimiento…»). La regla (fecha
  * del historial, fecha manual, «pasó, sin fecha») es de la base: acá no se
  * recalcula. Un proyecto que quien mira no ve no vuelve en el mapa.
  */

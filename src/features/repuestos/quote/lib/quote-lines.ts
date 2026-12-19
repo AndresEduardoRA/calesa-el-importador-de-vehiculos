@@ -1,6 +1,6 @@
 /**
  * Las líneas de una cotización de repuestos tal como las maneja la pantalla (B10b de
- * docs/repuestos-y-flujos.md §9.2): lo que el usuario tecleó, lo que el motor calcula a
+ * `docs/DECISIONES.md` › «Repuestos»): lo que el usuario tecleó, lo que el motor calcula a
  * partir de eso y lo que se guarda. Puro: sin I/O ni React, sobre el `QuoteSnapshot` de
  * la cotización (nunca la configuración viva).
  *

@@ -1,5 +1,5 @@
 /**
- * El stock de repuestos (B8, decisión #6 de §14): un sobrante se **pasa a stock**
+ * El stock de repuestos (B8): un sobrante se **pasa a stock**
  * con una nota obligatoria y sale por **una sola operación** —mover el repuesto a
  * otro proyecto— con dos formas: reasignarlo a un proyecto existente o venderlo
  * suelto (a una venta suelta existente, o a una nueva con su cliente), poniendo

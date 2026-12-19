@@ -7,7 +7,7 @@ import type { PartTransition } from '../types'
 /**
  * Lo que el grafo del flujo de repuestos (`part_state_transitions`) deja hacer **desde** las fases
  * dadas: las transiciones cuyo origen es alguna de `fromStateIds`. Alimenta «Marcar llegó» de
- * `/repuestos/contenedores` (docs/auditoria-coherencia.md, §1.b): el selector «Pasan a la fase»
+ * `/repuestos/contenedores`: el selector «Pasan a la fase»
  * ofrece sólo los destinos a los que alguien del contenedor puede ir, y no todas las fases activas.
  *
  * Está **acotada a las fases en las que están los repuestos de la página** (una lista de uuids de

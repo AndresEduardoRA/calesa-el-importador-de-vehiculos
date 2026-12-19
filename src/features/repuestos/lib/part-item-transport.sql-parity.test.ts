@@ -9,7 +9,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * T2 de `docs/flujos-por-origen.md` (§5.4, §12): un repuesto viaja con su vehículo.
+ * T2 de `docs/DECISIONES.md` › «Flujos por origen»: un repuesto viaja con su vehículo.
  * Cada caso sale de la sonda de comportamiento
  * (`test/sql-parity/part-item-transport-probe.ts`: actores reales, el evaluador y la
  * RPC que mueve de fase reales, dentro de un `BEGIN … ROLLBACK`); la forma de las

@@ -14,7 +14,7 @@ vi.mock('../../actions/project-detail-actions', () => ({
 }))
 
 /**
- * C6 (docs/flujos-por-origen.md §3.5): el proyecto de una unidad China ve su llegada con la fase de
+ * C6: el proyecto de una unidad China ve su llegada con la fase de
  * llegada de China, y la tarjeta lo dice con «unidad». Hermano de `vehicle-arrival-card.test.tsx`,
  * que no se toca: el vehículo USA y el externo dicen lo de siempre.
  */

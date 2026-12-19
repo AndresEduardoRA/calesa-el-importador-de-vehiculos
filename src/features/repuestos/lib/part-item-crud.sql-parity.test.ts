@@ -7,7 +7,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * B4b de `docs/repuestos-y-flujos.md` §6.2, §6.3, §12: borrar un repuesto y la
+ * B4b de `docs/DECISIONES.md` › «Repuestos»: borrar un repuesto y la
  * autoría de sus notas. Cada caso sale de la sonda de comportamiento
  * (`test/sql-parity/part-item-crud-probe.ts`: el owner y dos asesores con un rol
  * aditivo, dentro de un `BEGIN … ROLLBACK`); la forma de las funciones y del

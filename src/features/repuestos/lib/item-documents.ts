@@ -1,5 +1,5 @@
 /**
- * Documentos de un repuesto (B6 de docs/repuestos-y-flujos.md §2.2, §6.4). **La
+ * Documentos de un repuesto (B6 de `docs/DECISIONES.md` › «Repuestos»). **La
  * regla vive en la base** (`change_part_item_state` cuenta los archivos al entrar
  * a una fase); esto es su espejo para dibujar —qué pide la próxima fase, cuánto
  * falta, qué subir— y para validar un archivo antes de subirlo. Puro y sin React.
@@ -182,7 +182,7 @@ export function requirementsForNextPhases(
 
 /**
  * Una ESPERA de una fase de Repuestos a una fase de USA, tal como la devuelve
- * `part_project_waits()` (E2, docs/flujos-por-origen.md §3.3): el vehículo del proyecto tiene
+ * `part_project_waits()` (E2): el vehículo del proyecto tiene
  * que haber llegado a esa fase. **La regla es de la base** (`change_part_item_state` la evalúa
  * con `_vehicle_reached_state`); esto sólo la dibuja. Una espera que no aplica (proyecto
  * externo, venta suelta, vehículo ilegible) no trae fila.
@@ -207,7 +207,7 @@ export interface ProjectWaitRow {
   label: string
 }
 
-/** La fila del RPC, traducida: cumple con `arrived` o `passed` (la regla de la base, §3.3). */
+/** La fila del RPC, traducida: cumple con `arrived` o `passed` (la regla de la base). */
 export function toProjectWait(row: ProjectWaitRow): ProjectWait {
   return {
     stateId: row.state_id,
@@ -360,7 +360,7 @@ export function formatFileSize(bytes: number | null): string {
 
 /**
  * El tope de tamaño de `vehicle-files` (el bucket que comparten los documentos
- * de repuestos, §6.4): `file_size_limit` = 20 MB. Copia propia, fijada contra
+ * de repuestos): `file_size_limit` = 20 MB. Copia propia, fijada contra
  * `storage.buckets` por `part-item-documents.sql-parity.test.ts`.
  */
 export const MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -400,7 +400,7 @@ export function validateDocumentFile(
 
 /**
  * Avisa —sin impedir— cuando subir estos archivos puede pasarse del tope del
- * requisito (§2.2: «la pantalla de subida lo advierte antes»). Cuenta los vivos
+ * requisito («la pantalla de subida lo advierte antes»). Cuenta los vivos
  * que no están rechazados más los que se van a subir.
  */
 export function warnIfOverCap(
@@ -444,7 +444,7 @@ export function safeObjectName(rawName: string): string {
 }
 
 /**
- * `parts/{proyecto}/{ítem}/{uuid}-{archivo}` (§6.4). El uuid hace único cada
+ * `parts/{proyecto}/{ítem}/{uuid}-{archivo}`. El uuid hace único cada
  * objeto: dos subidas del mismo archivo no se pisan ni se comparten, así que
  * revertir una no puede romper la otra. El tercer segmento **tiene que** ser el
  * id del ítem: lo exige el CHECK de la tabla.

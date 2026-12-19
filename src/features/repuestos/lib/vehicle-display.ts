@@ -1,6 +1,5 @@
 /**
- * Cómo se muestra el vehículo de un proyecto (docs/repuestos-y-flujos.md §6.1,
- * §7): **datos vivos mientras se pueda leer el vehículo, la foto cuando no**.
+ * Cómo se muestra el vehículo de un proyecto: **datos vivos mientras se pueda leer el vehículo, la foto cuando no**.
  *
  *  · `external`: el proyecto no tiene vehículo vinculado (un externo, o uno cuyo
  *    vehículo se purgó y la FK pasó a NULL): la etiqueta y el VIN **son** el dato.
@@ -13,9 +12,9 @@
  *    papelera, o quien mira no tiene acceso): «Vehículo no disponible», con la
  *    foto (`vehicle_label`, `vin`). El proyecto **no se esconde**: tiene plata
  *    pagada y piezas en tránsito.
- *  · `china` (C6, docs/flujos-por-origen.md §3.1): el proyecto está vinculado a una
+ *  · `china` (C6): el proyecto está vinculado a una
  *    **unidad China**. Una unidad no va a la papelera ni se purga (el vínculo es
- *    `RESTRICT`) y quien lee el proyecto lee su unidad (política aditiva, §3.6), así
+ *    `RESTRICT`) y quien lee el proyecto lee su unidad (política aditiva), así
  *    que no hay un «no disponible» para ella: se muestra la foto copiada al vincular
  *    (el rótulo, con su lugar en la venta) y el VIN de hoy si la consulta lo trajo (el
  *    detalle; las hojas usan el de la foto).

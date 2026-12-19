@@ -9,7 +9,7 @@ export const PART_QUOTE_NOT_CONFIGURED_TITLE =
 
 /**
  * La tarjeta «Falta configurar el cotizador de repuestos» (B9 de
- * docs/repuestos-y-flujos.md §9.1). Es lo que muestra el cotizador mientras
+ * `docs/DECISIONES.md` › «Repuestos»). Es lo que muestra el cotizador mientras
  * `part_quote_settings` no tiene ninguna fila: sin el factor de los importados ni el
  * recargo de los locales no hay cuenta que hacer, y calcular con ceros daría
  * precios falsos.

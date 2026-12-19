@@ -106,7 +106,7 @@ export async function getPartQuote(id: string): Promise<PartQuoteView | null> {
  * bloque, para la sección «Cotizaciones» del proyecto. Los totales son los **guardados**
  * en las líneas (`total`), no un recálculo.
  *
- * Las líneas se piden **acotadas a los ids de esta página** de cotizaciones (CLAUDE.md,
+ * Las líneas se piden **acotadas a los ids de esta página** de cotizaciones (.claude/rules/datos.md,
  * «Acotar una query de seguimiento»), nunca a todas las del proyecto. Sin
  * `parts.quote.write` ni `parts.cost.read` la RLS devuelve vacío.
  */

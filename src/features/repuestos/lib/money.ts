@@ -1,6 +1,5 @@
 /**
- * La plata de repuestos: cada monto lleva su moneda (USD o BOB, decisión #9 de
- * §14) y **nunca se restan monedas distintas**. Todo lo de este archivo es puro
+ * La plata de repuestos: cada monto lleva su moneda (USD o BOB) y **nunca se restan monedas distintas**. Todo lo de este archivo es puro
  * y sin React: lo comparten la hoja de pedidos, el detalle del proyecto y la
  * hoja de compras.
  *

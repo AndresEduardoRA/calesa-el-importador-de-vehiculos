@@ -1,7 +1,7 @@
 import type { InheritedTransportField, TransportSource } from './item-fields'
 
 /**
- * Lo que `part_item_transport` devuelve por repuesto (docs/flujos-por-origen.md §5.4):
+ * Lo que `part_item_transport` devuelve por repuesto:
  * las seis columnas de transporte RESUELTAS y de dónde salen. Con `own` son las del
  * propio repuesto; con `usa` las de `vehicle_transport` de su vehículo; con `missing`
  * (viaja con el vehículo y no hay de dónde leer) son nulas.

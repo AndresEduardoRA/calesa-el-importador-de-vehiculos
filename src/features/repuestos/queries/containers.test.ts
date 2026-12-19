@@ -13,7 +13,7 @@ import { getPartTransitionsFrom } from './part-transitions'
 /**
  * `/repuestos/contenedores` trae, además de la página de contenedores, lo que el grafo del flujo
  * deja hacer desde las fases en las que están sus repuestos: «Marcar llegó» ofrece sólo esos
- * destinos (docs/auditoria-coherencia.md, §1.b). La lectura va acotada a esas fases.
+ * destinos. La lectura va acotada a esas fases.
  */
 
 const state = (id: string, isFinal = false) => ({

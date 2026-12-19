@@ -11,7 +11,7 @@ export type WaitLiftPreviewResult =
   { lines: WaitLiftLine[] } | { error: string }
 
 /**
- * El «¿a quién destraba esto?» de Repuestos (H10, docs/auditoria-coherencia.md): antes de **cerrar un
+ * El «¿a quién destraba esto?» de Repuestos (H10): antes de **cerrar un
  * proyecto** (sin `itemId`) o de **pasar a stock un repuesto** (con `itemId`), qué vehículos USA o
  * unidades China en curso dejarían de estar frenados por una espera suya. Una pregunta de sólo lectura:
  * cero líneas = no destraba a nadie y la pantalla actúa como siempre.

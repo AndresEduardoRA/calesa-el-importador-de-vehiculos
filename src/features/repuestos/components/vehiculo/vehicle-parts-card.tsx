@@ -21,7 +21,7 @@ export interface VehiclePartsCardProps {
  * para `/logistica/vehiculo/[id]`; `/vehiculos/usa/[id]` la mete directo en un
  * `AccordionSection`. La página sólo la monta con `parts.project.read`.
  *
- * Es el estado **derivado** del proyecto (§6.8) y nada de costos. Un proyecto
+ * Es el estado **derivado** del proyecto y nada de costos. Un proyecto
  * cerrado se muestra como cerrado. Enlaza al proyecto con `returnTo` a esta
  * misma ficha.
  */

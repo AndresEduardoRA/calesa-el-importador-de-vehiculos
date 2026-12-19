@@ -40,7 +40,7 @@ const EXTERNAL_OPTION = { value: 'external', label: 'Vehículo externo' }
  * que ya se escribió. El teléfono del lead no se copia: la protección de teléfono
  * de leads manda y el celular del proyecto es un dato propio que se escribe a mano.
  *
- * **Unidad China** (C6, docs/flujos-por-origen.md §3.1): una tercera forma de vincular el
+ * **Unidad China** (C6): una tercera forma de vincular el
  * proyecto, sólo si quien lo crea también ve las unidades (`canLinkChinaUnit`, que la página
  * decide con `parts.project.write` y `china.unit.read`; la base lo vuelve a exigir). Elegir
  * una unidad rellena el nombre del cliente si todavía está vacío, igual que un lead.

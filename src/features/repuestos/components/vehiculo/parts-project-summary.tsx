@@ -4,7 +4,7 @@ import type { VehiclePartsProject } from '../../queries/vehicle-parts-card'
 
 /**
  * El resumen de un proyecto de repuestos dentro de la ficha de su vehículo o de su unidad
- * (B12; C6 para la unidad): el estado **derivado** (§6.8), las fases con repuestos, el stock, la fase
+ * (B12; C6 para la unidad): el estado **derivado**, las fases con repuestos, el stock, la fase
  * más atrasada, la llegada y el enlace al proyecto. **Ningún costo.** Lo comparten
  * `VehiclePartsCardBody` (USA) y `UnitPartsCardBody` (China): lo único que cambia es a qué dice que
  * llegó («Vehículo» / «Unidad») y adónde enlaza.

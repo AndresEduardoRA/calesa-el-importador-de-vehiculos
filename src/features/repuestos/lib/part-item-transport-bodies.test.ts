@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readMigration } from '../../../../test/sql-parity/catalog'
 
 /**
- * T2 (docs/flujos-por-origen.md §5.4, §10.2): tres funciones de la tanda de repuestos
+ * T2: tres funciones de la tanda de repuestos
  * sin desplegar se **redefinen desde su cuerpo vigente en `main`** —no se edita la
  * migración que las define—. Este test fija **qué cambió y nada más**: el cuerpo nuevo
  * es el vigente con unas líneas quitadas y otras agregadas, y las dos listas son
@@ -15,7 +15,7 @@ import { readMigration } from '../../../../test/sql-parity/catalog'
  * es el archivo que lo definió (el mismo criterio que `vehicle-state-arrival.test.ts`
  * y `stale-threshold.sql-parity.test.ts`).
  *
- * **Por qué no son sólo inserciones.** §10.2 pide que «las líneas vigentes sobrevivan
+ * **Por qué no son sólo inserciones.** Se busca que «las líneas vigentes sobrevivan
  * enteras y en orden», y para `parts_contact_names` se cumple. Para las otras dos no se
  * puede: leer el transporte efectivo es cambiar de dónde se lee (`FROM part_items` →
  * `FROM part_item_transport`), no agregar una rama. Se dijo en

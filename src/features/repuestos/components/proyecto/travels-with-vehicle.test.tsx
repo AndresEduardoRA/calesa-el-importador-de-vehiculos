@@ -8,7 +8,7 @@ import { ItemFieldsPanel } from './item-fields-panel'
 import { TravelsWithVehicle } from './travels-with-vehicle'
 
 /**
- * T2 (§5.4 de `docs/flujos-por-origen.md`): el interruptor «Viaja con el vehículo» del
+ * T2: el interruptor «Viaja con el vehículo» del
  * grupo «Transporte» del drawer, y lo que le hace a los campos: con el interruptor
  * encendido, la naviera, los puertos, el contenedor, la salida y la llegada estimada son
  * los del vehículo y se ven de sólo lectura; la vía y el transportista siguen siendo del

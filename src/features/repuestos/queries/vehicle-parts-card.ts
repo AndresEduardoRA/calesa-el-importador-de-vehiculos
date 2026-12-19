@@ -30,9 +30,8 @@ export interface VehiclePartsCardData {
 }
 
 /**
- * Lo que necesita la tarjeta «Repuestos» de la ficha de un vehículo (B12,
- * docs/repuestos-y-flujos.md §12): el estado **derivado** del proyecto del
- * vehículo (§6.8), su llegada (B5) y si está cerrado. **Ningún costo**, ni con
+ * Lo que necesita la tarjeta «Repuestos» de la ficha de un vehículo (B12): el estado **derivado** del proyecto del
+ * vehículo, su llegada (B5) y si está cerrado. **Ningún costo**, ni con
  * `parts.cost.read`: los costos viven en el proyecto.
  *
  * Devuelve `null` **sin `parts.project.read`** (ya intersectada con la

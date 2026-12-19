@@ -17,7 +17,7 @@ import { marginByCurrency, PART_CURRENCIES } from './money'
 import { PART_FLOW_FIELDS } from '../../configuracion/lib/flow-fields'
 
 /**
- * B7 de `docs/repuestos-y-flujos.md` (§2.3, §5.1, §6.5, §6.7, §12, §14 #2 y #9): las
+ * B7 de `docs/DECISIONES.md` › «Repuestos»: las
  * compras, los pagos del cliente, el margen por moneda y el requisito
  * `project.client_paid`. Todo lo que se puede probar por comportamiento sale de la
  * sonda (`test/sql-parity/part-cost-probe.ts`: actores reales, RPC reales, dentro de
@@ -36,7 +36,7 @@ const OK = { sqlstate: null, message: null }
 const MIGRATION = '20261002300000_part_costs.sql'
 const migrationText = readMigration(MIGRATION)
 
-/** El mensaje de un movimiento rechazado por «el cliente pagó» (§2.5): la etiqueta, y nada más. */
+/** El mensaje de un movimiento rechazado por «el cliente pagó»: la etiqueta, y nada más. */
 const NOT_PAID =
   'Faltan datos obligatorios para "Sonda B7 pide pago": El cliente pagó'
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveVehicleDisplay } from './vehicle-display'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.1): un proyecto vinculado a una unidad China se muestra con
+ * C6: un proyecto vinculado a una unidad China se muestra con
  * la foto copiada al vincular —que lleva «Unidad 2 de 3»— y el VIN de hoy. Hermano de
  * `vehicle-display.test.ts`, que no se toca: el vehículo USA, el externo y la venta suelta no
  * cambian.

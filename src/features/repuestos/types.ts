@@ -119,7 +119,7 @@ export interface PedidoGroup {
   vehicle: VehicleDisplay
   clientName: string
   clientPhone: string | null
-  /** La llegada del vehículo (B5, §8): la regla es de la base. */
+  /** La llegada del vehículo (B5): la regla es de la base. */
   arrival: VehicleArrival | null
   items: PedidoItemRow[]
 }
@@ -193,7 +193,7 @@ export interface ProjectItem {
   surplusNote: string | null
   values: Record<ItemFieldKey, ItemFieldValue>
   /**
-   * El transporte (T2, §5.4 de `docs/flujos-por-origen.md`): `follows = 'vehicle'` =
+   * El transporte (T2): `follows = 'vehicle'` =
    * viaja con el vehículo de su proyecto. En ese caso las seis columnas de
    * `INHERITED_TRANSPORT_FIELDS` de `values` ya traen el transporte **efectivo** (el del
    * vehículo) y la pantalla las muestra de sólo lectura; `source` dice de dónde salen
@@ -232,7 +232,7 @@ export interface ProjectDetail {
   lead: { id: string; name: string } | null
   /** El proyecto tiene un lead vinculado, lo vea quien mira o no. */
   hasLinkedLead: boolean
-  /** La llegada del vehículo (B5, §8): la regla es de la base. `null` si no volvió fila. */
+  /** La llegada del vehículo (B5): la regla es de la base. `null` si no volvió fila. */
   arrival: VehicleArrival | null
   items: ProjectItem[]
   states: PedidoState[]

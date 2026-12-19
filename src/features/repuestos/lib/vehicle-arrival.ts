@@ -1,6 +1,6 @@
 /**
  * La llegada del vehículo de un proyecto de repuestos (B5 de
- * docs/repuestos-y-flujos.md §8). **La regla vive en la base**
+ * `docs/DECISIONES.md` › «Repuestos»). **La regla vive en la base**
  * (`part_projects_vehicle_status`); esto sólo traduce su fila y decide cómo se
  * dice. Puro y sin React.
  *

@@ -8,8 +8,7 @@ import {
 
 /**
  * «Marcar llegó» de `/repuestos/contenedores` ofrece sólo las fases a las que el grafo deja ir
- * desde las fases de los repuestos marcados (la unión), y sólo activas
- * (docs/auditoria-coherencia.md, §1.b).
+ * desde las fases de los repuestos marcados (la unión), y sólo activas.
  */
 
 const state = (id: string, isActive = true) => ({

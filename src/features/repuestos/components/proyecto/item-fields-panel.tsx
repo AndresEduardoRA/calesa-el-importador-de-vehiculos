@@ -27,7 +27,7 @@ import { TravelsWithVehicle } from './travels-with-vehicle'
  * salir del campo, Esc cancela, y un repuesto en una fase final **sigue siendo
  * editable** en sus datos.
  *
- * **Viajar juntos (T2, §5.4 de `docs/flujos-por-origen.md`)**: en el grupo
+ * **Viajar juntos (T2)**: en el grupo
  * «Transporte», el interruptor «Viaja con el vehículo». Con él encendido, la naviera,
  * los puertos, el contenedor, la salida y la llegada estimada son los del vehículo
  * —se leen, no se copian— y se ven de sólo lectura; la vía y el transportista siguen

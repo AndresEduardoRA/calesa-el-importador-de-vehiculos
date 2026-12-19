@@ -10,7 +10,7 @@ import {
 import type { PartTransition, PedidoState } from '../types'
 
 /**
- * La espera de un repuesto a SU vehículo (E2 de `docs/flujos-por-origen.md` §3.3), del lado de
+ * La espera de un repuesto a SU vehículo (E2 de `docs/DECISIONES.md` › «Flujos por origen»), del lado de
  * Repuestos: `toProjectWait` es lo que dibuja el drawer («Cumplida» / «Frena») y
  * `change_part_item_state` es lo que decide al mover. Contra la sonda de la base: para cada
  * proyecto vinculado, el repuesto entró **si y sólo si** el espejo dice «cumplida»; y los

@@ -26,7 +26,7 @@ function moneyOf(purchases: readonly PurchaseRow[]) {
  * sección «Compras y pagos» del proyecto: `PurchasesPanel`) con el **total por
  * moneda** en su encabezado; arriba, el total de la página.
  *
- * No es una vista de márgenes (esa queda fuera de alcance, §13): sólo lo gastado.
+ * No es una vista de márgenes (esa queda fuera de alcance): sólo lo gastado.
  * El margen de un vehículo está en su proyecto.
  *
  * Server Component: los datos ya vienen leídos con `parts.cost.read` (la página

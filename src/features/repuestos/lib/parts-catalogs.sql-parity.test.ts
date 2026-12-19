@@ -4,7 +4,7 @@ import { sqlFunction, sqlPolicy } from '../../../../test/sql-parity/catalog'
 import { PARTS_CATALOGS } from './parts-catalogs'
 
 /**
- * B1 de `docs/repuestos-y-flujos.md` (§6.6, §6.7): los cinco catálogos propios
+ * B1 de `docs/DECISIONES.md` › «Repuestos»: los cinco catálogos propios
  * de repuestos. Fija tres cosas contra el catálogo congelado de la base:
  *
  * 1. La lista cerrada de la base (`_parts_catalog_meta`) y `PARTS_CATALOGS`

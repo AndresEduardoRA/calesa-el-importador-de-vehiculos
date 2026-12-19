@@ -1,5 +1,5 @@
 /**
- * Los cinco catálogos propios de repuestos (docs/repuestos-y-flujos.md §6.6).
+ * Los cinco catálogos propios de repuestos.
  *
  * La clave (`key`) es la que acepta `_parts_catalog_meta()` en la base: lista
  * cerrada, y esta tabla es su espejo en TypeScript. Las dos se comparan en

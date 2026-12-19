@@ -11,7 +11,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
  * Las opciones del panel de filtros de `/repuestos`: las fases (ya leídas por la
  * página) y las empresas por propósito —taller, proveedor, transportista— de
  * `parts_contact_options`, la RPC que da sólo id y nombre de empresas
- * compartidas (§3.4: quien trabaja repuestos no lee el directorio). Sin una
+ * compartidas (quien trabaja repuestos no lee el directorio). Sin una
  * categoría marcada para el propósito, la RPC devuelve todas las compartidas.
  *
  * Las vías son un catálogo propio (`part_transport_modes`): se ofrecen las

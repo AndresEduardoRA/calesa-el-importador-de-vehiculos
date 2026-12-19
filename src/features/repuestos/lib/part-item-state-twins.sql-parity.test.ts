@@ -6,9 +6,9 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * B3b de `docs/repuestos-y-flujos.md` (§2.2, §12): `change_part_item_state` y
+ * B3b de `docs/DECISIONES.md` › «Repuestos»: `change_part_item_state` y
  * `change_vehicle_state` son DOS evaluadores de UNA secuencia («misma secuencia,
- * evaluador por entidad», §1.1). El pedido fija que, para la transición
+ * evaluador por entidad»). El pedido fija que, para la transición
  * inexistente, la fase inactiva y los requisitos, los códigos y el orden de los
  * mensajes son los mismos, y que un test de paridad los compara. Éste es ese
  * test, en dos capas:
@@ -144,7 +144,7 @@ describe('por texto: los mismos mensajes, con las mismas palabras y en el mismo 
         .sort((a, b) => a[1] - b[1])
         .map(([m]) => m)
     expect(order(parts)).toEqual(order(vehicles))
-    // Y es el de §2.2: destino, inactiva, transición, requisitos.
+    // Y en este orden: destino, inactiva, transición, requisitos.
     expect(order(parts).slice(0, 3)).toEqual([
       'Estado destino no encontrado',
       'está inactivo y ya no puede usarse como destino',

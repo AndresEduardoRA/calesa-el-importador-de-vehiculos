@@ -8,7 +8,7 @@ import {
 import { PART_FLOW_FIELDS } from '../../configuracion/lib/flow-fields'
 
 /**
- * B3b de `docs/repuestos-y-flujos.md` (§2.2, §2.3, §4.3, §6.8, §12): el cambio
+ * B3b de `docs/DECISIONES.md` › «Repuestos»: el cambio
  * de fase de un repuesto, solo y por lote. Cada caso del criterio de terminado
  * sale de la sonda de comportamiento
  * (`test/sql-parity/part-item-state-probe.ts`: actores reales, RPC reales,

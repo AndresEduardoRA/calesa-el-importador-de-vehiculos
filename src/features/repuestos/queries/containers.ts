@@ -45,7 +45,7 @@ export function containerKey(raw: string): string {
  * Los datos de la hoja de llegada marítima (`/repuestos/contenedores`, B8): una
  * página de **contenedores** con sus repuestos.
  *
- * Dos lecturas, y la segunda acotada a lo que trajo la primera (CLAUDE.md,
+ * Dos lecturas, y la segunda acotada a lo que trajo la primera (.claude/rules/datos.md,
  * «Acotar una query de seguimiento…»):
  *
  *  1. `part_container_groups` (RPC `INVOKER`, la RLS manda): una fila por

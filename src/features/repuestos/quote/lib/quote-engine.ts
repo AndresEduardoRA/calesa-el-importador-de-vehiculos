@@ -1,5 +1,5 @@
 /**
- * El motor del cotizador de repuestos (B10 de docs/repuestos-y-flujos.md §9.3).
+ * El motor del cotizador de repuestos (B10 de `docs/DECISIONES.md` › «Repuestos»).
  * Puro: sin I/O, sin React y **sin tocar la configuración viva** —trabaja sobre el
  * `QuoteSnapshot` de la cotización—, así que la misma cotización da el mismo total
  * aunque después cambien los tramos, las cajas o los factores.

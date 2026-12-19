@@ -1,5 +1,5 @@
 /**
- * La línea de tiempo de un repuesto (§6.3): **una sola**, con los cambios de fase
+ * La línea de tiempo de un repuesto: **una sola**, con los cambios de fase
  * (con su nota) y las notas sueltas mezclados por fecha, lo más nuevo arriba.
  *
  * La fecha de un cambio de fase es el día —en la zona de Bolivia— en que ocurrió;

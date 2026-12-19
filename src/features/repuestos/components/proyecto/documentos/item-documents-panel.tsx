@@ -44,7 +44,7 @@ interface OpenForm {
  *
  * Es el dueño del estado de la subida: qué tipo tiene el formulario abierto, qué
  * archivos están elegidos y cuál acción está en vuelo. Los archivos elegidos viven
- * **acá** y se suben al confirmar (capa 1 de CLAUDE.md); lo que pasa después —el
+ * **acá** y se suben al confirmar (capa 1 de .claude/rules/imagenes.md); lo que pasa después —el
  * rollback, el refcount— es de `queries/item-documents.client.ts`.
  *
  * **Qué se ve de «la próxima fase»**: los requisitos de documento de cada fase a la

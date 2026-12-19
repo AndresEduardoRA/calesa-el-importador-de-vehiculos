@@ -21,7 +21,7 @@ import {
 } from './item-documents'
 
 /**
- * B6 de `docs/repuestos-y-flujos.md` (§2.2, §5.1, §6.4, §6.7, §12): los documentos
+ * B6 de `docs/DECISIONES.md` › «Repuestos»: los documentos
  * de los repuestos. Cada caso del criterio de terminado sale de la sonda de
  * comportamiento (`test/sql-parity/part-item-documents-probe.ts`: actores reales,
  * RPC reales, dentro de un `BEGIN … ROLLBACK`); lo que una sonda no puede probar
@@ -210,7 +210,7 @@ describe('change_part_item_state: la rama de documentos es el ÚNICO cambio', ()
     const definers = historyFiles().filter((f) =>
       migrationText(f).includes(HEAD),
     )
-    // E2 (docs/flujos-por-origen.md §3.2) la redefine desde este cuerpo y con sólo
+    // E2 la redefine desde este cuerpo y con sólo
     // inserciones (flow-waits-evaluation-bodies.test.ts lo fija línea por línea), y C6 desde el de
     // E2, también con sólo inserciones (la espera a una fase de China: china-parts-bodies.test.ts).
     // Ninguna otra.
@@ -263,7 +263,7 @@ describe('el bloque de documentos ES el de change_vehicle_state, con los nombres
 
   it('mismo texto una vez traducidos los nombres de tablas, alias y parámetros (salvo el vencimiento, que es sólo de vehículos)', () => {
     // El paso 4 (20261008150000) agrega a vehículos la línea del vencimiento: es una divergencia
-    // DECLARADA, no un descuido (extenderla a repuestos y China es otra decisión, diseño §9). Se quita
+    // DECLARADA, no un descuido (extenderla a repuestos y China es otra decisión). Se quita
     // esa línea, exacta, antes de comparar; el test de abajo fija que existe sólo en vehículos.
     const vehicles = docBlock(sqlFunction('change_vehicle_state').src).replace(
       `${VEHICLE_EXPIRY_LINE} `,

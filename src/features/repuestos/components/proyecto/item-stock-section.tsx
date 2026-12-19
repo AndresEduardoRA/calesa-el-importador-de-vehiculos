@@ -15,7 +15,7 @@ import { STOCK_LIFT_MESSAGE, waitLiftSentence } from '../../lib/wait-lift'
 import type { ItemActionResult, ProjectItem } from '../../types'
 
 /**
- * El stock de un repuesto en su drawer (B8, decisión #6 de §14):
+ * El stock de un repuesto en su drawer (B8):
  *
  *  · si **está en stock**: desde cuándo y por qué (la nota que se pidió al pasarlo),
  *    con un enlace a `/repuestos/stock`, donde se reasigna o se vende suelto;

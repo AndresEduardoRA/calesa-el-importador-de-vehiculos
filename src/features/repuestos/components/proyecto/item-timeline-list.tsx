@@ -5,7 +5,7 @@ import { fmtDate } from '@/lib/dates'
 import { isStockEvent, type TimelineEntry } from '../../lib/item-timeline'
 
 /**
- * La línea de tiempo de un repuesto (§6.3): **una sola**, con los cambios de fase
+ * La línea de tiempo de un repuesto: **una sola**, con los cambios de fase
  * (con su nota), las notas sueltas y el alta, por fecha y lo más nuevo arriba. Un
  * movimiento de stock (B8: «Pasó a stock», «Salió del stock») es una fila de
  * historial **sin cambio de fase** y se dice así. El

@@ -59,7 +59,7 @@ export async function setPartProjectClosed(input: {
  * «Actualizar datos del vehículo»: vuelve a copiar al proyecto la foto del
  * vehículo vinculado (`vehicle_label` = «nombre · lote», `vin`). La foto sólo se
  * muestra cuando el vehículo no se puede leer (papelera, purgado), y puede
- * quedar vieja: esta acción la refresca (§6.1).
+ * quedar vieja: esta acción la refresca.
  *
  * El vehículo se lee **por la RLS de quien actúa** y sin los de la papelera: si
  * no se puede leer, no hay nada que copiar y se dice por qué (en vez de pisar la
@@ -125,7 +125,7 @@ export async function refreshPartProjectVehicle(
 }
 
 /**
- * La fecha de llegada **cargada a mano** (`vehicle_arrived_on`, §8): sólo para un
+ * La fecha de llegada **cargada a mano** (`vehicle_arrived_on`): sólo para un
  * proyecto cuyo vehículo es externo, se purgó o no se puede leer (papelera). Con
  * un vehículo legible la fecha sale del historial de logística y esta no cuenta:
  * se rechaza en vez de guardar un dato que nada va a leer. `null` la quita. Con

@@ -11,7 +11,7 @@ import type { PedidoGroup } from '../../types'
  * su VIN), el cliente y cuántos repuestos trae. Es lo único que muestra el
  * vehículo: el proyecto no repite esos datos en cada fila.
  *
- * **La llegada del vehículo** (B5, §8) también va acá: «Llegó 12/09/2026», «Pasó,
+ * **La llegada del vehículo** (B5) también va acá: «Llegó 12/09/2026», «Pasó,
  * sin fecha registrada» o «Aún no llegó» con la estimada. La regla es de la base
  * (`part_projects_vehicle_status`); esto sólo la dice.
  *

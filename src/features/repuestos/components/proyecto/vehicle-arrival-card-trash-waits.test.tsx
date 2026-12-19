@@ -15,7 +15,7 @@ vi.mock('../../actions/project-detail-actions', () => ({
 }))
 
 /**
- * H10 (docs/flujos-por-origen.md §3.3): con el vehículo en la papelera (o purgado) las esperas de
+ * H10: con el vehículo en la papelera (o purgado) las esperas de
  * los repuestos a una fase del vehículo no aplican, y la tarjeta lo dice. Hermano de
  * `vehicle-arrival-card.test.tsx`, que no se toca.
  */
