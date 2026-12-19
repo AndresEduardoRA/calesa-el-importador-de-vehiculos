@@ -104,6 +104,7 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 
 ## Repuestos
 
+- El historial y las notas de un ítem se cortan en 500 sin avisar (`queries/item-timeline.ts`)
 - La búsqueda de pedidos no cubre nombre del vehículo ni cliente (`queries/pedidos.ts`)
 - `/repuestos/stock` sin filtros ni búsqueda (decide la persona)
 - Documentos de proyecto topados en `API_MAX_ROWS` sin aviso (`item-documents.ts`)
