@@ -142,5 +142,5 @@ tiene README o fila en el índice de `CLAUDE.md`, o si alguien importa el barrel
 una regla en una línea («X: hacer Y, nunca Z»). `test/docs/enlaces.test.ts` falla si un doc o un comentario cita un doc, o una fecha
 de `DECISIONES.md`, que no existe.
 
-**Lo anterior a la poda de 2026-12** (diseños borrados, la historia de `DECISIONES.md` y de `ESTADO.md`, `PLAN.md`) se lee en la
-etiqueta: `git show docs-hasta-2026-12:docs/<archivo>`.
+**Lo anterior a la poda de 2026-12** (diseños borrados, el plan viejo y la historia de `DECISIONES.md` y de `ESTADO.md`) se lee en
+la etiqueta: `git show docs-hasta-2026-12:docs/<archivo>`.
