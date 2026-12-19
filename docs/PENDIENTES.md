@@ -90,7 +90,10 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 
 - Ninguna transición llega a «Entrega al cliente» y «Chaperio» sólo vuelve a «Grua EEUU» (decide la persona)
 - La espera de «Chaperio» apunta a la fase inicial de repuestos y nunca frena (decide la persona)
-- La Cadena y la Bandeja miran que exista un aprobado, no cantidad, formato ni tope: dicen «listo» y la RPC frena
+- La Bandeja y el conteo de frenados sólo miran que exista un aprobado, no cantidad, formato ni tope: la RPC frena después
+- `getThroughputByMonth` pide 5000 en orden ascendente y llegan 1000: perdería sin aviso los meses recientes (sin medir)
+- `logistica/components/customs-card.tsx` no tiene quien lo use
+- `auctions-process-ended` figura como programado en un comentario y ninguna migración lo agenda (decide la persona)
 - La Cadena deja `advisorName` vacío para un lead ajeno aun con `logistics.read.all`
 - `request_vehicle_document_renewal` puede decir «venció» aunque un aprobado sin fecha cubra el tipo
 - Un «Entregado» que saltó la fase de llegada se lee «No llegó» (decide la persona)
