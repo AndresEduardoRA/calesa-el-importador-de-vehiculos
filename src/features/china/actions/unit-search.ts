@@ -20,13 +20,12 @@ interface UnitSearchRow {
 }
 
 /**
- * Busca unidades China para vincular a un proyecto de repuestos (C6, docs/flujos-por-origen.md
- * §3.1): por modelo, VIN o cliente, de a veinte. Por la RLS de quien busca: **sólo las ve quien
+ * Busca unidades China para vincular a un proyecto de repuestos (C6): por modelo, VIN o cliente, de a veinte. Por la RLS de quien busca: **sólo las ve quien
  * tiene `china.unit.read`** (o la unidad ya vinculada, con `parts.project.read`); sin la clave
  * vuelve vacío, y la base lo vuelve a exigir al vincular (`trg_part_projects_china_unit`, 42501).
  *
  * El rótulo trae «Unidad 2 de 3» cuando la venta cubre varias (el lugar se lee acotado a las
- * ventas de la página, CLAUDE.md «Acotar una query de seguimiento…»). Una unidad que ya tiene
+ * ventas de la página, .claude/rules/datos.md «Acotar una query de seguimiento…»). Una unidad que ya tiene
  * proyecto se ofrece igual con `hasProject`: se ve por qué no se elige.
  */
 export async function searchChinaUnits(

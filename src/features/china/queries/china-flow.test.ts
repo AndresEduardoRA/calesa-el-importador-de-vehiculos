@@ -12,7 +12,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getChinaStates } from './china-flow'
 
 /**
- * H9 (docs/auditoria-coherencia.md): la ficha y la hoja de contenedores anticipan el rechazo de la
+ * H9: la ficha y la hoja de contenedores anticipan el rechazo de la
  * base leyendo la marca `china_unit_states.allows_container_assignment` de la CONFIGURACIÓN. La
  * piden en la MISMA lectura de fases que ya se hacía (`getChinaStates()`): ninguna consulta de más.
  */

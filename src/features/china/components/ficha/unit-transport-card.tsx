@@ -34,14 +34,14 @@ function Row({ label, value }: { label: string; value: string | null }) {
 const LOCKED_INPUT = 'input cursor-not-allowed opacity-70'
 
 /**
- * El transporte de la unidad, **desplegado** (docs/flujos-por-origen.md §5.3: «la de la unidad China
+ * El transporte de la unidad, **desplegado** («la de la unidad China
  * nace desplegada»): naviera, puertos, contenedor, booking/BL y fechas. Es lo que las fases piden
  * (`unit.carrier`, `unit.container_number`…): cargarlo acá levanta el requisito en «Avanzar».
  *
  * Se edita con `china.unit.write`. Las opciones de cada `<select>` son lo que ofrece HOY el flujo
  * China (`offer`: su oferta, sin los puertos no disponibles ni las empresas privadas) MÁS lo guardado
  * en esta unidad si ya no está en esa oferta: si no se suma a mano, guardar sin tocar el campo lo
- * pisaría a `null` porque el navegador no puede seleccionar un `<option>` que no existe (§5.2). El
+ * pisaría a `null` porque el navegador no puede seleccionar un `<option>` que no existe. El
  * valor guardado se NOMBRA con lo que resolvió la query (`carrierName`, `originPortName`…).
  *
  * **H9: la fase actual decide si el contenedor y la referencia se pueden tocar** (`containerWindow`,

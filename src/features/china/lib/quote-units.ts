@@ -1,5 +1,5 @@
 /**
- * Lo que la cotización dice de sus unidades China (docs/flujos-por-origen.md §2.2, §2.7). Puro: sin
+ * Lo que la cotización dice de sus unidades China. Puro: sin
  * I/O ni React; lo usan el bloque «Unidades China» del drawer, el rótulo del monto y los tests.
  */
 
@@ -19,7 +19,7 @@ export function describeProgress(created: number, declared: number): string {
 }
 
 /**
- * El rótulo del monto de una venta de varias unidades: **el monto es por unidad** (decisión #9 de §14).
+ * El rótulo del monto de una venta de varias unidades: **el monto es por unidad**.
  * Con una sola unidad (o sin cantidad anotada) no se rotula nada: la cotización dice lo que siempre dijo.
  */
 export function perUnitLabel(declared: number): string | null {

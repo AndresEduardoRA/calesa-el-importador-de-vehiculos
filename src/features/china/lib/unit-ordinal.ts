@@ -1,6 +1,5 @@
 /**
- * «Unidad 2 de 3»: el rótulo de una unidad entre las de su venta (docs/flujos-por-origen.md
- * §2.2). **Un cálculo y no una columna**: el orden de alta es `created_at, id`, y existe para que
+ * «Unidad 2 de 3»: el rótulo de una unidad entre las de su venta. **Un cálculo y no una columna**: el orden de alta es `created_at, id`, y existe para que
  * dos unidades iguales —mismo modelo, cliente y fase— no se vean como filas idénticas. Si una se
  * borra, las siguientes suben un lugar (una unidad borrada le devuelve su lugar a la venta).
  *

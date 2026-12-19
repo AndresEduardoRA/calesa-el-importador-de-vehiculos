@@ -25,8 +25,7 @@ import type {
 } from '../../types'
 
 /**
- * `/china/tipos-de-documento`: el catálogo propio de tipos de documento de las unidades China (C5,
- * decisión #6 de §14), con la forma de una tarjeta de `/repuestos/catalogos` y **sus mismas filas y
+ * `/china/tipos-de-documento`: el catálogo propio de tipos de documento de las unidades China (C5), con la forma de una tarjeta de `/repuestos/catalogos` y **sus mismas filas y
  * formulario** (presentacionales: los importa de `repuestos`, donde sólo dependen de una entrada de
  * catálogo con `{ id, name, description, sortOrder, isActive }`).
  *

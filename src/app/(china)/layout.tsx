@@ -7,7 +7,7 @@ import { getVisitedInit } from '@/lib/visited-queries'
 import { ChinaMobileNav, ChinaSidebar } from '@/features/china/components/nav'
 
 /**
- * Route group de China (docs/flujos-por-origen.md §2.7): la misma forma que `(repuestos)` —chrome
+ * Route group de China: la misma forma que `(repuestos)` —chrome
  * propio reducido, sin `Sidebar` ni `TopbarApp`— y **entra por clave, no por rol**.
  *
  * ⚠ El gate de `src/proxy.ts` se salta con un header de prefetch, así que la autorización de verdad

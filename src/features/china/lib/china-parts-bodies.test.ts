@@ -7,7 +7,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * C6 (docs/flujos-por-origen.md §9, §10.2, §10.3): **qué conserva y qué cambia cada objeto que C6
+ * C6: **qué conserva y qué cambia cada objeto que C6
  * redefine** (`supabase/migrations/20261004140000_china_parts.sql`). Es lo que garantiza que el
  * comportamiento de un proyecto de un VEHÍCULO USA no cambió: cada línea de código vigente
  * sobrevive entera y en orden salvo las que se QUITAN, y las que se AGREGAN son una lista literal.

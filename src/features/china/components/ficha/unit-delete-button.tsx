@@ -8,7 +8,7 @@ import { useConfirm } from '@/components/ui/use-confirm'
 import { deleteChinaUnit } from '../../actions/unit-actions'
 
 /**
- * Borrar una unidad que no se movió (docs/flujos-por-origen.md §2.5): se ofrece sólo con
+ * Borrar una unidad que no se movió: se ofrece sólo con
  * `china.unit.write` y sólo si el historial es el de su alta; si no, la unidad sigue su flujo hasta
  * una fase final. La base lo vuelve a exigir (`delete_china_unit`) y, si la rechaza, su motivo se
  * muestra. Borrarla le devuelve su lugar a la venta. Al borrar vuelve a la hoja.

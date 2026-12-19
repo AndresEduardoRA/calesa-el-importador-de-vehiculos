@@ -5,7 +5,7 @@ import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { EntityOutOfRule } from '@/lib/phase-out-of-rule'
 
 /**
- * Lo que le falta a la unidad para cumplir su fase ACTUAL (H3, docs/auditoria-coherencia.md), o `null`
+ * Lo que le falta a la unidad para cumplir su fase ACTUAL (H3), o `null`
  * si la cumple. Lo calcula la base (`china_unit_out_of_rule`) con el mismo evaluador que
  * `change_china_unit_state`, y sólo lo devuelve con `china.unit.read` (la de la unidad, su transporte y
  * sus documentos): sin ella, `null`.

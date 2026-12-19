@@ -8,7 +8,7 @@ import {
 } from './container-lock'
 
 /**
- * H9 (docs/auditoria-coherencia.md): lo que las pantallas de China anticipan de la marca de fase
+ * H9: lo que las pantallas de China anticipan de la marca de fase
  * «Se puede asignar contenedor». La regla la hace cumplir la base; acá se fija que la pantalla la
  * lee de la FILA DE LA FASE y que nombra lo mismo que el mensaje de `set_china_container_transport`.
  */

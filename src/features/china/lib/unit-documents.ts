@@ -1,5 +1,5 @@
 /**
- * Documentos de una unidad China (C5 de docs/flujos-por-origen.md §2.6, §6.3). **La regla vive en la
+ * Documentos de una unidad China (C5 de `docs/DECISIONES.md` › «Flujos por origen»). **La regla vive en la
  * base** (`change_china_unit_state` cuenta los archivos al entrar a una fase, con las mismas reglas que
  * `change_part_item_state` y `change_vehicle_state`); esto es su espejo para dibujar —qué pide la
  * próxima fase, cuánto falta, qué subir— y para validar un archivo antes de subirlo. Puro y sin React.
@@ -110,7 +110,7 @@ export function requirementsForNextPhases(
 export const CHINA_PREFIX = 'china/'
 
 /**
- * `china/{unidad}/{uuid}-{archivo}` (§2.6). El uuid hace único cada objeto: dos subidas del mismo
+ * `china/{unidad}/{uuid}-{archivo}`. El uuid hace único cada objeto: dos subidas del mismo
  * archivo no se pisan ni se comparten, así que revertir una no puede romper la otra. El segundo
  * segmento **tiene que** ser el id de la unidad: lo exige el CHECK de la tabla.
  */

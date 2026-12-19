@@ -8,7 +8,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * C3 de `docs/flujos-por-origen.md` (§2.2, §2.4, §12): lo que las pantallas le piden a la base,
+ * C3 de `docs/DECISIONES.md` › «Flujos por origen»: lo que las pantallas le piden a la base,
  * que son dos cosas ADITIVAS (migración `20261004100000_china_screens.sql`):
  *
  *  - **El cliente de una venta sin lead.** `create_china_units_from_quote` suma un cuarto

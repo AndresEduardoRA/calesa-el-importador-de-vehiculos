@@ -6,7 +6,7 @@ import { searchChinaUnits } from '../../actions/unit-search'
 import type { ChinaUnitPick, ChinaUnitSearchItem } from '../../types'
 
 /**
- * El selector de una unidad China para vincularla a un proyecto de repuestos (C6, §3.1): un botón
+ * El selector de una unidad China para vincularla a un proyecto de repuestos (C6): un botón
  * y las opciones en un drawer, como `VehicleCombobox`. Ofrece las que quien mira puede ver; una que
  * ya tiene proyecto se muestra, atenuada y con el motivo, y no se puede elegir (una unidad tiene un
  * solo proyecto: abrí el que existe).

@@ -11,7 +11,7 @@ const UUID_RE =
 const MAX_UNITS = 500
 
 /**
- * Anota cuántas unidades cubre una venta China (`set_china_quote_units`, §2.2). **Lo anota quien
+ * Anota cuántas unidades cubre una venta China (`set_china_quote_units`). **Lo anota quien
  * crea las unidades** (`china.unit.write`): no hace falta ser admin ni dueño. La base impide bajar
  * N por debajo de las unidades ya creadas y exige que la venta sea China, final, activa y sin
  * unidad de Oficina para más de 1; el motivo vuelve tal cual.

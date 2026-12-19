@@ -22,8 +22,7 @@ import type { QuoteChinaUnitsState } from '../../hooks/use-quote-china-units'
 import type { ChinaState, QuoteChinaAccess } from '../../types'
 
 /**
- * El bloque «Unidades China» del detalle de una cotización China final (docs/flujos-por-origen.md
- * §2.2, §2.7). **El wizard no cambia**: todo esto vive en el detalle, no en el cotizador.
+ * El bloque «Unidades China» del detalle de una cotización China final. **El wizard no cambia**: todo esto vive en el detalle, no en el cotizador.
  *
  *  · Con `china.unit.read`: «Unidades China: 2 de 3» y un enlace a cada una (que vuelve acá por
  *    `returnTo`).

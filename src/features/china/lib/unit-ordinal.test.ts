@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { declaredUnits, describeOrdinal, unitOrdinals } from './unit-ordinal'
 
 /**
- * «Unidad 2 de 3» (docs/flujos-por-origen.md §2.2): un cálculo por `(created_at, id)` y no una
+ * «Unidad 2 de 3»: un cálculo por `(created_at, id)` y no una
  * columna. Las unidades de una misma llamada comparten `created_at`, así que desempata el id.
  */
 

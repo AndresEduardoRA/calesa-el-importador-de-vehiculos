@@ -7,7 +7,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * C5 (docs/flujos-por-origen.md §9, §10.2, §10.3): **qué conserva y qué cambia cada objeto que C5
+ * C5: **qué conserva y qué cambia cada objeto que C5
  * redefine** (`supabase/migrations/20261004130000_china_documents.sql`).
  *
  *  1. **Las funciones de China que C1 y C2 definieron** (`add_china_unit_state_requirement`,
@@ -20,7 +20,7 @@ import {
  *     Lo que las inserciones HACEN lo miden las sondas de `china-documents.sql-parity.test.ts` y de
  *     `china-flow-config.sql-parity.test.ts`.
  *  2. **`storage_object_refcount` y las tres políticas de logística de `storage.objects` SÍ están
- *     en producción** (§10.3): se tocan sólo con inserciones. El refcount gana UNA línea y cada
+ *     en producción**: se tocan sólo con inserciones. El refcount gana UNA línea y cada
  *     política una condición, y nada de lo que decían se reescribe: quitando lo agregado queda,
  *     carácter por carácter, el cuerpo vigente de 20261002290000. Que logística siga haciendo lo
  *     mismo con un documento de USA lo mide `china-storage.sql-parity.test.ts`.

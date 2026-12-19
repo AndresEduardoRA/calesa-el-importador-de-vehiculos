@@ -52,7 +52,7 @@ interface UnitRow {
 /**
  * Los datos de la hoja de unidades: **una página de unidades** con su transporte embebido.
  *
- * Dos lecturas de seguimiento, las dos acotadas a lo que la página usa (CLAUDE.md, «Acotar una
+ * Dos lecturas de seguimiento, las dos acotadas a lo que la página usa (.claude/rules/datos.md, «Acotar una
  * query de seguimiento…»): las hermanas de las ventas de la página y cuántas unidades cubre cada
  * una (para el «Unidad 2 de 3»), y los nombres de las navieras y los puertos que muestra.
  *

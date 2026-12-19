@@ -31,8 +31,7 @@ const KNOWN_FIELD_KEYS: ReadonlySet<string> = new Set(
 )
 
 /**
- * La fase de la unidad y cómo moverla, **con lo que pide la próxima** a la vista (docs/flujos-por-origen.md
- * §2.7): al elegir una fase se listan sus requisitos con lo que ya está cargado (✓) y lo que falta
+ * La fase de la unidad y cómo moverla, **con lo que pide la próxima** a la vista: al elegir una fase se listan sus requisitos con lo que ya está cargado (✓) y lo que falta
  * (✗), y el botón «Mover» no se ofrece mientras falte algo que bloquea. Se levanta cargando el dato
  * en las tarjetas de abajo (VIN, transporte) o subiendo y aprobando el documento en «Documentos»: al
  * guardar, la página se vuelve a leer y el requisito pasa a ✓.

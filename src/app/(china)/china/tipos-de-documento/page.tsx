@@ -7,8 +7,7 @@ import { getDocumentTypeCatalog } from '@/features/china/queries/document-types'
 export const dynamic = 'force-dynamic'
 
 /**
- * «Tipos de documento»: el catálogo propio de las unidades China (docs/flujos-por-origen.md §2.6,
- * §2.7; decisión #6 de §14). Entra quien tiene `china.catalog.write` (el layout ya exigió
+ * «Tipos de documento»: el catálogo propio de las unidades China. Entra quien tiene `china.catalog.write` (el layout ya exigió
  * `china.unit.read`); quien no, ve un 404 como en cualquier ruta de la sección que no le toca.
  */
 export default async function TiposDeDocumentoPage() {

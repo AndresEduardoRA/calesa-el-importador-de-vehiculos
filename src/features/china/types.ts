@@ -212,8 +212,7 @@ export interface ContainerGroup {
    */
   lastUpdatedAt: string | null
   /**
-   * Cuántos repuestos EN CURSO viajan con las unidades que la hoja muestra de este contenedor (C6,
-   * §2.3, §5.4). `null` = quien mira no lee repuestos (`parts.project.read`): no se sabe, y la
+   * Cuántos repuestos EN CURSO viajan con las unidades que la hoja muestra de este contenedor (C6). `null` = quien mira no lee repuestos (`parts.project.read`): no se sabe, y la
    * hoja no dice «0». Ausente = una fuente que no lo trae.
    */
   partCount?: number | null

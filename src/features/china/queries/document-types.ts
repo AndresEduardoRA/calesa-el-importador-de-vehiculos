@@ -5,7 +5,7 @@ import { readWithRetry } from '@/lib/supabase/read-retry'
 import type { DocumentTypeCatalog } from '../types'
 
 /**
- * El catálogo propio de tipos de documento de China (C5, decisión #6 de §14) completo —activos y
+ * El catálogo propio de tipos de documento de China (C5) completo —activos y
  * desactivados—. La RLS deja leer con `china.unit.read`.
  *
  * `canWrite` agrega las referencias de cada valor (RPC con el gate de `china.catalog.write`): sirve

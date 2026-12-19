@@ -23,7 +23,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 import { UnitMoveCard } from './unit-move-card'
 
 /**
- * La ficha de una unidad (docs/flujos-por-origen.md §2.7, C3): «Avanzar» muestra lo que pide la
+ * La ficha de una unidad (C3): «Avanzar» muestra lo que pide la
  * próxima fase —lo cargado (✓) y lo que falta (✗)—, no deja mover mientras falte algo que bloquea y
  * muestra el motivo de la base tal cual si la rechaza. Cargar el dato levanta el requisito.
  */

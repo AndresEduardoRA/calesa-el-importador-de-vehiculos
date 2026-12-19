@@ -34,7 +34,7 @@ vi.mock('sonner', () => ({ toast }))
 import { ContainerCard } from './container-card'
 
 /**
- * Una tarjeta de la hoja de contenedores (docs/flujos-por-origen.md §2.3, C4): «Marcar llegó» mueve
+ * Una tarjeta de la hoja de contenedores (C4): «Marcar llegó» mueve
  * las que se dejan marcadas y dice por qué no las otras; «Editar transporte» manda sólo lo tocado y,
  * si alguien cambió el contenedor mientras tanto, vuelve a leer en vez de pisarlo.
  */

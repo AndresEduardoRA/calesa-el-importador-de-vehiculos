@@ -22,7 +22,7 @@ vi.mock('sonner', () => ({ toast }))
 import { UnitTransportCard } from './unit-transport-card'
 
 /**
- * H9 (docs/auditoria-coherencia.md): con la fase actual de la unidad en «Se puede asignar contenedor»
+ * H9: con la fase actual de la unidad en «Se puede asignar contenedor»
  * apagado, la base rechaza poner, cambiar o vaciar el contenedor. La ficha lo ANTICIPA: el campo
  * queda de sólo lectura con su valor actual y el aviso con el nombre de la fase, y —lo que
  * importa— el `FormData` que se envía lo lleva, porque `upsertChinaUnitTransport` convierte lo que
