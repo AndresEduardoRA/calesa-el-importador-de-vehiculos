@@ -3,12 +3,12 @@ import type { QuoteCardDefinition } from '@/features/share/quote-card-definition
 /**
  * v1 de la plantilla CHINA. Traducción literal, fila por fila y color por
  * color, de `china/components/quote/client-quote-result-image.tsx` —
- * docs/plantillas-cotizacion.md §7.1 y §3.3.
+ * `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta».
  *
  * Mismo `definition` que sembró la migración
  * `20260917190000_quote_card_template_versions.sql` (columna `definition` de
  * la fila `import_source = 'china'`). La reconciliación byte a byte de las
- * dos copias (vía `pnpm gen:card-seed` + test de frescura, §7.1) es trabajo
+ * dos copias (vía `pnpm gen:card-seed` + test de frescura) es trabajo
  * de una etapa posterior — no de ésta.
  */
 export const CHINA_CARD_TEMPLATE_V1: QuoteCardDefinition = {

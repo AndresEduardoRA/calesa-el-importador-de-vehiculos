@@ -8,7 +8,7 @@ import type { FlowTransportOfferInput } from '@/features/configuracion/lib/flow-
 import type { FlowSettingsActionResult } from './flow-settings-actions'
 
 /**
- * La oferta de transporte de un flujo (docs/flujos-por-origen.md §5.2): qué
+ * La oferta de transporte de un flujo: qué
  * puertos de origen, qué puertos de destino y qué navieras ofrecen sus selectores,
  * y con qué flujo comparte la oferta. Se edita desde `/configuracion/flujos` →
  * «Ajustes del flujo» → Transporte.

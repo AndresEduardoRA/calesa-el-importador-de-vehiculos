@@ -155,7 +155,7 @@ function computeSpreadPercent(
 }
 
 /**
- * Los 5 frenos "por datos" de la celda `valid` (punto 5 del documento) más
+ * Los 5 frenos "por datos" de la celda `valid` más
  * `ctx.live`. Orden: `live` primero (mismo criterio que `canEdit`, que
  * chequea `!ctx.live` antes que nada) → (5a) ya es final → (5e) autoría →
  * (5f) vínculo de vehículo → (5c) unidad ya vendida → (5b) venta hermana.
@@ -261,7 +261,7 @@ export interface QuoteCardVM {
     label: string
     /** Motivo del último REPORTE (`quotes.report_reason`), no de la
      * invalidación: pasar a `invalid` vía `set_quote_status` no persiste
-     * ningún motivo propio (inventario §4). El VM no fabrica texto de
+     * ningún motivo propio. El VM no fabrica texto de
      * relleno cuando es `null`. */
     reason: string | null
   }

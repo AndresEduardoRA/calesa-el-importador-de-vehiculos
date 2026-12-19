@@ -8,7 +8,7 @@ import {
 import { setDealerTitle } from './fixtures/dealer-catalog-drawer'
 
 /**
- * Una «USA → Chile» reabierta y pasada a otro tipo (docs/PLAN.md, «USA → Chile reabierta…»).
+ * Una «USA → Chile» reabierta y pasada a otro tipo (docs/PENDIENTES.md, «USA → Chile reabierta…»).
  *
  * USA → Chile es una exportación: guarda en 0 el valor tabla, el factor DP, GA/IVA/ICE y la póliza, y su total
  * (25.504 con los números de acá) no los lleva. Lo que no puede pasar es que, al reabrirla y pasarla a otro tipo,

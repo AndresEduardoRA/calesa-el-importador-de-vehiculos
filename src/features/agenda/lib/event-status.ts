@@ -21,7 +21,7 @@ export interface EventStatusTreatment {
  * consuman por igual los chips de Mes/Semana, los puntos de Mes en mobile,
  * el badge del drawer y la leyenda, sin que cada uno tenga su propia copia.
  *
- * `pending` (default) va sin color forzado — CLAUDE.md: "el estado por
+ * `pending` (default) va sin color forzado — .claude/rules/ui.md: "el estado por
  * defecto va sin color". `completed` es el único con color positivo (pine).
  * `cancelled` NO es rojo: una cancelación es una decisión normal, no un
  * error/alerta — va atenuado (mismos tokens que `pending`, con el texto más

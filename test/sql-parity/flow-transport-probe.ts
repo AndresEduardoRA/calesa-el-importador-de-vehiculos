@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de la oferta de transporte de un flujo (T1 de
- * docs/flujos-por-origen.md, migración 20261003160000): `flow_transport_ports`,
+ * `docs/DECISIONES.md` › «Flujos por origen», migración 20261003160000): `flow_transport_ports`,
  * `flow_transport_carriers`, `flow_transport_options`,
  * `flow_transport_carrier_candidates`, `set_flow_transport_offer` y el trigger
  * que impide encadenar la oferta compartida. Corre dentro de un

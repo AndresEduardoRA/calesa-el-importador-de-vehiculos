@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { trashBulkCandidatesProbe } from './catalog'
 
 /**
- * Candidatos de borrado por lotes (docs/papelera-vehiculos.md §9, etapa 8),
+ * Candidatos de borrado por lotes (etapa 8),
  * fijados contra el comportamiento real de `trash_bulk_candidates`.
  *
  * El caso que importa es el de la consigna: un vehículo que cumple TODOS los

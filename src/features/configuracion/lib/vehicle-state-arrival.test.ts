@@ -7,7 +7,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * B5 (docs/repuestos-y-flujos.md §8): `update_vehicle_state` está EN PRODUCCIÓN y
+ * B5: `update_vehicle_state` está EN PRODUCCIÓN y
  * B5 le suma UNA clave. Este test fija que **el resto del comportamiento no
  * cambió**: el cuerpo nuevo es el vigente (20261002220000, con PT409) más
  * INSERCIONES, y las únicas líneas agregadas son las de abajo. Si alguien toca

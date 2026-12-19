@@ -33,7 +33,7 @@ export const NO_STATE_ROLE_GRANTS: StateRoleGrants = {
  * inicial)? Es la regla de la base, línea por línea:
  *
  *  1. owner y admin siempre (exención por `get_my_role()`);
- *  1b. R2 (docs/flujos-por-origen.md §6.2): o quien tiene la clave
+ *  1b. R2: o quien tiene la clave
  *     `logistics.state.transition.any`, a quien no se le aplica ni la lista de
  *     la fase ni la de la transición (el grafo y los requisitos sí: este
  *     espejo sólo decide el gate de rol);
@@ -83,7 +83,7 @@ export function passesRoleGate(
  *    la perspectiva sólo puede esconder destinos, nunca mostrar uno que el
  *    servidor le rechazaría a quien está mirando.
  *
- * Hasta A7 (docs/repuestos-y-flujos.md §4.2) esto miraba sólo
+ * Hasta A7 esto miraba sólo
  * `vehicle_states.allowed_roles` del destino: ignoraba la lista de la
  * transición y la exención de owner/admin, y trataba `'{}'` como «cualquiera».
  * A un asesor le ofrecía destinos que el RPC le rechazaba, y a un admin le

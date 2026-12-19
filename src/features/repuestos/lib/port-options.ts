@@ -5,8 +5,7 @@ import {
 import type { SelectOption } from '../types'
 
 /**
- * Las opciones de un selector de puerto del drawer y de la hoja de un repuesto
- * (docs/flujos-por-origen.md §5.2): lo que ofrece el flujo de Repuestos más lo que
+ * Las opciones de un selector de puerto del drawer y de la hoja de un repuesto: lo que ofrece el flujo de Repuestos más lo que
  * algún repuesto ya tiene guardado y salió de la oferta (se sacó de la lista, o el
  * puerto se deshabilitó), con su nombre (`names` los tiene a todos).
  *

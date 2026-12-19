@@ -26,13 +26,12 @@ export interface NearestPortResult {
 
 /**
  * El puerto disponible más cercano a un punto, en TODA la base — no acotado
- * al país activo (decisión 3 del plan): la pregunta que contesta ("¿qué
+ * al país activo: la pregunta que contesta ("¿qué
  * puerto le queda más cerca a esta subasta?") no sabe de pestañas.
  *
  * `is_available === false` queda afuera del cálculo a propósito —
  * recomendar un puerto que no se puede usar es peor que no recomendar
- * ninguno (especificación §3; el mockup no cumple esta regla, acá sí manda
- * la especificación). El guard de coordenadas finitas es defensivo: hoy
+ * ninguno. El guard de coordenadas finitas es defensivo: hoy
  * `latitude`/`longitude` son NOT NULL con CHECK de rango, así que el estado
  * "puerto sin coordenadas" no puede existir, pero cubre igual un `0,0`.
  */

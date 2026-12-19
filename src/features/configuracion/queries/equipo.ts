@@ -25,7 +25,7 @@ export interface AssignableRole {
   color: string | null
   isSystem: boolean
   sortOrder: number
-  /** `permisos(rol) ⊆ permisos(yo)` — §4.5, calculada en SQL. */
+  /** `permisos(rol) ⊆ permisos(yo)`, calculada en SQL. */
   isDominated: boolean
 }
 
@@ -37,7 +37,7 @@ export type EquipoData = {
   /** `profiles.id` → los `roles.id` que tiene asignados (base + aditivos). */
   assignments: Record<string, string[]>
   /**
-   * Cuántas personas pueden administrar permisos hoy (§9.1). Con 1 o 0, las
+   * Cuántas personas pueden administrar permisos hoy. Con 1 o 0, las
    * operaciones de esta pantalla que se lo quiten a la última pueden abortar
    * la transacción entera: se avisa antes de intentarlo.
    */
@@ -88,7 +88,7 @@ export async function getEquipoData(): Promise<EquipoData> {
       .select('user_id, role_id')
       .returns<{ user_id: string; role_id: string }[]>(),
     supabase.rpc('rbac_permission_admin_count'),
-    // La dominancia (§4.5), calculada en SQL para todo el catálogo de una sola
+    // La dominancia, calculada en SQL para todo el catálogo de una sola
     // vez. Es la misma regla que aplican `rbac_grant_role` /
     // `rbac_revoke_role`, así que la interfaz ofrece exactamente lo que el
     // servidor va a aceptar en vez de dejar que falle.

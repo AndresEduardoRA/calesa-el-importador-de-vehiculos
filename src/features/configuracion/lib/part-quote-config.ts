@@ -1,6 +1,5 @@
 /**
- * La configuración del cotizador de repuestos (B9, docs/repuestos-y-flujos.md
- * §9.1): el modelo que comparten la query, las actions y la sección de
+ * La configuración del cotizador de repuestos (B9): el modelo que comparten la query, las actions y la sección de
  * `/configuracion/cotizacion`. Puro: sin I/O ni React.
  *
  * Qué se valida acá y qué no. La base manda (CHECK, EXCLUDE, el trigger del solape):

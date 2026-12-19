@@ -48,7 +48,7 @@ export function useOfficeQuote({
   settings: AppSettings
   /**
    * Id que se persiste; `null` = cotización anterior al versionado. Oficina no
-   * recibe `formula` porque no tiene ningún parámetro versionable (§9): su
+   * recibe `formula` porque no tiene ningún parámetro versionable: su
    * versión existe para que el modelo sea simétrico y para poder auditarla.
    */
   formulaVersionId: string | null
@@ -136,8 +136,8 @@ export function useOfficeQuote({
     useState<OfficeVehicleCard | null>(null)
   // El vinculado que llegó por `?office_vehicle_id=` (un enlace viejo) y no
   // se pudo leer: la RLS esconde la fila, o sea, está en la papelera
-  // (docs/papelera-vehiculos.md §1.4 punto 4). Una cotización de Oficina ya
-  // guardada no llega acá: viaja a la papelera con su unidad (§2.1). Es un
+  // (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»). Una cotización de Oficina ya
+  // guardada no llega acá: viaja a la papelera con su unidad. Es un
   // estado aparte de "cargando" para no rotular antes de que responda.
   const [linkedVehicleHidden, setLinkedVehicleHidden] = useState(false)
 

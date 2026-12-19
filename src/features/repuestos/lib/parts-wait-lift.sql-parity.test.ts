@@ -7,10 +7,9 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * H10 de `docs/auditoria-coherencia.md` (migración `20261005180000`): una espera que se apaga desde el
+ * H10 de `docs/DECISIONES.md` › «Flujos por origen» (migración `20261005180000`): una espera que se apaga desde el
  * otro flujo. Cerrar el proyecto de repuestos de un vehículo o de una unidad en curso, o pasar a stock el
- * repuesto que le faltaba, hace que su espera «no aplique» y la destraba. Eso es diseño
- * (`docs/flujos-por-origen.md` §3.3 y §3.4) y **no cambia**; lo que cambia es que ahora queda dicho:
+ * repuesto que le faltaba, hace que su espera «no aplique» y la destraba. Eso es diseño y **no cambia**; lo que cambia es que ahora queda dicho:
  *
  *   · en la bitácora de la entidad (quién, qué causa, y cuántos repuestos quedaron sin llegar),
  *   · en la confirmación de Repuestos (la vista previa calcula lo mismo, antes de actuar), y

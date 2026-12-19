@@ -1,5 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de los contenedores de China (C4, docs/flujos-por-origen.md §2.3, §12):
+ * Sonda de COMPORTAMIENTO de los contenedores de China (C4):
  * `china_container_groups` y `set_china_container_transport`, más el «Marcar llegó» sobre
  * `change_china_units_state`. Corre dentro de un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`
  * y al snapshot llegan SQLSTATE, mensajes, nombres y conteos (nunca uuids ni marcas de tiempo),

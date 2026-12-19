@@ -19,7 +19,7 @@ export interface GetChatMessagesOptions {
  * la paginación; el corte por timestamp no tiene ese problema.
  *
  * Las tres consultas de seguimiento (`events`, `tasks`, `profiles`) están
- * acotadas a los ids de ESTA página — la regla de CLAUDE.md de "acotar una
+ * acotadas a los ids de ESTA página — la regla de .claude/rules/datos.md de "acotar una
  * query de seguimiento a los ids de una página ya paginada", mismo idioma
  * que `logistica/queries/logistics-vehicles-list.ts` con sus ids de página.
  */
@@ -53,7 +53,7 @@ export async function getChatMessages(
  * `hydrateChatMessages` (mismo helper que `getChatMessages`) en vez de
  * reimplementar la resolución de fichas. `.eq('conversation_id', …)` ya
  * acota a UNA conversación, así que `.limit(MAX_AGENDA_ITEMS)` es un tope
- * defensivo, no la paginación por ids que prohíbe CLAUDE.md.
+ * defensivo, no la paginación por ids que prohíbe .claude/rules/datos.md.
  *
  * Descarta las entradas donde ni `.event` ni `.task` resolvieron: eso pasa
  * cuando `can_access_event`/`can_access_task` ya no habilita a quien mira

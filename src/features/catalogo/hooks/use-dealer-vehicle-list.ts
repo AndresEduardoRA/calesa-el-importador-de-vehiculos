@@ -46,11 +46,11 @@ export interface DealerVehicleList {
 /**
  * La lista de fichas dealer con cursor, «Cargar más» y el tope de dibujo: la lógica
  * que comparten la pestaña Dealer de `/vehiculos` y el drawer de elegir del cotizador
- * (una sola forma de leer, una sola de paginar: docs/catalogo-dealer.md §8).
+ * (una sola forma de leer, una sola de paginar).
  *
  * **Un solo pedido por página**, con la RPC `search_dealer_vehicles`. Una lectura de
  * cliente no la alcanza ninguna revalidación: tras mutar, `refresh()` vuelve a pedir
- * (el caso (a)/(d) de `CLAUDE.md`). Un error no se toma por «no hay fichas».
+ * (el caso (a)/(d) de `.claude/rules/datos.md`). Un error no se toma por «no hay fichas».
  *
  * Con 1–2 letras no consulta (`mode === 'too-short'`). `enabled: false` tampoco
  * (el drawer cerrado no pide nada).

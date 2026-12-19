@@ -27,7 +27,7 @@ import { ContainerCard } from './container-card'
 /**
  * «Marcar llegó» de `/repuestos/contenedores`: el selector «Pasan a la fase» ofrece sólo las fases
  * a las que el grafo del flujo deja ir desde las fases de los repuestos MARCADOS (la unión), sólo
- * activas, y se recalcula al marcar o desmarcar (docs/auditoria-coherencia.md, §1.b). Si ninguna es
+ * activas, y se recalcula al marcar o desmarcar. Si ninguna es
  * alcanzable lo dice y «Confirmar llegada» queda deshabilitado.
  */
 

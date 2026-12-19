@@ -16,13 +16,13 @@ export interface UnitPartsCardProps {
 }
 
 /**
- * La tarjeta «Repuestos» de la ficha de una unidad China (C6, docs/flujos-por-origen.md §3.1, §12):
+ * La tarjeta «Repuestos» de la ficha de una unidad China (C6):
  * gemela de la de la ficha de un vehículo (`VehiclePartsCardBody`), con su propio `card` y título
  * porque la ficha de China no envuelve sus bloques en un acordeón. La página sólo la monta con
  * `parts.project.read`.
  *
  * Sin proyecto, con `parts.project.write` ofrece «Crear proyecto de repuestos» con la unidad ya
- * elegida; con proyecto, su estado **derivado** (§6.8), la llegada de la unidad y nada de costos.
+ * elegida; con proyecto, su estado **derivado**, la llegada de la unidad y nada de costos.
  * Enlaza al proyecto con `returnTo` a esta misma ficha.
  */
 export function UnitPartsCard({ data, unit }: UnitPartsCardProps) {

@@ -73,7 +73,7 @@ interface ChatConversationMemberRow {
  * vista previa de `resolveChatEventVisibility` mentiría (mostraría el texto
  * de "todo el equipo" con un roster que en realidad es un miembro menos que
  * el que usa la RPC). Encontrado corriendo la verificación de este mismo
- * prompt, no leyendo el código — ver ESTADO.md.
+ * prompt, no leyendo el código.
  */
 export async function getChatConversationMembers(
   conversationId: string,

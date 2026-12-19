@@ -12,7 +12,7 @@ import {
 import { TRASH_READERS } from '../../../../test/sql-parity/trash-readers'
 
 /**
- * C6 de `docs/flujos-por-origen.md` (§2.3, §3.1–§3.6, §5.4, §10.5, §12): China y Repuestos. Una
+ * C6 de `docs/DECISIONES.md` › «Flujos por origen»: China y Repuestos. Una
  * migración, `20261004140000_china_parts.sql`, que conecta los dos flujos:
  *
  *  · `part_projects.china_unit_id` (FK RESTRICT, única, excluyente con el vehículo USA);
@@ -853,7 +853,7 @@ describe('la configuración de las esperas entre Repuestos y China (§3.2)', () 
       { kind: 'wait', china: false, usa: true, blocking: false },
     ])
     expect(facts['signatures']['add_part_state_wait']).toBe(1)
-    // El trío de §3.2 tiene la MISMA firma (flow-config-twins): C6 no la cambió.
+    // El trío de RPC gemelas tiene la MISMA firma (flow-config-twins): C6 no la cambió.
     const args =
       'p_state_id uuid, p_wait_state_id uuid, p_is_blocking boolean, p_notes text'
     expect(sqlFunction('add_part_state_wait').args).toBe(args)

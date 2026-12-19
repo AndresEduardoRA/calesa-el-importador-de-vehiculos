@@ -13,7 +13,7 @@ import {
 import type { StateTransitionOutcome } from '../../../../test/sql-parity/state-transition-matrix-probe'
 
 /**
- * A7 de `docs/repuestos-y-flujos.md` (§4.2, §12): roles adicionales en el
+ * A7 de `docs/DECISIONES.md` › «Repuestos»: roles adicionales en el
  * flujo de vehículos, la parte de base. Dos redes en una:
  *
  * - LO QUE NO CAMBIA. Con las tablas puente vacías —producción, sin

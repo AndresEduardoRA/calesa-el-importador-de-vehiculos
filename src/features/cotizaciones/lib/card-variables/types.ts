@@ -1,6 +1,5 @@
 /**
- * Metadato de una variable de presentación, para el selector del editor
- * (docs/plantillas-cotizacion.md §4.2). El editor de plantillas (etapa 6) no
+ * Metadato de una variable de presentación, para el selector del editor. El editor de plantillas (etapa 6) no
  * ofrece un campo de texto libre para el nombre de una variable: es un
  * combobox poblado con este catálogo.
  */

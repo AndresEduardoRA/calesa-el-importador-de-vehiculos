@@ -68,7 +68,7 @@ import { MarginCard } from './margin-card'
 
 /**
  * Cuerpo del detalle logístico de un vehículo, opción `1a` del rediseño de
- * `docs/rediseno/detalle-vehiculo.md` — **este commit cubre escritorio
+ * `docs/DECISIONES.md` › «Interfaz» — **este commit cubre escritorio
  * (`≥lg`): identidad (sin cambios), riel de 3 fases, tarjeta de decisión con
  * su paso guiado, y los cuatro cajones.** La hoja inferior de teléfono es un
  * commit posterior.

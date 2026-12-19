@@ -6,7 +6,7 @@ import type { FollowUpStatus, Task } from '@/types/database'
  * estado 100% derivado en el cliente contra un reloj vivo (ver
  * `resolveTaskVisualStatus`/`@/features/agenda/hooks/use-now`): una tarea
  * pendiente cuyo `due_at` ya pasó. Es el único estado realmente de alerta de
- * esta feature — CLAUDE.md: rojo = negativo o alerta, y "vencida y sin
+ * esta feature — .claude/rules/ui.md: rojo = negativo o alerta, y "vencida y sin
  * hacer" es exactamente eso, a diferencia de `cancelled` (una cancelación es
  * una decisión normal, nunca rojo — ver `event-status.ts`).
  */

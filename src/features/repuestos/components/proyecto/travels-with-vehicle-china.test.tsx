@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TravelsWithVehicle } from './travels-with-vehicle'
 
 /**
- * C6 (docs/flujos-por-origen.md §5.4): «Viaja con el vehículo» también con una unidad China.
+ * C6: «Viaja con el vehículo» también con una unidad China.
  * Hermano de `travels-with-vehicle.test.tsx`, que no se toca.
  */
 

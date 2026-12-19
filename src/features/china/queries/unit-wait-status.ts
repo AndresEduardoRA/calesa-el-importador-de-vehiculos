@@ -5,7 +5,7 @@ import { readWithRetry } from '@/lib/supabase/read-retry'
 import { buildWaitEntries, type WaitEntry } from '@/lib/entity-waits'
 
 /**
- * Las esperas de la unidad a sus repuestos para el panel de la ficha (H10, docs/auditoria-coherencia.md):
+ * Las esperas de la unidad a sus repuestos para el panel de la ficha (H10):
  * gemela de `getVehicleWaitEntries()`. Por cada fase activa que espera a Repuestos y la unidad todavía no
  * pisó, si frena, si se cumple, si sólo avisa o si NO APLICA y por qué (proyecto cerrado, repuestos a
  * stock…); y las esperas bloqueantes de una fase que ya pisó o pasó y hoy tienen repuestos pendientes. Lo

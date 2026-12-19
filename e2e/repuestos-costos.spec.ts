@@ -12,7 +12,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B7 (`docs/repuestos-y-flujos.md` §6.5, §12, §14 #2 y #9): las
+ * Verificación en vivo de B7: las
  * compras y los pagos del cliente. Los tres casos del criterio de terminado:
  *
  *  1. **Como owner, registrar una compra en USD y otra en BOB y ver DOS márgenes**,

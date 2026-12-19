@@ -5,7 +5,7 @@ import { describeOrdinal } from '../../lib/unit-ordinal'
 import type { UnitOrdinal } from '../../types'
 
 /**
- * La cabecera de la ficha de una unidad (docs/flujos-por-origen.md §2.7): el modelo (con enlace al
+ * La cabecera de la ficha de una unidad: el modelo (con enlace al
  * catálogo de modelos China si todavía existe), «Unidad 2 de 3» de su venta, el cliente, el VIN y la
  * cotización de la que nació. Presentacional, sin estado.
  *

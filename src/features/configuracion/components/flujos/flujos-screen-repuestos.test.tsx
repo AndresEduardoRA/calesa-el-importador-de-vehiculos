@@ -16,7 +16,7 @@ import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
  * La pestaña **Repuestos** de `FlujosScreen` (B2b de
- * docs/repuestos-y-flujos.md §1.3, §4.3): qué secciones del inspector existen,
+ * `docs/DECISIONES.md` › «Repuestos»): qué secciones del inspector existen,
  * cuáles no, el diálogo de borrar con lo que se va en cascada, y la regla de
  * roles sólo por fase. Los tests de la pestaña de vehículos
  * (`flujos-screen.test.tsx`, `flow-inspector.test.tsx`) no cambian.

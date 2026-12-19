@@ -21,7 +21,7 @@
  *                        No leen datos de negocio.
  *   oraculo-booleano   — contesta sí o no sobre un id («¿puedo ver este lead?», «¿soy miembro de este chat?»). Las usan las
  *                        políticas RLS como INVOKER. Un bloqueado que conozca un id sólo aprende que existe y si estaba a su
- *                        alcance antes del bloqueo. Pendiente de decisión: docs/PLAN.md.
+ *                        alcance antes del bloqueo. Pendiente de decisión: docs/PENDIENTES.md.
  *
  * Las de LECTURA que devuelven datos de negocio NO entran acá: llevan la guarda de `20261105150000_bloqueo_api_lecturas.sql`
  * (`BLOQUEO_READ_RPCS` en `bloqueo-api-probe.ts`) y la sonda mide que un bloqueado reciba NULL, `false` o cero filas.

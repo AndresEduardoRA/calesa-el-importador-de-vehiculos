@@ -7,7 +7,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * B4a de `docs/repuestos-y-flujos.md` §12: lo que dejó B3a. Un proyecto de
+ * B4a de `docs/DECISIONES.md` › «Repuestos»: lo que dejó B3a. Un proyecto de
  * repuestos sólo vincula un lead que **quien escribe puede ver**, y la base no
  * confirma si el uuid existe. Cada caso sale de la sonda de comportamiento
  * (`test/sql-parity/part-lead-link-probe.ts`: un asesor con un rol aditivo que

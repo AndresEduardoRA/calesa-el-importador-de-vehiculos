@@ -18,7 +18,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de C3 (`docs/flujos-por-origen.md` §2.2, §2.4, §2.7, §12): las pantallas de
+ * Verificación en vivo de C3: las pantallas de
  * China. Cada bloque es un punto del «terminado» de C3:
  *
  *  - OWNER: fija «Esta venta cubre 3 unidades» en una cotización final, crea las unidades (de a 2 y

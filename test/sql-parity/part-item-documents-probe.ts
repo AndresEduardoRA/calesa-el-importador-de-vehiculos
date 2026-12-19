@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de los documentos de repuestos (B6 de
- * docs/repuestos-y-flujos.md §2.2, §5.1, §6.4, §12). Hermana de
+ * `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `part-vehicle-arrival-probe.ts` (B5): corre dentro de un `BEGIN … ROLLBACK`
  * desde `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes,
  * nombres y cuentas (fixtures de nombre fijo, nunca uuids ni `now()`), así que

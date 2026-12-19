@@ -10,7 +10,7 @@ import {
 } from './catalog'
 
 /**
- * 20261008210000 (docs/papelera-vehiculos.md §6.5; docs/DECISIONES.md, 2026-10-09): la auditoría de la
+ * 20261008210000 (docs/DECISIONES.md, 2026-10-09): la auditoría de la
  * purga (`vehicle_purged`) cuenta también las notas del bloc (`vehicle_notes`, todas: vivas y borradas)
  * y la chapería (`vehicle_bodywork`) de cada vehículo USA. La serie «chapería, llegadas y vencimientos»
  * agregó esas dos hijas de `vehicles`; se borraban bien por CASCADE pero el rastro de lo destruido no

@@ -31,7 +31,7 @@ const CONFLICT_RPCS = [
   'update_part_state',
   'reorder_part_states',
   'change_part_item_state',
-  // La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md §3.3): el token es quotes.updated_at.
+  // La pareja 20/40 de Compra dealer USA: el token es quotes.updated_at.
   'update_dealer_quote_pair',
 ] as const
 

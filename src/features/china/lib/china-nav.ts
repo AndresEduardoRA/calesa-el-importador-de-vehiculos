@@ -23,8 +23,7 @@ export interface ChinaNavGroup {
 }
 
 /**
- * La navegación de `(china)`: «Trabajo» y «Configuración», como `PARTS_NAV` (docs/flujos-por-origen.md
- * §2.7): «Unidades» (la hoja) y «Contenedores» (C4), y en «Configuración» «Tipos de documento» (C5, el
+ * La navegación de `(china)`: «Trabajo» y «Configuración», como `PARTS_NAV`: «Unidades» (la hoja) y «Contenedores» (C4), y en «Configuración» «Tipos de documento» (C5, el
  * catálogo propio, con `china.catalog.write`) y «Flujo de fases». «Flujo de fases» lleva a la pestaña China de `/configuracion/flujos` y sólo
  * lo ve quien tiene `flows.china.write`: es el enlace por el que llega alguien cuyo rol aditivo no ve
  * el hub de Configuración. No es una ruta de esta sección, así que **no se enciende nunca**

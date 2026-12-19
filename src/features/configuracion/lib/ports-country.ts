@@ -1,6 +1,6 @@
 import type { Port } from '@/types/database'
 
-/** Sentinel de agrupación para `ports.country === null` (§9.7 del plan). */
+/** Sentinel de agrupación para `ports.country === null`. */
 export const NO_COUNTRY_LABEL = 'Sin país'
 
 /** Lo mínimo de un puerto para agruparlo: el modal de la oferta de transporte
@@ -94,8 +94,8 @@ export function ensureActiveGroup(
 /**
  * El país con el que arranca la pantalla cuando nada más lo pidió todavía
  * (sin `?pais=`, sin cookie personal, sin `app_settings` — esas tres capas
- * son del prompt siguiente). Primer país con puertos en orden alfabético,
- * `NO_COUNTRY_LABEL` sólo si es el único grupo que hay (§3.c del plan).
+ * se resuelven antes). Primer país con puertos en orden alfabético,
+ * `NO_COUNTRY_LABEL` sólo si es el único grupo que hay.
  */
 export function defaultActiveCountry(
   groups: readonly CountryGroup[],

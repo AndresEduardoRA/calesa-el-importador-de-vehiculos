@@ -167,7 +167,7 @@ export async function setCategoriaActive(
 }
 
 /**
- * «Se usa como» (§3.3): marca o desmarca qué selector se alimenta de esta
+ * «Se usa como»: marca o desmarca qué selector se alimenta de esta
  * categoría. `purposeKey: null` desmarca y libera el propósito para que otra
  * categoría lo tome. El `UNIQUE` de `contact_categories_purpose_key_chk`
  * rechaza con `23505` si otra categoría —activa o jubilada, ver

@@ -54,9 +54,9 @@ import type {
  * vive en `DealerQuote`. Calco de `use-office-quote.ts`, sin vehículo de
  * inventario, sin invoice y sin `kind`: es siempre preventa. Sí puede vincular
  * una ficha del catálogo dealer (`selectDealerVehicle` / `unlinkDealerVehicle`):
- * elegirla pisa título y «Precio del dealer» (docs/catalogo-dealer.md §4).
+ * elegirla pisa título y «Precio del dealer».
  *
- * Tres modos, que salen de `editQuoteId` y del prefill (docs/dealer-pareja.md §3):
+ * Tres modos, que salen de `editQuoteId` y del prefill:
  * - **pareja nueva** (sin `editQuoteId`): las dos versiones, 20 y 40 pies, a la vez;
  *   se guardan con un solo insert (`saveDealerQuotePair`);
  * - **pareja existente** (`prefill.pair`): las mismas dos versiones, que se guardan
@@ -169,7 +169,7 @@ export function useDealerQuote({
     (u: Partial<DealerState>) =>
       setState((prev) => {
         // Editar a mano cualquiera de las dos celdas de transporte borra el
-        // destino (§4): sólo se muestra mientras los montos son los de esa fila.
+        // destino: sólo se muestra mientras los montos son los de esa fila.
         // Elegir un destino manda `destination` en el mismo cambio y lo conserva.
         const touchesTransport =
           u.transport_20 !== undefined || u.transport_40 !== undefined
@@ -209,7 +209,7 @@ export function useDealerQuote({
   )
 
   /** Elegir una pill de tipo de vehículo (`dealerVehicleTypeChange`): el tipo
-   * decide el export híbrido, que es UNO para la pareja (§5) —Híbrido / Eléctrico,
+   * decide el export híbrido, que es UNO para la pareja —Híbrido / Eléctrico,
    * cada celda con el valor de su contenedor; cualquier otro, las dos versiones
    * sin export—, además de la documentación y el factor DP. */
   const typeChangeContext = useMemo(
@@ -224,7 +224,7 @@ export function useDealerQuote({
     [depreciation, defaults.documentation, containerDefaults],
   )
 
-  // El tipo que la ficha propone al editar una guardada (el aviso de §4.2). Se
+  // El tipo que la ficha propone al editar una guardada (alimenta el aviso). Se
   // apaga al elegir una pill —a mano ya se decidió—, al aplicarlo y al soltar la ficha.
   const [typeOffer, setTypeOffer] = useState<VehicleType | null>(null)
 
@@ -452,8 +452,7 @@ export function useDealerQuote({
 
   /**
    * Refresca la ficha del botón tras editarla desde el ✎, sin tocar `state`: el
-   * título y el precio de la cotización son independientes de los de la ficha
-   * (§4.6). No hace nada si el id editado no es el vinculado (p. ej. se acaba de
+   * título y el precio de la cotización son independientes de los de la ficha. No hace nada si el id editado no es el vinculado (p. ej. se acaba de
    * crear otra).
    */
   const refreshSelectedVehicle = useCallback(
@@ -543,7 +542,7 @@ export function useDealerQuote({
 
   /** «Recargar» tras un conflicto: vuelve a leer la pareja y el cotizador se
    * remonta con ella (su `key` lleva el `updated_at`). Es el camino de error
-   * que NO revalidó (caso (b) de CLAUDE.md: el éxito revalida y no refresca). */
+   * que NO revalidó (caso (b) de .claude/rules/datos.md: el éxito revalida y no refresca). */
   function reload() {
     router.refresh()
   }

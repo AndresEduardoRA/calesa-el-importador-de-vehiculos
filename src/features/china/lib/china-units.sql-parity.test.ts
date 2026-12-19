@@ -14,7 +14,7 @@ import {
 import { CHINA_FLOW_FIELDS } from '@/features/configuracion/lib/flow-fields'
 
 /**
- * C2 de `docs/flujos-por-origen.md` (§2.1–§2.5, §3.4, §6.3, §12): las unidades China. Fija contra
+ * C2 de `docs/DECISIONES.md` › «Flujos por origen»: las unidades China. Fija contra
  * el catálogo congelado y contra la sonda `china-units-probe.ts` (que ejercita las RPC reales con
  * los actores reales) cada punto del criterio de «terminado» de C2:
  *
@@ -118,7 +118,7 @@ describe('qué se escribe y cómo', () => {
         command: 'SELECT',
         permissive: 'PERMISSIVE',
       },
-      // C6 (§3.6): la aditiva de lectura para quien tiene parts.project.read y un proyecto que la vincula.
+      // C6: la aditiva de lectura para quien tiene parts.project.read y un proyecto que la vincula.
       {
         name: 'china_units: leer desde repuestos',
         command: 'SELECT',
@@ -139,7 +139,7 @@ describe('qué se escribe y cómo', () => {
       'china_unit_transport: editar',
       'china_unit_transport: insertar',
       'china_unit_transport: leer',
-      // C6 (§3.6): la aditiva de lectura desde repuestos.
+      // C6: la aditiva de lectura desde repuestos.
       'china_unit_transport: leer desde repuestos',
     ])
     for (const name of [
@@ -161,7 +161,7 @@ describe('qué se escribe y cómo', () => {
         command: 'SELECT',
         permissive: 'PERMISSIVE',
       },
-      // C6 (§3.6): la aditiva de lectura desde repuestos. Sigue sin haber ninguna de escritura.
+      // C6: la aditiva de lectura desde repuestos. Sigue sin haber ninguna de escritura.
       {
         name: 'china_unit_state_history: leer desde repuestos',
         command: 'SELECT',

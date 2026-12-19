@@ -6,7 +6,7 @@ import type { Supabase } from './item-documents'
 /**
  * El contenedor del vehículo (o de la unidad China) al que viajaría un repuesto del proyecto, o
  * `null` si no tiene ninguno o el proyecto no tiene vehículo del sistema (externo, venta suelta).
- * Alimenta el aviso del interruptor «Viaja con el vehículo» (H9, docs/auditoria-coherencia.md): con
+ * Alimenta el aviso del interruptor «Viaja con el vehículo» (H9): con
  * la marca de la fase apagada, pasarlo a `vehicle` cambia el contenedor que el repuesto ve si el
  * suyo difiere de éste. El rechazo lo decide la base; esto sólo deja decirlo antes de intentar.
  *

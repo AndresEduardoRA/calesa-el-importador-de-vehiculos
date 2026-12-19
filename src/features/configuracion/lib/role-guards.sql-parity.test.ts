@@ -5,7 +5,7 @@ import { PROTECTED_PERMISSION_KEYS } from './role-guards'
 
 /**
  * `PROTECTED_PERMISSION_KEYS` espeja el arreglo `v_protected_keys` del guardián
- * de claves protegidas (docs/flujos-por-origen.md §6.4, «El guardián, espejado»):
+ * de claves protegidas («El guardián, espejado»):
  * la pantalla deshabilita el interruptor de la última clave protegida en vez de
  * dejar que la base la rechace con `23514`. Si una migración suma o saca una
  * clave de ese arreglo y la constante no se entera, el interruptor deja de

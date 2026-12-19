@@ -11,7 +11,7 @@ import type { FlowRequirementRow } from './flow-model'
 
 /**
  * Las filas del flujo China con la forma de las de vehículos (C1,
- * docs/flujos-por-origen.md §1.1: «un motor, tres catálogos de fases»). Gemelo de
+ * `docs/DECISIONES.md` › «Flujos por origen»: «un motor, tres catálogos de fases»). Gemelo de
  * `part-flow-data.ts`: `buildFlowModel`, el camino, la lista y el inspector consumen
  * `VehicleState` y compañía, y las filas de China se **adaptan** acá, una sola vez.
  *
@@ -22,7 +22,7 @@ import type { FlowRequirementRow } from './flow-model'
  *    China encendida. **`counts_as_parts_arrival` pasa tal cual**
  *    (C6): es la fase de llegada de China, la que «Conexiones» deja elegir y la que mira
  *    «Llegó el vehículo» de los proyectos de repuestos vinculados a una unidad.
- *  · `allowed_roles` de una transición va `null`: «sin lista propia, manda la fase» (§6.3).
+ *  · `allowed_roles` de una transición va `null`: «sin lista propia, manda la fase».
  *  · Un requisito de China trae las columnas de documento desde C5 (`document_type_id`, cantidad
  *    y formatos): se pasan tal cual. Las filas de dato y de espera las traen en su valor neutro.
  *
@@ -93,7 +93,7 @@ export function chinaRequirementAsFlowRequirement(
   }
 }
 
-/** Un tipo de documento de China con la forma de `document_types` (C5, decisión #6 de §14). */
+/** Un tipo de documento de China con la forma de `document_types` (C5). */
 export function chinaDocumentTypeAsDocumentType(
   d: ChinaDocumentType,
 ): DocumentType {

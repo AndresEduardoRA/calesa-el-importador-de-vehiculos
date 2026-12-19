@@ -1,6 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de `trash_bulk_candidates` (docs/papelera-vehiculos.md
- * §9, etapa 8). Hermana de `trash-probe.ts`/`trash-children-probe.ts`/
+ * Sonda de COMPORTAMIENTO de `trash_bulk_candidates` (etapa 8). Hermana de `trash-probe.ts`/`trash-children-probe.ts`/
  * `trash-purge-probe.ts`: corre dentro de un `BEGIN … ROLLBACK` contra la base
  * local desde `pnpm gen:sql-snapshot`, y al snapshot sólo llegan booleanos y
  * conteos.
@@ -19,10 +18,10 @@
  *     criterio numerado (U1..U8, C1..C6, O1..O6), una variante que sólo
  *     rompe ESE criterio. Se mide: el baseline aparece, cada variante no.
  *   nullAuction        U1 con auction_end_at NULL en vez de vieja: el caso
- *     concreto de "se le olvidó cargar la fecha" (§9.1).
+ *     concreto de "se le olvidó cargar la fecha".
  *   recentlyRestored   Un candidato que ya se mandó a la papelera y se
- *     restauró hace un momento: no se vuelve a proponer (regla general de
- *     §9, ventana de 90 días).
+ *     restauró hace un momento: no se vuelve a proponer (regla general,
+ *     ventana de 90 días).
  *   truncation         205 candidatos de Oficina de verdad: total_matched >
  *     200, truncated = true, y la lista que vuelve tiene exactamente 200.
  *   concurrentTrash     Se arma una lista de 3 candidatos; ANTES de confirmar
@@ -30,7 +29,7 @@
  *     cuenta. Confirmar el lote de todas formas no revienta: lo excluye en
  *     silencio (mismo comportamiento que trash_vehicles kind=bulk) y el lote
  *     queda con los otros dos.
- *   roleRejected        Un asesor no puede pedir candidatos (§10).
+ *   roleRejected        Un asesor no puede pedir candidatos.
  *   emptyOnFreshSeed    Sin fabricar nada: los tres orígenes devuelven una
  *     lista vacía contra el seed (nada del seed cumple TODOS los criterios a
  *     la vez) — la base real del estado vacío que la UI tiene que mostrar

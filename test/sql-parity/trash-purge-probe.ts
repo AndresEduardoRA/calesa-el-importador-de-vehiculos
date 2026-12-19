@@ -1,5 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de la purga (docs/papelera-vehiculos.md §6, etapa
+ * Sonda de COMPORTAMIENTO de la purga (etapa
  * 7). Hermana de `trash-probe.ts` (Red 1, el sitio) y
  * `trash-children-probe.ts` (los hijos), con el mismo mecanismo: corre dentro
  * de un `BEGIN … ROLLBACK` contra la base local desde `pnpm gen:sql-snapshot`,
@@ -22,13 +22,13 @@
  *               fase B no la va a borrar— y el de la propia cae a 0.
  *   chat        Un USA con su cotización, los dos posteados como ficha en una
  *               conversación. Se purga: los mensajes SIGUEN ahí, con la
- *               referencia en NULL y la conversación completa (§6.4).
+ *               referencia en NULL y la conversación completa.
  *   restaurado  Un lote que llegó a `purge_after` pero se restauró antes. El
  *               job no lo toca.
  *   comprobante Una cotización del lote con `quote_invoices` — un estado que
- *               la entrada a la papelera ya impide (§7), fabricado a mano.
+ *               la entrada a la papelera ya impide, fabricado a mano.
  *               La purga se niega y lo dice; el lote queda entero.
- *   permisos    El admin NO puede vaciar antes de tiempo; el dueño sí (§10).
+ *   permisos    El admin NO puede vaciar antes de tiempo; el dueño sí.
  *   idempotente Correr el job dos veces seguidas: la segunda no purga nada.
  *
  * DETERMINISTA: los ids y los marcadores nacen y mueren en la transacción.
@@ -93,12 +93,12 @@ export interface TrashPurgeBlocked {
   jobFailed: number
   jobAttempts: number
   jobErrorStored: boolean
-  /** §6.3: al TERCER intento fallido, el dueño se entera. */
+  /** Al TERCER intento fallido, el dueño se entera. */
   ownerNotifiedAtThird: number
 }
 
 export interface TrashPurgePermissions {
-  /** §10: el admin manda a la papelera y restaura, pero no vacía. */
+  /** El admin manda a la papelera y restaura, pero no vacía. */
   adminRejected: boolean
   adminMessageMentionsDueno: boolean
   /** El dueño sí, y sin esperar los 30 días. */

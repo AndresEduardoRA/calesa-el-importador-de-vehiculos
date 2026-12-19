@@ -1,26 +1,21 @@
 # Guía de uso para el equipo
 
-Cómo se usa el sistema en el día a día, pantalla por pantalla, para tres perfiles:
+Cómo se usa el sistema en el día a día, para tres perfiles:
 
-1. [Dueño y admin](#1-dueño-y-admin): configurar los tres flujos, armar los roles y lo que conviene revisar cada día.
-2. [Encargado de logística](#2-encargado-de-logística): La cadena, Embarques, Declaraciones, Archivos y la ficha del vehículo.
+1. [Dueño y admin](#1-dueño-y-admin): configurar los flujos, armar roles e invitar gente.
+2. [Encargado de logística](#2-encargado-de-logística): La cadena, Embarques, Declaraciones, Archivos y la ficha.
 3. [Repuestos o China](#3-repuestos-o-china): proyectos, unidades, contenedores y esperas.
 
-Los textos entre «» son los que aparecen en la pantalla, tal cual. Donde un mensaje
-nombra un vehículo, una fase o un número, esta guía pone un ejemplo de la base de
-prueba o «…».
+Los textos entre «» son los de la pantalla; «…» reemplaza un nombre o un número.
+Para practicar sin tocar datos reales está el [recorrido de prueba en local](recorrido-prueba-local.md).
 
-Tres ideas que valen para todo el sistema:
+Tres ideas que valen para todo:
 
-- **Un flujo es un camino de fases.** Hay tres: el del vehículo USA, el de la unidad
-  China y el del repuesto. Cada vehículo, unidad o repuesto está siempre en una fase.
-- **Una fase puede pedir cosas para entrar**: un dato (por ejemplo «Naviera»), un
-  documento aprobado (por ejemplo «DUI») o una espera a otro flujo (por ejemplo, que
-  los repuestos estén «Instalado»). Si lo que pide **bloquea**, el sistema no deja
-  entrar sin eso. Si **solo avisa**, deja entrar y lo muestra como pendiente.
-- **Lo que una fase pide de forma bloqueante no se puede vaciar mientras se está en
-  ella.** Si alguien intenta borrar la naviera de un vehículo que está en una fase que
-  la pide, el sistema no guarda el cambio y dice por qué.
+- **Un flujo es un camino de fases.** Hay tres: vehículo USA, unidad China y repuesto.
+- **Una fase puede pedir cosas para entrar**: un dato, un documento aprobado o una espera a otro
+  flujo. Si **bloquea**, no se entra sin eso; si **solo avisa**, se entra y queda como pendiente.
+- **Lo que una fase pide de forma bloqueante no se puede vaciar mientras se está en ella.** El
+  sistema no guarda el cambio y dice por qué.
 
 ---
 
@@ -28,567 +23,323 @@ Tres ideas que valen para todo el sistema:
 
 ### 1.1 Quién puede configurar qué
 
-- **Los flujos** se configuran en `/configuracion/flujos`. El dueño llega desde
-  Configuración, tarjeta «Flujos de estado»; el admin entra escribiendo la dirección
-  o desde el menú de Repuestos y China («Flujo de fases»). Cada pestaña se edita con
-  su permiso: «Configurar el flujo de vehículos» (USA), «Configurar el flujo China» y
-  «Configurar el flujo de repuestos». Dueño y admin los tienen. Quien solo puede mirar
-  ve la marca «Solo lectura».
-- **Los roles** se arman en `/configuracion/roles`, que **solo abre el dueño**: el
-  admin no tiene «Ver roles y permisos» ni «Crear y editar roles». El admin sí puede
-  **asignar** un rol que ya existe, desde Configuración → «Equipo».
+- **Flujos**: `/configuracion/flujos`. El dueño llega desde Configuración, tarjeta «Flujos de
+  estado»; el admin, por la dirección o por «Flujo de fases» en los menús de Repuestos y China.
+  Cada pestaña se edita con su permiso («Configurar el flujo de vehículos», «Configurar el flujo
+  China», «Configurar el flujo de repuestos»). Quien solo mira ve «Solo lectura».
+- **Roles**: `/configuracion/roles` lo abre **solo el dueño**.
+- **Personas**: en Configuración → «Equipo», dueño y admin asignan roles e invitan.
 
-### 1.2 La pantalla de flujos
+### 1.2 Equipo: invitar y dar de baja
 
-Arriba están las pestañas «USA», «China» y «Repuestos», y tres vistas: «El camino»
-(el dibujo de las fases), «Lista» (una tabla, donde las fases se reordenan
-arrastrando) e «Historial de cambios» (quién cambió qué).
+No hay registro abierto: se entra **solo por invitación**. En «Equipo», «Invitar persona» pide el
+correo y el rol base. En «Invitaciones pendientes» se puede «Reenviar» o «Revocar»; «Enlace
+vencido» indica que hay que reenviarla. En la ficha de una persona, «Bloquear» le corta el acceso.
+La contraseña se recupera desde el login con «¿Olvidaste tu contraseña?».
 
-Debajo de la barra hay dos bloques fijos: «Ajustes del flujo» y la franja «Revisar».
-Más abajo, el camino. **Un clic en una fase abre su inspector** a la derecha. El
-inspector empieza diciendo cuántos hay adentro, por ejemplo «24 vehículos están acá
-ahora. Lo que cambies los afecta.»
+### 1.3 La pantalla de flujos
 
-#### Crear las fases (China y Repuestos empiezan vacíos)
+Pestañas «USA», «China» y «Repuestos», con tres vistas: «El camino» (el dibujo), «Lista» (tabla
+donde se reordena arrastrando) e «Historial de cambios». Arriba están «Ajustes del flujo» y la
+franja «Revisar». **Un clic en una fase abre su inspector**, que dice cuántos hay adentro.
 
-1. «Nueva fase». El formulario todavía dice «Nuevo estado»: completá «Nombre *»,
-   marcá «Estado inicial» en la primera y «Estado final» en la última, y «Crear
-   estado».
-2. Para unir las fases: abrí la fase, sección «De dónde llega y hacia dónde va» →
-   «Añadir salida» → elegí la «Fase destino» → «OK». Sin salidas, nadie puede pasar
-   de esa fase a otra; «Revisar» lo marca en rojo.
-3. Para sacar una fase del camino sin perder su historia, desmarcá «Fase activa» (la
-   **jubila**). Una fase con historial no se puede borrar: el sistema ofrece «Jubilar
-   en su lugar».
+#### Crear fases
 
-Mientras el flujo de Repuestos no tenga una fase inicial activa, no se puede cargar
-ningún repuesto; mientras el de China no la tenga, no se puede crear ninguna unidad.
+1. «Nueva fase». En el formulario («Nuevo estado»): «Nombre \*», «Estado inicial» en la primera,
+   «Estado final» en la última, y «Crear estado».
+2. Para unirlas: abrí la fase, «De dónde llega y hacia dónde va» → «Añadir salida» → «Fase
+   destino» → «OK». Sin salidas nadie puede pasar de esa fase.
+3. Para sacar una fase sin perder su historia, desmarcá «Fase activa» (la **jubila**). Una fase con
+   historial no se borra: el sistema ofrece «Jubilar en su lugar».
 
-#### Qué pide cada fase: datos, documentos y esperas
+Sin una fase inicial activa no se puede cargar un repuesto ni crear una unidad China.
 
-En el inspector, sección «Qué pide para entrar» → «Agregar» → elegí el tipo:
+#### Qué pide cada fase
 
-- **«Dato»**: algo que se carga en la ficha. En USA: «Naviera», «Puerto de origen»,
-  «Puerto de destino», «Contenedor», «Booking / BL», «Fecha de salida», «Llegada
-  estimada», «VIN», «Cliente vinculado», «Tiene DUI» y «Tributos pagados». En China:
-  los de transporte y «VIN». En Repuestos, además, «Llegó el vehículo» y «El cliente
-  pagó».
-- **«Documento»**: un tipo del catálogo, que tiene que estar subido y aprobado. Se
-  puede pedir un mínimo y un máximo de archivos y «Restringir formatos». El catálogo
-  de USA está en «Catálogo de documentos», en la barra de la pantalla; el de China en
-  China → «Tipos de documento»; el de Repuestos en Repuestos → «Catálogos».
-- **«Espera»** («Espera a otro flujo»): la fase no deja entrar hasta que el otro flujo
-  llegue a una fase. Un vehículo USA o una unidad China esperan a que **todos sus
-  repuestos en curso** lleguen a una fase de Repuestos. Un repuesto espera a que su
-  vehículo o su unidad llegue a una fase. Las opciones dicen el flujo entre
-  paréntesis, por ejemplo «Instalado (Repuestos)».
+En el inspector, «Qué pide para entrar» → «Agregar»:
 
-**Todo requisito entra como «solo avisa».** El formulario lo dice: «Entra como solo
-avisa. Para que bloquee la entrada a la fase hay que marcarlo después, a propósito».
-Para que frene, en la tarjeta del requisito tocá «Hacer que bloquee» y
-confirmá con «Sí, que bloquee». Antes de confirmar, el diálogo dice cuántos de los que
-ya están adentro quedarían fuera de regla, por ejemplo «Los 4 vehículos que están acá
-ya lo cumplen: ninguno quedaría fuera de regla.» A los que ya están adentro no los
-saca de la fase.
+- **«Dato»**, algo que se carga en la ficha. En USA: «Naviera», puertos, «Contenedor», «Booking /
+  BL», fechas, «Llegada a Chile», «Llegada al chapista», «VIN», «Cliente vinculado», «Tiene DUI»,
+  «Tributos pagados», «Presupuesto de chapería», «Chapista» y «Chapería pagada (umbral)», que pide
+  un porcentaje. En China: transporte y «VIN». En Repuestos, además, «Llegó el vehículo» y «El
+  cliente pagó».
+- **«Documento»**: un tipo del catálogo, subido y aprobado, con mínimo y máximo de archivos y
+  «Restringir formatos». Los catálogos: «Catálogo de documentos» (USA, en la barra de la pantalla),
+  China → «Tipos de documento» y Repuestos → «Catálogos».
+- **«Espera»** («Espera a otro flujo»): un vehículo o unidad espera a que **todos sus repuestos en
+  curso** lleguen a una fase; un repuesto espera a su vehículo o su unidad.
 
-#### El interruptor de contenedor
+**Todo requisito entra como «solo avisa».** Para que frene: «Hacer que bloquee» → «Sí, que
+bloquee». El diálogo dice antes cuántos de los que están adentro quedarían fuera de regla. Nadie
+sale de su fase por eso.
 
-Sección «Contenedor» del inspector. En USA y China dice «Se puede asignar contenedor
-y la referencia de embarque (booking / BL)»; en Repuestos, «Se puede asignar
-contenedor». **Nace encendido en todas las fases.**
+**Documentos que vencen** (solo USA): en el «Catálogo de documentos» se marca el tipo como que
+vence, con vigencia sugerida, días de aviso y qué hacer (renovar o pedir la renovación). En esos
+tipos «Vence el» es obligatorio, y **un documento vencido no cuenta**.
 
-Con el interruptor apagado, en esa fase el contenedor (y en USA y China, la referencia
-de embarque) **no se pone, no se cambia ni se vacía**; lo que ya tenía se conserva.
-Naviera, puertos y fechas se siguen editando. Como meter un vehículo en un embarque es
-cargarle la referencia, un vehículo en una fase apagada **tampoco entra ni sale de un
-embarque**: el buscador de Embarques ni siquiera lo ofrece. En Repuestos, apagarlo
-también impide pasar o quitar «Viaja con el vehículo» si eso cambiara el contenedor.
+#### Los interruptores
 
-Uso típico: apagarlo en las fases antes de que el vehículo esté listo para embarcar
-(«En subasta», «Subasta ganada») y después de que llegó, para que nadie lo meta por
-error en un embarque.
+Los dos nacen encendidos en todas las fases.
 
-#### El interruptor de declaración (solo USA)
+- **«Contenedor»** (los tres flujos). Apagado, en esa fase el contenedor y, en USA y China, la
+  referencia de embarque **no se ponen, no se cambian ni se vacían**. Como meter un vehículo en un
+  embarque es cargarle la referencia, tampoco entra ni sale de un embarque. Sirve para las fases
+  antes de embarcar y después de llegar.
+- **«Declaración de aduana»** (solo USA): «Se puede meter o sacar de una declaración». Apagado,
+  un vehículo en esa fase no entra ni sale de una declaración; sus datos se siguen editando.
 
-Sección «Declaración de aduana» del inspector: «Se puede meter o sacar de una
-declaración». **Nace encendido en todas las fases.** Apagado, un vehículo en esa fase
-no se mete ni se saca de una declaración, ni se borra la declaración que lo ampara. El
-número, el aforo y los tributos de la declaración se siguen editando. El buscador de
-la declaración solo ofrece vehículos de fases encendidas.
-
-Para atar la nacionalización a la declaración, pedí en la fase de nacionalización el
-dato «Tiene DUI» (el vehículo está en una declaración con número) y, en la fase
-siguiente, «Tributos pagados» (toda su declaración está pagada). Para que «Tributos
-pagados» funcione, en «Categorías de gasto» (barra de la pantalla, solo USA) tiene que
-haber una categoría con «Se usa como» = «Tributos aduaneros». La base de prueba ya la
-trae marcada.
+Para atar la nacionalización a la declaración: pedí «Tiene DUI» en esa fase y «Tributos pagados»
+en la siguiente. Para eso, en «Categorías de gasto» una categoría tiene que tener «Se usa como» =
+«Tributos aduaneros».
 
 #### Quién puede mover hasta cada fase
 
-- **USA**, sección «Quién puede mover un vehículo hasta acá». Dueño y admin siempre
-  pueden. Para los demás: «Regla de la fase» → «Editar» → «Los asesores pueden…» y
-  «Roles adicionales» → «Guardar regla de la fase». Cada transición de entrada
-  («Desde …») puede tener su propia lista, que manda sobre la de la fase: si la
-  transición dice «Lista propia», el rol se da ahí («Editar» → «Roles adicionales» →
-  «Guardar regla de la transición»), no en la regla de la fase.
-  La pantalla lo avisa bajo la «Regla de la fase»: dice cuántas transiciones de entrada
-  tienen lista propia, que esa regla no les aplica y que se editan una por una en
-  «Transiciones de entrada». En la base de prueba son todas.
-- **China y Repuestos**, sección «Quién puede mover una unidad hasta acá» o «Quién
-  puede mover un repuesto hasta acá» → «Roles que pueden mover». Sin roles elegidos,
-  mueve cualquiera que tenga el permiso de mover. **Acá no hay excepción para dueño ni
-  admin**: si elegís roles, ellos también necesitan uno.
+- **USA**, «Quién puede mover un vehículo hasta acá». Dueño y admin siempre pueden. Para los demás:
+  «Regla de la fase» → «Editar» → «Los asesores pueden…» y «Roles adicionales» → «Guardar regla de
+  la fase». Cada transición de «Transiciones de entrada» puede tener la suya, que manda sobre la de
+  la fase: si dice «Lista propia», el rol se da ahí («Editar» → «Roles adicionales» → «Guardar
+  regla de la transición»). La pantalla avisa a cuántas no les aplica la regla de la fase.
+- **China y Repuestos**, «Roles que pueden mover». Sin roles elegidos mueve cualquiera con el
+  permiso. **No hay excepción para dueño ni admin**: si elegís roles, también necesitan uno.
 
-#### Ajustes del flujo: las reglas
+#### Ajustes del flujo
 
-El bloque «Ajustes del flujo» tiene tres partes: «Reglas», «Transporte» y
-«Conexiones».
+- **«Reglas».** «Llegada para el cliente» (USA) es la fase que el portal toma como llegada; sin
+  elegirla el portal no la muestra y «Revisar» lo marca. «Alerta por demora» avisa de los que pasan
+  demasiados días en una fase; el umbral se pone por fase en «días en la fase» (vacío = el general,
+  0 = apagada). En China nace apagada; Repuestos no la tiene. El resto de las reglas de USA deciden
+  qué fases salen en logística, en el sitio y en el portal.
+- **«Transporte»** → «Editar la oferta»: qué puertos y navieras ofrecen los selectores. Lista vacía
+  = sin restricción. USA y Repuestos pueden compartirla («Usar la oferta de …»). Las navieras salen
+  de Contactos.
+- **«Conexiones»**: las esperas en los dos sentidos y, en USA y China, la «Fase de llegada del
+  vehículo» (o «de la unidad»), de donde Repuestos toma la llegada.
 
-- **«Llegada para el cliente»** (solo USA, al final de Reglas). Es la fase que el
-  portal del cliente toma como llegada: el portal dice «Llegó a destino el…» con la
-  primera vez que el vehículo entró a esa fase. Hasta que la elijas, el portal solo
-  muestra la salida y la llegada estimada, y «Revisar» avisa en rojo. **En la base de
-  prueba está en «Ninguna».**
-- **«Alerta por demora».** En USA avisa a dueño y admin de los vehículos que pasan
-  más días de los esperados en una fase de logística, y alimenta la cifra de
-  «trabados». En China se llama igual, **nace apagada** y avisa a quien puede mover la
-  unidad desde esa fase («Unidad China trabada»), como mucho una vez cada 72 horas
-  por unidad y por persona. El umbral se pone por fase en el inspector, en «días en
-  la fase»: vacío usa el valor general y 0 apaga la alerta en esa fase. Repuestos no
-  tiene esta regla.
-- Las otras reglas de USA («Participación en logística», «Vitrina del sitio», «Portal
-  del cliente») dicen qué fases salen en las pantallas de logística, en el sitio y en
-  el portal. En China y Repuestos dicen «No disponible en este flujo».
+#### «Revisar» y «Fuera de regla»
 
-#### Ajustes del flujo: la oferta de transporte
+«Revisar» es una franja de avisos calculada sola: rojo alerta, azul informa, verde está bien. Avisa,
+entre otros, fases sin salida, «Esperas cruzadas: …», datos que ninguna fase anterior deja cargar,
+la llegada para el cliente sin elegir y fases con gente fuera de regla.
 
-«Transporte» → «Editar la oferta» → «Oferta de transporte». Elegí qué «Puertos de
-origen», «Puertos de destino» y «Navieras» ofrecen los selectores de ese flujo. Una
-lista vacía dice «Sin restricción: se ofrece todo lo disponible.» USA y Repuestos
-pueden compartir la oferta («De quién es la oferta» → «Usar la oferta de …»). Lo que
-ya está guardado en cada vehículo se respeta aunque salga de la oferta.
+**Fuera de regla** es estar en una fase sin cumplir lo que pide de forma bloqueante (porque el
+requisito se agregó después o el documento venció). No se saca ni se frena a nadie: el inspector
+los lista con «Falta: …» y la ficha muestra «Fuera de regla en «…»».
 
-Las navieras salen de Contactos: si ninguna categoría está marcada como «Naviera»,
-se ofrecen todas las empresas compartidas.
+### 1.4 Armar los roles
 
-#### Ajustes del flujo: las conexiones
-
-«Conexiones» muestra las esperas en los dos sentidos («Este flujo espera a…» y
-«Esperan a este flujo…») y, en USA y China, la «Fase de llegada del vehículo» (o «de
-la unidad»): la fase que el módulo de repuestos toma como llegada, de donde sale la
-fecha que ve cada proyecto y lo que cumple «Llegó el vehículo».
-
-#### «Revisar»
-
-No es un botón: es una franja de avisos que se calcula sola debajo de los ajustes.
-Rojo es alerta, azul es informativo y verde es que está bien. Un clic en un aviso que
-nombra una fase abre esa fase. Algunos de los que vas a ver:
-
-- «Ninguna fase quedó sin salida» (verde) o «… no tiene salida» (rojo).
-- «Esperas cruzadas: …»: dos flujos que se esperan entre sí y se traban.
-- «… pide «Contenedor» y «Booking / BL» para entrar, pero ninguna fase del camino
-  hasta ahí deja asignar contenedor»: apagaste el interruptor en todas las fases
-  anteriores.
-- «Falta la fase de llegada para el cliente: …»: falta elegir la «Llegada para el
-  cliente».
-- ««En patio/warehouse USA»: 15 vehículos fuera de regla»: una línea por fase con
-  gente fuera de regla.
-
-#### «Fuera de regla»
-
-Un vehículo, unidad o repuesto está **fuera de regla** cuando está en una fase sin
-cumplir lo que la fase pide de forma bloqueante. Pasa cuando se agrega un requisito
-con gente adentro. No se lo saca de la fase ni se lo frena: se lo lista hasta que lo
-cumpla.
-
-- En el inspector de la fase, la sección «Fuera de regla» lista a cada uno con
-  «Falta: …» y un enlace a su ficha.
-- En la ficha aparece el aviso «Fuera de regla en «…»», con lo que falta y cómo
-  resolverlo, y la aclaración «Sigue en esta fase y se puede editar con normalidad:
-  nada se frena por esto.»
-
-### 1.3 Armar los roles
-
-Un rol es un conjunto de permisos. Toda persona tiene un **rol base** (Dueño,
-Administrador o Asesor) y puede tener **roles adicionales**, que suman permisos y no
-quitan ninguno. Los roles que se crean son siempre adicionales: se le dan, por
-ejemplo, a un asesor.
-
-**Crear el rol** (solo el dueño):
+Toda persona tiene un **rol base** (Dueño, Administrador o Asesor) y puede tener **roles
+adicionales**, que suman permisos y no quitan.
 
 1. Configuración → «Roles y permisos» → «Nuevo rol».
-2. «Nombre visible *», por ejemplo «Encargado de logística». La «Clave» se completa
-   sola y no se puede cambiar después.
-3. Prendé los permisos en «Permisos del rol nuevo» (ver abajo) y «Crear rol».
-4. Para cambiar permisos después, elegí el rol en la lista, cambiá los interruptores y
-   «Guardar cambios».
+2. «Nombre visible \*». La «Clave» se completa sola y no cambia después.
+3. Prendé permisos en «Permisos del rol nuevo» y «Crear rol». Después se editan con «Guardar
+   cambios».
+4. Asignarlo: «Equipo» → la persona → «Roles adicionales» → «+ Rol adicional…».
 
-**Asignarlo** (dueño o admin): Configuración → «Equipo» → clic en la persona → en
-«Roles adicionales», «+ Rol adicional…» y elegí el rol. Desde ahí la persona ve las
-secciones que abren sus permisos (puede necesitar recargar la página).
+No se puede dar un permiso que uno no tiene, ni tocar un rol que los tenga.
 
-No se puede dar un permiso que uno no tiene, ni tocar un rol que tenga permisos que
-uno no tiene.
+**Encargado de logística**:
 
-#### Encargado de logística
+- «Entrar a la sección Logística»: imprescindible; abre la sección en lectura.
+- «Ver la logística de todos los vehículos»: sin él ve solo los de sus clientes o los que
+  registró, y no tiene «Medición».
+- «Editar el transporte del vehículo»: transporte y embarques.
+- «Mover vehículos USA en cualquier fase»: mueve sin depender de la lista de roles de cada fase;
+  los requisitos frenan igual. Sin él, mueve solo donde su rol está, desde la ficha.
+- «Gestionar declaraciones de aduana», «Registrar gastos del vehículo» y «Gestionar documentos del
+  vehículo».
+- Opcionales: «Ver el margen del vehículo» (sensible) y «Editar catálogos de logística».
 
-| Permiso (como lo muestra Roles)           | Para qué                                                                                                                     |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| «Entrar a la sección Logística»           | **Imprescindible.** Abre Bandeja del día, La cadena, ¿Dónde está?, Embarques, Declaraciones y Archivos, en lectura           |
-| «Ver la logística de todos los vehículos» | Ver todos los vehículos, no solo los propios. Además abre Medición                                                           |
-| «Editar el transporte del vehículo»       | Naviera, puertos, contenedor, referencia y fechas. Crear embarques, sumar o sacar vehículos y editar el transporte del grupo |
-| «Mover vehículos USA en cualquier fase»   | Mover de fase sin depender de la lista de roles de cada fase. Los requisitos frenan igual                                    |
-| «Gestionar declaraciones de aduana»       | Crear y editar declaraciones y sus vehículos. Recibe el aviso de plazo de tributos                                           |
-| «Registrar gastos del vehículo»           | Gastos, «Registrar pago» de tributos y «Prorratear flete»                                                                    |
-| «Gestionar documentos del vehículo»       | Subir, aprobar, rechazar y borrar documentos. Sin este permiso la ficha es de solo lectura                                   |
+El bloque «Flujos» del rol resume qué puede hacer; debería decir «Este rol entra.»
 
-Opcionales: «Ver el margen del vehículo» (información económica sensible) y «Editar
-catálogos de logística» (tipos de documento y categorías de gasto, que afectan a todos
-los vehículos).
+**Repuestos**: «Ver repuestos» (imprescindible), «Crear y editar proyectos y repuestos», «Mover
+repuestos de fase», «Gestionar documentos de repuestos». Opcionales: «Ver costos de repuestos»,
+«Registrar compras y pagos», «Cotizar repuestos», «Editar catálogos de repuestos».
 
-Qué ve con esto: en el menú aparece «Logística»; adentro, todas las pantallas. Sin
-«Ver la logística de todos los vehículos» solo ve los vehículos propios (los de sus
-clientes o los que registró él) y no ve Medición. Sin «Mover vehículos USA en
-cualquier fase» puede mover solo por las transiciones donde su rol figura en «Roles
-adicionales» (de la fase o de la transición), y solo desde la ficha: los botones
-«Avanzar» de la Bandeja y de La cadena son para dueño, admin o quien tiene ese
-permiso. «Cambiar estado» solo le ofrece las fases a las que puede mover.
+**China**: «Ver unidades China» (imprescindible), «Crear y editar unidades China», «Mover unidades
+China de fase», «Gestionar documentos de unidades China». Opcional: «Editar tipos de documento
+China».
 
-En Roles, el bloque «Flujos» resume lo que el rol puede: ver, configurar y mover en
-cada flujo, y debajo «Logística» con «Sección», «Transporte», «Embarques» y
-«Declaraciones». Debería decir «Este rol entra.»
+### 1.5 Qué revisar cada día
 
-#### Rol de Repuestos
+- La campanita: demoras, plazos de tributos y documentos por vencer.
+- Las líneas rojas de «Revisar».
+- Logística: «Bandeja del día», la columna «Plazo de tributos» de «Declaraciones», «Por revisar» y
+  «Rechazados» en «Archivos», y «Medición».
 
-| Permiso                                | Para qué                                                                            |
-| -------------------------------------- | ----------------------------------------------------------------------------------- |
-| «Ver repuestos»                        | **Imprescindible.** Abre la sección Repuestos                                       |
-| «Crear y editar proyectos y repuestos» | Crear proyectos, cargar repuestos, «Viaja con el vehículo», cerrar proyectos, stock |
-| «Mover repuestos de fase»              | Mover repuestos (uno, en lote o con «Marcar llegó»)                                 |
-| «Gestionar documentos de repuestos»    | Subir, aprobar y rechazar archivos de un repuesto                                   |
+### 1.6 Mensajes al configurar
 
-Opcionales: «Ver costos de repuestos» y «Registrar compras y pagos» (compras, pagos
-del cliente y margen), «Cotizar repuestos», «Editar catálogos de repuestos». Para
-vincular un proyecto a una unidad China hace falta además «Ver unidades China».
-
-Qué ve: el menú «Repuestos» con «Pedidos», «Contenedores» y «Stock» («Compras» solo
-con «Ver costos de repuestos»).
-
-#### Rol de China
-
-| Permiso                                  | Para qué                                                          |
-| ---------------------------------------- | ----------------------------------------------------------------- |
-| «Ver unidades China»                     | **Imprescindible.** Abre la sección China                         |
-| «Crear y editar unidades China»          | Crear las unidades de una venta, editar sus datos y su transporte |
-| «Mover unidades China de fase»           | Mover unidades (una, en lote o con «Marcar llegó»)                |
-| «Gestionar documentos de unidades China» | Subir, aprobar y rechazar los archivos de una unidad              |
-
-Opcional: «Editar tipos de documento China». Qué ve: el menú «China» con «Unidades» y
-«Contenedores».
-
-Un rol puede llevar las dos cosas (Repuestos y China) si la misma persona hace las dos.
-
-### 1.4 Qué conviene revisar cada día
-
-1. **La campanita.** «Vehículo trabado» y «Unidad China trabada» (demoras), y los
-   avisos de tributos: «Tributos por vencer», «Los tributos vencen hoy» y «Plazo de
-   tributos VENCIDO».
-2. **La franja «Revisar»** de cada pestaña de `/configuracion/flujos`, sobre todo las
-   líneas rojas de fuera de regla y de fases sin salida.
-3. **Logística → «Bandeja del día»**: «Bloqueado por un documento» y «Listo para
-   avanzar».
-4. **Logística → «Declaraciones»**: el contador rojo «… vencida» en el menú y la columna
-   «Plazo de tributos».
-5. **Logística → «Archivos»**: «Por revisar» (documentos subidos que nadie aprobó) y
-   «Rechazados».
-6. **Logística → «Medición»**: «Trabados +15 d» y «Cuello de botella».
-
-### 1.5 Cuando algo no te deja avanzar
-
-| Mensaje                                                                                                            | Qué hacer                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| «No se puede borrar «…»: …» con «Jubilar en su lugar»                                                              | La fase tiene historial, gente adentro o una espera que la nombra. Jubilala                            |
-| «Es el último rol con «…»: nadie podría volver a otorgarla. Dásela primero a otro rol y después quitásela a este.» | Ese permiso de configuración tiene que quedar en algún rol. Dáselo a otro antes                        |
-| «No podés otorgar un permiso que vos no tenés.»                                                                    | Pedíselo al dueño                                                                                      |
-| «El rol está asignado a … persona(s): quitáselo a todas antes de borrarlo.»                                        | En «Equipo», quitale el rol a cada persona                                                             |
-| «Desmarcá … antes de apagar … de ….»                                                                               | Para apagar una regla hay que desmarcar primero las fases que la usan                                  |
-| «… ya se usa como Tributos aduaneros. Desmarcala primero.»                                                         | Solo una categoría puede ser la de tributos. Desmarcá la otra                                          |
-| «Nadie puede mover … hasta «…»: …»                                                                                 | Elegiste roles que no tiene nadie con permiso de mover. Asigná el rol a alguien o quitá la restricción |
-| «La fase «…» cambió en otra pestaña o por otra persona mientras la editabas. Recargá para ver el valor actual.»    | Otra persona cambió lo mismo. «Recargar» y repetí el cambio si sigue haciendo falta                    |
-| «Solo una persona puede administrar permisos.»                                                                     | Aviso, no error: conviene que dos personas tengan «Crear y editar roles» y «Asignar roles a personas»  |
+- «No se puede borrar «…»: …»: la fase tiene historial, gente o una espera que la nombra. Jubilala.
+- «Es el último rol con «…»: …»: dale ese permiso a otro rol antes. Conviene que dos personas
+  tengan «Crear y editar roles» y «Asignar roles a personas».
+- «El rol está asignado a … persona(s): …»: quitáselo en «Equipo» antes de borrarlo.
+- «Nadie puede mover … hasta «…»: …»: los roles elegidos no los tiene nadie con permiso de mover.
+- «La fase «…» cambió en otra pestaña o por otra persona…»: recargá y repetí.
 
 ---
 
 ## 2. Encargado de logística
 
-Todo está en el menú «Logística»: «Bandeja del día», «La cadena», «¿Dónde está?»,
-«Embarques», «Declaraciones», «Archivos» y, si tenés el permiso, «Medición». El botón
-«Cómo funciona la logística» explica el recorrido.
+El menú «Logística» tiene «Bandeja del día», «La cadena», «¿Dónde está?», «Embarques»,
+«Declaraciones», «Archivos» y, con el permiso, «Medición». El botón «Cómo funciona la logística»
+explica el recorrido.
 
-### 2.1 La cadena
+### 2.1 La cadena y la bandeja
 
-Todos los vehículos en importación, agrupados por la fase donde están. Columnas
-«Vehículo», «En la fase» (días), «Documentos», «Pertenece a» (embarque y declaración)
-y «Siguiente».
+«La cadena» agrupa por fase los vehículos en importación: «Vehículo», «En la fase» (días),
+«Documentos», «Pertenece a» y «Siguiente».
 
-- **Avanzar**: en «Siguiente», el botón con el nombre de la fase siguiente mueve el
-  vehículo **con un clic, sin confirmación**. Si falta algo, en vez del botón aparece
-  un candado con «Falta … para entrar a …». El botón solo lo tienen dueño, admin y
-  quien tiene «Mover vehículos USA en cualquier fase»; los demás ven el nombre de la
-  fase como texto y mueven desde la ficha.
-- **Filtros**: «Fase», «Antigüedad en el estado», «Embarque», «Nacionalización»
-  («Declaración» y «Canal de aforo») y «Documentos por revisar».
-- La cinta de arriba cuenta cuántos hay por fase y cuántos están «trabados».
+- El botón de «Siguiente» mueve **con un clic, sin confirmación**. Si falta algo hay un candado con
+  «Falta … para entrar a …». El botón lo tienen dueño, admin y quien tiene «Mover vehículos USA en
+  cualquier fase»; los demás mueven desde la ficha.
+- Se filtra por fase, antigüedad, embarque, nacionalización y documentos por revisar.
 
-La «Bandeja del día» es lo mismo ordenado por lo que tenés que hacer hoy: «Bloqueado
-por un documento» (con «Subir …») y «Listo para avanzar» (con «Avanzar»). «¿Dónde
-está?» busca un vehículo por lote, VIN o nombre y arma la respuesta para el cliente.
+«Bandeja del día» ordena por lo que hay que hacer: «Bloqueado por un documento» y «Listo para
+avanzar». «¿Dónde está?» busca por lote, VIN o nombre y arma la respuesta para el cliente.
 
 ### 2.2 Embarques
 
-Un embarque son **los vehículos que comparten la misma referencia (booking / BL)**.
-Naviera, puertos y fechas son los del transporte de cada vehículo: no hay un dato del
-embarque aparte.
+Un embarque son **los vehículos que comparten la referencia (booking / BL)**; naviera, puertos y
+fechas son los del transporte de cada vehículo.
 
-**Crear un embarque**: «Nuevo embarque» → «Referencia (booking / BL) *» → «Primer
-vehículo *» → «Crear embarque».
+- **Crear**: «Nuevo embarque» → «Referencia (booking / BL) \*» → «Primer vehículo \*» → «Crear
+  embarque».
+- **Sumar**: «Buscar vehículo para agregar al embarque…». Solo ofrece fases donde se puede asignar
+  contenedor. Si estaba en otro, pregunta «Pasar de embarque». «Quitar» vacía su referencia.
+- **«Editar transporte»** aplica a todos los vehículos en curso, solo lo que toques («Varía» donde
+  difieren). **Es todo o nada.** El contenedor es de cada vehículo.
+- **«Marcar llegó»** (o con los tildados): elegí «Fase destino \*» → «Ver vista previa», que no
+  mueve nada y dice por qué no pueden los bloqueados. «Avanzar con …» mueve solo a los que pueden.
+  Sin nota se guarda «Llegó en el embarque …».
 
-**Meter un vehículo**: abrí el embarque y usá «Buscar vehículo para agregar al
-embarque…». Solo se ofrecen vehículos en fases donde se puede asignar contenedor y
-referencia. Si el vehículo ya estaba en otro embarque, el sistema pregunta «Pasar de
-embarque». Para sacarlo, el ícono «Quitar» de su fila: se vacía su referencia y el
-resto de su transporte se conserva.
+> **La nota es opcional, el movimiento no.** En «Marcar llegó», «Avanzar en lote» y «Cambiar estado»
+> se abre antes la ventana de la nota, con «Confirmar» y «Mover sin nota».
+> «Cancelar» (o cerrar la ventana) **no mueve nada**.
 
-**Editar el transporte del grupo**: «Editar transporte» abre «Transporte del embarque
-…» con «Naviera», «Puerto de origen», «Puerto de destino», «Fecha de salida» y
-«Llegada estimada». Se aplica a todos los vehículos en curso del embarque. Solo se
-guarda lo que toques; donde los vehículos difieren el campo dice «Varía» y queda como
-está. **Es todo o nada**: si un vehículo no admite el cambio, no se cambia ninguno y
-el mensaje dice cuál. El contenedor es de cada vehículo y se edita en su ficha.
-
-**Marcar llegó**: «Marcar llegó» (o, con vehículos tildados, «Marcar llegó (N)») →
-elegí la «Fase destino *» (solo aparecen las que el flujo permite) → «Ver vista
-previa». La vista previa valida sin mover nada: «N pueden avanzar, M no.», con el
-motivo de cada bloqueado. «Avanzar con N vehículo(s)» mueve solo a los que pueden; los
-bloqueados se quedan en su fase. Después pide una nota opcional: si la dejás vacía se
-guarda «Llegó en el embarque …».
-
-> **La nota es opcional, el movimiento no.** En «Marcar llegó», «Avanzar en lote» y
-> «Cambiar estado», antes de mover se abre la ventana de la nota con «Confirmar» y
-> «Mover sin nota». «Cancelar» (o cerrar la ventana) **no mueve nada**: el vehículo
-> se queda donde estaba.
-
-En el mismo embarque están «Prorratear flete» (reparte un gasto de flete entre los
-vehículos), «Documento común» (sube un archivo una vez y lo registra en todos) y
-«Avanzar en lote».
+También están «Prorratear flete», «Documento común» (sube un archivo una vez y lo registra en
+todos; si el tipo vence, pide la fecha) y «Avanzar en lote».
 
 ### 2.3 Declaraciones
 
-La lista se abre con cuatro contadores: «Sin número de DUI», «Tributos vencidos o por
-pagar», «En trámite, dentro del plazo» y «Pagadas, listas para cerrar». La columna
-«Siguiente» propone la acción que toca: «Cargar número», «Registrar pago» o «Cerrar
-DUI». Las declaraciones terminadas se ven con «Ver las … terminadas».
+Cuatro contadores arriba; la columna «Siguiente» propone «Cargar número», «Registrar pago» o
+«Cerrar DUI».
 
-**La DUI**: «Nueva declaración» → «Número de DUI» (se puede dejar vacío mientras el
-trámite está en curso), «Despachante de aduana», «Canal de aforo», «Fecha de
-aceptación», «Plazo de pago de tributos», «Recinto aduanero» → «Guardar declaración».
-
-**Sus vehículos**: en la declaración, «Buscar vehículo para asignar…». Solo se ofrecen
-vehículos en fases donde se puede meter o sacar de una declaración, y que no estén en
-otra. **Una vez que la aduana asignó el canal de aforo, ya no se agregan ni se quitan
-vehículos.**
-
-**Registrar el pago**: «Registrar pago» abre «Registrar pago de tributos». Cargá el
-monto de cada vehículo (no se reparte en partes iguales), la moneda y la fecha, y
-opcionalmente el comprobante, que se adjunta a cada vehículo como «Comprobante de pago
-de tributos aduaneros». La declaración cuenta como pagada cuando todos sus vehículos
-tienen su tributo cargado.
-
-**El aviso de plazo**: si tenés «Gestionar declaraciones de aduana», la campanita te
-avisa «Tributos por vencer», «Los tributos vencen hoy» o «Plazo de tributos VENCIDO»,
-como mucho una vez por día por declaración. En pantalla, la columna «Plazo de
-tributos» dice «Vence en … d», «Vence hoy» o «Vencido hace … d» (en rojo), y el menú
-muestra «… vencida» en rojo junto a «Declaraciones».
-
-**Cerrar la DUI**: «Cerrar DUI» abre el mismo paso en lote que «Marcar llegó», para
-pasar los vehículos a la fase siguiente.
+- **Crear**: «Nueva declaración» → «Número de DUI» (puede quedar vacío), despachante, «Canal de
+  aforo», fecha de aceptación, «Plazo de pago de tributos», recinto → «Guardar declaración».
+- **Vehículos**: «Buscar vehículo para asignar…», solo de fases encendidas y sin otra declaración.
+  **Con canal de aforo asignado ya no se agregan ni se quitan.** Desde la ficha del vehículo, la
+  tarjeta «Declaración de aduana» ofrece «Crear con este vehículo», «Sumar a una existente» y
+  «Sacar de la declaración».
+- **Pagar**: «Registrar pago», con el monto de cada vehículo y, si querés, el comprobante. Cuenta
+  como pagada cuando todos tienen su tributo.
+- **Plazo**: la campanita avisa antes, el día y después de vencer.
+- **«Cerrar DUI»** pasa los vehículos a la fase siguiente en lote.
 
 ### 2.4 Archivos
 
-No es un explorador: es una lista de tareas, ordenada por lo que le falta a cada
-vehículo.
-
-- «Falta y bloquea»: el vehículo no avanza hasta que esté cargado y aprobado.
-- «Por revisar»: subidos y esperando aprobación. **Sin aprobar siguen contando como
-  faltantes.**
-- «Rechazados»: alguien los rechazó y nadie volvió a cargarlos.
-
-Los botones «Subir», «Revisar» y «Pedir de nuevo» llevan a la ficha del vehículo: ahí
-se sube, se aprueba y se rechaza. Para buscar un archivo concreto, «Ver carpetas»
-(«Por vehículo» o «Por tipo»).
+Es una lista de tareas: «Falta y bloquea», «Por revisar» (**sin aprobar siguen contando como
+faltantes**) y «Rechazados». «Subir», «Revisar» y «Pedir de nuevo» llevan a la ficha. Para buscar
+un archivo, «Ver carpetas».
 
 ### 2.5 La ficha del vehículo
 
-Se abre desde cualquier lista de logística. De arriba hacia abajo:
+- Arriba, la fase y «Cambiar estado»; las que no se pueden muestran candado y «Falta: …».
+- «Antes», «Ahora» y «Sigue», y el aviso de fuera de regla si corresponde.
+- «Para continuar»: lo que pide la fase siguiente. «Avanzar a …» o «Destrabar y avanzar» abre el
+  «Paso guiado», donde se sube y aprueba lo que falta y «Confirmar y mover a …».
+- «Esperas a Repuestos», si las hay.
+- Cuatro cajones: «Documentos» (subir, aprobar, rechazar, fechas de vencimiento y «Pedir
+  renovación»), «Plata», «Relaciones» y «Bitácora» (el bloc de notas: cambios de fase, notas y
+  archivos; «Nota nueva» agrega una).
+- «Transporte», con las llegadas reales «Llegada a Chile» y «Llegada al chapista». Un campo que la
+  fase pide dice «Lo pide la fase «…»: no se puede dejar vacío.»
+- «Chapería»: presupuesto, «Chapista», cuánto va pagado y los pagos marcados como chapería.
+- «Pertenece a»: embarque y declaración.
 
-- **Arriba**: la fase actual y «Cambiar estado», con las «Transiciones disponibles:»;
-  las que no se pueden muestran un candado y «Falta: …».
-- **«Antes», «Ahora» y «Sigue»**: de dónde viene, cuántos días lleva y qué sigue.
-- **El aviso «Fuera de regla en «…»»**, si la fase actual pide algo que el vehículo no
-  tiene.
-- **«Para continuar»**: qué pide la fase siguiente y qué falta. «Avanzar a …» (o
-  «Destrabar y avanzar», si falta algo) abre el «Paso guiado», donde podés subir y
-  aprobar lo que falta y «Confirmar y mover a …». Mientras falte algo bloqueante, ese
-  botón queda deshabilitado.
-- **«Esperas a Repuestos»**, si la fase siguiente espera repuestos.
-- **Cuatro cajones**: «Documentos» (subir, aprobar, rechazar con «Motivo del
-  rechazo»), «Plata» (gastos), «Relaciones» (cliente y cotizaciones) y «Bitácora»
-  (historial de fases).
-- **«Transporte»**: «Completar transporte» o «Editar» abre «Transporte del vehículo».
-  Un campo que la fase pide muestra «Lo pide la fase «…»: no se puede dejar vacío.»
-  Si la fase no deja asignar contenedor, contenedor y referencia quedan de solo
-  lectura.
-- **«Pertenece a»**: su embarque y su declaración, con el plazo de tributos.
+### 2.6 Cuando algo no deja avanzar
 
-### 2.6 Cuando algo no te deja avanzar
-
-| Mensaje (ejemplo de la base de prueba)                                                                                                                                                                                                                                                                                                     | Qué hacer                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| «Falta … para entrar a …» (en La cadena, la Bandeja, la ficha o la vista previa de un lote)                                                                                                                                                                                                                                                | Cargá lo que falta: «Para continuar», en la ficha, lista cada cosa                                                      |
-| «Faltan documentos obligatorios para "Embarcado (naviera)": Bill of Lading. Faltan datos obligatorios: Naviera, Puerto de destino, Puerto de origen»                                                                                                                                                                                       | Subí y aprobá el documento, y cargá los datos en «Transporte». Después volvé a mover                                    |
-| «Faltan esperas obligatorias para "…": Repuestos en «Instalado» (llegaron 0 de 2)»                                                                                                                                                                                                                                                         | La fase espera a que lleguen los repuestos. Avisale a Repuestos; mirá «Esperas a Repuestos» en la ficha                 |
-| «Transición no permitida entre esos estados»                                                                                                                                                                                                                                                                                               | El flujo no tiene ese salto. Pasá por la fase intermedia o pedile al dueño o al admin que agregue la salida             |
-| «Tu rol no tiene esta transición habilitada. «Cambiar estado», arriba, sigue disponible.» En un lote: «Tu rol no tiene permiso para esta transición»                                                                                                                                                                                       | Tu rol no puede mover hasta esa fase. Pedí el permiso o que lo mueva otra persona                                       |
-| «El vehículo «Kia Sportage» (lote 56005617) está en «Embarcado (naviera)», que pide el dato Naviera: no se puede dejar vacío mientras siga en esa fase. No se guardó el cambio. Cargá otro valor, o mové el vehículo de fase antes.»                                                                                                       | No se puede vaciar lo que la fase pide. Si el valor está mal, cambialo por el correcto en vez de borrarlo               |
-| «El vehículo «Toyota RAV4» (lote 56000137) está en «En patio/warehouse USA», una fase donde no se asigna contenedor: no se puede poner la referencia (booking / BL). Lo que ya tiene se conserva. No se guardó el cambio. Pasalo a una fase donde se pueda, o encendé «Se puede asignar contenedor» en esa fase (Configuración → Flujos).» | El vehículo todavía no está en una fase de embarque. Movelo primero, o pedí que se encienda el interruptor en esa fase  |
-| «No se puede editar el transporte de este embarque entero: hay … en una fase donde no se asigna contenedor ni referencia …»                                                                                                                                                                                                                | Un vehículo del grupo está en una fase apagada. Movelo o sacalo del embarque, y volvé a editar                          |
-| «No se puede editar el transporte de este embarque entero: hay … en curso fuera de tu alcance de logística …»                                                                                                                                                                                                                              | El embarque tiene vehículos que no ves. Pedile la edición a quien ve todo el embarque                                   |
-| «El vehículo «Mazda CX-5» (lote 56007261) está en «En tránsito terrestre a Bolivia», una fase donde no se arma la declaración de aduana: no se puede meterlo en una declaración. …»                                                                                                                                                        | Esperá a que el vehículo llegue a una fase de declaración, o pedí que se encienda el interruptor                        |
-| «El vehículo «Kia Sportage» (lote 56007535) está en «En nacionalización (aduana Bolivia)», que pide «Tiene DUI»: este cambio se lo quitaría, y no se puede mientras siga en esa fase. …»                                                                                                                                                   | No se puede sacar el vehículo de su DUI ni vaciar el número mientras esté en esa fase. Movelo antes                     |
-| «La declaración ya tiene canal de aforo asignado: no se pueden agregar más vehículos.»                                                                                                                                                                                                                                                     | La composición quedó fija cuando la aduana asignó el canal. Armá otra declaración                                       |
-| «Ese vehículo ya está en otra declaración activa.»                                                                                                                                                                                                                                                                                         | Un vehículo va en una sola declaración. Buscá la suya en «Pertenece a»                                                  |
-| «Ninguna categoría de gasto se usa como Tributos aduaneros. …»                                                                                                                                                                                                                                                                             | Falta marcar la categoría de tributos. Pedíselo al dueño o al admin                                                     |
-| «La llegada estimada no puede ser anterior a la salida.»                                                                                                                                                                                                                                                                                   | Revisá las dos fechas                                                                                                   |
-| «El embarque "…" cambió en otra pestaña o por otra persona mientras lo editabas. Recargá la página para ver cómo quedó.»                                                                                                                                                                                                                   | Otra persona lo cambió a la vez. Recargá y repetí lo que haga falta                                                     |
-| «Otro usuario ya lo movió a «…». No se tocó.»                                                                                                                                                                                                                                                                                              | En un lote, ese vehículo ya lo había movido otra persona                                                                |
-| «Este vehículo no está a tu alcance.»                                                                                                                                                                                                                                                                                                      | No es un vehículo tuyo y tu rol no ve todos. Pedí «Ver la logística de todos los vehículos» o que lo mueva otra persona |
-| «Página no encontrada»                                                                                                                                                                                                                                                                                                                     | Esa pantalla no la abre tu rol (por ejemplo «Medición» sin el permiso de ver todos)                                     |
+- «Falta … para entrar a …» o «Faltan documentos obligatorios… / datos… / esperas…»: cargá y
+  aprobá lo que nombra, o esperá a Repuestos, y volvé a mover.
+- «Transición no permitida entre esos estados»: el flujo no tiene ese salto. Pasá por la fase
+  intermedia o pedí que se agregue la salida.
+- «Tu rol no tiene permiso para esta transición»: pedí el permiso o que lo mueva otra persona.
+- «…no se puede dejar vacío mientras siga en esa fase…»: cambiá el valor por el correcto en vez de
+  borrarlo, o mové antes.
+- «…una fase donde no se asigna contenedor…» o «…donde no se arma la declaración de aduana…»:
+  movelo primero, o pedí que se encienda el interruptor.
+- «No se puede editar el transporte de este embarque entero: …»: hay un vehículo en una fase
+  apagada o fuera de tu alcance.
+- «…este cambio se lo quitaría…»: la fase actual pide ese dato (DUI o tributos). Movelo antes.
+- «La declaración ya tiene canal de aforo asignado: …»: armá otra.
+- «Ese vehículo ya está en otra declaración activa.»: buscá la suya en «Pertenece a».
+- «Ninguna categoría de gasto se usa como Tributos aduaneros. …»: pedí que se marque.
+- «…cambió en otra pestaña o por otra persona…» u «Otro usuario ya lo movió a «…». …»: recargá.
+- «Este vehículo no está a tu alcance.» o «Página no encontrada»: tu rol no lo abre.
 
 ---
 
 ## 3. Repuestos o China
 
-### 3.1 Proyectos de repuestos y su flujo
+### 3.1 Proyectos y unidades
 
-Cada vehículo USA o unidad China tiene **un solo** proyecto de repuestos. Se crea con
-«Nuevo proyecto» (en «Pedidos») o con «Crear proyecto de repuestos» desde la tarjeta
-«Repuestos» de la ficha del vehículo o de la unidad. En «Nuevo proyecto de
-repuestos», «Vehículo» puede ser «Del inventario», «Unidad China» o «Vehículo
-externo».
+Cada vehículo USA o unidad China tiene **un solo** proyecto de repuestos: «Nuevo proyecto» (en
+«Pedidos») o «Crear proyecto de repuestos» desde su ficha. El vehículo puede ser «Del inventario»,
+«Unidad China» o «Vehículo externo».
 
 En la hoja del proyecto:
 
-- **Cargar un repuesto**: escribí en «Agregar un repuesto: escribí y Enter». Si el
-  flujo tiene más de una fase inicial, pregunta «¿En qué fase entra?».
-- **Editar**: cada celda se edita y se guarda al salir de ella. Un clic en la fila
-  abre el panel del repuesto, con sus grupos («El repuesto», «Pedido», «Transporte»,
-  «Destino», «Observaciones»), sus documentos y su «Línea de tiempo».
-- **Mover de fase**: en la celda de fase de la hoja, o en el panel con «Mover a» →
-  «Mover» (y una «Nota del movimiento (opcional)»). Para mover varios a la vez, desde
-  «Pedidos»: tildá los repuestos y usá «Mover a la fase…» → «Mover»; el resultado dice
-  «Se movieron» y «No se movieron», con el motivo de cada uno.
-- **Pasar a stock**: en el panel, «Pasar a stock», con «¿Por qué pasa a stock? *
-  (obligatorio)». El repuesto sale del trabajo del proyecto y aparece en «Stock», donde
-  se puede «Reasignar», «Vender suelto» o «Devolver».
+- **Cargar**: «Agregar un repuesto: escribí y Enter».
+- **Editar**: cada celda se guarda al salir. Un clic en la fila abre el panel, con documentos y
+  «Línea de tiempo».
+- **Mover**: desde la celda de fase, desde el panel («Mover a» → «Mover») o varios desde «Pedidos»
+  («Mover a la fase…»), que informa cuáles no se movieron y por qué.
+- **Pasar a stock**: pide el motivo. En «Stock» se puede «Reasignar», «Vender suelto» o «Devolver».
 
-En China, las unidades **se crean desde la venta**: en Cotizaciones, abrí la
-cotización China final → panel «Unidades China» → «Crear unidades China». Si el
-flujo tiene más de una fase inicial, pide además la «Fase inicial». La cotización
-tiene que estar activa y tener un cliente vinculado. Después cada unidad se ve en
-China → «Unidades» y tiene su ficha, con «Fase actual»,
-«Avanzar a» y «Mover», sus documentos, su «Transporte» y su historial.
+Las unidades China **se crean desde la venta**: en Cotizaciones, la cotización China final → panel
+«Unidades China» → «Crear unidades China». La cotización tiene que estar activa y con cliente.
+Cada unidad se ve en China → «Unidades», con su fase, documentos, transporte e historial.
 
 ### 3.2 «Viaja con el vehículo»
 
-En el panel del repuesto, grupo «Transporte», el interruptor «Viaja con el vehículo»
-hace que el repuesto use el transporte de su vehículo o su unidad: «Naviera», «Puerto
-origen», «Puerto destino», «N° contenedor», «Fecha salida» y «Llegada estimada».
-Mientras está prendido, esos seis campos no se editan en el repuesto: si cambian en la
-ficha del vehículo, cambian acá. «Vía de transporte» y «Transportista» siguen siendo
-del repuesto. Al apagarlo, el repuesto se separa y se queda con una copia del
-transporte de ese momento.
+En el panel del repuesto, el interruptor hace que use el transporte de su vehículo o unidad:
+naviera, puertos, contenedor y fechas se editan en esa ficha. Al apagarlo queda una copia. Si la
+fase del repuesto pide naviera o puertos, **el vehículo** tiene que tenerlos.
 
-- Un proyecto de vehículo externo o una venta suelta no tiene con qué viajar.
-- Si el vehículo todavía no tiene transporte, se ve «No hay transporte del vehículo
-  para mostrar: …». Y si la fase del repuesto pide naviera o puertos, el repuesto no
-  avanza hasta que **el vehículo** los tenga cargados: pedíselo a logística.
+### 3.3 Contenedores
 
-### 3.3 Las hojas de contenedores
+Repuestos → «Contenedores» y China → «Contenedores» agrupan por número lo que está en curso.
 
-Repuestos → «Contenedores» y China → «Contenedores» agrupan por número de contenedor
-lo que está en curso. El número se carga en el repuesto o en el transporte de la
-unidad.
+- «Editar transporte» (China) cambia todas las unidades en curso del contenedor, todo o nada.
+- «Marcar llegó»: todo viene tildado; destildá lo que no llegó, elegí «Pasan a la fase \*» y
+  «Confirmar llegada». Lo que no puede entrar se queda, con su motivo.
 
-- **«Editar transporte»** (solo China) cambia naviera, puertos, referencia y fechas de
-  **todas las unidades en curso** del contenedor. Es todo o nada.
-- **«Marcar llegó»** abre un panel en la tarjeta: todo viene tildado; destildá lo que
-  no llegó (en Repuestos podés dejarle una nota), elegí «Pasan a la fase *» (solo las
-  fases a las que el flujo deja ir) y «Confirmar llegada». Lo que no puede entrar a la
-  fase se queda donde está, con su motivo.
+### 3.4 Esperas
 
-### 3.4 Las esperas con el vehículo o la unidad
+- **El vehículo o unidad espera a sus repuestos.** El panel «Esperas a Repuestos» dice «Frena:
+  Repuestos en «…» (llegaron … de …)» o «Se cumple: …». Lo que está en stock no cuenta.
+- **El repuesto espera a su vehículo o unidad.** Se ve en el panel del repuesto como «Espera para
+  pasar a «…»», y la tarjeta «Llegada del vehículo» del proyecto dice si llegó.
 
-Una espera ata un flujo a otro. Hay dos sentidos:
+La espera se mira **al entrar a la fase**. Si después aparece un repuesto nuevo, nadie retrocede:
+el panel lo avisa.
 
-- **El vehículo o la unidad espera a sus repuestos.** Por ejemplo, el vehículo no
-  entra a «Chapería finalizada / control de calidad» hasta que todos sus repuestos en
-  curso estén «Instalado». En la ficha del vehículo o la unidad, el panel «Esperas a
-  Repuestos» dice «Frena: Repuestos en «Instalado» (llegaron 0 de 2)» o «Se cumple: …».
-  Los repuestos en stock no cuentan.
-- **El repuesto espera a su vehículo o a su unidad.** Por ejemplo, un repuesto no
-  pasa a «En tránsito marítimo» hasta que su vehículo llegue a cierta fase. Se ve en el
-  panel del repuesto, en «Documentos», como «Espera para pasar a «…»», con «Cumplida»,
-  «Frena» o «Solo avisa». La tarjeta «Llegada del vehículo» del proyecto dice si llegó
-  y cuándo.
+### 3.5 Cerrar un proyecto
 
-Una espera se mira **al entrar a la fase**. Si después aparece un repuesto nuevo, no
-saca a nadie de la fase: el panel lo avisa («Hoy faltan … : se agregó o volvió un
-repuesto que todavía no llegó. …»).
+«Cerrar proyecto» lo archiva. Si alguien esperaba esos repuestos, **cerrarlo lo destraba**, y la
+confirmación lo dice antes («Destraba al vehículo …, que espera «…» para pasar a «…»…»). Queda en
+la bitácora. Lo mismo al «Pasar a stock» el último que faltaba. Cerralo solo cuando terminó; se
+puede «Reabrir proyecto».
 
-### 3.5 Qué avisa la pantalla al cerrar un proyecto
+### 3.6 Cuando algo no deja avanzar
 
-«Cerrar proyecto» archiva el proyecto. Si un vehículo o una unidad estaba esperando
-esos repuestos, **cerrarlo lo destraba**, y el sistema lo dice antes de confirmar:
-
-> «Destraba al vehículo Nissan Sentra · 56006576, que espera «Instalado» para pasar a
-> «Chapería finalizada / control de calidad»: llegaron 0 de 2.»
-
-Y agrega «Esto destraba a los que están en la lista: sus esperas dejan de frenar, y el
-vehículo o la unidad queda registrado en la bitácora.» Lo mismo pasa con «Pasar a
-stock» si el repuesto era el que faltaba. Si confirmás, el vehículo puede avanzar sin
-esos repuestos, y en su ficha la espera queda como «No aplica: el proyecto de
-repuestos se cerró …».
-
-Cerrá un proyecto solo cuando de verdad terminó. Se puede «Reabrir proyecto».
-
-### 3.6 Cuando algo no te deja avanzar
-
-| Mensaje (ejemplo de la base de prueba)                                                                                                     | Qué hacer                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| «El flujo de repuestos no tiene una fase inicial activa: se arma en Flujo de fases antes de cargar repuestos.»                             | Falta armar el flujo. Pedíselo al dueño o al admin                                         |
-| «El flujo China no tiene una fase inicial activa: configurala en Configuración → Flujos antes de crear unidades.»                          | Ídem, para China                                                                           |
-| «La cotización no tiene un cliente (lead) vinculado: vinculalo antes de crear unidades, porque cada unidad lleva el nombre de su cliente.» | Vinculá el cliente en la cotización                                                        |
-| «Ese vehículo ya tiene un proyecto de repuestos. Cada vehículo tiene uno solo: abrí el que existe en vez de crear otro.»                   | Abrí el proyecto existente desde la ficha del vehículo                                     |
-| «Faltan datos obligatorios para "Embarcado": Naviera, Puerto de destino, Puerto de origen»                                                 | Cargá el transporte (en la unidad, o en el repuesto) y volvé a mover                       |
-| «Faltan esperas obligatorias para "En tránsito marítimo": Vehículo en «En tránsito terrestre a Bolivia»»                                   | El repuesto espera a que el vehículo llegue a esa fase. Esperá, o hablá con logística      |
-| «Faltan documentos obligatorios para "Nacionalización": DUI. Faltan esperas obligatorias: Repuestos en «Instalado» (llegaron 0 de 1)»      | Subí y aprobá el documento, y esperá a que lleguen los repuestos                           |
-| «La unidad «BYD BYD Atto 3 2025» está en «Producción», una fase donde no se asigna contenedor: no se puede poner el contenedor. …»         | Mové la unidad a una fase de embarque antes de cargarle contenedor                         |
-| «En «…» no se asigna contenedor, así que no se puede pasar a «Viaja con el vehículo»: …»                                                   | Pasar a viajar con el vehículo le cambiaría el contenedor al repuesto. Hacelo en otra fase |
-| «La unidad «BYD BYD Atto 3 2025» está en «Embarcado», que pide el dato Naviera: no se puede dejar vacío mientras siga en esa fase. …»      | No se vacía lo que la fase pide. Cambialo por el valor correcto                            |
-| «Este repuesto viaja con su vehículo: su transporte se carga en la ficha del vehículo. Para cargar uno propio, separalo del vehículo.»     | Apagá «Viaja con el vehículo» o pedí el cambio en la ficha del vehículo                    |
-| «Tu rol no tiene permiso para mover repuestos hasta "…"» o «Tu rol no tiene permiso para mover unidades hasta "…"»                         | La fase está restringida a otros roles. Pedí el rol o que la mueva otra persona            |
-| «No tenés permiso para mover repuestos de fase.» o «No tenés permiso para mover unidades China de fase.»                                   | Te falta el permiso de mover                                                               |
-| «Alguien lo movió antes que vos. Recargá la hoja para ver dónde está ahora.»                                                               | Otra persona lo movió a la vez. «Recargar la hoja»                                         |
-| «Desde las fases de estos repuestos el flujo no deja ir a ninguna fase.»                                                                   | En «Marcar llegó» no hay a dónde mover. Pedí que se agregue la salida en el flujo          |
-| «No se puede borrar el repuesto «…»: ya tiene historial (…). Movelo a una fase final para sacarlo del camino.»                             | Un repuesto con historia no se borra: movelo a una fase final o pasalo a stock             |
-| «El proyecto «…» está cerrado: reabrilo antes de mover un repuesto ahí.»                                                                   | «Reabrir proyecto» y volvé a intentar                                                      |
+- «El flujo de repuestos no tiene una fase inicial activa: …» (o el de China): falta armarlo.
+- «La cotización no tiene un cliente (lead) vinculado: …»: vinculalo.
+- «Ese vehículo ya tiene un proyecto de repuestos. …»: abrí el que existe.
+- «Este repuesto viaja con su vehículo: …»: cambialo en la ficha del vehículo o apagá el
+  interruptor.
+- «Tu rol no tiene permiso para mover repuestos hasta "…"» (o unidades): la fase está restringida.
+- «Alguien lo movió antes que vos. …»: recargá la hoja.
+- «Desde las fases de estos repuestos el flujo no deja ir a ninguna fase.»: falta la salida.
+- «No se puede borrar el repuesto «…»: ya tiene historial (…). …»: movelo a una fase final o pasalo
+  a stock.
+- «El proyecto «…» está cerrado: …»: «Reabrir proyecto».

@@ -136,7 +136,7 @@ async function getVehicleCustomsDeclaration(
 /**
  * Las declaraciones abiertas (sin canal de aforo) a las que se puede sumar un vehículo: las más
  * recientes, con cuántos vehículos activos tienen. La RLS recorta sola el alcance. El conteo es una
- * query de seguimiento ACOTADA a los ids de esta lista (`CLAUDE.md`, «Acotar una query de
+ * query de seguimiento ACOTADA a los ids de esta lista (`.claude/rules/datos.md`, «Acotar una query de
  * seguimiento»), no a todas las declaraciones.
  */
 async function getAddableCustomsDeclarations(): Promise<

@@ -47,8 +47,7 @@ export interface VehicleTransportCardProps {
 }
 
 /**
- * El contenido de la tarjeta «Transporte» (A4, docs/repuestos-y-flujos.md
- * §3.1/§10.3), SIN envoltorio propio: `VehicleTransportCard` la envuelve en
+ * El contenido de la tarjeta «Transporte» (A4), SIN envoltorio propio: `VehicleTransportCard` la envuelve en
  * una `card` con su título para `/logistica/vehiculo/[id]`;
  * `/vehiculos/usa/[id]` la mete directo dentro de un `AccordionSection`
  * (mismo patrón que sus vecinos "Logística"/"Intereses"/…) — envolverla ahí

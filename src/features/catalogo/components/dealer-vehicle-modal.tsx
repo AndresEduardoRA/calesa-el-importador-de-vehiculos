@@ -56,7 +56,7 @@ function Section({
 
 /**
  * Alta y edición de una ficha dealer, con las cuatro capas contra archivos
- * huérfanos (`CLAUDE.md`):
+ * huérfanos (`.claude/rules/imagenes.md`):
  *
  * 1. **Commit diferido**: los `File` viven en el estado y se suben al guardar.
  *    Cancelar no deja nada en el bucket.

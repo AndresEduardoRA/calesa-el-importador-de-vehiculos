@@ -5,7 +5,7 @@ import { restrictiveTrashChildren } from './manifest'
 import { TRASH_CHILD_WRITERS } from './trash-children-probe'
 
 /**
- * Los hijos de la papelera (docs/papelera-vehiculos.md §2.2, etapa 3b), por
+ * Los hijos de la papelera (etapa 3b), por
  * comportamiento: lo que midió `trash-children-probe.ts` dentro de un
  * `BEGIN … ROLLBACK`. Un hijo está en la papelera porque su padre lo está: lo
  * esconde una RESTRICTIVE con un EXISTS al padre. El texto de esas políticas

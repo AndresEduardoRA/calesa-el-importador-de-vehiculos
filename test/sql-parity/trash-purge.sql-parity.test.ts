@@ -10,14 +10,14 @@ import {
 import { STORAGE_REFERENCE_COLUMNS } from './manifest'
 
 /**
- * La purga (docs/papelera-vehiculos.md §6, etapa 7), fijada contra el
+ * La purga (etapa 7), fijada contra el
  * comportamiento real de la base.
  *
  * Es el único test de `sql-parity` que afirma sobre un `DELETE`. Los cinco
  * casos que se prueban acá son los que NO son felices: un objeto compartido,
  * un lote restaurado justo antes de vencer, una cotización con comprobante
  * que no debería poder existir, fichas de chat que apuntan a lo purgado, y el
- * reparto de permisos del §10. El caso feliz —purgar un lote vencido— sale de
+ * reparto de permisos. El caso feliz —purgar un lote vencido— sale de
  * arriba: si la sonda no lo lograra, ninguna de estas mediciones diría nada.
  *
  * No necesita una base levantada: ver la cabecera de `catalog.ts`.
@@ -28,7 +28,7 @@ const probe = trashPurgeProbe()
 describe('Purga §6.2 — el refcount manda sobre un objeto compartido', () => {
   it('el objeto que comparte con una unidad VIVA no se borra, y la viva conserva su foto', () => {
     // `uploadImageByHash` nombra por hash de contenido: dos unidades que
-    // subieron la misma foto comparten el objeto (§4). La purga lo ENCOLA
+    // subieron la misma foto comparten el objeto. La purga lo ENCOLA
     // igual —es una de las rutas que su lote referenciaba—, y es la fase B la
     // que, al recontar, encuentra que sigue en uso y lo deja.
     expect(probe.sharedObject.sharedQueued).toBe(true)
@@ -71,7 +71,7 @@ describe('Purga §6.2 — el orden de borrado', () => {
   })
 
   it('el encolado de storage va antes del primer DELETE', () => {
-    // §4.1, capa 4 reubicada: «leer las URLs antes del DELETE» ahora es
+    // Capa 4 contra huérfanos, reubicada: «leer las URLs antes del DELETE» ahora es
     // «encolarlas antes del DELETE», y las dos cosas en la misma transacción.
     expect(body.indexOf('storage_gc_queue')).toBeLessThan(at('quotes'))
   })
@@ -81,7 +81,7 @@ describe('Purga §6.2 — el orden de borrado', () => {
   })
 
   it('no selecciona hijos por deleted_at: los hijos se van por el CASCADE del padre', () => {
-    // §6.2: una purga que barriera por `deleted_at < now() - 30 days` se
+    // Una purga que barriera por `deleted_at < now() - 30 days` se
     // llevaría también los pagos, seguimientos y documentos borrados a mano,
     // que tienen su propio deleted_at y otra semántica. Sin los comentarios
     // de línea: nombrarla para explicar por qué NO se usa no es usarla, la

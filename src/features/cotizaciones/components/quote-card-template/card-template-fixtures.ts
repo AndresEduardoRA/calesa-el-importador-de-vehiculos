@@ -16,8 +16,8 @@ import { OFFICE_CARD_TEMPLATE_V1 } from '@/features/cotizaciones/lib/card-templa
 import { DEALER_CARD_TEMPLATE_V2 } from '@/features/cotizaciones/lib/card-templates/seed/dealer'
 
 // ─────────────────────────────────────────────────────────────────────────
-// La MISMA matriz de casos de `card-template-parity.test.ts` (docs/
-// plantillas-cotizacion.md §7.2), reutilizada por el golden file (§7.3) y por
+// La MISMA matriz de casos de `card-template-parity.test.ts`
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»), reutilizada por el golden file y por
 // su generador (`scripts/gen-card-template-golden.ts`). Hasta la etapa 6 cada
 // fixture comparaba `QuoteCard(SEED, context)` contra el HTML de la tarjeta
 // legada correspondiente; con las tres tarjetas legadas borradas, lo único

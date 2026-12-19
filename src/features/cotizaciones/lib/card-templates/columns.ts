@@ -5,15 +5,14 @@ import type {
 } from '@/features/share/quote-card-definition'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Mutaciones de `columns` para el editor visual (docs/plantillas-cotizacion.md
-// §8.3). Ninguna intenta "arreglar" un span roto de header/totals/footer que
-// quede afuera de la columna nueva — eso es intencional (§8.3 punto 3: "ahí
-// está la parte honesta") y lo hace visible `validateCardDefinition`, que el
+// Mutaciones de `columns` para el editor visual. Ninguna intenta "arreglar" un span roto de header/totals/footer que
+// quede afuera de la columna nueva — eso es intencional ("ahí está la parte
+// honesta") y lo hace visible `validateCardDefinition`, que el
 // admin resuelve a mano extendiendo el `span` de la celda que corresponda.
 //
 // Lo que SÍ hacen estas funciones, porque si no la grilla queda inválida de
 // entrada y no por una elección del admin: insertar `{kind:'blank'}` en cada
-// fila de ítem de cada grupo para la columna nueva (§8.3 punto 4), y sacar
+// fila de ítem de cada grupo para la columna nueva, y sacar
 // esa celda de cada fila de ítem al borrar una columna.
 // ─────────────────────────────────────────────────────────────────────────
 

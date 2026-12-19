@@ -25,7 +25,7 @@ import golden from '@/features/cotizaciones/components/quote-card-template/card-
 import { layoutOf, matchLayoutToTable, type CardLayout } from './layout'
 
 // ─────────────────────────────────────────────────────────────────────────
-// El riesgo que describe la decisión 1 del plan es que el recorrido de
+// El riesgo es que el recorrido de
 // `layoutOf` se desalinee en silencio del que hace `QuoteCard`. Esta suite
 // lo ata contra los 82 casos reales, leídos del golden CONGELADO
 // (`card-template-golden.json`, generado por `pnpm gen:card-template-golden`
@@ -36,7 +36,7 @@ import { layoutOf, matchLayoutToTable, type CardLayout } from './layout'
 // No se puede importar la generación de parámetros de esos 82 casos
 // (`usaFixture`, `chinaFixture`, `officeFixture` no están exportadas; viven
 // dentro de `components/quote-card-template/`, que este frente no toca ni un
-// byte — es el renderer congelado, §1 del plan). Por eso la matriz de abajo
+// byte — es el renderer congelado). Por eso la matriz de abajo
 // reconstruye esos mismos valores. Lo que evita que sea una copia silenciosa
 // de la verdad es CONTRA QUÉ se compara: el HTML reconstruido se cruza por
 // etiqueta con el HTML del `.json` commiteado, no con una nueva pasada del
@@ -475,7 +475,7 @@ describe('layoutOf: fixtures propios de bordes que el golden no cubre', () => {
   })
 
   it('un kind de HideRule desconocido no revienta (el renderer tampoco oculta)', () => {
-    // Una `HideRule` con un `kind` que el esquema no conoce (caso 3 de §10):
+    // Una `HideRule` con un `kind` que el esquema no conoce:
     // ni el renderer ni `shouldHideRow` la reconocen como "ocultar", así que
     // ninguno de los dos oculta la fila. `as unknown as HideRule[]` a
     // propósito: no hay forma tipada de pedir esto.
@@ -496,7 +496,7 @@ describe('layoutOf: fixtures propios de bordes que el golden no cubre', () => {
     // Dos celdas en la misma fila: la primera ya cubre las 6 columnas
     // (`['label','term']` = todo el ancho); la segunda sigue sumando — la
     // fila termina pidiendo más `<td>` de los que la tabla tiene columnas
-    // (caso 2b de §10: "la tabla se ensancha"). `layoutOf` no arregla nada,
+    // ("la tabla se ensancha"). `layoutOf` no arregla nada,
     // sólo tiene que ver lo mismo que ve el renderer.
     const style = Object.keys(base.styles)[0]!
     const definition: QuoteCardDefinition = {

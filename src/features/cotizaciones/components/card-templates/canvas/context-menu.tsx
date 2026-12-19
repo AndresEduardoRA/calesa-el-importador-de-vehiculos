@@ -10,8 +10,7 @@ import type {
 import type { NodeAddress } from '@/features/cotizaciones/lib/card-templates/address'
 
 /**
- * El menú contextual (docs/rediseno/plantillas-tarjeta-plan.md §4.d, commit
- * 8 de §14): clic derecho sobre la capa o `Shift+F10`/tecla Menú con el
+ * El menú contextual: clic derecho sobre la capa o `Shift+F10`/tecla Menú con el
  * lienzo enfocado. `role="menu"` posicionado junto al punto que lo abrió;
  * flechas recorren, `Enter` ejecuta, `Escape` cierra y devuelve el foco al
  * lienzo (lo hace quien lo monta, vía `onClose`).

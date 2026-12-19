@@ -11,11 +11,10 @@ import {
 } from './address'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Diagnósticos PROPIOS del editor (docs/rediseno/plantillas-tarjeta-plan.md
-// §1, §10, §13) — no reemplazan ni relajan `validateCardDefinition`
+// Diagnósticos PROPIOS del editor — no reemplazan ni relajan `validateCardDefinition`
 // (`lib/card-template-validate.ts`) ni el validador SQL, y no corren en la
 // action ni en la RPC: son avisos de PANTALLA para lo que esas dos capas NO
-// miran, a propósito (§13):
+// miran, a propósito:
 //   - un `kind` de `Content`/`HideRule` que el esquema no declara (una
 //     versión más nueva del editor, o un borrador escrito por fuera);
 //   - un id de grupo o de fila repetido (nada valida su unicidad);
@@ -29,7 +28,7 @@ import {
 // ya muestra — repetirlos sería la segunda copia de la verdad que el plan
 // evita en otros lados.
 //
-// Sólo UN diagnóstico deshabilita Publicar (§1, §10 caso 1): "sin filas". El
+// Sólo UN diagnóstico deshabilita Publicar: "sin filas". El
 // resto es informativo — la `severity` es para el color del aviso en
 // pantalla, no un permiso.
 // ─────────────────────────────────────────────────────────────────────────
@@ -160,7 +159,7 @@ function totalRowCount(definition: QuoteCardDefinition): number {
   )
 }
 
-/** Caso 1 de §10: ninguna regla SQL/TS exige filas, así que una plantilla
+/** Ninguna regla SQL/TS exige filas, así que una plantilla
  *  puede quedar totalmente vacía y publicable — y el rasterizador falla con
  *  `scrollHeight === 0`. Es el único diagnóstico que bloquea Publicar. */
 function noRowsDiagnostics(
@@ -180,7 +179,7 @@ function noRowsDiagnostics(
   ]
 }
 
-/** Caso 1b de §10: el renderer no emite un grupo sin filas visibles — acá
+/** El renderer no emite un grupo sin filas visibles — acá
  *  "sin filas" a secas (0 filas, no sólo 0 visibles), que es lo que el
  *  gutter puede saber sin la cotización de referencia. */
 function emptyGroupDiagnostics(
@@ -199,7 +198,7 @@ function emptyGroupDiagnostics(
     })
 }
 
-/** Caso 2a de §10: una celda con `span` que nombra una columna que ya no
+/** Una celda con `span` que nombra una columna que ya no
  *  existe — pasa al quitar una columna, que a propósito no arregla spans
  *  (`columns.ts:9-12`). El renderer la degrada a `colSpan: 1` y corre a las
  *  demás (`grid.ts:22-24`); `validateCardDefinition` YA lo marca como error
@@ -251,7 +250,7 @@ function danglingSpanDiagnostics(
   return out
 }
 
-/** Caso 2c de §10: una fila de ítem con contenido para una columna que ya no
+/** Una fila de ítem con contenido para una columna que ya no
  *  existe. El renderer la salta (`quote-card.tsx:166`) y el validador no la
  *  ve (arma la cobertura DESDE las columnas actuales). */
 function orphanItemCellDiagnostics(
@@ -287,8 +286,7 @@ function orphanItemCellDiagnostics(
   return out
 }
 
-/** Caso 3 de §10: ningún `kind` anidado (`Content`/`HideRule`) se valida hoy
- *  (§13) — ni el TS ni la RPC. El editor lo trata como nodo desconocido: se
+/** Ningún `kind` anidado (`Content`/`HideRule`) se valida hoy — ni el TS ni la RPC. El editor lo trata como nodo desconocido: se
  *  conserva, se puede seleccionar, no se edita. */
 function unknownKindDiagnostics(
   definition: QuoteCardDefinition,
@@ -319,8 +317,8 @@ function unknownKindDiagnostics(
   return out
 }
 
-/** §13: "Ninguna capa valida... la unicidad de ids de grupo y fila." Los ids
- *  de fila sólo tienen que ser únicos dentro de su sección/grupo (§4.b). */
+/** "Ninguna capa valida... la unicidad de ids de grupo y fila." Los ids
+ *  de fila sólo tienen que ser únicos dentro de su sección/grupo. */
 function duplicateIdDiagnostics(
   definition: QuoteCardDefinition,
 ): EditorDiagnostic[] {
@@ -374,7 +372,7 @@ function duplicateIdDiagnostics(
   return out
 }
 
-/** §13: "El validador no mira los `{{tokens}}` del texto." Un token que no
+/** "El validador no mira los `{{tokens}}` del texto." Un token que no
  *  matchea ningún lookup ni ninguna variable permitida interpola vacío en
  *  vivo (`interpolate.ts:51-53`) — nunca rompe el renderer, pero probablemente
  *  no es lo que el admin quiso escribir. */

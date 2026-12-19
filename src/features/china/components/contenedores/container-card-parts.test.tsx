@@ -20,7 +20,7 @@ vi.mock('sonner', () => ({
 import { ContainerCard } from './container-card'
 
 /**
- * C6 (docs/flujos-por-origen.md §2.3, §5.4): la tarjeta de un contenedor dice cuántos repuestos
+ * C6: la tarjeta de un contenedor dice cuántos repuestos
  * viajan con sus unidades. Hermano de `container-card.test.tsx`, que no se toca.
  */
 

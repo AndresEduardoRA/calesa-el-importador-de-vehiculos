@@ -225,7 +225,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     ],
   },
   {
-    // Va por CLAVE, como Repuestos (docs/flujos-por-origen.md §2.7): `china.unit.read` la tienen
+    // Va por CLAVE, como Repuestos: `china.unit.read` la tienen
     // dueño y admin por la concesión de la migración y cualquier rol aditivo que la contenga. Con
     // la perspectiva en «asesor» `my_effective_permissions()` ya no trae la clave, así que el
     // item desaparece sin lógica propia.

@@ -36,8 +36,8 @@ const VARIABLES_BY_SOURCE = {
 }
 
 /**
- * El editor de plantillas de tarjeta, pantalla completa (docs/rediseno/
- * plantillas-tarjeta-plan.md, commit 6 de §14, §3.d): se manipula
+ * El editor de plantillas de tarjeta, pantalla completa
+ * (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»): se manipula
  * directamente sobre la tarjeta, con un inspector contextual — reemplaza a
  * la pantalla de ocho paneles que vivía en
  * `(dashboard)/configuracion/cotizacion/plantillas`. La URL pública
@@ -62,8 +62,8 @@ export default async function CardTemplatesPage() {
     perSource.map((p) => [p.source, p.versions]),
   ) as Record<CardTemplateSource, (typeof perSource)[number]['versions']>
 
-  // §10 caso 8: un origen sin ninguna cotización todavía cae a una muestra
-  // armada del catálogo de variables (§4.2), no a un `EmptyState` sin
+  // Un origen sin ninguna cotización todavía cae a una muestra
+  // armada del catálogo de variables, no a un `EmptyState` sin
   // tarjeta — `previewIsSample` es lo que distingue una de otra en pantalla.
   const previewContexts = Object.fromEntries(
     perSource.map((p) => [
@@ -77,7 +77,7 @@ export default async function CardTemplatesPage() {
     perSource.map((p) => [p.source, !p.quote]),
   ) as Record<CardTemplateSource, boolean>
 
-  // Decisión 5, §7.b: sólo tiene sentido contar cuando hay una publicada —
+  // Decisión 5: sólo tiene sentido contar cuando hay una publicada —
   // sin ella no hay nada que "proteger" al publicar (origen recién creado).
   const EMPTY_USAGE: CardTemplateUsage = { total: 0, onPublished: 0 }
   const usageEntries = await Promise.all(

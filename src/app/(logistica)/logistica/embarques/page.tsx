@@ -32,7 +32,7 @@ function parsePage(raw: string | undefined): number {
 /**
  * «Embarques»: los vehículos USA agrupados por su referencia de embarque (booking / BL), con su
  * naviera, sus puertos y su llegada estimada. Desde el paso de Embarques
- * (docs/auditoria-coherencia.md, H4–H7) es una **vista sobre el transporte** de cada vehículo
+ * (H4–H7) es una **vista sobre el transporte** de cada vehículo
  * (`vehicle_transport`), como `/china/contenedores` (C4) y `/repuestos/contenedores` (B8): no
  * hay una entidad «embarque» con sus propios datos. `shipments` quedó congelada.
  *

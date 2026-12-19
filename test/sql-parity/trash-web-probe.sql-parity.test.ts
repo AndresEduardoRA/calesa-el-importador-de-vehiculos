@@ -5,7 +5,7 @@ import { TRASH_ORIGINS, TRASH_TABLES, type TrashOrigin } from './manifest'
 import { VEHICLE_ORIGINS } from './trash-probe'
 
 /**
- * Red 1 de la papelera (docs/papelera-vehiculos.md §1.6): lo que manda a la
+ * Red 1 de la papelera: lo que manda a la
  * papelera no llega a `elimportadordevehiculos.com`. Es la red que importa:
  * la web es la superficie donde el error se ve desde afuera, y la única que
  * se puede medir por comportamiento.

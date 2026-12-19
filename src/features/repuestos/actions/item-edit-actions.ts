@@ -95,8 +95,7 @@ const TRAVELS_WITH_VEHICLE_MESSAGE =
   'Este repuesto viaja con su vehículo: su transporte se carga en la ficha del vehículo. Para cargar uno propio, separalo del vehículo.'
 
 /**
- * Hace que un repuesto **viaje con el vehículo** de su proyecto, o lo separa
- * (docs/flujos-por-origen.md §5.4). No hay regla acá: lo hace la base.
+ * Hace que un repuesto **viaje con el vehículo** de su proyecto, o lo separa. No hay regla acá: lo hace la base.
  *
  *  · `vehicle`: el repuesto usa el transporte del vehículo —naviera, puertos,
  *    contenedor, salida y llegada estimada— y **lo lee, no lo copia**: si cambia la
@@ -150,7 +149,7 @@ export async function setPartItemTransportFollows(input: {
 }
 
 /**
- * Agrega un repuesto al proyecto: **entra en la fase inicial** (§6.8). Con una
+ * Agrega un repuesto al proyecto: **entra en la fase inicial**. Con una
  * sola fase inicial activa no hay nada que elegir; con más de una el alta pide
  * cuál (`stateId`), y sin ninguna no se puede crear (hay que armar el flujo
  * primero). La política de la tabla vuelve a exigir «inicial y activa».

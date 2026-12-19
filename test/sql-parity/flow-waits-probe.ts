@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de las esperas entre flujos (E1 de
- * docs/flujos-por-origen.md §3.2, §9, §12; migración 20261003190000). Hermana de
+ * `docs/DECISIONES.md` › «Flujos por origen»; migración 20261003190000). Hermana de
  * `vehicle-transition-any-probe.ts` (R2). Corre dentro de un `BEGIN … ROLLBACK`
  * desde `pnpm gen:sql-snapshot`; al snapshot llegan SQLSTATE, mensajes, booleanos
  * y conteos de fixtures de nombre fijo, nunca uuids ni fechas.

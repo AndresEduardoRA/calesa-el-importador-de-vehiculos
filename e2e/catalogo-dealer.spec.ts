@@ -21,7 +21,7 @@ import { loginAs } from './fixtures/login'
 import { URL_API } from './fixtures/stack'
 
 /**
- * El catálogo dealer en `/vehiculos?origen=dealer` (docs/catalogo-dealer.md §6, §7, §8 y §11 D2).
+ * El catálogo dealer en `/vehiculos?origen=dealer`.
  *
  * Corre en `chromium` (1280 px) y en `movil` (390 px, táctil): lo mismo en los dos, más el ancho de la página.
  * Lo que se mide es lo que guarda la BASE (`dealerVehicleByTitle`, los objetos de Storage), no lo que pinta la

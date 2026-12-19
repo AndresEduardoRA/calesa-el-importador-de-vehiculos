@@ -43,8 +43,7 @@ function CompanyReferenceHint({
   )
 }
 
-/** Debajo de ~10 % el rango deja de cubrir la brecha paralelo/oficial
- * (docs/precio-publico.md §10.3). No bloquea: sólo avisa. 0 es «precio único»
+/** Debajo de ~10 % el rango deja de cubrir la brecha paralelo/oficial. No bloquea: sólo avisa. 0 es «precio único»
  * a propósito y no dispara el aviso. */
 const SLACK_WARNING_BELOW = 0.1
 
@@ -90,8 +89,7 @@ export function SitioWebScreen({ data }: { data: SitioWebData }) {
   const [showPricesBob, setShowPricesBob] = useState(
     webSettings?.show_prices_bob ?? true,
   )
-  // A diferencia de los otros 4, el default acá es `false`: docs/precio-publico.md
-  // §7 — mientras esté apagado, las vistas de `web` son un no-op para el sitio.
+  // A diferencia de los otros 4, el default acá es `false`: `docs/DECISIONES.md` › «Sitio público y portal» — mientras esté apagado, las vistas de `web` son un no-op para el sitio.
   const [showPriceRanges, setShowPriceRanges] = useState(
     webSettings?.show_price_ranges ?? false,
   )

@@ -37,7 +37,7 @@ function Swatch({ hex }: { hex: string }) {
   )
 }
 
-/** §4.c: banda, celdas laterales (cambio y plazo) y filas del grupo. Sin
+/** Banda, celdas laterales (cambio y plazo) y filas del grupo. Sin
  *  `edit`: sólo lectura, como antes. */
 export function GroupInspector({
   definition,

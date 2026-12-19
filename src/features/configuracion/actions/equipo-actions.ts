@@ -62,7 +62,7 @@ export async function grantRole(
  *
  * La autorrevocación está permitida a propósito: es el mecanismo para pasarle
  * la administración a otra persona. Lo único que la frena es el invariante de
- * §9.1, que aborta la transacción si el sistema quedaría sin nadie capaz de
+ * anti-bloqueo, que aborta la transacción si el sistema quedaría sin nadie capaz de
  * administrar permisos.
  */
 export async function revokeRole(

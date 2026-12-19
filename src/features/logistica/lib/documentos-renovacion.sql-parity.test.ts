@@ -18,8 +18,7 @@ import { notificationTypeLabel } from '@/lib/utils'
 import type { NotificationType } from '@/types/database'
 
 /**
- * Paso 5 de «chapería, llegadas y vencimientos» (docs/diseno-chaperia-llegadas-vencimientos.md §4.3,
- * §4.4 y §14; docs/DECISIONES.md, 2026-10-08): QUÉ DOCUMENTOS VENCEN, AVISOS Y PEDIR LA RENOVACIÓN.
+ * Paso 5 de «chapería, llegadas y vencimientos» (docs/DECISIONES.md, 2026-10-08): QUÉ DOCUMENTOS VENCEN, AVISOS Y PEDIR LA RENOVACIÓN.
  *
  *  1. LAS MIGRACIONES. La del enum va sola (sólo ADD VALUE) y antes; la de la configuración es un solo
  *     BEGIN … COMMIT, aborta sin sus dependencias, cada función lleva su REVOKE y no redefine

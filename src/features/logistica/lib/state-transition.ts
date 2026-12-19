@@ -25,7 +25,7 @@ export type FieldRequirementsByState = Map<
 >
 
 /** Un requisito de documento bloqueante del destino, con su cantidad y
- *  formato (A5b, docs/repuestos-y-flujos.md §2.1, §2.2). */
+ *  formato (A5b). */
 export interface DocumentRequirementCheck {
   document_type_id: string
   name: string
@@ -92,7 +92,7 @@ export function computeTransitionBlock({
   /** Si ESTE vehículo tiene cargado el dato de `field_key` (A5b), con el umbral de la fila (3b). */
   isFieldSet?: VehicleFieldPredicate
   /**
-   * Las esperas de ESTE vehículo a sus repuestos (E2, docs/flujos-por-origen.md §3.4):
+   * Las esperas de ESTE vehículo a sus repuestos (E2):
    * lo que devuelve `vehicle_waits()`, con los números y el motivo que ya redactó la
    * base. Opcional: un llamante que todavía no las trae sigue viendo documentos y datos,
    * nunca un bloqueo fantasma. Una espera que no aplica no trae fila y no frena.

@@ -1,5 +1,5 @@
 /**
- * El orden de los listados de cotizaciones, en un solo lugar (docs/dealer-pareja.md §6.1).
+ * El orden de los listados de cotizaciones, en un solo lugar.
  *
  *   created_at desc, dealer_pair_id desc nulls last, dealer_container asc, id desc
  *

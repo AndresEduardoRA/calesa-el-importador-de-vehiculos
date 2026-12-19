@@ -3,7 +3,7 @@ import type { FlowKind } from './flow-model'
 
 /**
  * Las pestañas de `/configuracion/flujos`, en el orden en que se ofrecen
- * (docs/flujos-por-origen.md §1.3: USA · China · Repuestos). China entra con C1,
+ * (USA · China · Repuestos). China entra con C1,
  * cuando tiene fases que armar (con `flows.china.write` en `FLOW_WRITE_KEY`):
  * hasta entonces una pestaña vacía sólo confundía.
  */
@@ -14,8 +14,7 @@ export const FLOW_TABS = [
 ] as const satisfies readonly FlowKind[]
 
 /**
- * Quién ve y quién edita cada pestaña de `/configuracion/flujos`
- * (docs/repuestos-y-flujos.md §5.3). Puro: la página le pasa el rol efectivo y
+ * Quién ve y quién edita cada pestaña de `/configuracion/flujos`. Puro: la página le pasa el rol efectivo y
  * un `has()` de la puerta única de permisos (`getEffectivePermissions()`, ya
  * intersectada con la perspectiva).
  *

@@ -16,7 +16,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de C2 (`docs/flujos-por-origen.md` §2.2, §6.3, §12): las unidades China con
+ * Verificación en vivo de C2: las unidades China con
  * CONEXIONES REALES. Una sonda de `test/sql-parity` es una sola transacción y no puede probar el
  * criterio de terminado que más importa de C2: **dos llamadas simultáneas que sumarían más de N
  * dejan exactamente N**. Acá hay dos transacciones abiertas a la vez.

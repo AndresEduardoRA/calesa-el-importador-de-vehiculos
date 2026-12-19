@@ -15,8 +15,7 @@ import {
 import { isVehicleFieldSet } from './vehicle-field-status'
 
 /**
- * Paso 3b de «chapería, llegadas y vencimientos» (docs/diseno-chaperia-llegadas-vencimientos.md
- * §2.2, §12.7; docs/DECISIONES.md, 2026-10-08): la CHAPERÍA COMO REQUISITO. Tres claves de dato
+ * Paso 3b de «chapería, llegadas y vencimientos» (docs/DECISIONES.md, 2026-10-08): la CHAPERÍA COMO REQUISITO. Tres claves de dato
  * nuevas —«Presupuesto de chapería», «Chapista» y «Chapería pagada (umbral)», la única con un umbral
  * por fase— que se cumplen leyendo la chapería (`_vehicle_bodywork_fact`, sin oráculo).
  *

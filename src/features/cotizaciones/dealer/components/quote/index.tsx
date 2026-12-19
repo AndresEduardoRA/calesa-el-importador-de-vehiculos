@@ -113,7 +113,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
  * OFICIAL, con el motor de póliza de USA o un monto manual). Los ⚙ de este
  * cotizador escriben en la serie de fórmula `dealer`, nunca en la de USA.
  *
- * Es el cotizador de la PAREJA 20/40 pies (docs/dealer-pareja.md §3): sin selector
+ * Es el cotizador de la PAREJA 20/40 pies: sin selector
  * de contenedor, con las dos versiones a la vez —una celda de transporte y una de
  * export por contenedor, y dos totales— y un solo tipo de vehículo. Una
  * dealer SUELTA anterior a la pareja se edita en el modo de siempre, con su
@@ -359,7 +359,7 @@ export function DealerQuote({
     />
   )
   // Los dos totales de la pareja, lado a lado y apilados en el teléfono: son lo
-  // que el asesor compara (§3.2).
+  // que el asesor compara.
   const pairTotals = (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {DEALER_CONTAINERS.map((c) => (
@@ -863,7 +863,7 @@ export function DealerQuote({
                 />
               </div>
               <div className="sm:col-span-2 space-y-2">
-                {/* El export híbrido lo decide el tipo de vehículo (§5): una celda
+                {/* El export híbrido lo decide el tipo de vehículo: una celda
                     por contenedor, editable sólo con Híbrido / Eléctrico. */}
                 <div
                   className={cn(
@@ -1053,7 +1053,7 @@ export function DealerQuote({
 
       {/* Alta y edición de fichas (dueño y admin): una ficha nueva NO se elige sola
           (aparece arriba de la lista y se elige con un clic); una editada refresca
-          el botón sin tocar el título ni el precio de la cotización (§4.6). */}
+          el botón sin tocar el título ni el precio de la cotización. */}
       {canManageDealerCatalog && vehicleModal.open && (
         <DealerVehicleModal
           key={vehicleModal.detail?.vehicle.id ?? 'new'}

@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Ensayo del relleno de 20261105136000_dealer_precio_nuevo_usado.sql a escala (.claude/rules/escala.md §3.5;
--- docs/catalogo-dealer.md, D5).
+-- `docs/DECISIONES.md` › «Compra dealer USA», D5).
 --
 -- QUÉ MIDE
 --   El relleno de la migración (dealer_price_usd → dealer_price_new_usd) sobre 50.000 fichas: cuánto tarda, que no escribe

@@ -15,7 +15,7 @@ import { resolveLine } from './quote-engine'
 import { parseQuoteSnapshot } from './quote-snapshot'
 
 /**
- * B10 (base) de `docs/repuestos-y-flujos.md` (§5.1, §6.7, §9.2, §12): las cotizaciones
+ * B10 (base) de `docs/DECISIONES.md` › «Repuestos»: las cotizaciones
  * de repuestos — `part_quotes`, `part_quote_lines`, `create_part_quote`,
  * `accept_part_quote` y la clave `parts.quote.write`. Lo que se puede probar por
  * comportamiento sale de la sonda (`test/sql-parity/part-quotes-probe.ts`: actores

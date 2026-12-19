@@ -15,8 +15,7 @@ import type { QuoteCardDefinition } from '@/features/share/quote-card-definition
 import type { Database, Json } from '@/types/database'
 import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templates/card-template-source'
 
-/** La huella del borrador con la que una pestaña abrió el editor (decisión 4,
- *  §7.c): el cliente la manda de vuelta al guardar/cargar/descartar para que
+/** La huella del borrador con la que una pestaña abrió el editor: el cliente la manda de vuelta al guardar/cargar/descartar para que
  *  la action pueda detectar si OTRA pestaña ya cambió el borrador entre
  *  medio — hoy la RPC pisa en silencio (actualiza "el" borrador que haya,
  *  sin comparar nada). `id: null` es "no había borrador cuando abrí esta
@@ -41,7 +40,7 @@ const ORIGIN_LABEL: Record<CardTemplateSource, string> = {
  *
  * Nunca atómico (queda una ventana de milisegundos entre esta lectura y la
  * RPC): mismo criterio que el control de la publicada que ya existe más
- * abajo — decisión 4(a) del plan, a propósito para no tocar la RPC.
+ * abajo — a propósito, para no tocar la RPC.
  */
 async function checkExpectedDraft(
   supabase: SupabaseClient<Database>,
@@ -94,7 +93,7 @@ async function checkExpectedDraft(
 
 // ── Escritura de quote_card_template_versions, desde
 // /configuracion/cotizacion/plantillas — espejo mecánico de
-// `formula-actions.ts` (docs/plantillas-cotizacion.md §6.1, §10 etapa 6). Las
+// `formula-actions.ts`. Las
 // tres RPC (`quote_card_template_save_draft`/`_publish`/`_discard_draft`) son
 // el candado real; estas actions son la capa que necesita el screen: gate
 // `checkAdminOrOwner()` (Client Component, necesita `{error}` para el toast en

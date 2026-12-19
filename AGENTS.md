@@ -8,7 +8,9 @@ Antes de inspeccionar, modificar, probar o commitear código:
 
 1. Lee `CLAUDE.md` completo y trátalo como instrucciones obligatorias del
    repositorio, aunque el nombre del archivo sea heredado de Claude Code.
-2. Lee el `README.md` de cada feature que toque la tarea.
+2. Lee el `README.md` de cada feature que toque la tarea. Codex no carga
+   `.claude/rules/` solo: lee también las reglas de esa carpeta que cubran lo que
+   vayas a tocar (la tabla «Reglas por capa» de `CLAUDE.md`).
 3. Para cambios en cotizaciones, empieza por
    `src/features/cotizaciones/README.md` y añade también los README de las
    features relacionadas que vayas a modificar.

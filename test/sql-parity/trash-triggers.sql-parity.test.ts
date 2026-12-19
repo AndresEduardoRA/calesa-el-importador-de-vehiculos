@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { sqlFunction, sqlTrigger, trashProbe } from './catalog'
 
 /**
- * Papelera, §5: las columnas de la papelera son de mantenimiento, no de
+ * Papelera: las columnas de la papelera son de mantenimiento, no de
  * contenido. Marcar o restaurar una cotización no pasa por el gate de rol de
  * las finales, no deja revisión, no pisa `updated_at`; marcar un vehículo no
  * deja `vehicle_updated`. Se ignora por QUÉ cambió, no por QUIÉN lo cambia.

@@ -11,7 +11,7 @@ import type { FixedSection, NodeAddress } from './address'
 // (quote-card-template/quote-card.tsx:300-318) y reusa sus mismos helpers
 // (`shouldHideRow`, `resolveColSpan`) para decidir qué se ve y cuánto ocupa
 // — nunca reimplementa esa lógica. Es lo que le permite a la capa del
-// editor (decisión 1 de docs/rediseno/plantillas-tarjeta-plan.md) saber qué
+// editor (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta») saber qué
 // dirección pintó cada `<td>` sin que el renderer emita ninguna marca.
 //
 // El renderer no se toca: este módulo sólo lo LEE (import de sus dos
@@ -141,7 +141,7 @@ function layoutTotals(
  * Fila por fila, en el mismo orden de DOM que `QuoteCard`: encabezado,
  * grupos (con sus celdas laterales al final de la primera fila visible),
  * totales (ídem) y pie. Un grupo sin filas visibles no aporta ninguna fila
- * — igual que el renderer, que tampoco lo emite (§3.a del plan).
+ * — igual que el renderer, que tampoco lo emite.
  */
 export function layoutOf(
   definition: QuoteCardDefinition,
@@ -158,7 +158,7 @@ export function layoutOf(
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Control en tiempo de ejecución (decisión 1): si `layoutOf` y el DOM no
+// Control en tiempo de ejecución: si `layoutOf` y el DOM no
 // coinciden en cantidad de filas o de celdas por fila, la capa de selección
 // se apaga en vez de arriesgarse a marcar la celda equivocada. `console.error`
 // es lo que "lo dice" — el aviso en pantalla lo arma quien llama a esto

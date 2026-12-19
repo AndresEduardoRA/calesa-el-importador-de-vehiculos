@@ -35,11 +35,11 @@ function withoutEmpty(value: StyleOverride): StyleOverride | undefined {
 }
 
 /**
- * Fondo/texto de una celda (§4.c, §9.b): "auto" dice qué hereda — el
+ * Fondo/texto de una celda: "auto" dice qué hereda — el
  * `override` de la celda, si no la banda del grupo, si no el rol de la
- * columna/estilo — con muestras de color para fijar uno propio (el aspecto
- * del mockup, `:177-205`; misma mutación que el `OverrideEditor` de antes).
- * Sin `onChange` (viendo una versión que no es el borrador, §10 caso 6):
+ * columna/estilo — con muestras de color para fijar uno propio (misma
+ * mutación que el `OverrideEditor` de antes).
+ * Sin `onChange` (viendo una versión que no es el borrador):
  * sólo lectura.
  */
 export function ColorsSection({

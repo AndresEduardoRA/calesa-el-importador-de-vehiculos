@@ -28,7 +28,7 @@ export interface RoleContextEntry {
  * llamada. Reemplaza dos constantes hardcodeadas en TypeScript:
  * el retículo `ALLOWED` de perspectivas y las etiquetas por rol.
  *
- * `isSelectable` es la regla de dominancia de §4.5 calculada en SQL, la misma
+ * `isSelectable` es la regla de dominancia calculada en SQL, la misma
  * que gobernará el otorgamiento de roles cuando lleguen sus RPC. Con el seed
  * vigente reproduce exactamente el retículo que reemplaza
  * (`advisor ⊆ admin ⊆ owner`), incluido el requisito de que un owner pueda

@@ -62,7 +62,7 @@ function AddRowForm({
   )
 }
 
-/** §4.c: la lista de filas de un bloque fijo; en Totales, además sus celdas
+/** La lista de filas de un bloque fijo; en Totales, además sus celdas
  *  laterales. Sin `edit`: sólo lectura, como antes. */
 export function SectionInspector({
   definition,

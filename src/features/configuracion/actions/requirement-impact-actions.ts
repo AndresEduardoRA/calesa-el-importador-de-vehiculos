@@ -13,8 +13,7 @@ import type {
 } from '@/features/configuracion/lib/phase-out-of-rule'
 
 /**
- * El «¿cuántos quedarían fuera de regla?» del inspector de `/configuracion/flujos` (H3,
- * docs/auditoria-coherencia.md): de las entidades de la fase que quien mira puede ver, cuántas NO
+ * El «¿cuántos quedarían fuera de regla?» del inspector de `/configuracion/flujos` (H3): de las entidades de la fase que quien mira puede ver, cuántas NO
  * cumplirían este requisito si la fase lo pidiera de forma bloqueante. Una pregunta de sólo lectura,
  * para un requisito que ya existe (que se va a volver bloqueante o a cambiar de forma) o para uno que
  * todavía no (el que se está por agregar).

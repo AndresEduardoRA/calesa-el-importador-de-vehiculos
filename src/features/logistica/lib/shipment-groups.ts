@@ -1,7 +1,7 @@
 /**
  * Los embarques como grupos (`/logistica/embarques`): un embarque es el grupo de vehículos USA con
  * la misma referencia de embarque (`vehicle_transport.booking_reference`), no una fila propia. Paso
- * de Embarques de docs/auditoria-coherencia.md (H4–H7), gemelo de la hoja de contenedores de China
+ * de Embarques de `docs/DECISIONES.md` › «Flujos por origen» (H4–H7), gemelo de la hoja de contenedores de China
  * (`china/lib/containers`, C4). Puro, sin I/O ni React: lo usan la query (servidor), la pantalla
  * (cliente), las actions y los tests.
  *

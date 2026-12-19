@@ -14,7 +14,7 @@ export type QuoteExportTemplate = React.ComponentType<{
  * `QuoteCardRasterizer` — que siguen sin cambiar, la firma es la misma
  * `{ data: QuoteExportData }` de siempre.
  *
- * Desde la etapa 6 (docs/plantillas-cotizacion.md §10) ya no hay tres
+ * Desde la etapa 6 ya no hay tres
  * tarjetas legadas por origen entre las que elegir: hay una sola, manejada
  * por `data.cardDefinition`/`data.cardContext` (quien arma `QuoteExportData`
  * los llena vía `resolveCardTemplate`/`resolvePublishedCardTemplate`, ver
@@ -23,7 +23,7 @@ export type QuoteExportTemplate = React.ComponentType<{
  * como constante, para no tocar los call-sites que ya la invocaban.
  *
  * Si `cardDefinition`/`cardContext` no llegaron —todavía no se resolvió, o
- * `resolveCardTemplate` ya degradó y logueó por qué (§9.4)— se ve
+ * `resolveCardTemplate` ya degradó y logueó por qué— se ve
  * `CardTemplateUnavailable`: un aviso visible, no una tarjeta en blanco ni un
  * stack crudo. No loguea acá para no spamear en cada render, ya lo hizo
  * `resolveCardTemplate` una sola vez, en el momento real de la falla.

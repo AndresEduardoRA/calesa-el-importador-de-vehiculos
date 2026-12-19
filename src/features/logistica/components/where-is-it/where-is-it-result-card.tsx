@@ -11,7 +11,7 @@ import type { WhereIsItAnswer } from '../../queries/where-is-it'
  * La respuesta de «¿Dónde está?»: dónde está el vehículo, desde cuándo, a qué
  * embarque o DUI pertenece y qué lo frena.
  *
- * **Alcance acotado de §B.3, declarado.** El prototipo pone además un párrafo
+ * **Alcance acotado, declarado.** El prototipo pone además un párrafo
  * armado para copiar y pegarle al cliente, su botón `Copiar` y el recorrido
  * horizontal de 12 pasos. Eso queda fuera de G0: el párrafo es una plantilla
  * que tiene que sostener por código la promesa «sin montos ni datos internos»

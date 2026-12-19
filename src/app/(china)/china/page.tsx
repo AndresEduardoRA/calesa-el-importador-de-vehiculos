@@ -22,7 +22,7 @@ function parsePage(raw: string | undefined): number {
 }
 
 /**
- * «Unidades»: la hoja de unidades China (docs/flujos-por-origen.md §2.7). El gate de entrada es el
+ * «Unidades»: la hoja de unidades China. El gate de entrada es el
  * del layout (`china.unit.read`); acá no se repite.
  *
  * Los filtros viven en la URL (nuqs + `FilterShell`): `searchParams` es la única fuente de verdad,

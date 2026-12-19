@@ -17,8 +17,8 @@ import {
 } from './fixtures/dealer-catalog-drawer'
 
 /**
- * El cotizador de la PAREJA 20/40 pies de Compra dealer USA (docs/dealer-pareja.md §3, §4, §5, §8 y
- * §11 P4): desde `/cotizaciones/nuevo?source=dealer` sólo se crean parejas, con las dos versiones a
+ * El cotizador de la PAREJA 20/40 pies de Compra dealer USA (P4):
+ * desde `/cotizaciones/nuevo?source=dealer` sólo se crean parejas, con las dos versiones a
  * la vez y sin selector de contenedor; editar cualquiera de las dos abre la pareja y la guarda junta,
  * con control de concurrencia; la tabla de destinos llena las dos celdas y guarda el destino; una
  * dealer suelta (anterior a la pareja) se sigue editando con su selector.

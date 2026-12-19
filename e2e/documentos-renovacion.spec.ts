@@ -14,8 +14,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo del paso 5 de «chapería, llegadas y vencimientos»
- * (`docs/diseno-chaperia-llegadas-vencimientos.md` §4.3, §4.4 y §14): QUÉ DOCUMENTOS VENCEN Y PEDIR LA
+ * Verificación en vivo del paso 5 de «chapería, llegadas y vencimientos»: QUÉ DOCUMENTOS VENCEN Y PEDIR LA
  * RENOVACIÓN. Las reglas las decide la base (`set_document_type_expiry`, el trigger de la fecha
  * obligatoria, `request_vehicle_document_renewal`, con su sonda en `test/sql-parity`); lo que se prueba
  * acá es lo que ve y hace cada persona:

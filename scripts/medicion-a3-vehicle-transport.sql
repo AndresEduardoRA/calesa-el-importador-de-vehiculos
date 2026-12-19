@@ -1,5 +1,5 @@
 -- =============================================================================
--- medicion-a3-vehicle-transport.sql — A3 de docs/repuestos-y-flujos.md §12
+-- medicion-a3-vehicle-transport.sql — A3 de `docs/DECISIONES.md` › «Repuestos»
 -- =============================================================================
 --
 -- QUÉ ES

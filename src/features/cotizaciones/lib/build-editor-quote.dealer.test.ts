@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildEditorQuote } from '@/features/cotizaciones/lib/build-editor-quote'
 import type { QuoteForShare } from '@/features/cotizaciones/queries/quote-for-share'
 
-/** Compartir en `/compartir/[id]` para una Compra dealer USA (docs/catalogo-dealer.md §5). */
+/** Compartir en `/compartir/[id]` para una Compra dealer USA. */
 
 function dealerQuote(over: Record<string, unknown> = {}): QuoteForShare {
   return {

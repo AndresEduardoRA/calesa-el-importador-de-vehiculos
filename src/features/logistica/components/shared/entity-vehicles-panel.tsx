@@ -68,7 +68,7 @@ export function EntityVehiclesPanel({
   /** `canWrite` intersecado con la regla propia de la entidad sobre hasta
    *  qué punto de su ciclo se puede tocar la composición (ej. embarque
    *  `planned`, declaración sin `aforo_channel` asignado). Gobierna
-   *  asignar/quitar, **no** avanzar de fase: son cosas distintas (§B.5). */
+   *  asignar/quitar, **no** avanzar de fase: son cosas distintas. */
   canManageVehicles: boolean
   onAddVehicle: (vehicleId: string) => Promise<ActionResult>
   onRemoveVehicle: (entityVehicleId: string) => Promise<ActionResult>

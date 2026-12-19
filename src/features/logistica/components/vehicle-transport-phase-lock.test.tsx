@@ -8,7 +8,7 @@ import type { VehicleTransport } from '@/types/database'
 import { VehicleTransportFormModal } from './vehicle-transport-form-modal'
 
 /**
- * H2 (docs/auditoria-coherencia.md): lo que la fase ACTUAL del vehículo pide como bloqueante no se
+ * H2: lo que la fase ACTUAL del vehículo pide como bloqueante no se
  * puede vaciar. El rechazo es de la base; acá se fija el aviso previo junto al campo, que sale de
  * los requisitos de la fase (`phaseLock`) y sólo aparece donde hay algo que vaciar.
  */

@@ -16,7 +16,7 @@ import { getRoleFlowsData } from './role-flows'
 import { getFlowRoleGrants } from './flujos-roles'
 
 /**
- * Deuda 3c de `docs/PLAN.md`: un error al leer roles, permisos o las tablas
+ * Deuda 3c de `docs/PENDIENTES.md`: un error al leer roles, permisos o las tablas
  * puente **se ve como error**, no como «sin roles» ni «este rol no puede
  * nada». Un cliente falso devuelve filas por tabla y, para la tabla que se
  * rompe, un error de RLS (no transitorio: no se reintenta y lanza).

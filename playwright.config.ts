@@ -20,7 +20,7 @@ for (const archivo of ['.env.carril', '.env']) {
 
 /**
  * e2e contra el stack local (`supabase start` + su propio `next dev`, ver abajo) — las
- * verificaciones en vivo de `docs/repuestos-y-flujos.md` §12: A6 (crear un
+ * verificaciones en vivo de `docs/DECISIONES.md` › «Repuestos»: A6 (crear un
  * requisito de dato y uno de documento desde `/configuracion/flujos` y ver
  * que la cadena y el avance del vehículo los respetan) y A7 (un asesor con un
  * rol adicional concedido en una transición mueve el vehículo desde
@@ -94,7 +94,7 @@ export default defineConfig({
     // toda resolución de proxy ~2 s tras cada cambio de IP del host (p. ej. otro stack de Docker
     // bajando contenedores), y un `expect` de 5 s cae. Sin proxy, esa espera no existe. No usar
     // `--no-proxy-server`: el headless shell lo ignora en los contextos de Playwright. Lo vigila
-    // `test/playwright-config.test.ts`; causa y medición en docs/diagnostico-espera-5s.md.
+    // `test/playwright-config.test.ts`; ver .claude/rules/e2e.md › «Dos esperas conocidas».
     launchOptions: {
       args: [
         '--disable-gpu',

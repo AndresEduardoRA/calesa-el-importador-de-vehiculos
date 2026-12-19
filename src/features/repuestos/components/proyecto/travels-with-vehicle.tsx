@@ -6,7 +6,7 @@ import type { ProjectItem } from '../../types'
 
 /**
  * El interruptor **«Viaja con el vehículo»** del grupo «Transporte» del drawer
- * (T2, §5.4 de `docs/flujos-por-origen.md`). Encendido, el repuesto usa el transporte
+ * (T2). Encendido, el repuesto usa el transporte
  * del vehículo de su proyecto —naviera, puertos, contenedor, salida y llegada
  * estimada— y lo **lee**, no lo copia; apagarlo lo separa y parte de una copia del
  * transporte vigente del vehículo.

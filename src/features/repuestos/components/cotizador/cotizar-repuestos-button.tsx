@@ -8,7 +8,7 @@ import { useCurrentReturnTo } from '@/hooks/use-return-to'
 /**
  * «Cotizar repuestos»: abre el cotizador **con el proyecto y con `returnTo`** (la URL de
  * esta pantalla, con su drawer y sus filtros), así que guardar vuelve de donde se salió
- * (CLAUDE.md, «Volver al contexto anterior»). Sólo se monta con `parts.quote.write`: sin
+ * (.claude/rules/ui.md, «Volver al contexto anterior»). Sólo se monta con `parts.quote.write`: sin
  * la clave no hay botón, no un botón deshabilitado.
  */
 export function CotizarRepuestosButton({

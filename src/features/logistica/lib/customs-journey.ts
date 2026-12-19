@@ -10,8 +10,8 @@ export interface CustomsStep {
 }
 
 /**
- * Los cuatro pasos de la declaración (`docs/rediseno/logistica.dc.html`,
- * pantalla "Declaración · detalle"). **No son los cinco del prototipo**
+ * Los cuatro pasos de la declaración
+ * (pantalla "Declaración · detalle"). **No son los cinco del prototipo**
  * (`Armada · DUI aceptada · Tributos pagados · Levante verde · Cerrada`): esta
  * declaración no tiene un campo de "levante" ni uno de "cerrada" — el canal de
  * aforo (`aforoChannel`) dice qué tan estricta es la revisión, no si ya se hizo,

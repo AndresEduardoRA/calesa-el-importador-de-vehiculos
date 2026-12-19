@@ -36,7 +36,7 @@ const SALE_OPTIONS = [
 
 /**
  * Sacar un sobrante del stock: **una sola operación —mover el repuesto a otro
- * proyecto—** con dos formas (decisión #6 de §14).
+ * proyecto—** con dos formas.
  *
  *  · **Reasignar**: a un proyecto abierto (de un vehículo). El precio es opcional:
  *    vacío conserva el que tenía.

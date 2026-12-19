@@ -1,9 +1,9 @@
 /**
- * Red 1 de la papelera (docs/papelera-vehiculos.md §1.6): una sonda de
+ * Red 1 de la papelera: una sonda de
  * COMPORTAMIENTO sobre el sitio público, no de texto.
  *
  * POR QUÉ COMPORTAMIENTO. Las vistas de `web` corren como su dueño, sin RLS:
- * si la vista no filtra la papelera, nada la filtra, y el peor caso del §1.1
+ * si la vista no filtra la papelera, nada la filtra, y el peor caso
  * es un vehículo borrado que la revalidación re-publica con caché fresco.
  * Verificar que el filtro "está escrito" miente de dos maneras:
  * `view_column_usage` dice que la vista LEE `deleted_at`, no que FILTRA por
@@ -22,10 +22,10 @@
  *      admin autenticado.
  *   4. Manda USA/China/Oficina a la papelera con la RPC real
  *      (`trash_vehicles`, etapa 5), con el jwt de un admin del seed — la
- *      cotización final viaja sola, anclada al USA (§2.1). Después la vuelve
+ *      cotización final viaja sola, anclada al USA. Después la vuelve
  *      a tocar sin `auth.uid()`, como la futura migración de adopción del
- *      legado (etapa 6), para el chequeo de triggers de §5.
- *   5. DESPUÉS: mira exactamente lo mismo. Es la pregunta del §1.1 tal cual:
+ *      legado (etapa 6), para el chequeo de triggers.
+ *   5. DESPUÉS: mira exactamente lo mismo. Es la pregunta tal cual:
  *      el sitio recibe la revalidación, vuelve a consultar, ¿qué le devuelve
  *      la vista?
  *
@@ -86,7 +86,7 @@ export interface TrashProbeSnapshot {
   >
   /** Leer la raíz como un admin autenticado (RLS con la `FOR ALL` de admin). */
   rls: Record<TrashOrigin, TrashProbeCell>
-  /** §5, ejercitado: la cotización final se marca sin `auth.uid()`. */
+  /** Ejercitado: la cotización final se marca sin `auth.uid()`. */
   triggers: {
     finalQuoteTrashedWithoutUser: boolean
     quoteRevisionWritten: boolean

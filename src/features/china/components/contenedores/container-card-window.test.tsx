@@ -32,7 +32,7 @@ vi.mock('sonner', () => ({ toast }))
 import { ContainerCard } from './container-card'
 
 /**
- * H9 (docs/auditoria-coherencia.md): editar el transporte del contenedor ENTERO toca a todas sus
+ * H9: editar el transporte del contenedor ENTERO toca a todas sus
  * unidades en curso, y `set_china_container_transport` rechaza si UNA está en una fase con «Se puede
  * asignar contenedor» apagada. La tarjeta lo ANTICIPA con lo que la query ya leyó
  * (`group.lockedUnits`, de la marca de la fase de cada unidad): el botón queda deshabilitado y un

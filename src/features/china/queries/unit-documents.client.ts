@@ -8,10 +8,10 @@ import { buildChinaDocumentPath } from '../lib/unit-documents'
 /**
  * Subir, revisar y borrar los archivos de una unidad China **desde el navegador** (`bodySizeLimit` de
  * las server actions es 2 MB). Comparte el bucket `vehicle-files` con logística y repuestos y vive
- * bajo `china/` (§2.6): las políticas de storage por prefijo dejan subir y borrar ahí sólo con
+ * bajo `china/`: las políticas de storage por prefijo dejan subir y borrar ahí sólo con
  * `china.document.write`.
  *
- * Las **cuatro capas contra archivos huérfanos** de CLAUDE.md, aplicadas a una subida de documentos:
+ * Las **cuatro capas contra archivos huérfanos** de .claude/rules/imagenes.md, aplicadas a una subida de documentos:
  *
  *  1. **Commit diferido** — los `File` viven en el estado de la pantalla (`UnitDocumentsCard`) y
  *     llegan acá recién al confirmar. Cancelar no deja nada en el bucket, y por eso no hace falta

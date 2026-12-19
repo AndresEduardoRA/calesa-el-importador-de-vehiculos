@@ -20,7 +20,7 @@ export interface VehicleTransportCardData {
    *  `offer`. */
   ports: PortOption[]
   /** Nombre de la naviera ya referenciada, aunque haya pasado a privada
-   *  después (§3.4). `null` sin fila, sin naviera cargada o sin acceso. */
+   *  después. `null` sin fila, sin naviera cargada o sin acceso. */
   carrier: ContactOption | null
   /**
    * Lo que ofrecen HOY los selectores del flujo USA —puertos de origen, de destino

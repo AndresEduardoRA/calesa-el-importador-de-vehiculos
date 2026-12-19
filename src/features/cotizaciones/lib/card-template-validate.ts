@@ -12,17 +12,16 @@ import type {
 import type { ImportSource } from '@/types/database'
 
 /**
- * Capa 1 de validación (docs/plantillas-cotizacion.md §9.1): corre en el
+ * Capa 1 de validación: corre en el
  * editor mientras se escribe y de nuevo en la action antes de llamar a la
  * RPC. Es la única capa que entiende la definición ENTERA — la simulación de
  * grilla completa (colSpan/rowSpan) vive acá y sólo acá; la capa SQL
- * (`validate_quote_card_definition`) deliberadamente no la reimplementa
- * (§9.2).
+ * (`validate_quote_card_definition`) deliberadamente no la reimplementa.
  */
 export interface CardDefinitionValidation {
   /** No vacío ⇒ la definición no puede publicarse. */
   errors: string[]
-  /** No bloquean — límites blandos (§9.1). */
+  /** No bloquean — límites blandos. */
   warnings: string[]
 }
 
@@ -31,13 +30,12 @@ const FONT_SIZE_MAX = 28
 const FONT_WEIGHTS = [400, 700, 800, 900] as const
 const MAX_ITEM_ROWS_SOFT = 40
 const MAX_CELL_TEXT_SOFT = 200
-// Exactamente 6 dígitos, igual que `validate_quote_card_definition` (§9.2).
+// Exactamente 6 dígitos, igual que `validate_quote_card_definition`.
 // Hasta la etapa 6 esto aceptaba también 3 dígitos, para reproducir bit a bit
 // el `color: '#111'` literal de las tres tarjetas legadas en la semilla TS
 // (que la migración/el seed SQL ya escribían `#111111`). Con las tres
-// tarjetas legadas borradas (§7.3) la paridad byte a byte dejó de importar, y
-// la semilla TS se normalizó a `#111111` — ver docs/plantillas-cotizacion.md
-// §7.2.
+// tarjetas legadas borradas la paridad byte a byte dejó de importar, y
+// la semilla TS se normalizó a `#111111` — ver `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta».
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/
 
 export function validateCardDefinition(
@@ -116,7 +114,7 @@ export function validateCardDefinition(
   // solos cubran la grilla entera: eso es correcto para header/footer (que no
   // tienen `aside`), pero NO para las filas de `totals` — esas cubren sólo
   // `label`/`value` a propósito, y el resto lo cubre `totals.aside` con
-  // `rowSpan: 'block'` sobre el bloque completo (§3.1). Por eso
+  // `rowSpan: 'block'` sobre el bloque completo. Por eso
   // `checkFixedRowCells` es la mitad reusable y `checkFixedRow` (que sí exige
   // cobertura fila por fila) es sólo para header/footer; `totals.rows` se
   // valida con `checkFixedRowCells` + la cobertura agregada de

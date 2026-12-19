@@ -18,7 +18,7 @@ import { createClient } from './client'
 // Un candado de auth retenido por otra pestaña se roba a los 5 s sólo si `lockAcquireTimeout` llega a auth-js
 // con un número: supabase-js 2.106.1 reenvía `undefined` cuando nadie lo pasa y eso pisa su default de 5000.
 // Si se sube a supabase-js ≥2.107 (sin `navigator.locks`) esta opción y este test sobran
-// (docs/diagnostico-candado-auth.md, arreglo B). La prueba de punta a punta es `e2e/auth-candado.spec.ts`.
+// (.claude/rules/e2e.md › «Dos esperas conocidas»). La prueba de punta a punta es `e2e/auth-candado.spec.ts`.
 describe('createClient (navegador) — candado de auth', () => {
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:54341')

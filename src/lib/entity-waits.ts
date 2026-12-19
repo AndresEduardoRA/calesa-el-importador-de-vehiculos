@@ -1,11 +1,10 @@
 import { fmtDate } from '@/lib/dates'
 
 /**
- * El panel de esperas de la ficha de una entidad (H10, docs/auditoria-coherencia.md): un vehículo USA o
+ * El panel de esperas de la ficha de una entidad (H10): un vehículo USA o
  * una unidad China que pasa por una fase que **espera** a sus repuestos (`kind = 'wait'`) y, sobre todo,
  * por qué una espera NO frena: el proyecto de repuestos se cerró, sus repuestos pasaron a stock, o la
- * entidad ya estaba en la fase cuando se agregó el repuesto. Es diseño (docs/flujos-por-origen.md §3.3 y
- * §3.4) y no cambia: lo que faltaba era que alguna pantalla lo dijera.
+ * entidad ya estaba en la fase cuando se agregó el repuesto. Es diseño y no cambia: lo que faltaba era que alguna pantalla lo dijera.
  *
  * **No evalúa nada.** Cada fila la arma la base (`vehicle_wait_status`, `china_unit_wait_status`) con los
  * mismos hechos que las RPC de cambio de fase —`_vehicle_parts_wait_facts` y su gemela de China—, y trae

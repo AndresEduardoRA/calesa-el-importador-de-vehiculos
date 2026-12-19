@@ -34,8 +34,8 @@ export interface BoardTransitionContext {
  * sigue siendo el punto: el motivo de bloqueo que muestra una fila de La cadena
  * y el que muestra el preview de un lote se calculan con las mismas reglas.
  *
- * ⚠ `.eq('is_blocking', true)` es deliberado y es la mitad de la garantía de
- * §C.4: un requisito `is_blocking = false` —los cinco que sembró G3— no puede
+ * ⚠ `.eq('is_blocking', true)` es deliberado y es la mitad de la garantía:
+ * un requisito `is_blocking = false` —los cinco que sembró G3— no puede
  * frenar a nadie, porque no llega hasta acá.
  */
 export async function getBoardTransitionContext(
@@ -79,7 +79,7 @@ export async function getBoardTransitionContext(
   const requirementsByState: RequirementsByState = new Map()
   for (const req of requirementsRaw ?? []) {
     // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    // angosta el tipo (A5a).
     if (req.document_type_id == null) {
       continue
     }

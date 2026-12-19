@@ -103,7 +103,7 @@ export default async function VehicleLogisticsPage({
       getLogisticsPermissions(),
       getLogisticsDrawerContext(),
       // Vista PRE-AGREGADA, una fila por fase: se consulta entera y sin acotar
-      // por ids, que es la excepción que `CLAUDE.md` contempla. Alimenta el
+      // por ids, que es la excepción que `.claude/rules/datos.md` contempla. Alimenta el
       // denominador de "N d · lo normal acá son M": contra el promedio real, no
       // contra `stale_after_days`, que está en NULL en las 12 fases.
       getAvgDaysByPhase(),

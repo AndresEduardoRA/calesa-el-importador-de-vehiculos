@@ -1,13 +1,13 @@
 // ─────────────────────────────────────────────────────────────────────────
-// Lo que ve el asesor cuando no hay tarjeta que mostrar (docs/
-// plantillas-cotizacion.md §9.4, caso no feliz de la etapa 6): tabla
+// Lo que ve el asesor cuando no hay tarjeta que mostrar
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»): tabla
 // `quote_card_template_versions` inalcanzable, fila ausente, o una definición
 // que no valida. Antes de la etapa 6 esto caía al componente legado y no se
 // veía nunca; sin fallback, tiene que ser un mensaje entendible, no una
 // pantalla en blanco ni un stack crudo.
 //
 // Mismos estilos literales que `QuoteCard` (blanco/negro, sin variables del
-// tema — §8.1): este componente se monta en el MISMO nodo que
+// tema): este componente se monta en el MISMO nodo que
 // `QuoteCardRasterizer` captura a PNG, así que si un asesor igual descarga o
 // copia la imagen, lo que se comparte también dice honestamente que algo
 // falló, en vez de una tarjeta rota o vacía.

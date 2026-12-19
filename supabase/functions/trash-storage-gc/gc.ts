@@ -1,6 +1,5 @@
 /**
- * El barrido de objetos de la purga — fase B (docs/papelera-vehiculos.md
- * §6.1), sin nada de Deno adentro.
+ * El barrido de objetos de la purga — fase B, sin nada de Deno adentro.
  *
  * POR QUÉ ESTÁ SEPARADO DE `index.ts`. `index.ts` es el envoltorio: lee las
  * variables de entorno, arma el cliente de Supabase y sirve el HTTP. Todo eso
@@ -15,7 +14,7 @@
  *
  * 1. **El refcount manda.** Antes de borrar un objeto se vuelve a contar
  *    cuántas filas lo referencian (`storage_object_refcount`, el mapa único
- *    del §4.2). Si alguna lo referencia todavía —otro vehículo vivo que subió
+ *    de referencias). Si alguna lo referencia todavía —otro vehículo vivo que subió
  *    la misma foto, un lote de la papelera que puede restaurarse, una subida
  *    de hace un rato—, la entrada se saca de la cola SIN tocar el archivo. Es
  *    la consecuencia directa de `uploadImageByHash`, que nombra los objetos
@@ -27,19 +26,19 @@
  *    los objetos se arregla sola: la siguiente termina el trabajo y las
  *    entradas ya procesadas simplemente no están.
  *
- * LA GRACIA DE UNA HORA (§4.2, «riesgo residual»). Entre que se cuenta 0 y se
+ * LA GRACIA DE UNA HORA («riesgo residual»). Entre que se cuenta 0 y se
  * borra, una subida del mismo contenido puede recibir el 409 («ya existe») y
  * la fila que la referencia llegar después del borrado. Es la misma carrera
  * que `cleanupOrphan*` tiene desde siempre. Procesar sólo entradas con más de
  * una hora en la cola la achica; cerrarla exige tocar `uploadImageByHash` y
- * queda fuera (§13).
+ * queda fuera.
  *
  * DE A UNA ENTRADA POR VEZ, no en lote: así una caída deja a lo sumo UNA
  * entrada en el estado ambiguo «objeto borrado, entrada todavía en la cola» —
  * y ese estado también es inofensivo, porque el borrado repetido es un no-op.
  */
 
-/** Una hora, §4.2: margen para una subida concurrente del mismo contenido. */
+/** Una hora: margen para una subida concurrente del mismo contenido. */
 export const STORAGE_GC_GRACE_MS = 60 * 60 * 1000
 
 /** Cuántas entradas procesa una corrida. Cota, no plazo: lo que sobra espera. */

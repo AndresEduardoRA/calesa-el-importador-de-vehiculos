@@ -32,7 +32,7 @@ const TONE_ICON: Record<InboxBucketTone, LucideIcon> = {
  *
  * **Un grupo vacío no se dibuja.** Un encabezado con `0` y nada debajo agrega
  * ruido; el cero de esta pantalla ya se dice en el subtítulo y, cuando los
- * cuatro están en cero, en el estado vacío. Es la misma decisión que §E.2 toma
+ * cuatro están en cero, en el estado vacío. Es la misma decisión que se toma
  * para los encabezados de grupo de La cadena — y la opuesta a la de su cinta de
  * fases, donde el cero sí es información.
  */

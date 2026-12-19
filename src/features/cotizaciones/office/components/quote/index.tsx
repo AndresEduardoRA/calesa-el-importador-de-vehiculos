@@ -77,7 +77,7 @@ export function OfficeQuote({
   settings: AppSettings
   /**
    * Id que se persiste; `null` = cotización anterior al versionado. No hay
-   * `formula`: Oficina no tiene parámetros versionables (§9).
+   * `formula`: Oficina no tiene parámetros versionables.
    */
   formulaVersionId: string | null
   prefill?: OfficePrefill | undefined

@@ -46,7 +46,7 @@ export async function uploadCustomsDocument({
  * La subida es de cliente porque el `bodySizeLimit` de las server actions es
  * de 2 MB. Si la action falla, devuelve la ruta para que el llamante llame a
  * `removeDocumentObject` y no quede un objeto huérfano (capa 2 de las cuatro
- * de `CLAUDE.md`).
+ * de `.claude/rules/imagenes.md`).
  */
 export async function uploadCustomsTaxReceipt({
   declarationId,

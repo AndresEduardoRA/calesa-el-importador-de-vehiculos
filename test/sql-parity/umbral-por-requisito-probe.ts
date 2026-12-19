@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del umbral por requisito (paso 3a de «chapería, llegadas y vencimientos»,
- * docs/diseno-chaperia-llegadas-vencimientos.md §12; docs/DECISIONES.md, 2026-10-08). Corre dentro de
+ * `docs/DECISIONES.md` › «Logística y documentos»; docs/DECISIONES.md, 2026-10-08). Corre dentro de
  * un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, llamando como el owner con
  * `set local role authenticated` (lo que hace PostgREST). Al snapshot llegan SQLSTATE, mensajes,
  * etiquetas, nombres fijos y conteos: nunca uuids ni `now()` (la marca del lote se normaliza a `TAG`).

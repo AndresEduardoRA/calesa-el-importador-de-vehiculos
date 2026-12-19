@@ -14,7 +14,7 @@ describe('linkedVehicleName', () => {
   })
 
   it('vínculo puesto y vehículo ausente: placeholder según quién mira', () => {
-    // El caso de §1.4 punto 4: la FK sigue ahí y el embed volvió null porque
+    // La FK sigue ahí y el embed volvió null porque
     // la RLS esconde la fila de la papelera.
     expect(linkedVehicleName('v1', null, true)).toBe('Vehículo en la papelera')
     expect(linkedVehicleName('v1', undefined, false)).toBe(

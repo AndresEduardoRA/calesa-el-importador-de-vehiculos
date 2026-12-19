@@ -4,10 +4,9 @@ import type {
 } from '@/features/share/quote-card-definition'
 
 /**
- * `colSpan` nunca se escribe en la definición (docs/plantillas-cotizacion.md
- * §3.1/§8.3): se calcula contando posiciones en `definition.columns`. Un id
+ * `colSpan` nunca se escribe en la definición: se calcula contando posiciones en `definition.columns`. Un id
  * de columna desconocido (definición inconsistente) degrada a 1 en vez de
- * lanzar (§9.3).
+ * lanzar.
  */
 export function resolveColSpan(
   columns: QuoteCardColumn[],

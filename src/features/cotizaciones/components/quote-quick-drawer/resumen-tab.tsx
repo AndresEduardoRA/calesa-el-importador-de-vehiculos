@@ -50,8 +50,8 @@ export function ResumenTab({
   /** Vehículo vinculado, si la cotización tiene uno. */
   vehicleId: string | null
   /**
-   * «por unidad × 3»: una venta China de varias unidades. **El monto es por unidad** (decisión #9 de
-   * docs/flujos-por-origen.md §14): la cotización calcula el precio de UN modelo y la cantidad no
+   * «por unidad × 3»: una venta China de varias unidades. **El monto es por unidad**
+   * (`docs/DECISIONES.md` › «Flujos por origen»): la cotización calcula el precio de UN modelo y la cantidad no
    * multiplica nada, así que se rotula en vez de mostrar un total que nadie calculó. `null` = nada
    * que rotular (una sola unidad, u otro origen).
    */

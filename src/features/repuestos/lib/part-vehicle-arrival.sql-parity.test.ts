@@ -10,7 +10,7 @@ import { TRASH_READERS } from '../../../../test/sql-parity/trash-readers'
 import { describeArrival, toVehicleArrival } from './vehicle-arrival'
 
 /**
- * B5 de `docs/repuestos-y-flujos.md` (§2.3, §7, §8, §12): la llegada del
+ * B5 de `docs/DECISIONES.md` › «Repuestos»: la llegada del
  * vehículo. Cada caso del criterio de terminado sale de la sonda de
  * comportamiento (`test/sql-parity/part-vehicle-arrival-probe.ts`: actores
  * reales, RPC reales, dentro de un `BEGIN … ROLLBACK`); lo que una sonda no
@@ -393,7 +393,7 @@ describe('la función de la regla', () => {
   })
 
   it('«ended» se decide por is_final y ANTES del orden; el orden sólo decide el «pasó» de las no finales', () => {
-    // Desde E2 la regla vive en _vehicle_reached_state (docs/flujos-por-origen.md §3.3);
+    // Desde E2 la regla vive en _vehicle_reached_state;
     // part_projects_vehicle_status la llama con la fase marcada.
     const { src } = sqlFunction('_vehicle_reached_state')
     const ended = src.indexOf("THEN 'ended'")

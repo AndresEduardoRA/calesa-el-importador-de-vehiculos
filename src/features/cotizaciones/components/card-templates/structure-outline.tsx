@@ -23,10 +23,9 @@ import { describeRule, rowHideWhen } from './canvas/hidden-rows-strip'
 const CARD: NodeAddress = { kind: 'card' }
 
 /**
- * Estructura (docs/rediseno/plantillas-tarjeta-plan.md §8, commit 12 de
- * §14): por debajo de `lg` la tarjeta escala a ~37% y cada fila mide unos
+ * Estructura: por debajo de `lg` la tarjeta escala a ~37% y cada fila mide unos
  * 13 px — nada tocable ahí. Esta lista recorre las MISMAS direcciones que
- * la regla y el gutter de escritorio (§4.b, `blockOutline`/`rowsOfBlock`,
+ * la regla y el gutter de escritorio (`blockOutline`/`rowsOfBlock`,
  * los mismos que usa la navegación por teclado), a 44 px por fila, y es la
  * única forma de llegar a cada nodo con el pulgar: reemplaza tanto la
  * regla (columnas van por Resumen) como el gutter (arrastre va por

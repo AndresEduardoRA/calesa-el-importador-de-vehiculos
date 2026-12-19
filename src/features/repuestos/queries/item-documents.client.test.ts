@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * Las cuatro capas contra archivos huérfanos aplicadas a la subida de documentos
- * de repuestos (CLAUDE.md, «Imágenes subidas por el usuario»; migración
+ * de repuestos (.claude/rules/imagenes.md, «Imágenes subidas por el usuario»; migración
  * 20261002290000). Se prueba la CONDUCTA con un cliente de Supabase simulado: qué
  * se sube, qué fila se escribe y —lo importante— cuándo se borra el objeto.
  */

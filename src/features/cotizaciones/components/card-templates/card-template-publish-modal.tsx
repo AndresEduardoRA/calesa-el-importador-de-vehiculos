@@ -18,8 +18,7 @@ type PublishResult = { error: string } | { ok: true; version: number }
 /**
  * Confirmación de publicar — espejo de `PublishConfirmModal`, con la tarjeta
  * renderizada antes/después en vez de una tabla de números: acá el «después»
- * de una plantilla es literalmente una imagen (docs/plantillas-cotizacion.md
- * §11, guardarraíl 2). Publicar sin haber visto la tarjeta renderizada deja
+ * de una plantilla es literalmente una imagen (guardarraíl 2). Publicar sin haber visto la tarjeta renderizada deja
  * de ser posible: esta es la única puerta de publicar del editor.
  */
 export function CardTemplatePublishModal({

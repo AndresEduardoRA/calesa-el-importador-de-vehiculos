@@ -62,12 +62,11 @@ function cellStyleOf(
 }
 
 /**
- * Escribir en el lugar (docs/rediseno/plantillas-tarjeta-plan.md §4.e,
- * commit 8 de §14): un `<textarea>` posicionado en la capa exactamente
+ * Escribir en el lugar: un `<textarea>` posicionado en la capa exactamente
  * sobre el `<td>`, con la tipografía que le daría `resolveCellStyle` —
  * mismo helper del renderer, nunca reimplementado. Controlado desde
  * afuera: cada tecla ya escribió en la definición real (así la tarjeta de
- * abajo se actualiza en vivo, §4.e); este componente sólo decide CUÁNDO
+ * abajo se actualiza en vivo); este componente sólo decide CUÁNDO
  * confirmar/cancelar/saltar de celda.
  */
 export function InlineCellEditor({
@@ -134,9 +133,9 @@ export function InlineCellEditor({
         top: rect.top,
         width: rect.width,
         height: rect.height,
-        // Lavado copper (§9.b) SOBRE el fondo propio de la celda, no en vez
-        // de él: el textarea flota encima del `<td>` real (decisión 1 del
-        // plan), que sigue actualizándose en vivo detrás — si el fondo
+        // Lavado copper SOBRE el fondo propio de la celda, no en vez
+        // de él: el textarea flota encima del `<td>` real,
+        // que sigue actualizándose en vivo detrás — si el fondo
         // fuera sólo `--color-copper-soft` (semitransparente), ese texto
         // interpolado se transparentaría por debajo del texto crudo que
         // muestra el `<textarea>`, "doble visión". Dos capas en el MISMO

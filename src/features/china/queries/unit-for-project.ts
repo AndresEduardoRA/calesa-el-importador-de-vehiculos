@@ -8,10 +8,8 @@ import { readOrdinals } from './china-units'
 type Supabase = Awaited<ReturnType<typeof createClient>>
 
 /**
- * Una unidad China tal como la necesita un proyecto de repuestos que la vincula (C6,
- * docs/flujos-por-origen.md §3.1): el rótulo con su lugar en la venta, el VIN y el cliente. Por la
- * RLS de quien llama: `china.unit.read`, o —ya vinculada— `parts.project.read` (política aditiva,
- * §3.6). `null` si no existe o no se ve (para quien vincula es lo mismo: la base responde igual).
+ * Una unidad China tal como la necesita un proyecto de repuestos que la vincula (C6): el rótulo con su lugar en la venta, el VIN y el cliente. Por la
+ * RLS de quien llama: `china.unit.read`, o —ya vinculada— `parts.project.read` (política aditiva). `null` si no existe o no se ve (para quien vincula es lo mismo: la base responde igual).
  *
  * Es lo que expone China a propósito para que Repuestos importe (CLAUDE.md, «Dirección de
  * dependencia entre features»): una función puntual de `queries/`, no el barrel.

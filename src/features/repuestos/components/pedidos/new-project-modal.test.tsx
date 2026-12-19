@@ -60,7 +60,7 @@ vi.mock('@/features/leads/components/lead-combobox', () => ({
 import { NewProjectModal } from './new-project-modal'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.1): el alta de un proyecto ofrece «Unidad China» sólo si quien lo
+ * C6: el alta de un proyecto ofrece «Unidad China» sólo si quien lo
  * crea también ve las unidades, y manda `chinaUnitId` en vez de `vehicleId`. Sin esa opción es el
  * alta de siempre (vehículo del inventario o externo).
  */

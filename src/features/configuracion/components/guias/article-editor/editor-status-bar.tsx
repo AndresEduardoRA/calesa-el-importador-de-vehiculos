@@ -6,10 +6,9 @@ interface EditorStatusBarProps {
 
 /**
  * Barra de estado del lienzo: palabras · minutos de lectura · ruta pública.
- * Absorbe el hint «≈ N min de lectura» que vivía bajo el cuerpo
- * (`guias-plan.md` §3.a). Con 0 palabras, «—» en vez de un tiempo de
+ * Absorbe el hint «≈ N min de lectura» que vivía bajo el cuerpo. Con 0 palabras, «—» en vez de un tiempo de
  * lectura que no significa nada (`computeReadingMinutes` devuelve 1 para
- * un texto vacío) — mismo criterio que `FileStatusSection` (§6 caso 4).
+ * un texto vacío) — mismo criterio que `FileStatusSection`.
  */
 export function EditorStatusBar({
   wordCount,

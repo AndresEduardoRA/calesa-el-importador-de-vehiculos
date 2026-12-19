@@ -3,7 +3,7 @@ import type { QuoteCardDefinition } from '@/features/share/quote-card-definition
 /**
  * v1 de la plantilla OFICINA. Traducción literal de
  * `office/components/quote/client-quote-result-image.tsx` —
- * docs/plantillas-cotizacion.md §7.1.
+ * `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta».
  */
 export const OFFICE_CARD_TEMPLATE_V1: QuoteCardDefinition = {
   schema: 1,

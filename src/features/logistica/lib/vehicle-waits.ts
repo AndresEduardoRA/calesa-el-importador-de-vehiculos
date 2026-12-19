@@ -1,6 +1,5 @@
 /**
- * Las esperas de un vehículo a sus repuestos (E2 de `docs/flujos-por-origen.md`, §3.2, §3.4,
- * §3.6): lo que los lectores muestran antes de confirmar un cambio de fase.
+ * Las esperas de un vehículo a sus repuestos (E2 de `docs/DECISIONES.md` › «Flujos por origen»): lo que los lectores muestran antes de confirmar un cambio de fase.
  *
  * **No recalcula nada.** Una espera la evalúa la base —`change_vehicle_state` la cuenta con
  * `_vehicle_parts_wait_facts`, la cadena y la bandeja con `_vehicle_parts_wait`— y la lista

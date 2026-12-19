@@ -125,7 +125,7 @@ export async function getPublishedFormulaVersions(): Promise<PublishedFormulas |
  * falla si a otro origen le falta la suya — la usa el recálculo de precio
  * público (`public-price-actions.ts`), donde justamente uno de los tres casos
  * a soportar es "no hay versión publicada para ESTE origen" sin que eso tumbe
- * a los otros dos (docs/precio-publico.md §6: en producción `office` no tiene
+ * a los otros dos (en producción `office` no tiene
  * ninguna, y eso no puede dejar a USA/China sin precio).
  */
 export async function getPublishedFormulaVersion<S extends ImportSource>(

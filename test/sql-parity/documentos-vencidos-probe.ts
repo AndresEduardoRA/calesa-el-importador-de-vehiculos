@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO del documento vencido (paso 4 de «chapería, llegadas y vencimientos»,
- * docs/diseno-chaperia-llegadas-vencimientos.md §4 y §13; docs/DECISIONES.md, 2026-10-08). Corre dentro
+ * `docs/DECISIONES.md` › «Logística y documentos»; docs/DECISIONES.md, 2026-10-08). Corre dentro
  * de un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, llamando como cada actor con
  * `set local role authenticated` (lo que hace PostgREST). Al snapshot llegan SQLSTATE, mensajes,
  * etiquetas, nombres fijos, conteos y booleanos: nunca uuids, `now()` ni fechas (los vencimientos se

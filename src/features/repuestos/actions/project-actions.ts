@@ -14,7 +14,7 @@ const UUID_RE =
 export interface CreateProjectInput {
   /** Un vehículo del inventario, o `null` para un vehículo externo (o una unidad China). */
   vehicleId: string | null
-  /** Una unidad China (C6, §3.1), excluyente con `vehicleId`. Sin dato, el proyecto no se vincula a una. */
+  /** Una unidad China (C6), excluyente con `vehicleId`. Sin dato, el proyecto no se vincula a una. */
   chinaUnitId?: string | null
   /** Sólo externos: la etiqueta (obligatoria) y el VIN (opcional). */
   externalLabel: string
@@ -36,8 +36,7 @@ function clean(value: string): string {
  *
  * **Vehículo del inventario**: se lee por la RLS de quien crea —un vehículo en la
  * papelera o que no puede ver no vuelve— y se copia su foto (`vehicle_label`,
- * `vin`) al proyecto, que es lo que se muestra si después deja de poder leerse
- * (§6.1, §7). **Unidad China** (C6, docs/flujos-por-origen.md §3.1): igual, por la
+ * `vin`) al proyecto, que es lo que se muestra si después deja de poder leerse. **Unidad China** (C6): igual, por la
  * RLS de quien crea (`china.unit.read`); la foto lleva «Unidad 2 de 3» cuando la
  * venta cubre varias, y la base vuelve a exigir poder verla al vincular
  * (`trg_part_projects_china_unit`, 42501). **Externo**: la etiqueta y el VIN que se

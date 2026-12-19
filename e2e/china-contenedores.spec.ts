@@ -21,7 +21,7 @@ import { loginAs } from './fixtures/login'
 import { CONTENEDOR_DB } from './fixtures/stack'
 
 /**
- * Verificación en vivo de C4 (`docs/flujos-por-origen.md` §2.3, §2.7, §12): los contenedores de China.
+ * Verificación en vivo de C4: los contenedores de China.
  * Cada bloque es un punto del «terminado» de C4:
  *
  *  - La hoja agrupa las unidades por número de contenedor —sin distinguir mayúsculas ni espacios— y

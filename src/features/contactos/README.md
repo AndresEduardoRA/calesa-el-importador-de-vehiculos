@@ -9,20 +9,17 @@ operación diaria: se administra poco y se consulta mucho, desde otras
 features. Gate `requireRole('admin','owner')`, idéntico al resto de
 `/configuracion/*` (`equipo`, `roles`). Tres pestañas: **Empresas**
 (lista agrupada por rubro a la izquierda + ficha completa siempre visible a
-la derecha, sin abrir nada — rediseño «1b», ver
-`docs/rediseno/contactos-rediseno.md`), **Categorías** (catálogo compartido,
+la derecha, sin abrir nada), **Categorías** (catálogo compartido,
 alta, activar/desactivar y «Se usa como») y **Cómo se usa** (contenido
 estático, sin datos). Las tres, más la tab bar y el drawer de alta/edición,
 comparten un mismo lenguaje visual: cards, bordes, chips y la misma escala de
 espaciado/tipografía.
 
-**«Se usa como»** (`contact_categories.purpose_key`,
-docs/repuestos-y-flujos.md §3.3, paso A2): una categoría puede declararse la
-fuente de un selector cableado por código —hoy `naviera`, `taller`,
+**«Se usa como»** (`contact_categories.purpose_key`): una categoría puede
+declararse la fuente de un selector cableado por código —hoy `naviera`, `taller`,
 `proveedor_repuestos`, `bodega_eeuu`, `courier`— para que otra feature pueda
 preguntar "dame las empresas de la naviera" sin que el dato real (Maersk,
-MSC…) deje de ser una fila configurable de `contact_companies`. Pensado para
-que lo consuma A4 (tarjeta «Transporte» de vehículos).
+MSC…) deje de ser una fila configurable de `contact_companies`.
 
 ## Estructura de carpetas
 
@@ -141,7 +138,7 @@ compra(s)…») en vez de ofrecer un «Eliminar» que no puede cumplir, `Dónde 
 muestra «Compras de repuestos» y la base lo vuelve a frenar con un trigger
 `BEFORE DELETE` de mensaje legible (no el 23503 crudo). Quien resuelve el bloqueo
 cambia el proveedor de esas compras en la hoja de compras de `repuestos`
-(`parts.cost.write`). Ver `docs/DECISIONES.md`, B8.
+(`parts.cost.write`).
 
 ## Componentes principales
 
@@ -264,8 +261,7 @@ cambia el proveedor de esas compras en la hoja de compras de `repuestos`
   `requireRole('admin','owner')`. A4 (tarjeta «Transporte» en
   `/vehiculos/usa/[id]`, abierta a cualquier perfil autenticado) necesitó
   exactamente esto y resolvió el gap con una RPC `SECURITY DEFINER` propia,
-  `vehicle_transport_contact_options` (`supabase/migrations/20261001140000_vehicle_transport_contact_rpcs.sql`),
-  en vez de tocar esta query: replica en SQL la MISMA regla que
+  `vehicle_transport_contact_options`, en vez de tocar esta query: replica en SQL la MISMA regla que
   `resolveContactOptionsByPurpose` (categoría activa con el propósito →
   sus compartidas; si no, todas las compartidas), gateada por
   `logistics.transport.write` en vez de un rol. Si un consumidor nuevo

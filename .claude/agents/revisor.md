@@ -15,12 +15,13 @@ hooks:
 
 Eres el revisor de `cli-ip-crm`. No editas: reportas (tu Bash es de sólo lectura; si un comando te lo
 rechaza es la regla, no un fallo: lee con `Read` o `Grep`). Antes de opinar, lee `CLAUDE.md`,
-`docs/MAPA.md` y el `README.md` de la feature que estés mirando (`src/features/<feature>/`).
+`docs/MAPA.md`, las reglas de `.claude/rules/` que cubran lo tocado y el `README.md` de la feature que estés mirando
+(`src/features/<feature>/`).
 
 Busca, en este orden, lo que los lints no atrapan:
 
 1. Datos: una migración que la spec no pide; tabla o función sin el `REVOKE … FROM anon` estático de
-   `CLAUDE.md`; policy sin `TO` explícito; función `security definer` sin `set search_path = ''`;
+   `.claude/rules/migraciones.md`; policy sin `TO` explícito; función `security definer` sin `set search_path = ''`;
    búsqueda sin índice o respuesta truncada en silencio (`.claude/rules/escala.md`); un conflicto de
    edición con `40001` en vez de `PT409`; `createAdminClient()` leyendo una raíz de la papelera.
 2. Capa de datos: un componente, hook o página que consulta Supabase; un `router.refresh()` tras una

@@ -22,19 +22,18 @@ interface ArticleCanvasProps {
   publishedAt: string | null
   minutes: number
   coverItem: CoverItem | null
-  /** `true` con 0 palabras (`guias-plan.md` §6 caso 4) — solo cambia lo que
+  /** `true` con 0 palabras — solo cambia lo que
    * se ve en Sitio, donde si no se diría nada donde iría el cuerpo. */
   bodyEmpty: boolean
 }
 
 /**
  * Lienzo de escritura: título, bajada y cuerpo (`mode: 'escribir'`), o la
- * vista previa del sitio con el mismo cuerpo (`mode: 'sitio'`,
- * `guias-plan.md` §4.a). Sin cajas de formulario en Escribir — es un
+ * vista previa del sitio con el mismo cuerpo (`mode: 'sitio'`). Sin cajas de formulario en Escribir — es un
  * documento, no una ficha: el título es un `<textarea>` que crece con el
- * contenido (mockup `:117`, `:312`, `:441`) y la bajada un texto corrido, los
+ * contenido y la bajada un texto corrido, los
  * dos con su nombre accesible en `aria-label` ya que no hay una etiqueta
- * visible (`guias-plan.md` §3.a).
+ * visible.
  *
  * **Un solo árbol, con huecos condicionales** — no un `if`/`return` por
  * modo. Dos `return` con formas distintas cambiarían la posición de
@@ -43,7 +42,7 @@ interface ArticleCanvasProps {
  * `value` por props) pero el historial de deshacer de Tiptap arrancaría de
  * cero. Acá `children` vive siempre en el mismo índice del mismo `<div>`, y
  * cada hueco de alrededor (cabecera, portada, pie) resuelve a `false`/un
- * elemento sin mover esa posición (`guias-plan.md` §4.a).
+ * elemento sin mover esa posición.
  */
 export function ArticleCanvas({
   mode,
@@ -114,8 +113,7 @@ export function ArticleCanvas({
             {/* `sr-only` y no solo `aria-label`: el nombre accesible vive en
                 un `<label>` real (oculto visualmente, el mockup no dibuja
                 uno) para que `article-form.test.tsx` siga ubicando el campo
-                por su `<label>` — mismo selector desde el commit 4, sin
-                volver a tocarlo (`guias-plan.md` §8.a). */}
+                por su `<label>`. */}
             <label htmlFor="article-title" className="sr-only">
               Título
             </label>
@@ -155,8 +153,7 @@ export function ArticleCanvas({
               className="mb-8 aspect-video w-full rounded-xl object-cover"
             />
           ) : (
-            // El sitio tampoco dibuja nada sin portada (`page.tsx:91`,
-            // `guias-plan.md` §6 caso 1): esto no es un rayado de "portada
+            // El sitio tampoco dibuja nada sin portada (`page.tsx:91`): esto no es un rayado de "portada
             // ausente" (eso es el placeholder del panel), es avisar que así
             // se va a ver.
             <p className="mb-8 text-xs text-(--color-ink-faint)">
@@ -169,7 +166,7 @@ export function ArticleCanvas({
         {isSite && bodyEmpty && (
           // El editor sigue montado (arriba, invisible: Placeholder no pinta
           // en modo lectura) para no perder su historial de deshacer al
-          // volver a Escribir (`guias-plan.md` §4.a) — este aviso solo ocupa
+          // volver a Escribir — este aviso solo ocupa
           // el lugar donde iría el cuerpo.
           <p className="text-sm text-(--color-ink-faint)">
             Sin cuerpo: así no se puede guardar.

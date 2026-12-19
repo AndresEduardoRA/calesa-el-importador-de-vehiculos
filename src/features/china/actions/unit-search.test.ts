@@ -8,7 +8,7 @@ import { readOrdinals } from '../queries/china-units'
 import { searchChinaUnits } from './unit-search'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.1): el selector de unidades del alta de un proyecto de repuestos.
+ * C6: el selector de unidades del alta de un proyecto de repuestos.
  * Busca por modelo, VIN o cliente, de a veinte, por la RLS de quien busca, y rotula cada unidad con
  * su lugar en la venta.
  */

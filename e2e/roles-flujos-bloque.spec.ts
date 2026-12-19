@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { removeAdminKey, restoreAdminKey } from './fixtures/db'
 
 /**
- * R1 de `docs/flujos-por-origen.md` (§6.4, §12), en vivo y como dueño: el
+ * R1 de `docs/DECISIONES.md` › «Flujos por origen», en vivo y como dueño: el
  * bloque «Flujos» de `/configuracion/roles` dice qué puede cada rol de sistema,
  * la matriz filtra y cuenta, y el guardián se espeja en el interruptor.
  */

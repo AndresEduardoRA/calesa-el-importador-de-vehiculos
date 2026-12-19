@@ -3,7 +3,7 @@ import type { ApibaraVehicle } from '../types'
 // Respuestas REALES de apibara.tech (vía `GET /vehicles/urltodetails`, el mismo
 // endpoint que usa `fetch.ts`), recortadas a los campos que `parse.ts` lee más
 // algunos vecinos para que el shape anidado sea representativo. NO son una
-// transcripción del OpenAPI spec (desactualizado, ver docs/ESTADO.md).
+// transcripción del OpenAPI spec (desactualizado).
 //
 // Las leen `parse.test.ts` y el modo fixture del scrape (`../fixture.ts`, sólo
 // para el e2e compilado): una sola copia de lo grabado.

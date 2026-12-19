@@ -12,7 +12,7 @@ import type { DealerPriceCondition } from '@/features/catalogo/lib/dealer-prices
  * default de la fórmula.
  *
  * Los montos viajan por contenedor (`transport_20/40`, `hybrid_export_20/40`):
- * el cotizador de alta es siempre una pareja (docs/dealer-pareja.md §3).
+ * el cotizador de alta es siempre una pareja.
  */
 export interface DealerPrefill {
   title?: string | undefined
@@ -30,7 +30,7 @@ export interface DealerPrefill {
   dealer_price_condition?: DealerPriceCondition | undefined
   lead?: SelectedLead | undefined
   inputs?: Partial<DealerPairInputs> | undefined
-  /** El destino de transporte guardado (§4); sólo viaja cuando la fuente es una pareja. */
+  /** El destino de transporte guardado; sólo viaja cuando la fuente es una pareja. */
   destination?: string | undefined
   /**
    * Sólo al EDITAR una dealer SUELTA (anterior a la pareja): su contenedor. El

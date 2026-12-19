@@ -15,7 +15,7 @@ export interface StagedFile {
 
 /**
  * Los archivos elegidos para UN tipo de documento, antes de subirlos (capa 1 de
- * CLAUDE.md, «commit diferido»): nada llega al bucket hasta apretar «Subir», y
+ * .claude/rules/imagenes.md, «commit diferido»): nada llega al bucket hasta apretar «Subir», y
  * «Cancelar» no deja nada. **El tipo está fijado de antemano** (se llega acá
  * desde un requisito o eligiendo el tipo primero): elegir el archivo y para qué
  * sirve en el mismo gesto es cómo un título de propiedad termina clasificado como

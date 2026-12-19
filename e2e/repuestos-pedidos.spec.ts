@@ -16,7 +16,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B4a (`docs/repuestos-y-flujos.md` §10.2, §12):
+ * Verificación en vivo de B4a:
  * `/repuestos` («Pedidos», la hoja) y el alta de proyecto.
  *
  * Una fixture por test (tres fases propias con un requisito de dato, tres

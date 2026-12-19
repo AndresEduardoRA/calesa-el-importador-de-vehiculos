@@ -6,14 +6,14 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * E2 de `docs/flujos-por-origen.md` (§3.2–§3.6, §9, §12): las esperas se EVALÚAN. Una espera es
+ * E2 de `docs/DECISIONES.md` › «Flujos por origen»: las esperas se EVALÚAN. Una espera es
  * un requisito (`kind = 'wait'`) que nombra una fase del OTRO flujo; E1 la hizo existir, E2 hace
  * que frene al entrar a una fase y que los lectores la muestren.
  *
  * Lo que este archivo fija, contra el catálogo congelado (no necesita la base), con la sonda
  * `test/sql-parity/flow-waits-evaluation-probe.ts`:
  *
- *  1. «LLEGÓ» — la tabla de casos de §3.3 corrida sobre las DOS funciones, con los mismos
+ *  1. «LLEGÓ» — la tabla de casos corrida sobre las DOS funciones, con los mismos
  *     casos y las mismas respuestas: no pueden divergir entre flujos.
  *  2. UN REPUESTO ESPERA A SU VEHÍCULO — entra si llegó o pasó; no entra si falta ni si
  *     terminó sin llegar; entra si el proyecto es externo, de venta suelta o su vehículo está

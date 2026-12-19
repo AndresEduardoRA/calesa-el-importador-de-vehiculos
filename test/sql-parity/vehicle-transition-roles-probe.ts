@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de los roles adicionales en el flujo de vehículos
- * (A7 de docs/repuestos-y-flujos.md §4.2, §12). Hermana de
+ * (A7 de `docs/DECISIONES.md` › «Repuestos»). Hermana de
  * `state-transition-matrix-probe.ts`, que fija lo que NO cambia; ésta ejercita
  * lo nuevo con las RPC reales. Corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes y conteos

@@ -11,7 +11,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * B8 de `docs/repuestos-y-flujos.md` §6.2, §10.2, §12 y la decisión #6 de §14:
+ * B8 de `docs/DECISIONES.md` › «Repuestos», decisión #6:
  * el stock de repuestos (sobrantes), sus dos salidas —reasignar a otro proyecto o
  * vender suelto—, los contenedores de la hoja de llegada marítima y el borrado de
  * una empresa que es proveedor de compras. Cada caso sale de la sonda de

@@ -7,7 +7,7 @@ import type {
 } from '../../../../test/sql-parity/china-storage-probe'
 
 /**
- * C5 de `docs/flujos-por-origen.md` (§2.6, §6.3, §12): las políticas de `storage.objects` del
+ * C5 de `docs/DECISIONES.md` › «Flujos por origen»: las políticas de `storage.objects` del
  * bucket `vehicle-files` con los TRES prefijos. Las de logística están EN PRODUCCIÓN y la gente
  * sube documentos todos los días; C5 las acota a «ni `parts/` ni `china/`» y suma las de China.
  * Cada celda sale de la sonda de comportamiento (`test/sql-parity/china-storage-probe.ts`): un

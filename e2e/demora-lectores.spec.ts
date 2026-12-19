@@ -9,7 +9,7 @@ import {
 } from './fixtures/db'
 
 /**
- * F1 de `docs/flujos-por-origen.md` (§4.3) y la decisión del 2026-10-03: la
+ * F1 de `docs/DECISIONES.md` › «Flujos por origen» y la decisión del 2026-10-03: la
  * regla «alerta por demora» de USA, encendida y apagada desde
  * `/configuracion/flujos`, y los tres lectores del umbral —el cron
  * `notify_stalled_logistics_vehicles`, el KPI «Trabados» del dashboard

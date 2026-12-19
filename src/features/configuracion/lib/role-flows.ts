@@ -11,7 +11,7 @@ import { joinNames } from './flow-role-rules'
 import type { FlowKind } from './flow-model'
 
 /**
- * «Qué puede y qué no» un rol en cada flujo (docs/flujos-por-origen.md §6.4):
+ * «Qué puede y qué no» un rol en cada flujo:
  * el bloque «Flujos» de `/configuracion/roles`. **Describe, no decide**: lo que
  * manda es la base (`change_vehicle_state()`, `change_part_item_state()`, las
  * políticas). Si esto se equivocara se pierde la explicación, no el candado; por
@@ -20,14 +20,14 @@ import type { FlowKind } from './flow-model'
  * `state_transition` de la baseline (`role-flows.baseline.test.ts`).
  *
  * «Siempre» en USA sale de ser dueño o admin (por rol) o de tener la clave
- * `logistics.state.transition.any` (R2, §6.2): «Siempre (por la clave)». China y
+ * `logistics.state.transition.any` (R2): «Siempre (por la clave)». China y
  * Repuestos no tienen esa exención: mover pide la clave de avanzar y, si la fase
  * tiene lista de roles, además estar en ella (también dueño y admin).
  *
  * Una función pura, sin I/O ni React: la usa un componente de cliente.
  */
 
-/** Los flujos que el bloque describe, en el orden en que se ofrecen (§1.3). */
+/** Los flujos que el bloque describe, en el orden en que se ofrecen. */
 export const ROLE_FLOWS = [
   'usa',
   'china',
@@ -280,8 +280,7 @@ function describeUsaMove(input: DescribeRoleInFlowsInput): Pick<
     SYSTEM_BASE_ROLES.includes(role.key) && role.isSystem
       ? role.key
       : NO_BASE_ROLE
-  // Dueño y admin: la exención por `get_my_role()`. R2 (docs/flujos-por-origen.md
-  // §6.2) suma la clave `logistics.state.transition.any`: quien la tiene tampoco
+  // Dueño y admin: la exención por `get_my_role()`. R2 suma la clave `logistics.state.transition.any`: quien la tiene tampoco
   // pasa por las listas. Si además es dueño o admin, manda el rol: es lo que
   // sigue valiendo si un día se le quita la clave.
   const exempt = baseRole === 'owner' || baseRole === 'admin'

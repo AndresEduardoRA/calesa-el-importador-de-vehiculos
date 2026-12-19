@@ -4,7 +4,7 @@ import { MessageCircle } from 'lucide-react'
 import { useChatContext } from '../chat-provider'
 
 /**
- * Burbuja de 56px del prototipo (`Chat Interno.dc.html:260-265`) —
+ * Burbuja de 56px del prototipo —
  * `ref` reenviada para que `ChatWidgetLauncher` le devuelva el foco al
  * minimizar el panel.
  */

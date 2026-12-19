@@ -19,7 +19,7 @@ import { getChinaStates, getChinaTransitions } from './china-flow'
 import { getChinaContainersData } from './china-containers'
 
 /**
- * H9 (docs/auditoria-coherencia.md): la hoja de contenedores anticipa el rechazo de
+ * H9: la hoja de contenedores anticipa el rechazo de
  * `set_china_container_transport` leyendo la CONFIGURACIÓN —el nombre y la marca
  * `allows_container_assignment` de la fase de cada unidad— y SIN abrir una consulta de más: las fases
  * salen de `getChinaStates()` (que ya se pedía) y la fase de cada unidad, de la lectura de unidades

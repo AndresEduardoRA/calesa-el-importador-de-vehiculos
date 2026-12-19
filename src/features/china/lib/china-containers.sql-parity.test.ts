@@ -8,7 +8,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * C4 de `docs/flujos-por-origen.md` (§2.3, §12): los contenedores de China, en dos funciones
+ * C4 de `docs/DECISIONES.md` › «Flujos por origen»: los contenedores de China, en dos funciones
  * ADITIVAS (migración `20261004120000_china_containers.sql`; el valor de `log_action` en la
  * `20261004110000`, sola por el 55P04):
  *
@@ -73,7 +73,7 @@ describe('china_container_groups (la hoja de contenedores)', () => {
       'last_eta',
       'editable_count',
       'last_updated_at',
-      // C6 (§2.3): cuántos repuestos viajan con las unidades del contenedor (NULL sin parts.project.read).
+      // C6: cuántos repuestos viajan con las unidades del contenedor (NULL sin parts.project.read).
       'part_count',
       'total_count',
     ])

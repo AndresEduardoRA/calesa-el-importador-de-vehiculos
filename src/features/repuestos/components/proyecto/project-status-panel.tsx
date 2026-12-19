@@ -1,7 +1,7 @@
 import type { ProjectStatus } from '../../lib/project-status'
 
 /**
- * El estado del proyecto, **derivado** de sus repuestos (§6.8): cuántos hay en
+ * El estado del proyecto, **derivado** de sus repuestos: cuántos hay en
  * cada fase, cuál es la fase más atrasada entre los que no terminaron,
  * «Completo» cuando todos están en una fase final y «Cerrado» cuando se archivó.
  * El proyecto no tiene flujo propio: esto nunca contradice a sus repuestos.

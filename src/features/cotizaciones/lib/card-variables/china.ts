@@ -2,8 +2,7 @@ import type { ChinaCardContext } from '@/features/cotizaciones/lib/card-context/
 import type { CardVariableMeta } from './types'
 
 /**
- * Catálogo de variables que una plantilla CHINA puede nombrar
- * (docs/plantillas-cotizacion.md §4.2). `satisfies Record<keyof
+ * Catálogo de variables que una plantilla CHINA puede nombrar. `satisfies Record<keyof
  * ChinaCardContext, …>` es el primer candado: agregar una clave al contexto
  * sin catalogarla no compila, y viceversa.
  *

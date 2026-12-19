@@ -8,7 +8,7 @@ import type { VehicleState } from '@/types/database'
  * El estado real de un vehículo que **no está en ninguna de las 12 fases**,
  * dibujado por fuera del recorrido.
  *
- * §E.1 del rediseño lo pide explícitamente: en ese caso el recorrido no tiene
+ * Se avisa porque en ese caso el recorrido no tiene
  * ningún nodo `actual`, y dejar los 12 nodos en gris sin decir nada se leería
  * como "no arrancó" — que es falso para un vehículo histórico que pasó por
  * media cadena y quedó parado en un estado jubilado.

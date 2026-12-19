@@ -1,6 +1,6 @@
 /**
- * Sonda de COMPORTAMIENTO del paso 5 de «chapería, llegadas y vencimientos» (docs/diseno-chaperia-
- * llegadas-vencimientos.md §4.3, §4.4 y §14; docs/DECISIONES.md, 2026-10-08): qué documentos vencen
+ * Sonda de COMPORTAMIENTO del paso 5 de «chapería, llegadas y vencimientos» (`docs/DECISIONES.md`
+ * › «Logística y documentos», 2026-10-08): qué documentos vencen
  * (`set_document_type_expiry`), la fecha obligatoria al aprobar (`trg_vehicle_documents_expiry_required`),
  * los avisos (`notify_document_expiry` y su job) y «Pedir la renovación»
  * (`request_vehicle_document_renewal` y `vehicle_document_renewal_recipients`). Hermana de

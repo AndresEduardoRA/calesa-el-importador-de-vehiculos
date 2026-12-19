@@ -14,16 +14,16 @@ import { num, s } from './form-helpers'
 
 /**
  * Escrituras de la pestaña **China** de `/configuracion/flujos` (C1 de
- * docs/flujos-por-origen.md). Son las gemelas de `part-state-actions.ts` —**la misma firma,
+ * `docs/DECISIONES.md` › «Flujos por origen»). Son las gemelas de `part-state-actions.ts` —**la misma firma,
  * argumento por argumento**, para que `FlujosScreen` reciba las de un flujo o las de otro sin
- * adaptar nada (§1.1)— y llaman a las once RPC `*_china_unit_state*` de C1.
+ * adaptar nada— y llaman a las once RPC `*_china_unit_state*` de C1.
  *
  * El candado de afuera es `flows.china.write` (`denyUnlessCanConfigChinaStates`); el de adentro
  * son las RPC, que reafirman la clave y se aplican igual si alguien las llama por PostgREST. Acá
  * no se replica ninguna regla.
  *
  * Qué NO hay, a propósito:
- *  · Roles por transición: las transiciones de China no tienen lista propia (§6.3).
+ *  · Roles por transición: las transiciones de China no tienen lista propia.
  *  · Catálogo de tipos de documento: los documentos de las unidades China llegan con C5.
  *
  * Esperas a otro flujo (`add_china_unit_state_wait`): la RPC existe desde C1, algo las evalúa
@@ -201,7 +201,7 @@ export async function deleteChinaUnitState(
 }
 
 /**
- * La regla de roles de una FASE de China (§6.3): el conjunto completo de
+ * La regla de roles de una FASE de China: el conjunto completo de
  * roles que pueden mover una unidad hasta ella (`set_china_unit_state_allowed_roles`,
  * reemplazo completo, con dominancia sobre cada rol que se agrega o se quita).
  * Vacío = cualquiera con `china.unit.advance` (C2).

@@ -89,8 +89,7 @@ export default async function EditarCotizacionPage({
   const canManageDealerCatalog =
     perspectiveRole === 'admin' || perspectiveRole === 'owner'
 
-  // Una dealer en pareja se edita ENTERA, la abra por la de 20 o por la de 40
-  // (docs/dealer-pareja.md §3.4): se leen sus dos filas (acotado por diseño) para
+  // Una dealer en pareja se edita ENTERA, la abra por la de 20 o por la de 40: se leen sus dos filas (acotado por diseño) para
   // traer el otro transporte, el otro export y el `updated_at` del bloqueo
   // optimista. Corre junto a lo demás; es la única lectura que se suma.
   const dealerPairId =
@@ -117,7 +116,7 @@ export default async function EditarCotizacionPage({
   // total. Suele estar `archived`, así que `getFormulaVersionById` no filtra por
   // estado. `formula_version_id IS NULL` —toda cotización anterior a la
   // migración— deja esto en `null` y el wizard cae en la publicada, que da los
-  // mismos números que daba `app_settings`; la fila se queda en NULL (§5.4).
+  // mismos números que daba `app_settings`; la fila se queda en NULL.
   const editFormula = quote.formula_version_id
     ? await getFormulaVersionById(quote.formula_version_id)
     : null

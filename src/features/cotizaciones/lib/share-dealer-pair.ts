@@ -12,7 +12,7 @@ import type {
 import type { QuoteWithLinks } from '@/features/cotizaciones/types'
 
 /**
- * La pareja que Compartir ofrece con el selector «Las dos · 20 pies · 40 pies» (docs/dealer-pareja.md §7), armada con
+ * La pareja que Compartir ofrece con el selector «Las dos · 20 pies · 40 pies», armada con
  * lo que el punto de entrada ya tiene en memoria: la cotización abierta (`shareQuote`, ya con su `summary`) y su
  * hermana (`pairSibling` del listado, de la ficha del lead o del chat). Ninguna lectura nueva.
  *

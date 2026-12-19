@@ -2,8 +2,7 @@ import type { UsaCardContext } from '@/features/cotizaciones/lib/card-context/us
 import type { CardVariableMeta } from './types'
 
 /**
- * Catálogo de variables que una plantilla USA puede nombrar
- * (docs/plantillas-cotizacion.md §4.2). ESPEJO del allowlist SQL de
+ * Catálogo de variables que una plantilla USA puede nombrar. ESPEJO del allowlist SQL de
  * `validate_quote_card_definition` (origen `usa`) — ver `card-variables.test.ts`.
  */
 export const USA_CARD_VARIABLES = {

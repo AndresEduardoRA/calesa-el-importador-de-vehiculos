@@ -4,9 +4,9 @@
 // Vive en `share/` (la capa de exportar/compartir) al lado de `quote-export.ts`
 // y por el mismo motivo: `cotizaciones/` lo implementa y lo consume, la
 // dirección `cotizaciones → share` no se invierte. Ver
-// docs/plantillas-cotizacion.md §3.
+// `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta».
 //
-// Diseño (docs/plantillas-cotizacion.md §2): la plantilla decide estructura
+// Diseño: la plantilla decide estructura
 // (columnas, grupos, filas, textos, colores); el builder de contexto decide
 // qué NÚMERO es el correcto. No hay motor de expresiones: `HideRule` son
 // cuatro predicados fijos, `Lookup` es una tabla, `ValueFormat` es un
@@ -24,7 +24,7 @@ export type ColorToken = string
  *  Convención, no enum cerrado — lo cerrado es el vocabulario de propiedades
  *  de `CellStyle`. */
 export type StyleId = string
-/** Clave del contexto de presentación del origen (docs/plantillas-cotizacion.md §4). */
+/** Clave del contexto de presentación del origen. */
 export type VariableId = string
 
 /** Lo que una plantilla puede nombrar. Nada más — sin objetos, sin arrays. */
@@ -33,7 +33,7 @@ export type CardContextValue = number | string | boolean
 /**
  * Bolsa plana de variables de presentación de un origen. Deliberadamente NO
  * es el tipo `XCardContext` estricto (`cotizaciones/lib/card-context/*`):
- * algunas variables pueden estar AUSENTES (§4.3 — una cotización China
+ * algunas variables pueden estar AUSENTES (p. ej., una cotización China
  * anterior a `deconsolidation`/`land_transport` no las tiene en su snapshot),
  * y "ausente" tiene que poder distinguirse de "vale 0". Este es el tipo que
  * recibe el renderer; `XCardContext` (con sus claves obligatorias) es el que
@@ -51,7 +51,7 @@ export interface QuoteCardDefinition {
    *  compara los dos y rechaza una definición pegada en el origen equivocado. */
   source: ImportSource
 
-  /** Ancho total en px. Fijo en 960 en v1 — docs/plantillas-cotizacion.md §8. */
+  /** Ancho total en px. Fijo en 960 en v1 — `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta». */
   width: 960
   /** Familia tipográfica. Un único valor permitido en v1. */
   fontFamily: 'Arial, Helvetica, sans-serif'
@@ -67,8 +67,7 @@ export interface QuoteCardDefinition {
   /** Estilos con nombre. Una celda sólo puede pisar color; nunca geometría. */
   styles: Record<StyleId, CellStyle>
 
-  /** Textos derivados por tabla de consulta — gramática `{{lookupName}}`
-   *  (docs/plantillas-cotizacion.md §3.4). */
+  /** Textos derivados por tabla de consulta — gramática `{{lookupName}}`. */
   lookups: Record<string, Lookup>
 
   /** Filas fijas de arriba: fecha/categoría/asesor, título + cabeceras. */
@@ -92,7 +91,7 @@ export interface QuoteCardColumn {
 // ── Estilos ──────────────────────────────────────────────────────────────
 /**
  * Vocabulario CERRADO de estilo. No hay `css` libre, no hay `className`, no
- * hay `style` arbitrario: lo que no está acá, no se puede pedir (§8, html-to-image).
+ * hay `style` arbitrario: lo que no está acá, no se puede pedir (html-to-image).
  */
 export interface CellStyle {
   bg: ColorToken
@@ -129,12 +128,12 @@ export interface StyleOverride {
 /**
  * `text` admite interpolación `{{token}}` y `{{token|formato}}`. `token` es
  * primero buscado en `definition.lookups` (gramática `{{lookupName}}` —
- * docs/plantillas-cotizacion.md §3.4) y si no coincide con ningún lookup se
+ * `docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta») y si no coincide con ningún lookup se
  * resuelve como variable del contexto. El juego de formatos de la
  * interpolación en texto es CERRADO y chico (`int`, `pct0`, `rate`, `usd`) —
  * distinto del `ValueFormat` de una celda `{kind:'value'}`, que tiene sus
  * propios 5 formatos. Una variable ausente interpola cadena vacía; una
- * variable o lookup desconocido es un error de validación (§9).
+ * variable o lookup desconocido es un error de validación.
  */
 export type Content =
   | { kind: 'text'; text: string }
@@ -155,7 +154,7 @@ export type ValueFormat =
   | 'integer' //    "12,345"
 
 /** Los cuatro formatos cerrados de la interpolación `{{variable|formato}}`
- *  dentro de un `Content` de tipo `text` (docs/plantillas-cotizacion.md §3.4). */
+ *  dentro de un `Content` de tipo `text`. */
 export type TextInterpolationFormat = 'int' | 'pct0' | 'rate' | 'usd'
 
 // ── Celdas y spans ───────────────────────────────────────────────────────
@@ -206,7 +205,7 @@ export interface Group {
  * semillas v1), `Group.band` pisa el `bg` de ese rol para todo el grupo, y
  * `override` pisa por encima de los dos. Que sea así (rol fijo por id de
  * columna, no un campo `style` explícito) es lo que hace que "agregar una
- * columna" sea una operación local del editor (§8.3): una columna nueva
+ * columna" sea una operación local del editor: una columna nueva
  * define su propio rol (`item<Columna>`) una vez, sin tocar cada fila.
  */
 export interface ItemCell {
@@ -217,7 +216,7 @@ export interface ItemCell {
 /**
  * Fila de ítem: una celda por cada columna que el `aside` del grupo no cubra,
  * direccionadas por id de columna. Que sea un mapa y no una tupla es lo que
- * hace que agregar una columna sea una operación local del editor (§8.3).
+ * hace que agregar una columna sea una operación local del editor.
  */
 export interface ItemRow {
   id: string

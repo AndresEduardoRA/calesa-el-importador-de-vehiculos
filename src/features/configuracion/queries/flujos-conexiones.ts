@@ -72,7 +72,7 @@ async function partWaitsToChina(
 }
 
 /**
- * El otro extremo de las esperas de un flujo (E3, docs/flujos-por-origen.md §3.7): las
+ * El otro extremo de las esperas de un flujo (E3): las
  * fases del OTRO flujo, para nombrar a qué espera cada fase de éste, y las esperas
  * suyas que nombran las de éste, para decir «la esperan N fases» y mostrar el bloque
  * «Conexiones» en los dos sentidos.

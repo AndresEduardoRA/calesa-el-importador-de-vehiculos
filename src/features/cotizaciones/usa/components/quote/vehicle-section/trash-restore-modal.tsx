@@ -25,7 +25,7 @@ export interface TrashRestoreTarget {
  * cliente y los avisos. Todo el texto sale de la vista previa.
  *
  * Restaura sólo este vehículo (`p_roots`): en un lote masivo, los demás siguen en la
- * papelera. Si la vista previa lo marca bloqueante (§8.1: ya hay un vivo con esa
+ * papelera. Si la vista previa lo marca bloqueante (ya hay un vivo con esa
  * plataforma y lote, o del mismo listado) no hay botón de restaurar ni ninguna
  * escritura. Cuando termina —restaurado, ya restaurado o saltado por un conflicto que
  * apareció entre medio— llama `onDone` y quien lo abrió vuelve a buscar el lote. La

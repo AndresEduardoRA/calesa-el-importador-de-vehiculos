@@ -1,5 +1,5 @@
 /**
- * Las cotas del catálogo dealer en UN solo punto (docs/catalogo-dealer.md §2 y §8).
+ * Las cotas del catálogo dealer en UN solo punto.
  * `dealer-catalog.sql-parity.test.ts` compara cada una con su gemela en SQL: el
  * tope de página con el `least(…, 50)` de `search_dealer_vehicles`, el de fotos con
  * el `>= 12` de `dealer_vehicle_images_cap` y los tipos con el CHECK de

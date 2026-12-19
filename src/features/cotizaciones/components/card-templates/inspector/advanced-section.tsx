@@ -3,11 +3,10 @@
 import { useState } from 'react'
 import { Row } from './content-section'
 
-/** "Avanzado" (§4.c, mockup `:325-373`): hechos derivados que no son ni
+/** "Avanzado": hechos derivados que no son ni
  *  contenido ni color — qué columnas ocupa una celda, qué rol tiene,
- *  cuántas otras lo comparten. Colapsado por defecto, con el mismo chevron
- *  que el mockup (`advOpen`/`advChevron`, `:328`, `:882`) — no agrega
- *  ningún control nuevo, sólo el disclosure que lo envuelve. */
+ *  cuántas otras lo comparten. Colapsado por defecto, con su chevron — no
+ *  agrega ningún control nuevo, sólo el disclosure que lo envuelve. */
 export function AdvancedSection({
   facts,
 }: {

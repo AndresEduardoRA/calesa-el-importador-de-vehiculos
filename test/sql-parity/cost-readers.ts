@@ -1,6 +1,6 @@
 /**
  * Los puntos de lectura de los COSTOS de repuestos (B7 de
- * docs/repuestos-y-flujos.md §6.5, §6.7): toda función de `public`/`web` cuyo
+ * `docs/DECISIONES.md` › «Repuestos»): toda función de `public`/`web` cuyo
  * cuerpo nombra `part_purchases` o `part_project_payments`, clasificada a mano.
  *
  * POR QUÉ UNA DECISIÓN HUMANA. La regla es «sin parts.cost.read ninguna llamada a

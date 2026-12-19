@@ -26,7 +26,7 @@ import { Section } from './content-section'
 import { HideRulesSection } from './hide-rules-section'
 import { NodeActions } from './node-actions'
 
-/** §4.c: cuándo se muestra, igual que una fila fija. Sin `edit`: sólo
+/** Cuándo se muestra, igual que una fila fija. Sin `edit`: sólo
  *  lectura, como antes. */
 export function ItemRowInspector({
   definition,

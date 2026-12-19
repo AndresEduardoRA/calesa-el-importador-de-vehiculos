@@ -1,5 +1,5 @@
 /**
- * H9 (docs/auditoria-coherencia.md): la marca de fase «Se puede asignar contenedor»
+ * H9: la marca de fase «Se puede asignar contenedor»
  * (`part_states.allows_container_assignment`) tal como la anticipan la hoja, el drawer y el
  * interruptor «Viaja con el vehículo». Quien la hace cumplir es la base (el trigger
  * `trg_part_items_window_container`, que compara el contenedor EFECTIVO del repuesto de antes con

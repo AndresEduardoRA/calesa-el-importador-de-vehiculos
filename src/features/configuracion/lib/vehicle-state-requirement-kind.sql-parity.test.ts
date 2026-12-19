@@ -8,7 +8,7 @@ import {
 import { FLOW_FIELDS } from './flow-fields'
 
 /**
- * A5a de `docs/repuestos-y-flujos.md` (§2, §12):
+ * A5a de `docs/DECISIONES.md` › «Repuestos»:
  * `vehicle_state_requirements` admite requisitos `kind = 'field'` (un dato
  * cargado) además de los `kind = 'document'` de siempre. Esta red congela las
  * piezas que un refactor podría aflojar en silencio:

@@ -1,7 +1,7 @@
 /**
  * Formatos que se ofrecen agrupados al restringir un requisito documental
  * («PDF», «Imágenes») — nunca sueltos por mime type, y nunca uno que el
- * bucket `vehicle-files` rechace (docs/repuestos-y-flujos.md §2.4).
+ * bucket `vehicle-files` rechace.
  *
  * Copia propia, no importada de `logistica`/`vehiculos`: mismo criterio de
  * CLAUDE.md que ya aplica `vehiculos/queries/vehicle-documents.client.ts`

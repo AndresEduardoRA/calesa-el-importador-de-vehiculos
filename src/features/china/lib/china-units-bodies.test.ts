@@ -9,7 +9,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * C2 (docs/flujos-por-origen.md §2.2, §9, §10.3): lo que C2 NO cambia de lo que ya existe.
+ * C2: lo que C2 NO cambia de lo que ya existe.
  *
  *  1. **`quotes` no se toca.** Ni columna, ni `CHECK`, ni trigger sobre `quotes` (salvo lo que
  *     `DELIBERATE_QUOTE_ALTERS` y `DELIBERATE_QUOTE_TRIGGERS` listan por nombre: Compra dealer USA y su pareja
@@ -17,7 +17,7 @@ import {
  *     `enforce_final_quote_edit` no se redefine (decisión #9: la cantidad de una venta vive en
  *     `china_quote_units`, una tabla nueva y vacía). `quotes` está en producción con su RLS y sus
  *     triggers; el wizard y `saveChinaQuote` no cambian. Se fija sobre el TEXTO de las migraciones
- *     de C2 en adelante (el plan entero respeta lo mismo: §10.3) y sobre el catálogo (el cuerpo de
+ *     de C2 en adelante (el plan entero respeta lo mismo) y sobre el catálogo (el cuerpo de
  *     `enforce_final_quote_edit` y los triggers de `quotes` son los de antes de C2).
  *  2. **`delete_china_unit_state`**, la única función de C1 que C2 redefine, conserva cada línea
  *     de código de su cuerpo vigente (20261003210000), entera y en orden, y las únicas líneas de
@@ -45,7 +45,7 @@ function code(file: string): string {
 /**
  * Migraciones que REDECLARAN un cuerpo vigente que ya borraba cotizaciones, con la línea intacta: no es
  * una escritura nueva sobre `quotes`. 20261008210000 reemplaza `_trash_purge_one` (la purga de la
- * papelera, que borra las cotizaciones del lote desde §6.2) para sumar dos conteos de auditoría; su
+ * papelera, que borra las cotizaciones del lote) para sumar dos conteos de auditoría; su
  * `papelera-auditoria-notas.sql-parity.test.ts` fija que el resto del cuerpo no cambia.
  */
 const CARRIED_QUOTE_DELETE: Record<string, string> = {
@@ -75,7 +75,7 @@ const DELIBERATE_QUOTE_ALTERS: Record<string, readonly string[]> = {
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_container_chk',
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_preventa_chk',
   ],
-  // La pareja 20/40 de Compra dealer USA (docs/dealer-pareja.md §1): dos columnas, sus dos CHECK (sólo existen en
+  // La pareja 20/40 de Compra dealer USA: dos columnas, sus dos CHECK (sólo existen en
   // una dealer) y, abajo, tres CONSTRAINT TRIGGER diferidos. Nada de lo que C2 promete conservar: ni las políticas, ni
   // los triggers de siempre, ni `enforce_final_quote_edit`.
   '20261104120000_dealer_pareja.sql': [
@@ -84,7 +84,7 @@ const DELIBERATE_QUOTE_ALTERS: Record<string, readonly string[]> = {
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_pair_chk',
     'ALTER TABLE public.quotes ADD CONSTRAINT quotes_dealer_destination_chk',
   ],
-  // El catálogo dealer (docs/catalogo-dealer.md §1, D1): la columna del vínculo con la ficha, su FK RESTRICT y el CHECK
+  // El catálogo dealer (D1): la columna del vínculo con la ficha, su FK RESTRICT y el CHECK
   // «sólo una dealer la lleva». Nada de lo que C2 promete conservar; y no hay relleno (ningún UPDATE de quotes).
   '20261105120000_catalogo_dealer.sql': [
     'ALTER TABLE public.quotes ADD COLUMN dealer_vehicle_id uuid;',

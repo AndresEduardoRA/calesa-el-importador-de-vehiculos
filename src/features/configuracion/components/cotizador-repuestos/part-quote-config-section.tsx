@@ -6,7 +6,7 @@ import { QuoteSettingsCard } from './quote-settings-card'
 
 /**
  * La sección **Repuestos** de `/configuracion/cotizacion` (B9 de
- * docs/repuestos-y-flujos.md §9.1): el factor de los importados y el recargo de
+ * `docs/DECISIONES.md` › «Repuestos»): el factor de los importados y el recargo de
  * los locales, la logística por tramo de costo, la caja por tipo de pieza y los tamaños de
  * caja estándar. La
  * dibuja la página sólo a quien tiene `parts.quote_config.write`. Los valores se

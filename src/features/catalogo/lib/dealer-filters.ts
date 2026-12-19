@@ -1,7 +1,7 @@
 /**
  * Los filtros de ficha de la lista dealer (`/vehiculos?origen=dealer`): lo que
  * `search_dealer_vehicles` filtra en el servidor desde `20261105138000`
- * (docs/catalogo-dealer.md D6). Puro: sin I/O ni React.
+ * (`docs/DECISIONES.md` › «Compra dealer USA» D6). Puro: sin I/O ni React.
  */
 
 /** «Con precio nuevo» / «Con precio usado»: el `p_price_condition` de la RPC. */

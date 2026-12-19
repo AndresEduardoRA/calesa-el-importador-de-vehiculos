@@ -9,8 +9,7 @@ import type { CardLayout, LayoutRow } from './layout'
 import type { CardEditorLevel } from './keyboard'
 
 // ─────────────────────────────────────────────────────────────────────────
-// Navegación por teclado del lienzo (docs/rediseno/plantillas-tarjeta-plan.md
-// §6): dado dónde está parada la selección y hacia dónde se mueve, a dónde
+// Navegación por teclado del lienzo: dado dónde está parada la selección y hacia dónde se mueve, a dónde
 // va. `resolveCardEditorKey` (keyboard.ts) sólo dice QUÉ tecla se apretó — no
 // sabe nada de la definición; este módulo es el que cruza esa intención con
 // la tarjeta real.
@@ -18,9 +17,9 @@ import type { CardEditorLevel } from './keyboard'
 // Dos fuentes, a propósito distintas:
 //   - Fila/grupo/columna/resumen navegan sobre la DEFINICIÓN completa,
 //     porque el nivel "Fila" incluye las ocultas y el nivel "Grupo" incluye
-//     los grupos sin filas (§6) — cosas que `layoutOf` no emite, igual que
+//     los grupos sin filas — cosas que `layoutOf` no emite, igual que
 //     el renderer no las emite.
-//   - Sólo el nivel "Celda" navega espacialmente sobre `layoutOf` (§4.a):
+//   - Sólo el nivel "Celda" navega espacialmente sobre `layoutOf`:
 //     ahí sí importa qué se ve y cuánto ocupa cada `<td>`.
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -41,7 +40,7 @@ export function levelOfAddress(address: NodeAddress): CardEditorLevel {
   }
 }
 
-/** El orden de "bloques" que recorren ↑/↓ en el nivel Grupo/bloque (§6):
+/** El orden de "bloques" que recorren ↑/↓ en el nivel Grupo/bloque:
  *  encabezado, cada grupo (incluidos los vacíos), totales, pie — el mismo
  *  orden de DOM que `layoutOf`. */
 export function blockOutline(definition: QuoteCardDefinition): NodeAddress[] {
@@ -69,7 +68,7 @@ function fixedRowsOf(
   }))
 }
 
-/** Todas las filas de un bloque (§6: "incluidas las ocultas"), en orden. */
+/** Todas las filas de un bloque ("incluidas las ocultas"), en orden. */
 export function rowsOfBlock(
   definition: QuoteCardDefinition,
   block: NodeAddress,
@@ -156,7 +155,7 @@ export function moveColumn(
   )
 }
 
-/** `Enter` / "baja un nivel" (§6), fuera del nivel Celda (eso lo resuelve
+/** `Enter` / "baja un nivel", fuera del nivel Celda (eso lo resuelve
  *  `resolveCardEditorKey` como `write`). */
 export function enterAddress(
   definition: QuoteCardDefinition,
@@ -213,7 +212,7 @@ function firstCellOfColumn(
   return undefined
 }
 
-// ── Nivel Celda: espacial sobre la matriz de `layoutOf` (§4.a) ────────────
+// ── Nivel Celda: espacial sobre la matriz de `layoutOf` ────────────
 
 interface CellRange {
   address: NodeAddress

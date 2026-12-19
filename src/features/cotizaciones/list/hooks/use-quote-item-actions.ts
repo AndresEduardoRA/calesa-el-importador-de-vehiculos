@@ -53,7 +53,7 @@ export function useQuoteItemActions({
   const [isFav, setIsFav] = useState<boolean>(initialIsFav ?? false)
   const [favLoading, setFavLoading] = useState(false)
 
-  // Una mitad de la pareja dealer 20/40: la RPC actúa sobre las dos (docs/dealer-pareja.md §8) y el aviso lo dice.
+  // Una mitad de la pareja dealer 20/40: la RPC actúa sobre las dos y el aviso lo dice.
   const pair = quote.dealer_pair_id != null
   const ACTION_SUCCESS: Record<string, string> = pair
     ? {
@@ -78,7 +78,7 @@ export function useQuoteItemActions({
 
     // Optimistic update — close modal and reflect change immediately.
     // 'convert' NO participa a propósito: es de ida (docs/DECISIONES.md,
-    // 2026-08-29 §5) y un rechazo de la RPC no debe dejar la card en un
+    // 2026-08-29) y un rechazo de la RPC no debe dejar la card en un
     // estado optimista que revertir. La revalidación de la action trae
     // `kind: 'final'` real cuando la RPC sí tuvo éxito.
     if (action === 'invalidate') {

@@ -27,8 +27,7 @@ import {
 } from './catalog'
 
 /**
- * El catálogo de vehículos de la Compra dealer USA, parte D1 (docs/catalogo-dealer.md
- * §1, §7, §8 y §11). Dos capas, como `dealer-pair.sql-parity.test.ts`:
+ * El catálogo de vehículos de la Compra dealer USA, parte D1. Dos capas, como `dealer-pair.sql-parity.test.ts`:
  *
  *  1. El TEXTO: el mecanismo de permisos es el de `catalog_vehicles` (por rol, sin
  *     clave) más `NOT is_blocked`; cada constante de TypeScript tiene su gemela en

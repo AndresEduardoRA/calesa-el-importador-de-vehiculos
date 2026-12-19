@@ -105,9 +105,8 @@ function AddColumnForm({
   )
 }
 
-/** §4.c: etiqueta, ancho (con −/+ que compensa la vecina) y las acciones de
- *  agregar/quitar. Sin `edit` (viendo una versión que no es el borrador,
- *  §10 caso 6): sólo lectura, como antes. */
+/** Etiqueta, ancho (con −/+ que compensa la vecina) y las acciones de
+ *  agregar/quitar. Sin `edit` (viendo una versión que no es el borrador): sólo lectura, como antes. */
 export function ColumnInspector({
   definition,
   column,

@@ -4,8 +4,7 @@ import {
 } from '../../src/features/cotizaciones/dealer/lib/dealer-pair-columns'
 
 /**
- * El catálogo de vehículos de la Compra dealer USA, parte D1 (docs/catalogo-dealer.md
- * §1, §7, §8 y §11), medido por COMPORTAMIENTO. El texto de las funciones, las
+ * El catálogo de vehículos de la Compra dealer USA, parte D1, medido por COMPORTAMIENTO. El texto de las funciones, las
  * políticas y los índices lo fija `dealer-catalog.sql-parity.test.ts` desde el
  * catálogo; esto prueba lo que hacen, con cada actor real del seed.
  *
@@ -97,7 +96,7 @@ export interface DealerCatalogProbeSnapshot {
 }
 
 /**
- * La paridad del rango de precio de los filtros de ficha (`20261105138000`, docs/catalogo-dealer.md D6): fichas con precios
+ * La paridad del rango de precio de los filtros de ficha (`20261105138000`, `docs/DECISIONES.md` › «Compra dealer USA» D6): fichas con precios
  * conocidos y los casos que corre la sonda. `dealer-catalog.sql-parity.test.ts` compara lo que devuelve la RPC con
  * `dealerPriceMatches` sobre estas mismas filas. Todas llevan la marca `DEALER_PRICE_PROBE_BRAND`, que las aísla del resto de
  * la siembra (y el filtro de marca se suma al de precio).

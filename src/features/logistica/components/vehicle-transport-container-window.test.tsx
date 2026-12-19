@@ -10,7 +10,7 @@ import { VehicleTransportCardBody } from './vehicle-transport-card'
 import { VehicleTransportFormModal } from './vehicle-transport-form-modal'
 
 /**
- * H9 (docs/auditoria-coherencia.md): en una fase con «Se puede asignar contenedor» apagada la base
+ * H9: en una fase con «Se puede asignar contenedor» apagada la base
  * rechaza poner, cambiar o vaciar el contenedor y la referencia (booking / BL) del vehículo. Acá se
  * fija lo que la pantalla ANTICIPA: los dos campos quedan de sólo lectura con su valor actual y el
  * aviso con el nombre de la fase, y —lo que importa— el `FormData` que se envía los lleva, porque

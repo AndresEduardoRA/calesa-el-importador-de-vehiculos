@@ -86,7 +86,7 @@ export function buildExportData(
   )
 }
 
-/** El contexto de presentación (§4) del renderer único, para el mismo `quote`. */
+/** El contexto de presentación del renderer único, para el mismo `quote`. */
 export function buildUsaCardContextFromQuote(
   quote: QuoteWithLinks,
   exchangeMode?: ExchangeMode,

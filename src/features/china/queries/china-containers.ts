@@ -45,7 +45,7 @@ interface UnitRow {
  * Los datos de la hoja de contenedores (`/china/contenedores`, C4): una página de **contenedores**
  * con sus unidades.
  *
- * Dos lecturas, y la segunda acotada a lo que trajo la primera (CLAUDE.md, «Acotar una query de
+ * Dos lecturas, y la segunda acotada a lo que trajo la primera (.claude/rules/datos.md, «Acotar una query de
  * seguimiento…»):
  *
  *  1. `china_container_groups` (RPC `INVOKER`, la RLS manda): una fila por contenedor, paginada

@@ -1,7 +1,7 @@
 import type { FlowKind } from './flow-model'
 
 /**
- * Las cuatro reglas de un flujo (docs/flujos-por-origen.md §4): lo que antes
+ * Las cuatro reglas de un flujo: lo que antes
  * eran capacidades fijas en `FLOW_CAPABILITIES` y ahora el dueño enciende y apaga
  * desde `/configuracion/flujos`. Los nombres son los de las columnas de
  * `flow_settings` y los que recibe `set_flow_rule`.
@@ -40,14 +40,14 @@ export const FLOW_SUPPORT: Record<FlowKind, FlowRules> = {
     public_showcase: true,
     client_portal: true,
   },
-  // La demora de China tiene su lector desde D1; el resto, no (§4.2).
+  // La demora de China tiene su lector desde D1; el resto, no.
   china: {
     logistics: false,
     stale_alert: true,
     public_showcase: false,
     client_portal: false,
   },
-  // Repuestos no tiene ninguna: el dueño decidió no avisar su demora (§13) y el resto no aplica (§4.2).
+  // Repuestos no tiene ninguna: el dueño decidió no avisar su demora y el resto no aplica.
   parts: {
     logistics: false,
     stale_alert: false,
@@ -153,7 +153,7 @@ export function flowRuleDescription(kind: FlowKind, rule: FlowRule): string {
   return FLOW_RULE_META[rule].description
 }
 
-/** Por qué una regla no está disponible en un flujo (§4.2). */
+/** Por qué una regla no está disponible en un flujo. */
 export const FLOW_RULE_UNSUPPORTED_REASON: Record<
   FlowKind,
   Record<FlowRule, string>

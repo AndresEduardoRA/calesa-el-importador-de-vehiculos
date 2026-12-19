@@ -46,7 +46,7 @@ import { isDealerPriceCondition } from '@/features/catalogo/lib/dealer-prices'
  * El valor tabla sí vuelve, de `constants_snapshot.table_value_input`: la columna
  * quedó en 0 pero el asesor lo cargó, y pasada a otro tipo los impuestos salen sobre él.
  *
- * El cotizador de alta es siempre una PAREJA 20/40 pies (docs/dealer-pareja.md §3),
+ * El cotizador de alta es siempre una PAREJA 20/40 pies,
  * así que el transporte y el export viajan POR CONTENEDOR (`transport_20/40`,
  * `hybrid_export_20/40`) y el destino elegido en la tabla de tarifas, también:
  * - sobre una pareja (con su hermana a mano) viajan los dos lados;
@@ -213,7 +213,7 @@ export function buildDealerPrefillParams(
     params.set('title', quote.title)
   }
   // El vínculo viaja aunque la ficha esté archivada: es el asesor quien decide
-  // si desvincula (docs/catalogo-dealer.md §4.4).
+  // si desvincula.
   if (quote.dealer_vehicle_id) {
     params.set('dealer_vehicle_id', quote.dealer_vehicle_id)
     const condition = storedDealerPriceCondition(quote)

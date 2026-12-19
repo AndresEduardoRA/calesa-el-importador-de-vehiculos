@@ -26,7 +26,7 @@ import type { LogisticsPermissions } from '../types'
  * cacheada por request.
  *
  * ⚠ Sigue siendo simulación de UI, no un límite de seguridad: RLS evalúa el rol
- * real. Ver `getEffectivePermissions()` y §6.4 del diseño.
+ * real. Ver `getEffectivePermissions()`.
  */
 export async function getLogisticsPermissions(): Promise<LogisticsPermissions> {
   const can = await getEffectivePermissions()

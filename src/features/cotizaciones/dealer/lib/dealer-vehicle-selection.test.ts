@@ -12,7 +12,7 @@ import type { VehicleType } from '@/features/cotizaciones/usa/types'
 
 /**
  * Elegir una ficha del catálogo dealer: qué pisa, qué sugiere y qué deja al
- * asesor decidir (docs/catalogo-dealer.md §4.2). La regla vive en una función pura.
+ * asesor decidir. La regla vive en una función pura.
  */
 
 const DEPRECIATION: DepreciationTables = {

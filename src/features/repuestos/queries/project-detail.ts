@@ -49,7 +49,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
 
 /**
  * Qué propósito de categoría de contactos alimenta cada selector de empresa. La
- * naviera no está: sale de la **oferta de transporte del flujo** (T1, §5.2), junto
+ * naviera no está: sale de la **oferta de transporte del flujo** (T1), junto
  * con los puertos, no de la categoría a secas.
  */
 const COMPANY_PURPOSE = {
@@ -115,11 +115,11 @@ interface ItemRow {
  *  · **Vehículo**: se lee `vehicles` por la RLS y sin los de la papelera; uno que
  *    no vuelve se muestra con la foto del proyecto («Vehículo no disponible»).
  *  · **Lead**: se lee `leads_safe` por su RLS; quien no lo ve ve sólo los datos
- *    propios del cliente (§6.1). `hasLinkedLead` distingue «no hay» de «hay y no
+ *    propios del cliente. `hasLinkedLead` distingue «no hay» de «hay y no
  *    lo ves».
  *  · **Opciones**: los catálogos propios (activos, más el inactivo que un
  *    repuesto todavía usa: una celda no puede mostrar un id) y las empresas por
- *    propósito de `parts_contact_options` — sólo id y nombre (§3.4). Una empresa
+ *    propósito de `parts_contact_options` — sólo id y nombre. Una empresa
  *    que un repuesto usa y ya no está en la categoría se nombra con
  *    `parts_contact_names`, acotada a esos ids.
  *  · **Transporte** (T1): los puertos de origen y de destino y la naviera salen de
@@ -213,7 +213,7 @@ export async function getProjectDetail(
     }),
   ])
 
-  // T2 (§5.4): lo que viaja con su vehículo trae el transporte del vehículo en vez del
+  // T2: lo que viaja con su vehículo trae el transporte del vehículo en vez del
   // suyo (vacío), antes de armar las opciones: sus ids también se nombran.
   const resolved = rawItems.map((row) =>
     withEffectiveTransport(row, transports.get(row.id)),
@@ -300,7 +300,7 @@ async function readItems(
 }
 
 /**
- * El transporte efectivo de los repuestos del proyecto (`part_item_transport`, §5.4),
+ * El transporte efectivo de los repuestos del proyecto (`part_item_transport`),
  * acotado al proyecto. La RLS de quien mira manda: sin permiso para leer el
  * transporte del vehículo, un repuesto que viaja con él vuelve sin fila y se ve vacío.
  */

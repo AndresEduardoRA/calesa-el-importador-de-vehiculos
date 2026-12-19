@@ -2,8 +2,7 @@ import type { OfficeCardContext } from '@/features/cotizaciones/lib/card-context
 import type { CardVariableMeta } from './types'
 
 /**
- * Catálogo de variables que una plantilla OFICINA puede nombrar
- * (docs/plantillas-cotizacion.md §4.2). ESPEJO del allowlist SQL de
+ * Catálogo de variables que una plantilla OFICINA puede nombrar. ESPEJO del allowlist SQL de
  * `validate_quote_card_definition` (origen `office`) — ver `card-variables.test.ts`.
  */
 export const OFFICE_CARD_VARIABLES = {

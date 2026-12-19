@@ -13,7 +13,7 @@ interface DefaultCountryPanelProps {
 }
 
 /**
- * Qué país se abre primero, en dos capas (§1/§2.c del plan): el global lo
+ * Qué país se abre primero, en dos capas: el global lo
  * fija quien administra para todo el equipo, la personal la fija cada quien
  * para sí y pisa a la global. Nada silencioso: si la activa es la personal,
  * el botón lo dice ("· solo para vos") — si no, la pantalla abre distinto

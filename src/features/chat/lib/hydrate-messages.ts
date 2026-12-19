@@ -19,7 +19,7 @@ import type {
  * Resuelve una tanda de `chat_messages` crudos a `ChatMessageWithRefs[]`
  * (ficha de evento/tarea/vehículo/lead/cotización + nombre del remitente),
  * acotando las consultas de seguimiento a los ids de ESA tanda — la regla de
- * CLAUDE.md de "acotar una query de seguimiento a los ids de una página ya
+ * .claude/rules/datos.md de "acotar una query de seguimiento a los ids de una página ya
  * paginada". Puro respecto de I/O propio: recibe el cliente de Supabase
  * (server o browser, mismo tipo) para que `getChatMessages` (`server-only`,
  * pagina hacia atrás) y `fetchChatMessagesSince` (`.client.ts`, hacia

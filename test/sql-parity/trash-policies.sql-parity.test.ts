@@ -15,7 +15,7 @@ import {
 } from './manifest'
 
 /**
- * Red 3 de la papelera (docs/papelera-vehiculos.md §1.6): las políticas,
+ * Red 3 de la papelera: las políticas,
  * fijadas por nombre sobre el texto canónico de `pg_policies` — y, del lado
  * del comportamiento, lo que la sonda midió leyendo como un admin.
  *
@@ -24,11 +24,11 @@ import {
  *     tienen una `FOR ALL` de admin que se suma con OR a la de lectura, así
  *     que un filtro puesto en la de lectura no le escondería nada a un admin.
  *   - Las SELECT de las imágenes, que TIENEN que seguir en `USING (true)`: el
- *     refcount de storage (§4) cuenta las filas de un vehículo en la papelera.
+ *     refcount de storage cuenta las filas de un vehículo en la papelera.
  *     Si alguien las "unifica" con el resto, esto es rojo antes de que se
  *     borre una foto compartida.
  *
- * Y los hijos (etapa 3b, §2.2): toda FK de `public` hacia una raíz, enumerada
+ * Y los hijos (etapa 3b): toda FK de `public` hacia una raíz, enumerada
  * del catálogo y clasificada en `TRASH_FOREIGN_KEYS`; la RESTRICTIVE de padre
  * de cada hijo con lector propio, fijada por texto; y la premisa de ese texto
  * (la lectura del padre es «todo lo vivo»). Lo que cada usuario ve de verdad lo

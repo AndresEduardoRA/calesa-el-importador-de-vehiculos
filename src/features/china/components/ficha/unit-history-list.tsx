@@ -3,8 +3,7 @@ import { fmtDateTime } from '@/lib/dates'
 import type { ChinaHistoryEntry, ChinaState } from '../../types'
 
 /**
- * El historial de la unidad: cada cambio de fase con su nota, lo más nuevo arriba (docs/flujos-por-origen.md
- * §2.1). La entrada de alta (sin fase de origen) dice «Entró a …». Presentacional, sin estado: las
+ * El historial de la unidad: cada cambio de fase con su nota, lo más nuevo arriba. La entrada de alta (sin fase de origen) dice «Entró a …». Presentacional, sin estado: las
  * fases se nombran con las que ya leyó la página.
  */
 export function UnitHistoryList({

@@ -23,14 +23,14 @@ export interface RoleAdminRow {
   /** Cuántas personas lo tienen asignado (`user_roles`). */
   userCount: number
   /**
-   * Dominancia (§4.5): `permisos(rol) ⊆ permisos(yo)`. Sale de
+   * Dominancia: `permisos(rol) ⊆ permisos(yo)`. Sale de
    * `my_role_context().is_selectable`, o sea **calculada en SQL** y con los
    * permisos REALES, que es exactamente lo que aplican las seis RPC.
    */
   isDominated: boolean
 }
 
-/** Una entrada del catálogo de permisos. **Fijo por código** (§4.6). */
+/** Una entrada del catálogo de permisos. **Fijo por código**. */
 export interface PermissionCatalogEntry {
   key: string
   module: string
@@ -49,7 +49,7 @@ export interface RolesAdminData {
    * puede tocar. Salen de `getEffectivePermissions()`, **la puerta única**.
    *
    * ⚠ La base compara la dominancia contra los permisos REALES
-   * (`my_permissions()`), nunca contra la perspectiva (§6.4). O sea que este
+   * (`my_permissions()`), nunca contra la perspectiva. O sea que este
    * conjunto puede ser **más chico** que el que aplica el servidor, y la
    * diferencia siempre cae del lado seguro: la interfaz puede deshabilitar un
    * toggle que el servidor habría aceptado, nunca al revés.
@@ -66,12 +66,12 @@ export interface RolesAdminData {
    * Cuántas personas pueden administrar permisos hoy
    * (`rbac_permission_admin_count()`): perfiles no bloqueados con
    * `rbac.role.write` Y `rbac.user_role.write`. Alimenta el aviso permanente
-   * de §9.3.
+   * de anti-bloqueo.
    */
   permissionAdminCount: number
   /**
    * Las fases y concesiones de USA, China y Repuestos, para el bloque «Flujos»
-   * (`describeRoleInFlows`, docs/flujos-por-origen.md §6.4).
+   * (`describeRoleInFlows`).
    */
   flows: RoleFlowsData
 }
@@ -89,7 +89,7 @@ export async function getRolesAdminData(): Promise<RolesAdminData> {
 
   // Cada lectura va por `readWithRetry`: un 502 no se pinta como «sin roles»,
   // «sin permisos» ni «nadie puede administrar permisos» (deuda 3b/3c de
-  // `docs/PLAN.md`); se reintenta una vez y, si sigue, lanza.
+  // `docs/PENDIENTES.md`); se reintenta una vez y, si sigue, lanza.
   const [
     roles,
     rolePermissions,

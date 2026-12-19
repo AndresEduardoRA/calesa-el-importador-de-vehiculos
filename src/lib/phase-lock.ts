@@ -1,6 +1,6 @@
 /**
  * Lo que la fase ACTUAL de una entidad pide como bloqueante y no se puede vaciar mientras siga en
- * ella (H2, docs/auditoria-coherencia.md). El aviso junto al campo sale de las filas de
+ * ella (H2). El aviso junto al campo sale de las filas de
  * requisitos de la fase —`*_state_requirements` con `kind = 'field'` y `is_blocking`—, no de una
  * copia de la regla: quien decide es el trigger de la base y el aviso sólo adelanta su mensaje.
  */

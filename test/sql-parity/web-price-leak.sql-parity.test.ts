@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { viewColumnUsage, type SqlViewColumnUsage } from './catalog'
 
 /**
- * docs/precio-publico.md §9 — «Del schema `web` no puede derivarse el
- * margen» — y §9.2, Red 1.
+ * Del schema `web` no puede derivarse el margen (`docs/DECISIONES.md` › «Sitio público y
+ * portal»).
  *
  * La fórmula es afín en el costo base, así que publicar a la vez una BASE y
  * un PRECIO DERIVADO de esa base convierte el margen en un sistema de dos
- * ecuaciones con dos incógnitas que se resuelve con dos filas (§2.2, §9). Las
+ * ecuaciones con dos incógnitas que se resuelve con dos filas. Las
  * tres vistas hoja de `web` (`vehiculos_usa`, `vehiculos_china`,
  * `vehiculos_oficina`, desde 20260917130000) devuelven un precio derivado del
  * par materializado `public_price_from_usd`/`public_price_to_usd` — así que

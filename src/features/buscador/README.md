@@ -54,10 +54,9 @@ searchGlobal(rawTerm)                      actions.ts · 'use server' · POST
             └─ rpc search_dealer_vehicles(p_q, 'active', p_limit)
 ```
 
-Los cuatro primeros RPC son `LANGUAGE sql STABLE` y **`SECURITY INVOKER`**
-(`supabase/migrations/20260828080000_search_global.sql`). No hay ninguna función
-`SECURITY DEFINER` nueva, y no hace falta: cada consulta corre contra la RLS del
-llamante, que ya sabe la respuesta.
+Los cuatro primeros RPC son `LANGUAGE sql STABLE` y **`SECURITY INVOKER`**.
+Ninguno es `SECURITY DEFINER`, y no hace falta: cada consulta corre contra la RLS
+del llamante, que ya sabe la respuesta.
 
 ### Catálogo dealer (D4)
 
@@ -196,12 +195,10 @@ la otra se afloje.
   queda corto, el problema a resolver primero es cómo enlazar sin poner el
   término en la URL — no está resuelto, no es un olvido.
 - **Promoción de identificador exacto** (§6.3, `lib/promote-exact-match.ts`):
-  cubre `#creator_seq`, lote completo y VIN completo. VIN requirió agregar la
-  columna `vin` al `RETURNS TABLE` de `search_vehicles_global`
-  (`20260828090000_search_vehicles_global_vin.sql`) — antes participaba del
-  `WHERE` pero no viajaba en la respuesta, así que el cliente no podía
-  confirmar que un resultado matcheó por VIN y no por nombre/lote. La UI no
-  muestra el VIN en la fila normal, solo lo usa para esa comparación.
+  cubre `#creator_seq`, lote completo y VIN completo. Para el VIN,
+  `search_vehicles_global` lo devuelve en su `RETURNS TABLE`: sin eso el cliente
+  no puede confirmar que un resultado matcheó por VIN y no por nombre/lote. La UI
+  no muestra el VIN en la fila normal, solo lo usa para esa comparación.
 - **Next encola las server actions concurrentes** de una misma página. Con el
   debounce de 250 ms (`global-search-panel.tsx`) alcanza; el descarte de
   respuestas viejas es por número de generación (`generationRef`), porque

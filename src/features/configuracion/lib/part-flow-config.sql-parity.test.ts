@@ -12,7 +12,7 @@ import {
 import { FLOW_FIELDS, PART_FLOW_FIELDS, flowFieldLabel } from './flow-fields'
 
 /**
- * B2a de `docs/repuestos-y-flujos.md` (§1.1, §4.3, §5.1, §5.4, §11.4): la base
+ * B2a de `docs/DECISIONES.md` › «Repuestos»: la base
  * del flujo de repuestos — cuatro tablas, once RPC de configuración, el
  * catálogo de campos (nació vacío; B3b lo llenó con las claves `item.*`) y la
  * clave `flows.parts.write`. Fija

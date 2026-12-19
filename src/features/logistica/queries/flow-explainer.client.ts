@@ -8,7 +8,7 @@ import type {
   VehicleStateTransition,
 } from '@/types/database'
 
-/** Una espera de una fase de USA a una fase de Repuestos (E2, docs/flujos-por-origen.md §3.2). */
+/** Una espera de una fase de USA a una fase de Repuestos (E2). */
 export interface FlowExplainerWaitRow {
   id: string
   stateId: string

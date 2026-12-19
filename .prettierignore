@@ -4,10 +4,6 @@ node_modules
 out
 coverage
 pnpm-lock.yaml
-docs/rediseno-v2/*.dc.html
-docs/rediseno-v2/support.js
-docs/rediseno-v2/doc-page.js
-docs/rediseno/*.dc.html
 public/geo/*.topo.json
 # Los carriles (worktrees): cada uno se formatea en el suyo.
 .claude/worktrees

@@ -104,7 +104,7 @@ export async function getVehicleLogisticsReference(
   const missingRequirementsByState: Record<string, string[]> = {}
   for (const req of requirements ?? []) {
     // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-    // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+    // angosta el tipo (A5a).
     if (
       req.document_type_id == null ||
       isDocumentRequirementCovered(
@@ -124,7 +124,7 @@ export async function getVehicleLogisticsReference(
   }
 
   // A5b: un requisito de dato bloqueante no satisfecho frena igual que uno
-  // documental (docs/repuestos-y-flujos.md §2.2).
+  // documental.
   const isFieldSet = fieldFactsByVehicle.get(vehicleId)
   for (const req of fieldRequirements ?? []) {
     if (

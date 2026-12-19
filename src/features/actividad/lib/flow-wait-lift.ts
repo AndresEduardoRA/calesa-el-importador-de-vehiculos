@@ -1,5 +1,5 @@
 /**
- * La fila `flow_wait_lifted` de la bitácora (H10 de docs/auditoria-coherencia.md): una espera «a otro
+ * La fila `flow_wait_lifted` de la bitácora (H10 de `docs/DECISIONES.md` › «Flujos por origen»): una espera «a otro
  * flujo» dejó de frenar sin que llegara lo esperado. La escribe la base (migración 20261005180000) en la
  * misma transacción que la acción:
  *

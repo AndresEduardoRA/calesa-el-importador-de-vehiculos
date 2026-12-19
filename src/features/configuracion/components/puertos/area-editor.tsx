@@ -40,8 +40,7 @@ export interface AreaEditorProps {
 /**
  * El mapa de "Ampliar mapa": el mismo mapa político de la pantalla (mismas
  * capas, vía `usePoliticalMapDressing`), pero acá además vive el editor de
- * áreas — el único lugar donde se edita una, desde este tramo en adelante
- * (§2.f del plan).
+ * áreas — el único lugar donde se edita una, desde este tramo en adelante.
  *
  * El bloque de terra-draw de acá abajo (`map.on('load')` en adelante, más el
  * imperative handle) es EXACTAMENTE el que arregló el commit `27a21ff5`

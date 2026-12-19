@@ -26,8 +26,7 @@ function parsePage(raw: string | undefined): number {
 }
 
 /**
- * «Contenedores»: las unidades China agrupadas por contenedor, con su salida y su llegada estimada
- * (docs/flujos-por-origen.md §2.3, §2.7). El gate de entrada es el del layout (`china.unit.read`);
+ * «Contenedores»: las unidades China agrupadas por contenedor, con su salida y su llegada estimada. El gate de entrada es el del layout (`china.unit.read`);
  * editar el transporte de un contenedor pide además `china.unit.write` y «Marcar llegó»,
  * `china.unit.advance`.
  *

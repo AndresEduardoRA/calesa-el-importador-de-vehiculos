@@ -11,8 +11,8 @@ import type { ChatMessageWithRefs } from '@/features/chat/types'
  * `sendTextMessage` nunca tira — siempre `{ok}`/`{error}` (bloqueado,
  * no-miembro, vacío...) — así que para React 19 un `<form action={fn}>`
  * "termina bien" tanto si hubo error como si no, y resetea los campos NO
- * CONTROLADOS al terminar (el bug ya documentado dos veces en
- * `docs/ESTADO.md`, fila `agenda`, arreglado en
+ * CONTROLADOS al terminar (el bug que ya apareció dos veces en
+ * agenda, arreglado en
  * `agenda/components/agenda-parts/event-form-fields.tsx`). `body` es un
  * único campo de texto libre — el caso simple de ese arreglo: un
  * `value`/`onChange` controlado sobrevive al reset porque React lo vuelve a

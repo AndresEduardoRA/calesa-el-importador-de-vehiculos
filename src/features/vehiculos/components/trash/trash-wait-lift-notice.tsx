@@ -4,8 +4,7 @@ import {
 } from '@/features/vehiculos/lib/trash'
 
 /**
- * H10: las esperas de Repuestos que se apagan si este vehículo USA va a la papelera
- * (docs/flujos-por-origen.md §3.3). Es un aviso, no un bloqueo ni otra casilla: la de
+ * H10: las esperas de Repuestos que se apagan si este vehículo USA va a la papelera. Es un aviso, no un bloqueo ni otra casilla: la de
  * reconocer advertencias que ya existe cuando hay `warnings` lo cubre (un vehículo con
  * repuestos en curso siempre trae `repuestos_en_curso`). Presentacional.
  */

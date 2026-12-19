@@ -45,7 +45,7 @@ type RawPurchase = Parameters<typeof toPurchaseRow>[0]
  *
  * Las lecturas de seguimiento (las compras, los repuestos para ligarlas, los
  * nombres de proveedor, los vehículos vivos) se acotan a **los ids de la página**,
- * nunca a una lista sin cota (CLAUDE.md, «Acotar una query de seguimiento…»).
+ * nunca a una lista sin cota (.claude/rules/datos.md, «Acotar una query de seguimiento…»).
  */
 export async function getComprasData(page: number): Promise<ComprasData> {
   const supabase = await createClient()

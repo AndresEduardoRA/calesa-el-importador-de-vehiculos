@@ -13,7 +13,7 @@ import {
 import type { FlowKind } from '@/features/configuracion/lib/flow-model'
 
 /**
- * «Fuera de regla» (H3, docs/auditoria-coherencia.md): quiénes están en ESTA fase sin cumplir lo que
+ * «Fuera de regla» (H3): quiénes están en ESTA fase sin cumplir lo que
  * ésta pide de forma bloqueante, con un enlace a la ficha de cada uno y lo que les falta. La lista
  * la calcula la base con el mismo evaluador que la RPC de cambio de fase y **sólo trae lo que quien
  * mira puede ver**: no es el conteo de «están acá ahora» (que sale de otro lector), así que puede

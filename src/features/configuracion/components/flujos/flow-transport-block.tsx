@@ -14,7 +14,7 @@ import {
 import type { FlowTransportData } from '@/features/configuracion/queries/flow-transport'
 
 /**
- * «Ajustes del flujo» → **Transporte** (docs/flujos-por-origen.md §5.3): qué
+ * «Ajustes del flujo» → **Transporte**: qué
  * puertos de origen, qué puertos de destino y qué navieras ofrecen los selectores
  * del flujo —o «Sin restricción»—, y si la oferta es de otro flujo. Siempre a la
  * vista. Presentacional: el padre abre el modal y guarda.

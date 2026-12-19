@@ -9,7 +9,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * H9 de `docs/auditoria-coherencia.md` (migración `20261005120000`): un interruptor POR FASE dice en
+ * H9 de `docs/DECISIONES.md` › «Flujos por origen» (migración `20261005120000`): un interruptor POR FASE dice en
  * qué fases se puede asignar un contenedor —y en USA la referencia de embarque—, en los tres
  * flujos (`allows_container_assignment`). Fuera de ellas el contenedor no se pone, no se cambia ni
  * se vacía; lo que ya tenía se conserva.
@@ -162,7 +162,7 @@ describe('qué gobierna cada flujo', () => {
     )
   })
 
-  // H9 dejó la referencia de China afuera (su decisión 9); el paso de Embarques la sumó por decisión
+  // H9 dejó la referencia de China afuera; el paso de Embarques la sumó por decisión
   // del dueño (`20261005140000`): la misma marca gobierna las dos, con el verbo de cada cambio.
   it('China: el contenedor Y la referencia (booking / BL), con el verbo de cada cambio', () => {
     const { src } = sqlFunction('china_unit_container_window')

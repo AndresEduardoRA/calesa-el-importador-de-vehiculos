@@ -9,7 +9,7 @@ export interface EditorMenuItem {
   key: string
   label: string
   icon: React.ReactNode
-  /** Pinta el ítem en `--color-rust-ink` (nunca el hue base, `guias-plan.md` §4.b). */
+  /** Pinta el ítem en `--color-rust-ink` (nunca el hue base). */
   danger?: boolean
   /** Ítem-enlace (se abre en pestaña nueva); si falta, es `onClick`. */
   href?: string
@@ -67,8 +67,7 @@ function MenuItemButton({
 }
 
 /**
- * «⋯» del encabezado del editor. Regla de colapso (`guias-plan.md` §0,
- * decisión 4): con menos de dos acciones disponibles, esconderlas detrás de
+ * «⋯» del encabezado del editor. Regla de colapso: con menos de dos acciones disponibles, esconderlas detrás de
  * un botón de uno solo no suma nada — se muestran sueltas; con cero,
  * ni eso.
  */

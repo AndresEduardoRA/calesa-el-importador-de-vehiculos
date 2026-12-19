@@ -4,7 +4,7 @@
  * `scripts/rbac-smoke.sql` (ASSERT 4), pero con el **mensaje completo** y el
  * SQLSTATE de cada rechazo, no sólo su categoría.
  *
- * POR QUÉ EXISTE. A7 de docs/repuestos-y-flujos.md (§4.2, §12) le agrega a
+ * POR QUÉ EXISTE. A7 de `docs/DECISIONES.md` › «Repuestos» le agrega a
  * `change_vehicle_state()` una rama aditiva (roles no-sistema concedidos por
  * fase o por transición) y exige que, con las tablas puente vacías —que es
  * como quedan en producción, sin backfill—, la matriz sea IDÉNTICA a la de

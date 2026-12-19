@@ -31,7 +31,7 @@ const STATUSES: readonly DocumentStatus[] = [
  * Los archivos vivos de **los repuestos de un proyecto**, por la RLS de quien mira
  * (`parts.project.read`; las borradas no se leen). Acotada por el proyecto (el
  * filtro va sobre el repuesto embebido), no por una lista de ids de repuesto: un
- * `.in()` con todos los ids de un proyecto grande revienta la URL (CLAUDE.md,
+ * `.in()` con todos los ids de un proyecto grande revienta la URL (.claude/rules/datos.md,
  * «Acotar una query de seguimiento…»).
  */
 export async function getProjectDocuments(
@@ -104,7 +104,7 @@ export async function getDocumentRequirements(
 }
 
 /**
- * Las ESPERAS del proyecto a su vehículo (E2, docs/flujos-por-origen.md §3.3): por
+ * Las ESPERAS del proyecto a su vehículo (E2): por
  * `part_project_waits`, una consulta acotada al proyecto, con la RLS de quien mira. La regla
  * («llegó» a una fase de USA) es de la base: acá no se recalcula. Un proyecto externo, de
  * venta suelta o con el vehículo ilegible no devuelve fila (la espera no aplica). Un fallo no

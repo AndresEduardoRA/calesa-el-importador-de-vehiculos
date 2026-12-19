@@ -2,7 +2,7 @@ import { demoPhaseGraphSql } from './demo-phase-graph'
 
 /**
  * Sonda de COMPORTAMIENTO de las reglas de un flujo (F1 de
- * docs/flujos-por-origen.md, migración 20261003140000): `flow_settings`,
+ * `docs/DECISIONES.md` › «Flujos por origen», migración 20261003140000): `flow_settings`,
  * `_flow_supports`, `_flow_rule_default`, `flow_rule_enabled`,
  * `flow_stale_threshold`, `set_flow_rule`, el trigger de `vehicle_states` y el
  * cron `notify_stalled_logistics_vehicles`. Corre dentro de un `BEGIN … ROLLBACK`

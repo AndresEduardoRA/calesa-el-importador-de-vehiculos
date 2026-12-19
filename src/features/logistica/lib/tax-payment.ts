@@ -14,7 +14,7 @@ export type TaxPaymentStatus =
 export interface DeclarationTaxStatus {
   declarationId: string
   taxDueDate: string | null
-  /** Vehículos activos de la DUI **que el caller puede ver** (§E.3). */
+  /** Vehículos activos de la DUI **que el caller puede ver**. */
   activeVehicles: number
   paidVehicles: number
   lastPaymentDate: string | null
@@ -139,7 +139,7 @@ export interface CustomsRowAction {
 
 /**
  * La acción contextual de la fila — las cuatro del prototipo, en orden de
- * precedencia. Reproduce sus 6 filas (`Logística Rediseño.dc.html:1042-1048`):
+ * precedencia. Reproduce las 6 filas del prototipo:
  *
  * | Fila del prototipo         | Estado                       | Acción         |
  * | -------------------------- | ---------------------------- | -------------- |
@@ -190,7 +190,7 @@ export function customsRowAction(
 }
 
 /**
- * ¿Se dibuja el verbo? §E.4: sin permiso de escritura «se va `Nueva
+ * ¿Se dibuja el verbo? Sin permiso de escritura «se va `Nueva
  * declaración` y las acciones por fila; la tabla queda». `Ver plazos` no pide
  * ninguno —es navegación, no una acción— así que sobrevive; el resto
  * desaparece en vez de ofrecer algo que el servidor va a rechazar. Un asesor

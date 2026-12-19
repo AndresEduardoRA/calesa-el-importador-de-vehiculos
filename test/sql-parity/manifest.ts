@@ -86,7 +86,7 @@ export const MANIFEST_FUNCTIONS = [
   'delete_document_type',
   'get_document_type_reference_counts',
 
-  // Plantillas de tarjeta de cotización (docs/plantillas-cotizacion.md §10):
+  // Plantillas de tarjeta de cotización:
   // el control optimista con expected_published_id y el gate admin/owner son
   // reglas que un refactor puede aflojar sin que se note, y el allowlist de
   // variables de validate_quote_card_definition tiene que poder compararse
@@ -96,7 +96,7 @@ export const MANIFEST_FUNCTIONS = [
   'quote_card_template_discard_draft',
   'validate_quote_card_definition',
 
-  // Papelera, §5 (test/sql-parity/trash-triggers.sql-parity.test.ts): las
+  // Papelera (test/sql-parity/trash-triggers.sql-parity.test.ts): las
   // columnas de papelera son de mantenimiento, no de contenido. Cada cuerpo
   // tiene que nombrar las tres: un CREATE OR REPLACE que reescriba la lista
   // sin ellas es rojo.
@@ -107,9 +107,9 @@ export const MANIFEST_FUNCTIONS = [
 
   // Papelera, etapa 7 (test/sql-parity/trash-purge.sql-parity.test.ts): la
   // purga es lo único irreversible de todo esto. Entran el mapa de storage
-  // (§4.2, que un refactor puede desincronizar sin que nada falle hoy), el
-  // orden de borrado del §6.2 (las cotizaciones ANTES que los vehículos), el
-  // gate de rol del §10 y el guard que reemplazó a la mitad del CHECK de chat.
+  // (que un refactor puede desincronizar sin que nada falle hoy), el
+  // orden de borrado (las cotizaciones ANTES que los vehículos), el
+  // gate de rol y el guard que reemplazó a la mitad del CHECK de chat.
   'storage_path_from_public_url',
   'storage_object_refcount',
   '_trash_purge_one',
@@ -134,14 +134,14 @@ export const MANIFEST_FUNCTIONS = [
   // logistica/lib/vehicle-transport-contact-rpcs.sql-parity.test.ts: el hueco
   // que dejó A2 (contact_categories/contact_companies son RLS admin/owner,
   // pero la tarjeta «Transporte» la ve un asesor) — mismo criterio que
-  // parts_contact_options/parts_contact_names (docs/repuestos-y-flujos.md §3.4).
+  // parts_contact_options/parts_contact_names.
   'vehicle_transport_contact_name',
   'vehicle_transport_contact_options',
 
   // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts: A5a
-  // de docs/repuestos-y-flujos.md §2, §12 — vehicle_state_requirements admite
+  // de `docs/DECISIONES.md` › «Repuestos» — vehicle_state_requirements admite
   // requisitos `kind = 'field'`. El catálogo de campos válidos, el trigger que
-  // lo hace cumplir, y los dos lectores (de los 4 de §2.6) que de verdad
+  // lo hace cumplir, y los dos lectores (de los 4) que de verdad
   // necesitaban dejar afuera una fila sin document_type_id.
   '_vehicle_state_requirement_fields',
   'enforce_vehicle_state_requirement_shape',
@@ -151,7 +151,7 @@ export const MANIFEST_FUNCTIONS = [
   'logistics_document_coverage',
 
   // configuracion/lib/vehicle-state-requirement-evaluation.sql-parity.test.ts:
-  // A5b de docs/repuestos-y-flujos.md §2.2, §2.3, §2.5, §12 —
+  // A5b de `docs/DECISIONES.md` › «Repuestos» —
   // change_vehicle_state evalúa cantidad/formato/dato de verdad.
   // logistics_inbox_facts también está acá (y no sólo en trash-readers) para
   // fijar su mensaje de dato fusionado a missing_blocking_docs.
@@ -160,14 +160,14 @@ export const MANIFEST_FUNCTIONS = [
   'logistics_inbox_facts',
 
   // configuracion/lib/vehicle-state-requirement-ui.sql-parity.test.ts: A6 de
-  // docs/repuestos-y-flujos.md §2.1, §2.4, §2.5, §12 — add_state_requirement
+  // `docs/DECISIONES.md` › «Repuestos» — add_state_requirement
   // gana kind/field_key/min_files/max_files/allowed_mime_types; RPC nueva para
   // editar la forma (cantidad/formato) de un requisito documental.
   'add_state_requirement',
   'set_state_requirement_shape',
 
   // vehiculos/lib/vehicle-transition-roles.sql-parity.test.ts: A7 de
-  // docs/repuestos-y-flujos.md §4.2, §12 — roles adicionales en el flujo de
+  // `docs/DECISIONES.md` › «Repuestos» — roles adicionales en el flujo de
   // vehículos. Las dos RPC de concesión (gate + dominancia), el trigger que
   // deja afuera a los roles de sistema, y la precuenta de rbac_delete_role.
   // change_vehicle_state ya está arriba (A5b); el test le suma la rama aditiva.
@@ -177,7 +177,7 @@ export const MANIFEST_FUNCTIONS = [
   'rbac_delete_role',
 
   // repuestos/lib/parts-catalogs.sql-parity.test.ts: B1 de
-  // docs/repuestos-y-flujos.md §6.6, §12 — las RPC genéricas de los cinco
+  // `docs/DECISIONES.md` › «Repuestos» — las RPC genéricas de los cinco
   // catálogos propios de repuestos y su lista cerrada de catálogos.
   '_parts_catalog_meta',
   '_parts_catalog_reference_sql',
@@ -189,8 +189,7 @@ export const MANIFEST_FUNCTIONS = [
   'delete_parts_catalog_entry',
 
   // configuracion/lib/part-flow-config.sql-parity.test.ts y
-  // flow-config-twins.sql-parity.test.ts: B2a de docs/repuestos-y-flujos.md
-  // §1.1, §4.3, §5.4, §11.4 — el flujo de repuestos. Las once RPC de
+  // flow-config-twins.sql-parity.test.ts: B2a de `docs/DECISIONES.md` › «Repuestos» — el flujo de repuestos. Las once RPC de
   // configuración, su catálogo de campos (vacío hasta B3) y el trigger de
   // forma; las gemelas de vehículos que todavía no estaban acá (para comparar
   // firmas); y el guardián de claves protegidas, que ahora lleva dos.
@@ -215,7 +214,7 @@ export const MANIFEST_FUNCTIONS = [
   'rbac_set_role_permissions',
 
   // repuestos/lib/part-projects.sql-parity.test.ts: B3a de
-  // docs/repuestos-y-flujos.md §3.4, §5.1, §6.1, §12 — proyectos e ítems. La
+  // `docs/DECISIONES.md` › «Repuestos» — proyectos e ítems. La
   // única puerta para borrar un proyecto, las dos RPC de contactos (sólo id y
   // nombre, nunca teléfono/email/notas) y la guarda que da un mensaje legible
   // al segundo proyecto de un vehículo. delete_part_state ya está arriba: B3a le
@@ -226,8 +225,7 @@ export const MANIFEST_FUNCTIONS = [
   'enforce_part_project_vehicle_unique',
 
   // repuestos/lib/part-item-state.sql-parity.test.ts y
-  // part-item-state-twins.sql-parity.test.ts: B3b de docs/repuestos-y-flujos.md
-  // §2.2, §2.3, §4.3, §6.8, §12 — el cambio de fase de un repuesto. Las dos RPC
+  // part-item-state-twins.sql-parity.test.ts: B3b de `docs/DECISIONES.md` › «Repuestos» — el cambio de fase de un repuesto. Las dos RPC
   // (cada una nombra parts.item.advance, y la del lote llama a la del ítem solo:
   // una sola implementación de la secuencia) y el evaluador de los datos
   // (SECURITY INVOKER y sin EXECUTE para authenticated: sólo lo llaman ellas).
@@ -238,7 +236,7 @@ export const MANIFEST_FUNCTIONS = [
   '_part_item_field_is_set',
 
   // repuestos/lib/part-lead-link.sql-parity.test.ts y part-flow-counts: B4a de
-  // docs/repuestos-y-flujos.md §12. La guarda que exige que el lead de un
+  // `docs/DECISIONES.md` › «Repuestos». La guarda que exige que el lead de un
   // proyecto sea visible para quien escribe (SECURITY INVOKER a propósito) y los
   // conteos por fase de la pestaña Repuestos de /configuracion/flujos (sólo
   // agregados; gate: flows.parts.write o parts.project.read).
@@ -246,7 +244,7 @@ export const MANIFEST_FUNCTIONS = [
   'part_flow_counts',
 
   // repuestos/lib/part-item-crud.sql-parity.test.ts: B4b de
-  // docs/repuestos-y-flujos.md §6.2, §6.3, §12. La única puerta para borrar un
+  // `docs/DECISIONES.md` › «Repuestos». La única puerta para borrar un
   // repuesto (sólo sin historial) y la guarda que deja a una nota en manos de
   // quien la escribió (SECURITY INVOKER: usa la identidad de quien llama).
   'delete_part_item',
@@ -295,19 +293,19 @@ export const MANIFEST_FUNCTIONS = [
   'set_state_requirement_threshold',
 
   // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts: B5 de
-  // docs/repuestos-y-flujos.md §8, §12. La regla de la llegada del vehículo
+  // `docs/DECISIONES.md` › «Repuestos». La regla de la llegada del vehículo
   // (SECURITY INVOKER; la llama también el evaluador de datos de B3b).
   'part_projects_vehicle_status',
 
   // repuestos/lib/part-item-documents.sql-parity.test.ts: B6 de
-  // docs/repuestos-y-flujos.md §6.4, §12. La única puerta del borrado suave de un
+  // `docs/DECISIONES.md` › «Repuestos». La única puerta del borrado suave de un
   // documento de repuesto y el trigger que sella quién lo subió y lo revisó.
   // change_part_item_state, storage_object_refcount y las demás ya están arriba.
   'delete_part_item_document',
   'stamp_part_item_document',
 
   // repuestos/lib/part-costs.sql-parity.test.ts: B7 de
-  // docs/repuestos-y-flujos.md §6.5, §6.7, §12. El margen por moneda (INVOKER, con
+  // `docs/DECISIONES.md` › «Repuestos». El margen por moneda (INVOKER, con
   // su gate escrito en el cuerpo: sin parts.cost.read levanta 42501) y los dos
   // triggers de las tablas de costos (quién registró; el ítem de una compra es del
   // mismo proyecto). parts_contact_names y _part_item_field_is_set ya están arriba.
@@ -315,8 +313,7 @@ export const MANIFEST_FUNCTIONS = [
   'stamp_part_cost_row',
   'enforce_part_purchase_item_project',
 
-  // repuestos/lib/part-stock.sql-parity.test.ts: B8 de docs/repuestos-y-flujos.md
-  // §6.2, §10.2, §12 (decisión #6 de §14). Pasar a stock, las dos salidas del stock
+  // repuestos/lib/part-stock.sql-parity.test.ts: B8 de `docs/DECISIONES.md` › «Repuestos». Pasar a stock, las dos salidas del stock
   // (mover a otro proyecto), los contenedores de la hoja de llegada marítima, la
   // cuenta de compras de un proveedor y los dos triggers (el tipo de un proyecto no
   // cambia; una empresa con compras no se borra).
@@ -328,14 +325,13 @@ export const MANIFEST_FUNCTIONS = [
   'enforce_contact_company_no_part_purchases',
 
   // configuracion/lib/part-quote-config.sql-parity.test.ts: B9 de
-  // docs/repuestos-y-flujos.md §9.1, §12. Los dos triggers de la configuración del
+  // `docs/DECISIONES.md` › «Repuestos». Los dos triggers de la configuración del
   // cotizador de repuestos (quién registró; el solape de tramos dicho en castellano
   // con el tramo en conflicto).
   'stamp_part_quote_config_row',
   'enforce_part_logistics_bracket_overlap',
 
-  // repuestos/lib/part-quotes.sql-parity.test.ts: B10 de docs/repuestos-y-flujos.md
-  // §9.2, §12. Crear una cotización (arma su config_snapshot) y aceptarla (crea los
+  // repuestos/lib/part-quotes.sql-parity.test.ts: B10 de `docs/DECISIONES.md` › «Repuestos». Crear una cotización (arma su config_snapshot) y aceptarla (crea los
   // ítems, una sola vez).
   'create_part_quote',
   'accept_part_quote',
@@ -362,7 +358,7 @@ export const MANIFEST_FUNCTIONS = [
   'vehicle_trash_lookup',
 
   // configuracion/lib/flow-rules.sql-parity.test.ts y stale-threshold.sql-parity.test.ts:
-  // F1 de docs/flujos-por-origen.md (§4). Las reglas de un flujo —qué soporta el
+  // F1 de `docs/DECISIONES.md` › «Flujos por origen». Las reglas de un flujo —qué soporta el
   // código (`_flow_supports`), con qué valor nacen (`_flow_rule_default`), cuáles
   // valen (`flow_rule_enabled`)— y el umbral de demora efectivo
   // (`flow_stale_threshold`), que es EL único lugar donde se decide y que el cron
@@ -383,14 +379,14 @@ export const MANIFEST_FUNCTIONS = [
   'logistics_admin_operations_facts',
   'notify_stalled_logistics_vehicles',
 
-  // configuracion/lib/china-stale.sql-parity.test.ts: D1 de docs/flujos-por-origen.md (§12).
+  // configuracion/lib/china-stale.sql-parity.test.ts: D1 de `docs/DECISIONES.md` › «Flujos por origen».
   // La demora de China: el cron que avisa a quien puede mover la unidad desde su fase
   // (`china.unit.advance` y una salida activa que sus roles pasen). Su umbral sale de
   // `flow_stale_threshold`, que ya está arriba.
   'notify_stalled_china_units',
 
   // configuracion/lib/flow-transport.sql-parity.test.ts: T1 de
-  // docs/flujos-por-origen.md (§5). La oferta de transporte de un flujo: lo que
+  // `docs/DECISIONES.md` › «Flujos por origen». La oferta de transporte de un flujo: lo que
   // ofrecen HOY sus selectores (`flow_transport_options`, con la clave de editar el
   // transporte del flujo), entre quiénes se elige al configurarla
   // (`flow_transport_carrier_candidates`) y la única puerta de escritura
@@ -402,7 +398,7 @@ export const MANIFEST_FUNCTIONS = [
   'enforce_flow_offer_no_chain',
 
   // repuestos/lib/part-item-transport.sql-parity.test.ts: T2 de
-  // docs/flujos-por-origen.md (§5.4). Un repuesto que viaja con su vehículo lee el
+  // `docs/DECISIONES.md` › «Flujos por origen». Un repuesto que viaja con su vehículo lee el
   // transporte de éste: el trigger que lo hace cumplir y la relación computada
   // `part_items → part_item_transport` (el evaluador, la hoja de contenedores y los
   // nombres ya estaban arriba). Los cuerpos de esas tres los fija
@@ -411,14 +407,14 @@ export const MANIFEST_FUNCTIONS = [
   'part_item_transport',
 
   // configuracion/lib/flow-waits.sql-parity.test.ts: E1 de
-  // docs/flujos-por-origen.md (§3.2). Las dos RPC de alta de una espera. Las que
+  // `docs/DECISIONES.md` › «Flujos por origen». Las dos RPC de alta de una espera. Las que
   // E1 redefine (set/remove_*_requirement, delete_*_state, los dos triggers de
   // forma) ya estaban arriba; sus cuerpos los fija flow-waits-bodies.test.ts.
   'add_vehicle_state_wait',
   'add_part_state_wait',
 
   // configuracion/lib/china-flow-config.sql-parity.test.ts y flow-config-twins
-  // (tríos): C1 de docs/flujos-por-origen.md (§1.1, §3.2, §6.3, §6.6) — el flujo China.
+  // (tríos): C1 de `docs/DECISIONES.md` › «Flujos por origen» — el flujo China.
   // Las once RPC de configuración (gemelas de las de repuestos y de vehículos, que ya
   // estaban arriba para comparar firmas), la espera, su catálogo de campos (vacío hasta
   // C2) y el trigger de forma. delete_part_state, rbac_delete_role y los dos guardianes
@@ -426,8 +422,7 @@ export const MANIFEST_FUNCTIONS = [
   // fija sus cuerpos línea por línea.
   '_china_unit_state_requirement_fields',
   'enforce_china_unit_state_requirement_shape',
-  // china/lib/china-units.sql-parity.test.ts: C2 de docs/flujos-por-origen.md (§2.1–§2.5,
-  // §3.4, §6.3) — las unidades China. La cota con sus dos triggers (§2.2), el trigger del lead,
+  // china/lib/china-units.sql-parity.test.ts: C2 de `docs/DECISIONES.md` › «Flujos por origen» — las unidades China. La cota con sus dos triggers, el trigger del lead,
   // la condición compartida de «una venta China final», las cinco RPC (cantidad de la venta,
   // alta, baja y cambio de fase solo y por lote), el evaluador de `unit.*`, la cuenta de una
   // espera a los repuestos de la unidad (hoy «no aplica»: C6 trae el vínculo) y su lector.
@@ -444,7 +439,7 @@ export const MANIFEST_FUNCTIONS = [
   'delete_china_unit',
   'change_china_unit_state',
   'change_china_units_state',
-  // china/lib/china-documents.sql-parity.test.ts: C5 de docs/flujos-por-origen.md (§2.6, §6.3) —
+  // china/lib/china-documents.sql-parity.test.ts: C5 de `docs/DECISIONES.md` › «Flujos por origen» —
   // los documentos de la unidad. La única puerta del borrado suave, el trigger que sella quién
   // subió y quién revisó, y las seis RPC del catálogo propio de tipos de documento (decisión #6).
   // change_china_unit_state, delete_china_unit, las RPC de requisitos y el trigger de forma
@@ -470,20 +465,20 @@ export const MANIFEST_FUNCTIONS = [
   'set_china_unit_state_allowed_roles',
   'add_china_unit_state_wait',
 
-  // china/lib/china-screens.sql-parity.test.ts: C3 de docs/flujos-por-origen.md (§2.2, §2.4).
+  // china/lib/china-screens.sql-parity.test.ts: C3 de `docs/DECISIONES.md` › «Flujos por origen».
   // Los conteos por fase de la pestaña China (gemela de part_flow_counts). El cliente de una
   // venta sin lead es el cuarto argumento de create_china_units_from_quote, que ya estaba arriba.
   'china_flow_counts',
   'china_contact_names',
 
-  // china/lib/china-containers.sql-parity.test.ts: C4 de docs/flujos-por-origen.md (§2.3). La
+  // china/lib/china-containers.sql-parity.test.ts: C4 de `docs/DECISIONES.md` › «Flujos por origen». La
   // hoja de contenedores (gemela de part_container_groups) y la edición del transporte de un
   // contenedor por lote, con su PT409. «Marcar llegó» usa change_china_units_state, que ya estaba.
   'china_container_groups',
   'set_china_container_transport',
 
   // logistica/lib/flow-waits-evaluation.sql-parity.test.ts: E2 de
-  // docs/flujos-por-origen.md (§3.2–§3.6). Las esperas se evalúan: la regla común de
+  // `docs/DECISIONES.md` › «Flujos por origen». Las esperas se evalúan: la regla común de
   // «llegó» (una por tipo de entidad), la cuenta de repuestos de un vehículo (con y sin
   // gate), los dos lectores con números, y el texto del motivo. Las cuatro que E2
   // redefine con sólo inserciones (change_vehicle_state, change_part_item_state,
@@ -501,7 +496,7 @@ export const MANIFEST_FUNCTIONS = [
   '_vehicle_wait_label',
   'preview_vehicle_state_changes',
 
-  // china/lib/china-parts.sql-parity.test.ts: C6 de docs/flujos-por-origen.md §3.1–§3.6, §5.4, §12.
+  // china/lib/china-parts.sql-parity.test.ts: C6 de `docs/DECISIONES.md` › «Flujos por origen».
   // La tercera función de «llegó» (INVOKER), la espera de un proyecto a su unidad (INVOKER) y el
   // trigger que exige poder VER la unidad que se vincula a un proyecto (INVOKER a propósito).
   // part_projects_vehicle_status, part_project_waits, change_part_item_state, add_part_state_wait,
@@ -511,7 +506,7 @@ export const MANIFEST_FUNCTIONS = [
   '_project_china_wait',
   'enforce_part_project_china_unit',
 
-  // configuracion/lib/phase-permanence.sql-parity.test.ts: H2 de docs/auditoria-coherencia.md
+  // configuracion/lib/phase-permanence.sql-parity.test.ts: H2 de `docs/DECISIONES.md` › «Flujos por origen»
   // (migración 20261004180000) — lo que la fase ACTUAL pide de forma bloqueante no se puede vaciar
   // desde la propia entidad. Las tres cuentas de documentos son el CTE `doc_reqs` de las tres RPC
   // de cambio de fase, igual (change_vehicle_state, change_china_unit_state y change_part_item_state
@@ -539,7 +534,7 @@ export const MANIFEST_FUNCTIONS = [
   'part_item_phase_keep_before',
   'part_item_phase_keep_after',
 
-  // configuracion/lib/phase-out-of-rule.sql-parity.test.ts: H3 de docs/auditoria-coherencia.md
+  // configuracion/lib/phase-out-of-rule.sql-parity.test.ts: H3 de `docs/DECISIONES.md` › «Flujos por origen»
   // (migración 20261005100000) — quiénes están «fuera de regla». El criterio de falta de un
   // documento (`_doc_requirement_shortfall`) y las tres cuentas por tipo se comparan con el texto de
   // las tres RPC de cambio de fase (que NO se tocan: ya están arriba); las seis `_x_…_missing` /
@@ -562,7 +557,7 @@ export const MANIFEST_FUNCTIONS = [
   'china_unit_requirement_impact',
   'part_item_requirement_impact',
 
-  // configuracion/lib/container-window.sql-parity.test.ts: H9 de docs/auditoria-coherencia.md
+  // configuracion/lib/container-window.sql-parity.test.ts: H9 de `docs/DECISIONES.md` › «Flujos por origen»
   // (migración 20261005120000) — en qué fases se puede asignar un contenedor. Los tres triggers
   // comparan el contenedor de antes con el de después (el de Repuestos, el EFECTIVO: part_item_transport);
   // `set_china_container_transport` (C4, ya arriba en su test propio) gana UNA inserción, la
@@ -577,14 +572,14 @@ export const MANIFEST_FUNCTIONS = [
   '_container_window_message',
 
   // logistica/lib/shipment-groups.sql-parity.test.ts: el paso de Embarques (H4–H7 de
-  // docs/auditoria-coherencia.md, migración 20261005140000). Un embarque es una VISTA sobre
+  // `docs/DECISIONES.md` › «Flujos por origen», migración 20261005140000). Un embarque es una VISTA sobre
   // vehicle_transport agrupada por booking_reference; su transporte se edita todo o nada con la
   // gemela de set_china_container_transport.
   'vehicle_shipment_groups',
   'set_vehicle_shipment_transport',
 
   // logistica/lib/customs-by-phase.sql-parity.test.ts: el paso de Nacionalización (H8 y H13 de
-  // docs/auditoria-coherencia.md, migración 20261005160000). La declaración atada a las fases (la
+  // `docs/DECISIONES.md` › «Flujos por origen», migración 20261005160000). La declaración atada a las fases (la
   // ventana), las dos claves de dato de aduana, su permanencia y las marcas «Se usa como».
   '_customs_tax_category_id',
   '_vehicle_customs_truth',
@@ -603,7 +598,7 @@ export const MANIFEST_FUNCTIONS = [
   'set_document_type_purpose',
   'customs_declaration_list',
 
-  // repuestos/lib/parts-wait-lift.sql-parity.test.ts: H10 de docs/auditoria-coherencia.md (migración
+  // repuestos/lib/parts-wait-lift.sql-parity.test.ts: H10 de `docs/DECISIONES.md` › «Flujos por origen» (migración
   // 20261005180000) — una espera que se apaga desde el otro flujo: el cálculo común, los tres triggers
   // de la bitácora, la vista previa de Repuestos, el panel de la ficha (USA y China) y la papelera.
   '_parts_wait_lift_rows',
@@ -632,7 +627,7 @@ export const MANIFEST_FUNCTIONS = [
   // «fuera de regla» faltan porque vencieron.
   'vehicle_out_of_rule_expired_docs',
 
-  // test/sql-parity/dealer-pair.sql-parity.test.ts (docs/dealer-pareja.md, P1): la pareja 20/40 de
+  // test/sql-parity/dealer-pair.sql-parity.test.ts (P1): la pareja 20/40 de
   // Compra dealer USA. El chequeo diferido al commit y su lista de columnas compartidas, la RPC
   // que guarda las dos filas (con sus dos listas), y las dos que actúan sobre la pareja entera.
   // quotes_set_updated_at ya está arriba: P1 le suma los contadores y la moderación.
@@ -641,7 +636,7 @@ export const MANIFEST_FUNCTIONS = [
   'delete_quote',
   'set_quote_status',
 
-  // test/sql-parity/dealer-catalog.sql-parity.test.ts (docs/catalogo-dealer.md, D1): la lista y la búsqueda con
+  // test/sql-parity/dealer-catalog.sql-parity.test.ts (D1): la lista y la búsqueda con
   // cursor (su tope de página), y los dos triggers de la ficha (la fecha del precio y el tope de fotos).
   'search_dealer_vehicles',
   'dealer_vehicles_price_date',
@@ -689,7 +684,7 @@ export const MANIFEST_POLICIES = [
   'office_vehicles: fuera de la papelera',
   'quotes: fuera de la papelera',
   // …y en sentido contrario: las SELECT de las imágenes TIENEN que seguir en
-  // USING (true). El refcount de storage (docs/papelera-vehiculos.md §4)
+  // USING (true). El refcount de storage
   // cuenta las filas de un vehículo en la papelera; si las escondiera,
   // contaría 0 y borraría una foto compartida que el restaurar necesita.
   'catalog_vehicle_images: leer autenticado',
@@ -707,7 +702,7 @@ export const MANIFEST_POLICIES = [
   'dealer_vehicle_images: insertar',
   'dealer_vehicle_images: editar',
   'dealer_vehicle_images: eliminar',
-  // La RESTRICTIVE de padre de cada hijo con lector propio (§2.2, etapa 3b).
+  // La RESTRICTIVE de padre de cada hijo con lector propio (etapa 3b).
   // La clasificación de cada FK vive en TRASH_FOREIGN_KEYS, más abajo.
   'vehicle_payments: vehículo fuera de la papelera',
   'vehicle_reservations: vehículo fuera de la papelera',
@@ -729,7 +724,7 @@ export const MANIFEST_POLICIES = [
   'quotes: leer',
 
   // repuestos/lib/parts-catalogs.sql-parity.test.ts (B1): leer con
-  // parts.project.read, escribir con parts.catalog.write (§6.7).
+  // parts.project.read, escribir con parts.catalog.write.
   'part_conditions: leer',
   'part_conditions: insertar',
   'part_conditions: editar',
@@ -783,7 +778,7 @@ export const MANIFEST_POLICIES = [
   'china_unit_state_requirements: eliminar',
   'china_unit_state_allowed_roles: leer',
 
-  // china/lib/china-documents.sql-parity.test.ts (C5, §6.3, §7.3): los tipos de documento se
+  // china/lib/china-documents.sql-parity.test.ts (C5): los tipos de documento se
   // leen con china.unit.read y se escriben con china.catalog.write; los archivos de una unidad
   // se leen con china.unit.read (las borradas no) y se escriben con china.document.write, sin
   // política de DELETE (borrar es suave y por la RPC).
@@ -808,7 +803,7 @@ export const MANIFEST_POLICIES = [
   'china_unit_state_history: leer',
 
   // repuestos/lib/part-projects.sql-parity.test.ts (B3a): leer con
-  // parts.project.read, escribir con parts.project.write (§6.7). Sin ninguna
+  // parts.project.read, escribir con parts.project.write. Sin ninguna
   // política de DELETE ni de escritura del historial: lo fijan las políticas
   // completas de MANIFEST_TABLE_POLICIES, más abajo.
   'part_projects: leer',
@@ -822,18 +817,18 @@ export const MANIFEST_POLICIES = [
   'part_item_notes: insertar',
   'part_item_notes: editar',
 
-  // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts (B5, §8): la política
+  // repuestos/lib/part-vehicle-arrival.sql-parity.test.ts (B5): la política
   // ADITIVA con la que quien tiene parts.project.read lee la fila de transporte
   // de un vehículo que un proyecto vincula (la llegada estimada).
   'vehicle_transport: leer desde repuestos',
 
-  // repuestos/lib/part-item-documents.sql-parity.test.ts (B6, §6.4, §6.7): leer
+  // repuestos/lib/part-item-documents.sql-parity.test.ts (B6): leer
   // con parts.project.read, escribir con parts.document.write; sin DELETE.
   'part_item_documents: leer',
   'part_item_documents: insertar',
   'part_item_documents: editar',
 
-  // repuestos/lib/part-costs.sql-parity.test.ts (B7, §6.5, §6.7): leer con
+  // repuestos/lib/part-costs.sql-parity.test.ts (B7): leer con
   // parts.cost.read, escribir con parts.cost.write. Es lo ÚNICO que abre las dos
   // tablas de costos.
   'part_purchases: leer',
@@ -845,7 +840,7 @@ export const MANIFEST_POLICIES = [
   'part_project_payments: editar',
   'part_project_payments: borrar',
 
-  // configuracion/lib/part-quote-config.sql-parity.test.ts (B9, §9.1, §5.1): leer y
+  // configuracion/lib/part-quote-config.sql-parity.test.ts (B9): leer y
   // escribir con parts.quote_config.write; part_quote_settings no se edita ni se
   // borra (sin política de UPDATE ni de DELETE). «part_types: leer» (arriba) suma
   // esa clave para que quien sólo configura el cotizador vea los tipos de pieza.
@@ -865,7 +860,7 @@ export const MANIFEST_POLICIES = [
   'part_box_sizes: editar',
   'part_box_sizes: borrar',
 
-  // repuestos/lib/part-quotes.sql-parity.test.ts (B10, §5.1, §6.7): las cotizaciones y
+  // repuestos/lib/part-quotes.sql-parity.test.ts (B10): las cotizaciones y
   // sus líneas llevan costos, así que se leen con parts.quote.write o parts.cost.read;
   // se escriben con parts.quote.write y sólo mientras son un borrador. Una cotización
   // no tiene política de INSERT: se crea con create_part_quote.
@@ -887,7 +882,7 @@ export const MANIFEST_POLICIES = [
   'flow_transport_ports: leer',
   'flow_transport_carriers: leer',
 
-  // china/lib/china-parts.sql-parity.test.ts (C6, §3.6): las tres políticas ADITIVAS de lectura sobre la
+  // china/lib/china-parts.sql-parity.test.ts (C6): las tres políticas ADITIVAS de lectura sobre la
   // unidad, su transporte y su historial para quien tiene parts.project.read Y un proyecto que la vincula.
   'china_units: leer desde repuestos',
   'china_unit_transport: leer desde repuestos',
@@ -1011,8 +1006,7 @@ export const MANIFEST_TABLE_POLICIES = [
 ] as const
 
 /**
- * Qué viaja a la papelera, por origen (docs/papelera-vehiculos.md §2.1,
- * §2.2): la raíz primero, después los hijos que se esconden por su cuenta.
+ * Qué viaja a la papelera, por origen: la raíz primero, después los hijos que se esconden por su cuenta.
  * Es la fuente única de dos redes:
  *   - Red 1 (`trash-probe.ts`): qué vistas de `web` leen cada origen, y por lo
  *     tanto a qué vistas se les exige el control positivo de ese origen.
@@ -1069,19 +1063,17 @@ export const TRASH_ROOTS: readonly TrashRoot[] = TRASH_ORIGINS.map(
 )
 
 /**
- * Qué hace la papelera con una FK hacia una raíz (docs/papelera-vehiculos.md
- * §2.1–§2.4). Una por cada FK de `public` que apunta a una raíz.
+ * Qué hace la papelera con una FK hacia una raíz. Una por cada FK de `public` que apunta a una raíz.
  *
- *   restrictiva  — hijo con lector propio (§2.2): lo esconde una política
+ *   restrictiva  — hijo con lector propio: lo esconde una política
  *                  RESTRICTIVE que mira al padre. La Red 3 la fija por nombre
  *                  y texto, y la sonda de hijos la mide por comportamiento.
- *   sin-politica — hijo que viaja con el padre pero sólo se lee pasando por él
- *                  (§2.2), o que TIENE que seguir visible (imágenes, §4).
- *   vinculo      — vínculo con el lead (§2.4): se corta al entrar, no se
+ *   sin-politica — hijo que viaja con el padre pero sólo se lee pasando por él, o que TIENE que seguir visible (imágenes).
+ *   vinculo      — vínculo con el lead: se corta al entrar, no se
  *                  esconde. Lo escribe la RPC de papelera (etapa 5).
- *   queda        — no es de la papelera (§2.3): intacto durante, `SET NULL` o
+ *   queda        — no es de la papelera: intacto durante, `SET NULL` o
  *                  bloqueo en la purga.
- *   raiz         — la cotización: raíz propia, se marca (§2.1). Su FK al
+ *   raiz         — la cotización: raíz propia, se marca. Su FK al
  *                  vehículo es el ancla, no un hijo.
  */
 export type TrashForeignKeyDecision =
@@ -1096,7 +1088,7 @@ export type TrashForeignKeyDecision =
  * nueva de `web` en la Red 1.
  */
 export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
-  // ── Hijos de USA con lector propio (§1.5: /finanzas, dashboard, logística) ─
+  // ── Hijos de USA con lector propio (/finanzas, dashboard, logística) ─
   'vehicle_payments.vehicle_id': {
     kind: 'restrictiva',
     policy: 'vehicle_payments: vehículo fuera de la papelera',
@@ -1150,7 +1142,7 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     policy: 'quote_reports: cotización fuera de la papelera',
   },
 
-  // ── Hijos que viajan sin política propia (§2.2) ───────────────────────────
+  // ── Hijos que viajan sin política propia ───────────────────────────
   'catalog_vehicle_images.catalog_vehicle_id': {
     kind: 'sin-politica',
     why: 'El refcount de storage (§4) cuenta las filas de un vehículo en la papelera: su SELECT tiene que seguir en USING (true). La Red 3 lo fija.',
@@ -1184,7 +1176,7 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     why: 'RESTRICT: una cotización con comprobante no entra a la papelera (§7), así que nunca cuelga de una escondida.',
   },
 
-  // ── Vínculos con el lead: se cortan al entrar (§2.4) ──────────────────────
+  // ── Vínculos con el lead: se cortan al entrar ──────────────────────
   'vehicle_leads.vehicle_id': {
     kind: 'vinculo',
     why: 'La RPC de papelera corta el activo al entrar (etapa 5). Nadie lo lee sin pasar por el vehículo: ningún lector en TS, y las funciones y la vista de SQL que lo leen parten del vehículo.',
@@ -1194,7 +1186,7 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     why: 'NO ACTION: se pone en null al entrar (etapa 5), o bloquearía la purga. La fila es del lead.',
   },
 
-  // ── No son de la papelera (§2.3) ──────────────────────────────────────────
+  // ── No son de la papelera ──────────────────────────────────────────
   'sales.vehicle_id': {
     kind: 'queda',
     why: 'La venta es del lead: intacta y visible; SET NULL en la purga.',
@@ -1228,7 +1220,7 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     why: 'Ídem chat_messages.vehicle_id.',
   },
 
-  // ── Las unidades China (C2): no son de la papelera, quedan (§2.5) ─────────
+  // ── Las unidades China (C2): no son de la papelera, quedan ─────────
   'china_units.quote_id': {
     kind: 'queda',
     why: 'Una unidad tiene plata pagada y un auto en tránsito: no se esconde con su cotización (docs/flujos-por-origen.md §2.5). Ninguna política suya mira a quotes, así que sigue visible con su foto (model_label, client_name); SET NULL en la purga. Medido por comportamiento en china-units-probe.',
@@ -1242,7 +1234,7 @@ export const TRASH_FOREIGN_KEYS: Record<string, TrashForeignKeyDecision> = {
     why: 'La fila no muestra nada por sí sola (un número sin su cotización) y la purga de la cotización la borra por CASCADE (enforce_quote_units_floor deja pasar ese borrado: la cotización ya no existe). Medido por comportamiento en china-units-probe.',
   },
 
-  // ── La cotización: raíz propia, anclada a un vehículo (§2.1) ──────────────
+  // ── La cotización: raíz propia, anclada a un vehículo ──────────────
   'quotes.vehicle_id': {
     kind: 'raiz',
     why: 'Viaja con su vehículo por la regla de ancla, marcada (no deducida): no tiene un padre único.',
@@ -1362,20 +1354,19 @@ export const MANIFEST_TRIGGERS = [
   // vehiculos/lib/vehicle-document-client-visibility.sql-parity.test.ts
   'trg_vehicle_documents_client_visible_guard',
 
-  // Papelera, §5 (test/sql-parity/trash-triggers.sql-parity.test.ts): que
+  // Papelera (test/sql-parity/trash-triggers.sql-parity.test.ts): que
   // sigan apuntando a las funciones que saben ignorar la papelera.
   'trg_quotes_upd',
   'trg_quotes_enforce_final',
   'trg_quote_revisions',
   'trg_log_vehicles',
   // …y que la revalidación del sitio se siga disparando al mandar a la
-  // papelera (§1.2): es lo que hace que el sitio vuelva a consultar y reciba
+  // papelera: es lo que hace que el sitio vuelva a consultar y reciba
   // la ausencia.
   'trg_vehicles_revalidate',
   'trg_catalog_vehicles_revalidate',
   'trg_office_vehicles_revalidate',
-  // Papelera etapa 7: lo que el CHECK de payload ya no puede exigir
-  // (docs/papelera-vehiculos.md §6.4). Si este trigger desaparece, se puede
+  // Papelera etapa 7: lo que el CHECK de payload ya no puede exigir. Si este trigger desaparece, se puede
   // postear una ficha de vehículo vacía a mano.
   'trg_chat_messages_require_ficha_ref',
   // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts (A5a)
@@ -1446,7 +1437,7 @@ export const MANIFEST_TRIGGERS = [
   // repuestos/lib/part-item-transport.sql-parity.test.ts (T2): pasar a vehicle, volver a
   // own y cambiar de proyecto.
   'trg_part_items_transport_follows',
-  // china/lib/china-parts.sql-parity.test.ts (C6, §3.1, §3.6): vincular una unidad a un proyecto
+  // china/lib/china-parts.sql-parity.test.ts (C6): vincular una unidad a un proyecto
   // exige poder VERLA y una unidad tiene un solo proyecto.
   'trg_part_projects_china_unit',
   // configuracion/lib/phase-permanence.sql-parity.test.ts (H2): los pares BEFORE/AFTER que hacen
@@ -1566,23 +1557,21 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'app_settings_quote_label_official_chk',
   'app_settings_quote_label_blue_chk',
   'app_settings_quote_label_unified_chk',
-  // Papelera etapa 7 (§6.4): relajado para kind 'vehicle'/'quote', y para
+  // Papelera etapa 7: relajado para kind 'vehicle'/'quote', y para
   // NADIE más. Volver a exigir la referencia ahí haría imposible purgar un
   // vehículo que pasó por el chat; relajarlo para 'event'/'task'/'lead'
   // dejaría insertar fichas vacías de dueños que no se purgan nunca.
   'chat_messages_payload_chk',
   // contactos/lib/contact-category-purpose.sql-parity.test.ts: el vocabulario
-  // de "Se usa como" (docs/repuestos-y-flujos.md §3.3, A2) tiene que ser
+  // de "Se usa como" (A2) tiene que ser
   // exactamente el mismo en el CHECK y en CONTACT_CATEGORY_PURPOSE_VALUES.
   'contact_categories_purpose_key_chk',
-  // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts (A5a,
-  // docs/repuestos-y-flujos.md §2.1): document_type_id no nulo ⇔ document,
+  // configuracion/lib/vehicle-state-requirement-kind.sql-parity.test.ts (A5a): document_type_id no nulo ⇔ document,
   // field_key no nulo ⇔ field — la única relajación de todo el diseño.
   'vehicle_state_requirements_kind_check',
   'vehicle_state_requirements_document_type_id_check',
   'vehicle_state_requirements_field_key_check',
-  // configuracion/lib/flow-waits.sql-parity.test.ts (E1, docs/flujos-por-origen.md
-  // §3.2): `kind = 'wait'` ⇔ la columna wait_* no es nula, en las dos tablas.
+  // configuracion/lib/flow-waits.sql-parity.test.ts (E1): `kind = 'wait'` ⇔ la columna wait_* no es nula, en las dos tablas.
   'vehicle_state_requirements_wait_check',
   'part_state_requirements_wait_check',
   // configuracion/lib/vehicle-state-requirement-evaluation.sql-parity.test.ts
@@ -1628,7 +1617,7 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_item_documents_file_chk',
   'part_item_documents_status_chk',
   // repuestos/lib/part-costs.sql-parity.test.ts (B7): la moneda es USD o BOB en
-  // las tres tablas que llevan un monto (decisión #9, §14).
+  // las tres tablas que llevan un monto (decisión #9).
   'part_items_price_currency_chk',
   'part_purchases_currency_chk',
   'part_project_payments_currency_chk',
@@ -1642,7 +1631,7 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_items_transport_follows_chk',
   'part_items_transport_follows_empty_chk',
   // configuracion/lib/part-quote-config.sql-parity.test.ts (B9): la moneda de un
-  // tramo y de una caja es USD o BOB (decisión #9, §14), y un tramo tiene rango.
+  // tramo y de una caja es USD o BOB (decisión #9), y un tramo tiene rango.
   'part_logistics_brackets_currency_chk',
   'part_logistics_brackets_range_check',
   'part_type_box_rates_currency_chk',
@@ -1655,7 +1644,7 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
   'part_quotes_status_chk',
   'part_quotes_accepted_chk',
   'part_quote_lines_block_chk',
-  // china/lib/china-parts.sql-parity.test.ts (C6, §3.1): un proyecto se vincula a un vehículo USA o a
+  // china/lib/china-parts.sql-parity.test.ts (C6): un proyecto se vincula a un vehículo USA o a
   // una unidad China, no a las dos, y una venta suelta no tiene unidad.
   'part_projects_vehicle_or_china_unit_chk',
   'part_projects_china_unit_kind_chk',
@@ -1677,8 +1666,7 @@ export const MANIFEST_CHECK_CONSTRAINTS = [
  * `information_schema.view_column_usage`, no el texto: la misma fuente
  * canónica que `pg_policies.qual`, por la misma razón (cabecera de
  * `catalog.ts`). Lo consume
- * `test/sql-parity/web-price-leak.sql-parity.test.ts` (docs/precio-publico.md
- * §9.2, Red 1): ninguna de las tres vistas hoja puede LEER una columna de
+ * `test/sql-parity/web-price-leak.sql-parity.test.ts` (Red 1): ninguna de las tres vistas hoja puede LEER una columna de
  * costo (`catalog_vehicles.purchase_price_china`/`fob_usd`,
  * `office_vehicles.min_price_usd`/`sold_price_usd`,
  * `vehicles.buy_now_price`), esté o no en su `SELECT` final — una columna
@@ -1740,8 +1728,7 @@ export const MANIFEST_PROBES = [
 ] as const
 
 /**
- * El guardarraíl del mapa de referencias de storage
- * (docs/papelera-vehiculos.md §4.2).
+ * El guardarraíl del mapa de referencias de storage.
  *
  * `storage_object_refcount(bucket, path)` define, en un solo lugar, quién
  * referencia un objeto. Ese mapa envejece de la peor manera posible: una

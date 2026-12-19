@@ -1,6 +1,6 @@
 /**
  * La marca de fase «Se puede meter o sacar de una declaración» (`allows_customs_declaration`, H8 de
- * docs/auditoria-coherencia.md) tal como la lee la ficha del vehículo. Quien la hace cumplir es la
+ * `docs/DECISIONES.md` › «Flujos por origen») tal como la lee la ficha del vehículo. Quien la hace cumplir es la
  * base (`customs_declaration_vehicle_window`, 23514): esto sólo ADELANTA el rechazo para no ofrecer
  * una acción que no se va a guardar. Se calcula con la fila de la fase, que es la configuración, no
  * con una copia de la regla. Gemela de `ContainerWindow` (`@/lib/container-window`) para la DUI.

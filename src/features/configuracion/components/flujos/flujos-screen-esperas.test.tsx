@@ -15,7 +15,7 @@ import { resolveFlowRules } from '@/features/configuracion/lib/flow-rules'
 import { FlujosScreen, type FlujosActions } from './flujos-screen'
 
 /**
- * La pantalla de las esperas entre flujos (E3 de docs/flujos-por-origen.md §3.7):
+ * La pantalla de las esperas entre flujos (E3 de `docs/DECISIONES.md` › «Flujos por origen»):
  * «Espera a otro flujo» en «Qué pide para entrar», el bloque «Conexiones» con la fase
  * de llegada y las esperas en los dos sentidos, «la esperan N fases» en el inspector y
  * los avisos de «Revisar», integrados en `FlujosScreen`.

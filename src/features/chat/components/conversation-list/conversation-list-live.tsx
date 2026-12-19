@@ -43,7 +43,7 @@ function matchesFilter(
  * ficha ya se conforma con el `kind`, ver `ConversationPreview` en
  * `conversation-list-item.tsx`).
  *
- * El filtro Todos/No leídos/Grupos/Directos (`chat.dc.html`) es puro estado
+ * El filtro Todos/No leídos/Grupos/Directos es puro estado
  * de cliente sobre `conversations` — no toca la capa de datos ni el orden
  * que ya trae `getChatConversations()`.
  */

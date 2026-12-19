@@ -208,7 +208,7 @@ export function buildAdvancePlan<
  * destino que `resolveStateTargets` haya devuelto, que es el mismo filtro de
  * `is_active` + gate de rol que ya gatea al `StateChanger`.
  *
- * Desde A7 (docs/repuestos-y-flujos.md §4.2) `resolveStateTargets` espeja el
+ * Desde A7 `resolveStateTargets` espeja el
  * gate de rol real del RPC —lista de la transición, exención de owner/admin y
  * roles adicionales—, así que esta función no necesita replicar nada: un
  * destino que el RPC acepta está en `targets`, y uno que rechaza, no.

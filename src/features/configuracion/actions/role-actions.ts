@@ -4,14 +4,14 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * Las cuatro RPC de escritura de roles (§4.5). **Son la única puerta**: las
+ * Las cuatro RPC de escritura de roles. **Son la única puerta**: las
  * tablas `roles` / `role_permissions` / `user_roles` / `permissions` no tienen
  * política ni `GRANT` de escritura para nadie, así que un `insert` directo por
  * PostgREST devuelve `42501` antes siquiera de evaluar RLS.
  *
  * Acá no se replica ninguna regla del servidor: el gate de permiso
- * (`rbac.role.write`), la dominancia (§4.5), la inmutabilidad de `key` /
- * `is_system` y el invariante anti-bloqueo (§9.1) viven en la base y se
+ * (`rbac.role.write`), la dominancia, la inmutabilidad de `key` /
+ * `is_system` y el invariante anti-bloqueo viven en la base y se
  * aplican igual si alguien llama la RPC por fuera de esta UI. Lo que la UI
  * hace es **anticiparlos** —controles deshabilitados con el motivo visible—
  * para que nadie descubra la regla recibiendo un error.
@@ -72,7 +72,7 @@ export async function createRole(input: {
 /**
  * Edita los **metadatos** de un rol: nombre visible, descripción, color y
  * orden. Vale también para los roles de sistema, que es todo lo cosmético que
- * §4.3 les permite cambiar.
+ * se les permite cambiar.
  *
  * `key` e `is_system` no son parámetros de la RPC —y además un trigger los
  * bloquea—: la `key` es lo que empareja la cookie de perspectiva con el rol, y
@@ -127,7 +127,7 @@ export async function deleteRole(roleId: string): Promise<RoleActionResult> {
  * el contrato que pide una matriz con guardado explícito, y es idempotente:
  * reenviar el mismo conjunto no escribe ni audita.
  *
- * La dominancia se exige **antes y después** (§4.5): no se puede tocar un rol
+ * La dominancia se exige **antes y después**: no se puede tocar un rol
  * que no se domina —eso impediría vaciar el rol `owner`— ni dejarlo con claves
  * que no se poseen.
  */

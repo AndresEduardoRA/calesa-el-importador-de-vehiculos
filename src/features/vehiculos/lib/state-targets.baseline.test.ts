@@ -12,8 +12,8 @@ import { resolveStateTargets } from './state-targets'
  * El espejo contra la matriz: `resolveStateTargets` tiene que ofrecer
  * EXACTAMENTE los destinos que `change_vehicle_state()` deja pasar por su
  * gate de rol, caso por caso, para los tres roles de sistema (A7 de
- * docs/repuestos-y-flujos.md §4.2, §12; paso 4 de la Fase 6 de
- * docs/rbac/00-diseno-rbac.md).
+ * `docs/DECISIONES.md` › «Repuestos»; paso 4 de la Fase 6 de
+ * `docs/DECISIONES.md` › «Base, RLS y permisos»).
  *
  * LA FUENTE ES LA BASELINE DE rbac-smoke, no un catálogo armado a mano:
  * `docs/rbac/baseline.csv` trae la configuración (sección `state_catalog`) y

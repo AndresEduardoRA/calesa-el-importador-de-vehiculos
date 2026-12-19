@@ -28,7 +28,7 @@
  *      se restaura: estado, historial y audit_logs.
  *   5. Escala — la forma vieja (`.in()` con todos los ids del alcance en la
  *      URL) tiene que dar 414 con volumen, y el RPC tiene que seguir exacto y
- *      de tamaño constante. Es el techo de §E.5, que es POR QUÉ esta pantalla
+ *      de tamaño constante. Es el techo de la URL, que es POR QUÉ esta pantalla
  *      se resolvió con un RPC y no clasificando en TypeScript.
  *   6. Sin recorte silencioso — el resumen devuelve a lo sumo 8 filas y las
  *      filas a lo sumo 4 × p_limit, muy por debajo de `db-max-rows` = 1000.
@@ -425,7 +425,7 @@ async function main() {
   const advisorCounts = countsFromSummary(advisorSummary.rows)
   // El oráculo del alcance se lee BAJO EL JWT DEL ASESOR y no por psql: la
   // vista es `security_invoker` y `can_access_lead()` cuelga de `auth.uid()`,
-  // así que leída como postgres devuelve otro conjunto (§E.3, y el COMMENT de
+  // así que leída como postgres devuelve otro conjunto (y el COMMENT de
   // logistics_vehicles_scoped lo avisa: sin la identidad del llamante
   // degenera).
   const chainStateIds = psql(`
@@ -599,7 +599,7 @@ async function main() {
     )
     console.log(`     Alcance fabricado: ${bigScope} vehículos en la cadena.`)
 
-    // Control: la forma que §E.5 prohíbe.
+    // Control: la forma prohibida (`.in()` con todo el alcance en la URL).
     const allIds = psql(
       `select string_agg(vehicle_id::text, ',') from public.logistics_chain_scope(false)`,
     )

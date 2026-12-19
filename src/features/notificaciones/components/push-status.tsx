@@ -16,8 +16,8 @@ import { isIOS, usePushSubscription } from '@/hooks/use-push-subscription'
 /**
  * Panel de estado de las notificaciones push, visible siempre (no en un
  * `title`) en la campanita. Siete estados posibles, cada uno con su propio
- * texto y — cuando aplica — su acción, para que a nadie le vuelva a pasar lo
- * que documenta `docs/diagnostico-push.md`: tres meses sin una sola
+ * texto y — cuando aplica — su acción, para que no vuelvan a pasar
+ * tres meses sin una sola
  * suscripción y ningún lugar donde ver por qué. `browser-error` no tiene
  * botón de Reintentar a propósito: es el navegador el que no puede, no algo
  * que un segundo intento vaya a arreglar.

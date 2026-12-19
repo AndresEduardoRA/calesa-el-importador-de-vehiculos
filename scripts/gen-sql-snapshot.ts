@@ -19,7 +19,7 @@
  * `test/sql-parity/catalog.ts` para el razonamiento completo.
  *
  * CUÁNDO CORRERLO. Junto con `pnpm gen:types`, tras cualquier cambio de schema
- * (ver «Tras un cambio de schema» en CLAUDE.md). La salida es determinista para
+ * (ver «Tras un cambio de schema» en .claude/rules/migraciones.md). La salida es determinista para
  * una misma base: regenerar sin cambios deja `git diff` vacío. Por eso el script
  * de npm le pasa `prettier --write` al JSON —igual que `gen:types` al
  * `database.generated.ts`—: sin eso lo formatearía el pre-commit y cada

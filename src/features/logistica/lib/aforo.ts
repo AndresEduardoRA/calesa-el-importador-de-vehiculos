@@ -9,10 +9,10 @@ import type { AforoChannel } from '../types'
  * (`--color-pine`, `--color-copper-dark`, `--color-rust`) en vez de con su
  * token `-ink`. Los `-ink` conmutan con el tema y los hues base no, así que
  * en oscuro el texto se caía por debajo de 4.5:1 — la regla está escrita en
- * `CLAUDE.md` y el motivo, medido, en `globals.css:98-107`.
+ * `.claude/rules/ui.md` y el motivo, medido, en `globals.css:98-107`.
  *
  * **Por qué `badge badge-*` y no un `style` inline.** El aforo son 3 valores
- * + el default (sin aforo), que es justo el alcance que `CLAUDE.md` le da a
+ * + el default (sin aforo), que es justo el alcance que `.claude/rules/ui.md` le da a
  * las clases de badge, y esas clases ya usan los `-ink`. Se renderiza como
  * píldora, que es lo que el prototipo dibuja. Los hex del prototipo caen
  * encima sin tocar nada: `#ecfdf3`/`#027a48` son `--color-pine-soft` y

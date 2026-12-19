@@ -18,8 +18,7 @@ import {
 } from './dealer-pair-columns'
 
 /**
- * Las listas de columnas de la pareja 20/40 (docs/dealer-pareja.md §1.1 y
- * §3.3) tienen que cubrir TODO lo que `dealerQuoteRow` escribe, y no
+ * Las listas de columnas de la pareja 20/40 tienen que cubrir TODO lo que `dealerQuoteRow` escribe, y no
  * solaparse: lo que se escapa de las dos listas es una columna que una pareja
  * podría guardar distinta en cada fila sin que el trigger lo note.
  *

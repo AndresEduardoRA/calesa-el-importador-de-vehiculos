@@ -266,13 +266,13 @@ export async function updateDollarRates(formData: FormData) {
     return { error: error.message }
   }
 
-  // Momento 2 de docs/precio-publico.md §5.2: mover el TC recalcula USA, China
+  // Momento 2 de `docs/DECISIONES.md` › «Sitio público y portal»: mover el TC recalcula USA, China
   // y Oficina en una action aparte, NO en la misma transacción que
   // `update_quote_constants` (evitar tocar de nuevo esa función — historial de
   // regresiones por copia/pega, ver `20260916160000_fix_update_quote_constants_stale_columns.sql`).
   // La ventana entre el UPDATE y este recálculo no es cero, pero el precio
   // público no lo lee ninguna vista todavía: el costo real es cuando se
-  // conecte `web.vehiculos_*` con el sello del §5.3, y ahí la falla es seria y
+  // conecte `web.vehiculos_*` con el sello del precio, y ahí la falla es seria y
   // visible (el sitio muestra "sin precio"), no un número viejo.
   await recalculatePublicPricesAfterRateChange()
 
@@ -374,12 +374,12 @@ export async function updateCompanyInfo(formData: FormData) {
  * Los 17 campos de `web_settings` que edita `/configuracion/sitio-web`: los 9
  * de contenido/contacto/legal, los 5 interruptores de vitrina (`show_usa`,
  * `show_china`, `show_office`, `show_prices_bob`, `show_price_ranges` —
- * docs/precio-publico.md §7) y las 3 holguras del rango de precio público
+ * `docs/DECISIONES.md` › «Sitio público y portal») y las 3 holguras del rango de precio público
  * (`price_range_slack_usa/china/office`). Los interruptores entraron acá
  * porque son la única forma de controlar qué aparece en el sitio público: sin
  * UI nadie podía prenderlos ni apagarlos a propósito, y un catálogo público
  * vacío no se podía diagnosticar desde el CRM (ver `docs/DECISIONES.md`).
- * `show_price_ranges` es la salvaguarda del §7: mientras esté en `false`, las
+ * `show_price_ranges` es la salvaguarda del rango de precio: mientras esté en `false`, las
  * vistas de `web` son un no-op para el sitio — apagarlo desde acá (no sólo
  * `psql`) es la misma lección del 2026-09-16 que ya motivó a los otros 4.
  *
@@ -389,8 +389,7 @@ export async function updateCompanyInfo(formData: FormData) {
  * defaults sanos y un valor mal puesto desarma el reparto de contactos entre
  * asesores — ver `docs/DECISIONES.md`.
  *
- * Recalcula el precio público de los orígenes afectados (docs/precio-publico.md
- * §5.2): cambiar una holgura recalcula ese origen y sólo ése, porque el sello
+ * Recalcula el precio público de los orígenes afectados: cambiar una holgura recalcula ese origen y sólo ése, porque el sello
  * de las vistas no mira la holgura y el «hasta» viejo seguiría publicado; y
  * prender `show_price_ranges` (false → true) recalcula los tres, porque ahí la
  * vista empieza a exigir un sello que nada garantizaba. Si coinciden, cada
@@ -444,7 +443,7 @@ export async function updateWebSettings(formData: FormData) {
   const flag = (key: string) => formData.get(key) === 'true'
   // A diferencia de los interruptores, estos SÍ son inputs numéricos nativos.
   // Vacío o ausente es `NaN` a propósito: `Number('')` y `Number(null)` dan
-  // `0`, y 0 significa «precio único, sin rango» (docs/precio-publico.md §4) —
+  // `0`, y 0 significa «precio único, sin rango» —
   // un campo en blanco no puede publicar eso en silencio. Lo rechaza
   // `validateWebSettingsInput`.
   const numberField = (key: string) => {
@@ -561,7 +560,7 @@ export async function updateWebSettings(formData: FormData) {
 
 /**
  * País predeterminado global de Configuración › Puertos — capa `app_settings`
- * de las dos que pide la especificación (la otra es la cookie personal,
+ * de dos (la otra es la cookie personal,
  * `ports-default-actions.ts`). Mismo patrón que `updateCompanyInfo`: escribe
  * directo sobre `app_settings`, `null` es "sin fijar" (vuelve al primer país
  * con puertos), y el `.select('id').maybeSingle()` es lo que distingue "no

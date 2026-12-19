@@ -16,7 +16,7 @@ import {
 } from './flow-rules'
 
 /**
- * F1 de docs/flujos-por-origen.md (§4): las reglas de un flujo como dato. El
+ * F1 de `docs/DECISIONES.md` › «Flujos por origen»: las reglas de un flujo como dato. El
  * TypeScript (`FLOW_SUPPORT`, `FLOW_RULE_DEFAULTS`, `resolveFlowRules`) y el SQL
  * (`_flow_supports`, `_flow_rule_default`, `flow_rule_enabled`) son dos copias de
  * la misma tabla: este test es lo que impide que una se mueva sin la otra.

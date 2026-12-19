@@ -14,8 +14,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B2b (`docs/repuestos-y-flujos.md` §1.1, §1.3, §4.3,
- * §5.3, §12): `/configuracion/flujos` gobierna también el flujo de repuestos.
+ * Verificación en vivo de B2b: `/configuracion/flujos` gobierna también el flujo de repuestos.
  *
  *  - OWNER (el `storageState` por defecto): arma desde la UI las doce fases del
  *    Excel con sus transiciones, con el selector `?flujo=repuestos`.

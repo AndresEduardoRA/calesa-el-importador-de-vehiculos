@@ -4,7 +4,7 @@ import { LogisticsNavList } from './logistics-nav-list'
 import type { LogisticsNavBadges } from '../../queries/nav-badges'
 
 /**
- * La sidebar de logística: tres grupos, siete destinos (§D/G0).
+ * La sidebar de logística: tres grupos, siete destinos.
  *
  * Reemplaza a `LogisticaSubNav`, la fila de pestañas que montaba cada página
  * por su cuenta. El cambio no es solo de forma: con siete destinos y dos

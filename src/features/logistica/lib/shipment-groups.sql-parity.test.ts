@@ -8,7 +8,7 @@ import {
 import { SHIPMENT_GROUP_TRANSPORT_FIELDS } from './shipment-group-transport'
 
 /**
- * El paso de Embarques de `docs/auditoria-coherencia.md` (H4–H7, migración `20261005140000`; el
+ * El paso de Embarques de `docs/DECISIONES.md` › «Flujos por origen» (H4–H7, migración `20261005140000`; el
  * valor de `log_action` en la `20261005130000`, sola por el 55P04): `/logistica/embarques` deja de
  * ser la entidad `shipments` y pasa a ser una VISTA sobre `vehicle_transport`, agrupada por la
  * referencia de embarque.

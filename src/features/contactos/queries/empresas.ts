@@ -112,7 +112,7 @@ export interface ContactCompanyUsage {
   partQuotes: number
   /**
    * En cuántos flujos se **ofrece** como naviera (la oferta de transporte de cada
-   * flujo, docs/flujos-por-origen.md §5.2): los que la tienen en su lista y los que
+   * flujo): los que la tienen en su lista y los que
    * comparten la oferta con alguno de ellos. La FK es CASCADE: borrar la empresa la
    * saca de esa oferta, y si era la única de una lista, ese selector vuelve a
    * ofrecer todas las navieras. No frena el borrado, se avisa.

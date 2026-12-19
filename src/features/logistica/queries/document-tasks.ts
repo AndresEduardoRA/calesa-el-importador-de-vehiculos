@@ -38,7 +38,7 @@ export interface DocumentTaskCounts {
  * **Por qué un RPC y no un `.in()`.** «Falta y bloquea» exige cruzar cada
  * vehículo de la cadena con los requisitos bloqueantes de su fase destino.
  * Resolverlo en TypeScript sería `.in('vehicle_id', <todo el alcance>)`: el
- * mismo `414` de §E.5 que G4 y G6 ya cerraron. Un `.rpc()` viaja por POST con
+ * mismo `414` que G4 y G6 ya cerraron. Un `.rpc()` viaja por POST con
  * los argumentos en el body ⇒ request de tamaño constante y conteo exacto a
  * cualquier N.
  *

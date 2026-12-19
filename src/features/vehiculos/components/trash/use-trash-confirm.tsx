@@ -11,7 +11,7 @@ import type { TrashPreview, TrashRootRef } from '@/features/vehiculos/lib/trash'
 import { TrashWaitLiftNotice } from './trash-wait-lift-notice'
 
 /**
- * «Eliminar» de los tres orígenes (docs/papelera-vehiculos.md §11 etapa 5):
+ * «Eliminar» de los tres orígenes (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»):
  * pide `trash_preview`, muestra bloqueos/advertencias reales — no una
  * suposición de la UI — y sólo entonces llama `trash_vehicles`. Un bloqueo de la
  * vista previa —incluido el de rol que `trash_preview` le suma al asesor— se

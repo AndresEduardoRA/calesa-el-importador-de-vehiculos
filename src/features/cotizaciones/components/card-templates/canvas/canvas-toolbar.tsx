@@ -4,8 +4,8 @@ import { cn } from '@/lib/utils'
 import type { CanvasScale } from './card-canvas'
 
 /**
- * Barra sobre el lienzo (§4.a): referencia, escala y las dimensiones medidas
- * — el alto es lo que cambia sin que el admin lo note (§10.5).
+ * Barra sobre el lienzo: referencia, escala y las dimensiones medidas
+ * — el alto es lo que cambia sin que el admin lo note.
  */
 export function CanvasToolbar({
   referenceLabel,
@@ -16,7 +16,7 @@ export function CanvasToolbar({
   height,
 }: {
   referenceLabel: string
-  /** §10 caso 8: el origen no tiene ninguna cotización todavía y
+  /** El origen no tiene ninguna cotización todavía y
    *  `referenceLabel` describe una muestra armada del catálogo, no una
    *  cotización real — la línea se pinta en ámbar para que no se confunda
    *  con la de siempre. */

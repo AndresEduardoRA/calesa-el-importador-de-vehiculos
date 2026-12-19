@@ -15,7 +15,7 @@ import {
 import type { VehicleState } from '@/types/database'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.2, §3.5, §3.7): China entra a las conexiones. Las esperas
+ * C6: China entra a las conexiones. Las esperas
  * entre China y Repuestos en los dos sentidos, la fase de llegada de cada flujo de vehículos,
  * las esperas cruzadas con una fase de China y —lo que no se puede romper— que con **un solo**
  * «otro flujo» (USA↔Repuestos, China→Repuestos) todo sale como antes de C6.

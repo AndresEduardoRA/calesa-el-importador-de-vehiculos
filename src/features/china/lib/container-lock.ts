@@ -1,6 +1,6 @@
 /**
  * La marca de fase «Se puede asignar contenedor» (`china_unit_states.allows_container_assignment`,
- * H9 de docs/auditoria-coherencia.md) vista desde las pantallas de China. Puro, sin I/O ni React.
+ * H9 de `docs/DECISIONES.md` › «Flujos por origen») vista desde las pantallas de China. Puro, sin I/O ni React.
  *
  * Quien la hace cumplir es la base: el trigger de `china_unit_transport` (poner, cambiar o vaciar
  * el contenedor de UNA unidad) y `set_china_container_transport` (editar el contenedor ENTERO).

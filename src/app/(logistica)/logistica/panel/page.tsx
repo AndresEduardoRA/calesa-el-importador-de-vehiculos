@@ -1,7 +1,7 @@
 import { permanentRedirect } from 'next/navigation'
 
 /**
- * `/logistica/panel` se llama `/logistica/medicion` desde G0 (§A.2). Esta
+ * `/logistica/panel` se llama `/logistica/medicion` desde G0. Esta
  * página solo redirige (308) preservando la query completa: el filtro de la
  * pantalla viaja ahí (`?fase=`, `?q=`, `?dias=`, `?embarque=`…) y perderlo
  * dejaría al usuario en el panel sin filtrar, sin decirle por qué.

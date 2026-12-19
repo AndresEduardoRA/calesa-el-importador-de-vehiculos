@@ -68,7 +68,7 @@ export async function updatePort(id: string, payload: Partial<PortPayload>) {
  * borrar — el llamador decide entre deshabilitar o reintentar con `force`.
  *
  * Cuenta además en cuántos flujos se **ofrece** (la oferta de transporte de cada
- * flujo, `flow_transport_ports`, docs/flujos-por-origen.md §5.2). Ahí la FK es
+ * flujo, `flow_transport_ports`). Ahí la FK es
  * `ON DELETE CASCADE`: borrarlo lo saca de esa oferta, y si era el único de una
  * lista, ese selector vuelve a ofrecer todo. Lo cuentan los flujos que lo tienen en
  * su lista y los que comparten la oferta con alguno de ellos.

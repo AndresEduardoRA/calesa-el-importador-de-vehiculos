@@ -19,8 +19,8 @@ import type { FixedSection, NodeAddress } from './address'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Todas las mutaciones de la definición que el editor de plantillas necesita
-// y que `columns.ts`/`groups.ts` todavía no cubren (docs/rediseno/
-// plantillas-tarjeta-plan.md §3.c, §11). Cada función es pura: recibe la
+// y que `columns.ts`/`groups.ts` todavía no cubren
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»). Cada función es pura: recibe la
 // definición y devuelve una nueva, sin tocar la de entrada. Ninguna arma un
 // paso de deshacer — eso es trabajo de `history.ts`, que no sabe nada de
 // estas funciones: el llamador (el hook del commit 6) aplica la mutación y
@@ -32,7 +32,7 @@ import type { FixedSection, NodeAddress } from './address'
 // criterio que ya usa `share/editor/hooks/use-editor-doc.ts`.
 // ─────────────────────────────────────────────────────────────────────────
 
-/** 20px: el `padding` horizontal por defecto es 10 + 10 (§4.b de plan). */
+/** 20px: el `padding` horizontal por defecto es 10 + 10. */
 export const MIN_COLUMN_WIDTH = 20
 
 function moveInArray<T>(
@@ -71,11 +71,11 @@ export function updateColumnLabel(
 /**
  * Cambia el ancho de `columnId` en `deltaPx` (positivo = crece) y compensa
  * con la columna vecina: la de la derecha, o la de la izquierda si
- * `columnId` es la última (§4.c). Es la misma operación para arrastrar el
+ * `columnId` es la última. Es la misma operación para arrastrar el
  * borde entre A y B (`resizeColumn(definition, aId, delta)`, porque A nunca
  * es la última si hay un borde a su derecha) y para `+`/`−` en el inspector.
  * El delta se recorta para que ni la columna ni su vecina bajen de
- * `MIN_COLUMN_WIDTH` — nunca hay tope superior (decisión 11 del plan).
+ * `MIN_COLUMN_WIDTH` — nunca hay tope superior.
  */
 export function resizeColumn(
   definition: QuoteCardDefinition,
@@ -181,7 +181,7 @@ export function moveFixedRow(
 }
 
 /** La versión "arrastrar" de `moveFixedRow` — mismo criterio que
- *  `moveItemRowToIndex` de `groups.ts` (§4.f, commit 9 de §14): una
+ *  `moveItemRowToIndex` de `groups.ts`: una
  *  posición arbitraria, un solo paso. */
 export function moveFixedRowToIndex(
   definition: QuoteCardDefinition,
@@ -380,7 +380,7 @@ export function defaultAsideCell(definition: QuoteCardDefinition): Cell {
 // ── Grupos ──────────────────────────────────────────────────────────────
 
 /** `afterGroupId` nace `null` (al final, como ya hacía el panel de hoy);
- *  el inspector de un grupo lo pasa para "+ Grupo debajo» (§4.c). */
+ *  el inspector de un grupo lo pasa para "+ Grupo debajo». */
 export function addGroupWithLabel(
   definition: QuoteCardDefinition,
   label: string,
@@ -410,7 +410,7 @@ export function duplicateGroup(
   }
   const source = definition.groups[i]!
   const id = uniqueSlug(source.id, new Set(definition.groups.map((g) => g.id)))
-  // Los ids de fila sólo tienen que ser únicos DENTRO de su grupo (§4.b): la
+  // Los ids de fila sólo tienen que ser únicos DENTRO de su grupo: la
   // copia vive en un grupo con id propio, así que conservar los mismos ids
   // de fila no colisiona con nada.
   const copy = {
@@ -600,7 +600,7 @@ export function setGridColor(
   return definition.grid === token ? definition : { ...definition, grid: token }
 }
 
-// ── Mutar una celda cualquiera por su dirección (§4.c del inspector) ──────
+// ── Mutar una celda cualquiera por su dirección (inspector) ───────────────
 //
 // El inspector edita `content`/`override` de CUALQUIER tipo de celda con el
 // mismo `ContentSection`/`ColorsSection` — no le conviene saber si está
@@ -723,7 +723,7 @@ export function setCellContentAt(
 /** Cambia el `span` de una celda con `span` propio (`fixed-cell`,
  *  `totals-aside`, `group-aside` — `item-cell` no tiene: su columna la fija
  *  la clave de `row.cells`). Nace para el "Arreglar: ocupar toda la fila"
- *  de §10 caso 2(a): `'all'` siempre es un span válido, cualquiera sea el
+ *  del inspector: `'all'` siempre es un span válido, cualquiera sea el
  *  estado de las columnas. */
 export function setCellSpanAt(
   definition: QuoteCardDefinition,
@@ -807,11 +807,11 @@ export function updateStyle(
 }
 
 /** Fija (o borra, con `undefined`) `wrap` en un rol — el ajuste de línea de
- *  §12.8, tri-estado como el esquema (`CellStyle.wrap?: boolean`): a
+ *  texto, tri-estado como el esquema (`CellStyle.wrap?: boolean`): a
  *  diferencia de `updateStyle` (patch por spread, sólo para las cinco
  *  propiedades SIEMPRE presentes), acá "sin fijar" tiene que BORRAR la
  *  clave, no dejarla en `undefined` explícito. Nace para "Ajustar línea en
- *  su rol" (§10 caso 5) y para que `RoleInspector` deje de ser de sólo
+ *  su rol" y para que `RoleInspector` deje de ser de sólo
  *  lectura en esa propiedad. */
 export function setStyleWrap(
   definition: QuoteCardDefinition,

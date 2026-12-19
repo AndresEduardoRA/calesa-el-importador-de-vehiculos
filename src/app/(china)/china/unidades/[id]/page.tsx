@@ -30,7 +30,7 @@ function first(value: string | string[] | undefined): string | null {
 }
 
 /**
- * La ficha de una unidad China (docs/flujos-por-origen.md §2.7): la cabecera (modelo, cliente, VIN,
+ * La ficha de una unidad China: la cabecera (modelo, cliente, VIN,
  * cotización), la fase con «Avanzar» y lo que pide la próxima, la tarjeta **«Repuestos»** (C6, sólo
  * con `parts.project.read`), los **documentos** (C5), **el transporte desplegado**, los datos propios
  * y el historial. El gate de entrada es el del layout (`china.unit.read`); acá no se
@@ -54,7 +54,7 @@ export default async function UnidadPage({
   if (!detail) {
     notFound()
   }
-  // La tarjeta «Repuestos» (C6, §3.1): el proyecto de esta unidad. `null` sin `parts.project.read`.
+  // La tarjeta «Repuestos» (C6): el proyecto de esta unidad. `null` sin `parts.project.read`.
   const partsCard = await getUnitPartsCard(detail.id)
   // H3: lo que le falta para cumplir su fase actual (la base lo evalúa con el evaluador de la RPC).
   // H10: sus esperas a Repuestos —frenan, se cumplen, o no aplican y por qué— de `china_unit_wait_status`.

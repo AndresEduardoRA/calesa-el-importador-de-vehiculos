@@ -30,7 +30,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Drawer «Catálogo dealer» del cotizador (docs/catalogo-dealer.md §4.1): el título
+ * Drawer «Catálogo dealer» del cotizador: el título
  * libre con el rótulo de siempre, «Vehículo (título)» (así una dealer sin ficha
  * sigue teniendo dónde escribirlo), la búsqueda, el «+» para dueño y admin, la lista
  * con cursor y el detalle maestro-detalle con «Elegir».

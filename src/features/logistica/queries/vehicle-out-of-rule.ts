@@ -15,7 +15,7 @@ export interface VehicleOutOfRule extends EntityOutOfRule {
 }
 
 /**
- * Lo que le falta al vehículo para cumplir su fase ACTUAL (H3, docs/auditoria-coherencia.md), o `null`
+ * Lo que le falta al vehículo para cumplir su fase ACTUAL (H3), o `null`
  * si la cumple. Lo calcula la base (`vehicle_out_of_rule`) con el mismo evaluador que
  * `change_vehicle_state` —no una copia en TypeScript, como la que alimenta «Falta A y B para entrar a
  * X» con lo que la pantalla ya leyó— y sólo lo devuelve si quien mira puede ver el vehículo en la

@@ -25,13 +25,12 @@ export interface TrashBatchRow {
 }
 
 /**
- * Lotes de la papelera para `/vehiculos/papelera` (docs/papelera-vehiculos.md
- * §11 etapa 5). La RLS de `trash_batches` (etapa 2) ya acota: admin/owner ven
+ * Lotes de la papelera para `/vehiculos/papelera` (`docs/DECISIONES.md` › «Vehículos, catálogo y papelera»). La RLS de `trash_batches` ya acota: admin/owner ven
  * todo, un asesor sólo lo suyo — acá no hace falta repetir el filtro de rol.
  *
  * `summary.roots` es la ÚNICA fuente para "qué contiene cada uno": las filas
  * de `vehicles`/`catalog_vehicles`/`office_vehicles` están escondidas por la
- * RESTRICTIVE de la papelera incluso para el admin que las mandó (§0.1), así
+ * RESTRICTIVE de la papelera incluso para el admin que las mandó, así
  * que no hay from() alternativo que las traiga.
  */
 export async function listTrashBatches(): Promise<TrashBatchRow[]> {

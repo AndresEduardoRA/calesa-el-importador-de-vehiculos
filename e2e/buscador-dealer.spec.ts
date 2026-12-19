@@ -9,7 +9,7 @@ import {
 import { findLeaks } from './fixtures/leaks'
 
 /**
- * La sección «Catálogo dealer» del buscador global (docs/catalogo-dealer.md §6.3 y §11 D4): el primer e2e del buscador.
+ * La sección «Catálogo dealer» del buscador global (`docs/DECISIONES.md` › «Compra dealer USA» D4): el primer e2e del buscador.
  *
  * - con 3 letras o más aparece, con **5 filas como máximo** (hay 6 fichas que coinciden);
  * - con 2 letras **no consulta** (ni un solo pedido al servidor);

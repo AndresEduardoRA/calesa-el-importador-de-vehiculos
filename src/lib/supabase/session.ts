@@ -26,7 +26,7 @@ import type { Database } from '@/types/database'
  *                          `notifications`), que no manda cookies de sesión —
  *                          por eso el gate la redirigía a `/auth/login` y el
  *                          webhook nunca corrió un solo día (ver
- *                          `docs/diagnostico-push.md`). No es una excepción
+ *                          `docs/DECISIONES.md` › «Base, RLS y permisos»). No es una excepción
  *                          del mismo tipo que las cuatro de arriba: no la
  *                          pide el navegador, se autentica sola con el header
  *                          `x-push-secret` (comparado en tiempo constante en

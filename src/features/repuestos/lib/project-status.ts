@@ -1,5 +1,5 @@
 /**
- * El estado de un proyecto, **derivado** de sus repuestos (§6.8): el proyecto no
+ * El estado de un proyecto, **derivado** de sus repuestos: el proyecto no
  * tiene flujo propio, así que su estado nunca puede contradecir al de sus ítems.
  *
  *  · cuántos repuestos hay en cada fase (sólo las que tienen alguno);

@@ -23,12 +23,12 @@ import { RowGutter, type RowRect } from './row-gutter'
 
 export type CanvasScale = 'fit' | 100
 
-/** 28px de barra + 22px de ⠿, como el mockup (`:508`, `:850`). */
+/** 28px de barra + 22px de ⠿. */
 const GUTTER_WIDTH = 50
 const RULER_HEIGHT = 24
 
 /**
- * El lienzo (docs/rediseno/plantillas-tarjeta-plan.md §4.a): el `QuoteCard`
+ * El lienzo: el `QuoteCard`
  * de siempre — mismo componente, mismas props que `card-template-preview.tsx`
  * y que el export — con la capa de selección, la regla de columnas y el
  * gutter de filas montados encima. `git diff --exit-code` sobre
@@ -72,19 +72,19 @@ export function CardCanvas({
   onSelect: (address: NodeAddress) => void
   scale: CanvasScale
   onMeasuredHeight?: (height: number) => void
-  /** Teléfono (§8, commit 12 de §14): sin regla ni gutter — los dos viven
+  /** Teléfono: sin regla ni gutter — los dos viven
    *  DENTRO del contenedor escalado y a ~37% quedarían ilegibles/imposibles
    *  de tocar. La tarjeta queda como vista previa (tocar sigue
    *  seleccionando, via `CanvasOverlay`); **Estructura** reemplaza la
    *  navegación de ambos. */
   compact?: boolean
-  /** §10 caso 2(a)(c): direcciones cuyo `<td>` la capa marca con un contorno
+  /** Direcciones cuyo `<td>` la capa marca con un contorno
    *  rojo — el mismo elemento sigue siendo clicable, sólo cambia el borde
    *  (ver `dangling-span:`/`orphan-item-cell:` en `editor-diagnostics.ts`). */
   invalidAddresses?: Set<string>
   onDoubleClick?: (address: NodeAddress) => void
   onContextMenu?: (address: NodeAddress, x: number, y: number) => void
-  /** Escribir en el lugar (§4.e, commit 8 de §14): controlado desde afuera,
+  /** Escribir en el lugar: controlado desde afuera,
    *  igual que la selección — cada tecla ya mutó la definición real. */
   writingAddress?: NodeAddress | null
   writingValue?: string
@@ -92,7 +92,7 @@ export function CardCanvas({
   onWritingConfirm?: () => void
   onWritingCancel?: () => void
   onWritingTab?: (direction: 'next' | 'previous') => void
-  /** Arrastrar (§4.f, commit 9 de §14): `definition` YA es la vista previa
+  /** Arrastrar: `definition` YA es la vista previa
    *  en curso — quien llama la reemplaza por la definición comprometida
    *  (`useState` en `card-templates-admin.tsx`), así que el lienzo no
    *  necesita estado propio de "vista previa": lo que le llegue en
@@ -104,7 +104,7 @@ export function CardCanvas({
   ) => void
   onResizeColumn?: (columnId: string, deltaPx: number) => void
   announceDrag?: (message: string) => void
-  /** §10 caso 5: cuánto se pasa cada celda de su `<td>` (`scrollWidth -
+  /** Cuánto se pasa cada celda de su `<td>` (`scrollWidth -
    *  clientWidth`, en px de la tarjeta SIN escalar) — quien llama la usa
    *  para el inspector de la celda seleccionada; la capa la usa para el
    *  distintivo «↔ +N px». */
@@ -147,7 +147,7 @@ export function CardCanvas({
         }),
       )
 
-      // §10 caso 5: `scrollWidth > clientWidth` es el mismo texto que
+      // `scrollWidth > clientWidth` es el mismo texto que
       // desborda en el PNG (con `wrap: false`, `style.ts:172-177`, se sale
       // del `<td>` y se pisa con la vecina) — medido después de que el
       // renderer ya dibujó, sobre el `<td>` real, no una estimación.
@@ -167,7 +167,7 @@ export function CardCanvas({
     }
 
     recompute()
-    // El logo carga async y cambia el alto de su fila (§4.a).
+    // El logo carga async y cambia el alto de su fila.
     const observer = new ResizeObserver(recompute)
     observer.observe(table)
     return () => observer.disconnect()
@@ -191,14 +191,14 @@ export function CardCanvas({
     return () => observer.disconnect()
   }, [scale, definition.width, gutterWidth])
 
-  // §10 caso 2(d): la selección puede quedar fuera de la vista (la tarjeta
+  // La selección puede quedar fuera de la vista (la tarjeta
   // escalada o desplazada en su mesa con scroll) — cada cambio la trae de
   // vuelta, sin saltar si ya está a la vista (`block/inline: 'nearest'`).
   // `card` (Resumen) no tiene un rectángulo propio en la capa — ahí se
   // repone el scroll de la mesa a `(0,0)`: sin este `else`, cambiar de
   // versión (que también cambia `compact`/el ancho de la tarjeta) podía
   // dejar el `scrollTop` viejo apuntando a un alto que ya no existe, con la
-  // tarjeta entera empujada fuera de la vista (§10 caso 6, hallazgo de la
+  // tarjeta entera empujada fuera de la vista (hallazgo de la
   // verificación a mano).
   useLayoutEffect(() => {
     const mesa = mesaRef.current

@@ -4,8 +4,8 @@ import { Card } from '@/components/ui/ui'
 import type { ShipmentCustomsSummary } from '../../queries/customs'
 
 /**
- * `Sigue en aduana` — la tarjeta de `docs/rediseno/logistica.dc.html`
- * ("Embarque · detalle") que el prompt de embarques dejó afuera a propósito:
+ * `Sigue en aduana` — la tarjeta de «Embarque · detalle»
+ * que el prompt de embarques dejó afuera a propósito:
  * cruzar contra `customs_declaration_vehicles` era trabajo del lado de
  * declaraciones, que en ese momento este prompt tenía prohibido tocar. Ahora
  * que las dos mitades existen, esta es la ÚNICA pieza de embarques que este

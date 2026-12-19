@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de `logistics.state.transition.any` (R2 de
- * docs/flujos-por-origen.md §6.2, §12; migración 20261003180000). Hermana de
+ * `docs/DECISIONES.md` › «Flujos por origen»; migración 20261003180000). Hermana de
  * `vehicle-transition-roles-probe.ts` (A7). Corre dentro de un `BEGIN … ROLLBACK`
  * desde `pnpm gen:sql-snapshot`; al snapshot llegan SQLSTATE, mensajes y conteos
  * (nombres fijos de fixture, nunca uuids).

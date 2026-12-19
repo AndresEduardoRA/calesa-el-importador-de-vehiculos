@@ -66,7 +66,7 @@ lista, que es server-side y paginada.
 
 ⚠️ `unread` se deriva de las últimas `BELL_LIMIT` (15) filas, no de un `count`
 de la BD: con más de 15 no leídas el badge se queda corto. Si hiciera falta un
-conteo exacto, el patrón está en `dashboard/queries/stats.ts:29`.
+conteo exacto, el patrón está en `dashboard/queries/admin-queue-notifications.ts`.
 
 **Notificación accionable `web_contact_assigned`**: `notifications` no tiene
 columna `payload`/`data` — solo `ref_table`/`ref_id`, y para este tipo
@@ -131,8 +131,7 @@ suscripciones muertas (410). El alta/baja de suscripción vive en
 `/api/push/test` es un tercer endpoint, aparte del webhook real: autenticado
 por sesión (no por `x-push-secret`), le manda al propio usuario una push de
 prueba a todas sus suscripciones. Existe para que alguien pueda confirmar que
-le llega sin esperar a que ocurra un evento real — antes de esto, esa
-confirmación no existía (ver `docs/diagnostico-push.md`).
+le llega sin esperar a que ocurra un evento real.
 
 Requisitos de entorno: `NEXT_PUBLIC_ENABLE_SW=true` (sin él nadie registra el
 SW y el push es inalcanzable), `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (se inlinea en

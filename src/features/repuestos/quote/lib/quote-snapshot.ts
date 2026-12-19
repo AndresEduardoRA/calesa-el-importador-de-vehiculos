@@ -1,6 +1,6 @@
 /**
  * La foto de la configuración con la que se calculó una cotización de repuestos
- * (`part_quotes.config_snapshot`, B10 de docs/repuestos-y-flujos.md §9.2). La arma
+ * (`part_quotes.config_snapshot`, B10 de `docs/DECISIONES.md` › «Repuestos»). La arma
  * `create_part_quote` en la base, en snake_case y con UNA moneda; esto la lee y la
  * valida para que el motor (`quote-engine.ts`) trabaje sobre ella y **nunca sobre la
  * configuración viva**: cambiar los tramos, las cajas o los factores después no

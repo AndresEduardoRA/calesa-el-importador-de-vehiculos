@@ -20,8 +20,8 @@ import { gotoItemDrawer } from './fixtures/drawer'
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B8 (`docs/repuestos-y-flujos.md` §6.2, §10.2, §12 y la decisión #6
- * de §14): `/repuestos/contenedores` y `/repuestos/stock`. Lo que pide el criterio de terminado:
+ * Verificación en vivo de B8 (`docs/DECISIONES.md` › «Repuestos»,
+ * decisión #6): `/repuestos/contenedores` y `/repuestos/stock`. Lo que pide el criterio de terminado:
  *
  *  1. **Marcar un contenedor con un ítem desmarcado**: los marcados se mueven por lote a la
  *     fase elegida, con la nota editada en cada historial; el desmarcado queda donde está y

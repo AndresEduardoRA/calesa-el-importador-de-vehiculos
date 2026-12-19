@@ -18,11 +18,11 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de C6 (`docs/flujos-por-origen.md` §3, §12): China y Repuestos. Cada bloque es
+ * Verificación en vivo de C6: China y Repuestos. Cada bloque es
  * un punto del «terminado» de C6:
  *
  *  - Un repuesto que viaja con la unidad aparece en `/china/contenedores` (la cuenta de repuestos
- *    del contenedor, §2.3) y en `/repuestos/contenedores`; uno con su propio contenedor, no cuenta.
+ *    del contenedor) y en `/repuestos/contenedores`; uno con su propio contenedor, no cuenta.
  *  - Una unidad con proyecto de repuestos no se borra: ni la ficha ofrece el botón ni la base lo
  *    deja; una sin proyecto sí.
  *  - La ficha de la unidad tiene la tarjeta «Repuestos» y crea el proyecto con la unidad ya elegida.

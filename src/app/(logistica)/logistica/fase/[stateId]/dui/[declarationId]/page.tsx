@@ -1,7 +1,7 @@
 import { permanentRedirect } from 'next/navigation'
 
 /**
- * Hoja de nivel 3 (fase × declaración), retirada en G11 (§A.1). Espejo exacto
+ * Hoja de nivel 3 (fase × declaración), retirada en G11. Espejo exacto
  * de la hoja de embarque: la reemplaza la **página de la declaración** que
  * construyó G8, y la fase de la ruta se pierde por el mismo motivo.
  */

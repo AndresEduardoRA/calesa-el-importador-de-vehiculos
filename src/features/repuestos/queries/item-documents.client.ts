@@ -8,10 +8,10 @@ import {
 /**
  * Subir, revisar y borrar los archivos de un repuesto **desde el navegador**
  * (`bodySizeLimit` de las server actions es 2 MB). Comparte el bucket
- * `vehicle-files` con logística y vive bajo `parts/` (§6.4): las políticas de
+ * `vehicle-files` con logística y vive bajo `parts/`: las políticas de
  * storage por prefijo dejan subir y borrar ahí sólo con `parts.document.write`.
  *
- * Las **cuatro capas contra archivos huérfanos** de CLAUDE.md, aplicadas a una
+ * Las **cuatro capas contra archivos huérfanos** de .claude/rules/imagenes.md, aplicadas a una
  * subida de documentos:
  *
  *  1. **Commit diferido** — los `File` viven en el estado de la pantalla

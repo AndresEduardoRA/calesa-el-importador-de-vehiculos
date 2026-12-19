@@ -7,7 +7,7 @@ import type { FlowKind } from '@/features/configuracion/lib/flow-model'
 import type { FlowRule } from '@/features/configuracion/lib/flow-rules'
 
 /**
- * Las reglas de un flujo (docs/flujos-por-origen.md §4.3): encenderlas y
+ * Las reglas de un flujo: encenderlas y
  * apagarlas desde `/configuracion/flujos` → «Ajustes del flujo».
  *
  * Acá no hay ninguna regla: `set_flow_rule` pide la clave de configurar ESE flujo

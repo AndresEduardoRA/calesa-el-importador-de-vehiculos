@@ -15,7 +15,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * Verificación en vivo de B9 (`docs/repuestos-y-flujos.md` §5.3, §9.1, §12): la sección
+ * Verificación en vivo de B9: la sección
  * «Repuestos» de `/configuracion/cotizacion`. Los tres casos del criterio de terminado
  * que se ven en una pantalla:
  *
@@ -33,7 +33,7 @@ import { loginAs } from './fixtures/login'
  */
 
 /**
- * La tabla de logística de la planilla (`docs/repuestos-y-flujos.md` §9.1): 0–100 → 30,
+ * La tabla de logística de la planilla: 0–100 → 30,
  * 101–300 → 40, 301–500 → 70, 501–700 → 80, 701–1000 → 100, 1001–2000 → 200, 2001–3000 →
  * 300, 3001–4000 → 400, 4001–5000 → 500, 5001–6000 → 600. El «más de» de cada tramo es el
  * «hasta» del anterior (el límite superior es del tramo): el 101 de la planilla se guarda

@@ -99,8 +99,7 @@ const ORIGIN_LABEL: Record<CardTemplateSource, string> = {
   dealer: 'Compra dealer USA',
 }
 
-/** Mensaje de la action que dice "esto lo cambió otra pestaña" (decisión 4,
- *  §7.c) — distinto del que ya existía para "la PUBLICADA cambió" (ese dice
+/** Mensaje de la action que dice "esto lo cambió otra pestaña" — distinto del que ya existía para "la PUBLICADA cambió" (ese dice
  *  "abriste este borrador", sin "pestaña"): así la UI sabe cuándo ofrecer
  *  "Guardar igual" en vez de sólo un toast. */
 function isDraftConflict(message: string): boolean {
@@ -109,7 +108,7 @@ function isDraftConflict(message: string): boolean {
 
 const CROSS_TAB_CHANNEL = 'ip:card-templates'
 
-/** ↑/↓ (o Alt+Inicio/Fin) desde una celda mueve SU fila (§6): resuelve la
+/** ↑/↓ (o Alt+Inicio/Fin) desde una celda mueve SU fila: resuelve la
  *  dirección de la fila a partir de cualquier celda, o la deja pasar si ya
  *  es una fila. */
 function rowAddressOf(address: NodeAddress): NodeAddress | undefined {
@@ -127,7 +126,7 @@ function rowAddressOf(address: NodeAddress): NodeAddress | undefined {
 
 /** Repite `step` hasta `times` veces o hasta que deje de cambiar algo — así
  *  `Alt+Inicio`/`Alt+Fin` ("al extremo") es UN solo paso de deshacer, no
- *  varios (§5: "un arrastre/gesto es un paso"). */
+ *  varios ("un arrastre/gesto es un paso"). */
 function repeatMove<T>(value: T, times: number, step: (v: T) => T): T {
   let next = value
   for (let i = 0; i < times; i++) {
@@ -141,12 +140,12 @@ function repeatMove<T>(value: T, times: number, step: (v: T) => T): T {
 }
 
 /**
- * El editor de plantillas de tarjeta, completo (docs/rediseno/
- * plantillas-tarjeta-plan.md, commit 6 de §14): el lienzo del commit 5 con
+ * El editor de plantillas de tarjeta, completo
+ * (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»): el lienzo con
  * la edición conectada — `CardTemplatesAdmin` sigue siendo el único dueño
- * del estado (§3.b), ahora sobre `useCardTemplateHistories` en vez de un
+ * del estado, ahora sobre `useCardTemplateHistories` en vez de un
  * `useState` de la definición completa. Reemplaza tanto a la pantalla de
- * ocho paneles como al lienzo de solo lectura del commit 5.
+ * ocho paneles como al lienzo de solo lectura.
  */
 export function CardTemplatesAdmin({
   history,
@@ -161,7 +160,7 @@ export function CardTemplatesAdmin({
 }: {
   history: Record<CardTemplateSource, CardTemplateVersionHistoryRow[]>
   previewContexts: Record<CardTemplateSource, CardContext>
-  /** §10 caso 8: `true` cuando el origen todavía no tiene ninguna
+  /** `true` cuando el origen todavía no tiene ninguna
    *  cotización y `previewContexts[origen]` es una muestra armada del
    *  catálogo (`sample-context.ts`), no una cotización real. */
   previewIsSample: Record<CardTemplateSource, boolean>
@@ -198,17 +197,17 @@ export function CardTemplatesAdmin({
   const { confirm, dialog: confirmDialog } = useConfirm()
   const logo = useLogoDataUrl()
 
-  // Teléfono a 390 px (§8, commit 12 de §14). El corte es `lg` (1024), el de
-  // `FilterShell` — no los 900 del mockup (decisión 12 de §12 del plan).
+  // Teléfono a 390 px. El corte es `lg` (1024), el de
+  // `FilterShell` — no los 900 del mockup.
   // `serverValue: true` porque esta pantalla nunca se sirve estática (el
   // `(editor)/…/plantillas/page.tsx` es `force-dynamic`): asumir escritorio
   // en el primer render evita un parpadeo del layout ancho→angosto en el
   // caso común, y el layout se corrige solo apenas el media query resuelve.
   const isDesktop = useMediaQuery('(min-width: 1024px)', true)
-  // La hoja inferior del inspector (Drawer, §8): se abre sola al seleccionar
+  // La hoja inferior del inspector (Drawer): se abre sola al seleccionar
   // algo por debajo de `lg` — es el único lugar del frente donde el layout
   // depende de JS y no sólo de CSS, porque el lienzo calcula geometría en
-  // píxeles (§4.a) y no hay forma de que un media query se la cambie solo.
+  // píxeles y no hay forma de que un media query se la cambie solo.
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false)
 
   const [origin, setOrigin] = useQueryState(
@@ -222,12 +221,12 @@ export function CardTemplatesAdmin({
   const [scale, setScale] = useState<CanvasScale>('fit')
   const [measuredHeight, setMeasuredHeight] = useState(0)
 
-  // Escribir en el lugar (§4.e, commit 8 de §14): controlado acá, no en el
+  // Escribir en el lugar: controlado acá, no en el
   // lienzo — cada tecla ya mutó la definición real (`canEdit.edit`, más
   // abajo), así que `writingAddress` sólo dice DÓNDE mostrar el
   // `<textarea>`. `writingPushedRef` distingue "no se tocó nada" (Escape
   // cierra sin más) de "esta sesión ya coalesció un paso" (Escape lo
-  // deshace entero, §5: "sin dejar rastro en el historial").
+  // deshace entero, "sin dejar rastro en el historial").
   const [writingAddress, setWritingAddress] = useState<NodeAddress | null>(null)
   const writingPushedRef = useRef(false)
   const [contextMenu, setContextMenu] = useState<{
@@ -238,9 +237,9 @@ export function CardTemplatesAdmin({
   const [helpOpen, setHelpOpen] = useState(false)
   const canvasRef = useRef<HTMLDivElement>(null)
 
-  // Arrastrar ⠿/borde de columna (§4.f, commit 9 de §14): mientras dura el
+  // Arrastrar ⠿/borde de columna: mientras dura el
   // gesto, el lienzo dibuja `dragPreview` en vez de la definición
-  // comprometida — nunca entra al historial (§5: "no gasta paso" hasta
+  // comprometida — nunca entra al historial ("no gasta paso" hasta
   // soltar). `dragAnnouncement` es la región `aria-live` del gesto, mismo
   // patrón que `use-flow-drag-group.ts`.
   const [dragPreview, setDragPreview] = useState<QuoteCardDefinition | null>(
@@ -248,7 +247,7 @@ export function CardTemplatesAdmin({
   )
   const [dragAnnouncement, setDragAnnouncement] = useState('')
 
-  // §10 caso 5: qué celdas desbordan su `<td>` ahora mismo — lo mide
+  // Qué celdas desbordan su `<td>` ahora mismo — lo mide
   // `CardCanvas` después de cada render; acá sólo se guarda para pasárselo
   // al inspector de la celda seleccionada.
   const [overflow, setOverflow] = useState<Map<string, number>>(new Map())
@@ -267,7 +266,7 @@ export function CardTemplatesAdmin({
   )
   const { editors, resetOrigin } = useCardTemplateHistories(baseDefinitions)
 
-  // Dos pestañas sobre la misma plantilla (§7.c, commit 11 de §14): el
+  // Dos pestañas sobre la misma plantilla: el
   // aviso TEMPRANO — sin esperar a que este admin intente guardar. Cada
   // pestaña posta acá apenas guarda/publica/carga/descarta con éxito; las
   // demás, si están mirando ESE origen, prenden la banda. `pendingReloadRef`
@@ -330,7 +329,7 @@ export function CardTemplatesAdmin({
   const editor = editors[origin]
   const baseDefinition = baseDefinitions[origin]
 
-  // Ver una versión que no es el borrador (§4.g, §10 caso 6): estado propio
+  // Ver una versión que no es el borrador: estado propio
   // por origen, se resetea a "editando el borrador" al cambiar de pestaña —
   // mismo patrón de "computar durante el render" que ya usaba esta pantalla.
   const [viewOrigin, setViewOrigin] = useState<CardTemplateSource>(origin)
@@ -342,7 +341,7 @@ export function CardTemplatesAdmin({
     setViewSelection(CARD)
   }
 
-  // §10 caso 6, hallazgo de la verificación a mano: clic en «Ver esta
+  // Hallazgo de la verificación a mano: clic en «Ver esta
   // versión» (dentro del inspector, columna derecha) — el foco que el
   // navegador mueve al botón hace `scroll-into-view` sobre el ancestro
   // `overflow` más cercano que encuentra, y ESE resulta ser el `<div
@@ -350,7 +349,7 @@ export function CardTemplatesAdmin({
   // hidden` igual cuenta como contenedor de scroll para el navegador,
   // aunque no muestre barra). Con su `scrollTop` en un valor grande, la
   // tarjeta —ahora más baja/angosta porque `compact` apaga la regla y el
-  // gutter, §4.a— queda empujada fuera de la vista. Se repone en cada
+  // gutter— queda empujada fuera de la vista. Se repone en cada
   // ancestro con scroll propio, acotado a unos pocos niveles (la mesa de
   // `CardCanvas` y el `<div className="grid …">`, no el shell de la
   // pantalla completa) para no tocar un scroll del usuario más arriba.
@@ -380,7 +379,7 @@ export function CardTemplatesAdmin({
   const validation = definition
     ? validateCardDefinition(definition, Object.keys(variables), origin)
     : { errors: [], warnings: [] }
-  // §10 caso 1: "sin filas" no es un error de `validateCardDefinition` (nada
+  // "sin filas" no es un error de `validateCardDefinition` (nada
   // en SQL/TS lo exige) — es el único diagnóstico propio del editor que
   // bloquea Publicar, y sólo Publicar: guardar el borrador sigue permitido.
   const editorDiagnostics = definition
@@ -389,10 +388,10 @@ export function CardTemplatesAdmin({
   const publishBlockedReason = editorDiagnostics.find(
     (d) => d.blocksPublish,
   )?.message
-  // §10 caso 1: la mesa no dibuja una `<table>` vacía — un estado propio,
+  // La mesa no dibuja una `<table>` vacía — un estado propio,
   // con las dos altas que sacan a la plantilla de "sin filas".
   const isEmptyTemplate = editorDiagnostics.some((d) => d.id === 'no-rows')
-  // §10 caso 2(a)(c): "un elemento fuera del lienzo" — la capa marca esas
+  // "un elemento fuera del lienzo" — la capa marca esas
   // celdas puntuales con un contorno, además de aparecer en Resumen ›
   // Validación (que ya lista TODOS los diagnósticos, clicables).
   const invalidAddresses = new Set(
@@ -424,7 +423,7 @@ export function CardTemplatesAdmin({
       }),
     )
 
-  // §7.a: aviso de `beforeunload` con cambios sin guardar en CUALQUIER
+  // Aviso de `beforeunload` con cambios sin guardar en CUALQUIER
   // origen — no sólo el activo.
   useEffect(() => {
     const anyDirty = ORIGINS.some((s) => editors[s]?.hasUnsavedChanges)
@@ -449,7 +448,7 @@ export function CardTemplatesAdmin({
     } else {
       setViewSelection(address)
     }
-    // §8: "abrir la hoja al seleccionar" — el flag no distingue viewport (el
+    // "abrir la hoja al seleccionar" — el flag no distingue viewport (el
     // `open` del Drawer de abajo sí, con `&& !isDesktop`), así que no importa
     // si esto corre en escritorio: ahí el Drawer nunca se monta visible.
     setMobileSheetOpen(true)
@@ -475,7 +474,7 @@ export function CardTemplatesAdmin({
     router.push('/configuracion/cotizacion')
   }
 
-  // §7.c (commit 11 de §14): la huella del borrador con la que ESTA pestaña
+  // La huella del borrador con la que ESTA pestaña
   // abrió el editor — se recalcula en cada intento, nunca se cachea, porque
   // el punto es detectar si el servidor cambió DESPUÉS de la última vez que
   // esta pestaña lo leyó (guardar exitoso, `router.refresh()`, o un
@@ -611,7 +610,7 @@ export function CardTemplatesAdmin({
     announceCrossTabChange(origin)
   }
 
-  // §7.c: "Recargar" del aviso temprano — pierde los cambios locales de ESE
+  // "Recargar" del aviso temprano — pierde los cambios locales de ESE
   // origen (con confirmación) y trae lo último del servidor. El reset del
   // historial ocurre en el efecto que mira `history`, cuando el
   // `router.refresh()` de acá ya trajo la foto nueva.
@@ -630,8 +629,8 @@ export function CardTemplatesAdmin({
     router.refresh()
   }
 
-  // ── Mover / eliminar / duplicar — compartidas por el teclado (§6) Y por
-  // el menú contextual (§4.d, commit 8 de §14): reciben la dirección como
+  // ── Mover / eliminar / duplicar — compartidas por el teclado Y por
+  // el menú contextual: reciben la dirección como
   // parámetro (no leen `selection`) porque en una celda de ítem el menú
   // agrupa las acciones de SU FILA bajo «Fila «GRUA»» — un clic ahí mueve
   // la fila, no la celda que abrió el menú. ────────────────────────────────
@@ -715,7 +714,7 @@ export function CardTemplatesAdmin({
     if (!canEdit || !definition) {
       return
     }
-    // Igual que `performMove` (§6: "desde una celda, mueve/duplica su
+    // Igual que `performMove` ("desde una celda, mueve/duplica su
     // fila"): `Ctrl/⌘+D` con una celda seleccionada duplica SU fila, no
     // ofrece nada — la celda no es duplicable sola.
     const target =
@@ -749,13 +748,12 @@ export function CardTemplatesAdmin({
     }
   }
 
-  // ── Escribir en el lugar (§4.e, commit 8 de §14) ──────────────────────
+  // ── Escribir en el lugar ──────────────────────
   //
   // Controlado acá, no en el lienzo: cada tecla ya escribió en la
   // definición real (abajo, `changeWritingText`), así que la tarjeta se
   // actualiza en vivo y `writingAddress` sólo dice DÓNDE mostrar el
-  // `<textarea>`. Una sesión completa coalesce en UN paso de historial
-  // (§5); `Escape` la deshace ENTERA (`writingPushedRef`), no vacía
+  // `<textarea>`. Una sesión completa coalesce en UN paso de historial; `Escape` la deshace ENTERA (`writingPushedRef`), no vacía
   // el campo — "sin dejar rastro" es que `past` quede exactamente como
   // antes de tocar la primera tecla, no un paso más que deshacer.
 
@@ -841,11 +839,11 @@ export function CardTemplatesAdmin({
     }
   }
 
-  // ── Menú contextual (§4.d, commit 8 de §14) ───────────────────────────
+  // ── Menú contextual ───────────────────────────
 
   function closeContextMenu() {
     setContextMenu(null)
-    // §4.d: "Escape cierra y devuelve el foco al lienzo".
+    // "Escape cierra y devuelve el foco al lienzo".
     canvasRef.current?.focus()
   }
 
@@ -894,7 +892,7 @@ export function CardTemplatesAdmin({
     }
   }
 
-  // ── Arrastrar (§4.f, commit 9 de §14) ─────────────────────────────────
+  // ── Arrastrar ─────────────────────────────────
   //
   // `RowGutter`/`ColumnRuler` ya devuelven la definición FINAL calculada
   // (splice puro, `groups.ts`/`edit-ops.ts`) — acá sólo se compromete de
@@ -991,9 +989,9 @@ export function CardTemplatesAdmin({
     }
 
     // Todo lo demás muta o abre un editor: sólo corre sobre el borrador —
-    // nunca viendo una versión archivada o publicada (§10 caso 6). El
+    // nunca viendo una versión archivada o publicada. El
     // atajo se intercepta igual (nunca cae al navegador, p. ej. Ctrl+S) y
-    // el anuncio de §6 dice por qué no pasó nada.
+    // el anuncio dice por qué no pasó nada.
     if (!canEdit) {
       e.preventDefault()
       setDragAnnouncement(

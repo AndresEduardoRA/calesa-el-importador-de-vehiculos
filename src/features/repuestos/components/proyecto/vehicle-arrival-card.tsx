@@ -9,7 +9,7 @@ import { describeArrival, type VehicleArrival } from '../../lib/vehicle-arrival'
 import type { VehicleDisplayMode } from '../../lib/vehicle-display'
 
 /**
- * De dónde sale la fecha de una unidad China (C6, §3.5): la primera entrada de la unidad a la fase
+ * De dónde sale la fecha de una unidad China (C6): la primera entrada de la unidad a la fase
  * marcada como llegada en la pestaña China. Los mismos cinco estados que los de un vehículo.
  */
 function explainChina(arrival: VehicleArrival): string {
@@ -29,7 +29,7 @@ function explainChina(arrival: VehicleArrival): string {
 }
 
 /**
- * H10 (docs/flujos-por-origen.md §3.3): una espera de un repuesto a una fase de su vehículo USA
+ * H10: una espera de un repuesto a una fase de su vehículo USA
  * «no aplica» cuando el vehículo está en la papelera o ya se purgó. «No se puede leer» también
  * cubre a quien no tiene acceso a un vehículo vivo, donde la base SÍ aplica la espera (la
  * evalúa con todo a la vista), por eso la frase habla de la papelera y no de «no se puede leer».
@@ -37,7 +37,7 @@ function explainChina(arrival: VehicleArrival): string {
 const UNAVAILABLE_WAITS_NOTE =
   'Mientras el vehículo esté en la papelera (o si ya se purgó), las esperas de los repuestos a una fase del vehículo no aplican.'
 
-/** De dónde sale la fecha, dicho para quien mira (§8). */
+/** De dónde sale la fecha, dicho para quien mira. */
 function explain(
   arrival: VehicleArrival,
   vehicleMode: VehicleDisplayMode,
@@ -66,7 +66,7 @@ function explain(
 }
 
 /**
- * La tarjeta «Llegada del vehículo» del proyecto (B5, §8): si llegó y cuándo, o
+ * La tarjeta «Llegada del vehículo» del proyecto (B5): si llegó y cuándo, o
  * cuándo se espera. **La fecha de un vehículo del inventario sale del historial
  * de logística y no se edita acá**; la de un externo o de uno que no se puede
  * leer es manual, y la edita quien tiene `parts.project.write` (`canEdit`).

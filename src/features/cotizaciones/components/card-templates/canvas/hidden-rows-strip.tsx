@@ -18,7 +18,7 @@ import type {
 } from '@/features/share/quote-card-definition'
 import { cn } from '@/lib/utils'
 
-/** Exportada para `structure-outline.tsx` (commit 12 de §14): el teléfono
+/** Exportada para `structure-outline.tsx`: el teléfono
  *  necesita el mismo motivo de ocultamiento fuera de la franja, en la lista
  *  de Estructura. */
 export function describeRule(rule: HideRule): string {
@@ -57,7 +57,7 @@ export function rowHideWhen(
   return undefined
 }
 
-/** Decisión 2 del plan: en vez de redibujar la tarjeta con las filas
+/** En vez de redibujar la tarjeta con las filas
  *  ocultas encima (eso obligaría al renderer a emitir algo que el export
  *  no emite), una franja debajo lista qué se ocultó con ESTA referencia y
  *  por qué — la tarjeta arriba sigue siendo exactamente la del export. */

@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 /**
- * verify-card-templates (docs/plantillas-cotizacion.md §4.2 punto 4, §9.4)
+ * verify-card-templates (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»)
  *
  * Recorre TODAS las filas de `quote_card_template_versions` —borrador,
  * publicada y archivadas— de la base local y corre `validateCardDefinition`
@@ -8,7 +8,7 @@
  * plantilla archivada con una variable que ya no existe en el catálogo (por
  * ejemplo, se sacó un campo de un `XCardContext` al cambiar el motor) es
  * información histórica, no un error a corregir — el renderer ya la degrada
- * sola (§9.3). Esto es sólo el reporte legible que le falta a esa historia.
+ * sola. Esto es sólo el reporte legible que le falta a esa historia.
  *
  * Se corre contra la base local vía `docker exec ... psql`. No modifica la
  * base: todo lo que hace es `SELECT`.

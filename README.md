@@ -1,90 +1,68 @@
 # Importadora CRM
 
-Sistema de gestión para una importadora de vehículos (subastas EE. UU. → patio en Bolivia). Construido con **Next.js 16 (App Router)**, **Supabase** (Postgres + Auth + RLS) y **Tailwind CSS v4**. Interfaz en español, montos en **USD / BOB** con dólar oficial y paralelo.
+Sistema de gestión de una importadora de vehículos y repuestos en Bolivia (subastas de EE. UU., catálogos China, oficina y dealer).
+**Next.js 16** (App Router), **React 19**, **Supabase** (Postgres, Auth, RLS, Storage) y **Tailwind CSS 4**. Interfaz en español,
+montos en USD y BOB.
 
-## Características
+Toda la aplicación exige sesión salvo la portada (`/`), el login y las pantallas de invitación y recuperación de contraseña. El sitio
+público y el portal del cliente viven en otro repo y leen de esta base: [docs/web-publica.md](docs/web-publica.md).
 
-- **Inventario de vehículos**: alta/edición, imagen, subasta con fecha de cierre, estados configurables y vinculación con clientes.
-- **Leads**: vista `leads_safe` con teléfono enmascarado, revelado por RPC; seguimiento, recordatorios, compartir con asesores.
-- **Cotizador**: cálculo en vivo de fees, CIF, GA/ICE/IVA, póliza y gastos fijos desde constantes editables. Guarda cotizaciones vinculadas a vehículo/lead.
-- **Agenda**: eventos del equipo con estados.
-- **Notificaciones en tiempo real**: `postgres_changes` + marca como leído por RPC.
-- **Usuarios** (admin/dueño): rol base y roles adicionales vía `rbac_grant_role` / `rbac_revoke_role`, bloqueo vía `set_user_blocked`.
-- **Configuración** (dueño): constantes del cotizador y flujos de estado (vehículos + leads).
-- **Logística**: documentos, gastos, embarques y nacionalización por vehículo.
-- **Roles y permisos**: roles dinámicos aditivos sobre los tres de sistema; ver [docs/rbac/](docs/rbac/README.md).
-
-> **Toda la aplicación exige sesión.** No hay páginas públicas ni portal de
-> clientes: se eliminaron del frontend en `c74af7b` y su infraestructura de base
-> de datos en la migración `20260806230000`. Lo único que se sirve sin
-> autenticar es la portada (`/`) y el login.
+Qué resuelve cada parte: el índice de features de [CLAUDE.md](CLAUDE.md) y el `README.md` de cada una.
 
 ## Requisitos
 
-- Node.js 20+
+- Node.js 24
 - pnpm
-- Proyecto Supabase
+- Docker, para el stack local de Supabase
 
 ## Puesta en marcha
 
-**El esquema vive en `supabase/migrations/`, no en un `schema.sql`.** La línea
-base es `20260731090000_remote_schema.sql` y todo cambio posterior es una
-migración incremental; el detalle está en
-[supabase/migrations/README.md](supabase/migrations/README.md).
+El esquema vive en `supabase/migrations/`, no en un `schema.sql`: la línea base son los tres archivos aplastados
+(`20261007120000` a `20261007120002`) y cada cambio posterior es una migración incremental. Las reglas están en
+[.claude/rules/migraciones.md](.claude/rules/migraciones.md).
 
-### Local
+La CLI de Supabase es siempre la del repo (`pnpm exec supabase`), nunca la global ni `dlx`.
 
-1. Instala dependencias y levanta Supabase. `supabase start` aplica las
-   migraciones y los seeds de `supabase/seed/`:
+1. Instala dependencias y levanta Supabase (aplica las migraciones y los seeds de `supabase/seed/`):
 
    ```bash
    pnpm install
-   supabase start
+   pnpm exec supabase start
    ```
 
-   Usa la CLI de Supabase **instalada** (`supabase --version`; hoy 2.109.1), no
-   `pnpm dlx supabase`: sin versión fija, `dlx` resuelve la última y su
-   `db reset` deja `anon` con privilegios de tabla que las migraciones no
-   pretenden, lo que rompe `pnpm verify:leaks` y `scripts/rbac-smoke.sh`
-   (ver `scripts/env-guard.sql` y `docs/DECISIONES.md`, 2026-10-02).
-
-2. Copia `.env.example` a `.env.local` y completa con lo que imprime
-   `supabase status`:
+2. Crea `.env.local` con lo que imprime `pnpm exec supabase status`:
 
    ```env
    NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54341
-   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<ANON_KEY de `supabase status`>
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<ANON_KEY>
+   SUPABASE_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY>
    NEXT_PUBLIC_SITE_URL=http://localhost:3000
    ```
 
-3. Arranca el servidor:
+3. Arranca el servidor con `pnpm dev`.
 
-   ```bash
-   pnpm dev
-   ```
+4. Usuarios de prueba del seed: `owner@importadora.bo` y el resto de [supabase/seed/README.md](supabase/seed/README.md), con la
+   contraseña `password123`.
 
-4. **Usuarios de prueba.** El seed crea seis cuentas con la contraseña
-   `password123`: `owner@`, `admin@`, `asesor1@`, `asesor2@`, `asesor3@` y
-   `bloqueado@`, todas `@importadora.bo`. Entra con `owner@importadora.bo`.
-   Para volver al estado canónico en cualquier momento:
-   `supabase db reset`.
+Para trabajar en paralelo sin tocar esa base, cada worktree levanta su propio stack con `scripts/worktree/preparar.sh`
+(«carriles», en las reglas de migraciones).
 
-### Contra un proyecto Supabase remoto
+### Proyecto Supabase remoto
+
+Producción la opera una persona, no una sesión de agente.
 
 1. Vincula y aplica las migraciones:
 
    ```bash
-   pnpm dlx supabase link --project-ref TU-PROJECT-REF
-   pnpm dlx supabase db push
+   pnpm exec supabase link --project-ref TU-PROJECT-REF
+   pnpm exec supabase db push
    ```
 
-2. `.env.local` con la URL y la publishable key del proyecto (y
-   `SUPABASE_PROJECT_ID` si vas a usar `pnpm gen:types`).
+2. Pon en el entorno la URL y las llaves del proyecto.
 
-3. **Primer usuario.** `db push` no corre los seeds, y desde el 2026-11-06 el alta es **sólo por invitación**: crear un usuario
-   desde el panel de Supabase («Add user») falla a propósito (`alta_solo_por_invitacion`) si nadie lo invitó. Para el primer
-   dueño, siembra su invitación por SQL (SQL Editor, como `postgres`) y después crea el usuario **ya confirmado** (Authentication →
-   Add user → _Auto Confirm User_): el perfil nace en el acto con el rol de la invitación.
+3. **Primer usuario.** `db push` no corre los seeds y el alta es sólo por invitación: «Add user» desde el panel falla a propósito
+   (`alta_solo_por_invitacion`) si nadie lo invitó. Para el primer dueño, siembra su invitación desde el SQL Editor y después crea
+   el usuario **ya confirmado** (Authentication → Add user → _Auto Confirm User_): el perfil nace con el rol de la invitación.
 
    ```sql
    insert into public.team_invitations (email, role_id)
@@ -97,39 +75,22 @@ migración incremental; el detalle está en
 
 ```text
 src/
-  app/
-    page.tsx      Portada pública (única página sin sesión además del login)
-    (auth)/       Login
-    (dashboard)/  Panel protegido (dashboard, vehiculos, leads, cotizaciones,
-                  oportunidades, logistica, agenda, notificaciones, actividad,
-                  usuarios, configuracion, perfil)
-    (editor)/     Editor de compartir cotización
-    auth/         Callback y signout de Supabase
-    bloqueado/    Pantalla para cuentas bloqueadas
-    api/          Rutas de servidor (push, share, sw, build-id)
-  features/       El dominio, una carpeta por feature (ver CLAUDE.md)
-  components/     UI compartida por 2+ features (ui/, layout/)
-  lib/            supabase/, layout/, dates, utils
-  hooks/          Hooks genéricos compartidos
-  types/          database.ts (tipos generados del esquema)
-  proxy.ts        Proxy de Next.js 16 (auth gate)
+  app/          Sólo rutas: (auth), (dashboard), (editor), (logistica), (china), (repuestos) y api/
+  features/     El dominio, una carpeta por feature
+  components/   UI de 2+ features
+  lib/          Infraestructura sin dominio
+  hooks/        Hooks genéricos
+  types/        Tipos de la base
+  proxy.ts      Qué rutas exigen sesión
 ```
-
-La organización del dominio está en [CLAUDE.md](CLAUDE.md), con el índice de las
-features y el `README.md` de cada una.
 
 ## Seguridad
 
-- Toda la autorización vive en **RLS** y funciones `SECURITY DEFINER`; nunca se usa la service-role key en la app.
-- Teléfonos de leads: `get_lead_phone(s)` RPC; lista usa `leads_safe` (máscara).
-- Cambios de estado, vinculaciones, pagos y bloqueos van por RPC para auditoría y notificaciones.
-- La única sesión es la de Supabase; `proxy.ts` → `lib/supabase/session.ts` decide qué rutas no la exigen.
-- La red de regresión de permisos (baseline medido de RLS, RPC y roles) está en [docs/rbac/](docs/rbac/README.md).
-
-## Notas del cotizador
-
-La fórmula vive en `src/lib/quote.ts`. Los coeficientes (GA, IVA, ICE, seguro, flete, gastos fijos, póliza, utilidad) se leen de `app_settings`. Las cotizaciones guardan los valores `computed_*` al momento de generarse.
+- La autorización vive en **RLS** y funciones `SECURITY DEFINER`. `createAdminClient()` (service role) se usa sólo en el servidor,
+  para lo que la sesión del usuario no puede hacer (invitaciones, login, webhook de push).
+- Los teléfonos de leads se leen enmascarados y se revelan por RPC.
+- La red de regresión de permisos (RLS, RPC y roles medidos) está en [docs/rbac/](docs/rbac/README.md).
 
 ## Contribuir
 
-Ver [docs/project-rules.md](docs/project-rules.md) para convenciones de commits (Conventional Commits en español) y flujo de trabajo (GitHub flow).
+Ramas, commits, ganchos y CI: [docs/FLUJO.md](docs/FLUJO.md). Decisiones vigentes: [docs/DECISIONES.md](docs/DECISIONES.md).

@@ -15,8 +15,7 @@ import {
 const HISTORY_LIMIT = 10
 
 /**
- * ¿Puede configurar el cotizador de repuestos? La clave `parts.quote_config.write`
- * (docs/repuestos-y-flujos.md §5.1, §5.3), de la puerta única de permisos
+ * ¿Puede configurar el cotizador de repuestos? La clave `parts.quote_config.write`, de la puerta única de permisos
  * (`getEffectivePermissions()`, ya intersectada con la perspectiva). Es lo que
  * decide si `/configuracion/cotizacion` dibuja la sección «Repuestos»: lo que lee
  * está protegido por esa misma clave en la base, así que quien no la tiene no

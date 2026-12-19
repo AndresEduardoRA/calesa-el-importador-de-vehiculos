@@ -42,7 +42,7 @@ interface OpenForm {
 }
 
 /**
- * Los documentos de **una unidad China**, en su ficha (C5, docs/flujos-por-origen.md §2.6): lo que
+ * Los documentos de **una unidad China**, en su ficha (C5): lo que
  * pide la próxima fase (con «PDF · 2 a 4» y cuánto hay aprobado), los archivos de cada tipo y —con
  * `china.document.write`— subir, aprobar, rechazar y borrar. Es la gemela de `ItemDocumentsPanel` de
  * repuestos y **comparte con ella** la fila de archivo, el renglón de requisito y el formulario de
@@ -50,7 +50,7 @@ interface OpenForm {
  *
  * Es el dueño del estado de la subida: qué tipo tiene el formulario abierto, qué archivos están
  * elegidos y cuál acción está en vuelo. Los archivos elegidos viven **acá** y se suben al confirmar
- * (capa 1 de CLAUDE.md); lo que pasa después —el rollback, el refcount— es de
+ * (capa 1 de .claude/rules/imagenes.md); lo que pasa después —el rollback, el refcount— es de
  * `queries/unit-documents.client.ts`.
  *
  * **La autoridad es la base**: `change_china_unit_state` cuenta lo mismo al mover. Acá se anticipa.

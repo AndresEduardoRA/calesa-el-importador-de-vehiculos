@@ -8,8 +8,8 @@
  * Vehicle normalizado que devuelve apibara.tech (`GET /vehicles/{slugVin}` y
  * `GET /vehicles/urltodetails`). El shape acá es el de la API VIVA, no el
  * del OpenAPI spec publicado (que está desactualizado — no documenta
- * `vehicle_specs`/`condition`/`odometer.{mi,km}` correctamente; ver
- * docs/ESTADO.md). Verificado con 3 respuestas reales capturadas en sesión
+ * `vehicle_specs`/`condition`/`odometer.{mi,km}` correctamente).
+ * Verificado con 3 respuestas reales capturadas en sesión
  * (2 Copart, 1 IAAI) vía el mismo endpoint que usa `fetch.ts`. Cada objeto
  * anidado admite claves extra sin tipar — el shape real trae mucho más de
  * lo que `parse.ts` lee (pricing.estimated_cost, seller, auction.countdown,

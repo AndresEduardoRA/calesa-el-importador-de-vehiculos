@@ -6,7 +6,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * A5b de `docs/repuestos-y-flujos.md` (§2.2, §2.3, §2.5, §12):
+ * A5b de `docs/DECISIONES.md` › «Repuestos»:
  * `change_vehicle_state()` evalúa de verdad cantidad, formato y dato — no
  * sólo existencia. Esta red congela lo que un refactor podría aflojar en
  * silencio:

@@ -10,7 +10,7 @@ import type { ItemTimeline, ProjectItem } from '../types'
 const MAX_ROWS = 500
 
 /**
- * La línea de tiempo de un repuesto para su drawer (§6.3): los cambios de fase
+ * La línea de tiempo de un repuesto para su drawer: los cambios de fase
  * (con su nota), las notas sueltas que no están borradas y el alta, mezclados
  * por fecha. Todo por la RLS de quien mira (`parts.project.read`); los nombres de
  * autores salen de `profiles` (lectura abierta a `authenticated`), acotados a

@@ -11,7 +11,7 @@ import type { FlowRequirementRow } from './flow-model'
 
 /**
  * Las filas del flujo de repuestos con la forma de las de vehículos (B2b,
- * docs/repuestos-y-flujos.md §1.1: «un motor, dos catálogos de fases»).
+ * `docs/DECISIONES.md` › «Repuestos»: «un motor, dos catálogos de fases»).
  *
  * `buildFlowModel`, el camino, la lista y el inspector consumen `VehicleState`,
  * `VehicleStateTransition` y compañía. En vez de duplicar esas pantallas, las
@@ -22,8 +22,7 @@ import type { FlowRequirementRow } from './flow-model'
  *    **Ninguna sección que las muestre se renderiza en repuestos**
  *    (`FLOW_CAPABILITIES`): el valor neutro nunca se ve ni se escribe.
  *  · `allowed_roles` de una transición va `null`: es «sin lista propia, manda
- *    la fase», que es literalmente lo que son las transiciones de repuestos
- *    (§4.3). Así `FlowStateVM.incoming` dice lo correcto sin código aparte.
+ *    la fase», que es literalmente lo que son las transiciones de repuestos. Así `FlowStateVM.incoming` dice lo correcto sin código aparte.
  *  · Los requisitos tienen exactamente las mismas columnas en los dos flujos
  *    (A5a, B2a): sólo se reetiqueda el tipo.
  *

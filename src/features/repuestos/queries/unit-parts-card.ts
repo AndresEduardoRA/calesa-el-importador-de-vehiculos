@@ -12,9 +12,8 @@ import type { VehiclePartsCardData } from './vehicle-parts-card'
 const API_MAX_ROWS = 1000
 
 /**
- * Lo que necesita la tarjeta «Repuestos» de la ficha de una **unidad China** (C6,
- * docs/flujos-por-origen.md §3.1, §12): el estado **derivado** del proyecto de la unidad (§6.8), su
- * llegada (con la fase de llegada de China, §3.5) y si está cerrado. Gemela de `getVehiclePartsCard`
+ * Lo que necesita la tarjeta «Repuestos» de la ficha de una **unidad China** (C6): el estado **derivado** del proyecto de la unidad, su
+ * llegada (con la fase de llegada de China) y si está cerrado. Gemela de `getVehiclePartsCard`
  * —la misma forma de resultado, que es lo que dibuja `PartsProjectSummary`—, buscando el proyecto
  * por `china_unit_id`. **Ningún costo**, ni con `parts.cost.read`.
  *

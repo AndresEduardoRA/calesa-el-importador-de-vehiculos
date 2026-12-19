@@ -7,7 +7,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de A7b (`docs/repuestos-y-flujos.md` §4.2, §12): el
+ * Verificación en vivo de A7b: el
  * inspector de `/configuracion/flujos` muestra la regla efectiva de cada
  * transición de entrada y permite conceder un rol adicional. Como OWNER (el
  * `storageState` por defecto) se concede el rol desde la pantalla, y un

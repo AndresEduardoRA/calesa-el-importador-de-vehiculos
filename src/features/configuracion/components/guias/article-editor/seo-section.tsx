@@ -29,7 +29,7 @@ interface SeoSectionProps {
  * Espeja lo que el sitio emite (`page.tsx:34-35` dentro de la plantilla de
  * `layout.tsx:32`), no lo que dibuja el mockup — `serpTitle`/
  * `serpDescription`/`seoLengthTone` vienen de `web-articles-editor.ts`, que
- * fija esa paridad con un test (`guias-plan.md` §4.f).
+ * fija esa paridad con un test.
  */
 export function SeoSection({
   title,

@@ -6,7 +6,7 @@ import {
 } from './item-container-window'
 
 /**
- * H9 (docs/auditoria-coherencia.md): lo que la pantalla anticipa de la regla de la base
+ * H9: lo que la pantalla anticipa de la regla de la base
  * (`trg_part_items_window_container`, migración 20261005120000). La base compara el contenedor
  * EFECTIVO del repuesto de antes con el de después; estos casos son los de esa regla.
  */

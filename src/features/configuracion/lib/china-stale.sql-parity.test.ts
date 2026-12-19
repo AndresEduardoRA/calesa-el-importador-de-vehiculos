@@ -5,7 +5,7 @@ import { FLOW_RULES, FLOW_SUPPORT } from './flow-rules'
 import { effectiveStaleThreshold, resolveStalePolicy } from './stale-policy'
 
 /**
- * D1 de docs/flujos-por-origen.md (§12): la demora en China. Todo sale de la sonda
+ * D1 de `docs/DECISIONES.md` › «Flujos por origen»: la demora en China. Todo sale de la sonda
  * (`test/sql-parity/china-stale-probe.ts`: actores reales dentro de un `BEGIN … ROLLBACK`), así que no
  * necesita una base levantada. Lo que fija:
  *

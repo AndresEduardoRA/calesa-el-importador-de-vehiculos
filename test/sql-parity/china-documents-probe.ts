@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de los documentos de la unidad China (C5 de
- * docs/flujos-por-origen.md §2.6, §6.3, §7.3, §12). Hermana de
+ * `docs/DECISIONES.md` › «Flujos por origen»). Hermana de
  * `part-item-documents-probe.ts` (B6): corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes, nombres y cuentas
  * (fixtures de nombre fijo, nunca uuids ni `now()`), así que `snapshot-freshness` la puede
@@ -26,7 +26,7 @@
  *   references  una unidad o un tipo con documentos no se borra, con mensaje.
  *   refcount    `storage_object_refcount` cuenta los objetos de `china/`, también los de una fila
  *               borrada suave y los compartidos.
- *   catalog     el catálogo propio de tipos de documento (§2.6): las seis RPC, la RLS directa, el
+ *   catalog     el catálogo propio de tipos de documento: las seis RPC, la RLS directa, el
  *               borrado seguro y la auditoría.
  *   keys        las claves `china.document.write` y `china.catalog.write`: quién las tiene.
  *

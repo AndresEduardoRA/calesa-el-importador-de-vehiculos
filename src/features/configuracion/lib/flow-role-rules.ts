@@ -3,7 +3,7 @@ import type { FlowStateVM } from './flow-model'
 
 /**
  * La regla de roles de una entrada a una fase, tal como la lee
- * `change_vehicle_state()` (A7, docs/repuestos-y-flujos.md §4.2) — **la
+ * `change_vehicle_state()` (A7) — **la
  * pantalla no la reimplementa, la muestra**: esto es el espejo de lectura de
  * `passesRoleGate()` (`vehiculos/lib/state-targets.ts`), expresado sin sujeto
  * para poder describir la regla en vez de evaluarla.
@@ -29,7 +29,7 @@ export interface FlowRoleOption {
   name: string
   isSystem: boolean
   /**
-   * Dominancia (§4.5 del diseño RBAC): `permisos(rol) ⊆ permisos(yo)`, con los
+   * Dominancia: `permisos(rol) ⊆ permisos(yo)`, con los
    * permisos REALES. Es lo que exigen las dos RPC para dar o quitar el rol; la
    * base la aplica igual si esto miente.
    */
@@ -46,7 +46,7 @@ export interface FlowRoleGrants {
   /** `transition_id` → ids de rol concedidos en la transición. */
   byTransition: Record<string, string[]>
   /**
-   * Sólo en repuestos (§4.3): una entrada por persona activa que TIENE la clave
+   * Sólo en repuestos: una entrada por persona activa que TIENE la clave
    * `parts.item.advance`, con los ids de todos sus roles. Es lo que permite
    * decir «nadie puede mover hasta acá» cuando una fase queda restringida a
    * roles que ninguna de esas personas tiene. Ausente en vehículos, donde dueño

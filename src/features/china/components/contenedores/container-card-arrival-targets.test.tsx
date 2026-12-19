@@ -32,7 +32,7 @@ vi.mock('sonner', () => ({ toast }))
 import { ContainerCard } from './container-card'
 
 /**
- * «Marcar llegó» (docs/auditoria-coherencia.md, §1.b): «Pasan a la fase *» ya no ofrece TODAS las
+ * «Marcar llegó»: «Pasan a la fase *» ya no ofrece TODAS las
  * fases activas sino sólo a las que el grafo (`china_unit_state_transitions`) deja ir desde las fases
  * de las unidades que se están marcando como llegadas —la unión—, y se recalcula al marcar y
  * desmarcar. El filtro es del grafo: los roles y los requisitos los sigue decidiendo la RPC, unidad

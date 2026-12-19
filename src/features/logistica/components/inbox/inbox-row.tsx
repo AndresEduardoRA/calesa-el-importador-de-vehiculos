@@ -99,7 +99,7 @@ export function InboxRow({
               onAdvance={onAdvance}
             />
           ) : null
-        ) : /* §E.4: el grupo se sigue viendo porque es diagnóstico; el botón
+        ) : /* El grupo se sigue viendo porque es diagnóstico; el botón
              que escribiría, no. */
         action.kind === 'upload' && !canWriteDocuments ? null : (
           <Link

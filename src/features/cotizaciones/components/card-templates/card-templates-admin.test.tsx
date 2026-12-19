@@ -16,11 +16,10 @@ import type { CardTemplateSource } from '@/features/cotizaciones/lib/card-templa
 import { CardTemplatesAdmin } from './card-templates-admin'
 
 // ─────────────────────────────────────────────────────────────────────────
-// `card-templates-admin.test.tsx` (docs/rediseno/plantillas-tarjeta-plan.md,
-// commit 6 de §14, §14.a): el editor completo, montado de verdad — no hay
+// `card-templates-admin.test.tsx`: el editor completo, montado de verdad — no hay
 // otro test de componente en `card-templates/`, así que este es el único
 // lugar donde "el único camino a una mutación es el reducer del hook" se
-// verifica de punta a punta, recorrido por tipo de nodo (§4.b).
+// verifica de punta a punta, recorrido por tipo de nodo.
 //
 // jsdom no calcula layout real: `offsetLeft/Top/Width/Height` dan siempre 0.
 // La selección no depende de eso — `matchLayoutToTable` (layout.ts) aparea
@@ -52,16 +51,14 @@ class ResizeObserverStub {
 ;(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
   ResizeObserverStub
 
-// jsdom no implementa `scrollIntoView` ni `scrollTo` en Element (§10 caso
-// 2(d)/caso 6: la selección se trae a la vista sola en cada cambio, y
+// jsdom no implementa `scrollIntoView` ni `scrollTo` en Element (la selección se trae a la vista sola en cada cambio, y
 // entrar/salir de "ver una versión" repone el scroll acumulado).
 Element.prototype.scrollIntoView =
   Element.prototype.scrollIntoView ?? (() => {})
 Element.prototype.scrollTo = Element.prototype.scrollTo ?? (() => {})
 
 // Escritorio por defecto (1280 px): la mayoría de estos tests ejercitan la
-// regla/gutter/doble-clic, que sólo se montan con `isDesktop` (§8, commit 12
-// de §14). Los tests de teléfono de ESTE commit lo bajan a mano antes de
+// regla/gutter/doble-clic, que sólo se montan con `isDesktop`. Los tests de teléfono de ESTE commit lo bajan a mano antes de
 // montar — `matchMedia` no dispara re-render solo, así que cambiarlo después
 // de montado no sirve (no hay verdadero `resize` en jsdom).
 let mockViewportWidth = 1280
@@ -250,7 +247,7 @@ function baseProps() {
  *  evita que la regla del lienzo (`ColumnRuler`, siempre visible, con el
  *  mismo texto de columna) ambigüe una búsqueda por texto. */
 /** El inspector es la región `aria-live="polite"` — pero no la única:
- *  `[data-drag-announcer]` (§4.f, commit 9 de §14) también lo es, y vive
+ *  `[data-drag-announcer]` también lo es, y vive
  *  ANTES en el DOM (columna izquierda), así que un `querySelector` a
  *  secas la encontraría primero. */
 function inspectorOf(container: HTMLElement): HTMLElement {
@@ -265,7 +262,7 @@ function inspectorOf(container: HTMLElement): HTMLElement {
 
 /** La mayoría de los títulos de sección son `<p>` (`Section`,
  *  content-section.tsx); "Avanzado" es un `<span>` porque además es el
- *  disclosure que lo colapsa (`advanced-section.tsx`, commit 7 de §14) —
+ *  disclosure que lo colapsa (`advanced-section.tsx`) —
  *  de ahí el `p, span`. */
 function hasSection(scope: HTMLElement, title: string): boolean {
   return [...scope.querySelectorAll('p, span')].some(
@@ -442,7 +439,7 @@ describe('CardTemplatesAdmin', () => {
     act(() => clickButtonWithText(container, 'China'))
     act(() => clickButtonWithText(container, 'USA'))
 
-    // La memoria es por origen (§4.g): tanto la definición como la
+    // La memoria es por origen: tanto la definición como la
     // selección de USA siguen exactamente donde se dejaron, sin volver a
     // seleccionar la columna a mano.
     expect(labelInput().value).toBe('Concepto USA')
@@ -468,8 +465,8 @@ describe('CardTemplatesAdmin', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────
-// Escribir en el lugar, menú contextual y atajos (docs/rediseno/
-// plantillas-tarjeta-plan.md, commit 8 de §14). La celda de encabezado
+// Escribir en el lugar, menú contextual y atajos
+// (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»). La celda de encabezado
 // "GRUA" (`fixed-cell:header/titulo/0`) es de texto plano: `labelOf` de una
 // `fixed-cell` es el texto de su propio contenido, así que el `<h3>` del
 // inspector confirma el valor sin tener que inspeccionar el historial a
@@ -632,7 +629,7 @@ describe('CardTemplatesAdmin — escribir en el lugar (commit 8)', () => {
     expect(inspectorOf(container).querySelector('h3')?.textContent).toContain(
       'GRUA',
     )
-    // Ni un paso quedó en el historial (§5: "sin dejar rastro").
+    // Ni un paso quedó en el historial ("sin dejar rastro").
     expect(undoButton(container).disabled).toBe(true)
   })
 
@@ -653,8 +650,7 @@ describe('CardTemplatesAdmin — escribir en el lugar (commit 8)', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────
-// Teléfono a 390 px (docs/rediseno/plantillas-tarjeta-plan.md §8, commit 12
-// de §14): `setMockViewportWidth(390)` baja `isDesktop` a `false` ANTES de
+// Teléfono a 390 px: `setMockViewportWidth(390)` baja `isDesktop` a `false` ANTES de
 // montar — el layout no reacciona solo a un resize en jsdom, así que cada
 // `it` que necesita mobile arranca así y el `afterEach` global lo repone.
 // La regla y el gutter viven DENTRO del lienzo compacto (`CardCanvas

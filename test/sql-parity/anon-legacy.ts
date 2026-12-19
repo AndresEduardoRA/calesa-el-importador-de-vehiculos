@@ -139,7 +139,7 @@ export const LEGACY_ANON_GRANTS: readonly LegacyAnonGrant[] = [
  * `RESTRICTIVE_PUBLIC_EXCEPTIONS`): no conceden nada, restan filas a todos los
  * roles, anon incluido. Las de `storage.objects` son la lectura de los buckets
  * públicos (avatars, catalog, office, web-articles): material que tiene que
- * llegar sin sesión (CLAUDE.md, «Imágenes subidas por el usuario»).
+ * llegar sin sesión (.claude/rules/imagenes.md, «Imágenes subidas por el usuario»).
  */
 export const LEGACY_PUBLIC_POLICIES: readonly string[] = [
   'public.catalog_vehicles: catalog_vehicles: fuera de la papelera',

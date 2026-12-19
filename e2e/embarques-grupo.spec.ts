@@ -13,7 +13,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo del paso de Embarques (`docs/auditoria-coherencia.md`, H4–H7): `/logistica/embarques`
+ * Verificación en vivo del paso de Embarques (H4–H7): `/logistica/embarques`
  * dejó de ser la entidad `shipments` y es una vista sobre `vehicle_transport`, agrupada por la referencia de
  * embarque. Lo que la base rechaza por la API (escribir las tablas congeladas, editar el embarque saltándose
  * H2 o H9) lo mide `pnpm verify:leaks` (F39); acá, lo que hace la persona en la página del embarque:

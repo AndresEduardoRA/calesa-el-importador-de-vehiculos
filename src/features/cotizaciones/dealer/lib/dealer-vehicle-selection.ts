@@ -47,7 +47,7 @@ export interface DealerVehicleSelection {
 }
 
 /**
- * Qué pasa con lo escrito a mano al elegir una ficha (docs/catalogo-dealer.md §4.2).
+ * Qué pasa con lo escrito a mano al elegir una ficha.
  * Pura: la regla vive acá y se prueba sin React.
  *
  * - **Vínculo y título**: los de la ficha, siempre. Pisan lo escrito.
@@ -130,7 +130,7 @@ export function dealerPriceConditionChange(
 /**
  * Soltar la ficha: el vínculo y, con él, la condición (decidido el 2026-11-06: dice
  * qué precio de la ficha se usó, y sin ficha no hay cuál). Título, precio y tipo se
- * quedan (§4.3).
+ * quedan.
  */
 export function dealerVehicleUnlink(): DealerVehicleSelection {
   return {

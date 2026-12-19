@@ -142,7 +142,7 @@ function ThresholdField({
   )
 }
 
-/** Dos `<input type="number">` + checkboxes de formato apilados (390px, §7). */
+/** Dos `<input type="number">` + checkboxes de formato apilados (390px). */
 function ShapeFields({
   draft,
   noun,
@@ -241,7 +241,7 @@ function ShapeFields({
 
 /**
  * Lo que explica una espera según quién espera, en una frase. Es el contrato de
- * docs/flujos-por-origen.md §3.3 y §3.4: un repuesto espera a SU vehículo o a SU unidad (una
+ * `docs/DECISIONES.md` › «Flujos por origen»: un repuesto espera a SU vehículo o a SU unidad (una
  * entidad) y un vehículo o una unidad espera a TODOS sus repuestos en curso (muchas).
  *
  * `otherFlows` son los flujos que se ofrecen. Uno solo es el caso de siempre («su vehículo
@@ -265,7 +265,7 @@ function waitMeaning(
 /**
  * «Qué pide para entrar»: los requisitos de la fase seleccionada — de
  * documento (con formatos y cantidad, A6), de dato (A6, catálogo de
- * `flow-fields.ts`) o una **espera a otro flujo** (E3, §3.2): que el otro flujo
+ * `flow-fields.ts`) o una **espera a otro flujo** (E3): que el otro flujo
  * llegue a una fase.
  *
  * El encuadre es **precondición para entrar**, no checklist de la fase actual,

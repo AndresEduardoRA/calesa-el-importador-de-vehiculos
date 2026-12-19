@@ -92,8 +92,7 @@ export interface QuoteQuickDrawerBodyProps {
   /** Ídem para la cotización seleccionada dentro de la tab "Historial". */
   historyParam?: string | undefined
   /**
-   * Qué ve y qué hace quien mira en cuanto a las unidades China de una venta (docs/flujos-por-origen.md
-   * §2.7). Lo calcula la página servidora (conoce la perspectiva) y baja por props; sin él, el drawer
+   * Qué ve y qué hace quien mira en cuanto a las unidades China de una venta. Lo calcula la página servidora (conoce la perspectiva) y baja por props; sin él, el drawer
    * no muestra el bloque «Unidades China» ni rotula el monto «por unidad × N» — las superficies que
    * no lo pasan se ven exactamente como siempre.
    */
@@ -180,7 +179,7 @@ export function QuoteQuickDrawerBody({
     onToggleFavorite: toggleQuoteFavorite,
   })
 
-  // Las unidades China de una venta China final (docs/flujos-por-origen.md §2.7). Sólo si la
+  // Las unidades China de una venta China final. Sólo si la
   // página pasó `chinaAccess` y fuera del modo presentación (no se edita nada ahí). El hook se
   // llama siempre (reglas de los hooks) y apagado no pide nada.
   const returnTo = useCurrentReturnTo()
@@ -269,7 +268,7 @@ export function QuoteQuickDrawerBody({
 
   // El drawer se abre una sola vez (no se repite N veces por listado, a
   // diferencia de `QuoteCard`), así que resolver acá, al montar, no reproduce
-  // el problema que evita el gate de `QuoteCard` (§10).
+  // el problema que evita el gate de `QuoteCard`.
   const cardDefinition = useResolvedCardTemplate(quote)
 
   const exportOpts = {
@@ -349,7 +348,7 @@ export function QuoteQuickDrawerBody({
               <QuoteChinaUnits
                 quoteId={quote.id}
                 hasLead={quote.lead != null}
-                // Activa y sin unidad de Oficina: lo que la base exige para crear (§2.2).
+                // Activa y sin unidad de Oficina: lo que la base exige para crear.
                 canCreate={localStatus === 'active' && !quote.office_vehicle_id}
                 access={chinaAccess}
                 state={chinaUnits}

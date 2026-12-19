@@ -35,7 +35,7 @@ perfil/
 └── components/
     ├── profile-form.tsx          # ProfilePersonalForm + ProfileSocialForm
     ├── profile-header.tsx        # ProfileHeader: avatar (solo lectura) + roles + bio + handle + medidor
-    ├── handle-chip.tsx           # HandleChip: copiar handle + "Ver perfil público"
+    ├── handle-chip.tsx           # HandleChip: copiar `/u/{handle}`
     ├── profile-completeness-meter.tsx
     ├── perfil-screen.tsx         # PerfilScreen: dueño de la barra de guardado unificada
     ├── account-card.tsx          # AccountCard: correo/estado/miembro desde/ID
@@ -49,8 +49,8 @@ perfil/
 
 `src/app/(dashboard)/perfil/page.tsx` (Server Component delgado):
 `requireProfile()` + `getRoleContext()` (roles asignados, ordenados) +
-`getMyTags()`. Pasa `profile`/`roles`/`siteUrl` a `ProfileHeader`, y
-`profile`/`updateProfile`/`updateSocial` a `PerfilScreen` (grid de dos
+`getMyTags()`. Pasa `profile`/`roles` a `ProfileHeader`, y
+`profile`/`siteUrl`/`updateProfile`/`updateSocial` a `PerfilScreen` (grid de dos
 columnas: Datos personales + Redes a la izquierda, Cuenta + Contraseña + Sesión
 a la derecha, con la barra de guardado sticky al fondo). `MyTagsManager` y
 `ClearVisited` (`variant="section"`) van al pie, fuera del grid.
@@ -157,7 +157,7 @@ Cobertura: `actions/password-actions.test.ts`, `lib/password.test.ts` y `e2e/aut
   (`useFormAction`, `SaveStatusLine`) — un solo archivo porque son dos
   formularios chicos y relacionados. Sube al bucket `avatars` (`webp/jpeg/png`,
   ver la tabla completa de buckets en
-  [`catalogo/README.md`](../catalogo/README.md#storage-los-8-buckets-del-repo-auditoría-2026-09-17));
+  [`catalogo/README.md`](../catalogo/README.md#storage-los-9-buckets-del-repo));
   el `catch` de `onPick` alrededor de `resizeToWebp` muestra el `.message` del
   error si es un HEIC ilegible por el navegador, no un genérico — antes lo
   reemplazaba siempre (auditoría 2026-09-17).

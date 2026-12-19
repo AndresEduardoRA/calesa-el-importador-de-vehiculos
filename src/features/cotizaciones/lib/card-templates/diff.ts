@@ -9,7 +9,7 @@
  * Sirve para las notas de borrador/versión vieja (¿hay algo sin publicar?) y
  * para "cuántos cambios se pierden" al descartar un borrador — no para
  * mostrar cada cambio en detalle en el modal de publicar, donde lo que
- * importa es la tarjeta renderizada (§11).
+ * importa es la tarjeta renderizada.
  */
 
 const MAX_ENTRIES = 500

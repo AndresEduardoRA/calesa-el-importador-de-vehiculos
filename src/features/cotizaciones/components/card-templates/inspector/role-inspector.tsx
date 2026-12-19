@@ -41,11 +41,10 @@ function wrapKey(style: CellStyle): 'unset' | 'true' | 'false' {
   return style.wrap === undefined ? 'unset' : style.wrap ? 'true' : 'false'
 }
 
-/** §4.c, fila `role`: fondo, texto, tamaño, peso, alineación y ajuste de
+/** Rol: fondo, texto, tamaño, peso, alineación y ajuste de
  *  línea. Las cinco primeras ya las editaba `palette-panel.tsx`; el ajuste
- *  de línea es capacidad NUEVA (decisión de §12.8, caso 5 de §10) — llega
- *  en el commit 13, la salida de "ajustar línea en su rol" desde una celda
- *  que desborda. "Clic recorre" (§4.c): cada clic selecciona la siguiente
+ *  de línea es además la salida de "ajustar línea en su rol" desde una celda
+ *  que desborda. "Clic recorre": cada clic selecciona la siguiente
  *  celda que lo usa. Sin `edit`: sólo lectura, como antes. */
 export function RoleInspector({
   definition,

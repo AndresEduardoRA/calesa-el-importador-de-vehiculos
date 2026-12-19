@@ -6,7 +6,7 @@ import {
 } from './vehicle-arrival'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.5): `part_projects_vehicle_status` devuelve el `flow` del vínculo
+ * C6: `part_projects_vehicle_status` devuelve el `flow` del vínculo
  * del proyecto. Hermano de `vehicle-arrival.test.ts`, que no se toca: una fila sin `flow` (una
  * fuente vieja, o un proyecto sin vínculo) da el mismo objeto de siempre.
  */

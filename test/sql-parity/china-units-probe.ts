@@ -1,6 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de las unidades China (C2 de docs/flujos-por-origen.md §2.1–§2.5,
- * §3.2–§3.4, §6.3, §12). Hermana de `part-item-state-probe.ts` (B3b) y de
+ * Sonda de COMPORTAMIENTO de las unidades China (C2 de `docs/DECISIONES.md` › «Flujos por origen»). Hermana de `part-item-state-probe.ts` (B3b) y de
  * `china-flow-config-probe.ts` (C1): corre dentro de un `BEGIN … ROLLBACK` desde
  * `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes, nombres y conteos
  * (fixtures de nombre fijo, nunca uuids ni marcas de tiempo), así que `snapshot-freshness`

@@ -25,7 +25,7 @@ vi.mock('../pedidos/new-project-modal', () => ({
 import { UnitPartsCard } from './unit-parts-card'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.1, §12): la tarjeta «Repuestos» de la ficha de una unidad China.
+ * C6: la tarjeta «Repuestos» de la ficha de una unidad China.
  * Gemela de la de un vehículo: sin proyecto ofrece crearlo (con la unidad ya elegida); con proyecto,
  * su estado derivado y la llegada de la unidad.
  */

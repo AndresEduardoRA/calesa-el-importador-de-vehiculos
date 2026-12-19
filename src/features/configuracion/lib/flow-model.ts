@@ -24,10 +24,9 @@ import type { FlowRoleGrants } from './flow-role-rules'
 import type { OutOfRuleByPhase } from '@/lib/phase-out-of-rule'
 
 /**
- * Los tres flujos que gobierna `/configuracion/flujos` (docs/flujos-por-origen.md
- * §1.3): **USA** (el de vehículos de siempre), **China** (C1) y **Repuestos** (B2). Un motor, una pantalla,
+ * Los tres flujos que gobierna `/configuracion/flujos`: **USA** (el de vehículos de siempre), **China** (C1) y **Repuestos** (B2). Un motor, una pantalla,
  * un catálogo de fases por flujo. Se llamaba `'vehicles'` y no decía cuál de los
- * dos flujos de vehículos era: es el argumento de RyF §1.2 contra un nombre que
+ * dos flujos de vehículos era, y un nombre así
  * mentiría para siempre. Son también las claves de `flow_settings.flow_key`.
  */
 export type FlowKind = 'usa' | 'china' | 'parts'
@@ -70,7 +69,7 @@ export function flowPhaseHref(kind: FlowKind, stateId: string): string {
 }
 
 /**
- * El **cableado** de cada flujo (§4.4): lo que el código sabe hacer y no cambia
+ * El **cableado** de cada flujo: lo que el código sabe hacer y no cambia
  * desde la pantalla. **Es la única fuente**: ni el inspector ni la pantalla
  * comparan `kind === 'parts'` para decidir si muestran algo; preguntan acá. Lo
  * que el dueño enciende y apaga —las cuatro reglas— es dato (`flow_settings`) y
@@ -78,7 +77,7 @@ export function flowPhaseHref(kind: FlowKind, stateId: string): string {
  */
 export interface FlowStructure {
   /**
-   * «Cuenta como llegada para repuestos» (§8, B5; §3.5): existe en los flujos de
+   * «Cuenta como llegada para repuestos» (B5): existe en los flujos de
    * **vehículos** —USA y, desde C6, China— y se elige en el bloque «Conexiones». Repuestos
    * no la tiene: es el flujo que la mira.
    */
@@ -86,7 +85,7 @@ export interface FlowStructure {
   /**
    * Quién puede mover hasta una fase. `'vehicle'`: el enum con su exención de
    * dueño/admin, roles adicionales y lista por transición (A7). `'phase'`:
-   * sólo roles, sólo por fase, sin exención (§4.3; también China, §6.3).
+   * sólo roles, sólo por fase, sin exención (también China).
    */
   roleRule: 'vehicle' | 'phase'
   /** Los datos evaluables que ofrece «Qué pide para entrar». Vacío = sólo documentos. */
@@ -143,7 +142,7 @@ export const FLOW_STRUCTURE: Record<FlowKind, FlowStructure> = {
     customsDeclaration: true,
   },
   // China (C1): sus fases se arman desde la pantalla como las de repuestos. Sus datos
-  // evaluables llegaron con C2, sus documentos —con catálogo propio, decisión #6— con C5, y su
+  // evaluables llegaron con C2, sus documentos —con catálogo propio— con C5, y su
   // fase de llegada (`china_unit_states.counts_as_parts_arrival`) con C6.
   china: {
     arrivalMarker: true,
@@ -238,7 +237,7 @@ export interface FlowRequirement {
   id: string
   kind: VehicleStateRequirementKind
   /**
-   * Una espera (`kind = 'wait'`, E3 de docs/flujos-por-origen.md §3.2): la fase del
+   * Una espera (`kind = 'wait'`, E3 de `docs/DECISIONES.md` › «Flujos por origen»): la fase del
    * OTRO flujo a la que ésta espera. `null` en los de documento y de dato. Una espera
    * no trae `documentTypeId`, `fieldKey`, cantidad ni formato.
    */
@@ -311,13 +310,13 @@ export interface FlowStateVM {
   blockingCount: number
   /**
    * Las esperas de fases del OTRO flujo que nombran ésta (E3): son las que impiden
-   * borrarla (la FK `wait_*` es `RESTRICT`, §3.2). Sólo esperas de fase —«Llegó el
+   * borrarla (la FK `wait_*` es `RESTRICT`). Sólo esperas de fase —«Llegó el
    * vehículo» no es una FK—.
    */
   awaitedBy: FlowWaitLink[]
   /**
    * `allowedRoles` es la lista propia de la transición (`null` = usa la regla
-   * de la fase destino) — A7 de docs/repuestos-y-flujos.md §4.2.
+   * de la fase destino) — A7 de `docs/DECISIONES.md` › «Repuestos».
    */
   incoming: {
     transitionId: string
@@ -403,11 +402,11 @@ export interface FlowWaitLink {
   waitSortOrder: number | null
   waitRetired: boolean
   isBlocking: boolean
-  /** Es `project.vehicle_arrived`: la espera a la fase de llegada del flujo del vehículo (§3.5). */
+  /** Es `project.vehicle_arrived`: la espera a la fase de llegada del flujo del vehículo. */
   viaArrival: boolean
 }
 
-/** El bloque «Conexiones» (§3.7): las esperas en los dos sentidos y la fase de llegada. */
+/** El bloque «Conexiones»: las esperas en los dos sentidos y la fase de llegada. */
 export interface FlowConnections {
   otherKind: FlowKind
   /**
@@ -475,7 +474,7 @@ export interface BuildFlowModelInput {
   durations: { stateId: string; avgDays: number | null }[]
   staleDefaultDays: number
   /**
-   * El otro flujo (E3, §3.7): sus fases, para nombrar lo que una espera espera, y las
+   * El otro flujo (E3): sus fases, para nombrar lo que una espera espera, y las
    * esperas suyas que nombran las de éste. Sin esto no hay conexiones: las esperas se
    * muestran con el nombre de la fase que se pueda resolver y nada más.
    */
@@ -606,7 +605,7 @@ function waitTargetOf(
  * cadena es `is_active ∧ ¬is_final`; las salidas son `is_active ∧ is_final`; y
  * los jubilados son `¬is_active`, que se muestran a propósito —siguen siendo
  * estado actual de vehículos históricos y la pantalla es el único lugar donde
- * se los puede ver (§E.1)—. El prototipo dibuja 13 fases y omite la cola
+ * se los puede ver—. El prototipo dibuja 13 fases y omite la cola
  * comercial; gana el código, que opera sobre los 24 estados reales.
  */
 export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
@@ -675,7 +674,7 @@ export function buildFlowModel(input: BuildFlowModelInput): FlowModel {
 
   const vms: FlowStateVM[] = states.map((state) => {
     // Un requisito es de documento, de dato o una espera a una fase del otro flujo
-    // (`kind = 'wait'`, §3.2). Una espera cuyo destino no se puede nombrar (la fase
+    // (`kind = 'wait'`). Una espera cuyo destino no se puede nombrar (la fase
     // esperada no está en `connections.otherStates`) se muestra con su id: ocultarla
     // sería decir «esta fase no pide nada» cuando la base sí la frena.
     const reqs = requirements
@@ -828,10 +827,10 @@ export function flowsLabel(flows: readonly FlowKind[]): string {
 }
 
 /**
- * Las conexiones de un flujo (§3.7), **puras**, sobre los mismos `vms` que pinta la
+ * Las conexiones de un flujo, **puras**, sobre los mismos `vms` que pinta la
  * pantalla: las esperas de sus fases hacia el otro flujo, las del otro flujo hacia las
  * suyas, y su fase de llegada. «Llegó el vehículo» (`project.vehicle_arrived`, un dato
- * y no una espera de fase, §3.5) entra a las dos listas como una espera más, con
+ * y no una espera de fase) entra a las dos listas como una espera más, con
  * `viaArrival`: apunta a la fase de llegada de **cada** flujo de vehículos que el otro
  * extremo trae —Repuestos mira a USA y a China, así que son dos enlaces, cada uno con la
  * fase de llegada marcada de su flujo o sin ella— y, desde el lado de un flujo de vehículos,
@@ -951,7 +950,7 @@ export interface CrossedWaits {
 }
 
 /**
- * **Esperas cruzadas** (§3.7): la base no impide armarlas, como no impide una fase sin
+ * **Esperas cruzadas**: la base no impide armarlas, como no impide una fase sin
  * salida. Una fase de vehículo A espera —bloqueando— a que los repuestos lleguen a P, y
  * P espera —bloqueando— a que ese vehículo llegue a B. Si B es A o viene después, el
  * vehículo no puede llegar a B sin pasar por A, y no puede entrar a A hasta que los
@@ -999,7 +998,7 @@ export function findCrossedWaits(connections: FlowConnections): CrossedWaits[] {
  * la regla que el propio prototipo deja escrita en su código: «un número que
  * contradice la fila de abajo es peor que no mostrarlo».
  *
- * Tono según `CLAUDE.md`: rojo = alerta, azul = informativo, verde = cerrado
+ * Tono según `.claude/rules/ui.md`: rojo = alerta, azul = informativo, verde = cerrado
  * bien. No hay ámbar porque no hay clase de badge ámbar en el tema, y el hue
  * suelto como texto no llega a 4.5:1 en oscuro.
  *
@@ -1217,7 +1216,7 @@ function buildContainerChecks(
 }
 
 /**
- * Los dos avisos de las esperas (§3.7). Nacen sólo cuando hay algo que decir —no hay un
+ * Los dos avisos de las esperas. Nacen sólo cuando hay algo que decir —no hay un
  * «todo bien» verde—, así que sin esperas la franja es la de siempre.
  */
 function buildWaitChecks(connections: FlowConnections): FlowCheck[] {

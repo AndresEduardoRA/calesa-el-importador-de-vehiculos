@@ -11,9 +11,9 @@ import {
 import { waitForItemDrawer } from './fixtures/drawer'
 
 /**
- * Verificación en vivo de H10 (`docs/auditoria-coherencia.md`): una espera que se apaga desde el otro
+ * Verificación en vivo de H10: una espera que se apaga desde el otro
  * flujo. Cerrar el proyecto de repuestos de un vehículo o de una unidad en curso, o pasar a stock el
- * repuesto que le faltaba, destraba una espera (diseño: `docs/flujos-por-origen.md` §3.3 y §3.4). Lo que se
+ * repuesto que le faltaba, destraba una espera. Lo que se
  * prueba acá es lo que la persona ve, por la UI y con las RPC reales:
  *
  *  1. Repuestos pide confirmar ANTES de actuar, y dice a quién destraba y qué esperaba («0 de 2»); cancelar no

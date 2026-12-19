@@ -4,8 +4,7 @@ import { describe, it } from 'vitest'
 import { buildCardTemplateFixtures } from './card-template-fixtures'
 
 /**
- * El generador de `card-template-golden.json` (docs/plantillas-cotizacion.md
- * §7.3), detrás de `pnpm gen:card-template-golden`.
+ * El generador de `card-template-golden.json`, detrás de `pnpm gen:card-template-golden`.
  *
  * Vive como test en vez de como script de `scripts/` (el patrón de
  * `gen-sql-snapshot.ts`) por una razón mecánica: generar el golden necesita

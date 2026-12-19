@@ -1,6 +1,5 @@
 /**
- * Huella canónica de un borrador (docs/rediseno/plantillas-tarjeta-plan.md,
- * decisión 4, §7.c): sha256 sobre la definición serializada con las claves
+ * Huella canónica de un borrador: sha256 sobre la definición serializada con las claves
  * ordenadas — no depende del orden en que `jsonb` las devuelva. El cliente la
  * calcula sobre el borrador que bajó del servidor; la action, sobre el que lee
  * al guardar; si difieren, otra pestaña lo cambió entremedio.

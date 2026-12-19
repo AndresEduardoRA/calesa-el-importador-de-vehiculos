@@ -17,11 +17,10 @@ interface PortsSearchFieldProps {
 }
 
 /**
- * Un solo campo, tres comportamientos (§5 del plan): coordenadas pegadas →
+ * Un solo campo, tres comportamientos: coordenadas pegadas →
  * puerto conocido → lugar conocido → texto libre, en ese orden — lo resuelve
  * `resolveSearch`, acá sólo vive el debounce y el input. El resultado del
- * reconocimiento se dice en texto chico al lado, nunca en un toast
- * (especificación §2.b).
+ * reconocimiento se dice en texto chico al lado, nunca en un toast.
  */
 export function PortsSearchField({
   ports,

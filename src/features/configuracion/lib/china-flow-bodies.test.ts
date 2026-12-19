@@ -6,7 +6,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * C1 (docs/flujos-por-origen.md §6.6, §9, §10.3): cuatro funciones que ya existen se
+ * C1: cuatro funciones que ya existen se
  * redefinen **desde su cuerpo vigente en `main`** y reciben **sólo inserciones** (o, en los
  * guardianes, un único literal). Dos de ellas ya corren en producción (`rbac_delete_role` y
  * los dos guardianes) y `delete_part_state` es de la tanda de repuestos sin desplegar; con las

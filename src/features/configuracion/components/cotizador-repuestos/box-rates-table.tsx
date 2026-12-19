@@ -23,7 +23,7 @@ const TH =
   'px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-(--color-ink-soft)'
 
 /**
- * El monto de la caja de cada tipo de pieza (`part_type_box_rates`, §9.1). Una caja
+ * El monto de la caja de cada tipo de pieza (`part_type_box_rates`). Una caja
  * por tipo y moneda. Los tipos se editan en `/repuestos/catalogos`; acá sólo se les
  * pone caja.
  */

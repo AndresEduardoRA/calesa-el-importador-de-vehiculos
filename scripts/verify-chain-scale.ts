@@ -32,12 +32,12 @@
  *   5. Alcance — owner vs. asesor: los conteos del asesor tienen que ser
  *      MENORES y coincidir exactamente con `logistics_vehicles_scoped` bajo su
  *      propio JWT. Ni una fila de más.
- *   6. La asimetría fila↔documento de §E.3 — `logistics_vehicles_scoped` tiene
+ *   6. La asimetría fila↔documento — `logistics_vehicles_scoped` tiene
  *      la rama `created_by = auth.uid()` y `can_access_vehicle_logistics()` no.
  *      Un vehículo en esa diferencia entraría en las filas del asesor y no en
  *      sus documentos, y contaría 0 aprobados sin decirlo. Hoy da 0; el assert
  *      lo fija ahí para que no crezca en silencio.
- *   7. `getAdminOperations` (Deuda abierta §2.1) — el mismo control/RPC de los
+ *   7. `getAdminOperations` — el mismo control/RPC de los
  *      checks 1-2, aplicado a SU propio path. Antes de 20260908130000 hacía
  *      CINCO `.in('vehicle_id', <200 uuids>)`; el más ancho de los cinco (el
  *      `select` con la relación anidada más larga) se mide, se confirma que
@@ -294,7 +294,7 @@ async function main() {
     )
     // Dónde está el límite EXACTO, medido y no citado. El repo tiene tres
     // números para esto —207, 208 y 218— y ninguno explica al otro; la
-    // aritmética de §E.5 ya sospechaba por qué: **el techo no se cuenta en
+    // aritmética ya hacía sospechar por qué: **el techo no se cuenta en
     // uuids sino en BYTES de la línea de request**, así que el uuid en el que
     // cae depende del largo del path, de los demás params y de si el cliente
     // percent-encodea los paréntesis y las comas. Fijar «209» en un assert
@@ -474,7 +474,7 @@ async function main() {
       `RPC=${advisorTotal} logistics_vehicles_scoped=${advisorInChain} (total accesible: ${advisorScopedCount})`,
     )
 
-    // ── 6. La asimetría fila↔documento de §E.3 ─────────────────────────────
+    // ── 6. La asimetría fila↔documento ─────────────────────────────────────
     console.log('\n6. Asimetría fila↔documento (§E.3):')
     const divergence = Number(
       psql(`
@@ -489,7 +489,7 @@ async function main() {
       `${divergence} (contarían 0 aprobados sin decirlo)`,
     )
 
-    // ── 7. `getAdminOperations` (Deuda abierta §2.1) ────────────────────────
+    // ── 7. `getAdminOperations` ─────────────────────────────────────────────
     console.log('\n7. `getAdminOperations` — su propio camino viejo, medido:')
     // VEHICLE_SCAN_LIMIT en dashboard/queries/admin-operations.ts. No se
     // importa desde ahí (es una const privada del módulo): se repite acá,
@@ -657,7 +657,7 @@ async function main() {
     // renglón por vehículo, no una particularidad de esta. Es mucho más alto
     // (1000) y mucho más visible (una GUC de Postgres, no un buffer de nginx
     // adivinado por bisección) que el ~206 de §7b, así que no hace falta
-    // cerrarlo en esta tanda — se dimensiona igual que §2.2-§2.4.
+    // cerrarlo en esta tanda — sólo se dimensiona.
     console.log(
       '\n7d-bis. Por encima de 1000, PostgREST corta con db-max-rows (techo nuevo, no un bug):',
     )

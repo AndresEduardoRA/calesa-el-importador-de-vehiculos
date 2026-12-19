@@ -1,5 +1,5 @@
 -- =============================================================================
--- papelera-etapa0-medicion.sql — Etapa 0 de docs/papelera-vehiculos.md §11
+-- papelera-etapa0-medicion.sql — Etapa 0 de `docs/DECISIONES.md` › «Vehículos, catálogo y papelera»
 -- =============================================================================
 --
 -- QUÉ ES
@@ -8,13 +8,13 @@
 --   la corre el usuario, a mano, en el SQL editor de producción. El
 --   resultado va a docs/DECISIONES.md ANTES de encarar la Etapa 3b (la que
 --   saca a los hijos de un USA borrado de /finanzas, el dashboard y
---   logística — ver docs/papelera-vehiculos.md §1.5 y §11) y ANTES de la
---   Etapa 6 (adopción del legado en un lote `legacy`, §11).
+--   logística — ver `docs/DECISIONES.md` › «Vehículos, catálogo y papelera») y ANTES de la
+--   Etapa 6 (adopción del legado en un lote `legacy`).
 --
 --   NO ejecutar contra la base local y pegar el resultado acá: el legado que
 --   importa es el de PRODUCCIÓN. La base local, a la fecha de
---   docs/papelera-vehiculos.md, sólo tiene 4 vehículos USA de prueba con
---   `deleted_at` (§0.1) — no representa el volumen ni la composición real.
+--   `docs/DECISIONES.md` › «Vehículos, catálogo y papelera», sólo tiene 4 vehículos USA de prueba con
+--   `deleted_at` — no representa el volumen ni la composición real.
 --
 -- QUÉ MIDE
 --   Por cada vehículo USA (`vehicles`) con `deleted_at IS NOT NULL`: sus
@@ -34,13 +34,13 @@
 --   2026-09-18 (docs/DECISIONES.md): esta medición sólo cubría seis de las
 --   diez que había en ese momento, y las políticas de la etapa 3b abortaron en
 --   producción por las cuatro que faltaban. `vehicle_transport` (A3 de
---   docs/repuestos-y-flujos.md) sumó la décimo primera el 2026-10-01.
+--   `docs/DECISIONES.md` › «Repuestos») sumó la décimo primera el 2026-10-01.
 --
 --   `vinculo_lead_activos` y `oportunidades_activas` son las nueve guardas de
 --   la etapa 6 (`20260918150000_papelera_legado.sql`), no las once de la 3b:
 --   la etapa 6 aborta si encuentra un `vehicle_leads` activo (`delete_vehicle`
 --   viejo lo garantizaba — es una sorpresa real, no un caso esperado del
---   legado) y corta y anota si encuentra una `opportunities` viva (§2.4, igual
+--   legado) y corta y anota si encuentra una `opportunities` viva (igual
 --   que `trash_vehicles`). Segundo hallazgo del mismo incidente: el preflight
 --   de producción del 2026-09-18 encontró una (el Kia Seltos, lote 53809166) —
 --   docs/DECISIONES.md tiene el detalle.
@@ -48,16 +48,16 @@
 -- QUÉ SE DECIDE CON EL RESULTADO
 --   La Etapa 6 va a envolver cada uno de estos vehículos en un lote
 --   `trash_batches` `kind = 'legacy'` y sumarle sus cotizaciones por la
---   regla de ancla (§2.1). Antes de escribir esa migración hace falta saber,
+--   regla de ancla. Antes de escribir esa migración hace falta saber,
 --   con números reales, si ese legado es chico y sin sorpresas (unos pocos
 --   vehículos, sin comprobantes emitidos, sin cotizaciones `final` con
 --   estados raros) o si tiene casos que ameritan una revisión manual antes
 --   de purgarlos a los 30 días de la adopción:
 --     · Cotizaciones `final` con comprobante emitido (`quote_invoices`) son
---       exactamente el caso que §6.4/§7 tratan aparte — si aparecen acá,
+--       exactamente el caso que el envío y la purga tratan aparte — si aparecen acá,
 --       define cuántas y si conviene excluirlas del lote automático.
 --     · Ventas (`sales`) asociadas confirman que el vehículo se vendió: no
---       cambia la política (la venta no viaja a la papelera, §2.3), pero
+--       cambia la política (la venta no viaja a la papelera), pero
 --       dimensiona cuántos de estos "borrados" en realidad se vendieron.
 --     · Fichas de chat confirman cuántas conversaciones van a quedar con una
 --       ficha inerte («vehículo eliminado») una vez que la Etapa 3b/6 corra.

@@ -12,7 +12,7 @@ import type {
 /**
  * Vista previa en vivo: el `QuoteCard` real, con la definición que se está
  * editando, renderizado contra una cotización de referencia real del origen
- * (docs/plantillas-cotizacion.md §11, guardarraíl 2). Sin cotización de
+ * (guardarraíl 2). Sin cotización de
  * referencia, dice qué falta — no revienta (caso no feliz del enunciado).
  */
 export function CardTemplatePreview({

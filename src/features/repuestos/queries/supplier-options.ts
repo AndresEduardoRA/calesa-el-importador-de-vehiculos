@@ -16,8 +16,7 @@ interface NameRow {
 /**
  * Las empresas que se pueden elegir como **proveedor de una compra**: las
  * compartidas de la categoría con propósito `proveedor_repuestos`
- * (`parts_contact_options`: sólo id y nombre, nunca teléfono, email ni notas,
- * §3.4). No depende de las compras que se leen, así que las queries la piden **en
+ * (`parts_contact_options`: sólo id y nombre, nunca teléfono, email ni notas). No depende de las compras que se leen, así que las queries la piden **en
  * paralelo** con ellas.
  */
 export async function readSupplierList(

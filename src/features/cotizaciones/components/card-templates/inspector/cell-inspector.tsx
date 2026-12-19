@@ -32,7 +32,7 @@ import { NodeActions } from './node-actions'
 import { countExplicitStyleUsage, countItemColumnUsage } from './usage-counts'
 
 /** «Escribir por el inspector» tiene que coalescer igual que «escribir en
- *  el lugar» (§5, §4.e commit 8 de §14: "un solo paso por sesión") — ambos
+ *  el lugar» ("un solo paso por sesión") — ambos
  *  caminos mutan con la misma `setCellContentAt`, así que necesitan la
  *  misma `coalesceKey` para producir EXACTAMENTE la misma definición y el
  *  mismo historial. Sólo se aplica a texto: cambiar de tipo de contenido
@@ -47,7 +47,7 @@ function contentEditOptions(address: NodeAddress, content: Content) {
     : { label: 'contenido de la celda' }
 }
 
-/** §10 caso 5: texto largo que desborda su celda — la capa lo mide después
+/** Texto largo que desborda su celda — la capa lo mide después
  *  de dibujar (`CardCanvas`, `scrollWidth > clientWidth`) y acá se ofrecen
  *  las tres salidas: acortar (informativo, no hay botón para eso), ajustar
  *  línea en el rol (con cuántas otras celdas lo comparten, porque tocarlo
@@ -108,10 +108,10 @@ function OverflowNotice({
 }
 
 /**
- * §4.c, fila `item-cell`: contenido segmentado por tipo, color con "auto" y
+ * `item-cell`: contenido segmentado por tipo, color con "auto" y
  * avanzado (rol + cuántas otras lo comparten). "Vaciar" ya muta (content →
  * `blank`); "Escribir" abre el mismo editor en el lugar que el doble clic
- * sobre la tarjeta (§4.e, commit 8 de §14) — sólo si hay texto que escribir.
+ * sobre la tarjeta — sólo si hay texto que escribir.
  * Sin `edit`: sólo lectura, como antes.
  */
 export function ItemCellInspector({
@@ -229,7 +229,7 @@ export function ItemCellInspector({
   )
 }
 
-/** §4.c, filas `fixed-cell`/`group-aside`/`totals-aside`: mismas secciones,
+/** `fixed-cell`/`group-aside`/`totals-aside`: mismas secciones,
  *  con "avanzado" mostrando el span en vez del rol de columna. Sin `edit`:
  *  sólo lectura, como antes. */
 export function PlainCellInspector({
@@ -261,7 +261,7 @@ export function PlainCellInspector({
         : `${cell.span[0]} → ${cell.span[1]}`
   const colSpan = resolveColSpan(definition.columns, cell.span)
   const shared = countExplicitStyleUsage(definition, cell.style)
-  // §10 caso 2(a): el `span` puede nombrar una columna que ya no existe
+  // El `span` puede nombrar una columna que ya no existe
   // (pasa al quitar una columna, `columns.ts:9-12`, que a propósito no
   // arregla spans) — el renderer la degrada a `colSpan: 1` en silencio; acá
   // se dice y se ofrece una salida siempre válida.

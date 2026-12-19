@@ -23,10 +23,10 @@ function describeRule(rule: HideRule): string {
 }
 
 /**
- * "Cuándo se muestra" (§4.c): las reglas tal cual están guardadas, más el
+ * "Cuándo se muestra": las reglas tal cual están guardadas, más el
  * resultado real contra la cotización de referencia — reusa `shouldHideRow`
  * del renderer, nunca reimplementa la evaluación. Sin `onChange` (viendo una
- * versión que no es el borrador, §10 caso 6): sólo lectura.
+ * versión que no es el borrador): sólo lectura.
  */
 export function HideRulesSection({
   rules,

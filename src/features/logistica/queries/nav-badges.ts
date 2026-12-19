@@ -43,7 +43,7 @@ export interface LogisticsNavBadges {
  * embarques hay.
  *
  * Ninguno manda una lista de ids: todos viajan por POST con argumentos de
- * tamaño fijo. Ver §E.5.
+ * tamaño fijo.
  *
  * `cache()` porque el layout de `(logistica)` corre en **cada** página de la
  * sección: sin esto, entrar a `/logistica/cadena` pagaría el agregado dos

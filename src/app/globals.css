@@ -112,7 +112,7 @@
      badges se queda en pine/copper/rust), pero sí necesita texto legible
      donde el rediseño lo usa como acento (link, ícono, chip). --color-amber
      mide 2.21-2.31:1 en claro, muy por debajo de 4.5:1. Ver
-     docs/DECISIONES.md#2026-09-08 para los números completos. */
+     docs/DECISIONES.md, 2026-09-08 para los números completos. */
   --color-amber-ink: #a15d05;
 
   /* Historial de "visitado" en los listados. Púrpura al estilo de un enlace ya
@@ -236,8 +236,8 @@
 
        Los 6 `--map-tint-*` alternan entre divisiones (estados/provincias) sin
        codificar nada — la leyenda del mapa lo dice explícito. Que dos tintes
-       adyacentes casi no se distingan es a propósito (mockup `Puertos.html`,
-       `TINTS`): son separadores sutiles, no una escala. */
+       adyacentes casi no se distingan es a propósito: son separadores sutiles,
+       no una escala. */
     --map-water: #d9e4f1;
     --map-neighbor: #e2e6ed;
     --map-focus: #f5f7fa;
@@ -538,8 +538,8 @@
      subrayado/tachado/código). Promete ESTRUCTURA, no tipografía: no es una
      copia de `.cuerpo-guia` del sitio (`../elimportador-web`), que tiene su
      propia dirección de arte — ver docs/DECISIONES.md, 2026-09-15. Un hue de
-     texto va con su token `-ink` (CLAUDE.md), nunca el hue base. */
-  /* Escala de lectura de `guias-plan.md` §5.f: tamaños explícitos (no
+     texto va con su token `-ink` (.claude/rules/ui.md), nunca el hue base. */
+  /* Escala de lectura de `docs/DECISIONES.md` › «Sitio público y portal»: tamaños explícitos (no
      utilidades `text-*`) porque los valores del mockup —17/26/19px, tracking
      y line-height propios— no caen en la escala tipográfica de Tailwind. */
   .cuerpo-guia {
@@ -600,9 +600,8 @@
   }
 
   /* Borde de la cita en `--color-copper` (hue base), no `--color-line`: es
-     el único cambio de color de `.cuerpo-guia` en el rediseño (mockup
-     `:36`, `:45`) — hue base en un borde decorativo, lo que `CLAUDE.md`
-     permite. */
+     el único cambio de color de `.cuerpo-guia` en el rediseño — hue base en un
+     borde decorativo, lo que `CLAUDE.md` permite. */
   .cuerpo-guia blockquote {
     margin: 1.4em 0;
     padding: 2px 0 2px 16px;
@@ -638,7 +637,7 @@
   /* Superficie editable de `article-body-editor.tsx`: la superficie de
      edición ES la vista previa, no hay una segunda pasada que renderice.
      Sin caja propia (`px-3 py-2` de antes): el lienzo pone su propio aire
-     alrededor (`article-canvas.tsx`), y en la pestaña Sitio (commit 7) esto
+     alrededor (`article-canvas.tsx`), y en la pestaña Sitio esto
      tiene que verse como el cuerpo del sitio, no como un campo de formulario. */
   .article-body-editor-content {
     @apply min-h-80 w-full outline-none;
@@ -656,7 +655,7 @@
      `--theme(… inline)` los copia en build: una sola fuente, cero hexes.
      Nada de `dark:`/`.badge`/`.btn-*`/`.input` adentro (`.dark` matchea
      igual dentro del subárbol) y nada de alias (`--color-card-bg` se
-     resuelve en `<html>` y se hereda ya resuelto) — `guias-plan.md` §4.a. */
+     resuelve en `<html>` y se hereda ya resuelto) — `docs/DECISIONES.md` › «Sitio público y portal». */
   .vista-sitio {
     --color-ink: --theme(--color-ink inline);
     --color-ink-soft: --theme(--color-ink-soft inline);

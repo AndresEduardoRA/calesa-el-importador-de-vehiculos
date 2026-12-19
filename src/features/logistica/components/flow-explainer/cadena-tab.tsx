@@ -70,7 +70,7 @@ export function CadenaTab({
         El stepper de arriba y las barras no son clicables, y el detalle de una fase
         —quién puede moverla hasta ahí, qué documento pide y a qué otro flujo espera—
         sólo abría desde Subasta, Venta y entrega y las jubiladas. Pero las esperas a otro
-        flujo (E3 de docs/flujos-por-origen.md) casi todas están en las fases DE la cadena:
+        flujo (E3 de `docs/DECISIONES.md` › «Flujos por origen») casi todas están en las fases DE la cadena:
         sin esta lista el detalle de la mayoría de las fases no tenía por dónde abrirse.
       */}
       <AccordionSection

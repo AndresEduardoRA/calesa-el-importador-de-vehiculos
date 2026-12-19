@@ -1,6 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de las cotizaciones de repuestos (B10 de
- * docs/repuestos-y-flujos.md §9.2, §12): part_quotes, part_quote_lines,
+ * `docs/DECISIONES.md` › «Repuestos»): part_quotes, part_quote_lines,
  * create_part_quote, accept_part_quote y la clave parts.quote.write. Corre dentro de
  * un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`; al snapshot llegan SQLSTATE,
  * mensajes y conteos (fixtures de nombre fijo, nunca uuids ni marcas de tiempo).

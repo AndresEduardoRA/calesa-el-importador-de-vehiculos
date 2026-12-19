@@ -48,7 +48,7 @@ const ITEM_COLUMNS = [
   'notes',
   'surplus_at',
   'created_at',
-  // El transporte EFECTIVO (T2, §5.4): el contenedor, la salida y la llegada estimada de
+  // El transporte EFECTIVO (T2): el contenedor, la salida y la llegada estimada de
   // un repuesto que viaja con su vehículo son los del vehículo. `!inner`: todo
   // repuesto tiene su fila, y es lo que deja filtrar por esas tres a la vez que por el
   // resto (la relación computada `part_items → part_item_transport`).
@@ -62,7 +62,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>
  * repuestos**. Se pagina por vehículo y no por repuesto para que un bloque nunca
  * quede partido entre dos páginas.
  *
- * Dos consultas, y la segunda acotada a los ids de la primera (CLAUDE.md,
+ * Dos consultas, y la segunda acotada a los ids de la primera (.claude/rules/datos.md,
  * «Acotar una query de seguimiento…»):
  *
  *  1. Los proyectos de la página (`.range()`), con los filtros del proyecto
@@ -389,7 +389,7 @@ function unique(values: (string | null)[]): string[] {
 /**
  * Los nombres que la hoja muestra, cada uno acotado a lo que la página usa.
  * Las empresas salen de `parts_contact_names` (sólo id y nombre, nunca teléfono,
- * email ni notas; es la única forma en que quien trabaja repuestos las lee, §3.4).
+ * email ni notas; es la única forma en que quien trabaja repuestos las lee).
  */
 async function resolveNames(
   supabase: Supabase,

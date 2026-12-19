@@ -14,7 +14,7 @@ argument-hint: '<qué tiene que poder hacer quién>'
    en ninguna y crees que hace falta una feature nueva, **para y pregunta**: es una decisión de arquitectura, no de implementación.
 3. **Permiso y base.** ¿Qué permiso o política protege esto? Si hace falta una migración y la spec no la pide, **para**: en ip una
    migración la aplica la persona a mano en producción (`docs/FLUJO.md` › «Migraciones»).
-4. **Implementar** por capas (`CLAUDE.md` › «Regla de la capa de datos»): `lib/` (reglas puras, con tests) → `queries/`
+4. **Implementar** por capas (`.claude/rules/datos.md` › «Regla de la capa de datos»): `lib/` (reglas puras, con tests) → `queries/`
    (`import 'server-only'`) y `actions/` (`'use server'`, que revalidan) → `components/` y `hooks/` → la página de `src/app`, delgada.
    Ningún componente ni hook consulta Supabase. Filtros en la URL con nuqs. Toda búsqueda con su índice (`.claude/rules/escala.md`).
 5. **Estados de pantalla.** Toda pantalla nueva resuelve cargando, vacío, error, sin permiso, conflicto `PT409` y los propios de la

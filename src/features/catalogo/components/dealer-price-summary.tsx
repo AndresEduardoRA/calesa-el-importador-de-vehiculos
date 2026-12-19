@@ -30,8 +30,7 @@ const SIZES = {
 } as const
 
 /**
- * Los precios sugeridos de una ficha dealer con su única fecha (docs/catalogo-dealer.md,
- * D5): «Nuevo US$ X · Usado US$ Y · al dd/mm/aaaa», sólo el que haya, o «Sin precio
+ * Los precios sugeridos de una ficha dealer con su única fecha (D5): «Nuevo US$ X · Usado US$ Y · al dd/mm/aaaa», sólo el que haya, o «Sin precio
  * sugerido». Presentacional: lo usan la tarjeta y el Resumen de la ficha y el selector
  * del cotizador dealer. Raíz `<span>`: entra dentro de un `<p>`.
  */

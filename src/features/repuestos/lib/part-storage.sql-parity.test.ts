@@ -7,7 +7,7 @@ import type {
 } from '../../../../test/sql-parity/part-storage-probe'
 
 /**
- * B6 de `docs/repuestos-y-flujos.md` (§5.1, §6.4, §12): las políticas de
+ * B6 de `docs/DECISIONES.md` › «Repuestos»: las políticas de
  * `storage.objects` del bucket `vehicle-files` por prefijo. Las de logística están
  * EN PRODUCCIÓN y la gente sube documentos todos los días; B6 las acota a «no
  * `parts/`» y suma las de repuestos. Cada celda sale de la sonda de comportamiento

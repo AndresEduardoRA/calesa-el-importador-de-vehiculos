@@ -20,7 +20,7 @@ import {
 import type { ChinaDocument } from './unit-documents'
 
 /**
- * C5 de `docs/flujos-por-origen.md` (§2.6, §6.3, §7.3, §12): los documentos de la unidad China. Cada
+ * C5 de `docs/DECISIONES.md` › «Flujos por origen»: los documentos de la unidad China. Cada
  * caso del criterio de terminado sale de la sonda de comportamiento
  * (`test/sql-parity/china-documents-probe.ts`: actores reales, RPC reales, dentro de un `BEGIN …
  * ROLLBACK`); lo que una sonda no puede probar —que el bloque de documentos sea el de Repuestos y el

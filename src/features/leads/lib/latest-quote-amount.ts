@@ -1,5 +1,5 @@
 /**
- * El monto de la tarjeta de un lead: el de su cotización más reciente (docs/dealer-pareja.md §6.6).
+ * El monto de la tarjeta de un lead: el de su cotización más reciente.
  *
  * «Más reciente» es por `created_at`, no la suma ni el mayor monto. Una pareja dealer 20/40 nace en un solo INSERT:
  * sus dos filas empatan en `created_at` y, sin desempate, saldría cualquiera de las dos. El desempate es el mismo

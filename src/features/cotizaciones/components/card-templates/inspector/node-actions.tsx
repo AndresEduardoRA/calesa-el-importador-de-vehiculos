@@ -9,8 +9,8 @@ export interface NodeAction {
 }
 
 /**
- * Las acciones de la columna «Acciones» de §4.c, conectadas (docs/rediseno/
- * plantillas-tarjeta-plan.md, commit 6 de §14): cada botón dispara una
+ * Las acciones del nodo seleccionado, conectadas
+ * (`docs/DECISIONES.md` › «Cotizaciones, fórmulas y tarjeta»): cada botón dispara una
  * mutación pura de `lib/card-templates/{edit-ops,columns,groups}.ts` a
  * través del hook del origen — nunca toca la definición directamente.
  */

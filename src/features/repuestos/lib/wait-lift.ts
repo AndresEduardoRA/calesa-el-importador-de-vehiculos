@@ -1,5 +1,5 @@
 /**
- * «Destrabar una espera» (H10, docs/auditoria-coherencia.md): una espera (`kind = 'wait'`) frena a un
+ * «Destrabar una espera» (H10): una espera (`kind = 'wait'`) frena a un
  * vehículo USA o a una unidad China mientras sus repuestos no llegaron a una fase de Repuestos, y deja de
  * aplicar cuando el proyecto del repuesto se cierra o cuando sus repuestos pasan a stock. Eso es diseño y
  * no cambia; lo que esta pantalla hace es DECIRLO y pedir confirmar antes de actuar, con lo que calcula la

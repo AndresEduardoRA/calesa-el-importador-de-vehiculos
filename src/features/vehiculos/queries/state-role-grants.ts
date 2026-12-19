@@ -8,7 +8,7 @@ import {
 
 /**
  * Los roles adicionales concedidos en el flujo de vehículos (las dos tablas
- * puente de A7, docs/repuestos-y-flujos.md §4.2), con la clave del rol, para
+ * puente de A7), con la clave del rol, para
  * `resolveStateTargets`.
  *
  * Se leen enteras, como `vehicle_states`/`vehicle_state_transitions`: son

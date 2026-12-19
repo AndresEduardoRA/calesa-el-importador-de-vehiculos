@@ -24,7 +24,7 @@ type RouteState =
  * con su precio para 20 y para 40 pies.
  *
  * - En la PAREJA (`selection.mode === 'pair'`) un clic en la fila llena las dos
- *   celdas de transporte y guarda el destino (docs/dealer-pareja.md §4).
+ *   celdas de transporte y guarda el destino.
  * - En una dealer SUELTA (`'container'`) un clic aplica el precio del
  *   contenedor de la cotización; cambiar de contenedor después NO repone el
  *   destino: el transporte vuelve a la fórmula, igual que el export híbrido

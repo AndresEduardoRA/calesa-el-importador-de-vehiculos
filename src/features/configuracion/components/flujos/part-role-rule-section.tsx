@@ -17,8 +17,7 @@ import { RoleRuleEditor } from './role-rule-editor'
 
 /**
  * «Quién puede mover un repuesto (o una unidad China) hasta acá» — la regla de roles de los
- * flujos «por fase»: Repuestos (B2b, docs/repuestos-y-flujos.md §4.3) y China (C1,
- * docs/flujos-por-origen.md §6.3). Reusa el editor de A7b, y es **bastante más simple que
+ * flujos «por fase»: Repuestos (B2b) y China (C1). Reusa el editor de A7b, y es **bastante más simple que
  * `RoleRuleSection`** porque la regla lo es:
  *
  *  · Sólo por fase: las transiciones de repuestos no tienen lista propia, así

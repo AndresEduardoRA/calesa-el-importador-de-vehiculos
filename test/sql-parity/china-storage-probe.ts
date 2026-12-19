@@ -1,7 +1,6 @@
 /**
  * Sonda de COMPORTAMIENTO de las políticas de `storage.objects` del bucket
- * `vehicle-files` con los TRES prefijos (C5 de docs/flujos-por-origen.md §2.6, §6.3,
- * §12): logística (todo lo que no es `parts/` ni `china/`), repuestos (`parts/`) y
+ * `vehicle-files` con los TRES prefijos (C5 de `docs/DECISIONES.md` › «Flujos por origen»): logística (todo lo que no es `parts/` ni `china/`), repuestos (`parts/`) y
  * China (`china/`). Corre dentro de un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`,
  * y al snapshot llegan sólo `allow`/`deny` y SQLSTATE de nombres fijos (nunca uuids ni
  * `now()`), así que `snapshot-freshness` la puede regenerar y comparar byte a byte.

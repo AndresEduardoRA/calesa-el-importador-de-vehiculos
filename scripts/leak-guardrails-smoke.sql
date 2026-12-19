@@ -101,7 +101,7 @@ begin
 
   -- Borrado suave de esa nota: hoy solo alcanzable como postgres/DEFINER
   -- (follow_ups tiene la misma trampa de RLS que motiva esta migracion,
-  -- documentada y sin cablear en la UI — ver docs/PLAN.md). Lo que se
+  -- documentada y sin cablear en la UI — ver docs/PENDIENTES.md). Lo que se
   -- prueba acá es que, sin trigger de resync, la siguiente lectura ya
   -- refleja el borrado sola.
   reset role;
@@ -489,8 +489,8 @@ begin
     raise notice 'LEAK|FAIL|BG|una funcion de busqueda es SECURITY DEFINER: %', v_bad;
   end if;
 
-  -- ── 11a. La ACL de los 13 RPC (4 de busqueda + 9 agujeros de
-  -- ESTADO.md) no le da EXECUTE a anon ──
+  -- ── 11a. La ACL de los 13 RPC (4 de busqueda + 9 agujeros sin
+  -- guarda) no le da EXECUTE a anon ──
   -- Hoy anon tampoco obtendria filas de los 4 de busqueda (las policies de
   -- lectura son TO authenticated), pero eso depende de una policy que en
   -- este repo YA fue TO public una vez: el COMMENT de "vehicles: leer todos
@@ -503,8 +503,8 @@ begin
   -- `search_vehicles_global`) son las hermanas que se quedaron sin el suyo
   -- y que este mismo assert veia en rojo hasta 20260914110000.
   --
-  -- Las 9 que se suman (docs/ESTADO.md, "Deuda abierta: anon tiene EXECUTE
-  -- sobre casi todo public") no tienen ese respaldo de RLS: son
+  -- Las 9 que se suman (de cuando anon tenia EXECUTE sobre casi todo
+  -- public) no tienen ese respaldo de RLS: son
   -- SECURITY DEFINER sin guarda, de lectura (`get_vehicle_estimate`,
   -- `my_role_context`, `get_owner_id`) o de escritura sin limite
   -- (`next_invoice_number`, las tres `web_*`, `process_ended_auctions`,
@@ -1438,10 +1438,10 @@ $$;
 reset role;
 
 -- ═══ WEB · el schema web no filtra el margen de la fórmula de precio público ═══
--- docs/precio-publico.md §9.2, Red 2 — la propiedad que el catálogo congelado
+-- `docs/DECISIONES.md` › «Sitio público y portal», Red 2 — la propiedad que el catálogo congelado
 -- de sql-parity (Red 1, test/sql-parity/web-price-leak.sql-parity.test.ts) NO
 -- puede ver: qué alcanza a leer `anon` EN RUNTIME. `pg_get_viewdef()` no pide
--- permisos (§2.1) y `anon` tiene USAGE sobre `web`, así que todo lo que esté
+-- permisos y `anon` tiene USAGE sobre `web`, así que todo lo que esté
 -- escrito en el cuerpo de una vista está publicado, sea o no columna del
 -- SELECT final.
 do $$
@@ -1457,7 +1457,7 @@ begin
   reset role;
 
   -- 1. Ningún coeficiente de fórmula (columnas quote_% de app_settings,
-  -- salvo los dos tipos de cambio que el sello de §5.3 SÍ nombra a
+  -- salvo los dos tipos de cambio que el sello del precio público SÍ nombra a
   -- propósito: son "los dos tipos de cambio que cualquiera conoce", no un
   -- coeficiente) ni el nombre de ninguna columna price_range_slack_% (la
   -- holgura) puede aparecer en el cuerpo de ninguna de las 4 vistas.
@@ -1585,7 +1585,7 @@ $$;
 reset role;
 
 -- ═══ F7 · Las concesiones del flujo de vehículos (A7) no tienen puerta lateral ═══
--- 20261002110000 (docs/repuestos-y-flujos.md §4.2): las dos tablas puente
+-- 20261002110000: las dos tablas puente
 -- deciden QUIÉN mueve vehículos por una fase o una transición. Su única
 -- puerta de escritura son set_vehicle_state_allowed_roles() y
 -- set_vehicle_transition_roles(), que exigen la clave y la regla de
@@ -1641,7 +1641,7 @@ $$;
 reset role;
 
 -- ═══ F8 · Los catálogos de repuestos (B1) no se leen sin la clave, y anon no los toca ═══
--- 20261002130000 (docs/repuestos-y-flujos.md §6.6, §6.7): cinco tablas
+-- 20261002130000: cinco tablas
 -- nuevas y ocho funciones. El riesgo de una tabla nueva es el mismo de F6/F7:
 -- pg_default_acl le suma privilegios (y EXECUTE) a `anon` pese al REVOKE …
 -- FROM PUBLIC. Cuatro cosas:
@@ -1778,7 +1778,7 @@ $$;
 reset role;
 
 -- ═══ F9 · El flujo de repuestos (B2a): sin la clave no se escribe, y anon no toca nada ═══
--- 20261002140000 (docs/repuestos-y-flujos.md §1.1, §5.1, §5.4): cuatro tablas
+-- 20261002140000: cuatro tablas
 -- nuevas, once RPC de configuración y dos helpers. El riesgo de una tabla o una
 -- función nueva es el de F6/F7/F8 (pg_default_acl le suma privilegios y EXECUTE
 -- a `anon` pese al REVOKE … FROM PUBLIC), más uno propio: las concesiones de
@@ -1789,7 +1789,7 @@ reset role;
 --   2. anon no tiene EXECUTE sobre las once RPC ni sobre los dos helpers, y
 --      authenticated no lo tiene sobre los helpers (sólo los llaman las RPC);
 --   3. authenticated no escribe part_state_allowed_roles por fuera de la RPC
---      (sin INSERT/UPDATE/DELETE: saltearía la dominancia de §4.5) ni edita
+--      (sin INSERT/UPDATE/DELETE: saltearía la dominancia de roles) ni edita
 --      part_state_transitions (alta y baja, nada que editar);
 --   4. un asesor SIN flows.parts.write no escribe: ni por la RPC (42501) ni
 --      directo en las tres tablas de configuración (RLS), y sus UPDATE/DELETE
@@ -2058,7 +2058,7 @@ $$;
 reset role;
 
 -- ═══ F11 · Proyectos e ítems de repuestos (B3a): sin la clave no se lee ni se escribe, y anon no toca nada ═══
--- 20261002190000 (docs/repuestos-y-flujos.md §3.4, §5.1, §6.1–§6.3, §6.7): cuatro
+-- 20261002190000: cuatro
 -- tablas nuevas (con el nombre y el celular de clientes), tres funciones nuevas
 -- para el usuario y una guarda. El riesgo de una tabla o una función nueva es el
 -- de F6–F10 (pg_default_acl le suma privilegios y EXECUTE a `anon` pese al
@@ -2266,7 +2266,7 @@ $$;
 reset role;
 
 -- ═══ F12 · Cambio de fase de repuestos (B3b): sólo por las RPC y con la clave, y anon no toca nada ═══
--- 20261002210000 (docs/repuestos-y-flujos.md §2.2, §6.8): dos RPC DEFINER que son la
+-- 20261002210000: dos RPC DEFINER que son la
 -- ÚNICA puerta de part_items.current_state_id y del historial de fases, y un
 -- evaluador interno. El riesgo es el de F6–F11 (pg_default_acl le suma EXECUTE a
 -- `anon` pese al REVOKE … FROM PUBLIC), más uno propio: una función DEFINER que
@@ -2399,7 +2399,7 @@ $$;
 reset role;
 
 -- ═══ F13 · B4a: los conteos por fase no son un oráculo, y el vínculo con un lead respeta su RLS ═══
--- 20261002230000 / 20261002240000 (docs/repuestos-y-flujos.md §12, B4a):
+-- 20261002230000 / 20261002240000 (B4a):
 --   · `part_flow_counts()` es DEFINER y devuelve sólo agregados por fase, para quien
 --     tenga flows.parts.write O parts.project.read. El riesgo es el de siempre
 --     (pg_default_acl le suma EXECUTE a `anon`) más uno propio: dar conteos de
@@ -2527,7 +2527,7 @@ $$;
 reset role;
 
 -- ═══ F14 · B5: la política aditiva de vehicle_transport no abre más de lo que dice ═══
--- 20261002270000 (docs/repuestos-y-flujos.md §8, B5): quien tiene parts.project.read
+-- 20261002270000 (B5): quien tiene parts.project.read
 -- lee la fila de transporte de un vehículo SÓLO si un proyecto de repuestos lo vincula
 -- (la llegada estimada de la tarjeta del proyecto). El riesgo es que esa política sea el
 -- atajo a TODO el transporte (naviera, puertos, contenedor, booking) de la flota.
@@ -2646,7 +2646,7 @@ $$;
 reset role;
 
 -- ═══ F15 · B6: los documentos de un repuesto no se leen sin la clave ni se escriben cruzando prefijos ═══
--- 20261002290000 (docs/repuestos-y-flujos.md §6.4, B6): los archivos de un repuesto viven en
+-- 20261002290000 (B6): los archivos de un repuesto viven en
 -- `vehicle-files` bajo `parts/`. El riesgo es doble: que la lectura de la tabla se abra más allá
 -- de parts.project.read (un DUI es evidencia), y que las políticas por prefijo dejen cruzar una
 -- clave a la zona de la otra (logistics.document.write escribiendo en parts/, o al revés).
@@ -2891,7 +2891,7 @@ $$;
 reset role;
 
 -- ═══ F16 · B7: el admin (sin parts.cost.read) no lee NINGÚN costo de repuestos por la API ═══
--- 20261002300000 (docs/repuestos-y-flujos.md §5.1, §6.5, §6.7, §14 #2): compras y pagos del cliente
+-- 20261002300000: compras y pagos del cliente
 -- viven en dos tablas propias y la clave de lectura (parts.cost.read) se siembra SÓLO en `owner`:
 -- el admin no recibe nada por migración. La regla es que sin la clave ninguna llamada a la API
 -- devuelve un costo — ni por las tablas, ni por una vista, ni por la RPC del margen, ni por un
@@ -3170,7 +3170,7 @@ end;
 $$;
 
 -- ═══ F17 · B8: el stock se escribe sólo por RPC, y mover un repuesto con compras no revela ningún costo ═══
--- 20261002320000 (docs/repuestos-y-flujos.md §6.2, §10.2, decisión #6 de §14): el stock de repuestos
+-- 20261002320000: el stock de repuestos
 -- (surplus_at / surplus_note), sus dos salidas (reasignar o vender suelto) y los contenedores
 -- agregan cuatro funciones para el usuario y dos guardas. El riesgo es el de F11–F16 (una función
 -- nueva con EXECUTE de más) más uno propio: move_part_item_to_project es DEFINER y MUEVE compras
@@ -3302,7 +3302,7 @@ end;
 $$;
 
 -- ═══ F18 · B9: la configuración del cotizador de repuestos no se lee ni se escribe sin su clave, y sólo se agrega ═══
--- 20261002330000 y 20261002350000 (docs/repuestos-y-flujos.md §9.1, §5.1): part_quote_settings,
+-- 20261002330000 y 20261002350000: part_quote_settings,
 -- part_logistics_brackets, part_type_box_rates y part_box_sizes se leen y se escriben con
 -- parts.quote_config.write (la lectura la abre además parts.quote.write, F19). El factor de los importados es el
 -- margen del negocio: no es para todo el que lee repuestos. Cinco cosas:
@@ -3463,7 +3463,7 @@ $$;
 reset role;
 
 -- ═══ F19 · B10: las cotizaciones de repuestos llevan costos y se abren sólo con su clave; la foto no se escribe ═══
--- 20261002360000 (docs/repuestos-y-flujos.md §5.1, §6.7, §9.2): part_quotes y part_quote_lines llevan el costo,
+-- 20261002360000: part_quotes y part_quote_lines llevan el costo,
 -- la logística y la caja de cada línea. Se LEEN con parts.quote.write O parts.cost.read (quien cotiza ve lo que
 -- cotiza; el dueño ve los costos) y con NINGUNA otra clave: ni con parts.project.read ni con parts.project.write.
 -- Lo que se escribe pasa por create_part_quote / accept_part_quote, no por la API directa. Siete cosas:
@@ -5177,8 +5177,8 @@ $$;
 reset role;
 
 -- ═══ F27 · C1: el flujo China se configura sólo con su clave, y esa clave no abre ni USA ni Repuestos ═══
--- 20261003210000 (docs/flujos-por-origen.md §6.3, §10.5): cuatro tablas, doce RPC y dos helpers para
--- las fases de China, más `flows.china.write` (sembrada sólo en dueño y admin: decisión #5, §14). El riesgo
+-- 20261003210000: cuatro tablas, doce RPC y dos helpers para
+-- las fases de China, más `flows.china.write` (sembrada sólo en dueño y admin: decisión #5). El riesgo
 -- es el de F9 —una tabla o función nueva que pg_default_acl deja abierta a `anon`— más dos propios: las
 -- concesiones de rol (china_unit_state_allowed_roles) deciden QUIÉN mueve unidades, así que una puerta
 -- lateral ESCALA; y una clave nueva que abriera otra pestaña sería peor que no tenerla. Seis cosas:
@@ -5442,9 +5442,9 @@ $$;
 reset role;
 
 -- ═══ F28 · C2: sin china.unit.read no se lee ninguna fila de una unidad; crear, fijar N y mover tienen cada uno su clave ═══
--- 20261003230000 (docs/flujos-por-origen.md §2, §6.3, §10.5): cuatro tablas, seis RPC y seis helpers/triggers
+-- 20261003230000: cuatro tablas, seis RPC y seis helpers/triggers
 -- para las unidades China, más `china.unit.read`, `china.unit.write` y `china.unit.advance` (sembradas sólo en
--- dueño y admin: decisión #5, §14). Una unidad lleva el NOMBRE y el CELULAR de un cliente, así que el riesgo
+-- dueño y admin: decisión #5). Una unidad lleva el NOMBRE y el CELULAR de un cliente, así que el riesgo
 -- es de lectura (una política que la dejara abierta, o una clave de escribir o de mover que además leyera) y de
 -- escalada (una clave que abriera la puerta de otra). Ocho cosas:
 --   1. anon no tiene NINGÚN privilegio sobre las cuatro tablas, ni EXECUTE sobre las seis RPC ni los seis
@@ -5851,7 +5851,7 @@ $$;
 reset role;
 
 -- ═══ F29 · C3: los conteos por fase, las navieras y el cliente de una venta sin lead no abren lo que sus claves no abren ═══
--- 20261004100000 (docs/flujos-por-origen.md §2.2, §2.4, §12): `china_flow_counts()` (agregados por fase),
+-- 20261004100000: `china_flow_counts()` (agregados por fase),
 -- `china_contact_names(uuid[])` (id y nombre de la naviera de una unidad) y el cuarto argumento de
 -- `create_china_units_from_quote` (el nombre del cliente de una venta sin lead). Tres riesgos:
 --   1. una función nueva que anon pueda ejecutar, o una sobrecarga que dejara la firma vieja viva;
@@ -6056,7 +6056,7 @@ end;
 $$;
 
 -- ═══ F30 · C4: los contenedores de China no abren lo que sus claves no abren ═══
--- 20261004120000 (docs/flujos-por-origen.md §2.3, §12): `china_container_groups` (la hoja) y
+-- 20261004120000: `china_container_groups` (la hoja) y
 -- `set_china_container_transport` (editar el transporte de un contenedor por lote). Cuatro riesgos:
 --   1. una función nueva que anon pueda ejecutar;
 --   2. la hoja leída sin china.unit.read (tampoco con sólo escribir o sólo mover);
@@ -6263,7 +6263,7 @@ end;
 $$;
 
 -- ═══ F31 · C5: los documentos de una unidad China no abren lo que sus claves no abren, y el prefijo china/ es de China ═══
--- 20261004130000 (docs/flujos-por-origen.md §2.6, §6.3, §12): `china_unit_documents`, `china_document_types`, sus RPC y las
+-- 20261004130000: `china_unit_documents`, `china_document_types`, sus RPC y las
 -- tres políticas de `storage.objects` por prefijo, más las de logística ACOTADAS (están en producción). Cinco riesgos:
 --   1. una función o tabla nueva que anon pueda ejecutar o leer;
 --   2. un documento leído sin china.unit.read, o revisado (aprobado) por quien no lo ve;
@@ -6533,7 +6533,7 @@ end;
 $$;
 
 -- ═══ F32 · C6: quien sólo tiene parts.project.read lee la unidad que un proyecto vincula y NINGUNA otra ═══
--- 20261004140000 (docs/flujos-por-origen.md §3.1, §3.6, §12). Tres políticas ADITIVAS le abren a quien tiene
+-- 20261004140000. Tres políticas ADITIVAS le abren a quien tiene
 -- parts.project.read la unidad China, su transporte y su historial SI un proyecto la vincula. Cinco riesgos:
 --   1. una función nueva (o rehecha) que anon pueda ejecutar, o la cuenta SIN gate que authenticated pueda llamar;
 --   2. que esas políticas abran más que la unidad vinculada: otra unidad, todas con sólo tener la clave, una
@@ -6842,7 +6842,7 @@ end;
 $$;
 
 -- ═══ F33 · D1: la demora en China no se llama desde la API, no se edita sin la clave y su aviso no llega a quien no lo recibe ═══
--- 20261004160000 (docs/flujos-por-origen.md §12): `notify_stalled_china_units()` (el cron), `stale_after_days` en
+-- 20261004160000: `notify_stalled_china_units()` (el cron), `stale_after_days` en
 -- `update_china_unit_state` y el aviso `china_unit_stalled`. Cuatro riesgos:
 --   1. que anon o authenticated ejecuten el cron (hace fan-out sobre toda la base y escribe avisos de otros);
 --   2. que una cuenta sin flows.china.write fije el umbral de una fase (por la RPC o por SQL directo);
@@ -6953,7 +6953,7 @@ $$;
 
 
 -- ═══ F34 · H1: la fase de un vehículo USA sólo cambia por change_vehicle_state ═══
--- 20261004170000 (docs/auditoria-coherencia.md, H1; sondas a4, d4 y x1). Cuatro riesgos:
+-- 20261004170000 (H1; sondas a4, d4 y x1). Cuatro riesgos:
 --   1. que `authenticated` recupere UPDATE sobre `vehicles.current_state_id` (de tabla o de columna), o que `anon` toque la tabla;
 --   2. a4: que un UPDATE directo mueva un vehículo —el dueño, el admin o el asesor que lo creó— sin grafo, roles,
 --      requisitos, esperas ni historial; incluido el que manda la columna con el MISMO valor (el privilegio se chequea
@@ -7130,7 +7130,7 @@ $$;
 reset role;
 
 -- ═══ F35 · H2: lo que la fase actual pide de forma bloqueante no se puede vaciar desde la propia entidad ═══
--- 20261004180000 (docs/auditoria-coherencia.md, H2; sondas a5, ea5, ra5 y x2). Cuatro riesgos:
+-- 20261004180000 (H2; sondas a5, ea5, ra5 y x2). Cuatro riesgos:
 --   1. a5 / ea5 / ra5 («borrar después»): que un dato que la fase ACTUAL pide como bloqueante se pueda vaciar —un UPDATE a
 --      NULL, el DELETE de la fila de transporte, un VIN en blanco, «Viaja con el vehículo» sin dato en el vehículo, el contenedor
 --      entero de China— sin que la base lo rechace nombrando la fase y el requisito;
@@ -7488,7 +7488,7 @@ drop function pg_temp.f35_ok(text, uuid, text);
 drop function pg_temp.f35_assert(text, boolean, text);
 
 -- ═══ F36 · H3: quiénes están «fuera de regla», sin contar ni nombrar lo que quien mira no ve ═══
--- 20261005100000 (docs/auditoria-coherencia.md, H3). Cuatro riesgos:
+-- 20261005100000 (H3). Cuatro riesgos:
 --   1. el lector es SECURITY DEFINER (los evaluadores de dato no los puede llamar authenticated): que NOMBRE o CUENTE entidades
 --      que quien mira no ve (USA: por vehículo, can_access_vehicle_logistics; China: china.unit.read; Repuestos:
 --      parts.project.read), incluso pidiéndolas por id, o que su «cuántos quedarían» las cuente;
@@ -7706,7 +7706,7 @@ drop function pg_temp.f36_denied(text, uuid, text);
 drop function pg_temp.f36_assert(text, boolean, text);
 
 -- ═══ F37 · H15: la identidad, la papelera, la subasta, el lead y la vitrina de un vehículo USA no se escriben por la API ═══
--- 20261005110000 (docs/auditoria-coherencia.md, H15). Cuatro riesgos:
+-- 20261005110000 (H15). Cuatro riesgos:
 --   1. que `authenticated` recupere el privilegio de UPDATE o de INSERT sobre alguna de las 13 columnas cerradas
 --      (`id`, `created_by`, `deleted_at`, `deleted_by`, `trash_batch_id`, `auction_auto_state_id`, `auction_processed_at`,
 --      `current_lead_id`, `is_public`, `public_highlight`, `public_slug`, `public_price_usd`, `public_price_note`);
@@ -7958,7 +7958,7 @@ drop function pg_temp.f37_try(uuid, text);
 drop function pg_temp.f37_assert(text, boolean, text);
 
 -- ═══ F38 · H9: el contenedor sólo se asigna en las fases que lo permiten, en los tres flujos ═══
--- 20261005120000 (docs/auditoria-coherencia.md, H9; sondas b3, eb1, eb3 y rb1). Cinco riesgos:
+-- 20261005120000 (H9; sondas b3, eb1, eb3 y rb1). Cinco riesgos:
 --   1. b3 / eb1 / rb1: que, por la API, se pueda PONER, CAMBIAR o VACIAR el contenedor (y en USA la referencia de embarque) de una
 --      entidad cuya fase tiene la marca apagada, en los tres flujos y por cada camino (UPDATE, upsert, DELETE de la fila, el
 --      contenedor entero de China, «Viaja con el vehículo» en Repuestos);
@@ -8429,7 +8429,7 @@ drop function pg_temp.f38_state(text, uuid, text, text);
 drop function pg_temp.f38_assert(text, boolean, text);
 
 -- ═══ F39 · Paso de Embarques: el embarque es una vista sobre el transporte (H4, H5, H6, H7) ═══
--- 20261005140000 (docs/auditoria-coherencia.md, H4–H7; sondas b1, b2, b4, b5, a3). Un embarque es el grupo de vehículos USA con la
+-- 20261005140000 (H4–H7; sondas b1, b2, b4, b5, a3). Un embarque es el grupo de vehículos USA con la
 -- misma referencia de embarque (vehicle_transport.booking_reference); shipments y shipment_vehicles quedaron CONGELADAS. Riesgos:
 --   1. b1 / b2: que se escriba shipments o shipment_vehicles por la API (como el dueño, el admin, el asesor o con la clave de
 --      servicio): INSERT, UPDATE y DELETE se rechazan (42501) y los datos no cambian; la lectura sigue;
@@ -8700,7 +8700,7 @@ drop function pg_temp.f39_ok(text, uuid, text);
 drop function pg_temp.f39_assert(text, boolean, text);
 
 -- ═══ F40 · Paso de Nacionalización: la declaración atada a las fases y a los requisitos (H8, H13) ═══
--- 20261005160000 (docs/auditoria-coherencia.md, H8 —sondas c1–c4— y H13). Cinco riesgos:
+-- 20261005160000 (H8 —sondas c1–c4— y H13). Cinco riesgos:
 --   1. c1: que, por la API, se pueda METER o SACAR un vehículo de una declaración (o borrar la declaración que lo ampara)
 --      estando en una fase con la ventana apagada;
 --   2. c2/c3/c4: que se ENTRE a una fase que pide «Tiene DUI» o «Tributos pagados» sin cumplirlas, o que estando en ella se
@@ -9016,7 +9016,7 @@ drop function pg_temp.f40_ok(text, uuid, text);
 drop function pg_temp.f40_assert(text, boolean, text);
 
 -- ═══ F41 · Una espera que se apaga desde el otro flujo (H10) ═══
--- 20261005180000 (docs/auditoria-coherencia.md, H10 —sondas d5, d6, d7 y ed4—). Cerrar el proyecto de repuestos de un vehículo o
+-- 20261005180000 (H10 —sondas d5, d6, d7 y ed4—). Cerrar el proyecto de repuestos de un vehículo o
 -- de una unidad en curso, o pasar a stock el repuesto que le faltaba, destraba una espera con `parts.project.write` y sin
 -- ninguna clave de logística. Es diseño y no se frena; lo que se mide acá es que lo nuevo no abra nada:
 --   1. la bitácora (`flow_wait_lifted`) la escribe SÓLO la base: nadie la fabrica por la API, y sólo owner y admin la leen;
@@ -9298,7 +9298,7 @@ drop function pg_temp.f41_ok(text, uuid, text);
 drop function pg_temp.f41_assert(text, boolean, text);
 
 -- ═══ F42 · Se revoca la política de visibilidad del 2026-09-23: embarques y declaraciones vuelven a verse ═══
--- 20261005190000 (docs/DECISIONES.md, 2026-10-05; docs/auditoria-coherencia.md §3, H12). Lo que vuelve a la interfaz no
+-- 20261005190000 (docs/DECISIONES.md, 2026-10-05; `docs/DECISIONES.md` › «Flujos por origen», H12). Lo que vuelve a la interfaz no
 -- puede abrir una puerta nueva. Riesgos que se miden por la API, con los actores reales del seed:
 --   1. `shipment_reference` (columna nueva de logistics_vehicles y logistics_vehicles_scoped) NO le muestra a un asesor la
 --      referencia de embarque de un vehículo que no ve: manda la RLS de vehicle_transport, como el resto de la vista;
@@ -9499,7 +9499,7 @@ drop function pg_temp.f42_count(uuid, text);
 drop function pg_temp.f42_assert(text, boolean, text);
 
 -- ═══ F43 · La sección Logística se abre por clave: un rol adicional con cada combinación de claves contra cada lector ═══
--- 20261005200000 (docs/DECISIONES.md, 2026-10-05, «La sección Logística se abre por clave»; docs/auditoria-coherencia.md, H11).
+-- 20261005200000 (docs/DECISIONES.md, 2026-10-05, «La sección Logística se abre por clave»; `docs/DECISIONES.md` › «Flujos por origen», H11).
 -- Hasta acá a `(logistica)` entraban sólo dueño y admin (por rol), y varios lectores y DEFINER confiaban en eso. Ahora entra
 -- un rol adicional sobre un asesor, con las claves que le dé el dueño. Se le da al asesor 1 un rol de la sonda y se recorren
 -- las 2⁸ = 256 combinaciones de las ocho claves de la sección (section.read, read.all, transport.write, customs.write,

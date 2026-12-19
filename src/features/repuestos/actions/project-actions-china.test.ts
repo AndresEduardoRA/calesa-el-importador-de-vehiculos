@@ -16,7 +16,7 @@ import { denyUnlessCanWritePartsProject } from '../queries/parts-permissions'
 import { createPartProject } from './project-actions'
 
 /**
- * C6 (docs/flujos-por-origen.md §3.1): el alta de un proyecto de repuestos vinculado a una unidad
+ * C6: el alta de un proyecto de repuestos vinculado a una unidad
  * China. Hermano del alta de siempre (vehículo del inventario o externo), que no cambia.
  */
 

@@ -16,7 +16,7 @@ import { buildLogisticsQueryString } from '../../lib/logistics-filters'
  * La tabla más su pie: «Mostrando N de M en la cadena» + «Cargar 20 más».
  *
  * **Paginación explícita de tipo «cargar más»**, no scroll infinito ni páginas
- * numeradas — es lo que dibuja el prototipo (§B.2), y encaja con una pantalla
+ * numeradas — es lo que dibuja el prototipo, y encaja con una pantalla
  * que se lee de arriba abajo por fase: saltar a la página 4 no significa nada
  * cuando lo que importa es en qué fase se corta la lista.
  *

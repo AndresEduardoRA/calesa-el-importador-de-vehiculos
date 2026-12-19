@@ -11,7 +11,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de E1 (`docs/flujos-por-origen.md` §3.2, §12): una espera
+ * Verificación en vivo de E1: una espera
  * insertada a mano **no cambia ningún número** de la cadena, la bandeja, el
  * explicador, el dashboard, flujos, la ficha de un vehículo ni la hoja de
  * repuestos. Nadie la evalúa todavía (E2) y nadie la muestra (E3): cada pantalla

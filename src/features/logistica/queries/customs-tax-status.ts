@@ -16,7 +16,7 @@ import type { DeclarationTaxStatus, TaxPaymentStatus } from '../lib/tax-payment'
  *
  * **Escala.** Un `.rpc()` viaja por POST con los argumentos en el body, así
  * que pasarle 20 o 2.000 ids cuesta lo mismo en la línea de request: el techo
- * de ~8 KiB de §E.5 no está en el camino. Aun así el llamante pasa **los ids
+ * de ~8 KiB no está en el camino. Aun así el llamante pasa **los ids
  * de la página ya acotada**, porque el resultado vuelve como una fila por
  * declaración y `db-max-rows` sí acota eso.
  */

@@ -14,7 +14,7 @@ import {
 
 /**
  * Lo que ofrecen HOY los selectores de transporte de un flujo
- * (`flow_transport_options`, docs/flujos-por-origen.md §5.2): puertos de origen,
+ * (`flow_transport_options`): puertos de origen,
  * puertos de destino y navieras, ya filtrados por la oferta —propia o la del flujo
  * con el que comparte—, sin los puertos no disponibles ni las empresas privadas.
  *

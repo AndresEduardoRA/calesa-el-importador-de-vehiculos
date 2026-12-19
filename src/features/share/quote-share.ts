@@ -46,7 +46,7 @@ export interface SharePairVersion {
 
 /**
  * La pareja de cotizaciones que Compartir ofrece con el selector «Las dos ·
- * 20 pies · 40 pies» (docs/dealer-pareja.md §7). Genérica: `share/` no sabe qué es
+ * 20 pies · 40 pies». Genérica: `share/` no sabe qué es
  * un contenedor, el dominio (`cotizaciones`) la arma y entrega las versiones en
  * el orden en que se apilan (la primera arriba).
  */

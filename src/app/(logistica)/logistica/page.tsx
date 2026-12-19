@@ -63,7 +63,7 @@ export default async function LogisticaPage({
 }) {
   const sp = await searchParams
 
-  // §A.2: los tres params de esta ruta se mudaron a La cadena, que es la
+  // Los tres params de esta ruta se mudaron a La cadena, que es la
   // pantalla que absorbió tanto la lista paginada como el agrupado por fase.
   //
   //  · `?q=` — el enlace del inicio de admin a un vehículo concreto
@@ -72,7 +72,7 @@ export default async function LogisticaPage({
   //    muestra en su fase.
   //  · `?vista=lista` — el que emitía «Ver todos» de una columna del tablero.
   //  · `?vista=tablero` — la única entrada que tenía el tablero. G11 lo retiró
-  //    (§A.3: Avanzar individual en la Bandeja + `StateChanger` para las
+  //    (Avanzar individual en la Bandeja + `StateChanger` para las
   //    salidas no lineales), así que este redirect es
   //    la red para marcadores y pestañas abiertas.
   const redirectTo = redirectedChainHref(sp)
@@ -93,7 +93,7 @@ async function BandejaScreen() {
 
   // «Avanzar» espeja las dos exenciones de `change_vehicle_state()` que valen
   // para cualquier arista: ser dueño o admin (por rol) o tener la clave
-  // `logistics.state.transition.any` (R2, docs/flujos-por-origen.md §6.2). Un
+  // `logistics.state.transition.any` (R2). Un
   // rol que sólo figura en la lista de roles de alguna fase no ve el botón acá
   // (lo mueve desde la ficha, donde el `StateChanger` evalúa cada arista); la
   // RPC decide igual. Contra el rol y las claves REALES, el mismo criterio con
@@ -129,7 +129,7 @@ async function BandejaScreen() {
 
 /**
  * El subtítulo del prototipo dice «Están ordenadas por lo que cuesta dejarlas
- * para mañana». §B.1 marca ⚠ que ese orden **no tiene fuente**: no hay ningún
+ * para mañana». Ese orden **no tiene fuente**: no hay ningún
  * campo de costo por día ni de severidad. Así que se dice lo que la pantalla
  * hace de verdad —agrupar por causa, y dentro de cada grupo por antigüedad—
  * en vez de prometer una plata que nadie calculó.
@@ -149,11 +149,11 @@ function subtitleFor(data: Awaited<ReturnType<typeof getDailyInbox>>): string {
  * Tres vacíos distintos, y la diferencia importa.
  *
  * · **Sin acceso a ningún vehículo** — candado. Es el asesor sin leads propios
- *   ni vehículos registrados (§E.3). Hoy inalcanzable: el layout de
+ *   ni vehículos registrados. Hoy inalcanzable: el layout de
  *   `(logistica)` no deja entrar a ningún asesor. Vive igual para que la
  *   distinción sobreviva si ese gate se relaja.
  * · **Sin vehículos en la cadena** — no hay nada que importar todavía.
- * · **Nada pendiente** — y este es el que §D/G6 pide que sea una RESPUESTA y no
+ * · **Nada pendiente** — y este tiene que ser una RESPUESTA y no
  *   un hueco: los vehículos siguen ahí, se dice cuántos y qué les pasa. Sale de
  *   los dos buckets silenciosos de la partición, que existen justamente para
  *   poder contestar esto sin inventar un número.

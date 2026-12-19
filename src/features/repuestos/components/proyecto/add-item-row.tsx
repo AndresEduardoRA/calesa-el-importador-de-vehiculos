@@ -10,7 +10,7 @@ import type { PedidoState } from '../../types'
  * foco en el mismo campo para cargar el siguiente, así que tres repuestos son
  * tres Enter.
  *
- * El repuesto entra en la **fase inicial** (§6.8). Con una sola fase inicial
+ * El repuesto entra en la **fase inicial**. Con una sola fase inicial
  * activa no hay nada que elegir; con más de una se pide cuál (el selector
  * aparece), y sin ninguna se explica por qué no se puede agregar.
  */

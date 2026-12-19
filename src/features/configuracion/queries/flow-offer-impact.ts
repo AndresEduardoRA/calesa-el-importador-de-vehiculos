@@ -10,8 +10,7 @@ import {
 } from '@/features/configuracion/lib/flow-transport'
 
 /**
- * Los flujos en cuya oferta de transporte aparece un puerto o una naviera
- * (docs/flujos-por-origen.md §5.2): los que lo tienen en su lista propia y los que
+ * Los flujos en cuya oferta de transporte aparece un puerto o una naviera: los que lo tienen en su lista propia y los que
  * comparten la oferta con alguno de ellos. Alimenta el «se ofrece en N flujos» del
  * mensaje de impacto al borrar un puerto o la ficha de una empresa.
  *

@@ -18,8 +18,7 @@ import { ConfigNumberCell } from './config-number-cell'
 
 /**
  * El factor de los importados (el ×1,15 del Excel) y el recargo de los locales (el
- * +4 %). **Cada guardado agrega una versión** (`part_quote_settings` sólo se agrega,
- * §9.1): las celdas editan un borrador y «Guardar nueva versión» lo publica, así que
+ * +4 %). **Cada guardado agrega una versión** (`part_quote_settings` sólo se agrega): las celdas editan un borrador y «Guardar nueva versión» lo publica, así que
  * dos cambios (factor y recargo) son una sola versión y queda quién cambió qué. La
  * vigente es la última. Sin ninguna, el cotizador dice «Falta configurar el
  * cotizador de repuestos».

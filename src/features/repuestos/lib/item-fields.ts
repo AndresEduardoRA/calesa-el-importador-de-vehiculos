@@ -7,7 +7,7 @@
  * Quedan afuera a propósito: la fase (`current_state_id`: sólo la mueve
  * `change_part_item_state`), `project_id` y `created_by` (sin `GRANT UPDATE`),
  * y los sobrantes (`surplus_*`, B8). Ningún costo: `price` es el precio al
- * cliente (§6.2), con su moneda en `priceCurrency` (B7).
+ * cliente, con su moneda en `priceCurrency` (B7).
  *
  * **`FieldDef` es la forma que entienden las celdas** (`ItemFieldCell` y las
  * tres de abajo): las compras y los pagos de B7 (`lib/cost-fields.ts`) definen
@@ -293,8 +293,7 @@ export const ITEM_FIELD_GROUPS: readonly {
 ]
 
 /**
- * Las seis columnas de transporte que un repuesto puede **heredar** de su vehículo
- * (docs/flujos-por-origen.md §5.4): naviera, puerto de origen, puerto de destino,
+ * Las seis columnas de transporte que un repuesto puede **heredar** de su vehículo: naviera, puerto de origen, puerto de destino,
  * contenedor, salida y llegada estimada. Un repuesto que viaja con su vehículo no las
  * lleva propias —la base lo impone con un CHECK— y las muestra de sólo lectura. La
  * vía, el transportista, el tracking y la bodega siguen siendo del repuesto: el tramo

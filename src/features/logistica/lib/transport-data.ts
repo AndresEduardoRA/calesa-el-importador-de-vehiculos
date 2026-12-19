@@ -16,7 +16,7 @@ type TransportFields = Pick<
  * ¿La tarjeta «Transporte» tiene algo que mostrar? Una fila de
  * `vehicle_transport` puede existir con todo vacío (se abrió el formulario y se
  * guardó sin completar nada): eso es lo mismo que no tener fila. La ficha USA abre
- * la tarjeta desplegada sólo si hay datos (docs/flujos-por-origen.md §5.3): una
+ * la tarjeta desplegada sólo si hay datos: una
  * tarjeta abierta con un «Sin datos» no le dice nada a nadie.
  */
 export function hasTransportData(

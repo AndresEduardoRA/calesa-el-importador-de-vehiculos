@@ -17,7 +17,7 @@ export type ChatMessageChangeType = 'INSERT' | 'UPDATE'
  * diferencia de `notifications-bell` (que filtra por `recipient_id`),
  * `chat_messages` no tiene una columna de membresía para filtrar
  * server-side; la RLS (`is_chat_member`) ya acota qué llega a cada
- * suscriptor (`supabase/migrations/20260904010000_chat_interno.sql` §11).
+ * suscriptor.
  *
  * `UPDATE` NO se usa como fuente de datos, igual que `INSERT`: es la señal
  * de "esta fila cambió, volvé a consultarla bajo tu propia RLS". Desde
@@ -136,7 +136,7 @@ export async function fetchChatMessagesSince(
  * el payload de realtime.
  *
  * Acotada por construcción a los ids de lo que ya está en la lista (la regla
- * de CLAUDE.md de acotar una query de seguimiento a los ids de una página ya
+ * de .claude/rules/datos.md de acotar una query de seguimiento a los ids de una página ya
  * paginada): quien llama junta los ids de su propio estado, no arma un `.in()`
  * a partir de una lista que nunca tuvo cota.
  *

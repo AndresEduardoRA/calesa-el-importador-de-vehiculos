@@ -28,7 +28,7 @@ export interface PartsNavGroup {
 
 /**
  * La navegación de `(repuestos)`: «Trabajo» y «Configuración», como los
- * grupos de `LOGISTICS_NAV` (docs/repuestos-y-flujos.md §10.1).
+ * grupos de `LOGISTICS_NAV`.
  *
  * «Contenedores» y «Stock» (B8) los ve todo el que entra a la sección: la lectura
  * es de `parts.project.read`; marcar «llegó» pide `parts.item.advance` y las salidas

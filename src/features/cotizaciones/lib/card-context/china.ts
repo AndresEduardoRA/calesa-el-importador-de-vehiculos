@@ -9,14 +9,12 @@ import { snapNum } from '@/features/cotizaciones/list/components/quote-item/util
 import { formatAdvisorName } from '@/features/cotizaciones/utils'
 
 /**
- * Contexto de presentación de la tarjeta CHINA (docs/plantillas-cotizacion.md
- * §4.1). Los campos derivados de `china_snapshot` (todo excepto
+ * Contexto de presentación de la tarjeta CHINA. Los campos derivados de `china_snapshot` (todo excepto
  * date/title/asesor/total_usd/total_bob/total_usd_display/show_bob/
  * hide_currency/exchange_mode) son OPCIONALES a propósito — no son
- * `Omit<ChinaSnapshot, 'constants_used'>` textual como sugería la primera
- * redacción del documento (corregido en §4.1): una cotización anterior a
+ * `Omit<ChinaSnapshot, 'constants_used'>` textual: una cotización anterior a
  * `20260917150000_quote_china_deconsolidation_land_transport.sql` no tiene
- * `deconsolidation` ni `land_transport` en su snapshot, y el contrato (§4.3)
+ * `deconsolidation` ni `land_transport` en su snapshot, y el contrato
  * exige distinguir "ausente" de "vale 0" — lo que un campo `number` requerido
  * no puede expresar. `total_usd`/`total_bob`/`total_usd_display` SÍ quedan
  * obligatorios: la tarjeta siempre los muestra (vía `snapNum`, que folds
@@ -67,7 +65,7 @@ type SnapshotNumberField = Partial<
 >
 
 /** Sólo incluye la clave si el snapshot la trae como número — nunca foldea
- *  una clave ausente a 0 (§4.3). */
+ *  una clave ausente a 0. */
 function snapshotNumberFields(
   snapshot: Record<string, unknown> | null,
 ): SnapshotNumberField {

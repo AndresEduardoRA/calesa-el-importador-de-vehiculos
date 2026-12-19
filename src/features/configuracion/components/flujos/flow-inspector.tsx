@@ -106,12 +106,12 @@ export function FlowInspector({
   onRevertTransitionRule,
 }: {
   /**
-   * El flujo (§1.3): decide el cableado (cómo se mueve, qué datos evalúa, dónde
+   * El flujo: decide el cableado (cómo se mueve, qué datos evalúa, dónde
    * vive su catálogo de documentos). Los roles de repuestos son sólo por fase.
    */
   kind?: FlowKind
   /**
-   * Las reglas VIGENTES del flujo (§4): decide qué secciones existen —
+   * Las reglas VIGENTES del flujo: decide qué secciones existen —
    * participación en logística, alerta por demora, vitrina y portal—. Salen de
    * `flow_settings`; sin fila, las de hoy.
    */
@@ -134,7 +134,7 @@ export function FlowInspector({
   /** A dónde mandar para cargar tipos de documento cuando el catálogo no está acá (repuestos). */
   documentCatalogHref?: string | null
   /**
-   * Las fases del otro flujo a las que una fase de éste puede esperar (E3, §3.7), ya sin
+   * Las fases del otro flujo a las que una fase de éste puede esperar (E3), ya sin
    * las jubiladas. `null` = este flujo no ofrece esperas desde acá.
    */
   waitOffer?: { flow: FlowKind; states: readonly FlowStateRef[] } | null

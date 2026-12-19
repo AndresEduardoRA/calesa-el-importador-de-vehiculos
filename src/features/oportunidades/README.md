@@ -33,9 +33,6 @@ oportunidades/
     ├── opportunities-view.tsx      # OpportunitiesView: Server Component que monta la vista dentro de /leads
     ├── pipeline-shell.tsx          # PipelineSelectorAndConfig: selector de embudo + abre config + board
     ├── opportunities-board.tsx     # OpportunitiesBoard: kanban drag&drop
-    ├── opportunities-board/        # ⚠️ sin consumidor desde que se simplificó la tarjeta
-    │   ├── follow-up-form.tsx      # FollowUpForm: seguimiento rápido inline (modal)
-    │   └── vehicle-linker.tsx      # VehicleLinker: vincular/quitar vehículo (modal)
     ├── pipeline-config.tsx         # PipelineConfig: drawer de configuración (tabs), dueño del estado
     └── pipeline-config/
         ├── stage-form.tsx          # StageForm: crear/editar una etapa
@@ -96,6 +93,9 @@ El detalle del lead **no** se precarga: al pulsar una tarjeta, el board llama a
 `fetchLeadFull`/`fetchLeadTags` (`@/features/leads/queries/lead-detail.client`)
 y solo entonces abre el drawer.
 
+De `actions/actions.ts`, hoy sólo `changeOpportunityStage` tiene consumidor: las
+de vincular vehículo y de seguimiento no las llama ninguna pantalla.
+
 Mutaciones: cada acción de `actions/actions.ts` y `actions/pipeline-actions.ts`
 hace `revalidatePath('/leads')` en el servidor; los componentes
 cliente además llaman `router.refresh()` tras un `toast.success` (doble
@@ -128,9 +128,6 @@ consecutivos pueden coalescerse).
   compartidas con `cotizaciones`) y `queries/lead-scope#canWriteLead` (gate de
   escritura sobre el lead en las cuatro actions de `actions/actions.ts`, mismo
   sentido de dependencia que usa `pipeline-board.ts` con `ownedLeadsOrFilter`).
-- **`@/features/vehiculos/components/subs/vehicle-combobox`** (`VehicleCombobox`)
-  — usado en `vehicle-linker.tsx` para buscar/vincular vehículos. Solo lectura,
-  no se modifica desde aquí.
 - **`@/components/ui`** — `Drawer`, `Modal`, `Field`, `ColorPicker`/
   `TAG_PRESET_COLORS`, `use-confirm`.
 - Consumida por `leads`: `changeOpportunityStage` tiene un equivalente casi

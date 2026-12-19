@@ -15,7 +15,7 @@ function asCardContext(ctx: object): CardContext {
 }
 
 /**
- * Golden file (docs/plantillas-cotizacion.md §7.3): reemplaza a
+ * Golden file: reemplaza a
  * `card-template-parity.test.ts` desde que se borraron las tres tarjetas
  * legadas contra las que comparaba. Ya no prueba «es igual a lo de antes»
  * (no hay «antes» contra qué comparar) — prueba «no cambió desde que se
@@ -47,7 +47,7 @@ describe('card-template-golden: QuoteCard(SEED, context) no cambió sin querer',
     // Sin nada en el primer grupo (paralelo · 1er pago), el 2do grupo
     // paralelo mantiene su banda literal `band: 'cream'` — no la recalcula
     // por posición como hacía la tarjeta legada (ver el bug real que este
-    // comportamiento reemplaza, documentado en §3.3).
+    // comportamiento reemplaza).
     const snapshot: Record<string, unknown> = {
       ...CHINA_FULL_SNAPSHOT,
       purchase_china: 0,

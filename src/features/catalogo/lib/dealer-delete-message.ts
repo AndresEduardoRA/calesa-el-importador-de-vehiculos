@@ -1,5 +1,5 @@
 /**
- * El mensaje del borrado bloqueado (`docs/catalogo-dealer.md` §9): cuántas
+ * El mensaje del borrado bloqueado: cuántas
  * cotizaciones nombran la ficha y qué hacer en su lugar. `count` es `null` si no
  * se pudo contar: el borrado igual está frenado, sólo que sin número.
  */

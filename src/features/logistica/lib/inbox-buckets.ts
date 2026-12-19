@@ -19,7 +19,7 @@ import { isPartsWaitLabel } from './vehicle-waits'
  * revisar acá» y no por tipo de causa.
  * ────────────────────────────────────────────────────────────────────────────
  *
- * `fuera-de-la-cadena` va primero porque §E.1 no es una preferencia de orden:
+ * `fuera-de-la-cadena` va primero porque no es una preferencia de orden:
  * un vehículo en fase jubilada no entra a ningún grupo.
  *
  * CUATRO BUCKETS, DOS VISIBLES. Los dos silenciosos existen para que la
@@ -215,7 +215,7 @@ export function dayDiff(fromKey: string, toKey: string): number {
 }
 
 /**
- * La pluralización que §B.1 marca como faltante: `computeTransitionBlock()`
+ * La pluralización que falta: `computeTransitionBlock()`
  * devuelve UN string por par de estados (`Falta: A, B`), y el prototipo redacta
  * `Faltan MIC/DTA y DUI`. Se construye acá, sobre la lista de nombres.
  */
@@ -263,7 +263,7 @@ function actionFor(
   const vehicleHref = `/logistica/vehiculo/${row.vehicleId}`
   switch (bucket) {
     case 'bloqueado':
-      // Navega, no sube: §B.1 deja `AdvanceButton` como el único componente de
+      // Navega, no sube: `AdvanceButton` es el único componente de
       // la pantalla con una action. La subida tipada ya vive en la ficha del
       // vehículo, que es a donde lleva.
       return {

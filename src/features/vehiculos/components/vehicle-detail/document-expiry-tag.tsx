@@ -17,7 +17,7 @@ import {
  * Un aprobado de un tipo que vence y sin fecha —de antes de que el tipo pasara a vencer— sigue
  * contando (D10) y dice «Vencimiento sin cargar», sin badge rojo.
  *
- * Los badges siguen la regla de CLAUDE.md (pine/copper/rust); el texto suelto va con el token `-ink`.
+ * Los badges siguen la regla de .claude/rules/ui.md (pine/copper/rust); el texto suelto va con el token `-ink`.
  * La fecha de hoy es la de La Paz (`documentExpiryStatus` usa `boliviaToday()`).
  */
 export function DocumentExpiryTag({

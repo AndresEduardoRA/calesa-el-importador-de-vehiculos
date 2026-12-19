@@ -1,5 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de H10 (docs/auditoria-coherencia.md; migración 20261005180000): una espera que
+ * Sonda de COMPORTAMIENTO de H10 (migración 20261005180000): una espera que
  * se apaga desde el otro flujo. Hermana de `china-parts-probe.ts` (C6) y `flow-waits-evaluation-probe.ts`
  * (E2): corre dentro de un `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE,
  * mensajes, nombres y conteos de fixtures de nombre fijo, nunca uuids ni `now()`, así que

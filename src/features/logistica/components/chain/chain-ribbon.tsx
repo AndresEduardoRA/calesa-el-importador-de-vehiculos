@@ -5,7 +5,7 @@ import type { ChainRibbonPhase } from '../../lib/chain-groups'
  * La cinta de la cabecera: las 12 fases de la cadena, en orden, con cuántos
  * vehículos hay en cada una y cuántos no pueden avanzar.
  *
- * **Muestra siempre las 12, con su cero** (§E.2). Es la decisión opuesta a la
+ * **Muestra siempre las 12, con su cero**. Es la decisión opuesta a la
  * del encabezado de grupo —que sí desaparece cuando no tiene filas— y no es
  * una incoherencia: acá el cero contesta «¿por dónde NO está pasando el
  * flujo?», que es información; allá contestaría nada, debajo de una tabla

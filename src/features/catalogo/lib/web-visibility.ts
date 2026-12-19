@@ -35,8 +35,7 @@ function sharedBlockers({
   showcaseLabel: string
 }): WebVisibilityNote[] {
   const blockers: WebVisibilityNote[] = []
-  // `deleted_at IS NULL` desde 20260918120000 (docs/papelera-vehiculos.md
-  // §1.1). Inalcanzable desde la UI hoy —la RLS esconde la fila antes de que
+  // `deleted_at IS NULL` desde 20260918120000. Inalcanzable desde la UI hoy —la RLS esconde la fila antes de que
   // llegue a esta pantalla—, pero el espejo que no espeja es peor que ninguno.
   if (deletedAt != null) {
     blockers.push({

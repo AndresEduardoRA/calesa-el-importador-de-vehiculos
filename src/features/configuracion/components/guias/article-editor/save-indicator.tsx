@@ -12,11 +12,10 @@ interface SaveIndicatorProps {
 
 /**
  * Indicador de guardado del encabezado: lee `saving`/`error`/`dirty` y no
- * escribe nada — ningún `setInterval`, a diferencia del "Guardado hace 5 s"
- * del mockup (`guias-plan.md` §4.e, decisión 2: Guardar sigue sacando del
- * editor, así que ese estado nunca es alcanzable acá).
+ * escribe nada — ningún `setInterval` ni "Guardado hace 5 s": Guardar sigue
+ * sacando del editor, así que ese estado nunca es alcanzable acá.
  *
- * **Su texto se oculta por debajo de `sm`** (`guias-plan.md` §7): a 390 px no
+ * **Su texto se oculta por debajo de `sm`**: a 390 px no
  * entra al lado del segmentado y los botones, así que el estado "Cambios sin
  * guardar" pasa a un punto sobre "Guardar" (`editor-header.tsx`) — este
  * componente solo cubre `sm` para arriba.

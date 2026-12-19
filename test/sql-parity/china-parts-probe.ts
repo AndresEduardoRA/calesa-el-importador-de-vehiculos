@@ -1,6 +1,5 @@
 /**
- * Sonda de COMPORTAMIENTO de «China y Repuestos» (C6 de docs/flujos-por-origen.md §2.3, §3.1–§3.6,
- * §5.4, §10.5, §12; migración 20261004140000). Hermana de `china-units-probe.ts` (C2),
+ * Sonda de COMPORTAMIENTO de «China y Repuestos» (C6 de `docs/DECISIONES.md` › «Flujos por origen»; migración 20261004140000). Hermana de `china-units-probe.ts` (C2),
  * `flow-waits-evaluation-probe.ts` (E2) y `part-item-transport-probe.ts` (T2): corre dentro de un
  * `BEGIN … ROLLBACK` desde `pnpm gen:sql-snapshot`, y al snapshot llegan SQLSTATE, mensajes, nombres,
  * fechas fijas y conteos de fixtures de nombre fijo, nunca uuids ni `now()`, así que
@@ -17,7 +16,7 @@
  *   structure, functions, signatures, statusColumns, viewColumns   las piezas nuevas y el ACL de cada función
  *   mark*, other*                  la fase de llegada de China: una sola, marcar otra desmarca la anterior
  *                                  (con su auditoría), el índice único como respaldo, 42501 y PT409
- *   reached                        la tabla de «llegó» de E2 (§3.3) corrida sobre `_china_unit_reached_state`
+ *   reached                        la tabla de «llegó» de E2 corrida sobre `_china_unit_reached_state`
  *   arrival*                       `part_projects_vehicle_status`: una unidad China por caso, un vehículo
  *                                  USA, un externo con y sin fecha manual, una venta suelta; con y sin
  *                                  fase de llegada de China marcada; y con `flow`

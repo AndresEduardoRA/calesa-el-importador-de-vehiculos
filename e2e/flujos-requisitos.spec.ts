@@ -11,7 +11,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Verificación en vivo de A6 (`docs/repuestos-y-flujos.md` §12), como owner:
+ * Verificación en vivo de A6, como owner:
  * crear un requisito de dato («Naviera», bloqueante) y uno de documento
  * («DUI», PDF, 2 a 4 archivos, bloqueante) en una fase de prueba, y
  * confirmar que la cadena y el avance del vehículo los respetan — primero

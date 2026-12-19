@@ -46,9 +46,9 @@ export async function saveQuote(
   // el wizard no puede mover lo guardado respecto del preview. El
   // `formula_version_id` viaja para decir CON CUÁL se calculó, y se persiste.
   const computed = computeQuote(inputs)
-  // La versión publicada de la plantilla al momento de guardar (§10 etapa 5).
+  // La versión publicada de la plantilla al momento de guardar.
   // No puede tumbar el guardado: si no se resuelve, viaja NULL y el fallback
-  // de lectura (`resolveCardTemplate`, §6.3) la cubre igual con la v1.
+  // de lectura (`resolveCardTemplate`) la cubre igual con la v1.
   const cardTemplateVersionId = await getPublishedCardTemplateVersionId(
     supabase,
     'usa',
@@ -116,7 +116,7 @@ export async function updateQuote(
     return { error: invalid }
   }
 
-  // Editando, `links.formula_version_id` es la versión de LA COTIZACIÓN (§4.2),
+  // Editando, `links.formula_version_id` es la versión de LA COTIZACIÓN,
   // no la vigente: la manda el editor tal como la leyó, y acá se comprueba.
   const badVersion = await checkFormulaVersion(links.formula_version_id, 'usa')
   if (badVersion) {

@@ -46,7 +46,7 @@ BEGIN;
 --     no a las que este seed inserta después—, así que el lote legacy tiene
 --     que existir para que este mismo INSERT no lo viole. No es la adopción
 --     real del legado de producción (esa es la Etapa 6 de
---     docs/papelera-vehiculos.md, todavía sin migrar): es sólo mantener
+--     `docs/DECISIONES.md` › «Vehículos, catálogo y papelera», todavía sin migrar): es sólo mantener
 --     consistente, bajo el CHECK nuevo, el fixture "USA borrado sin lote"
 --     que este seed ya reproducía desde antes de la papelera.
 --

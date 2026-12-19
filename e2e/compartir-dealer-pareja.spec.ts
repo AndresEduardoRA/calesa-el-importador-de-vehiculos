@@ -9,7 +9,7 @@ import {
 } from './fixtures/db'
 
 /**
- * Compartir la pareja 20/40 pies de Compra dealer USA (docs/dealer-pareja.md §7 y §11 P3).
+ * Compartir la pareja 20/40 pies de Compra dealer USA (`docs/DECISIONES.md` › «Compra dealer USA» P3).
  *
  * La pantalla no crea parejas hasta P4: todo se prueba con una pareja sembrada por SQL, en su propia ventana de
  * fechas (2032) y aislada con `fuente=…&creado_desde/hasta`, como `cotizaciones-dealer-pareja-listado`. Lo que se

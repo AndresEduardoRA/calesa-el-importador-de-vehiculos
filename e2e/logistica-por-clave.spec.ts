@@ -12,7 +12,7 @@ import {
 import { loginAs } from './fixtures/login'
 
 /**
- * H11 de `docs/auditoria-coherencia.md`, en vivo: la sección Logística se abre por CLAVE, no por rol.
+ * H11 de `docs/DECISIONES.md` › «Flujos por origen», en vivo: la sección Logística se abre por CLAVE, no por rol.
  * El dueño crea un rol desde `/configuracion/roles` con sólo «Entrar a la sección Logística», se lo da
  * a un asesor, y el asesor:
  *

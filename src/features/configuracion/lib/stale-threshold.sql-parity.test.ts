@@ -102,8 +102,7 @@ describe('el cron notify_stalled_logistics_vehicles', () => {
 
 /**
  * La migración reescribe el cálculo del umbral del cron y nada más. Es el único
- * objeto de producción de F1 que cambia líneas y no sólo gana inserciones
- * (docs/flujos-por-origen.md §10.3): el motivo está en la cabecera de la migración.
+ * objeto de producción de F1 que cambia líneas y no sólo gana inserciones: el motivo está en la cabecera de la migración.
  */
 describe('el cron cambió sólo el cálculo del umbral (línea por línea)', () => {
   const HEAD =

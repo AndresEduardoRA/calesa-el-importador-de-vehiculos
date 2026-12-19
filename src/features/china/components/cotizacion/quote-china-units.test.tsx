@@ -17,7 +17,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 import { QuoteChinaUnits } from './quote-china-units'
 
 /**
- * El bloque «Unidades China» del detalle de una cotización (docs/flujos-por-origen.md §2.2, §2.7):
+ * El bloque «Unidades China» del detalle de una cotización:
  * «2 de 3» con enlaces para quien lee, «× 3» sin más para quien no, y con `china.unit.write` el
  * panel «Esta venta cubre [N] unidades» y «Crear unidades China» — que **sin lead pide el nombre
  * del cliente** (decisión de C3).
