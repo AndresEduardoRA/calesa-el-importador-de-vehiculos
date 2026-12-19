@@ -142,6 +142,11 @@ Lo descubierto y no hecho, una línea cada uno. Se borra la línea al cerrarlo. 
 - Guías: llevar `web-articles` a `storage_object_refcount` en vez del conteo local
 - Las vistas `web.vehiculos_china/oficina` devuelven `fuel_type` y `condition` crudos
 
+## Sitio público y portal
+
+- Las solicitudes web sólo vencen cuando alguien llama a `web.solicitar_asesor`: no hay cron (decide la persona)
+- `document_types.is_client_visible_allowed` no tiene pantalla y el seed lo trae en `false`: sin SQL el cliente no ve documentos
+
 ## Tests, CI y flujo
 
 - Encender `DEPS_MENSUAL` y `KIT_SEMANAL` al cerrar la primera tanda; antes, probar que la tarea de deps pasa el hook (decide la persona)

@@ -3,7 +3,7 @@
 El seed local **refleja la configuración de producción y nada operativo**: no hay
 vehículos, unidades de China, repuestos, leads, cotizaciones, chat, agenda,
 tareas, notificaciones, documentos, gastos, declaraciones, transportes ni
-papelera. Las fases de los tres flujos están vacías.
+papelera. China no tiene fases; USA y Repuestos sí.
 
 **No corre en producción**: `supabase db reset` lo aplica sólo contra la base
 local, después de las migraciones.
