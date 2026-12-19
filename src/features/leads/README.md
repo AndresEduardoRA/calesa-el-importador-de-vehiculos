@@ -120,8 +120,8 @@ El pie lleva favorito, tachado y «Ver página completa».
 
 ## Ficha
 
-Columna principal con `DetailTabs`; lateral con la tarjeta de contacto y las etiquetas, y acordeones (datos personales, notas,
-metadatos, acciones). `FollowUpsCard` y `QuoteHistoryCard` sólo renderizan la página que les llega; la búsqueda y paginación son de
+Columna principal con `DetailTabs`; lateral: «Información del lead» (abierta), «Acciones» y «Registro». No repite la cabecera
+(tipo, número, origen). `FollowUpsCard` y `QuoteHistoryCard` sólo renderizan la página que les llega; la búsqueda y paginación son de
 la ruta y sus queries.
 
 ## Alta y edición
