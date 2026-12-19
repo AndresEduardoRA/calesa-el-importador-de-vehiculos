@@ -5,7 +5,7 @@ import { readWithRetry } from '@/lib/supabase/read-retry'
 import { buildWaitEntries, type WaitEntry } from '@/lib/entity-waits'
 
 /**
- * Las esperas del vehículo a sus repuestos para el panel de la ficha (H10, docs/auditoria-coherencia.md):
+ * Las esperas del vehículo a sus repuestos para el panel de la ficha (H10):
  * por cada fase activa que espera a Repuestos y el vehículo todavía no pisó, si frena, si se cumple, si
  * sólo avisa o si NO APLICA y por qué (proyecto cerrado, repuestos a stock…); y las esperas bloqueantes
  * de una fase que ya pisó o pasó y hoy tienen repuestos pendientes (D7). Lo calcula la base

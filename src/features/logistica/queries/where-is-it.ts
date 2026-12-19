@@ -28,10 +28,10 @@ export interface WhereIsItData {
 const MAX_MATCHES = 8
 
 /**
- * «¿Dónde está?» (§B.3): buscar por lote, VIN o nombre y contestar dónde está
+ * «¿Dónde está?»: buscar por lote, VIN o nombre y contestar dónde está
  * el vehículo.
  *
- * **No agrega ninguna query nueva**, que es lo que §B.3 anticipaba. La búsqueda
+ * **No agrega ninguna query nueva**. La búsqueda
  * es `getLogisticsVehiclesList` en modo `chain` —ya busca por `name`/`lot`/`vin`
  * y ya trae fase, días, «pertenece a» (la referencia del embarque y el número
  * de DUI) y el motivo de bloqueo redactado por `computeTransitionBlock`—, y el

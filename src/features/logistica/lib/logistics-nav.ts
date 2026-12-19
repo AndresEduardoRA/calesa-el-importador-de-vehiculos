@@ -117,7 +117,7 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
  * sus listas.
  *
  * `/logistica/vehiculo/[id]` no enciende ninguno, y está bien: es detalle, y
- * §A.1 le niega ítem de nav a propósito. Las rutas que G11 retiró
+ * no tiene ítem de nav a propósito. Las rutas que G11 retiró
  * (`/logistica/fase/**`, `/logistica/panel`, `/logistica/nacionalizacion`)
  * tampoco encienden nada porque redirigen antes de renderizarse.
  */

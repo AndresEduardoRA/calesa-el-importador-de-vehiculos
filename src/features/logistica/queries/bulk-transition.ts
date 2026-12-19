@@ -45,7 +45,7 @@ export interface LiveVehicleState {
 
 /**
  * Relee la fase actual, acotado a los ids del lote —que ya es un subconjunto
- * de una página, así que el `.in()` no es de los de §E.5—.
+ * de una página, así que el `.in()` no revienta la línea de request—.
  */
 export async function readLiveVehicleStates(
   supabase: SupabaseClient<Database>,
@@ -78,7 +78,7 @@ export async function readLiveVehicleStates(
  * `logistics.read.all`, o un vehículo propio). Lo piden los dos lotes de fase de la sección
  * (embarque y declaración) antes de llamar a `change_vehicle_state()`, que no mira el alcance
  * cuando el permiso sale de `logistics.state.transition.any` (H20, anotado en
- * docs/auditoria-coherencia.md y sin arreglar en la base). Desde que la sección se abre por clave
+ * `docs/DECISIONES.md` › «Flujos por origen» y sin arreglar en la base). Desde que la sección se abre por clave
  * (H11) la pantalla sólo ofrece vehículos del alcance; esto cierra el mismo camino para un id que
  * llegue armado a mano a la action.
  *
@@ -163,7 +163,7 @@ export function concurrencyConflict(
  *
  * Los requisitos `is_blocking = false` no entran: `.eq('is_blocking', true)`
  * lo garantiza acá igual que en `getBoardTransitionContext`. Es la asimetría
- * de §C.4 — bloqueante es precondición para ENTRAR a una fase, esperado es
+ * de siempre — bloqueante es precondición para ENTRAR a una fase, esperado es
  * checklist de las ya alcanzadas—, y por eso los 5 requisitos que sembró G3
  * no pueden rechazar a nadie en un lote.
  */
@@ -246,7 +246,7 @@ export async function buildBulkTransitionPreview(
 
   const requirementsByState = new Map<string, DocumentRequirementCheck[]>()
   // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-  // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+  // angosta el tipo (A5a).
   const reqList = (requirements ?? [])
     .filter(
       (r): r is typeof r & { document_type_id: string } =>

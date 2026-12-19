@@ -76,12 +76,11 @@ function nodeMeta(step: LogisticsStep, daysInCurrentPhase: number | null) {
  *
  * **Las etiquetas son el `name` de `vehicle_states`, no una constante.** El
  * prototipo usa nombres cortos inventados ("Patio USA", "Grúa USA") que no
- * existen en la BD; §B.9 del rediseño ya decidió que gana el catálogo, porque
+ * existen en la BD; gana el catálogo, porque
  * el nombre es dato editable desde `/configuracion/flujos`. Se recortan a dos
  * líneas, igual que en la cinta de La cadena.
  *
- * **Ningún nodo `en_curso` no es un bug**: un vehículo en una fase jubilada
- * (§E.1) o fuera de la cadena tiene los 12 nodos entre `completo` y
+ * **Ningún nodo `en_curso` no es un bug**: un vehículo en una fase jubilada o fuera de la cadena tiene los 12 nodos entre `completo` y
  * `sin_registro`. Quién lo explica es `RetiredPhaseNotice`, arriba de esta
  * banda — dejar los 12 en gris sin decir nada leería "no arrancó", que es
  * falso.

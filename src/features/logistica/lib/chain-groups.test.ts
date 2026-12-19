@@ -91,7 +91,7 @@ describe('buildChainGroups', () => {
   })
 
   it('una fase sin filas NO produce encabezado', () => {
-    // §E.2: el cero informa en la cinta, no debajo de una tabla vacía.
+    // El cero informa en la cinta, no debajo de una tabla vacía.
     const groups = buildChainGroups({
       rows: [row('a', 'patio')],
       states: STATES,
@@ -146,7 +146,7 @@ describe('buildChainGroups', () => {
   })
 
   it('manda los vehículos en fase jubilada a «Fuera de la cadena»', () => {
-    // §E.1: existen en la base y tienen que aparecer, o el total del
+    // Existen en la base y tienen que aparecer, o el total del
     // encabezado deja de cerrar.
     const groups = buildChainGroups({
       rows: [row('a', 'patio'), row('z', 'jubilado')],

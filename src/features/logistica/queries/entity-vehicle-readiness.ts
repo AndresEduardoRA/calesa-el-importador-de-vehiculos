@@ -48,7 +48,7 @@ export interface EntityVehicleReadiness {
  * `getBoardTransitionContext` filtra `.eq('is_blocking', true)`, así que los 5
  * requisitos que sembró G3 —todos no bloqueantes— cuentan para el medidor
  * documental y **no** pueden hacer que un vehículo se rechace en el lote. Es la
- * misma asimetría que documenta §C.4.
+ * misma asimetría que documenta `transition-context.ts`.
  *
  * **Escala**: `vehicles` son los de una sola entidad —un conjunto chico y
  * cerrado—, así que los `.in()` de seguimiento están acotados a él.
@@ -111,7 +111,7 @@ export async function getEntityVehiclesReadiness(
       transitionContext.transitionsFrom,
     )
     if (!target) {
-      // Fin de la cadena, o fase jubilada (§E.1). `null` NO es "bloqueado":
+      // Fin de la cadena, o fase jubilada. `null` NO es "bloqueado":
       // no hay a dónde ir, no falta nada.
       out.set(v.vehicleId, {
         nextState: null,

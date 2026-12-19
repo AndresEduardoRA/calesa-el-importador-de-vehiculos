@@ -75,7 +75,7 @@ export function BulkStateChangeModal({
    *  existe para los hechos que el servidor no frena pero conviene decir —el
    *  caso que la estrenó es cerrar una DUI con los tributos sin pagar, donde
    *  el comprobante es un requisito `is_blocking = false` de la fase y
-   *  `change_vehicle_state()` deja pasar el lote igual (§C.4). Fabricar acá un
+   *  `change_vehicle_state()` deja pasar el lote igual. Fabricar acá un
    *  bloqueo que la BD no tiene sería mentir sobre lo que va a ocurrir. */
   warning?: string | undefined
   /** El título del modal. «Marcar llegó» del embarque usa el mismo lote. */

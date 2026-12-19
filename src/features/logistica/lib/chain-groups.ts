@@ -3,7 +3,7 @@ import { isBoardPhaseState } from './board-phases'
 import type { LogisticsVehicleRow } from '../queries/logistics-vehicles-list'
 import type { ChainPhaseSummary } from '../queries/chain-summary'
 
-/** Clave del grupo «Fuera de la cadena» (fases jubiladas, §E.1). */
+/** Clave del grupo «Fuera de la cadena» (fases jubiladas). */
 export const OUT_OF_CHAIN = 'fuera-de-la-cadena'
 
 export interface ChainGroupNote {
@@ -41,7 +41,7 @@ export interface ChainRibbonPhase {
 /**
  * La cinta de la cabecera: **las 12 fases, siempre, con su cero**.
  *
- * §E.2 lo pide explícitamente y el motivo es que acá el cero SÍ es información
+ * El motivo es que acá el cero SÍ es información
  * —el flujo no está pasando por esa fase—, al revés que en un encabezado de
  * grupo vacío, que solo agrega ruido. Son dos decisiones opuestas sobre el
  * mismo dato porque contestan preguntas distintas.
@@ -65,7 +65,7 @@ export function buildChainRibbon(
  *
  * **Un grupo sin filas no se renderiza.** Con 12 fases posibles, un encabezado
  * `0 veh.` con nada debajo es ruido; el cero ya lo dice la cinta, donde
- * informa (§E.2). Como el orden de las filas ya es total y por fase
+ * informa. Como el orden de las filas ya es total y por fase
  * (`state_sort_order, state_entered_at, created_at, id`), agrupar es recorrer
  * una vez: no hay que reordenar nada, y un grupo nunca aparece dos veces.
  *
@@ -97,7 +97,7 @@ export function buildChainGroups({
     const state = stateById.get(row.currentStateId)
     // Una fase jubilada (`is_active = false`) cae al grupo «Fuera de la
     // cadena»: sigue siendo estado actual válido de vehículos históricos, y
-    // esconderlos dejaría el total del encabezado sin cerrar (§E.1).
+    // esconderlos dejaría el total del encabezado sin cerrar.
     const inChain = state != null && isBoardPhaseState(state)
     const key = inChain ? row.currentStateId : OUT_OF_CHAIN
 

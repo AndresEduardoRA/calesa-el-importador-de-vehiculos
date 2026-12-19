@@ -94,7 +94,7 @@ export interface BulkTransitionResultRow {
 //
 // Un embarque NO es una fila propia: es el grupo de vehículos USA con la misma
 // referencia de embarque (`vehicle_transport.booking_reference`, sin distinguir
-// mayúsculas ni espacios). Paso de Embarques de docs/auditoria-coherencia.md
+// mayúsculas ni espacios). Paso de Embarques de `docs/DECISIONES.md` › «Flujos por origen»
 // (H4–H7). `shipments` y `shipment_vehicles` quedaron congeladas.
 
 /** El transporte de UN vehículo del grupo, con los nombres resueltos. */
@@ -206,7 +206,7 @@ export interface CustomsDeclarationListItem {
   customsWarehouse: string | null
   /** Vehículos activos **visibles para el caller**. Sale del mismo
    *  `active_vehicles` que alimenta `tax`, así que la columna «Vehículos» y el
-   *  denominador de «2 de 3 pagados» no pueden discrepar entre sí (§E.3). */
+   *  denominador de «2 de 3 pagados» no pueden discrepar entre sí. */
   vehicleCount: number
   /** Estado de pago de tributos, derivado en SQL. Ver `lib/tax-payment.ts`. */
   tax: DeclarationTaxStatus

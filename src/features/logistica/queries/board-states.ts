@@ -30,7 +30,7 @@ export async function getBoardPhaseStates(): Promise<VehicleState[]> {
  *
  * Los tres jubilados —005 En tránsito, 006 En aduana, 007 Liberado de aduana—
  * siguen siendo estado actual válido de vehículos históricos y están marcados
- * `is_logistics_phase = true` a propósito. §E.1 del rediseño manda mostrarlos
+ * `is_logistics_phase = true` a propósito. Se muestran
  * en un grupo «Fuera de la cadena» y no esconderlos: sin él, un vehículo
  * jubilado no aparece en ninguna parte de la pantalla que promete mostrar
  * todos los vehículos en importación, y el total del encabezado deja de

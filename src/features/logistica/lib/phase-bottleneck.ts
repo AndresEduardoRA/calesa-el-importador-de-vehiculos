@@ -13,8 +13,8 @@ import {
  *
  * Vivía inline en `panel/phase-duration-card.tsx` y subió acá cuando La cadena
  * pasó a necesitar la misma respuesta: con dos copias, La cadena y Medición
- * podían señalar cuellos distintos sobre los mismos datos. §B.2 del rediseño
- * pedía `queries/`, pero esto no hace I/O —recibe las filas ya resueltas— y en
+ * podían señalar cuellos distintos sobre los mismos datos. No va en
+ * `queries/`: esto no hace I/O —recibe las filas ya resueltas— y en
  * este repo lo puro va en `lib/`.
  */
 export interface BottleneckCandidate {

@@ -23,7 +23,7 @@ import {
 export const dynamic = 'force-dynamic'
 
 /**
- * La declaración aduanera como **página** (§B.6), no como drawer. Lo que gana
+ * La declaración aduanera como **página**, no como drawer. Lo que gana
  * con el cambio no es solo la URL: el detalle se resuelve en el servidor en
  * vez de pedirse desde el browser al abrir, y las operaciones masivas quedan
  * sobre una tabla con selección en vez de dentro de una pestaña. Mismo
@@ -36,7 +36,7 @@ export const dynamic = 'force-dynamic'
  * decide qué declaraciones se ven y la de `customs_declaration_vehicles`
  * (`can_access_vehicle_logistics`) qué filas trae el detalle. Un vehículo que
  * el caller no puede ver no llega a la tabla, así que tampoco puede
- * seleccionarse, ni entrar en el lote, ni sumar al monto de tributos (§E.3).
+ * seleccionarse, ni entrar en el lote, ni sumar al monto de tributos.
  */
 export default async function DeclaracionDetailPage({
   params,

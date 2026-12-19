@@ -6,7 +6,7 @@ import {
 } from '../../../../test/sql-parity/catalog'
 
 /**
- * E2 (docs/flujos-por-origen.md §3.2, §9, §10.3): cuatro funciones que ya existen se
+ * E2: cuatro funciones que ya existen se
  * redefinen **desde su cuerpo vigente en `main`** y reciben **sólo inserciones**. Tres de
  * ellas ya corren en producción (`change_vehicle_state`, `logistics_chain_summary` y
  * `logistics_inbox_facts`) y la cuarta, `change_part_item_state`, es de la tanda de

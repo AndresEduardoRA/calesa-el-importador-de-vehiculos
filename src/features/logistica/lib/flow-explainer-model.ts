@@ -81,7 +81,7 @@ function reachableWithoutCrossing(
 
 /**
  * Agrupa el catálogo de `vehicle_states` en los mismos 4 tramos que
- * `docs/logistica-flujo.md` §2 — derivados de las banderas del catálogo
+ * `docs/DECISIONES.md` › «Logística y documentos» — derivados de las banderas del catálogo
  * (`is_logistics_phase`, `is_active`, `is_initial`) y del grafo real de
  * `vehicle_state_transitions`, nunca de un nombre, un id o un `sort_order`
  * fijo, para que el resultado siga siendo correcto después de que un admin
@@ -145,7 +145,7 @@ export function buildFlowExplainerModel({
   for (const state of states) {
     const reqs = requirements
       // document_type_id != null deja afuera los requisitos `kind = 'field'`
-      // (A5a, docs/repuestos-y-flujos.md §2.6): el explicador de hoy solo
+      // (A5a): el explicador de hoy solo
       // sabe mostrar documentos, la UI para datos es A6.
       .filter(
         (r): r is typeof r & { document_type_id: string } =>

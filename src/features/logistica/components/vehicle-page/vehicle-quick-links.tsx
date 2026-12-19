@@ -4,7 +4,7 @@ import { Car, FolderOpen } from 'lucide-react'
 /**
  * Los dos atajos que **no** tienen ya un lugar en la pantalla nueva.
  *
- * Antes eran 4 (`docs/rediseno/logistica.dc.html`, "Vehículo · ficha"), en
+ * Antes eran 4 (el diseño de «Vehículo · ficha»), en
  * una fila de tarjetas. Con los cuatro cajones de `1a`, dos quedaron
  * duplicados y se sacaron — no por gusto, por presupuesto de alto: a
  * 1440×900 sin ellos la pantalla entraba justo, con ellos se pasaba por el

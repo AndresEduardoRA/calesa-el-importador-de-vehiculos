@@ -12,7 +12,7 @@ import {
 } from '@/features/configuracion/lib/catalog-purpose'
 
 /**
- * El paso de Nacionalización: H8 y H13 de `docs/auditoria-coherencia.md` (migración
+ * El paso de Nacionalización: H8 y H13 de `docs/DECISIONES.md` › «Flujos por origen» (migración
  * `20261005160000`). La declaración sigue siendo una entidad (una DUI, varios vehículos), pero
  * queda atada a las fases y a los requisitos del flujo USA.
  *

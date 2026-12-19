@@ -18,10 +18,10 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>
 
 /**
  * Para cada vehículo de `vehicleIds`, un predicado "¿este field_key está
- * cargado?" (A5b, docs/repuestos-y-flujos.md §2.2). Dos queries acotadas a
- * los ids pedidos (CLAUDE.md, "Acotar una query de seguimiento a los ids de
+ * cargado?" (A5b). Dos queries acotadas a
+ * los ids pedidos (.claude/rules/datos.md, "Acotar una query de seguimiento a los ids de
  * una página ya paginada") — `vehicle_transport` puede no tener fila para
- * alguno (1:1 opcional, §3.1): `isVehicleFieldSet` ya sabe tratar eso como
+ * alguno (1:1 opcional): `isVehicleFieldSet` ya sabe tratar eso como
  * "no cargado" para cualquier `transport.*`.
  *
  * Las dos claves de aduana (H8, `customs.*`) no se leen de las tablas de la
@@ -102,8 +102,7 @@ export async function getVehicleFieldFacts(
 }
 
 /**
- * Para cada vehículo de `vehicleIds`, sus ESPERAS a repuestos (E2,
- * docs/flujos-por-origen.md §3.4, §3.6): lo que devuelve `vehicle_waits()`, acotada a los
+ * Para cada vehículo de `vehicleIds`, sus ESPERAS a repuestos (E2): lo que devuelve `vehicle_waits()`, acotada a los
  * ids pedidos (una sola llamada por POST: ninguna URL larga). Un vehículo sin ninguna
  * espera que aplique no está en el mapa, y un lector lo lee como «sin esperas» — que es lo
  * que hace la base (no aplica = se cumple sin mirar nada).

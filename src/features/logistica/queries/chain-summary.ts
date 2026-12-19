@@ -6,7 +6,7 @@ import { getLogisticsReadsAll } from '../lib/vehicle-scope'
 import type { LogisticsFilters } from '../lib/logistics-filters'
 
 export interface ChainPhaseSummary {
-  /** `null` = el grupo «Fuera de la cadena» (fases jubiladas, §E.1). */
+  /** `null` = el grupo «Fuera de la cadena» (fases jubiladas). */
   stateId: string | null
   vehicleCount: number
   /** No pueden avanzar al destino siguiente por un documento bloqueante. */
@@ -37,7 +37,7 @@ export interface ChainPhaseSummary {
  * `getAdvisorVehicleScope`.
  *
  * **No recibe `filters.fases` a propósito.** La cinta de la cabecera muestra
- * siempre las 12 fases con su cero (§E.2: ahí el cero es información), y filtrar
+ * siempre las 12 fases con su cero (ahí el cero es información), y filtrar
  * por fase no cambia cuántos vehículos hay en cada fase — solo cuáles se
  * listan abajo.
  *

@@ -77,10 +77,10 @@ export interface LogisticsVehiclesListOptions {
    * `default` = la lista de siempre: las 12 fases del tablero, el orden que
    * pida `?orden=`, y nada más.
    *
-   * `chain` = lo que pide La cadena (§B.2), y son cuatro cosas que van juntas
+   * `chain` = lo que pide La cadena, y son cuatro cosas que van juntas
    * porque comparten la misma página ya traída:
-   *  · suma las fases JUBILADAS, para el grupo «Fuera de la cadena» (§E.1);
-   *  · ordena por fase con desempate TOTAL hasta el `id` — §E.5 avisa que sin
+   *  · suma las fases JUBILADAS, para el grupo «Fuera de la cadena»;
+   *  · ordena por fase con desempate TOTAL hasta el `id` — sin
    *    eso el «Cargar 20 más» duplica o saltea filas empatadas —, ignorando
    *    `?orden=` a propósito: agrupar por fase y ordenar por lote son cosas
    *    incompatibles;
@@ -140,7 +140,7 @@ export async function getLogisticsVehiclesList(
   // `?fase=` manipulado a mano que no sea una fase de logística queda vacío,
   // no cae a "todas".
   //
-  // `universe: 'chain'` suma las fases JUBILADAS (§E.1). El `stateSortOrder`
+  // `universe: 'chain'` suma las fases JUBILADAS. El `stateSortOrder`
   // que alimenta `computeDocumentProgress` sigue saliendo solo de las fases de
   // tablero: un vehículo jubilado tiene que dar 0/0 —que la UI pinta «—»—, y
   // no un checklist inventado.
@@ -223,7 +223,7 @@ export async function getLogisticsVehiclesList(
   }
 
   if (isChain) {
-    // Orden TOTAL, y el desempate no es cosmético: §E.5 lo marca como la
+    // Orden TOTAL, y el desempate no es cosmético: es la
     // condición para que el «Cargar 20 más» no duplique ni saltee filas con el
     // mismo `state_entered_at`. Misma lección que `fetchBoardColumn`, que ya
     // encadena `created_at` e `id` por el mismo motivo.
@@ -232,7 +232,7 @@ export async function getLogisticsVehiclesList(
     // igual, así que caen a su lugar por `sort_order` y no al final; el grupo
     // «Fuera de la cadena» lo arma la UI, no el ORDER BY.
     query = query
-      // `state_is_active` primero: §E.1 quiere el grupo «Fuera de la cadena»
+      // `state_is_active` primero: el grupo «Fuera de la cadena» va
       // AL FINAL, y las tres fases jubiladas tienen sort_order 40/50/60 — o
       // sea, en el medio. Descendente pone `true` antes que `false`.
       .order('state_is_active', { ascending: false, nullsFirst: false })
@@ -297,7 +297,7 @@ export async function getLogisticsVehiclesList(
     }
   }
 
-  // Progreso documental (§2.4.5): igual criterio que el asesor arriba —
+  // Progreso documental: igual criterio que el asesor arriba —
   // `vehicle_state_requirements` es un catálogo chico (no escala con la
   // cantidad de vehículos, se trae completo), pero `vehicle_documents` sí es
   // por vehículo, así que va acotado a `vehicleIds` (≤20, ya paginado).
@@ -436,7 +436,7 @@ export async function getLogisticsVehiclesList(
       : null,
     docsProgress: computeDocumentProgress({
       // El filtro .eq('kind', 'document') ya lo garantiza; este != null solo
-      // angosta el tipo (A5a, docs/repuestos-y-flujos.md §2.6).
+      // angosta el tipo (A5a).
       requirements: (requirementsRaw ?? []).filter(
         (req): req is typeof req & { document_type_id: string } =>
           req.document_type_id != null,

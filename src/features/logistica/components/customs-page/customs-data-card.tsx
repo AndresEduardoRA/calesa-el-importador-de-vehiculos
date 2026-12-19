@@ -26,7 +26,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
  *
  * El aforo sale de `lib/aforo.ts` y no del `AFORO_STYLE` que el drawer tenía
  * copiado: esa copia pintaba el texto con el hue base del tema y se caía por
- * debajo de 4.5:1 en oscuro (§B.6).
+ * debajo de 4.5:1 en oscuro.
  */
 export function CustomsDataCard({
   declaration,

@@ -47,7 +47,7 @@ export default async function CadenaPage({
 
   // «Avanzar» espeja las dos exenciones de `change_vehicle_state()` que valen
   // para cualquier arista: ser dueño o admin (por rol) o tener la clave
-  // `logistics.state.transition.any` (R2, docs/flujos-por-origen.md §6.2). Un
+  // `logistics.state.transition.any` (R2). Un
   // rol que sólo figura en la lista de roles de alguna fase no ve el botón acá
   // (lo mueve desde la ficha, donde el `StateChanger` evalúa cada arista); la
   // RPC decide igual. Contra el rol y las claves REALES, el mismo criterio con

@@ -165,7 +165,7 @@ describe('chainStanding', () => {
 
   it('retired_phase para una fase jubilada que sigue marcada como logística', () => {
     // "En aduana": `is_active = false` + `is_logistics_phase = true`, a
-    // propósito — si se reactiva vuelve sola a la cadena (§E.1).
+    // propósito — si se reactiva vuelve sola a la cadena.
     expect(
       chainStanding(
         state('en-aduana', 50, { is_active: false, is_logistics_phase: true }),

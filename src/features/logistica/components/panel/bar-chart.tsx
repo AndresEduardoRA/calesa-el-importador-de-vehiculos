@@ -31,7 +31,7 @@ export interface BarChartRow {
  * #3 y #4). Horizontal porque son hasta 12 fases con nombres de
  * hasta 40 caracteres: en vertical las etiquetas se rotan o se truncan.
  *
- * **HTML/CSS, no SVG, y sin librería** (§2.2.4). La consecuencia buena es que
+ * **HTML/CSS, no SVG, y sin librería**. La consecuencia buena es que
  * la etiqueta y la cifra son texto real: no hay colisión de labels, no hay
  * overflow que calcular, el gráfico ya es su propia tabla accesible y se puede
  * copiar y pegar. Solo la pista y la marca de umbral son geometría.

@@ -7,8 +7,7 @@ import type { VehicleTransport } from '@/types/database'
 import { VehicleTransportFormModal } from './vehicle-transport-form-modal'
 
 /**
- * Los selectores de la tarjeta «Transporte» salen de la OFERTA del flujo USA
- * (docs/flujos-por-origen.md §5.2): origen y destino con su lista, sin puertos no
+ * Los selectores de la tarjeta «Transporte» salen de la OFERTA del flujo USA: origen y destino con su lista, sin puertos no
  * disponibles, y lo ya guardado se re-agrega si salió de la oferta — si no, guardar
  * sin tocar el campo lo pisaría a `null`.
  */

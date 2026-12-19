@@ -199,7 +199,7 @@ function distinctNames(values: (string | null)[]): string[] {
 
 /**
  * La hoja de embarques (`/logistica/embarques`): una página de **grupos**, en dos lecturas, la
- * segunda acotada a lo que trajo la primera (CLAUDE.md, «Acotar una query de seguimiento…»):
+ * segunda acotada a lo que trajo la primera (.claude/rules/datos.md, «Acotar una query de seguimiento…»):
  *
  *  1. `vehicle_shipment_groups` (RPC `INVOKER`, la RLS manda): una fila por referencia, paginada
  *     **por grupo**, con sólo los vehículos de las fases que se miran.

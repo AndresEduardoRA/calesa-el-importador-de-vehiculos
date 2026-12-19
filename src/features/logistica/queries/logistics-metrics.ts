@@ -104,7 +104,7 @@ export async function getAvgDaysByPhase(): Promise<PhaseDurationRow[]> {
 }
 
 // =============================================================================
-// Las métricas del panel que NO necesitaron BD nueva (§2.2.5)
+// Las métricas del panel que NO necesitaron BD nueva
 // -----------------------------------------------------------------------------
 // Salen de `logistics_vehicles`, de los catálogos y de `vehicle_state_history`
 // tal como ya están. `getAvgDaysByPhase` (arriba) es la única con migración

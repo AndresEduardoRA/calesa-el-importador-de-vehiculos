@@ -45,7 +45,7 @@ export function approvedDocumentTypeIds(
 
 /**
  * Aprobados/esperados sobre los requisitos de todas las etapas hasta la
- * actual inclusive (§2.4.5 del rediseño de logística).
+ * actual inclusive.
  *
  * **Fuente única**: la consumen las cuatro superficies que muestran el dato —
  * el header de `DocumentChecklistPanel` (detalle y tab Documentos del drawer),
@@ -76,8 +76,7 @@ export function computeDocumentProgress({
     min_files?: number
   }[]
   /** `Set` = sólo presencia (igual que siempre). `Map` = cuenta de aprobados
-   *  y vivos por tipo, para requisitos con `min_files > 1` (A5b,
-   *  docs/repuestos-y-flujos.md §2.2). */
+   *  y vivos por tipo, para requisitos con `min_files > 1` (A5b). */
   approvedTypeIds: Set<string> | Map<string, number>
   stateSortOrder: Map<string, number>
   currentSortOrder: number | null

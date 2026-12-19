@@ -340,8 +340,8 @@ export function CustomsDetailClient({
               // El comprobante de tributos es requisito ESPERADO de la fase
               // 023 (`is_blocking = false`), así que `change_vehicle_state()`
               // no frena por esto y el lote avanza igual. Avisar y no bloquear
-              // es lo correcto: inventar un bloqueo que la BD no tiene
-              // contradiría §C.4.
+              // es lo correcto: no se inventa un bloqueo que la BD no
+              // tiene.
               warning:
                 'Los tributos de esta declaración no figuran pagados. El comprobante es un requisito esperado de la fase, no bloqueante: el lote va a avanzar igual.',
             }

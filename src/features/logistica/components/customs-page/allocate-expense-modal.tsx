@@ -86,7 +86,7 @@ export function AllocateExpenseModal({
     defaultContactCompanyId ?? '',
   )
   const [amounts, setAmounts] = useState<Record<string, string>>({})
-  // Commit diferido (capa 1 de las cuatro de CLAUDE.md): el File vive acá y no
+  // Commit diferido (capa 1 de las cuatro de .claude/rules/imagenes.md): el File vive acá y no
   // toca el bucket hasta confirmar, así que cancelar no deja nada.
   const [receipt, setReceipt] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)

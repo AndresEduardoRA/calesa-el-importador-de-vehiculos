@@ -10,7 +10,7 @@ import {
 } from './vehicle-waits'
 
 /**
- * El espejo de TypeScript de una espera (E2 de `docs/flujos-por-origen.md` §3.4, §3.6) contra lo
+ * El espejo de TypeScript de una espera (E2 de `docs/DECISIONES.md` › «Flujos por origen») contra lo
  * que la base HIZO de verdad, medido por la sonda de `flow-waits-evaluation-probe.ts`.
  *
  * `computeTransitionBlock` (con las esperas de `vehicle_waits()`) es lo que muestran la cadena,

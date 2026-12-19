@@ -20,8 +20,8 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24
  *
  * **Se deriva del `history`, no de `logistics_state_spans`.** Esa vista existe
  * y suma exactamente esto, pero su `COMMENT` prohíbe consultarla desde la app
- * porque devuelve el historial entero; §B.4 del rediseño ofrece esta salida en
- * vez de tocar el comentario, y para un solo vehículo el historial ya está en
+ * porque devuelve el historial entero; esta es la salida sin tocar el
+ * comentario, y para un solo vehículo el historial ya está en
  * memoria.
  *
  * Se cuenta desde la **primera entrada a una fase de la cadena**, no desde
@@ -58,7 +58,7 @@ export function journeyElapsedDays(
  * que "quedan 9" solo es exacto si el vehículo recorre la línea que el seed
  * dibuja. Se muestra igual porque es la pregunta que la gente hace y porque el
  * dato es correcto en la ruta normal; lo que no se hace es fingir que es una
- * proyección del grafo. §B.4 lo tenía marcado como dato sin respaldo pleno.
+ * proyección del grafo. Es un dato sin respaldo pleno.
  *
  * `null` cuando el vehículo no está en ninguna fase de la cadena: ahí no hay
  * "por delante" que contar sin inventar por dónde entraría.
@@ -102,7 +102,7 @@ export function previousCompletedStep(
 export type ChainStanding = 'in_chain' | 'retired_phase' | 'outside'
 
 /**
- * Los tres finales posibles, y por qué importan por separado (§E.1).
+ * Los tres finales posibles, y por qué importan por separado.
  *
  * - `in_chain` — el caso normal: hay un nodo `en_curso`.
  * - `retired_phase` — "En tránsito", "En aduana", "Liberado de aduana": siguen

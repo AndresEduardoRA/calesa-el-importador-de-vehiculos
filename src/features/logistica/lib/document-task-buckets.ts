@@ -1,6 +1,6 @@
 /**
- * La regla de partición de Archivos por tareas (§B.7 y §D/G9 del rediseño
- * v2). Mismo patrón que `inbox-buckets.ts` de G6 — hechos derivados en SQL,
+ * La regla de partición de Archivos por tareas.
+ * Mismo patrón que `inbox-buckets.ts` de G6 — hechos derivados en SQL,
  * regla única en TypeScript, test que agota combinaciones — adaptado a un
  * grano distinto: acá cada candidato es un documento o un requisito ausente,
  * no un vehículo.

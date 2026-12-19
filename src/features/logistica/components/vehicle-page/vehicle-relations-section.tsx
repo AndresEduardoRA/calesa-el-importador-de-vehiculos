@@ -7,7 +7,7 @@ import { VehicleRelationsTab } from './relations-tab'
  * La superficie de Relaciones —ficha comercial, cliente y cotizaciones— como
  * sección de la página del vehículo.
  *
- * §B.4 del rediseño pidió conservarla: el prototipo la reduce a una fila
+ * Se conserva: el prototipo la reduce a una fila
  * "Cliente → Marisol Quiroga" con chevron, pero es **el único camino desde
  * logística a una cotización**, y borrarla dejaría esa puerta sin reemplazo.
  *

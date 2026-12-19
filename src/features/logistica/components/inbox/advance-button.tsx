@@ -10,7 +10,7 @@ import { toast } from 'sonner'
  * pago y marcar un arribo son escrituras que viven en la ficha del vehículo,
  * en Declaraciones (G8) y en Embarques (G7), no acá.
  *
- * Sin modal y sin nota, como pide §A.3: la fila ya trae el destino resuelto en
+ * Sin modal y sin nota: la fila ya trae el destino resuelto en
  * el copy (`Pasa a Grúa a patio USA`), así que el clic no tiene nada que
  * preguntar. El `p_note` libre sigue siendo cosa de `StateChanger`, que existe
  * para retroceder, saltar y cancelar.

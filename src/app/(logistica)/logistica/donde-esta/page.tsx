@@ -10,11 +10,11 @@ import { getWhereIsIt } from '@/features/logistica/queries/where-is-it'
 export const dynamic = 'force-dynamic'
 
 /**
- * **¿Dónde está?** (§B.3) — buscar un vehículo por lote, VIN o nombre y
+ * **¿Dónde está?** — buscar un vehículo por lote, VIN o nombre y
  * contestar dónde está.
  *
  * Es el único destino de la nav nueva que ninguna fase posterior construye:
- * §D se lo da a G0. Entra la mitad que contesta la pregunta —búsqueda y
+ * Entra la mitad que contesta la pregunta —búsqueda y
  * tarjeta de resultado—; el párrafo armado para el cliente, su botón `Copiar`
  * y el recorrido de 12 pasos quedan fuera (ver `WhereIsItResultCard`).
  *

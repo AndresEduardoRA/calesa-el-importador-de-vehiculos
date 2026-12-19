@@ -14,7 +14,7 @@ import { FlowExplainerContent } from './flow-explainer-content'
 /**
  * El botón de info del header de `(logistica)`: abre un drawer que explica
  * el flujo completo, de subasta a entrega. Contenido de
- * `docs/logistica-flujo.md`.
+ * `docs/DECISIONES.md` › «Logística y documentos».
  *
  * **El costo se paga al abrir, no en el layout.** `fetchFlowExplainerData`
  * corre recién en este `useEffect`, cuando `open` pasa a `true` por primera

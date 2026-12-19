@@ -94,7 +94,7 @@ function RelationCard({
  *
  * Nació como la tab «Relaciones» del drawer operativo y se mudó acá en G11,
  * cuando ese drawer se retiró: su único consumidor es la sección Relaciones de
- * la página del vehículo (§B.4). Ya no recibe `onCloseDrawer`: los cuerpos de
+ * la página del vehículo. Ya no recibe `onCloseDrawer`: los cuerpos de
  * los drawers rápidos no tienen `onClose`.
  *
  * Un solo `fetchVehicleFull` alimenta tres cosas: la ficha (`Vehicle` completo),

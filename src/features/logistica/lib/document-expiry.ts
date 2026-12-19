@@ -1,8 +1,7 @@
 import { boliviaToday } from '@/lib/dates'
 
 /**
- * El vencimiento de un documento del vehículo (paso 4 de «chapería, llegadas y vencimientos»,
- * docs/diseno-chaperia-llegadas-vencimientos.md §13). La regla vive en la base —una línea en cada
+ * El vencimiento de un documento del vehículo (paso 4 de «chapería, llegadas y vencimientos»). La regla vive en la base —una línea en cada
  * copia de la cuenta de aprobados, `20261008150000`— y esto es su espejo: un documento con
  * `expires_on` anterior a HOY EN LA PAZ no cuenta (cuenta como si faltara). Vale todo el día D.
  *

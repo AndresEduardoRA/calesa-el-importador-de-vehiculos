@@ -20,10 +20,10 @@ import type { CustomsDeclarationListItem } from '../types'
 const COLUMNS = 'minmax(0,1.3fr) minmax(0,1.1fr) 92px minmax(0,1.2fr) 176px'
 
 /**
- * La tabla de `/logistica/declaraciones` (§B.6). Reemplaza al grid de
+ * La tabla de `/logistica/declaraciones`. Reemplaza al grid de
  * `CustomsCard`: cinco columnas, `recinto` como sub-línea, el aforo como
- * píldora inline junto al número de DUI (`docs/rediseno/logistica.dc.html`,
- * en vez de columna propia — un canal por fila ya cabe al lado del número sin
+ * píldora inline junto al número de DUI
+ * (en vez de columna propia — un canal por fila ya cabe al lado del número sin
  * competir por espacio con el resto), y **una acción contextual por fila** —
  * `Registrar pago` · `Ver plazos` · `Cerrar DUI` · `Cargar número`— que decide
  * `customsRowAction()`.
@@ -35,7 +35,7 @@ const COLUMNS = 'minmax(0,1.3fr) minmax(0,1.1fr) 92px minmax(0,1.2fr) 176px'
  *
  * **El bug de contraste de `AFORO_STYLE` no se copió acá**: el aforo sale de
  * `lib/aforo.ts`, que usa las clases `badge badge-*` y por lo tanto los
- * tokens `-ink` (§B.6). El único hue base que queda es el punto de la
+ * tokens `-ink`. El único hue base que queda es el punto de la
  * píldora, que es relleno y no texto.
  */
 export function CustomsTable({

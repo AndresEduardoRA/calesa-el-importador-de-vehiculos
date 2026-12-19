@@ -49,7 +49,7 @@ const HASH_TO_KEY: Record<string, DrawerKey> = {
  * `ExpensesPanel`, etc.) deja de poder ser lo que ya era; simplemente entran
  * como children de un padre cliente, patrón estándar de Server Components.
  *
- * **El foco en el encabezado (§4 del encargo) ya lo hace `Drawer`**: al
+ * **El foco en el encabezado ya lo hace `Drawer`**: al
  * abrir, enfoca su propio panel (`role="dialog" aria-labelledby={titleId}`),
  * así que no hace falta lógica de foco acá — solo abrir el cajón correcto.
  *

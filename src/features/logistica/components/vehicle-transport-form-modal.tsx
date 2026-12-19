@@ -27,7 +27,7 @@ import type { PortOption } from '../queries/vehicle-transport'
  * Las opciones de cada `<select>` son lo que ofrece HOY el flujo USA (`offer`:
  * su oferta, sin los puertos no disponibles ni las empresas privadas) MÁS lo
  * guardado en este vehículo si ya no está en esa oferta (se sacó de ella, el
- * puerto se deshabilitó, la naviera pasó a privada: §5.2): si no se suma a mano,
+ * puerto se deshabilitó, la naviera pasó a privada): si no se suma a mano,
  * guardar sin tocar el campo lo pisaría a `null` porque el navegador no puede
  * seleccionar un `<option>` que no existe. El valor guardado se NOMBRA con
  * `ports` (todos) y con la naviera ya resuelta por su RPC.

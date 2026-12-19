@@ -14,8 +14,7 @@ import {
 import type { DocumentosVencidosMismoComportamiento } from '../../../../test/sql-parity/documentos-vencidos-probe'
 
 /**
- * Paso 4 de «chapería, llegadas y vencimientos» (docs/diseno-chaperia-llegadas-vencimientos.md §4 y
- * §13; docs/DECISIONES.md, 2026-10-08): UN DOCUMENTO VENCIDO NO CUENTA. La decisión del dueño (D6): un
+ * Paso 4 de «chapería, llegadas y vencimientos» (docs/DECISIONES.md, 2026-10-08): UN DOCUMENTO VENCIDO NO CUENTA. La decisión del dueño (D6): un
  * vencido cuenta como si faltara; «bloqueante» es el interruptor de siempre del requisito; un documento
  * que vence con el vehículo adentro no mueve a nadie y lo deja «fuera de regla».
  *
@@ -378,9 +377,9 @@ describe('la línea: hoy en La Paz, no en UTC', () => {
 })
 
 describe('quién nombra vehicle_documents: la lista sale del catálogo y cada una está decidida', () => {
-  /** Son la cuenta de aprobados vivos: llevan la línea (diseño §13.2, tabla de las que cambian). */
+  /** Son la cuenta de aprobados vivos: llevan la línea (tabla de las que cambian). */
   const COUNTS = CASES.map((c) => c.fn)
-  /** Nombran la tabla y NO son esa cuenta (diseño §13.2): no llevan la línea. */
+  /** Nombran la tabla y NO son esa cuenta: no llevan la línea. */
   const NOT_THE_COUNT = [
     // «falta» = no existe ninguna fila viva; «presente» = uploaded/rejected. Un aprobado vencido no
     // genera tarea: pedir la renovación es el paso 5.

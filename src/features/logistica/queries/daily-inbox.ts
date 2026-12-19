@@ -41,10 +41,10 @@ export interface DailyInboxCounts {
  *
  * **Por qué un RPC y no un `.in()`.** «Bloqueado» exige mirar los documentos de
  * cada vehículo de la cadena. Resolverlo en TypeScript sería
- * `.in('vehicle_id', <todo el alcance>)`: el mismo `414` de §E.5 que G4 cerró
+ * `.in('vehicle_id', <todo el alcance>)`: el mismo `414` que G4 cerró
  * (techo de ~8 KiB en la línea de request, 208 uuids pasan y 209 no). Un
  * `.rpc()` viaja por POST con los argumentos en el body ⇒ request de tamaño
- * constante y conteo exacto a cualquier N. §E.5 lo pide con nombre y apellido:
+ * constante y conteo exacto a cualquier N. Por eso
  * `getDailyInbox` **no** debe copiar el patrón de `getAdminOperations`
  * (200 ids × cinco `.in()`, 92 % del techo).
  *
@@ -53,7 +53,7 @@ export interface DailyInboxCounts {
  * la MISMA definición que recorta las filas de La cadena. Lo único que decide
  * TypeScript es cuál de las dos, y lo decide contra el rol **real** —nunca la
  * perspectiva simulada—, igual que `getAdvisorVehicleScope`. Esta query no se
- * suma a los archivos que §E.3 marca por cablear `logistics_vehicles`.
+ * suma a los archivos que cablean `logistics_vehicles` a mano.
  *
  * **El RPC devuelve hechos, no grupos.** El reparto lo hace
  * `assignInboxBucket()`, la misma función que clasifica las filas visibles, así
@@ -110,7 +110,7 @@ export interface DailyInboxData extends DailyInboxView {
   /**
    * `false` solo si el usuario no tiene acceso a NINGÚN vehículo, nunca —
    * distinto de «no hay nada en la bandeja hoy». Son dos vacíos con dos
-   * respuestas distintas (§E.3), y la Bandeja hereda la distinción de la lista.
+   * respuestas distintas, y la Bandeja hereda la distinción de la lista.
    */
   hasAnyAccessibleVehicle: boolean
   /** `true` si el resumen falló: el subtítulo lo dice en vez de mentir un cero. */

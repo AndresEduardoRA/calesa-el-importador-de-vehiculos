@@ -125,7 +125,7 @@ export async function getCustomsDeclarationsListData(
 }
 
 /**
- * Las cuatro tiles de `/logistica/declaraciones` (`docs/rediseno/logistica.dc.html`).
+ * Las cuatro tiles de `/logistica/declaraciones`.
  * **No son los 5 "pasos" del prototipo** (`Sin número · Tributos por pagar ·
  * En aforo/levante · Lista para cerrar · Cerrada`): esos cinco no tienen los
  * cinco hechos reales que los distinguirían (ver `lib/customs-journey.ts`).
@@ -135,7 +135,7 @@ export async function getCustomsDeclarationsListData(
  *
  * Sobre TODO el alcance y no la página: son un resumen, y un resumen que
  * cambia con el «Ver 20 más» pendiente mentiría. `getDeclarationsTaxStatus`
- * viaja por POST (§E.5), así que pasarle todos los ids no toca el techo de la
+ * viaja por POST, así que pasarle todos los ids no toca el techo de la
  * línea de request.
  */
 export type CustomsActionCounts = Record<CustomsActionKind, number>

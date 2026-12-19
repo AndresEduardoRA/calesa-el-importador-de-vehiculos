@@ -3,7 +3,7 @@
  * de vehículos está cargado — no nulo, y si es texto, no en blanco. No
  * resuelve el catálogo de `field_key` válidos (eso es
  * `configuracion/lib/flow-fields.ts`); sólo evalúa si UNO está cargado para
- * UN vehículo. docs/repuestos-y-flujos.md §2.2, §2.3.
+ * UN vehículo. `docs/DECISIONES.md` › «Repuestos».
  */
 
 /** Las columnas de `vehicle_transport` que algún `field_key` necesita. */

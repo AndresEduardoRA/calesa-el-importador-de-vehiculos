@@ -10,7 +10,7 @@ import { toast } from 'sonner'
  * **Desvío declarado del prototipo**: ahí esta columna es solo texto y el
  * botón `Avanzar` vive en la Bandeja del día. Se trae acá porque es el único
  * camino feliz de una pantalla que ya muestra el destino resuelto, y porque
- * §A.3 deja claro que avanzar un vehículo no necesita modal ni nota — el
+ * avanzar un vehículo no necesita modal ni nota — el
  * `p_note` libre es cosa de `StateChanger`, que sigue existiendo para
  * retroceder, saltar y cancelar (se llega desde el nombre del vehículo).
  *

@@ -6,7 +6,7 @@ const CONTACT_NAME = 'vehicle_transport_contact_name'
 const CONTACT_OPTIONS = 'vehicle_transport_contact_options'
 
 /**
- * El hueco que dejó A2 (docs/repuestos-y-flujos.md §3.4, A4 de §12):
+ * El hueco que dejó A2 (A4):
  * `contact_categories`/`contact_companies` son RLS admin/owner, pero la
  * tarjeta «Transporte» la ve un asesor. Fija que las dos RPC de contacto
  * sigan pidiendo exactamente la clave que les toca — una regresión que las

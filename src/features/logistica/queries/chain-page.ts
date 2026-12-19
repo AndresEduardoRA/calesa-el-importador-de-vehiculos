@@ -18,7 +18,7 @@ import type { FilterSearchParams } from '@/lib/filter-params'
 
 export interface ChainScreenData {
   groups: ChainGroup[]
-  /** Las 12 fases, siempre, con su cero (§E.2). */
+  /** Las 12 fases, siempre, con su cero. */
   ribbon: ChainRibbonPhase[]
   /** Filas que dejó el filtro activo — el denominador de «Mostrando N de M». */
   total: number
@@ -38,7 +38,7 @@ export interface ChainScreenData {
  * con ella), el agregado por fase viaja por POST como argumentos de
  * `logistics_chain_summary()`, y los promedios salen de
  * `logistics_state_durations`, que es una vista pre-agregada de una fila por
- * fase —la excepción a «acotar por ids» que `CLAUDE.md` contempla, porque
+ * fase —la excepción a «acotar por ids» que `.claude/rules/datos.md` contempla, porque
  * acotarla obligaría a traerse el historial entero a la app—.
  */
 export async function getChainScreenData(

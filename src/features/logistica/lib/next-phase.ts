@@ -7,7 +7,7 @@ import { isBoardPhaseState } from './board-phases'
  *
  * Por qué hace falta una regla y no alcanza con "la transición configurada":
  * el grafo de `vehicle_state_transitions` **no es una línea**. «En patio»
- * tiene 6 salidas (§A.3 del rediseño), así que "avanzar" tiene que elegir una,
+ * tiene 6 salidas, así que "avanzar" tiene que elegir una,
  * y la única elección que no inventa nada es la siguiente fase de la cadena
  * por `sort_order`. Todo lo demás —retroceder, saltar, cancelar— sigue siendo
  * asunto de `StateChanger`, que este helper no reemplaza.

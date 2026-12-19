@@ -13,7 +13,7 @@ const NOTE_CLASS: Record<ChainGroup['notes'][number]['tone'], string> = {
 /**
  * Encabezado de grupo: punto + nombre de fase + `N veh.` + notas.
  *
- * Es lo que reemplaza al `FolderGrid` en su uso «vehículos por fase» (§A.4):
+ * Es lo que reemplaza al `FolderGrid` en su uso «vehículos por fase»:
  * la misma información —fase y conteo— pero con las filas ya desplegadas, sin
  * un clic de por medio.
  *

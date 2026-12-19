@@ -23,7 +23,7 @@ import type { CustomsListGroup } from '@/features/logistica/types'
 export const dynamic = 'force-dynamic'
 
 /**
- * `Declaraciones` (§B.6). Desde G8 el listado es una **tabla** y el detalle es
+ * `Declaraciones`. Desde G8 el listado es una **tabla** y el detalle es
  * una **página** (`declaraciones/[id]`), no un drawer.
  *
  * `?open=<id>` es ahora un **308 a la página de detalle**, no un drawer. G11

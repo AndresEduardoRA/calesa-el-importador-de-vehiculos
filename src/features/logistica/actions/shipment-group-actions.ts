@@ -55,7 +55,7 @@ function revalidateGroups(vehicleIds: readonly string[] = []): void {
 /**
  * Mete un vehículo en un embarque o lo saca: escribe o vacía su **referencia de embarque**
  * (`vehicle_transport.booking_reference`), y nada más. Un embarque es el grupo de vehículos con la
- * misma referencia, así que pasar de uno a otro es cambiarla (H4 de docs/auditoria-coherencia.md).
+ * misma referencia, así que pasar de uno a otro es cambiarla (H4 de `docs/DECISIONES.md` › «Flujos por origen»).
  *
  * Quien decide es la base, no esta action:
  *  - **H9** (`trg_vehicle_transport_container_window`): en una fase con «Se puede asignar
