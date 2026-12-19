@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boliviaDateKey, boliviaMidnightISO } from './dates'
+import { auctionBoliviaTime, boliviaDateKey, boliviaMidnightISO } from './dates'
 
 describe('boliviaMidnightISO', () => {
   it('ancla una fecha a medianoche de Bolivia (04:00 UTC), no medianoche UTC', () => {
@@ -28,5 +28,24 @@ describe('boliviaMidnightISO', () => {
     const first = boliviaMidnightISO('2026-03-01')
     const second = boliviaMidnightISO('2026-03-01')
     expect(second).toBe(first)
+  })
+})
+
+describe('auctionBoliviaTime', () => {
+  // 03:30 UTC del 20 = 23:30 del 19 en Bolivia (UTC-4, sin horario de verano).
+  const iso = '2026-12-20T03:30:00.000Z'
+
+  it('muestra el instante en hora de Bolivia, en formato corto', () => {
+    expect(auctionBoliviaTime(iso, 'short')).toBe('19 dic 23:30')
+  })
+
+  it('muestra el instante en hora de Bolivia, en formato largo (12h)', () => {
+    expect(auctionBoliviaTime(iso)).toBe('19 dic 2026 · 11:30 PM')
+  })
+
+  it('devuelve null sin fecha, con fecha sola (date-only) o inválida', () => {
+    expect(auctionBoliviaTime(null)).toBeNull()
+    expect(auctionBoliviaTime('2026-12-20')).toBeNull()
+    expect(auctionBoliviaTime('no-es-fecha')).toBeNull()
   })
 })

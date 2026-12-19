@@ -287,11 +287,34 @@ export function auctionZoneTimes(
   if (isNaN(d.getTime())) {
     return null
   }
-  const line = (z: string) => {
-    const zoned = toZonedTime(d, z)
-    return style === 'short'
-      ? `${format(zoned, 'dd MMM', { locale: es })} ${pad2(zoned.getHours())}:${pad2(zoned.getMinutes())}`
-      : `${format(zoned, 'd MMM yyyy', { locale: es })} · ${format12h(zoned)}`
+  return {
+    yard: zonedLine(d, yardTz || DEFAULT_YARD_TZ, style),
+    bolivia: zonedLine(d, TZ, style),
   }
-  return { yard: line(yardTz || DEFAULT_YARD_TZ), bolivia: line(TZ) }
+}
+
+/** Zona de Bolivia (UTC-4, sin horario de verano), para mostrar al usuario. */
+export const BOLIVIA_TZ = TZ
+
+/**
+ * Fin de subasta en hora de Bolivia (America/La_Paz), la única que se muestra.
+ * Devuelve null si `iso` no es un instante válido (vacío, date-only), para que
+ * quien llama muestre sólo la fecha o "—".
+ */
+export function auctionBoliviaTime(
+  iso: string | null | undefined,
+  style: 'long' | 'short' = 'long',
+): string | null {
+  if (!iso || isDateOnly(iso)) {
+    return null
+  }
+  const d = new Date(iso)
+  return isNaN(d.getTime()) ? null : zonedLine(d, TZ, style)
+}
+
+function zonedLine(d: Date, z: string, style: 'long' | 'short'): string {
+  const zoned = toZonedTime(d, z)
+  return style === 'short'
+    ? `${format(zoned, 'dd MMM', { locale: es })} ${pad2(zoned.getHours())}:${pad2(zoned.getMinutes())}`
+    : `${format(zoned, 'd MMM yyyy', { locale: es })} · ${format12h(zoned)}`
 }
